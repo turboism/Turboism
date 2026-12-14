@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.editor;
 
+import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorClipMaskReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorObjectReadSelectorContract;
@@ -71,6 +72,7 @@ final class EditorObjectReadCore {
     private final EditorObjectReadAccess.CurrentGuard currentGuard;
     private final dev.turboism.adapter.cubism.core.CoreEvaluatedJoin evaluatedJoin;
     private final java.util.function.Function<String, Boolean> lazyPublish;
+    private final EditorAuthoringTransactionCoordinator coordinator;
 
     EditorObjectReadCore(
             final VerifiedMemberResolver resolver,
@@ -84,6 +86,16 @@ final class EditorObjectReadCore {
             final EditorObjectReadAccess.CurrentGuard currentGuard,
             final dev.turboism.adapter.cubism.core.CoreEvaluatedJoin evaluatedJoin,
             final java.util.function.Function<String, Boolean> lazyPublish) {
+        this(resolver, currentGuard, evaluatedJoin, lazyPublish, null);
+    }
+
+    EditorObjectReadCore(
+            final VerifiedMemberResolver resolver,
+            final EditorObjectReadAccess.CurrentGuard currentGuard,
+            final dev.turboism.adapter.cubism.core.CoreEvaluatedJoin evaluatedJoin,
+            final java.util.function.Function<String, Boolean> lazyPublish,
+            final EditorAuthoringTransactionCoordinator coordinator) {
+        this.coordinator = coordinator;
         this.resolver = resolver;
         this.currentGuard = currentGuard;
         this.evaluatedJoin = evaluatedJoin;
@@ -320,7 +332,23 @@ final class EditorObjectReadCore {
     }
 
     List<ObjectRef> artMeshes(final String identity, final Object source, final Object model) {
-        final ArtMeshSnapshot snapshot = artMeshSnapshot(identity, source, model);
+        if (coordinator != null && coordinator.sourceBatchActive()) {
+            return batchMeshes(identity, source, model).objects();
+        }
+        return projectMeshes(artMeshSnapshot(identity, source, model));
+    }
+
+    private record BatchMeshes(ArtMeshSnapshot snapshot, List<ObjectRef> objects) {}
+
+    private BatchMeshes batchMeshes(String identity, Object source, Object model) {
+        currentGuard.requireCurrent(identity, model);
+        return coordinator.sourceBatchMeshIndex(source, BatchMeshes.class, () -> {
+            final var snapshot = artMeshSnapshot(identity, source, model);
+            return new BatchMeshes(snapshot, projectMeshes(snapshot));
+        });
+    }
+
+    private List<ObjectRef> projectMeshes(ArtMeshSnapshot snapshot) {
         final ArrayList<ObjectRef> values = new ArrayList<>(snapshot.sources().size());
         final java.util.HashSet<String> ids = new java.util.HashSet<>();
         for (Object objectSource : snapshot.sources()) {
@@ -361,7 +389,9 @@ final class EditorObjectReadCore {
         // unrelated objects. Duplicate IDs on a different source cannot make this
         // handle ambiguous because matching is by source and instance identity. The
         // full artMeshes projection still enforces global ID uniqueness.
-        final ArtMeshSnapshot snapshot = artMeshSnapshot(identity, modelSource, model);
+        final ArtMeshSnapshot snapshot = coordinator != null && coordinator.sourceBatchActive()
+                ? batchMeshes(identity, modelSource, model).snapshot()
+                : artMeshSnapshot(identity, modelSource, model);
         if (!snapshot.contains(expected.source()) || snapshot.instance(expected.source()) != expected.instance()) {
             throw stale("ArtMesh", expected.id());
         }

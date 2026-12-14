@@ -13,6 +13,23 @@ final class CubismFacadeAdapters {
 
     private CubismFacadeAdapters() {}
 
+    private static final ThreadLocal<CubismFacadeImpl> SOURCE_BATCH = new ThreadLocal<>();
+
+    static boolean inSourceBatch(CubismFacadeImpl facade) {
+        return SOURCE_BATCH.get() == facade;
+    }
+
+    private static void runSourceBatch(CubismFacadeImpl facade, Runnable work) {
+        final var previous = SOURCE_BATCH.get();
+        SOURCE_BATCH.set(facade);
+        try {
+            work.run();
+        } finally {
+            if (previous == null) SOURCE_BATCH.remove();
+            else SOURCE_BATCH.set(previous);
+        }
+    }
+
     static CubismModelAccess unavailableModelAccess() {
         return CubismModelAccess.unavailable();
     }
@@ -133,7 +150,8 @@ final class CubismFacadeAdapters {
                 facade.requireActiveScope();
                 facade.permissionGate.require(
                         CubismFacadeImpl.MODEL_WRITE_PERMISSION, "authoringTransactions.batchStoredSourceWrites");
-                delegate.batchStoredSourceWrites(work);
+                Objects.requireNonNull(work);
+                delegate.batchStoredSourceWrites(() -> runSourceBatch(facade, work));
             }
 
             @Override

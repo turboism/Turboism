@@ -7,6 +7,9 @@ import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.CancellationException;
+import java.util.function.BooleanSupplier;
+import java.util.function.IntConsumer;
 
 /**
  * Slices a sprite sheet texture into a sequence of individual frame images.
@@ -23,6 +26,13 @@ public final class SpriteSheetSlicer {
      * @return non-empty list of extracted frames
      */
     public static List<FrameItem> slice(final BufferedImage sheet, final SpriteSheetConfig config) {
+        return slice(sheet, config, () -> false, ignored -> {});
+    }
+
+    private static final int FIRST = 0;
+
+    public static List<FrameItem> slice(final BufferedImage sheet, final SpriteSheetConfig config,
+            final BooleanSupplier cancelled, final IntConsumer progress) {
         Objects.requireNonNull(sheet, "sheet");
         Objects.requireNonNull(config, "config");
 
@@ -39,20 +49,12 @@ public final class SpriteSheetSlicer {
         final double stepY = (double) sheetHeight / rows;
 
         final List<FrameItem> frames = new ArrayList<>(targetCount);
-        int frameIndex = 0;
-
-        if (!config.columnMajor()) {
-            for (int r = 0; r < rows && frameIndex < targetCount; r++) {
-                for (int c = 0; c < columns && frameIndex < targetCount; c++) {
-                    frames.add(extractFrame(sheet, r, c, stepX, stepY, sheetWidth, sheetHeight, frameIndex++));
-                }
-            }
-        } else {
-            for (int c = 0; c < columns && frameIndex < targetCount; c++) {
-                for (int r = 0; r < rows && frameIndex < targetCount; r++) {
-                    frames.add(extractFrame(sheet, r, c, stepX, stepY, sheetWidth, sheetHeight, frameIndex++));
-                }
-            }
+        for (int index = FIRST; index < targetCount; index++) {
+            if (cancelled.getAsBoolean()) throw new CancellationException();
+            final int row = config.columnMajor() ? index % rows : index / columns;
+            final int column = config.columnMajor() ? index / rows : index % columns;
+            frames.add(extractFrame(sheet, row, column, stepX, stepY, sheetWidth, sheetHeight, index));
+            progress.accept(frames.size());
         }
 
         return List.copyOf(frames);

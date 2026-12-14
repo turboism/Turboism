@@ -37,6 +37,12 @@ menu.import
 menu.plugins
 plugin.description
 plugin.name
+progress.commit
+progress.done
+progress.keys
+progress.meshes
+progress.prepare
+progress.textures
 status.failed
 status.noFrames
 status.noModel

@@ -64,9 +64,16 @@ class EditorTextureRegistrationTest {
         onEdt(f -> {
             final var textures = f.textures();
             final var result = f.coordinator.execute(f.binding, AuthoringTransactionOptions.of("whole import"), () -> {
-                final var image = textures.registerImageAndBind(grant(), MESH);
-                textures.bindModelImage(image.modelImageId(), MESH2);
-                return image;
+                final var page = grant();
+                final var unused = grant();
+                textures.withImagePredecode(List.of(page, unused), () -> {
+                    assertFalse(page.consumed());
+                    final var image = textures.registerImageAndBind(page, MESH);
+                    textures.bindModelImage(image.modelImageId(), MESH2);
+                });
+                assertTrue(page.consumed());
+                assertFalse(unused.consumed());
+                return page;
             });
             assertEquals(AuthoringTransactionOutcome.COMMITTED, result.outcome());
             assertTrue(f.lastRefreshRequirements.contains(

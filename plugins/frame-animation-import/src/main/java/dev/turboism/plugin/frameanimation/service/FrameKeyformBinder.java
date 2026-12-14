@@ -16,7 +16,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.Consumer;
 
 /**
  * Creates parameter definitions and binds frame ArtMeshes to parameter keyforms with opacity values.
@@ -54,6 +56,16 @@ public final class FrameKeyformBinder {
             final List<Drawable> meshes,
             final DisplayStrategy strategy,
             final KeyformBindingMode bindingMode) {
+        bindFrameOpacities(model, parameter, meshes, strategy, bindingMode, Runnable::run, FrameProgress.NONE);
+    }
+
+    static void bindFrameOpacities(
+            final CubismModel model,
+            final Parameter parameter,
+            final List<Drawable> meshes,
+            final DisplayStrategy strategy,
+            final KeyformBindingMode bindingMode,
+            final Consumer<Runnable> batch, final FrameProgress progress) {
         Objects.requireNonNull(model, "model");
         Objects.requireNonNull(parameter, "parameter");
         Objects.requireNonNull(meshes, "meshes");
@@ -64,52 +76,57 @@ public final class FrameKeyformBinder {
         if (count == 0) return;
 
         final ParameterId paramId = parameter.id();
-        final TreeSet<Float> allKeyValues = new TreeSet<>();
-        final Map<Integer, Map<Float, Float>> meshKeyOpacityMap = new HashMap<>();
+        final Map<Float, List<OpacityChange>> changes = new TreeMap<>();
 
         final float minVal = parameter.getMinimumValue();
         final float maxVal = parameter.getMaximumValue();
         final float defVal = parameter.getDefaultValue();
         final boolean isRepeat = parameter.repeat().orElse(false);
 
-        // 1. Calculate key values and intended opacities for each mesh
-        for (int i = 0; i < count; i++) {
-            final Map<Float, Float> opacities =
-                    calculateOpacitiesForMesh(i, count, minVal, maxVal, defVal, isRepeat, strategy, bindingMode);
-            meshKeyOpacityMap.put(i, opacities);
-            allKeyValues.addAll(opacities.keySet());
-
-            // Build binding points in strictly sorted unique order
-            final List<ParameterBindingPoint> points = new ArrayList<>(opacities.size());
-            int pointIdx = 0;
-            for (final float val : new TreeSet<>(opacities.keySet())) {
-                points.add(new ParameterBindingPoint(
-                        new ParameterBindingPointId("PT_" + meshes.get(i).id().value() + "_" + (pointIdx++)), val));
-            }
-
-            // Bind mesh to parameter
-            model.parameterBindings(paramId)
-                    .bind(ParameterBindingTarget.artMesh(meshes.get(i).id()), points);
-        }
-
-        // 2. Iterate across all unique key positions and set opacity for active keyforms
-        for (final float keyVal : allKeyValues) {
-            parameter.setValue(keyVal);
-            model.update();
-
-            for (int i = 0; i < count; i++) {
-                final Map<Float, Float> opacities = meshKeyOpacityMap.get(i);
-                if (opacities.containsKey(keyVal)) {
-                    final float targetOpacity = opacities.get(keyVal);
-                    meshes.get(i).setOpacity(targetOpacity);
+        final var bindings = model.parameterBindings(paramId);
+        final boolean stored = StoredFrameOpacity.available(meshes.get(FIRST));
+        batch.accept(() -> {
+            for (int i = FIRST; i < count; i++) {
+                final Map<Float, Float> opacities =
+                        calculateOpacitiesForMesh(i, count, minVal, maxVal, defVal, isRepeat, strategy, bindingMode);
+                final Drawable mesh = meshes.get(i);
+                final var id = mesh.id();
+                final List<ParameterBindingPoint> points = new ArrayList<>(opacities.size());
+                for (final float val : new TreeSet<>(opacities.keySet())) {
+                    final String point = POINT_ID.formatted(id.value(), points.size());
+                    points.add(new ParameterBindingPoint(new ParameterBindingPointId(point), val));
                 }
+                if (stored) mesh.setOpacity(opacities.get(defVal));
+                bindings.bind(ParameterBindingTarget.artMesh(id), points);
+                final boolean wrote = stored && StoredFrameOpacity.write(mesh, opacities, defVal);
+                opacities.forEach((key, opacity) -> {
+                    if (!wrote) {
+                        changes.computeIfAbsent(key, ignored -> new ArrayList<>()).add(new OpacityChange(mesh, opacity));
+                    }
+                });
+                progress.update(FrameProgress.Stage.KEYS, i + INDEX_TO_COUNT, count);
+            }
+        });
+
+        for (final var key : changes.entrySet()) {
+            parameter.setValue(key.getKey());
+            model.update();
+            for (final OpacityChange change : key.getValue()) {
+                change.mesh().setOpacity(change.opacity());
             }
         }
 
-        // 3. Reset parameter to default value
-        parameter.resetToDefault();
-        model.update();
+        if (parameter.getValue() != defVal) {
+            parameter.resetToDefault();
+            model.update();
+        }
     }
+
+    private static final int FIRST = 0;
+    private static final int INDEX_TO_COUNT = 1;
+    private static final String POINT_ID = "PT_%s_%d";
+
+    private record OpacityChange(Drawable mesh, float opacity) {}
 
     private static Map<Float, Float> calculateOpacitiesForMesh(
             final int index,

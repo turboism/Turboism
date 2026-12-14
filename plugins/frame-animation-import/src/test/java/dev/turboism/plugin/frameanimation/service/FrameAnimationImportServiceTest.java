@@ -2,6 +2,7 @@ package dev.turboism.plugin.frameanimation.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.plugin.frameanimation.domain.AnchorPoint;
@@ -11,13 +12,13 @@ import dev.turboism.plugin.frameanimation.domain.FrameAnimationImportResult;
 import dev.turboism.plugin.frameanimation.domain.FrameItem;
 import dev.turboism.plugin.frameanimation.domain.KeyformBindingMode;
 import dev.turboism.plugin.frameanimation.domain.ParameterConfig;
+import dev.turboism.plugin.frameanimation.slice.SequenceAtlas;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.ModelId;
 import dev.turboism.sdk.cubism.id.ModelImageId;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.id.RawImageId;
-import dev.turboism.sdk.cubism.model.ArtMeshGeometry;
 import dev.turboism.sdk.cubism.model.AuthorizedImageContent;
 import dev.turboism.sdk.cubism.model.Drawable;
 import dev.turboism.sdk.cubism.model.Drawables;
@@ -42,12 +43,112 @@ import dev.turboism.sdk.cubism.transaction.AuthoringTransactionWork;
 import dev.turboism.test.fake.FakeDrawable;
 import dev.turboism.test.fake.FakeParameter;
 import java.awt.image.BufferedImage;
+import java.io.File;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CancellationException;
+import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class FrameAnimationImportServiceTest {
+
+    private static final int TILE_EDGE = 64;
+    private static final int LOCAL_KEY_LIMIT = 5;
+    private static final int SINGLE_BATCH = 1;
+    private static final String SAMPLE = "sample.png";
+    private static final String INVALID_FRAME = "broken.png";
+    private static final int FIRST_FRAME = 1;
+    private static final String PNG = "png";
+    private static final String LABEL = "Run";
+    private static final String PARAMETER = "PARAM_RUN";
+    private static final int CENTER = 0;
+    private static final int DRAW_ORDER = 500;
+
+    @Test
+    void reportsTheFailedFrameBeforeLaterResults(@TempDir File folder) throws IOException {
+        final File valid = new File(folder, SAMPLE);
+        final File invalid = new File(folder, INVALID_FRAME);
+        ImageIO.write(new BufferedImage(TILE_EDGE, TILE_EDGE, BufferedImage.TYPE_INT_ARGB), PNG, valid);
+        java.nio.file.Files.createFile(invalid.toPath());
+        final var progress = new ArrayList<Integer>();
+        final var files = List.of(valid, invalid, valid);
+        final var error = assertThrows(IOException.class,
+                () -> SequenceAtlas.prepare(files, LABEL, () -> false, progress::add));
+        assertTrue(error.getMessage().contains(invalid.getName()));
+        assertEquals(List.of(FIRST_FRAME), progress);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {50, 200, 500})
+    void keepsOneMeshBatchAndLinearBindings(int count, @TempDir File folder) throws IOException {
+        final File sample = new File(folder, SAMPLE);
+        ImageIO.write(new BufferedImage(TILE_EDGE, TILE_EDGE, BufferedImage.TYPE_INT_ARGB), PNG, sample);
+        final var files = java.util.Collections.nCopies(count, sample);
+        final var frames = SequenceAtlas.prepare(files, LABEL, () -> false, ignored -> {});
+        final var plan = new FrameAnimationImportPlan(
+                LABEL, frames, ParameterConfig.ofFrames(PARAMETER, LABEL, count, false),
+                DisplayStrategy.STEP_FLIPBOOK, KeyformBindingMode.LOCAL_NEIGHBORHOOD,
+                AnchorPoint.CENTER, CENTER, CENTER, DRAW_ORDER);
+        final var model = new FakeModel();
+        final var transactions = new FakeTransactionService();
+        final var stages = new java.util.LinkedHashMap<FrameProgress.Stage, Integer>();
+        final var result = new FrameAnimationImportService().execute(model, plan, transactions,
+                (stage, completed, total) -> {
+                    assertEquals(count, total);
+                    stages.put(stage, completed);
+                });
+        assertEquals(List.of(FrameProgress.Stage.MESHES, FrameProgress.Stage.TEXTURES, FrameProgress.Stage.KEYS,
+                FrameProgress.Stage.COMMIT, FrameProgress.Stage.DONE), List.copyOf(stages.keySet()));
+        assertEquals(count, stages.get(FrameProgress.Stage.TEXTURES));
+        assertEquals(count, stages.get(FrameProgress.Stage.KEYS));
+        assertEquals(count, result.value().orElseThrow().createdMeshIds().size());
+        assertEquals(SINGLE_BATCH, transactions.batches);
+        assertEquals(SINGLE_BATCH, model.drawables.batches);
+        assertEquals(SINGLE_BATCH, model.textures.registeredImages.size());
+        assertEquals(count, model.bindings.size());
+        assertTrue(model.bindings.stream().allMatch(call -> call.points().size() <= LOCAL_KEY_LIMIT));
+    }
+
+    @Test
+    void sharesPagesWithoutChangingFrameOrderOrCanvasSize(@TempDir File folder) throws IOException {
+        final File first = new File(folder, "first.png");
+        final File second = new File(folder, "second.png");
+        final File third = new File(folder, "third.png");
+        final BufferedImage image = new BufferedImage(32, 16, BufferedImage.TYPE_INT_ARGB);
+        ImageIO.write(image, "png", first);
+        image.setRGB(0, 0, 0xff112233);
+        ImageIO.write(image, "png", second);
+        ImageIO.write(image.getSubimage(0, 0, 16, 16), "png", third);
+        final List<Integer> progress = new ArrayList<>();
+        final var files = List.of(first, second, third);
+        final var frames = SequenceAtlas.prepare(files, LABEL, () -> false, progress::add);
+        assertEquals(List.of(1, 2, 3), progress);
+        final var tile = frames.get(1);
+        assertEquals(second.getName(), tile.name());
+        assertEquals(32, tile.width());
+        final var pixels = ImageIO.read(new java.io.ByteArrayInputStream(tile.page().copyBytes()));
+        assertEquals(0xff112233, pixels.getRGB(tile.x(), tile.y()));
+        final var geometry = FrameMeshAssembler.atlasGeometry(tile, true);
+        assertEquals(new Point2((float) tile.x() / pixels.getWidth(), 1f), geometry.uvs().get(0));
+        final FakeModel model = new FakeModel();
+        final var plan = new FrameAnimationImportPlan("Run", frames,
+                ParameterConfig.ofFrames("PARAM_RUN", "Run", frames.size(), true),
+                DisplayStrategy.STEP_FLIPBOOK, KeyformBindingMode.LOCAL_NEIGHBORHOOD, AnchorPoint.CENTER, 0f, 0f, 500);
+        final var result = new FrameAnimationImportService().execute(model, plan, new FakeTransactionService());
+        assertEquals(AuthoringTransactionOutcome.COMMITTED, result.outcome());
+        assertEquals(2, model.textures.registeredImages.size());
+        assertEquals(List.of(new ModelImageId("model_img_0")), model.textures.reused);
+        assertEquals(3, model.drawables.createdMeshes.size());
+        progress.clear();
+        assertThrows(CancellationException.class,
+                () -> SequenceAtlas.prepare(files, LABEL, () -> !progress.isEmpty(), progress::add));
+        assertEquals(List.of(1), progress);
+    }
 
     @Test
     void executesImportPlanSuccessfully() {
@@ -102,6 +203,14 @@ class FrameAnimationImportServiceTest {
     // --- Fake implementations for isolated unit testing ---
 
     private static final class FakeTransactionService implements AuthoringTransactionService {
+        int batches;
+
+        @Override
+        public void batchStoredSourceWrites(Runnable work) {
+            batches++;
+            work.run();
+        }
+
         @Override
         public <T> AuthoringTransactionResult<T> execute(
                 final AuthoringTransactionOptions options, final AuthoringTransactionWork<T> work) {
@@ -237,6 +346,7 @@ class FrameAnimationImportServiceTest {
     }
 
     private static final class FakeDrawables implements Drawables {
+        int batches;
         final List<Drawable> createdMeshes = new ArrayList<>();
         int counter = 0;
 
@@ -254,12 +364,12 @@ class FrameAnimationImportServiceTest {
         }
 
         @Override
-        public Drawable createWithSourceGeometry(
-                final String name,
-                final Part parent,
-                final int index,
-                final ArtMeshGeometry sourceGeometry,
-                final List<Point2> defaultPositions) {
+        public List<Drawable> createManyWithSourceGeometry(List<SourceGeometryRequest> requests) {
+            batches++;
+            return requests.stream().map(request -> createMesh(request.name())).toList();
+        }
+
+        private Drawable createMesh(final String name) {
             final FakeDrawable d = new FakeDrawable("Mesh_" + (counter++), name);
             createdMeshes.add(d);
             return d;
@@ -267,6 +377,15 @@ class FrameAnimationImportServiceTest {
     }
 
     private static final class FakeModelTextures implements ModelTextures {
+        final List<ModelImageId> reused = new ArrayList<>();
+
+        @Override
+        public ModelImageBinding bindModelImage(ModelImageId image, ArtMeshId target) {
+            reused.add(image);
+            return new ModelImageBinding("test-scope", new ModelId("model-1"), 1L,
+                    new RawImageId("raw_0"), image, Optional.of(target));
+        }
+
         final List<AuthorizedImageContent> registeredImages = new ArrayList<>();
         int counter = 0;
 

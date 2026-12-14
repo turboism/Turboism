@@ -23,6 +23,7 @@ final class EditorAuthoringScope {
     private final IdentityHashMap<Object, EditorUndoContribution> createdTargets = new IdentityHashMap<>();
     private final Set<String> rootUndoListenerKeys = new HashSet<>();
     private boolean sourceBatch;
+    private final IdentityHashMap<Object, Object> meshIndexes = new IdentityHashMap<>();
     private final IdentityHashMap<Object, Runnable> sourceEvaluations = new IdentityHashMap<>();
     private boolean recovering;
     private Object edit;
@@ -94,8 +95,13 @@ final class EditorAuthoringScope {
         sourceEvaluations.putIfAbsent(source, evaluation);
     }
 
+    <T> T meshIndex(Object source, Class<T> type, java.util.function.Supplier<T> factory) {
+        return type.cast(meshIndexes.computeIfAbsent(source, ignored -> factory.get()));
+    }
+
     void endSourceBatch() {
         sourceBatch = false;
+        meshIndexes.clear();
         final var evaluations = List.copyOf(sourceEvaluations.values());
         sourceEvaluations.clear();
         for (var evaluation : evaluations) evaluation.run();

@@ -41,7 +41,8 @@ final class EditorParameterBindingAccess implements ParameterBindingOperations {
 
     @FunctionalInterface
     interface BindingReader {
-        List<ParameterBinding> read(String identity, Object source, Object model, ParameterId parameterId);
+        List<ParameterBinding> read(
+                String identity, Object source, Object model, ParameterId parameterId, ParameterBindingTarget target);
     }
 
     @FunctionalInterface
@@ -512,7 +513,7 @@ final class EditorParameterBindingAccess implements ParameterBindingOperations {
     private ParameterBinding binding(final ParameterBindingTarget target) {
         Objects.requireNonNull(target, "target");
         currentGuard.requireCurrent(identity, model);
-        return bindingReader.read(identity, modelSource, model, parameterId).stream()
+        return bindingReader.read(identity, modelSource, model, parameterId, target).stream()
                 .filter(value -> value.target().equals(target))
                 .findFirst()
                 .orElse(null);

@@ -906,7 +906,7 @@ class EditorParameterBindingTransactionTest {
                     this,
                     PARAM,
                     (id, model) -> assertSame(this, model),
-                    (id, src, model, parameter) -> grid.bindings().isEmpty()
+                    (id, src, model, parameter, requested) -> grid.bindings().isEmpty()
                             ? List.of()
                             : List.of(new ParameterBinding(
                                     this.target,

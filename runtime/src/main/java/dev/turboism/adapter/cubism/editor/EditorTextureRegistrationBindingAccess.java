@@ -6,8 +6,11 @@ import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransaction
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
 import dev.turboism.adapter.cubism.editor.transaction.EditorUndoContribution;
 import dev.turboism.adapter.cubism.editor.transaction.VerifiedEditorAuthoringTransactionHost;
+import dev.turboism.adapter.cubism.optimization.modelopen.ImageDecodeBridge;
+import dev.turboism.adapter.cubism.optimization.modelopen.ImageDecodeBridge.PreparedPng;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorTextureSelectorContract;
+import dev.turboism.runtime.exec.RuntimeThreads;
 import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryChange;
@@ -31,6 +34,8 @@ import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Future;
 import java.util.function.Supplier;
 
 /**
@@ -545,10 +550,78 @@ final class EditorTextureRegistrationBindingAccess {
                 members.bindingDetail(binding.pluginId(), operationId));
     }
 
+    private static final int PREFETCH_LIMIT = 4;
+    private static final String DECODE_THREAD = "turboism-image-registration";
+    private static final String DECODE_FAILED = "Image preparation failed";
+    private PredecodeQueue predecode;
+
+    /** Only the editor thread owns the queue. Workers receive immutable PNG grants. */
+    void withImagePredecode(String identity, Object model, List<AuthorizedImageContent> images, Runnable work) {
+        requireRegisterBindAuthorization();
+        modelGuard.requireCurrent(identity, model);
+        if (!EditorHostThread.isCurrent()) {
+            work.run();
+            return;
+        }
+        final var previous = predecode;
+        try (var queue = new PredecodeQueue(images)) {
+            predecode = queue;
+            predecode.fill();
+            work.run();
+        } finally {
+            predecode = previous;
+        }
+    }
+
+    private final class PredecodeQueue implements AutoCloseable {
+        private final java.util.Iterator<AuthorizedImageContent> pending;
+        private final Map<AuthorizedImageContent, Future<PreparedPng>> resources = new java.util.IdentityHashMap<>();
+        private final java.util.concurrent.ExecutorService workers;
+
+        PredecodeQueue(List<AuthorizedImageContent> images) {
+            pending = List.copyOf(images).iterator();
+            final int parallelism = Math.min(PREFETCH_LIMIT, Runtime.getRuntime().availableProcessors());
+            workers = RuntimeThreads.fixedLane(parallelism, PREFETCH_LIMIT, RuntimeThreads.daemonThreads(DECODE_THREAD));
+        }
+
+        void fill() {
+            while (resources.size() < PREFETCH_LIMIT && pending.hasNext()) {
+                final var image = pending.next();
+                if (image.consumed() || resources.containsKey(image)) continue;
+                resources.put(image, workers.submit(() -> ImageDecodeBridge.preparePng(image.copyBytes())));
+            }
+        }
+
+        PreparedPng take(AuthorizedImageContent image) {
+            final var task = resources.remove(image);
+            if (task == null) return null;
+            try {
+                final var resource = task.get();
+                fill();
+                return resource;
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException(DECODE_FAILED, interrupted);
+            } catch (ExecutionException failure) {
+                final var cause = failure.getCause();
+                if (cause instanceof Error error) throw error;
+                if (cause instanceof RuntimeException runtime) throw runtime;
+                throw new IllegalStateException(DECODE_FAILED, cause);
+            }
+        }
+
+        @Override
+        public void close() {
+            workers.shutdownNow();
+        }
+    }
+
     private Object decodeResource(final AuthorizedImageContent image) {
         final Object colorType = resolver.readStaticField(IMAGE_COLOR_TYPE);
         final Object resource = resolver.construct(IMAGE_RESOURCE_CREATE, image.copyBytes(), colorType, Boolean.TRUE);
-        final Object decoded = resolver.invoke(IMAGE_RESOURCE_IMAGE, resource);
+        final var prepared = predecode == null ? null : predecode.take(image);
+        final Object decoded = prepared == null ? resolver.invoke(IMAGE_RESOURCE_IMAGE, resource)
+                : prepared.during(() -> resolver.invoke(IMAGE_RESOURCE_IMAGE, resource));
         if (decoded == null) {
             throw new IllegalStateException("Cubism image decode produced no image.");
         }

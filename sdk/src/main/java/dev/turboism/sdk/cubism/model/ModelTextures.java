@@ -196,6 +196,19 @@ public interface ModelTextures {
     }
 
     /**
+     * Allows the host to decode upcoming images while the caller registers earlier images.
+     * Only registration consumes a grant. Implementations can run the work without prefetching.
+     *
+     * @param images grants in registration order
+     * @param work synchronous registration work on the editor thread
+     */
+    @CubismEditor(from = "5.0.00")
+    default void withImagePredecode(final List<AuthorizedImageContent> images, final Runnable work) {
+        Objects.requireNonNull(images);
+        work.run();
+    }
+
+    /**
      * Binds an already-registered model image to an unbound ArtMesh.
      *
      * <p>Binding the same image to the same ArtMesh again is a no-change

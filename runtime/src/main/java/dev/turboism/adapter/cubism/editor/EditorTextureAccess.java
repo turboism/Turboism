@@ -279,6 +279,12 @@ final class EditorTextureAccess {
         }
 
         @Override
+        public void withImagePredecode(
+                final List<dev.turboism.sdk.cubism.model.AuthorizedImageContent> images, final Runnable work) {
+            registrationBindingAccess.withImagePredecode(identity, model, images, work);
+        }
+
+        @Override
         public ModelImageBinding registerImageAndBind(final AuthorizedImageContent image, final ArtMeshId target) {
             return registrationBindingAccess.registerImageAndBind(identity, source, model, image, target);
         }

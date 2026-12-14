@@ -294,11 +294,15 @@ class PermissionCheckedModelForwardingTest {
         final var textures = facade(delegate, permissions).model().active().textures();
 
         if (writeGranted) {
-            assertSame(BINDING, textures.registerImageAndBind(imageGrant(), MESH_ID));
+            final var grant = imageGrant();
+            textures.withImagePredecode(List.of(grant),
+                    () -> assertSame(BINDING, textures.registerImageAndBind(grant, MESH_ID)));
             assertSame(BINDING, textures.bindModelImage(MODEL_IMAGE_ID, MESH_ID));
             assertEquals(List.of("textures", "registerImageAndBind:ArtMeshA", "bindModelImage:ArtMeshA"), calls);
         } else {
             assertThrows(CubismPermissionException.class, () -> textures.registerImageAndBind(imageGrant(), MESH_ID));
+            assertThrows(CubismPermissionException.class,
+                    () -> textures.withImagePredecode(List.of(imageGrant()), () -> {}));
             assertThrows(CubismPermissionException.class, () -> textures.bindModelImage(MODEL_IMAGE_ID, MESH_ID));
             assertEquals(
                     List.of("textures"),
