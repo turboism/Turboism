@@ -1,5 +1,6 @@
 package dev.turboism.kernel;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -10,6 +11,7 @@ import dev.turboism.adapter.host.HostSession;
 import dev.turboism.core.runtime.DefaultWorkBudgetPolicy;
 import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.core.runtime.work.PluginWorkExecutorRegistry;
+import dev.turboism.pluginmanagement.RuntimePluginManagementService;
 import dev.turboism.sdk.plugin.PluginContext;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -18,6 +20,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.util.List;
 import java.util.Optional;
 import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
@@ -620,6 +623,175 @@ class PluginHotReloadIntegrationTest {
         } finally {
             System.clearProperty(replayProp);
         }
+    }
+
+    @Test
+    void hotUnloadRejectsActiveGenerationThatIsNotHotReloadable() throws Exception {
+        final Path home = temporary.resolve("unsafe-unload-home");
+        final Path installed = home.resolve("plugins/" + PLUGIN_ID + ".jar");
+        writeJar(installed, PLUGIN_ID, "0.1.0", false, false, """
+                package dev.example.hotreloadable;
+                import dev.turboism.sdk.plugin.*;
+                public final class TestEntrypoint implements TurboismPlugin {}
+                """);
+
+        try (LocalPluginRuntime runtime = createRuntime(home)) {
+            runtime.loadAll();
+            final PluginHotReloadCoordinator coordinator = runtime.hotReloadCoordinator();
+            assertTrue(coordinator.isLoaded(PLUGIN_ID));
+
+            final var result = coordinator.hotUnload(PLUGIN_ID);
+
+            assertFalse(result.succeeded());
+            assertEquals("ACTIVE_GENERATION_UNSAFE", result.code());
+            assertTrue(coordinator.isLoaded(PLUGIN_ID));
+            assertEquals(
+                    dev.turboism.core.lifecycle.PluginLifecycleState.ENABLED,
+                    coordinator.findLoaded(PLUGIN_ID).orElseThrow().runtime().state());
+        }
+    }
+
+    @Test
+    void hotLoadRejectsRequiredDependencyVersionMismatch() throws Exception {
+        final Path home = temporary.resolve("version-mismatch-home");
+        final String providerId = "dev.example.provider";
+        final String consumerId = "dev.example.consumer";
+        writeJar(home.resolve("plugins/" + providerId + ".jar"), providerId, "0.1.0", true, false, """
+                package dev.example.provider;
+                import dev.turboism.sdk.plugin.*;
+                public final class TestEntrypoint implements TurboismPlugin {}
+                """);
+        final Path consumerJar = temporary.resolve("consumer.jar");
+        final String descriptor = """
+                {
+                  "format": "turboism.plugin.meta",
+                  "schemaVersion": 3,
+                  "id": "%s",
+                  "name": "Consumer",
+                  "version": "0.1.0",
+                  "description": "Test",
+                  "entrypoints": ["dev.example.consumer.TestEntrypoint"],
+                  "turboismApi": "[0.67.0,1.0.0)",
+                  "authors": [{"name": "Test"}],
+                  "license": "Test",
+                  "website": "https://turboism.dev",
+                  "resources": [],
+                  "i18n": {"baseName": "META-INF/turboism/i18n/messages", "locales": []},
+                  "dependencies": [{
+                    "id": "%s",
+                    "version": "[0.2.0,1.0.0)",
+                    "type": "required",
+                    "ordering": "after"
+                  }],
+                  "permissions": [],
+                  "capabilities": [],
+                  "environment": {"requiresCubism": false, "ui": "none"},
+                  "lifecycle": {"hotReload": true},
+                  "category": "workflow",
+                  "tags": ["test"]
+                }
+                """.formatted(consumerId, providerId);
+        writeJarWithDescriptor(consumerJar, consumerId, descriptor, """
+                package dev.example.consumer;
+                import dev.turboism.sdk.plugin.*;
+                public final class TestEntrypoint implements TurboismPlugin {}
+                """);
+
+        try (LocalPluginRuntime runtime = createRuntime(home)) {
+            runtime.loadAll();
+            final PluginHotReloadCoordinator coordinator = runtime.hotReloadCoordinator();
+            assertTrue(coordinator.isLoaded(providerId));
+
+            final var result = coordinator.hotLoad(consumerJar);
+
+            assertFalse(result.succeeded());
+            assertEquals("DEPENDENCIES_UNSATISFIED", result.code());
+            assertFalse(coordinator.isLoaded(consumerId));
+        }
+    }
+
+    @Test
+    void hotReplaceRequiresEnabledActiveGeneration() throws Exception {
+        final Path home = temporary.resolve("replace-active-home");
+        final Path installed = home.resolve("plugins/" + PLUGIN_ID + ".jar");
+        writeJar(installed, PLUGIN_ID, "0.1.0", true, false, """
+                package dev.example.hotreloadable;
+                import dev.turboism.sdk.plugin.*;
+                public final class TestEntrypoint implements TurboismPlugin {}
+                """);
+        final byte[] original = Files.readAllBytes(installed);
+        final Path replacement = temporary.resolve("replace-v2.jar");
+        writeJar(replacement, PLUGIN_ID, "0.2.0", true, false, """
+                package dev.example.hotreloadable;
+                import dev.turboism.sdk.plugin.*;
+                public final class TestEntrypoint implements TurboismPlugin {}
+                """);
+
+        try (LocalPluginRuntime runtime = createRuntime(home)) {
+            final PluginHotReloadCoordinator coordinator = runtime.hotReloadCoordinator();
+            final var unloaded = coordinator.hotReplace(PLUGIN_ID, replacement, installed);
+            assertFalse(unloaded.succeeded());
+            assertEquals("PLUGIN_NOT_LOADED", unloaded.code());
+            assertArrayEquals(original, Files.readAllBytes(installed));
+
+            runtime.loadAll();
+            assertTrue(coordinator.isLoaded(PLUGIN_ID));
+            new dev.turboism.config.RuntimeConfigRepository(home, ignored -> {}).setPluginEnabled(PLUGIN_ID, false);
+
+            final var disabled = coordinator.hotReplace(PLUGIN_ID, replacement, installed);
+            assertFalse(disabled.succeeded());
+            assertEquals("PLUGIN_DISABLED", disabled.code());
+            assertEquals(
+                    "0.1.0",
+                    coordinator
+                            .findLoaded(PLUGIN_ID)
+                            .orElseThrow()
+                            .runtime()
+                            .descriptor()
+                            .version());
+            assertArrayEquals(original, Files.readAllBytes(installed));
+        }
+    }
+
+    @Test
+    void uninstallWithPendingUpdateUsesRestartTransaction() throws Exception {
+        final Path home = temporary.resolve("uninstall-pending-home");
+        final Path installed = home.resolve("plugins/" + PLUGIN_ID + ".jar");
+        writeJar(installed, PLUGIN_ID, "0.1.0", true, false, """
+                package dev.example.hotreloadable;
+                import dev.turboism.sdk.plugin.*;
+                public final class TestEntrypoint implements TurboismPlugin {}
+                """);
+        final Path updateSource = temporary.resolve("update-source.jar");
+        writeJar(updateSource, PLUGIN_ID, "0.2.0", true, false, """
+                package dev.example.hotreloadable;
+                import dev.turboism.sdk.plugin.*;
+                public final class TestEntrypoint implements TurboismPlugin {}
+                """);
+
+        try (LocalPluginRuntime runtime = createRuntime(home)) {
+            runtime.loadAll();
+            final PluginHotReloadCoordinator coordinator = runtime.hotReloadCoordinator();
+            assertTrue(coordinator.isLoaded(PLUGIN_ID));
+            try (RuntimePluginManagementService service =
+                    new RuntimePluginManagementService(home, () -> Optional.of(updateSource), List::of)) {
+                service.bindHotReloadCoordinator(coordinator);
+                assertEquals("PLUGIN_INSTALL_PENDING", service.install().code());
+                assertEquals(
+                        "INSTALL", service.pendingChanges().changes().get(0).operation());
+
+                final var result = service.uninstall(PLUGIN_ID);
+
+                assertEquals("PLUGIN_UNINSTALL_PENDING", result.code());
+                assertTrue(Files.exists(installed));
+                assertEquals(1, service.pendingChanges().changes().size());
+                assertEquals(
+                        "UNINSTALL", service.pendingChanges().changes().get(0).operation());
+                assertTrue(coordinator.isLoaded(PLUGIN_ID));
+            }
+        }
+        assertTrue(RuntimePluginManagementService.applyPending(home).applied());
+        assertFalse(Files.exists(installed));
     }
 
     private LocalPluginRuntime createRuntime(final Path home) throws IOException {

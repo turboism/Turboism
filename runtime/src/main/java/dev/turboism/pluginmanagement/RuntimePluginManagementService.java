@@ -470,23 +470,33 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
                 "Plugin changes are blocked until the pending operations journal is recovered.");
     }
 
+    private boolean hasPendingOperation(final String pluginId) {
+        try {
+            return pending.operations().stream()
+                    .anyMatch(operation -> operation.pluginId().equals(pluginId));
+        } catch (RuntimeException invalid) {
+            return true;
+        }
+    }
+
     @Override
     public synchronized OperationResult uninstall(final String pluginId) {
         if (CORE_PLUGIN_ID.equals(pluginId)) {
             return OperationResult.rejected(
                     "PLUGIN_CORE_PROTECTED", "The Turboism framework component cannot be uninstalled.");
         }
-        if (pending.recoveryRequired()) return pendingRecoveryRequired();
-        if (installedArchive(pluginId).isEmpty()) {
-            return OperationResult.rejected("PLUGIN_NOT_INSTALLED", "Plugin is not installed.");
-        }
-        if (hotReloadCoordinator != null && hotReloadCoordinator.isLoaded(pluginId)) {
-            final var hotResult = hotReloadCoordinator.hotUnload(pluginId);
-            if (hotResult.succeeded()) {
-                final Optional<Path> archive = installedArchive(pluginId);
-                if (archive.isPresent()) {
+        synchronized (PluginUpdateGate.rootLock(home)) {
+            if (pending.recoveryRequired()) return pendingRecoveryRequired();
+            final List<Path> archives = installedPaths(pluginId);
+            if (archives.isEmpty()) {
+                return OperationResult.rejected("PLUGIN_NOT_INSTALLED", "Plugin is not installed.");
+            }
+            final boolean hotEligible = archives.size() == 1 && !hasPendingOperation(pluginId);
+            if (hotEligible && hotReloadCoordinator != null && hotReloadCoordinator.isLoaded(pluginId)) {
+                final var hotResult = hotReloadCoordinator.hotUnload(pluginId);
+                if (hotResult.succeeded()) {
                     try {
-                        Files.deleteIfExists(archive.get());
+                        Files.deleteIfExists(archives.get(0));
                         return OperationResult.accepted(
                                 "PLUGIN_HOT_APPLIED", "Plugin was uninstalled and applied immediately.");
                     } catch (IOException locked) {
@@ -494,14 +504,15 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
                     }
                 }
             }
+            final PendingPluginOperations.StagedUninstall result = pending.stageUninstall(pluginId);
+            if (result.accepted()) {
+                return OperationResult.accepted(
+                        result.code(), "Plugin uninstall is pending; restart Cubism to apply it.");
+            }
+            return result.code().equals("PLUGIN_PENDING_RECOVERY_REQUIRED")
+                    ? pendingRecoveryRequired()
+                    : OperationResult.rejected(result.code(), "Plugin uninstall could not be staged.");
         }
-        final PendingPluginOperations.StagedUninstall result = pending.stageUninstall(pluginId);
-        if (result.accepted()) {
-            return OperationResult.accepted(result.code(), "Plugin uninstall is pending; restart Cubism to apply it.");
-        }
-        return result.code().equals("PLUGIN_PENDING_RECOVERY_REQUIRED")
-                ? pendingRecoveryRequired()
-                : OperationResult.rejected(result.code(), "Plugin uninstall could not be staged.");
     }
 
     @Override

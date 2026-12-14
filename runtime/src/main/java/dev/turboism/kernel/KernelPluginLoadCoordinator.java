@@ -62,7 +62,7 @@ final class KernelPluginLoadCoordinator {
         this.shutdown = java.util.Objects.requireNonNull(shutdown, "shutdown");
         this.loaded = loaded;
         this.log = log;
-        this.hotReloadCoordinator = new PluginHotReloadCoordinator(discovery, loader, shutdown, loaded, log);
+        this.hotReloadCoordinator = new PluginHotReloadCoordinator(this.home, discovery, loader, shutdown, loaded, log);
     }
 
     PluginHotReloadCoordinator hotReloadCoordinator() {

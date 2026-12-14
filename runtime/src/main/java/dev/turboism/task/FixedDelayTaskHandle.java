@@ -192,8 +192,7 @@ final class FixedDelayTaskHandle extends AbstractRuntimeTaskHandle {
                                 runCount,
                                 TaskRunOutcomeStatus.TIMED_OUT,
                                 Optional.of(failure(
-                                        "TASK_TIMED_OUT",
-                                        "Scheduled plugin task exceeded the runtime work budget."))));
+                                        "TASK_TIMED_OUT", "Scheduled plugin task exceeded the runtime work budget."))));
                         running = false;
                     }
                     runningToken = null;

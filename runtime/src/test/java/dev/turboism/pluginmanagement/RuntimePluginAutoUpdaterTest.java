@@ -674,6 +674,9 @@ final class RuntimePluginAutoUpdaterTest {
         final RuntimeScheduler scheduler = RuntimeTestKit.scheduler(Clock.systemUTC(), 1, 8);
         final RuntimePluginAutoUpdater updater = updaterFor(artifact, "0.2.0", true, diagnostics, scheduler);
         try (LocalPluginRuntime runtime = previewRuntime(home)) {
+            runtime.loadAll();
+            assertTrue(runtime.hotReloadCoordinator().isLoaded(pluginId));
+            assertEquals("0.1.0", runtime.loadedPlugins().get(0).version());
             updater.bindHotReloadCoordinator(runtime.hotReloadCoordinator());
             final PluginAutoUpdateControl.Snapshot snapshot =
                     updater.checkForPluginUpdates().toCompletableFuture().get(5, TimeUnit.SECONDS);
@@ -717,6 +720,9 @@ final class RuntimePluginAutoUpdaterTest {
         final RuntimeScheduler scheduler = RuntimeTestKit.scheduler(Clock.systemUTC(), 1, 8);
         final RuntimePluginAutoUpdater updater = updaterFor(artifact, "0.2.0", true, diagnostics, scheduler);
         try (LocalPluginRuntime runtime = previewRuntime(home)) {
+            runtime.loadAll();
+            assertTrue(runtime.hotReloadCoordinator().isLoaded(pluginId));
+            assertEquals("0.1.0", runtime.loadedPlugins().get(0).version());
             updater.bindHotReloadCoordinator(runtime.hotReloadCoordinator());
             final PluginAutoUpdateControl.Snapshot snapshot =
                     updater.checkForPluginUpdates().toCompletableFuture().get(5, TimeUnit.SECONDS);
@@ -734,6 +740,47 @@ final class RuntimePluginAutoUpdaterTest {
                     runtime.loadedPlugins().stream()
                             .noneMatch(plugin -> pluginId.equals(plugin.id()) && "0.2.0".equals(plugin.version())),
                     "the rolled back generation must not stay loaded");
+        } finally {
+            updater.close();
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void disabledPluginUpdateStagesWithoutHotStartingTheDisabledPlugin() throws Exception {
+        final String pluginId = "dev.turboism.plugin.hotcycle";
+        final Path installedJar = home.resolve("plugins/" + pluginId + ".jar");
+        final byte[] original = compiledPlugin(pluginId, "0.1.0", false);
+        Files.createDirectories(installedJar.getParent());
+        Files.write(installedJar, original);
+        new RuntimeConfigRepository(home, ignored -> {}).setPluginEnabled(pluginId, false);
+
+        final byte[] replacement = compiledPlugin(pluginId, "0.2.0", false);
+        final BuiltArtifact artifact = artifactFor(pluginId, "hotcycle", "0.2.0", replacement);
+        final List<String> diagnostics = new ArrayList<>();
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler(Clock.systemUTC(), 1, 8);
+        final RuntimePluginAutoUpdater updater = updaterFor(artifact, "0.2.0", true, diagnostics, scheduler);
+        try (LocalPluginRuntime runtime = previewRuntime(home)) {
+            runtime.loadAll();
+            assertFalse(runtime.hotReloadCoordinator().isLoaded(pluginId));
+            updater.bindHotReloadCoordinator(runtime.hotReloadCoordinator());
+            final PluginAutoUpdateControl.Snapshot snapshot =
+                    updater.checkForPluginUpdates().toCompletableFuture().get(5, TimeUnit.SECONDS);
+
+            assertEquals(PluginAutoUpdateControl.Status.UPDATES_STAGED, snapshot.status());
+            assertEquals(Map.of(pluginId, "0.2.0"), snapshot.stagedUpdates());
+            assertFalse(runtime.hotReloadCoordinator().isLoaded(pluginId));
+            assertArrayEquals(original, Files.readAllBytes(installedJar));
+            final var operations = new PendingPluginOperations(home).operations();
+            assertEquals(1, operations.size());
+            assertEquals("INSTALL", operations.get(0).type());
+            assertEquals("0.2.0", operations.get(0).version());
+
+            assertTrue(RuntimePluginManagementService.applyPending(home).applied());
+            assertArrayEquals(replacement, Files.readAllBytes(installedJar));
+            assertTrue(new RuntimeConfigRepository(home, ignored -> {})
+                    .disabledPlugins()
+                    .contains(pluginId));
         } finally {
             updater.close();
             scheduler.shutdown();

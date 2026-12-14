@@ -75,6 +75,7 @@ public final class RuntimePluginAutoUpdater implements PluginAutoUpdateControl {
     static volatile Runnable testBetweenStageAndHotApplyHook;
 
     private static final String DESCRIPTOR_ENTRY = "META-INF/turboism/plugin.json";
+    private static final String JAR_SUFFIX = ".jar";
 
     private final Path home;
     private final Path pluginsDirectory;
@@ -575,6 +576,14 @@ public final class RuntimePluginAutoUpdater implements PluginAutoUpdateControl {
                     report("PLUGIN_UPDATE_GATE_LOCKED");
                     return StageAttempt.FAILED;
                 }
+                final InstalledState current = readInstalledState();
+                if (current == null
+                        || current.pendingUninstallIds().contains(update.pluginId())
+                        || !update.installedVersion()
+                                .equals(current.effectiveVersions().get(update.pluginId()))) {
+                    report("PLUGIN_UPDATE_TARGET_CHANGED");
+                    return StageAttempt.FAILED;
+                }
                 final PendingPluginOperations.StagedInstall staged = pending.stage(tempJar);
                 if (!staged.accepted() || staged.prepared() == null) {
                     report(staged.code());
@@ -594,7 +603,7 @@ public final class RuntimePluginAutoUpdater implements PluginAutoUpdateControl {
                 if (update.release().hotReload()
                         && hotReloadCoordinator != null
                         && pending.canHotApply(update.pluginId())) {
-                    final Path target = pluginsDirectory.resolve(update.pluginId() + ".jar");
+                    final Path target = pluginsDirectory.resolve(update.pluginId() + JAR_SUFFIX);
                     if (Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS)
                             && hotReloadCoordinator.isHotReloadSafe(
                                     staged.prepared().stagedJar())) {
@@ -711,7 +720,7 @@ public final class RuntimePluginAutoUpdater implements PluginAutoUpdateControl {
                 confinedFiles.rejectLinks(pluginsDirectory);
                 try (var entries = Files.list(pluginsDirectory)) {
                     for (Path jar : entries.filter(path -> Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS))
-                            .filter(path -> path.getFileName().toString().endsWith(".jar"))
+                            .filter(path -> path.getFileName().toString().endsWith(JAR_SUFFIX))
                             .sorted()
                             .toList()) {
                         final Optional<PluginArchiveMetadata> metadata = PluginArchiveMetadata.read(jar);
@@ -733,9 +742,9 @@ public final class RuntimePluginAutoUpdater implements PluginAutoUpdateControl {
             final Map<String, String> alreadyStaged = new LinkedHashMap<>();
             final Map<String, String> persistedStaged = stateStore.read().stagedUpdates();
             for (PendingPluginOperations.Operation operation : pending.operations()) {
-                if ("UNINSTALL".equals(operation.type())) {
+                if (PendingPluginOperations.TYPE_UNINSTALL.equals(operation.type())) {
                     pendingUninstalls.add(operation.pluginId());
-                } else if ("INSTALL".equals(operation.type())) {
+                } else if (PendingPluginOperations.TYPE_INSTALL.equals(operation.type())) {
                     try {
                         final PluginVersion stagedVersion = PluginVersion.parse(operation.version());
                         final PluginVersion current = installedVersions.get(operation.pluginId());

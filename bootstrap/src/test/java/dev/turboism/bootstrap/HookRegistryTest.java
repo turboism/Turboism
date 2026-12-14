@@ -154,8 +154,8 @@ final class HookRegistryTest {
         registry.enroll(contributor("HOOK_FATAL", false), () -> {
             throw fatal;
         });
-        final OutOfMemoryError thrown = assertThrows(
-                OutOfMemoryError.class, () -> registry.closeAll(message -> {}, message -> {}));
+        final OutOfMemoryError thrown =
+                assertThrows(OutOfMemoryError.class, () -> registry.closeAll(message -> {}, message -> {}));
         assertSame(fatal, thrown);
         assertFalse(registry.contains("HOOK_FATAL"), "a fatal cleanup failure is not an active binding");
     }

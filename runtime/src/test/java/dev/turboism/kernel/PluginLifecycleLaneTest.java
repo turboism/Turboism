@@ -7,8 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Duration;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
@@ -163,8 +163,8 @@ class PluginLifecycleLaneTest {
             });
             invocation.workerDone.get(5, TimeUnit.SECONDS);
             assertTrue(invocation.result.isDone(), "a fatal worker failure must settle the result");
-            final StackOverflowError thrown = assertThrows(
-                    StackOverflowError.class, () -> lane.await(invocation, Duration.ofSeconds(2), null));
+            final StackOverflowError thrown =
+                    assertThrows(StackOverflowError.class, () -> lane.await(invocation, Duration.ofSeconds(2), null));
             assertSame(fatal, thrown, "await must propagate the original fatal error");
         } finally {
             lane.shutdown();
@@ -208,8 +208,7 @@ class PluginLifecycleLaneTest {
             });
             invocation.workerDone.get(5, TimeUnit.SECONDS);
             assertFalse(Thread.currentThread().isInterrupted(), "worker failure must not mark the caller");
-            final PluginLifecycleLane.AwaitResult<Void> result =
-                    lane.await(invocation, Duration.ofSeconds(2), null);
+            final PluginLifecycleLane.AwaitResult<Void> result = lane.await(invocation, Duration.ofSeconds(2), null);
             assertEquals(PluginLifecycleLane.Outcome.FAILED, result.outcome);
             assertTrue(result.failure instanceof InterruptedException);
             assertFalse(Thread.currentThread().isInterrupted(), "await must preserve the caller interrupt state");

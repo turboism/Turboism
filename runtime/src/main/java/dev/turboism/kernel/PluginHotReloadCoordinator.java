@@ -1,5 +1,7 @@
 package dev.turboism.kernel;
 
+import dev.turboism.config.RuntimeConfigRepository;
+import dev.turboism.core.dependency.DependencyResolver;
 import dev.turboism.sdk.plugin.PluginDescriptor;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -31,8 +33,10 @@ public final class PluginHotReloadCoordinator {
     private final KernelPluginShutdown shutdown;
     private final List<LocalPluginRuntime.LoadedPlugin> loaded;
     private final KernelLog log;
+    private final RuntimeConfigRepository config;
 
     public PluginHotReloadCoordinator(
+            final Path home,
             final KernelPluginDiscovery discovery,
             final PluginClassLoader loader,
             final KernelPluginShutdown shutdown,
@@ -43,6 +47,7 @@ public final class PluginHotReloadCoordinator {
         this.shutdown = Objects.requireNonNull(shutdown, "shutdown");
         this.loaded = Objects.requireNonNull(loaded, "loaded");
         this.log = Objects.requireNonNull(log, "log");
+        this.config = new RuntimeConfigRepository(home, code -> log.warn("plugin-loader", code));
     }
 
     /**
@@ -71,7 +76,10 @@ public final class PluginHotReloadCoordinator {
      * @return {@code true} if descriptor and JAR satisfy fail-closed hot-reload criteria
      */
     public boolean isHotReloadSafe(final PluginDescriptor descriptor, final Path jarPath) {
-        if (descriptor == null || CORE_ID.equals(descriptor.id())) {
+        if (descriptor == null
+                || CORE_ID.equals(descriptor.id())
+                || jarPath == null
+                || !Files.isRegularFile(jarPath, LinkOption.NOFOLLOW_LINKS)) {
             return false;
         }
         if (!descriptor.hotReload()) {
@@ -106,15 +114,18 @@ public final class PluginHotReloadCoordinator {
      * @return the hot-load outcome
      */
     public synchronized HotReloadResult hotLoad(final Path jarPath) {
-        if (!isHotReloadSafe(jarPath)) {
+        if (jarPath == null || !Files.isRegularFile(jarPath, LinkOption.NOFOLLOW_LINKS)) {
             return HotReloadResult.rejected("HOT_RELOAD_UNSAFE", "Plugin is not admitted for hot loading.");
         }
         final List<LocalPluginRuntime.PluginFailure> failures = new ArrayList<>();
         final PreviewPluginCandidate candidate = discovery.readCandidate(jarPath, failures);
-        if (candidate == null) {
-            return HotReloadResult.failed("CANDIDATE_READ_FAILED", "Failed to read plugin candidate.");
+        if (candidate == null || !isHotReloadSafe(candidate.descriptor(), jarPath)) {
+            return HotReloadResult.rejected("HOT_RELOAD_UNSAFE", "Plugin is not admitted for hot loading.");
         }
         final String pluginId = candidate.descriptor().id();
+        if (isConfiguredDisabled(pluginId)) {
+            return HotReloadResult.rejected("PLUGIN_DISABLED", "Plugin is configured disabled.");
+        }
         if (isLoaded(pluginId)) {
             return HotReloadResult.rejected("PLUGIN_ALREADY_LOADED", "Plugin is already loaded in this session.");
         }
@@ -146,6 +157,9 @@ public final class PluginHotReloadCoordinator {
         if (live == null) {
             return HotReloadResult.success();
         }
+        if (!isHotReloadSafe(live.runtime().descriptor(), live.jar())) {
+            return HotReloadResult.rejected("ACTIVE_GENERATION_UNSAFE", "Active generation is not hot-unload safe.");
+        }
         if (hasActiveDependents(pluginId)) {
             return HotReloadResult.rejected("DEPENDENTS_ACTIVE", "Active plugins depend on this plugin.");
         }
@@ -169,8 +183,19 @@ public final class PluginHotReloadCoordinator {
      */
     public synchronized HotReloadResult hotReload(
             final String pluginId, final Path newJarPath, final Path rollbackJarPath) {
-        if (!isHotReloadSafe(newJarPath)) {
+        if (newJarPath == null || !Files.isRegularFile(newJarPath, LinkOption.NOFOLLOW_LINKS)) {
             return HotReloadResult.rejected("HOT_RELOAD_UNSAFE", "Replacement JAR is not admitted for hot reload.");
+        }
+        final List<LocalPluginRuntime.PluginFailure> candidateFailures = new ArrayList<>();
+        final PreviewPluginCandidate candidate = discovery.readCandidate(newJarPath, candidateFailures);
+        if (candidate == null || !isHotReloadSafe(candidate.descriptor(), newJarPath)) {
+            return HotReloadResult.rejected("HOT_RELOAD_UNSAFE", "Replacement JAR is not admitted for hot reload.");
+        }
+        if (!pluginId.equals(candidate.descriptor().id())) {
+            return HotReloadResult.rejected("HOT_RELOAD_UNSAFE", "Replacement plugin ID does not match.");
+        }
+        if (isConfiguredDisabled(pluginId)) {
+            return HotReloadResult.rejected("PLUGIN_DISABLED", "Plugin is configured disabled.");
         }
         final LocalPluginRuntime.LoadedPlugin live = findLoaded(pluginId).orElse(null);
         if (live != null && !isHotReloadSafe(live.runtime().descriptor(), live.jar())) {
@@ -178,6 +203,9 @@ public final class PluginHotReloadCoordinator {
         }
         if (hasActiveDependents(pluginId)) {
             return HotReloadResult.rejected("DEPENDENTS_ACTIVE", "Active plugins depend on this plugin.");
+        }
+        if (!dependenciesSatisfied(candidate.descriptor())) {
+            return HotReloadResult.rejected("DEPENDENCIES_UNSATISFIED", "Required dependencies are not active.");
         }
         if (live != null) {
             shutdown.fence(List.of(live));
@@ -191,16 +219,13 @@ public final class PluginHotReloadCoordinator {
             }
         }
         final List<LocalPluginRuntime.PluginFailure> failures = new ArrayList<>();
-        final PreviewPluginCandidate candidate = discovery.readCandidate(newJarPath, failures);
-        if (candidate != null && dependenciesSatisfied(candidate.descriptor())) {
-            final LocalPluginRuntime.LoadedPluginSummary summary = loader.load(candidate, failures);
-            if (summary != null) {
-                log.info(
-                        pluginId,
-                        "Plugin lifecycle: hot reload succeeded version="
-                                + candidate.descriptor().version());
-                return HotReloadResult.success();
-            }
+        final LocalPluginRuntime.LoadedPluginSummary summary = loader.load(candidate, failures);
+        if (summary != null) {
+            log.info(
+                    pluginId,
+                    "Plugin lifecycle: hot reload succeeded version="
+                            + candidate.descriptor().version());
+            return HotReloadResult.success();
         }
         // Failure: roll back to the previous generation when one is available. A rollback only
         // counts once the previous generation actually loaded again: a discarded or null load
@@ -209,7 +234,11 @@ public final class PluginHotReloadCoordinator {
         if (rollbackJarPath != null && Files.isRegularFile(rollbackJarPath, LinkOption.NOFOLLOW_LINKS)) {
             final List<LocalPluginRuntime.PluginFailure> rollbackFailures = new ArrayList<>();
             final PreviewPluginCandidate rollbackCandidate = discovery.readCandidate(rollbackJarPath, rollbackFailures);
-            if (rollbackCandidate != null && loader.load(rollbackCandidate, rollbackFailures) != null) {
+            if (rollbackCandidate != null
+                    && pluginId.equals(rollbackCandidate.descriptor().id())
+                    && isHotReloadSafe(rollbackCandidate.descriptor(), rollbackJarPath)
+                    && dependenciesSatisfied(rollbackCandidate.descriptor())
+                    && loader.load(rollbackCandidate, rollbackFailures) != null) {
                 log.warn(pluginId, "Plugin lifecycle: hot reload failed; rolled back to previous generation");
                 return HotReloadResult.rolledBack(
                         "HOT_RELOAD_FAILED", "New generation failed to start; rolled back to previous generation.");
@@ -245,13 +274,18 @@ public final class PluginHotReloadCoordinator {
                 || !isHotReloadSafe(candidate.descriptor(), stagedJar)) {
             return HotReloadResult.rejected("HOT_RELOAD_UNSAFE", "Replacement plugin is not admitted.");
         }
+        if (isConfiguredDisabled(pluginId)) {
+            return HotReloadResult.rejected("PLUGIN_DISABLED", "Plugin is configured disabled.");
+        }
         final LocalPluginRuntime.LoadedPlugin live = findLoaded(pluginId).orElse(null);
-        if (live != null
-                && (!isHotReloadSafe(live.runtime().descriptor(), live.jar())
-                        || !live.jar()
-                                .toAbsolutePath()
-                                .normalize()
-                                .equals(installedJar.toAbsolutePath().normalize()))) {
+        if (live == null) {
+            return HotReloadResult.rejected("PLUGIN_NOT_LOADED", "Update requires an active plugin generation.");
+        }
+        if (!isHotReloadSafe(live.runtime().descriptor(), live.jar())
+                || !live.jar()
+                        .toAbsolutePath()
+                        .normalize()
+                        .equals(installedJar.toAbsolutePath().normalize())) {
             return HotReloadResult.rejected("ACTIVE_GENERATION_UNSAFE", "Active generation cannot be replaced.");
         }
         if (hasActiveDependents(pluginId) || !dependenciesSatisfied(candidate.descriptor())) {
@@ -265,12 +299,10 @@ public final class PluginHotReloadCoordinator {
             deleteBackup(backup);
             return HotReloadResult.failed("BACKUP_FAILED", "Could not preserve the installed plugin.");
         }
-        if (live != null) {
-            final HotReloadResult unloaded = hotUnload(pluginId);
-            if (!unloaded.succeeded()) {
-                // Disposal is unproven: keep both files, and never start an overlapping generation.
-                return unloaded;
-            }
+        final HotReloadResult unloaded = hotUnload(pluginId);
+        if (!unloaded.succeeded()) {
+            // Disposal is unproven: keep both files, and never start an overlapping generation.
+            return unloaded;
         }
         boolean replaced = false;
         try {
@@ -286,7 +318,7 @@ public final class PluginHotReloadCoordinator {
         }
         try {
             if (replaced) dev.turboism.update.UpdateFileSupport.copyAtomic(backup, installedJar);
-            final HotReloadResult restored = live == null ? HotReloadResult.success() : hotLoad(installedJar);
+            final HotReloadResult restored = hotLoad(installedJar);
             if (restored.succeeded()) {
                 deleteBackup(backup);
                 return HotReloadResult.rolledBack(
@@ -330,13 +362,24 @@ public final class PluginHotReloadCoordinator {
                 .findFirst();
     }
 
-    private boolean dependenciesSatisfied(final PluginDescriptor descriptor) {
-        for (PluginDescriptor.DependencyRef ref : descriptor.dependencies()) {
-            if ("required".equals(ref.type()) && !isLoaded(ref.id())) {
-                return false;
+    private boolean isConfiguredDisabled(final String pluginId) {
+        try {
+            return config.disabledPlugins().contains(pluginId);
+        } catch (RuntimeException invalid) {
+            return true;
+        }
+    }
+
+    /** Applies cold-start resolution rules to the candidate and every remaining active plugin. */
+    private boolean dependenciesSatisfied(final PluginDescriptor candidate) {
+        final List<PluginDescriptor> descriptors = new ArrayList<>();
+        for (LocalPluginRuntime.LoadedPlugin live : loaded) {
+            if (!live.runtime().id().equals(candidate.id())) {
+                descriptors.add(live.runtime().descriptor());
             }
         }
-        return true;
+        descriptors.add(candidate);
+        return new DependencyResolver().resolve(descriptors).disabledIds().isEmpty();
     }
 
     private boolean hasActiveDependents(final String targetPluginId) {
