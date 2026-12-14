@@ -91,6 +91,13 @@ final class MirrorEditClassifierTest {
         // Explicit bulk commands such as Synthesize Corners pass through when both endpoints are selected.
         assertEquals(EditAction.PASS_THROUGH, MirrorEditClassifier.decideUpdateAction(diffA, diffB, true, false, true));
         assertFalse(MirrorEditClassifier.shouldBlockAtEndEdit(diffA, diffB, diffA, diffB, true, true));
+
+        // Ctrl-dragging a parent deformer's default position compensates unselected child coordinates.
+        assertTrue(MirrorEditClassifier.isAncestorDeformerCompensation(false, false, true, true));
+        assertTrue(MirrorEditClassifier.isAncestorDeformerCompensation(false, false, true, false));
+        assertFalse(MirrorEditClassifier.isAncestorDeformerCompensation(true, false, true, true));
+        assertFalse(MirrorEditClassifier.isAncestorDeformerCompensation(true, true, true, true));
+        assertFalse(MirrorEditClassifier.isAncestorDeformerCompensation(false, false, false, false));
     }
 
     @Test

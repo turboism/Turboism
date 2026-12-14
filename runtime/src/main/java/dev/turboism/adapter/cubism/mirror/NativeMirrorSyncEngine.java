@@ -36,6 +36,7 @@ final class NativeMirrorSyncEngine {
 
     private static final String DIAG_COMPONENT = "mirror-sync";
     private static final String AUTO_SHAPE_BLEND_CLASS_FRAGMENT = "ModelingUtil_AutoShapeBlend";
+    private static final int MAX_ANCESTOR_WALK_DEPTH = 64;
     private static final StackWalker STACK_WALKER = StackWalker.getInstance();
 
     private final MirrorRelationCoordinator coordinator;
@@ -137,8 +138,20 @@ final class NativeMirrorSyncEngine {
                             MirrorEditClassifier.classifyDelta(preA, lastA, curA, relation.channels());
                     final EndpointDiff diffB =
                             MirrorEditClassifier.classifyDelta(preB, lastB, curB, relation.channels());
-                    final boolean bothSelected =
-                            selectedGuids.contains(relation.leftGuid()) && selectedGuids.contains(relation.rightGuid());
+                    final boolean leftSelected = selectedGuids.contains(relation.leftGuid());
+                    final boolean rightSelected = selectedGuids.contains(relation.rightGuid());
+                    final boolean bothSelected = leftSelected && rightSelected;
+                    final boolean ancestorCompensation = MirrorEditClassifier.isAncestorDeformerCompensation(
+                            leftSelected,
+                            rightSelected,
+                            hasSelectedAncestorDeformer(modelSource, objA, selectedGuids),
+                            hasSelectedAncestorDeformer(modelSource, objB, selectedGuids));
+                    if (ancestorCompensation) {
+                        session.ancestorCompensatedRelations.add(relation.relationId());
+                        session.lastSyncedSnapshots.put(relation.leftGuid(), curA);
+                        session.lastSyncedSnapshots.put(relation.rightGuid(), curB);
+                        continue;
+                    }
                     final EditAction action = MirrorEditClassifier.decideUpdateAction(
                             diffA, diffB, bothSelected, session.blocked, session.allowSimultaneousBulkCommand);
                     if (action == EditAction.NO_OP) {
@@ -258,8 +271,19 @@ final class NativeMirrorSyncEngine {
                             MirrorEditClassifier.classifyDelta(preA, preA, curA, relation.channels());
                     final EndpointDiff sessionB =
                             MirrorEditClassifier.classifyDelta(preB, preB, curB, relation.channels());
-                    final boolean bothSelected =
-                            selectedGuids.contains(relation.leftGuid()) && selectedGuids.contains(relation.rightGuid());
+                    final boolean leftSelected = selectedGuids.contains(relation.leftGuid());
+                    final boolean rightSelected = selectedGuids.contains(relation.rightGuid());
+                    final boolean bothSelected = leftSelected && rightSelected;
+                    final boolean ancestorCompensation =
+                            activeSession.ancestorCompensatedRelations.contains(relation.relationId())
+                                    || MirrorEditClassifier.isAncestorDeformerCompensation(
+                                            leftSelected,
+                                            rightSelected,
+                                            hasSelectedAncestorDeformer(modelSource, objA, selectedGuids),
+                                            hasSelectedAncestorDeformer(modelSource, objB, selectedGuids));
+                    if (ancestorCompensation) {
+                        continue;
+                    }
 
                     if (MirrorEditClassifier.shouldBlockAtEndEdit(
                             trailingA,
@@ -817,6 +841,26 @@ final class NativeMirrorSyncEngine {
         syncDepth.set(Math.max(0, syncDepth.get() - 1));
     }
 
+    private boolean hasSelectedAncestorDeformer(
+            final Object modelSource, final Object controllableObj, final Set<String> selectedGuids) throws Throwable {
+        if (selectedGuids.isEmpty()) {
+            return false;
+        }
+        Object current = controllableObj;
+        for (int depth = 0; depth < MAX_ANCESTOR_WALK_DEPTH && current != null; depth++) {
+            final String parentGuid =
+                    handles.uuidString(handles.controllableGetTargetDeformerGuid.invokeExact(current));
+            if (parentGuid.isEmpty()) {
+                return false;
+            }
+            if (selectedGuids.contains(parentGuid)) {
+                return true;
+            }
+            current = handles.findObjectByGuid(modelSource, parentGuid);
+        }
+        return false;
+    }
+
     private static boolean isAllowedSimultaneousCommand() {
         return STACK_WALKER.walk(
                 frames -> frames.anyMatch(frame -> frame.getClassName().contains(AUTO_SHAPE_BLEND_CLASS_FRAGMENT)));
@@ -831,6 +875,7 @@ final class NativeMirrorSyncEngine {
         final Set<String> admittedDestinationGuids = new HashSet<>();
         final Map<String, MirrorDirection> touchedDirections = new HashMap<>();
         final Set<String> structuralDirtyRelations = new HashSet<>();
+        final Set<String> ancestorCompensatedRelations = new HashSet<>();
         final Set<String> notifiedConflictRelations = new HashSet<>();
         boolean blocked;
 
