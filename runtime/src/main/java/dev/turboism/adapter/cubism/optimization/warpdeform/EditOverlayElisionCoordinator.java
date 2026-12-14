@@ -25,6 +25,8 @@ final class EditOverlayElisionCoordinator {
     private static final long BOOL_FALSE_HASH = 1237L;
     private static final long NULL_SENTINEL_HASH = 17L;
     private static final long UNINIT_LAZY_HASH = -19937L;
+    private static final long IMMEDIATE_SIG_UNKNOWN = Long.MIN_VALUE;
+    private static final long IMMEDIATE_SIG_COLLISION_FALLBACK = 1L;
     private static final String SELECTION_DRAW_KEY = WarpDeformEditTarget.SELECTION_DRAW_KEY;
 
     private final EditSubtreeHandles h;
@@ -497,6 +499,8 @@ final class EditOverlayElisionCoordinator {
             final SelectionDrawState state = selectionDrawStates.getOrCompute(viewHolder, SelectionDrawState::new);
             state.pendingRecord = false;
             state.pendingSceneGraph = null;
+            state.pendingImmediateDrawer = null;
+            state.preImmediateKnown = false;
             state.pendingModel = null;
             state.pendingActionPack = null;
             if (!populateSelectionContext(viewHolder, state)) {
@@ -516,6 +520,8 @@ final class EditOverlayElisionCoordinator {
             }
             state.valid = false;
             state.capturePreWillRender(h.sceneGraphWillRenderField.get(state.pendingSceneGraph));
+            state.preImmediateSig = snapshotImmediateDrawer(state.pendingImmediateDrawer);
+            state.preImmediateKnown = state.preImmediateSig != IMMEDIATE_SIG_UNKNOWN;
             state.pendingRecord = true;
             invalidateFrameGlobalMemo();
             resetSelMeshFrameCache();
@@ -537,9 +543,24 @@ final class EditOverlayElisionCoordinator {
                 return;
             }
             final Object sceneGraph = state.pendingSceneGraph;
+            final Object immediateDrawer = state.pendingImmediateDrawer;
+            final boolean preImmediateKnown = state.preImmediateKnown;
+            final long preImmediateSig = state.preImmediateSig;
             state.pendingRecord = false;
             state.pendingSceneGraph = null;
-            state.recordAddedVolatiles(h.sceneGraphWillRenderField.get(sceneGraph));
+            state.pendingImmediateDrawer = null;
+            state.preImmediateKnown = false;
+            final long postImmediateSig = snapshotImmediateDrawer(immediateDrawer);
+            final boolean emittedImmediateDraws = immediateDrawer != null
+                    && (!preImmediateKnown
+                            || postImmediateSig == IMMEDIATE_SIG_UNKNOWN
+                            || postImmediateSig != preImmediateSig);
+            if (emittedImmediateDraws) {
+                // Immediate-mode pools clear every frame, so replay via setVolatile would drop them.
+                state.invalidatePending();
+            } else {
+                state.recordAddedVolatiles(h.sceneGraphWillRenderField.get(sceneGraph));
+            }
             state.pendingModel = null;
             state.pendingActionPack = null;
             selectionDrawUpdates.increment();
@@ -802,6 +823,18 @@ final class EditOverlayElisionCoordinator {
         if (sceneGraph == null) {
             return false;
         }
+        Object immediateDrawer = null;
+        if (h.modelingViewGetRenderSystem != null) {
+            final Object renderSystem = (Object) h.modelingViewGetRenderSystem.invokeExact(modelingView);
+            if (renderSystem != null) {
+                if (h.renderSystemGetImmediateDrawer == null
+                        || h.immediateDrawerPoolsField == null
+                        || h.immediatePoolActiveMapField == null) {
+                    return false;
+                }
+                immediateDrawer = (Object) h.renderSystemGetImmediateDrawer.invokeExact(renderSystem);
+            }
+        }
 
         final Object paramSet = h.acc.modelGetParameterSet(model);
         long sig = h.acc.modelGetLastUpdatedTime(model);
@@ -950,8 +983,76 @@ final class EditOverlayElisionCoordinator {
         state.pendingModel = model;
         state.pendingActionPack = actionPack;
         state.pendingSceneGraph = sceneGraph;
+        state.pendingImmediateDrawer = immediateDrawer;
         state.pendingSig = sig;
         return true;
+    }
+
+    /** Captures a signature of active immediate-mode pools to detect per-frame draws cleared after render. */
+    private long snapshotImmediateDrawer(final Object immediateDrawer) throws Throwable {
+        if (immediateDrawer == null) {
+            return 0L;
+        }
+        final Object poolsObj = h.immediateDrawerPoolsField.get(immediateDrawer);
+        if (!(poolsObj instanceof List<?> pools)) {
+            return IMMEDIATE_SIG_UNKNOWN;
+        }
+        long sig = pools.size();
+        for (int i = 0; i < pools.size(); i++) {
+            final Object pool = pools.get(i);
+            if (pool == null) {
+                continue;
+            }
+            final Object activeMapObj = h.immediatePoolActiveMapField.get(pool);
+            if (!(activeMapObj instanceof java.util.Map<?, ?> activeMap)) {
+                return IMMEDIATE_SIG_UNKNOWN;
+            }
+            sig = sig * HASH_PRIME + activeMap.size();
+            if (activeMap.isEmpty()) {
+                continue;
+            }
+            for (final Object drawer : activeMap.values()) {
+                if (drawer == null) {
+                    continue;
+                }
+                sig = sig * HASH_PRIME + System.identityHashCode(drawer);
+                sig = sig * HASH_PRIME + readImmediateDrawerCount(drawer);
+            }
+        }
+        return sig == IMMEDIATE_SIG_UNKNOWN ? IMMEDIATE_SIG_COLLISION_FALLBACK : sig;
+    }
+
+    private int readImmediateDrawerCount(final Object drawer) throws Throwable {
+        if (h.immediateItemGetEntity == null) {
+            return 0;
+        }
+        final Object entity = (Object) h.immediateItemGetEntity.invokeExact(drawer);
+        if (entity == null) {
+            return 0;
+        }
+        if (h.simpleLinesEntityClass != null
+                && h.simpleLinesEntityClass.isInstance(entity)
+                && h.simpleLinesGetLineRenderer != null
+                && h.lineRendererGetLinePointCount != null) {
+            final Object renderer = (Object) h.simpleLinesGetLineRenderer.invokeExact(entity);
+            return renderer == null ? 0 : (int) h.lineRendererGetLinePointCount.invokeExact(renderer);
+        }
+        if (h.simplePointsEntityClass != null
+                && h.simplePointsEntityClass.isInstance(entity)
+                && h.simplePointsGetPointRenderer != null
+                && h.pointRendererGetPointCount != null) {
+            final Object renderer = (Object) h.simplePointsGetPointRenderer.invokeExact(entity);
+            return renderer == null ? 0 : (int) h.pointRendererGetPointCount.invokeExact(renderer);
+        }
+        if (h.simpleMeshEntityClass != null
+                && h.simpleMeshEntityClass.isInstance(entity)
+                && h.simpleMeshGetContainer != null
+                && h.meshBaseGetIndexCount != null) {
+            final Object container = (Object) h.simpleMeshGetContainer.invokeExact(entity);
+            final Object mesh = container == null ? null : (Object) h.meshContainerGetMesh.invokeExact(container);
+            return mesh == null ? 0 : (int) h.meshBaseGetIndexCount.invokeExact(mesh);
+        }
+        return (boolean) h.entityGetEnabled.invokeExact(entity) ? 1 : 0;
     }
 
     private long hashLazyActionList(
@@ -1225,8 +1326,17 @@ final class EditOverlayElisionCoordinator {
         Object pendingModel;
         Object pendingActionPack;
         Object pendingSceneGraph;
+        Object pendingImmediateDrawer;
+        long preImmediateSig;
+        boolean preImmediateKnown;
         long pendingSig;
         boolean pendingRecord;
+
+        void invalidatePending() {
+            preWillRender.clear();
+            volatileEntities = null;
+            valid = false;
+        }
 
         void capturePreWillRender(final Object willRenderRaw) {
             preWillRender.clear();

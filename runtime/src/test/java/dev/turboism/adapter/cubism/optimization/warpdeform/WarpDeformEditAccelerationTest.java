@@ -3117,6 +3117,123 @@ class WarpDeformEditAccelerationTest {
         assertTrue(
                 (boolean) mesh1Sel.getClass().getMethod("getEnabled").invoke(mesh1Sel),
                 "re-selected mesh1 selection entity must become enabled");
+
+        verifySelectionDrawPreservesImmediateModeBezierHandles(
+                rewLoader,
+                rew,
+                view,
+                viewHolder,
+                selector,
+                sceneGraph,
+                packAction,
+                updateSelM,
+                postRenderM,
+                preRenderM,
+                bridge);
+    }
+
+    private static void verifySelectionDrawPreservesImmediateModeBezierHandles(
+            final ClassLoader rewLoader,
+            final SyntheticModelHarness rew,
+            final Object view,
+            final Object viewHolder,
+            final Object selector,
+            final Object sceneGraph,
+            final Object packAction,
+            final Method updateSelM,
+            final Method postRenderM,
+            final Method preRenderM,
+            final WarpDeformEditBridge bridge)
+            throws Exception {
+        final Class<?> bezierExtCls;
+        try {
+            bezierExtCls = Class.forName(
+                    "com.live2d.cubism.doc.model.extension.warpBezier.CWarpDeformerBezierExtension", false, rewLoader);
+        } catch (final ClassNotFoundException ignored) {
+            return;
+        }
+        final Class<?> absViewCls = Class.forName("com.live2d.cubism.view.context.CEViewContext", false, rewLoader);
+        final Class<?> gEntityCls =
+                Class.forName(WarpDeformEditTarget.GENTITY_OWNER.replace('/', '.'), false, rewLoader);
+        final Class<?> acExtCls = Class.forName("com.live2d.cubism.doc.model.extension.ACExtension", false, rewLoader);
+        final Class<?> acCtrlSrcCls =
+                Class.forName("com.live2d.cubism.doc.model.ACParameterControllableSource", false, rewLoader);
+        final Class<?> warpSrcCls =
+                Class.forName(WarpDeformEditTarget.WARP_SOURCE_OWNER.replace('/', '.'), false, rewLoader);
+        final Class<?> lazyCls = Class.forName("kotlin.Lazy", true, rewLoader);
+        final Class<?> actionBaseCls =
+                Class.forName("com.live2d.cubism.view.context.actionManager.b", false, rewLoader);
+
+        final Class<?> renderSysCls = absViewCls.getMethod("getRenderSystem").getReturnType();
+        final Object renderSystem =
+                renderSysCls.getConstructor(gEntityCls, boolean.class).newInstance(sceneGraph, false);
+        setDeclaredField(absViewCls, view, "renderSystem", renderSystem);
+        setDeclaredField(absViewCls, view, "isDeformerVisible", true);
+        final Object lazyDeformers = java.lang.reflect.Proxy.newProxyInstance(
+                rewLoader,
+                new Class<?>[] {lazyCls},
+                (proxy, m, args) -> "isInitialized".equals(m.getName()) ? Boolean.TRUE : List.of(rew.rootWarp));
+        setDeclaredField(actionBaseCls, packAction, "J", lazyDeformers);
+        final Object immediateDrawer = renderSysCls.getMethod("b").invoke(renderSystem);
+        final Method clearImmediate = immediateDrawer.getClass().getMethod("d");
+        final Field poolsField = immediateDrawer.getClass().getDeclaredField("p");
+        poolsField.setAccessible(true);
+
+        final Object completePack = absViewCls.getMethod("getCompletePack").invoke(view);
+        final int activeEditLevel =
+                (int) completePack.getClass().getMethod("getEditLevel").invoke(completePack);
+        final int bezierEditLevel = activeEditLevel > 0 ? activeEditLevel : 2;
+        final int bezierDiv = 2;
+        final int appendIndex = -1;
+        final Object ext = bezierExtCls
+                .getConstructor(warpSrcCls, int.class, int.class, int.class)
+                .newInstance(rew.rootWarpSrc, bezierEditLevel, bezierDiv, bezierDiv);
+        rew.rootWarpSrc
+                .getClass()
+                .getMethod("addExtension", acExtCls, int.class)
+                .invoke(rew.rootWarpSrc, ext, appendIndex);
+
+        selector.getClass().getMethod("clearSelection").invoke(selector);
+        selector.getClass().getMethod("addSelected", acCtrlSrcCls, int.class).invoke(selector, rew.rootWarpSrc, 0);
+
+        // Pass 1: native K.E() draws Bezier handles into the per-frame immediate-mode drawer.
+        postRenderM.invoke(sceneGraph);
+        clearImmediate.invoke(immediateDrawer);
+        preRenderM.invoke(sceneGraph);
+        invokeOnEdtWithLoader(rewLoader, () -> updateSelM.invoke(viewHolder));
+        assertTrue(
+                countActiveImmediateDrawers(poolsField.get(immediateDrawer)) > 0,
+                "Pass 1 with selected Bezier WarpDeformer must emit immediate-mode handles");
+
+        // Pass 2 unchanged after frame-end immediate-mode clear: must NOT elide K.E() and drop Bezier handles.
+        final long elisionsBefore = bridge.snapshot().get("selectionDrawElisions");
+        postRenderM.invoke(sceneGraph);
+        clearImmediate.invoke(immediateDrawer);
+        preRenderM.invoke(sceneGraph);
+        invokeOnEdtWithLoader(rewLoader, () -> updateSelM.invoke(viewHolder));
+        assertEquals(
+                elisionsBefore,
+                bridge.snapshot().get("selectionDrawElisions"),
+                "K.E() must not elide frames when immediate-mode Bezier handles were emitted");
+        assertTrue(
+                countActiveImmediateDrawers(poolsField.get(immediateDrawer)) > 0,
+                "Pass 2 unchanged must keep immediate-mode Bezier handles populated after frame-end clear");
+    }
+
+    private static int countActiveImmediateDrawers(final Object poolsObj) throws Exception {
+        if (!(poolsObj instanceof List<?> pools)) {
+            return 0;
+        }
+        int total = 0;
+        for (final Object pool : pools) {
+            final Field activeMapField = pool.getClass().getDeclaredField("c");
+            activeMapField.setAccessible(true);
+            final Object mapObj = activeMapField.get(pool);
+            if (mapObj instanceof Map<?, ?> map) {
+                total += map.size();
+            }
+        }
+        return total;
     }
 
     @FunctionalInterface

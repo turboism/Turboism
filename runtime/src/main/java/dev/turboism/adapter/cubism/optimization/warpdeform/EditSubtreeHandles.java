@@ -99,6 +99,21 @@ final class EditSubtreeHandles {
             "com/live2d/cubism/doc/model/deformer/rotation/RotationDeformer_DrawBone";
     private static final String GUID_OWNER = "com/live2d/type/Guid";
     private static final String AC_GUID_SELECTION_OWNER = "com/live2d/cubism/doc/selection/ACGuidSelection";
+    private static final String IMMEDIATE_DRAWER_OWNER = "com/live2d/graphics3d/a/d";
+    private static final String IMMEDIATE_POOL_OWNER = "com/live2d/graphics3d/a/c";
+    private static final String IMMEDIATE_DRAWER_ITEM_OWNER = "com/live2d/graphics3d/a/e";
+
+    private static final String GET_RENDER_SYSTEM_METHOD = "getRenderSystem";
+    private static final String RENDER_SYSTEM_IMMEDIATE_METHOD = "b";
+    private static final String IMMEDIATE_POOLS_FIELD = "p";
+    private static final String IMMEDIATE_POOL_ACTIVE_MAP_FIELD = "c";
+    private static final String IMMEDIATE_ITEM_ENTITY_METHOD = "d";
+    private static final String GET_LINE_RENDERER_METHOD = "getLineRenderer";
+    private static final String GET_LINE_POINT_COUNT_METHOD = "getLinePointCount";
+    private static final String GET_POINT_RENDERER_METHOD = "getPointRenderer";
+    private static final String GET_POINT_COUNT_METHOD = "getPointCount";
+    private static final String GET_MESH_CONTAINER_METHOD = "getMeshContainer";
+    private static final String GET_INDEX_COUNT_METHOD = "getIndexCount";
 
     private static final String SINGLETON_FIELD = "a";
     private static final String INSTANCE_FIELD = "INSTANCE";
@@ -415,6 +430,20 @@ final class EditSubtreeHandles {
     final MethodHandle entityGetParent;
     final MethodHandle sceneGraphSetVolatile;
     final HostHandles.HostField sceneGraphWillRenderField;
+    final MethodHandle modelingViewGetRenderSystem;
+    final MethodHandle renderSystemGetImmediateDrawer;
+    final HostHandles.HostField immediateDrawerPoolsField;
+    final HostHandles.HostField immediatePoolActiveMapField;
+    final MethodHandle immediateItemGetEntity;
+    final Class<?> simpleLinesEntityClass;
+    final Class<?> simplePointsEntityClass;
+    final Class<?> simpleMeshEntityClass;
+    final MethodHandle simpleLinesGetLineRenderer;
+    final MethodHandle lineRendererGetLinePointCount;
+    final MethodHandle simplePointsGetPointRenderer;
+    final MethodHandle pointRendererGetPointCount;
+    final MethodHandle simpleMeshGetContainer;
+    final MethodHandle meshBaseGetIndexCount;
     final MethodHandle artMeshSelectionDrawGetMesh;
     final MethodHandle meshSourceGetSelection;
     final MethodHandle artMeshSettingGetShowPoint;
@@ -1116,6 +1145,43 @@ final class EditSubtreeHandles {
         sceneGraphSetVolatile = HostHandles.virtual(
                 sceneGraphClass, "setVolatile", "(L" + WarpDeformEditTarget.GENTITY_OWNER + ";)V", setObj);
         sceneGraphWillRenderField = tryOptionalField(sceneGraphClass, "volatileEntities_willRender");
+        final MethodHandle[] renderSystemHandles = resolveRenderSystemImmediateHandles(modelingViewClass, objUnary);
+        modelingViewGetRenderSystem = renderSystemHandles[0];
+        renderSystemGetImmediateDrawer = renderSystemHandles[1];
+        final Class<?> immediateDrawerClass = tryOptionalLoad(loader, IMMEDIATE_DRAWER_OWNER);
+        final Class<?> immediatePoolClass = tryOptionalLoad(loader, IMMEDIATE_POOL_OWNER);
+        final Class<?> immediateItemClass = tryOptionalLoad(loader, IMMEDIATE_DRAWER_ITEM_OWNER);
+        immediateDrawerPoolsField = tryOptionalField(immediateDrawerClass, IMMEDIATE_POOLS_FIELD);
+        immediatePoolActiveMapField = tryOptionalField(immediatePoolClass, IMMEDIATE_POOL_ACTIVE_MAP_FIELD);
+        immediateItemGetEntity = tryOptionalInterface(
+                immediateItemClass,
+                IMMEDIATE_ITEM_ENTITY_METHOD,
+                "()L" + WarpDeformEditTarget.GENTITY_OWNER + ";",
+                objUnary);
+        simpleLinesEntityClass = tryOptionalLoad(loader, WarpDeformEditTarget.SIMPLE_LINES_ENTITY_OWNER);
+        simplePointsEntityClass = tryOptionalLoad(loader, WarpDeformEditTarget.SIMPLE_POINTS_ENTITY_OWNER);
+        simpleMeshEntityClass = tryOptionalLoad(loader, WarpDeformEditTarget.SIMPLE_MESH_ENTITY_OWNER);
+        final Class<?> lineRendererClass = tryOptionalLoad(loader, WarpDeformEditTarget.GLINE_RENDERER_OWNER);
+        final Class<?> pointRendererClass = tryOptionalLoad(loader, WarpDeformEditTarget.GPOINT_RENDERER_OWNER);
+        simpleLinesGetLineRenderer = tryOptionalVirtual(
+                simpleLinesEntityClass,
+                GET_LINE_RENDERER_METHOD,
+                "()L" + WarpDeformEditTarget.GLINE_RENDERER_OWNER + ";",
+                objUnary);
+        lineRendererGetLinePointCount =
+                tryOptionalVirtual(lineRendererClass, GET_LINE_POINT_COUNT_METHOD, "()I", intUnary);
+        simplePointsGetPointRenderer = tryOptionalVirtual(
+                simplePointsEntityClass,
+                GET_POINT_RENDERER_METHOD,
+                "()L" + WarpDeformEditTarget.GPOINT_RENDERER_OWNER + ";",
+                objUnary);
+        pointRendererGetPointCount = tryOptionalVirtual(pointRendererClass, GET_POINT_COUNT_METHOD, "()I", intUnary);
+        simpleMeshGetContainer = tryOptionalVirtual(
+                simpleMeshEntityClass,
+                GET_MESH_CONTAINER_METHOD,
+                "()L" + WarpDeformEditTarget.GMESH_CONTAINER_OWNER + ";",
+                objUnary);
+        meshBaseGetIndexCount = tryOptionalVirtual(meshBaseClass, GET_INDEX_COUNT_METHOD, "()I", intUnary);
         artMeshSelectionDrawGetMesh =
                 tryOptionalVirtual(selectionDrawMeshClass, "getArtMesh", "()L" + ART_MESH_OWNER + ";", objUnary);
         meshSourceGetSelection = tryOptionalVirtual(
@@ -1353,6 +1419,27 @@ final class EditSubtreeHandles {
             }
         }
         return new MethodHandle[] {devGetter, devGetC, appGetter, appGetA, appGetD};
+    }
+
+    private static MethodHandle[] resolveRenderSystemImmediateHandles(
+            final Class<?> modelingViewClass, final MethodType objUnary) {
+        final MethodHandle renderSystemGetter =
+                tryOptionalMethodReturnType(modelingViewClass, GET_RENDER_SYSTEM_METHOD, objUnary);
+        MethodHandle immediateGetter = null;
+        if (renderSystemGetter != null) {
+            try {
+                final Class<?> renderSystemClass =
+                        modelingViewClass.getMethod(GET_RENDER_SYSTEM_METHOD).getReturnType();
+                immediateGetter = tryOptionalVirtual(
+                        renderSystemClass,
+                        RENDER_SYSTEM_IMMEDIATE_METHOD,
+                        "()L" + IMMEDIATE_DRAWER_OWNER + ";",
+                        objUnary);
+            } catch (Throwable ignored) {
+                FatalErrors.rethrowIfFatal(ignored);
+            }
+        }
+        return new MethodHandle[] {renderSystemGetter, immediateGetter};
     }
 
     private static Object resolveDefaultCopyInfo(final Class<?> copyInfoClass, final Class<?> copyModeClass) {
