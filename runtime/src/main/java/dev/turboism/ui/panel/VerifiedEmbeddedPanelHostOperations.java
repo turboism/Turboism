@@ -393,9 +393,27 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
         final JPanel dockPlaceholder =
                 installDockPlaceholder(originalParent, originalConstraints, originalIndex, originalVisible, cardKey);
 
+        final AtomicReference<VerticalToolbarFlyout> flyoutRef = new AtomicReference<>();
+        final javax.swing.JButton collapseButton =
+                new javax.swing.JButton(dev.turboism.ui.toolbar.RightDockPanel.COLLAPSE_GLYPH);
+        collapseButton.setFocusable(false);
+        collapseButton.setBorderPainted(false);
+        collapseButton.setContentAreaFilled(false);
+        collapseButton.setOpaque(false);
+        collapseButton.setMargin(new java.awt.Insets(0, 4, 0, 4));
+        collapseButton.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
+        collapseButton.addActionListener(ignored -> {
+            final VerticalToolbarFlyout active = flyoutRef.get();
+            if (active != null) {
+                active.close();
+            }
+        });
+
         final JPanel header = new JPanel(new BorderLayout(FLYOUT_HEADER_GAP, FLYOUT_HEADER_GAP));
+        header.putClientProperty(VerticalToolbarFlyout.FLYOUT_HEADER_PROPERTY, Boolean.TRUE);
         header.setOpaque(false);
         header.add(new JLabel(title), BorderLayout.WEST);
+        header.add(collapseButton, BorderLayout.EAST);
         header.add(new JSeparator(), BorderLayout.SOUTH);
         header.setBorder(BorderFactory.createEmptyBorder(0, 0, FLYOUT_HEADER_GAP, 0));
 
@@ -410,7 +428,6 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
         shell.add(body, BorderLayout.CENTER);
 
         final AtomicBoolean restored = new AtomicBoolean();
-        final AtomicReference<VerticalToolbarFlyout> flyoutRef = new AtomicReference<>();
         final HierarchyListener reclaimListener = event -> {
             if ((event.getChangeFlags() & HierarchyEvent.PARENT_CHANGED) != 0
                     && liveContent.getParent() != body

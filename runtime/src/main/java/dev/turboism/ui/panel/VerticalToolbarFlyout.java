@@ -1,5 +1,6 @@
 package dev.turboism.ui.panel;
 
+import dev.turboism.ui.toolbar.RightDockPanel;
 import dev.turboism.ui.toolbar.VerifiedVerticalToolbarHostOperations;
 import dev.turboism.ui.toolbar.VerifiedVerticalToolbarHostOperations.FlyoutAnchor;
 import java.awt.BorderLayout;
@@ -34,6 +35,7 @@ final class VerticalToolbarFlyout {
     static final Dimension DEFAULT_SIZE = new Dimension(DEFAULT_WIDTH, DEFAULT_HEIGHT);
     static final Dimension PALETTE_SIZE = new Dimension(360, 480);
     public static final String FLYOUT_WINDOW_PROPERTY = "turboism.verticalToolbar.flyoutWindow";
+    static final String FLYOUT_HEADER_PROPERTY = "turboism.verticalToolbar.flyoutHeader";
 
     private static final String PLACEMENT_PREFIX = "vertical-toolbar:";
     private static final String PLACEMENT_SEPARATOR = ":";
@@ -83,13 +85,15 @@ final class VerticalToolbarFlyout {
         }
     }
 
-    /** Owns one reusable modeless JDialog shared by all vertical-toolbar flyout occupants. */
+    /** Owns one reusable modeless JDialog (and optional docked expanded host) shared by all flyout occupants. */
     static final class SharedHost {
         private JDialog window;
         private Window currentOwner;
         private JPanel frameRoot;
         private Object activeToken;
         private Runnable activeRelease;
+        private JComponent activeContent;
+        private RightDockPanel activeDock;
 
         Object show(
                 final FlyoutAnchor anchor,
@@ -105,6 +109,29 @@ final class VerticalToolbarFlyout {
             releaseActive();
 
             final JComponent button = anchor.component();
+            final RightDockPanel dock = RightDockPanel.findFor(button).orElse(null);
+            if (dock != null) {
+                dock.setModeChangeHandler(expanded -> onDockModeChanged(dock, expanded));
+            }
+
+            final Object token = new Object();
+            activeToken = token;
+            activeRelease = onRelease;
+            activeContent = content;
+
+            if (dock != null && dock.isExpanded()) {
+                activeDock = dock;
+                dock.markActiveAnchor(button);
+                if (window != null) {
+                    window.setVisible(false);
+                }
+                setFlyoutHeaderVisible(content, false);
+                dock.mountContent(content);
+                return token;
+            }
+
+            activeDock = null;
+            setFlyoutHeaderVisible(content, true);
             final Window owner = SwingUtilities.getWindowAncestor(button);
             ensureDialog(owner, title);
             window.setTitle(title);
@@ -117,10 +144,6 @@ final class VerticalToolbarFlyout {
             window.setSize(size);
             positionBesideAnchor(window, anchor, size);
 
-            final Object token = new Object();
-            activeToken = token;
-            activeRelease = onRelease;
-
             frameRoot.revalidate();
             frameRoot.repaint();
             window.setVisible(true);
@@ -128,8 +151,39 @@ final class VerticalToolbarFlyout {
             return token;
         }
 
+        private void onDockModeChanged(final RightDockPanel dock, final boolean expanded) {
+            if (expanded) {
+                if (activeToken != null && activeContent != null) {
+                    if (frameRoot != null) {
+                        frameRoot.remove(activeContent);
+                        frameRoot.revalidate();
+                        frameRoot.repaint();
+                    }
+                    if (window != null) {
+                        window.setVisible(false);
+                    }
+                    activeDock = dock;
+                    setFlyoutHeaderVisible(activeContent, false);
+                    dock.mountContent(activeContent);
+                }
+                return;
+            }
+            if (activeDock == dock) {
+                releaseActive();
+            }
+        }
+
+        private static void setFlyoutHeaderVisible(final JComponent content, final boolean visible) {
+            for (final java.awt.Component child : content.getComponents()) {
+                if (child instanceof JComponent swing
+                        && Boolean.TRUE.equals(swing.getClientProperty(FLYOUT_HEADER_PROPERTY))) {
+                    swing.setVisible(visible);
+                }
+            }
+        }
+
         void bringToFront(final Object token) {
-            if (activeToken == token && window != null) {
+            if (activeToken == token && activeDock == null && window != null) {
                 window.setVisible(true);
                 window.toFront();
             }
@@ -146,7 +200,11 @@ final class VerticalToolbarFlyout {
         }
 
         void dispose() {
+            final RightDockPanel dock = activeDock;
             releaseActive();
+            if (dock != null) {
+                dock.setModeChangeHandler(null);
+            }
             if (window != null) {
                 window.dispose();
                 window = null;
@@ -165,8 +223,14 @@ final class VerticalToolbarFlyout {
 
         private void releaseActive() {
             final Runnable release = activeRelease;
+            final RightDockPanel dock = activeDock;
             activeToken = null;
             activeRelease = null;
+            activeContent = null;
+            activeDock = null;
+            if (dock != null) {
+                dock.clearContent();
+            }
             if (frameRoot != null) {
                 frameRoot.removeAll();
             }
