@@ -329,6 +329,9 @@ final class EditorTextureRegistrationFixture implements EditorAuthoringTransacti
                 internal(LayeredImage.class),
                 "(" + type(ImageResource.class) + "Ljava/io/File;Ljava/lang/String;Ljava/lang/String;)V",
                 StaticSelector.ACCESS_PUBLIC));
+        add.accept(method(M + "layered-image.children", LayeredImage.class, "children"));
+        add.accept(StaticSelector.classSelector(M + "layer-group.class", internal(LayerGroup.class)));
+        add.accept(StaticSelector.classSelector(M + "layer-entry.class", internal(Layer.class)));
         add.accept(method(M + "layered-image.guid", LayeredImage.class, "guid"));
         add.accept(StaticSelector.classSelector(M + "layered-image.class", internal(LayeredImage.class)));
         add.accept(method(M + "layered-image.name", LayeredImage.class, "name"));
@@ -912,7 +915,31 @@ final class EditorTextureRegistrationFixture implements EditorAuthoringTransacti
 
     public record WritableImage(int width, int height) {}
 
+    public record Layer(String name) {}
+
+    public abstract static class LayerGroup {}
+
+    public static final class LayerRoot extends LayerGroup {
+        final List<Layer> layers = new ArrayList<>();
+
+        public void addChild(Layer child, int index) {
+            edt();
+            layers.add(child);
+        }
+    }
+
     public static final class LayeredImage {
+        final LayerRoot root = new LayerRoot();
+
+        public LayerRoot getRootLayer() {
+            edt();
+            return root;
+        }
+
+        public List<Layer> children() {
+            return List.copyOf(root.layers);
+        }
+
         final ImageResource resource;
         final String name;
         final Guid guid;
@@ -922,6 +949,7 @@ final class EditorTextureRegistrationFixture implements EditorAuthoringTransacti
             this.resource = Objects.requireNonNull(resource, "resource");
             this.name = Objects.requireNonNull(imageName, "imageName");
             Objects.requireNonNull(layerName, "layerName");
+            root.layers.add(new Layer(layerName));
             resource.width();
             resource.height();
             guid = new Guid("raw-" + (++CURRENT.get().guidSequence));

@@ -58,6 +58,7 @@ public final class FrameAnimationImportService {
         return execute(model, plan, transactions, FrameProgress.NONE);
     }
 
+    /** Reports progress through the final transaction outcome. */
     public AuthoringTransactionResult<FrameAnimationImportResult> execute(
             final CubismModel model,
             final FrameAnimationImportPlan plan,
@@ -83,8 +84,10 @@ public final class FrameAnimationImportService {
     private static final String FRAME_LABEL = "frame_%d_%s";
 
     private FrameAnimationImportResult assemble(
-            final CubismModel model, final FrameAnimationImportPlan plan,
-            final AuthoringTransactionService transactions, final FrameProgress progress) {
+            final CubismModel model,
+            final FrameAnimationImportPlan plan,
+            final AuthoringTransactionService transactions,
+            final FrameProgress progress) {
         final long started = System.nanoTime();
         if (logger != null) {
             logger.info("Starting frame animation import: " + plan.partName() + " ("
@@ -127,28 +130,32 @@ public final class FrameAnimationImportService {
         final int total = plan.frames().size();
         progress.update(FrameProgress.Stage.TEXTURES, FrameProgress.START, total);
         final var textures = model.textures();
-        final var images = plan.frames().stream().filter(AtlasFrame.class::isInstance)
-                .map(AtlasFrame.class::cast).map(AtlasFrame::page).distinct().toList();
-        final Runnable bind = () -> {
+        final var images = plan.frames().stream()
+                .map(FrameAnimationImportService::imageFor)
+                .toList();
+        textures.withImageGroup(plan.partName(), images.stream().distinct().toList(), () -> {
             final var pages = new IdentityHashMap<AuthorizedImageContent, ModelImageId>();
             int bound = FrameProgress.START;
-            for (final FrameSource frame : plan.frames()) {
-                bindTexture(textures, frame, createdMeshIds.get(bound), pages);
+            for (final var image : images) {
+                bindTexture(textures, image, createdMeshIds.get(bound), pages);
                 progress.update(FrameProgress.Stage.TEXTURES, ++bound, total);
             }
-        };
-        if (images.size() > SINGLE_PAGE) textures.withImagePredecode(images, bind);
-        else bind.run();
+        });
 
         final long assembled = System.nanoTime();
         progress.update(FrameProgress.Stage.KEYS, FrameProgress.START, total);
         final Parameter parameter = FrameKeyformBinder.getOrCreateParameter(model, plan.parameterConfig());
         FrameKeyformBinder.bindFrameOpacities(
-                model, parameter, createdMeshes, plan.displayStrategy(), plan.bindingMode(),
+                model,
+                parameter,
+                createdMeshes,
+                plan.displayStrategy(),
+                plan.bindingMode(),
                 work -> transactions.batchStoredSourceWrites(() -> {
                     createdMeshes.forEach(mesh -> mesh.setDrawOrder(plan.drawOrder()));
                     work.run();
-                }), progress);
+                }),
+                progress);
         progress.update(FrameProgress.Stage.COMMIT, total, total);
 
         if (logger != null) {
@@ -163,19 +170,17 @@ public final class FrameAnimationImportService {
                 part.id(), parameter.id(), createdMeshIds, plan.frames().size());
     }
 
-    private static final int SINGLE_PAGE = 1;
+    private static AuthorizedImageContent imageFor(FrameSource frame) {
+        if (frame instanceof AtlasFrame tile) return tile.page();
+        final var item = (FrameItem) frame;
+        return FrameImageProcessor.toAuthorizedImage(item.image(), FRAME_LABEL.formatted(item.index(), item.name()));
+    }
 
     private static void bindTexture(
             final ModelTextures textures,
-            final FrameSource frame,
+            final AuthorizedImageContent page,
             final ArtMeshId target,
             final IdentityHashMap<AuthorizedImageContent, ModelImageId> pages) {
-        if (frame instanceof FrameItem item) {
-            final String label = FRAME_LABEL.formatted(item.index(), item.name());
-            textures.registerImageAndBind(FrameImageProcessor.toAuthorizedImage(item.image(), label), target);
-            return;
-        }
-        final AuthorizedImageContent page = ((AtlasFrame) frame).page();
         final ModelImageId existing = pages.get(page);
         if (existing == null) {
             pages.put(page, textures.registerImageAndBind(page, target).modelImageId());

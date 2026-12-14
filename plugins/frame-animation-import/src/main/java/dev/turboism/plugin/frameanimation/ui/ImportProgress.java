@@ -35,22 +35,24 @@ final class ImportProgress implements FrameProgress {
         if (stage == previous && completed < total && now - lastPaint < PAINT_INTERVAL) return;
         previous = stage;
         lastPaint = now;
-        final int percent = switch (stage) {
-            case PREPARE -> completed * MESHES / total;
-            case MESHES -> MESHES;
-            case TEXTURES -> TEXTURES + completed * (KEYS - TEXTURES) / total;
-            case KEYS -> KEYS + completed * (COMMIT - KEYS) / total;
-            case COMMIT -> COMMIT;
-            case DONE -> DONE;
-        };
-        window.setMessage(switch (stage) {
-            case PREPARE -> loc.format(PREPARING, completed, total);
-            case MESHES -> loc.format(CREATING, total);
-            case TEXTURES -> loc.format(BINDING, completed, total);
-            case KEYS -> loc.format(WRITING, completed, total);
-            case COMMIT -> loc.text(COMMITTING);
-            case DONE -> loc.text(FINISHED);
-        });
+        final int percent =
+                switch (stage) {
+                    case PREPARE -> completed * MESHES / total;
+                    case MESHES -> MESHES;
+                    case TEXTURES -> TEXTURES + completed * (KEYS - TEXTURES) / total;
+                    case KEYS -> KEYS + completed * (COMMIT - KEYS) / total;
+                    case COMMIT -> COMMIT;
+                    case DONE -> DONE;
+                };
+        window.setMessage(
+                switch (stage) {
+                    case PREPARE -> loc.format(PREPARING, completed, total);
+                    case MESHES -> loc.format(CREATING, total);
+                    case TEXTURES -> loc.format(BINDING, completed, total);
+                    case KEYS -> loc.format(WRITING, completed, total);
+                    case COMMIT -> loc.text(COMMITTING);
+                    case DONE -> loc.text(FINISHED);
+                });
         window.setProgress(percent, DONE);
         if (stage != Stage.PREPARE) window.flush();
     }

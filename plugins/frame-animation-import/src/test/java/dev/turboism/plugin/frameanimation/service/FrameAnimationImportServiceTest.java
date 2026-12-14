@@ -77,8 +77,8 @@ class FrameAnimationImportServiceTest {
         java.nio.file.Files.createFile(invalid.toPath());
         final var progress = new ArrayList<Integer>();
         final var files = List.of(valid, invalid, valid);
-        final var error = assertThrows(IOException.class,
-                () -> SequenceAtlas.prepare(files, LABEL, () -> false, progress::add));
+        final var error =
+                assertThrows(IOException.class, () -> SequenceAtlas.prepare(files, LABEL, () -> false, progress::add));
         assertTrue(error.getMessage().contains(invalid.getName()));
         assertEquals(List.of(FIRST_FRAME), progress);
     }
@@ -91,19 +91,31 @@ class FrameAnimationImportServiceTest {
         final var files = java.util.Collections.nCopies(count, sample);
         final var frames = SequenceAtlas.prepare(files, LABEL, () -> false, ignored -> {});
         final var plan = new FrameAnimationImportPlan(
-                LABEL, frames, ParameterConfig.ofFrames(PARAMETER, LABEL, count, false),
-                DisplayStrategy.STEP_FLIPBOOK, KeyformBindingMode.LOCAL_NEIGHBORHOOD,
-                AnchorPoint.CENTER, CENTER, CENTER, DRAW_ORDER);
+                LABEL,
+                frames,
+                ParameterConfig.ofFrames(PARAMETER, LABEL, count, false),
+                DisplayStrategy.STEP_FLIPBOOK,
+                KeyformBindingMode.LOCAL_NEIGHBORHOOD,
+                AnchorPoint.CENTER,
+                CENTER,
+                CENTER,
+                DRAW_ORDER);
         final var model = new FakeModel();
         final var transactions = new FakeTransactionService();
         final var stages = new java.util.LinkedHashMap<FrameProgress.Stage, Integer>();
-        final var result = new FrameAnimationImportService().execute(model, plan, transactions,
-                (stage, completed, total) -> {
+        final var result = new FrameAnimationImportService()
+                .execute(model, plan, transactions, (stage, completed, total) -> {
                     assertEquals(count, total);
                     stages.put(stage, completed);
                 });
-        assertEquals(List.of(FrameProgress.Stage.MESHES, FrameProgress.Stage.TEXTURES, FrameProgress.Stage.KEYS,
-                FrameProgress.Stage.COMMIT, FrameProgress.Stage.DONE), List.copyOf(stages.keySet()));
+        assertEquals(
+                List.of(
+                        FrameProgress.Stage.MESHES,
+                        FrameProgress.Stage.TEXTURES,
+                        FrameProgress.Stage.KEYS,
+                        FrameProgress.Stage.COMMIT,
+                        FrameProgress.Stage.DONE),
+                List.copyOf(stages.keySet()));
         assertEquals(count, stages.get(FrameProgress.Stage.TEXTURES));
         assertEquals(count, stages.get(FrameProgress.Stage.KEYS));
         assertEquals(count, result.value().orElseThrow().createdMeshIds().size());
@@ -131,21 +143,32 @@ class FrameAnimationImportServiceTest {
         final var tile = frames.get(1);
         assertEquals(second.getName(), tile.name());
         assertEquals(32, tile.width());
-        final var pixels = ImageIO.read(new java.io.ByteArrayInputStream(tile.page().copyBytes()));
+        final var pixels =
+                ImageIO.read(new java.io.ByteArrayInputStream(tile.page().copyBytes()));
         assertEquals(0xff112233, pixels.getRGB(tile.x(), tile.y()));
         final var geometry = FrameMeshAssembler.atlasGeometry(tile, true);
-        assertEquals(new Point2((float) tile.x() / pixels.getWidth(), 1f), geometry.uvs().get(0));
+        assertEquals(
+                new Point2((float) tile.x() / pixels.getWidth(), 1f),
+                geometry.uvs().get(0));
         final FakeModel model = new FakeModel();
-        final var plan = new FrameAnimationImportPlan("Run", frames,
+        final var plan = new FrameAnimationImportPlan(
+                "Run",
+                frames,
                 ParameterConfig.ofFrames("PARAM_RUN", "Run", frames.size(), true),
-                DisplayStrategy.STEP_FLIPBOOK, KeyformBindingMode.LOCAL_NEIGHBORHOOD, AnchorPoint.CENTER, 0f, 0f, 500);
+                DisplayStrategy.STEP_FLIPBOOK,
+                KeyformBindingMode.LOCAL_NEIGHBORHOOD,
+                AnchorPoint.CENTER,
+                0f,
+                0f,
+                500);
         final var result = new FrameAnimationImportService().execute(model, plan, new FakeTransactionService());
         assertEquals(AuthoringTransactionOutcome.COMMITTED, result.outcome());
         assertEquals(2, model.textures.registeredImages.size());
         assertEquals(List.of(new ModelImageId("model_img_0")), model.textures.reused);
         assertEquals(3, model.drawables.createdMeshes.size());
         progress.clear();
-        assertThrows(CancellationException.class,
+        assertThrows(
+                CancellationException.class,
                 () -> SequenceAtlas.prepare(files, LABEL, () -> !progress.isEmpty(), progress::add));
         assertEquals(List.of(1), progress);
     }
@@ -382,8 +405,8 @@ class FrameAnimationImportServiceTest {
         @Override
         public ModelImageBinding bindModelImage(ModelImageId image, ArtMeshId target) {
             reused.add(image);
-            return new ModelImageBinding("test-scope", new ModelId("model-1"), 1L,
-                    new RawImageId("raw_0"), image, Optional.of(target));
+            return new ModelImageBinding(
+                    "test-scope", new ModelId("model-1"), 1L, new RawImageId("raw_0"), image, Optional.of(target));
         }
 
         final List<AuthorizedImageContent> registeredImages = new ArrayList<>();

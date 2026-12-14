@@ -196,14 +196,17 @@ public interface ModelTextures {
     }
 
     /**
-     * Allows the host to decode upcoming images while the caller registers earlier images.
-     * Only registration consumes a grant. Implementations can run the work without prefetching.
+     * Groups image registrations in one authoring transaction. Hosts without grouping support register images separately.
+     * Only registration consumes a grant.
      *
+     * @param groupName project folder name for both raw and model images
      * @param images grants in registration order
      * @param work synchronous registration work on the editor thread
      */
     @CubismEditor(from = "5.0.00")
-    default void withImagePredecode(final List<AuthorizedImageContent> images, final Runnable work) {
+    default void withImageGroup(
+            final String groupName, final List<AuthorizedImageContent> images, final Runnable work) {
+        Objects.requireNonNull(groupName);
         Objects.requireNonNull(images);
         work.run();
     }

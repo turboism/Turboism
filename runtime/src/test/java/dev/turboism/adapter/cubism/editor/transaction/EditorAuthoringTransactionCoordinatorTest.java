@@ -1321,8 +1321,10 @@ final class EditorAuthoringTransactionCoordinatorTest {
                 assertFalse(evaluationRan.get(), "Deferred evaluation must not run before batch ends");
             });
             assertTrue(evaluationRan.get(), "Deferred evaluation must run when batch ends");
-            f.coordinator.batchStoredSourceWrites(f.binding, () ->
-                    assertNotEquals(initialIndex, f.coordinator.sourceBatchMeshIndex(source, Object.class, Object::new)));
+            f.coordinator.batchStoredSourceWrites(
+                    f.binding,
+                    () -> assertNotEquals(
+                            initialIndex, f.coordinator.sourceBatchMeshIndex(source, Object.class, Object::new)));
             return "ok";
         });
         assertEquals(AuthoringTransactionOutcome.NO_CHANGE, result.outcome());

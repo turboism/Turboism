@@ -55,7 +55,8 @@ final class ImageDecodeAndArchiveParityTest {
                 throw new AssertionError(failure);
             }
         });
-        assertArrayEquals(((java.awt.image.DataBufferInt) expected.getRaster().getDataBuffer()).getData(),
+        assertArrayEquals(
+                ((java.awt.image.DataBufferInt) expected.getRaster().getDataBuffer()).getData(),
                 ((java.awt.image.DataBufferInt) pixels.getRaster().getDataBuffer()).getData());
         empty.reset();
         assertNull(ImageDecodeBridge.readBufferedImage(empty, empty));

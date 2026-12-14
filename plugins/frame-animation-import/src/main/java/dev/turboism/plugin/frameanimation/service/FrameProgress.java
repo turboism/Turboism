@@ -6,7 +6,16 @@ public interface FrameProgress {
     FrameProgress NONE = (stage, completed, total) -> {};
     int START = 0;
 
-    enum Stage { PREPARE, MESHES, TEXTURES, KEYS, COMMIT, DONE }
+    /** Identifies the current preparation or transaction step. */
+    enum Stage {
+        PREPARE,
+        MESHES,
+        TEXTURES,
+        KEYS,
+        COMMIT,
+        DONE
+    }
 
+    /** Reports the number of complete frames in the current stage. */
     void update(Stage stage, int completed, int total);
 }

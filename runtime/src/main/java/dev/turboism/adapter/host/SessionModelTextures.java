@@ -144,9 +144,11 @@ final class SessionModelTextures
     }
 
     @Override
-    public void withImagePredecode(
-            final List<dev.turboism.sdk.cubism.model.AuthorizedImageContent> images, final Runnable work) {
-        host.guardedVoid(generation, () -> delegate.withImagePredecode(images, work));
+    public void withImageGroup(
+            final String groupName,
+            final List<dev.turboism.sdk.cubism.model.AuthorizedImageContent> images,
+            final Runnable work) {
+        host.guardedVoid(generation, () -> delegate.withImageGroup(groupName, images, work));
     }
 
     @Override

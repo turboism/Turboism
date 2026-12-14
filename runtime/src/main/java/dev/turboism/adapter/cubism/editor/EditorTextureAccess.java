@@ -279,9 +279,11 @@ final class EditorTextureAccess {
         }
 
         @Override
-        public void withImagePredecode(
-                final List<dev.turboism.sdk.cubism.model.AuthorizedImageContent> images, final Runnable work) {
-            registrationBindingAccess.withImagePredecode(identity, model, images, work);
+        public void withImageGroup(
+                final String groupName,
+                final List<dev.turboism.sdk.cubism.model.AuthorizedImageContent> images,
+                final Runnable work) {
+            registrationBindingAccess.withImageGroup(groupName, identity, model, images, work);
         }
 
         @Override

@@ -173,10 +173,12 @@ public final class FrameAnimationImportPlugin implements CubismPlugin {
         dialog.showDialog((plan, progress) -> executeImport(model, plan, progress));
     }
 
-    private void executeImport(final CubismModel model, final FrameAnimationImportPlan plan, final FrameProgress progress) {
+    private void executeImport(
+            final CubismModel model, final FrameAnimationImportPlan plan, final FrameProgress progress) {
         try {
             final AuthoringTransactionService tx = context.cubism().authoringTransactions();
-            final AuthoringTransactionResult<FrameAnimationImportResult> result = service.execute(model, plan, tx, progress);
+            final AuthoringTransactionResult<FrameAnimationImportResult> result =
+                    service.execute(model, plan, tx, progress);
 
             if (result.outcome() == AuthoringTransactionOutcome.COMMITTED
                     && result.value().isPresent()) {

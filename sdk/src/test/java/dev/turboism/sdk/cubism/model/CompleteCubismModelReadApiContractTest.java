@@ -306,7 +306,8 @@ class CompleteCubismModelReadApiContractTest {
                 "sources",
                 "supportsAppendTextureAtlasPages",
                 "textureAtlases",
-                "textureInput");
+                "textureInput",
+                "withImageGroup");
         assertMethods(
                 ArtMeshTextureInput.class,
                 "artMeshId",

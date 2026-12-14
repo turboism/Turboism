@@ -2234,6 +2234,17 @@
       "reason": "Batched interpolation updates scoped to exact-host authoring transactions; not an MCP capability."
     },
     {
+      "sdkMethod": "dev.turboism.sdk.cubism.model.ModelTextures#withImageGroup(Ljava/lang/String;Ljava/util/List;Ljava/lang/Runnable;)V",
+      "classification": "EXCLUDED_WITH_REASON",
+      "endpoint": "",
+      "operation": "",
+      "effect": "TRANSACTION_CONTROL",
+      "transactionEligible": false,
+      "undoVerification": "RUNTIME_VERIFIED",
+      "supportedVersions": [],
+      "reason": "Only local SDK callers can supply the synchronous registration callback."
+    },
+    {
       "sdkMethod": "dev.turboism.sdk.cubism.transaction.AuthoringTransactionService#batchStoredSourceWrites(Ljava/lang/Runnable;)V",
       "classification": "EXCLUDED_WITH_REASON",
       "endpoint": "",

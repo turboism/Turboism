@@ -8,7 +8,7 @@
   "entrypoints": [
     "dev.turboism.plugin.frameanimation.FrameAnimationImportPlugin"
   ],
-  "turboismApi": "[0.70.12,)",
+  "turboismApi": "[0.70.13,)",
   "authors": [
     { "name": "Turboism Contributors" }
   ],

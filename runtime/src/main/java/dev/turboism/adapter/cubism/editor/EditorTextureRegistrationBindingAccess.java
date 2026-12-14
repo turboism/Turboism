@@ -206,7 +206,7 @@ final class EditorTextureRegistrationBindingAccess {
                 throw new IllegalStateException("Cubism art mesh already carries a texture-input extension.");
             }
             return participateOrExecute(active, binding, "Turboism: Register and Bind Model Image", () -> {
-                final RegistrationMembers registration = buildRegistration(source, image);
+                final RegistrationMembers registration = buildRegistration(source, model, image);
                 active.mutate(
                         binding,
                         registrationContribution(
@@ -467,16 +467,20 @@ final class EditorTextureRegistrationBindingAccess {
                 binding.modelIdentity() + ":model-image:" + members.modelImageGuidValue,
                 "Turboism: Register Model Image",
                 (edit, transactionLabel) -> {
-                    undoables[0] = resolver.construct(UNDO_RAW_CREATE, source, members.wrapper, -1, true);
-                    admit(edit, undoables[0]);
-                    undoables[1] = resolver.construct(UNDO_GROUP_CREATE, source, members.group, -1, true);
-                    admit(edit, undoables[1]);
+                    if (members.ownsGroup) {
+                        undoables[0] = resolver.construct(UNDO_RAW_CREATE, source, members.wrapper, -1, true);
+                        admit(edit, undoables[0]);
+                        undoables[1] = resolver.construct(UNDO_GROUP_CREATE, source, members.group, -1, true);
+                        admit(edit, undoables[1]);
+                    }
                     undoables[2] = resolver.construct(UNDO_IMAGE_CREATE, members.group, members.modelImage, -1, true);
                     admit(edit, undoables[2]);
                 },
                 () -> {
-                    resolver.invoke(ATLAS_UNDO_FORCE_REDO, undoables[0]);
-                    resolver.invoke(ATLAS_UNDO_FORCE_REDO, undoables[1]);
+                    if (members.ownsGroup) {
+                        resolver.invoke(ATLAS_UNDO_FORCE_REDO, undoables[0]);
+                        resolver.invoke(ATLAS_UNDO_FORCE_REDO, undoables[1]);
+                    }
                     resolver.invoke(ATLAS_UNDO_FORCE_REDO, undoables[2]);
                 },
                 () -> members.registered(textureManager),
@@ -556,15 +560,18 @@ final class EditorTextureRegistrationBindingAccess {
     private PredecodeQueue predecode;
 
     /** Only the editor thread owns the queue. Workers receive immutable PNG grants. */
-    void withImagePredecode(String identity, Object model, List<AuthorizedImageContent> images, Runnable work) {
+    void withImageGroup(
+            final String groupName, String identity, Object model, List<AuthorizedImageContent> images, Runnable work) {
         requireRegisterBindAuthorization();
         modelGuard.requireCurrent(identity, model);
-        if (!EditorHostThread.isCurrent()) {
+        if (!EditorHostThread.isCurrent()
+                || authoringCoordinator == null
+                || !authoringCoordinator.ambientScopeActive()) {
             work.run();
             return;
         }
         final var previous = predecode;
-        try (var queue = new PredecodeQueue(images)) {
+        try (var queue = new PredecodeQueue(groupName, model, images)) {
             predecode = queue;
             predecode.fill();
             work.run();
@@ -574,14 +581,24 @@ final class EditorTextureRegistrationBindingAccess {
     }
 
     private final class PredecodeQueue implements AutoCloseable {
+        private final EditorImageLayers layers = EditorImageLayers.bind(resolver);
+        private final String groupName;
+        private final Object model;
+        private RegistrationMembers first;
+        private final java.util.Set<AuthorizedImageContent> grants;
         private final java.util.Iterator<AuthorizedImageContent> pending;
         private final Map<AuthorizedImageContent, Future<PreparedPng>> resources = new java.util.IdentityHashMap<>();
         private final java.util.concurrent.ExecutorService workers;
 
-        PredecodeQueue(List<AuthorizedImageContent> images) {
+        PredecodeQueue(String groupName, Object model, List<AuthorizedImageContent> images) {
+            this.groupName = Objects.requireNonNull(groupName);
+            this.model = model;
+            grants = java.util.Set.copyOf(images);
             pending = List.copyOf(images).iterator();
-            final int parallelism = Math.min(PREFETCH_LIMIT, Runtime.getRuntime().availableProcessors());
-            workers = RuntimeThreads.fixedLane(parallelism, PREFETCH_LIMIT, RuntimeThreads.daemonThreads(DECODE_THREAD));
+            final int parallelism =
+                    Math.min(PREFETCH_LIMIT, Runtime.getRuntime().availableProcessors());
+            workers =
+                    RuntimeThreads.fixedLane(parallelism, PREFETCH_LIMIT, RuntimeThreads.daemonThreads(DECODE_THREAD));
         }
 
         void fill() {
@@ -620,7 +637,8 @@ final class EditorTextureRegistrationBindingAccess {
         final Object colorType = resolver.readStaticField(IMAGE_COLOR_TYPE);
         final Object resource = resolver.construct(IMAGE_RESOURCE_CREATE, image.copyBytes(), colorType, Boolean.TRUE);
         final var prepared = predecode == null ? null : predecode.take(image);
-        final Object decoded = prepared == null ? resolver.invoke(IMAGE_RESOURCE_IMAGE, resource)
+        final Object decoded = prepared == null
+                ? resolver.invoke(IMAGE_RESOURCE_IMAGE, resource)
                 : prepared.during(() -> resolver.invoke(IMAGE_RESOURCE_IMAGE, resource));
         if (decoded == null) {
             throw new IllegalStateException("Cubism image decode produced no image.");
@@ -634,14 +652,26 @@ final class EditorTextureRegistrationBindingAccess {
         return resource;
     }
 
-    private RegistrationMembers buildRegistration(final Object source, final AuthorizedImageContent image) {
+    private RegistrationMembers buildRegistration(
+            final Object source, final Object model, final AuthorizedImageContent image) {
         final Object resource = decodeResource(image);
         final String name = image.sourceDescription();
-        final Object layered = resolver.construct(LAYERED_IMAGE_CREATE, resource, null, name, name);
-        final Object layeredGuid = resolver.invoke(LAYERED_IMAGE_GUID, layered);
-        final Object wrapper = resolver.construct(WRAPPER_CREATE, layered, -1L, -1L, Boolean.FALSE);
-        final Object group = resolver.construct(GROUP_CREATE, name);
-        resolver.invoke(GROUP_LINK, group, layeredGuid);
+        final var batch = predecode != null
+                        && predecode.layers != null
+                        && predecode.model == model
+                        && predecode.grants.contains(image)
+                ? predecode
+                : null;
+        final var first = batch == null ? null : batch.first;
+        final String folder = batch == null ? name : batch.groupName;
+        final Object page = resolver.construct(LAYERED_IMAGE_CREATE, resource, null, folder, name);
+        if (first != null) batch.layers.append(resolver, first.layered, page);
+        final Object layered = first == null ? page : first.layered;
+        final Object layeredGuid = first == null ? resolver.invoke(LAYERED_IMAGE_GUID, layered) : first.layeredGuid;
+        final Object wrapper =
+                first == null ? resolver.construct(WRAPPER_CREATE, layered, -1L, -1L, Boolean.FALSE) : first.wrapper;
+        final Object group = first == null ? resolver.construct(GROUP_CREATE, folder) : first.group;
+        if (first == null) resolver.invoke(GROUP_LINK, group, layeredGuid);
         final Object modelImageGuid = resolver.construct(MODEL_IMAGE_GUID_CREATE);
         final Object modelImage = resolver.construct(MODEL_IMAGE_CREATE, source, name, modelImageGuid);
         wireModelImageFilters(modelImage, resource);
@@ -653,8 +683,8 @@ final class EditorTextureRegistrationBindingAccess {
         @SuppressWarnings("unchecked")
         final List<Object> linkedGuids = (List<Object>) linked;
         linkedGuids.add(layeredGuid);
-        return new RegistrationMembers(
-                resource,
+        final var registration = new RegistrationMembers(
+                first == null,
                 layered,
                 layeredGuid,
                 wrapper,
@@ -662,6 +692,8 @@ final class EditorTextureRegistrationBindingAccess {
                 modelImage,
                 guidValue(layeredGuid, "raw image"),
                 guidValue(modelImageGuid, "model image"));
+        if (batch != null && first == null) batch.first = registration;
+        return registration;
     }
 
     private static final String GROUP_CREATE = "cubism.editor-model.model-image-group.create";
@@ -853,7 +885,7 @@ final class EditorTextureRegistrationBindingAccess {
     }
 
     private final class RegistrationMembers {
-        private final Object resource;
+        private final boolean ownsGroup;
         private final Object layered;
         private final Object layeredGuid;
         private final Object wrapper;
@@ -863,7 +895,7 @@ final class EditorTextureRegistrationBindingAccess {
         private final String modelImageGuidValue;
 
         private RegistrationMembers(
-                final Object resource,
+                final boolean ownsGroup,
                 final Object layered,
                 final Object layeredGuid,
                 final Object wrapper,
@@ -871,7 +903,7 @@ final class EditorTextureRegistrationBindingAccess {
                 final Object modelImage,
                 final String rawImageGuidValue,
                 final String modelImageGuidValue) {
-            this.resource = resource;
+            this.ownsGroup = ownsGroup;
             this.layered = layered;
             this.layeredGuid = layeredGuid;
             this.wrapper = wrapper;
@@ -893,6 +925,7 @@ final class EditorTextureRegistrationBindingAccess {
             if (list(GROUP_IMAGES, group, "model image").contains(modelImage)) {
                 resolver.invoke(UNDO_EXECUTE_UNDO, undoables[2]);
             }
+            if (!ownsGroup) return;
             if (list(MODEL_IMAGE_GROUPS, textureManager, "model image group").contains(group)) {
                 resolver.invoke(UNDO_EXECUTE_UNDO, undoables[1]);
             }
@@ -902,6 +935,7 @@ final class EditorTextureRegistrationBindingAccess {
         }
 
         private boolean unregistered(final Object textureManager) {
+            if (!ownsGroup) return !list(GROUP_IMAGES, group, "model image").contains(modelImage);
             return !list(RAW_IMAGES, textureManager, "raw image").contains(wrapper)
                     && !list(MODEL_IMAGE_GROUPS, textureManager, "model image group")
                             .contains(group)

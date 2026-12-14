@@ -24,9 +24,11 @@ public final class FrameMeshAssembler {
         final float vStart = (flipVertical ? bottom : top) / frame.page().height();
         final float vEnd = (flipVertical ? top : bottom) / frame.page().height();
         return new ArtMeshGeometry(
-                List.of(new Point2(left, top), new Point2(right, top),
+                List.of(
+                        new Point2(left, top), new Point2(right, top),
                         new Point2(right, bottom), new Point2(left, bottom)),
-                List.of(new Point2(uStart, vStart), new Point2(uEnd, vStart),
+                List.of(
+                        new Point2(uStart, vStart), new Point2(uEnd, vStart),
                         new Point2(uEnd, vEnd), new Point2(uStart, vEnd)),
                 QUAD_INDICES);
     }

@@ -30,12 +30,14 @@ public final class SequenceAtlas {
 
     private SequenceAtlas() {}
 
+    /** Packs frames in input order and reports progress until cancellation or completion. */
     public static List<AtlasFrame> prepare(
             List<File> files, String label, BooleanSupplier cancelled, IntConsumer progress) throws IOException {
         if (files.isEmpty()) return List.of();
         final Runtime runtime = Runtime.getRuntime();
         final long headroom = runtime.maxMemory() - runtime.totalMemory() + runtime.freeMemory();
-        final int memoryLimit = (int) (headroom / AuthorizedImageContent.MAX_BOUNDED_RGBA_BYTES / HEAP_SHARES_PER_WORKER);
+        final int memoryLimit =
+                (int) (headroom / AuthorizedImageContent.MAX_BOUNDED_RGBA_BYTES / HEAP_SHARES_PER_WORKER);
         final int cpuLimit = Math.min(MAX_WORKERS, runtime.availableProcessors() - STEP);
         final int concurrency = Math.max(STEP, Math.min(files.size(), Math.min(cpuLimit, memoryLimit)));
         final var workers = Executors.newFixedThreadPool(concurrency, task -> {
@@ -44,7 +46,13 @@ public final class SequenceAtlas {
             return thread;
         });
         try {
-            return assemble(files, label, cancelled, progress, concurrency, new OrderedTasks<>(workers),
+            return assemble(
+                    files,
+                    label,
+                    cancelled,
+                    progress,
+                    concurrency,
+                    new OrderedTasks<>(workers),
                     new OrderedTasks<>(workers));
         } finally {
             workers.shutdownNow();
@@ -52,8 +60,14 @@ public final class SequenceAtlas {
     }
 
     private static List<AtlasFrame> assemble(
-            List<File> files, String label, BooleanSupplier cancelled, IntConsumer progress, int concurrency,
-            OrderedTasks<Tile> tiles, OrderedTasks<List<AtlasFrame>> pages) throws IOException {
+            List<File> files,
+            String label,
+            BooleanSupplier cancelled,
+            IntConsumer progress,
+            int concurrency,
+            OrderedTasks<Tile> tiles,
+            OrderedTasks<List<AtlasFrame>> pages)
+            throws IOException {
         final List<AtlasFrame> frames = new ArrayList<>(files.size());
         Page page = null;
         int next = FIRST;
@@ -104,7 +118,8 @@ public final class SequenceAtlas {
         }
         if (image == null) throw new IOException(BAD_IMAGE.formatted(file.getName()));
         if (Thread.currentThread().isInterrupted()) throw new CancellationException();
-        return new Tile(file.getName(), image.getWidth(), image.getHeight(), FrameImageProcessor.fitWithinBudget(image));
+        return new Tile(
+                file.getName(), image.getWidth(), image.getHeight(), FrameImageProcessor.fitWithinBudget(image));
     }
 
     private static final class Page {
@@ -124,12 +139,13 @@ public final class SequenceAtlas {
             height = tile.height();
             tileWidth = tile.image().getWidth();
             tileHeight = tile.image().getHeight();
-            if (tileWidth > PAGE_EDGE || tileHeight > PAGE_EDGE) throw new IOException(TOO_LARGE.formatted(tile.name()));
+            if (tileWidth > PAGE_EDGE || tileHeight > PAGE_EDGE)
+                throw new IOException(TOO_LARGE.formatted(tile.name()));
             columns = Math.min(remaining, (PAGE_EDGE + GAP) / (tileWidth + GAP));
             final int rows = Math.min(STEP + (remaining - STEP) / columns, (PAGE_EDGE + GAP) / (tileHeight + GAP));
             capacity = rows * columns;
-            pixels = new BufferedImage(columns * (tileWidth + GAP) - GAP,
-                    rows * (tileHeight + GAP) - GAP, BufferedImage.TYPE_INT_ARGB);
+            pixels = new BufferedImage(
+                    columns * (tileWidth + GAP) - GAP, rows * (tileHeight + GAP) - GAP, BufferedImage.TYPE_INT_ARGB);
         }
 
         boolean accepts(Tile tile) {
@@ -164,9 +180,13 @@ public final class SequenceAtlas {
             final int usedHeight = y(names.size() - STEP) + tileHeight;
             final BufferedImage used = pixels.getSubimage(FIRST, FIRST, usedWidth, usedHeight);
             final AuthorizedImageContent grant = AuthorizedImageContent.ofDimensionsBounded(
-                    FrameImageProcessor.toPngBytes(used), PAGE_NAME.formatted(label, firstIndex), usedWidth, usedHeight);
+                    FrameImageProcessor.toPngBytes(used),
+                    PAGE_NAME.formatted(label, firstIndex),
+                    usedWidth,
+                    usedHeight);
             for (int index = FIRST; index < names.size(); index++) {
-                frames.add(new AtlasFrame(names.get(index), width, height, grant, x(index), y(index), tileWidth, tileHeight));
+                frames.add(new AtlasFrame(
+                        names.get(index), width, height, grant, x(index), y(index), tileWidth, tileHeight));
             }
             return frames;
         }

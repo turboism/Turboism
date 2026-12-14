@@ -65,7 +65,8 @@ public final class FrameKeyformBinder {
             final List<Drawable> meshes,
             final DisplayStrategy strategy,
             final KeyformBindingMode bindingMode,
-            final Consumer<Runnable> batch, final FrameProgress progress) {
+            final Consumer<Runnable> batch,
+            final FrameProgress progress) {
         Objects.requireNonNull(model, "model");
         Objects.requireNonNull(parameter, "parameter");
         Objects.requireNonNull(meshes, "meshes");
@@ -101,7 +102,8 @@ public final class FrameKeyformBinder {
                 final boolean wrote = stored && StoredFrameOpacity.write(mesh, opacities, defVal);
                 opacities.forEach((key, opacity) -> {
                     if (!wrote) {
-                        changes.computeIfAbsent(key, ignored -> new ArrayList<>()).add(new OpacityChange(mesh, opacity));
+                        changes.computeIfAbsent(key, ignored -> new ArrayList<>())
+                                .add(new OpacityChange(mesh, opacity));
                     }
                 });
                 progress.update(FrameProgress.Stage.KEYS, i + INDEX_TO_COUNT, count);

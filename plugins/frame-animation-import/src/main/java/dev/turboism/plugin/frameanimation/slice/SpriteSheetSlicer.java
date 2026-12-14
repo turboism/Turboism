@@ -31,8 +31,12 @@ public final class SpriteSheetSlicer {
 
     private static final int FIRST = 0;
 
-    public static List<FrameItem> slice(final BufferedImage sheet, final SpriteSheetConfig config,
-            final BooleanSupplier cancelled, final IntConsumer progress) {
+    /** Reports each extracted frame and permits cancellation between frames. */
+    public static List<FrameItem> slice(
+            final BufferedImage sheet,
+            final SpriteSheetConfig config,
+            final BooleanSupplier cancelled,
+            final IntConsumer progress) {
         Objects.requireNonNull(sheet, "sheet");
         Objects.requireNonNull(config, "config");
 
