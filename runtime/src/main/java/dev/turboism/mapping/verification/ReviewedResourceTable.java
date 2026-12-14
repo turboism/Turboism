@@ -81,14 +81,14 @@ public final class ReviewedResourceTable {
     /** Text a named value uses for a false behavioural flag. */
     private static final String FALSE_FLAG = "false";
 
+    /** Resource base name of the dedicated host-symbol table. */
+    private static final String HOST_SYMBOL_TABLE = "host-symbols";
+
     /** Classpath path of the dedicated host-symbol resource. */
     private static final String HOST_SYMBOL_RESOURCE = "dev/turboism/mapping/host-symbols.json";
 
     /** Parsed tables keyed by resource base name; values are deeply immutable. */
     private static final Map<String, Table> CACHE = new ConcurrentHashMap<>();
-
-    /** Shared host symbols loaded once from the dedicated resource. */
-    private static final Map<String, String> HOST_SYMBOLS = loadHostSymbols();
 
     private ReviewedResourceTable() {}
 
@@ -153,22 +153,7 @@ public final class ReviewedResourceTable {
      * @throws IllegalStateException if the table or its baseline row does not declare {@code id}
      */
     public static String hostSymbol(final String id) {
-        Objects.requireNonNull(id, "id");
-        final String value = HOST_SYMBOLS.get(id);
-        if (value == null) {
-            throw new IllegalStateException("host-symbol resource declares no '" + id + "'");
-        }
-        return value;
-    }
-
-    private static Map<String, String> loadHostSymbols() {
-        final Table table = parseResource(HOST_SYMBOL_RESOURCE);
-        final Map<String, Map<String, String>> values = table.values();
-        if (values.isEmpty()) {
-            throw new IllegalStateException("host-symbol resource declares no values: " + HOST_SYMBOL_RESOURCE);
-        }
-        // Use the baseline reviewed row, matching baselineValue semantics for the shared symbols.
-        return values.values().iterator().next();
+        return baselineValue(HOST_SYMBOL_TABLE, id);
     }
 
     /**
@@ -244,10 +229,8 @@ public final class ReviewedResourceTable {
     }
 
     private static Table parse(final String name) {
-        return parseResource(RESOURCE_PREFIX + name + RESOURCE_SUFFIX);
-    }
-
-    private static Table parseResource(final String path) {
+        final String path =
+                HOST_SYMBOL_TABLE.equals(name) ? HOST_SYMBOL_RESOURCE : RESOURCE_PREFIX + name + RESOURCE_SUFFIX;
         // The distributed agent declares Boot-Class-Path, so its classes (including this
         // one) have no defining loader; the -javaagent jar is also on the system class
         // path, which carries the same target-class table resources.
