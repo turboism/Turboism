@@ -35,6 +35,8 @@ import javax.swing.SwingUtilities;
 final class NativeMirrorSyncEngine {
 
     private static final String DIAG_COMPONENT = "mirror-sync";
+    private static final String AUTO_SHAPE_BLEND_CLASS_FRAGMENT = "ModelingUtil_AutoShapeBlend";
+    private static final StackWalker STACK_WALKER = StackWalker.getInstance();
 
     private final MirrorRelationCoordinator coordinator;
     private final NativeMirrorOperations operations;
@@ -76,7 +78,9 @@ final class NativeMirrorSyncEngine {
             final Map<String, NativeMirrorOperations.RelationBasis> frozenBases =
                     captureFrozenBases(modelSource, relations);
             latestBaselinesByModel.put(modelGuid, preEditSnapshots);
-            editSessionsByModel.put(modelGuid, new EditSessionState(groupUndo, preEditSnapshots, frozenBases));
+            editSessionsByModel.put(
+                    modelGuid,
+                    new EditSessionState(groupUndo, preEditSnapshots, frozenBases, isAllowedSimultaneousCommand()));
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             RuntimeDiagnostics.error(DIAG_COMPONENT, "onAfterBeginEdit failed.", failure);
@@ -135,8 +139,8 @@ final class NativeMirrorSyncEngine {
                             MirrorEditClassifier.classifyDelta(preB, lastB, curB, relation.channels());
                     final boolean bothSelected =
                             selectedGuids.contains(relation.leftGuid()) && selectedGuids.contains(relation.rightGuid());
-                    final EditAction action =
-                            MirrorEditClassifier.decideUpdateAction(diffA, diffB, bothSelected, session.blocked);
+                    final EditAction action = MirrorEditClassifier.decideUpdateAction(
+                            diffA, diffB, bothSelected, session.blocked, session.allowSimultaneousBulkCommand);
                     if (action == EditAction.NO_OP) {
                         continue;
                     }
@@ -258,13 +262,21 @@ final class NativeMirrorSyncEngine {
                             selectedGuids.contains(relation.leftGuid()) && selectedGuids.contains(relation.rightGuid());
 
                     if (MirrorEditClassifier.shouldBlockAtEndEdit(
-                            trailingA, trailingB, sessionA, sessionB, bothSelected)) {
+                            trailingA,
+                            trailingB,
+                            sessionA,
+                            sessionB,
+                            bothSelected,
+                            activeSession.allowSimultaneousBulkCommand)) {
                         final boolean bothDeformed = trailingA.deformationChanged() && trailingB.deformationChanged();
                         blockSimultaneousEdit(activeSession, relation, objA, objB, bothDeformed);
                         revertWholeEditGroup(modelSource, activeSession, groupUndo);
                         return true;
                     }
-                    if (bothSelected) {
+                    if (bothSelected
+                            || (activeSession.allowSimultaneousBulkCommand
+                                    && ((trailingA.geometryChanged() && trailingB.geometryChanged())
+                                            || (sessionA.geometryChanged() && sessionB.geometryChanged())))) {
                         continue;
                     }
                     if ((trailingA.reparented() || trailingB.reparented())
@@ -535,7 +547,8 @@ final class NativeMirrorSyncEngine {
                 baseline != null ? new HashMap<>(baseline) : captureSnapshotsForRelations(modelSource, relations);
         final Map<String, NativeMirrorOperations.RelationBasis> frozenBases =
                 captureFrozenBases(modelSource, relations);
-        final EditSessionState created = new EditSessionState(groupUndo, preEdit, frozenBases);
+        final EditSessionState created =
+                new EditSessionState(groupUndo, preEdit, frozenBases, isAllowedSimultaneousCommand());
         editSessionsByModel.put(modelGuid, created);
         return created;
     }
@@ -804,11 +817,17 @@ final class NativeMirrorSyncEngine {
         syncDepth.set(Math.max(0, syncDepth.get() - 1));
     }
 
+    private static boolean isAllowedSimultaneousCommand() {
+        return STACK_WALKER.walk(
+                frames -> frames.anyMatch(frame -> frame.getClassName().contains(AUTO_SHAPE_BLEND_CLASS_FRAGMENT)));
+    }
+
     private static final class EditSessionState {
         final Object groupUndo;
         final Map<String, ObjectSnapshot> preEditSnapshots;
         final Map<String, ObjectSnapshot> lastSyncedSnapshots;
         final Map<String, NativeMirrorOperations.RelationBasis> frozenBases;
+        final boolean allowSimultaneousBulkCommand;
         final Set<String> admittedDestinationGuids = new HashSet<>();
         final Map<String, MirrorDirection> touchedDirections = new HashMap<>();
         final Set<String> structuralDirtyRelations = new HashSet<>();
@@ -818,11 +837,13 @@ final class NativeMirrorSyncEngine {
         EditSessionState(
                 final Object groupUndo,
                 final Map<String, ObjectSnapshot> preEditSnapshots,
-                final Map<String, NativeMirrorOperations.RelationBasis> frozenBases) {
+                final Map<String, NativeMirrorOperations.RelationBasis> frozenBases,
+                final boolean allowSimultaneousBulkCommand) {
             this.groupUndo = groupUndo;
             this.preEditSnapshots = preEditSnapshots;
             this.lastSyncedSnapshots = new HashMap<>(preEditSnapshots);
             this.frozenBases = new HashMap<>(frozenBases);
+            this.allowSimultaneousBulkCommand = allowSimultaneousBulkCommand;
         }
     }
 }

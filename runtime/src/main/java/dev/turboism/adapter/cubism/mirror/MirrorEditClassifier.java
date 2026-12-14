@@ -107,6 +107,19 @@ final class MirrorEditClassifier {
             final EndpointDiff diffB,
             final boolean bothSelected,
             final boolean sessionBlocked) {
+        return decideUpdateAction(diffA, diffB, bothSelected, sessionBlocked, false);
+    }
+
+    /**
+     * Decides whether an update tick should pass through, block, or mirror-sync, allowing
+     * simultaneous geometry updates for explicit bulk commands such as Synthesize Corners.
+     */
+    static EditAction decideUpdateAction(
+            final EndpointDiff diffA,
+            final EndpointDiff diffB,
+            final boolean bothSelected,
+            final boolean sessionBlocked,
+            final boolean allowSimultaneousBulkCommand) {
         if (!diffA.anyChanged() && !diffB.anyChanged()) {
             return EditAction.NO_OP;
         }
@@ -140,6 +153,9 @@ final class MirrorEditClassifier {
             }
             return syncA ? EditAction.SYNC_LEFT_TO_RIGHT : EditAction.SYNC_RIGHT_TO_LEFT;
         }
+        if (allowSimultaneousBulkCommand && (bothSelected || (geomA && geomB))) {
+            return EditAction.PASS_THROUGH;
+        }
         if (sessionBlocked || bothSelected || (geomA && geomB)) {
             return EditAction.BLOCK_CONFLICT;
         }
@@ -153,6 +169,23 @@ final class MirrorEditClassifier {
             final EndpointDiff sessionA,
             final EndpointDiff sessionB,
             final boolean bothSelected) {
+        return shouldBlockAtEndEdit(trailingA, trailingB, sessionA, sessionB, bothSelected, false);
+    }
+
+    /**
+     * Returns true when end-of-edit verification must revert a conflicting simultaneous deformation,
+     * passing through explicit bulk commands such as Synthesize Corners.
+     */
+    static boolean shouldBlockAtEndEdit(
+            final EndpointDiff trailingA,
+            final EndpointDiff trailingB,
+            final EndpointDiff sessionA,
+            final EndpointDiff sessionB,
+            final boolean bothSelected,
+            final boolean allowSimultaneousBulkCommand) {
+        if (allowSimultaneousBulkCommand) {
+            return false;
+        }
         final boolean trailingGeomA = trailingA.geometryChanged();
         final boolean trailingGeomB = trailingB.geometryChanged();
         final boolean sessionGeomA = sessionA.geometryChanged();
