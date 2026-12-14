@@ -196,7 +196,14 @@ public final class VerifiedVerticalToolbarHostOperations implements VerticalTool
             anchor.setAlignmentX(Component.CENTER_ALIGNMENT);
             anchor.putClientProperty(FLYOUT_ANCHOR, new FlyoutAnchor(anchor, right));
             strip.add(anchor);
-            strip.add(right ? Box.createVerticalStrut(4) : Box.createHorizontalStrut(4));
+            if (right) {
+                final java.awt.Dimension gap = new java.awt.Dimension(0, RightDockPanel.DEFAULT_BUTTON_GAP);
+                final Box.Filler spacer = new Box.Filler(gap, gap, gap);
+                anchor.putClientProperty(RightDockPanel.ANCHOR_SPACER_PROPERTY, spacer);
+                strip.add(spacer);
+            } else {
+                strip.add(Box.createHorizontalStrut(RightDockPanel.DEFAULT_BUTTON_GAP));
+            }
             if (rightDock != null) {
                 final RightDockPanel.TabEntry entry =
                         new RightDockPanel.TabEntry(nativeId, button.tooltipKey(), anchor, trigger);

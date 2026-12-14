@@ -403,9 +403,14 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
         collapseButton.setMargin(new java.awt.Insets(0, 4, 0, 4));
         collapseButton.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
         collapseButton.addActionListener(ignored -> {
-            final VerticalToolbarFlyout active = flyoutRef.get();
-            if (active != null) {
-                active.close();
+            final boolean toggledByDock = dev.turboism.ui.toolbar.RightDockPanel.findFor(anchor.component())
+                    .map(dock -> dock.triggerTabForAnchor(anchor.component()))
+                    .orElse(false);
+            if (!toggledByDock) {
+                final VerticalToolbarFlyout active = flyoutRef.get();
+                if (active != null) {
+                    active.close();
+                }
             }
         });
 

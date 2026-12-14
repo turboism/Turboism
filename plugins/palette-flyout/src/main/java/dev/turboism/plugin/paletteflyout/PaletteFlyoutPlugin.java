@@ -19,7 +19,9 @@ import dev.turboism.sdk.ui.UiHostCapabilityService;
 import dev.turboism.sdk.ui.VerticalToolbarContribution;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -39,14 +41,13 @@ public final class PaletteFlyoutPlugin implements TurboismPlugin {
 
     private final AtomicBoolean enabled = new AtomicBoolean();
     private final List<Registration> actionRegistrations = new ArrayList<>();
+    private final Map<String, Registration> openFlyouts = new LinkedHashMap<>();
     private PluginContext context;
     private PluginLogger logger;
     private PluginLocalization localization;
     private UiHostCapabilityService uiHost;
     private TaskHandle syncTask;
     private Registration toolbarRegistration;
-    private Registration activeFlyoutRegistration;
-    private String activePaletteId;
     private List<PaletteTabInfo> contributedTabs = List.of();
 
     @Override
@@ -75,7 +76,7 @@ public final class PaletteFlyoutPlugin implements TurboismPlugin {
             return;
         }
         cancelSyncTask();
-        closeActiveFlyout();
+        closeAllFlyouts();
         clearToolbarContributions();
         contributedTabs = List.of();
         logger.info("PaletteFlyoutPlugin disabled");
@@ -139,18 +140,18 @@ public final class PaletteFlyoutPlugin implements TurboismPlugin {
         if (!enabled.get() || uiHost == null) {
             return;
         }
-        if (paletteId.equals(activePaletteId)) {
-            closeActiveFlyout();
+        final Registration existing = openFlyouts.remove(paletteId);
+        if (existing != null) {
+            closeFlyoutRegistration(existing);
             return;
         }
-        closeActiveFlyout();
         try {
-            activeFlyoutRegistration =
+            final Registration opened =
                     uiHost.openPaletteFlyout(new PaletteFlyoutRequest(paletteId, TOOLBAR_ID, buttonId));
-            activePaletteId = paletteId;
+            if (opened != null) {
+                openFlyouts.put(paletteId, opened);
+            }
         } catch (RuntimeException failure) {
-            activeFlyoutRegistration = null;
-            activePaletteId = null;
             logger.warn("PaletteFlyoutPlugin failed to open flyout for " + paletteId + ": " + failure.getMessage());
         }
     }
@@ -195,16 +196,22 @@ public final class PaletteFlyoutPlugin implements TurboismPlugin {
         }
     }
 
-    private void closeActiveFlyout() {
-        final Registration current = activeFlyoutRegistration;
-        activeFlyoutRegistration = null;
-        activePaletteId = null;
-        if (current != null) {
-            try {
-                current.close();
-            } catch (RuntimeException failure) {
-                logger.warn("PaletteFlyoutPlugin flyout close failed safely: " + failure.getMessage());
-            }
+    private void closeAllFlyouts() {
+        final List<Registration> registrations = new ArrayList<>(openFlyouts.values());
+        openFlyouts.clear();
+        for (final Registration registration : registrations) {
+            closeFlyoutRegistration(registration);
+        }
+    }
+
+    private void closeFlyoutRegistration(final Registration registration) {
+        if (registration == null) {
+            return;
+        }
+        try {
+            registration.close();
+        } catch (RuntimeException failure) {
+            logger.warn("PaletteFlyoutPlugin flyout close failed safely: " + failure.getMessage());
         }
     }
 

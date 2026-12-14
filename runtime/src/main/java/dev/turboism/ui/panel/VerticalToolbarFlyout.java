@@ -5,6 +5,7 @@ import dev.turboism.ui.toolbar.VerifiedVerticalToolbarHostOperations;
 import dev.turboism.ui.toolbar.VerifiedVerticalToolbarHostOperations.FlyoutAnchor;
 import java.awt.BorderLayout;
 import java.awt.Color;
+import java.awt.Component;
 import java.awt.Dialog.ModalityType;
 import java.awt.Dimension;
 import java.awt.GraphicsConfiguration;
@@ -12,8 +13,18 @@ import java.awt.Insets;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.Window;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import javax.swing.BorderFactory;
 import javax.swing.JComponent;
 import javax.swing.JDialog;
@@ -23,10 +34,11 @@ import javax.swing.UIManager;
 import javax.swing.WindowConstants;
 
 /**
- * Reusable modeless flyout window anchored beside a vertical-toolbar button.
+ * Modeless flyout host anchored beside a vertical-toolbar button.
  *
- * <p>A single {@link SharedHost} owns one reusable {@link JDialog} so switching between
- * vertical-toolbar tabs swaps content in place and cleanly releases the previous occupant.</p>
+ * <p>In collapsed icon-strip mode, {@link SharedHost} allows multiple independent floating
+ * {@link JDialog} windows to remain open simultaneously and be dragged by their headers.
+ * In expanded dock mode, occupants mount sequentially inside the shared {@link RightDockPanel}.</p>
  */
 final class VerticalToolbarFlyout {
 
@@ -42,6 +54,9 @@ final class VerticalToolbarFlyout {
     private static final int PLACEMENT_PARTS = 2;
     private static final int ANCHOR_GAP = 4;
     private static final int CONTENT_PADDING = 6;
+    private static final int MIN_STACKED_HEIGHT = 180;
+    private static final int STACK_TOP_RESERVE = 32;
+    private static final int STACK_BOTTOM_RESERVE = 8;
     private static final String BORDER_COLOR_KEY = "Separator.foreground";
 
     private final SharedHost host;
@@ -85,14 +100,25 @@ final class VerticalToolbarFlyout {
         }
     }
 
-    /** Owns one reusable modeless JDialog (and optional docked expanded host) shared by all flyout occupants. */
+    private record FloatingEntry(
+            JDialog window,
+            JPanel frameRoot,
+            JComponent content,
+            FlyoutAnchor anchor,
+            Dimension preferredSize,
+            Runnable onRelease,
+            AtomicBoolean userDragged) {}
+
+    /**
+     * Manages concurrent modeless floating flyouts in collapsed mode and the single docked
+     * occupant in expanded {@link RightDockPanel} mode.
+     */
     static final class SharedHost {
-        private JDialog window;
-        private Window currentOwner;
-        private JPanel frameRoot;
-        private Object activeToken;
-        private Runnable activeRelease;
-        private JComponent activeContent;
+        private final Map<Object, FloatingEntry> floatingEntries = new LinkedHashMap<>();
+        private final Set<RightDockPanel> trackedDocks = new LinkedHashSet<>();
+        private Object dockedToken;
+        private Runnable dockedRelease;
+        private JComponent dockedContent;
         private RightDockPanel activeDock;
 
         Object show(
@@ -106,75 +132,94 @@ final class VerticalToolbarFlyout {
             Objects.requireNonNull(content, "content");
             Objects.requireNonNull(preferredSize, "preferredSize");
 
-            releaseActive();
-
             final JComponent button = anchor.component();
             final RightDockPanel dock = RightDockPanel.findFor(button).orElse(null);
             if (dock != null) {
+                trackedDocks.add(dock);
                 dock.setModeChangeHandler(expanded -> onDockModeChanged(dock, expanded));
             }
 
             final Object token = new Object();
-            activeToken = token;
-            activeRelease = onRelease;
-            activeContent = content;
-
             if (dock != null && dock.isExpanded()) {
+                releaseDocked();
+                dockedToken = token;
+                dockedRelease = onRelease;
+                dockedContent = content;
                 activeDock = dock;
                 dock.markActiveAnchor(button);
-                if (window != null) {
-                    window.setVisible(false);
-                }
                 setFlyoutHeaderVisible(content, false);
                 dock.mountContent(content);
                 return token;
             }
 
-            activeDock = null;
             setFlyoutHeaderVisible(content, true);
             final Window owner = SwingUtilities.getWindowAncestor(button);
-            ensureDialog(owner, title);
-            window.setTitle(title);
-
-            frameRoot.removeAll();
-            frameRoot.add(content, BorderLayout.CENTER);
+            final JDialog dialog = createDialog(owner, title);
+            final JPanel frameRoot = new JPanel(new BorderLayout());
             applyBorder(frameRoot);
+            frameRoot.add(content, BorderLayout.CENTER);
+            final FloatingEntry entry = new FloatingEntry(
+                    dialog, frameRoot, content, anchor, new Dimension(preferredSize), onRelease, new AtomicBoolean());
+            installHeaderDrag(content, entry, this::relayoutFloatingWindows);
+            dialog.setContentPane(frameRoot);
 
-            final Dimension size = clampSize(button, preferredSize);
-            window.setSize(size);
-            positionBesideAnchor(window, anchor, size);
-
+            floatingEntries.put(token, entry);
+            if (dock != null) {
+                relayoutFloatingWindows();
+            } else {
+                final Dimension size = clampSize(button, preferredSize);
+                dialog.setSize(size);
+                positionBesideAnchor(dialog, anchor, size, Integer.MIN_VALUE);
+            }
             frameRoot.revalidate();
             frameRoot.repaint();
-            window.setVisible(true);
-            window.toFront();
+            dialog.setVisible(true);
+            dialog.toFront();
             return token;
         }
 
         private void onDockModeChanged(final RightDockPanel dock, final boolean expanded) {
             if (expanded) {
-                if (activeToken != null && activeContent != null) {
-                    if (frameRoot != null) {
-                        frameRoot.remove(activeContent);
-                        frameRoot.revalidate();
-                        frameRoot.repaint();
+                dock.resetAllAnchorSpacers();
+                dock.layoutIconStripNow();
+                if (!floatingEntries.isEmpty()) {
+                    final List<Map.Entry<Object, FloatingEntry>> entries = new ArrayList<>(floatingEntries.entrySet());
+                    final Map.Entry<Object, FloatingEntry> promoted = entries.get(entries.size() - 1);
+                    floatingEntries.clear();
+
+                    // Close any other floating windows cleanly before promoting the most recent one.
+                    for (int index = 0; index < entries.size() - 1; index++) {
+                        final FloatingEntry other = entries.get(index).getValue();
+                        disposeFloatingWithoutRelease(other);
+                        if (other.onRelease() != null) {
+                            other.onRelease().run();
+                        }
+                        dock.triggerTabForAnchor(other.anchor().component());
                     }
-                    if (window != null) {
-                        window.setVisible(false);
-                    }
+
+                    final FloatingEntry target = promoted.getValue();
+                    target.frameRoot().remove(target.content());
+                    target.window().setVisible(false);
+                    target.window().dispose();
+
+                    releaseDocked();
+                    dockedToken = promoted.getKey();
+                    dockedRelease = target.onRelease();
+                    dockedContent = target.content();
                     activeDock = dock;
-                    setFlyoutHeaderVisible(activeContent, false);
-                    dock.mountContent(activeContent);
+                    dock.markActiveAnchor(target.anchor().component());
+                    setFlyoutHeaderVisible(dockedContent, false);
+                    dock.mountContent(dockedContent);
                 }
                 return;
             }
             if (activeDock == dock) {
-                releaseActive();
+                releaseDocked();
             }
         }
 
         private static void setFlyoutHeaderVisible(final JComponent content, final boolean visible) {
-            for (final java.awt.Component child : content.getComponents()) {
+            for (final Component child : content.getComponents()) {
                 if (child instanceof JComponent swing
                         && Boolean.TRUE.equals(swing.getClientProperty(FLYOUT_HEADER_PROPERTY))) {
                     swing.setVisible(visible);
@@ -182,78 +227,181 @@ final class VerticalToolbarFlyout {
             }
         }
 
+        private static void installHeaderDrag(
+                final JComponent content, final FloatingEntry entry, final Runnable onDetached) {
+            final JDialog dialog = entry.window();
+            for (final Component child : content.getComponents()) {
+                if (child instanceof JComponent swing
+                        && Boolean.TRUE.equals(swing.getClientProperty(FLYOUT_HEADER_PROPERTY))) {
+                    final MouseAdapter drag = new MouseAdapter() {
+                        private Point dragOffset;
+
+                        @Override
+                        public void mousePressed(final MouseEvent event) {
+                            final Point screen = event.getLocationOnScreen();
+                            final Point location = dialog.getLocation();
+                            dragOffset = new Point(screen.x - location.x, screen.y - location.y);
+                        }
+
+                        @Override
+                        public void mouseDragged(final MouseEvent event) {
+                            if (dragOffset == null) {
+                                return;
+                            }
+                            final Point screen = event.getLocationOnScreen();
+                            dialog.setLocation(screen.x - dragOffset.x, screen.y - dragOffset.y);
+                            if (entry.userDragged().compareAndSet(false, true)) {
+                                onDetached.run();
+                            }
+                        }
+                    };
+                    swing.addMouseListener(drag);
+                    swing.addMouseMotionListener(drag);
+                }
+            }
+        }
+
+        /** Shifts lower icon-strip buttons below open floating windows so concurrent flyouts never overlap. */
+        private void relayoutFloatingWindows() {
+            for (final RightDockPanel dock : trackedDocks) {
+                if (dock.isExpanded()) {
+                    continue;
+                }
+                dock.resetAllAnchorSpacers();
+                dock.layoutIconStripNow();
+
+                final List<FloatingEntry> dockedEntries = new ArrayList<>();
+                for (final FloatingEntry entry : floatingEntries.values()) {
+                    if (entry.userDragged().get()) {
+                        continue;
+                    }
+                    final JComponent button = entry.anchor().component();
+                    if (button.isShowing() && RightDockPanel.findFor(button).orElse(null) == dock) {
+                        dockedEntries.add(entry);
+                    }
+                }
+                if (dockedEntries.isEmpty()) {
+                    continue;
+                }
+                dockedEntries.sort(Comparator.comparingInt(
+                        item -> item.anchor().component().getLocationOnScreen().y));
+
+                final int dockHeight = dock.getHeight() > 0 ? dock.getHeight() : DEFAULT_HEIGHT * 2;
+                final int availableHeight =
+                        Math.max(MIN_STACKED_HEIGHT, dockHeight - STACK_TOP_RESERVE - STACK_BOTTOM_RESERVE);
+                final int count = dockedEntries.size();
+                int totalPreferred = (count - 1) * ANCHOR_GAP;
+                for (final FloatingEntry entry : dockedEntries) {
+                    totalPreferred += clampSize(entry.anchor().component(), entry.preferredSize()).height;
+                }
+                final int perEntryCap = totalPreferred <= availableHeight
+                        ? Integer.MAX_VALUE
+                        : Math.max(MIN_STACKED_HEIGHT, (availableHeight - (count - 1) * ANCHOR_GAP) / count);
+
+                int minNextTopY = Integer.MIN_VALUE;
+                for (final FloatingEntry entry : dockedEntries) {
+                    dock.layoutIconStripNow();
+                    final JComponent button = entry.anchor().component();
+                    final Point buttonLoc = button.getLocationOnScreen();
+                    final int buttonHeight = Math.max(1, button.getHeight());
+                    final Dimension clamped = clampSize(button, entry.preferredSize());
+                    final Dimension targetSize = new Dimension(clamped.width, Math.min(clamped.height, perEntryCap));
+                    entry.window().setSize(targetSize);
+                    final int placedY = positionBesideAnchor(entry.window(), entry.anchor(), targetSize, minNextTopY);
+                    final int nextTopY = placedY + targetSize.height + ANCHOR_GAP;
+                    minNextTopY = nextTopY;
+                    final int spacerHeight =
+                            Math.max(RightDockPanel.DEFAULT_BUTTON_GAP, nextTopY - (buttonLoc.y + buttonHeight));
+                    dock.setAnchorSpacerHeight(button, spacerHeight);
+                }
+                dock.layoutIconStripNow();
+            }
+        }
+
         void bringToFront(final Object token) {
-            if (activeToken == token && activeDock == null && window != null) {
-                window.setVisible(true);
-                window.toFront();
+            final FloatingEntry entry = floatingEntries.get(token);
+            if (entry != null) {
+                entry.window().setVisible(true);
+                entry.window().toFront();
             }
         }
 
         void close(final Object token) {
-            if (activeToken != token) {
+            if (dockedToken == token) {
+                releaseDocked();
                 return;
             }
-            releaseActive();
-            if (window != null) {
-                window.setVisible(false);
+            final FloatingEntry entry = floatingEntries.remove(token);
+            if (entry != null) {
+                disposeFloatingWithoutRelease(entry);
+                relayoutFloatingWindows();
+                if (entry.onRelease() != null) {
+                    entry.onRelease().run();
+                }
             }
         }
 
         void dispose() {
             final RightDockPanel dock = activeDock;
-            releaseActive();
+            releaseDocked();
             if (dock != null) {
                 dock.setModeChangeHandler(null);
             }
-            if (window != null) {
-                window.dispose();
-                window = null;
-                currentOwner = null;
-                frameRoot = null;
+            for (final RightDockPanel tracked : trackedDocks) {
+                tracked.resetAllAnchorSpacers();
+                tracked.layoutIconStripNow();
+            }
+            trackedDocks.clear();
+            final List<FloatingEntry> entries = new ArrayList<>(floatingEntries.values());
+            floatingEntries.clear();
+            for (final FloatingEntry entry : entries) {
+                disposeFloatingWithoutRelease(entry);
+                if (entry.onRelease() != null) {
+                    entry.onRelease().run();
+                }
             }
         }
 
         boolean isActive(final Object token) {
-            return activeToken == token;
+            return dockedToken == token || floatingEntries.containsKey(token);
         }
 
-        JDialog dialogForTest() {
-            return window;
+        int openFloatingCountForTest() {
+            return floatingEntries.size();
         }
 
-        private void releaseActive() {
-            final Runnable release = activeRelease;
+        JDialog dialogForTest(final Object token) {
+            final FloatingEntry entry = floatingEntries.get(token);
+            return entry == null ? null : entry.window();
+        }
+
+        private void releaseDocked() {
+            final Runnable release = dockedRelease;
             final RightDockPanel dock = activeDock;
-            activeToken = null;
-            activeRelease = null;
-            activeContent = null;
+            dockedToken = null;
+            dockedRelease = null;
+            dockedContent = null;
             activeDock = null;
             if (dock != null) {
                 dock.clearContent();
-            }
-            if (frameRoot != null) {
-                frameRoot.removeAll();
             }
             if (release != null) {
                 release.run();
             }
         }
 
-        private void ensureDialog(final Window owner, final String title) {
-            if (window != null && currentOwner == owner && window.isDisplayable()) {
-                return;
-            }
-            if (window != null) {
-                window.dispose();
-            }
-            currentOwner = owner;
-            window = new JDialog(owner, title, ModalityType.MODELESS);
-            window.setUndecorated(true);
-            window.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
-            window.getRootPane().putClientProperty(FLYOUT_WINDOW_PROPERTY, Boolean.TRUE);
-            frameRoot = new JPanel(new BorderLayout());
-            applyBorder(frameRoot);
-            window.setContentPane(frameRoot);
+        private static void disposeFloatingWithoutRelease(final FloatingEntry entry) {
+            entry.frameRoot().removeAll();
+            entry.window().setVisible(false);
+            entry.window().dispose();
+        }
+
+        private static JDialog createDialog(final Window owner, final String title) {
+            final JDialog dialog = new JDialog(owner, title, ModalityType.MODELESS);
+            dialog.setUndecorated(true);
+            dialog.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
+            dialog.getRootPane().putClientProperty(FLYOUT_WINDOW_PROPERTY, Boolean.TRUE);
+            return dialog;
         }
 
         private static void applyBorder(final JPanel panel) {
@@ -276,17 +424,18 @@ final class VerticalToolbarFlyout {
             return new Dimension(Math.min(preferred.width, maxWidth), Math.min(preferred.height, maxHeight));
         }
 
-        private static void positionBesideAnchor(
-                final JDialog dialog, final FlyoutAnchor anchor, final Dimension size) {
+        private static int positionBesideAnchor(
+                final JDialog dialog, final FlyoutAnchor anchor, final Dimension size, final int minTopY) {
             final JComponent button = anchor.component();
             if (!button.isShowing()) {
-                return;
+                return 0;
             }
             final Point point = button.getLocationOnScreen();
+            final int desiredY = minTopY == Integer.MIN_VALUE ? point.y : Math.max(point.y, minTopY);
             final GraphicsConfiguration screen = button.getGraphicsConfiguration();
             if (screen == null) {
-                dialog.setLocation(point.x - size.width - ANCHOR_GAP, point.y);
-                return;
+                dialog.setLocation(point.x - size.width - ANCHOR_GAP, desiredY);
+                return desiredY;
             }
             final Rectangle bounds = screen.getBounds();
             final Insets insets = button.getToolkit().getScreenInsets(screen);
@@ -296,11 +445,13 @@ final class VerticalToolbarFlyout {
             final int rightX = point.x + button.getWidth() + ANCHOR_GAP;
             final boolean openLeft =
                     anchor.opensLeft() ? leftX >= firstX || rightX > lastX : rightX > lastX && leftX >= firstX;
-            dialog.setLocation(
-                    Math.max(firstX, Math.min(openLeft ? leftX : rightX, lastX)),
-                    Math.max(
-                            bounds.y + insets.top,
-                            Math.min(point.y, bounds.y + bounds.height - insets.bottom - size.height)));
+            final int minScreenY = bounds.y + insets.top;
+            final int maxScreenY = Math.max(minScreenY, bounds.y + bounds.height - insets.bottom - size.height);
+            final int clampedY = minTopY == Integer.MIN_VALUE
+                    ? Math.max(minScreenY, Math.min(desiredY, maxScreenY))
+                    : Math.max(minTopY, Math.min(desiredY, Math.max(minTopY, maxScreenY)));
+            dialog.setLocation(Math.max(firstX, Math.min(openLeft ? leftX : rightX, lastX)), clampedY);
+            return clampedY;
         }
     }
 }
