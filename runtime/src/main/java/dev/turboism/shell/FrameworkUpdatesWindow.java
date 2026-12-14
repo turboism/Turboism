@@ -34,8 +34,8 @@ import java.util.function.Function;
 import java.util.function.LongSupplier;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
-import javax.swing.JDialog;
 import javax.swing.JEditorPane;
+import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JProgressBar;
@@ -77,6 +77,9 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
     private static final String INSTALL_ACTION = "updates.install.start";
     private static final String RETRY_ACTION = "updates.install.retry";
     private static final String PREPARING_DOWNLOAD = "updates.install.progress.preparing";
+    private static final String READY_FRAMEWORK_KEY = "updates.install.ready.framework";
+    private static final String STAGED_COUNT_KEY = "updates.plugins.staged_count";
+    private static final String ONLY_STAGED_COUNT_KEY = "updates.plugins.only_staged_count";
 
     @FunctionalInterface
     interface FrameworkNotesLoader {
@@ -119,7 +122,7 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
     private final JLabel notesTitle = new JLabel();
     private final JLabel notesComponentName = new JLabel("", JLabel.TRAILING);
     private final JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT);
-    private JDialog dialog;
+    private JFrame window;
     private boolean subscribed;
     private boolean closed;
     private boolean updatingChannelSelector;
@@ -476,9 +479,9 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
             subscriptions.add(discovery.subscribe(s -> CoreDialogs.onEdt(this::render)));
             subscriptions.add(updates.subscribe(s -> CoreDialogs.onEdt(this::render)));
         }
-        if (dialog == null) {
-            dialog = CoreDialogs.create(text(WINDOW_TITLE), 1040, 640);
-            if (dialog != null) {
+        if (window == null) {
+            window = CoreDialogs.createFrame(text(WINDOW_TITLE), 1040, 640);
+            if (window != null) {
                 final JPanel content = new JPanel(new BorderLayout(8, 8));
                 content.setBorder(javax.swing.BorderFactory.createEmptyBorder(12, 12, 12, 12));
                 final JPanel headerRow = new JPanel(new GridBagLayout());
@@ -519,15 +522,15 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
                 final JPanel buttons = new JPanel(new FlowLayout(FlowLayout.TRAILING));
                 for (JButton button : List.of(check, cancel, install)) buttons.add(button);
                 content.add(buttons, BorderLayout.SOUTH);
-                dialog.setContentPane(content);
+                window.setContentPane(content);
                 // Interior panels shrink before the window does, so the footer buttons stay reachable
                 // on displays whose usable height is smaller than the content's preferred height.
                 final java.awt.Rectangle usable = CoreDialogs.usableBounds();
-                dialog.setMinimumSize(new Dimension(Math.min(900, usable.width), Math.min(420, usable.height)));
+                window.setMinimumSize(new Dimension(Math.min(900, usable.width), Math.min(420, usable.height)));
             }
         }
         render();
-        if (dialog != null) CoreDialogs.show(dialog);
+        if (window != null) CoreDialogs.show(window);
     }
 
     void render() {
@@ -584,11 +587,11 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
                                                                 : state.phase()
                                                                         .name()
                                                                         .toLowerCase(java.util.Locale.ROOT);
-        if (dialog != null) {
+        if (window != null) {
             final String title = text(WINDOW_TITLE);
             final String caption =
                     IDLE_PHASE.equals(phaseName) ? title : title + TITLE_GAP + text(PHASE_KEY_PREFIX + phaseName);
-            if (!caption.equals(dialog.getTitle())) dialog.setTitle(caption);
+            if (!caption.equals(window.getTitle())) window.setTitle(caption);
         }
         final boolean frameworkProgress =
                 activeJob == null ? pluginTableModel.frameworkSelected() : activeJob.framework;
@@ -647,11 +650,13 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
                 && (coordinatedService == null
                         || offered.status() == CoreUpdateService.Status.UPDATE_AVAILABLE
                         || !state.detail().isBlank());
+        final String formattedStateDetail =
+                state.detail().isBlank() ? "" : UpdateFailureFormatter.formatMessage(i18n, state.detail());
         detail.setText(
                 !persistentDetailMessage.isBlank()
                         ? persistentDetailMessage
                         : text(frameworkUnavailable ? "updates.install.unsupported" : "updates.install.no-shutdown")
-                                + (state.detail().isBlank() ? "" : "\n" + state.detail()));
+                                + (formattedStateDetail.isBlank() ? "" : "\n" + formattedStateDetail));
     }
 
     /**
@@ -685,10 +690,11 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
                     render();
                 });
             } catch (Exception failure) {
+                final String reason = UpdateFailureFormatter.format(i18n, failure);
                 CoreDialogs.onEdt(() -> {
                     if (closed || generation != planGeneration) return;
                     planState = PlanState.PLAN_FAILED;
-                    persistentDetailMessage = text("updates.plugins.plan_failed", failure.getMessage());
+                    persistentDetailMessage = text("updates.plugins.plan_failed", reason);
                     render(); // Failed generation stays failed until explicit Check or a different target.
                 });
             }
@@ -848,7 +854,7 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
                             verified.detail().isBlank() ? "Framework download not ready" : verified.detail());
                 }
             } catch (Exception failure) {
-                error = failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage();
+                error = UpdateFailureFormatter.format(i18n, failure);
                 if (job.framework) updates.cancel();
                 cleanup(job);
             }
@@ -868,7 +874,7 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
                     final String failureKey = isFrameworkFailure
                             ? "updates.framework.download_failed"
                             : "updates.plugins.download_failed";
-                    persistentDetailMessage = text(failureKey, failure) + "\n" + text("updates.plugins.strict_policy");
+                    persistentDetailMessage = text(failureKey, failure);
                 } else {
                     batchState = BatchState.PREPARED;
                     persistentDetailMessage = text("updates.plugins.ready");
@@ -925,16 +931,18 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
                     if (queued.phase() != CoreFrameworkUpdates.Phase.APPLY_PENDING)
                         throw new IllegalStateException(queued.detail());
                 }
-                message = text(
-                                job.framework ? "updates.plugins.staged_count" : "updates.plugins.only_staged_count",
-                                batch.size())
-                        + "\n" + text("updates.install.no-shutdown");
+                if (job.framework) {
+                    message = batch.isEmpty() ? text(READY_FRAMEWORK_KEY) : text(STAGED_COUNT_KEY, batch.size());
+                } else {
+                    message = text(ONLY_STAGED_COUNT_KEY, batch.size());
+                }
             } catch (Exception failure) {
+                final String reason = UpdateFailureFormatter.format(i18n, failure);
                 message = pluginCommitSucceeded
-                        ? text("updates.plugins.partial_failure", failure.getMessage())
+                        ? text("updates.plugins.partial_failure", reason)
                         : frameworkAttempted
-                                ? text("updates.install.state.failed") + ": " + failure.getMessage()
-                                : text("updates.plugins.conflict_pending", failure.getMessage());
+                                ? text("updates.install.state.failed") + ": " + reason
+                                : text("updates.plugins.conflict_pending", reason);
             } finally {
                 cleanup(job); // Journalled packages are retained. No global cross-journal transaction is claimed.
             }
@@ -1111,7 +1119,7 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
         // Let an already-consented commit and queued cleanup finish; closing this view never cancels a queued install.
         worker.shutdown();
         notesWorker.shutdownNow();
-        if (dialog != null) dialog.dispose();
+        if (window != null) window.dispose();
     }
 
     final class PluginSelectionTableModel extends AbstractTableModel {

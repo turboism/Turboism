@@ -403,8 +403,8 @@ class FrameworkUpdatesWindowTest {
             edt(() -> {
                 f.window.render();
                 assertTrue(f.window.progressBar().isIndeterminate());
-                final var dialog = (javax.swing.JDialog) SwingUtilities.getRoot(f.window.progressBar());
-                assertEquals(DOWNLOAD_TITLE, dialog.getTitle());
+                final var frame = (javax.swing.JFrame) SwingUtilities.getRoot(f.window.progressBar());
+                assertEquals(DOWNLOAD_TITLE, frame.getTitle());
                 assertEquals(
                         "updates.install.progress.preparing",
                         f.window.progressBar().getString());
@@ -896,7 +896,7 @@ class FrameworkUpdatesWindowTest {
             f.planned();
             await(() -> f.window.versionRow().isVisible());
             final java.awt.Component root = edt(() -> {
-                final var laid = (javax.swing.JDialog) SwingUtilities.getRoot(f.window.channelSelector());
+                final var laid = (javax.swing.JFrame) SwingUtilities.getRoot(f.window.channelSelector());
                 assertEquals(IDLE_TITLE, laid.getTitle());
                 assertFalse(f.window.progressBar().isVisible());
                 laid.setSize(laid.getMinimumSize());
@@ -945,6 +945,48 @@ class FrameworkUpdatesWindowTest {
                 return null;
             });
             pending.get(10, TimeUnit.SECONDS);
+        }
+    }
+
+    @Test
+    void updatesWindowUsesIndependentNonAlwaysOnTopFrame() throws Exception {
+        try (Fixture f = new Fixture(target -> List.of())) {
+            f.planned();
+            edt(() -> {
+                final java.awt.Component root = SwingUtilities.getRoot(f.window.channelSelector());
+                assertInstanceOf(javax.swing.JFrame.class, root);
+                final javax.swing.JFrame frame = (javax.swing.JFrame) root;
+                assertFalse(frame.isAlwaysOnTop());
+                assertNull(frame.getOwner());
+                return null;
+            });
+        }
+    }
+
+    @Test
+    void catalogTimeoutFailureIsSummarizedWithoutRawJavaExceptionName() throws Exception {
+        try (Fixture f = new Fixture(target -> {
+            throw new java.util.concurrent.CompletionException(
+                    new IllegalStateException("Failed to fetch plugin catalog: catalog request exceeded deadline"));
+        })) {
+            await(() -> f.window.currentPlanState() == FrameworkUpdatesWindow.PlanState.PLAN_FAILED);
+            final String detail = edt(f.window::currentDetailText);
+            assertTrue(detail.contains("updates.plugins.plan_failed"), detail);
+            assertTrue(detail.contains("updates.error.timeout"), detail);
+            assertFalse(detail.contains("IllegalStateException"), detail);
+            assertFalse(detail.contains("exceeded deadline"), detail);
+        }
+    }
+
+    @Test
+    void frameworkOnlyInstallSuccessUsesConciseFrameworkReadyMessage() throws Exception {
+        try (Fixture f = new Fixture(target -> List.of())) {
+            f.planned();
+            edt(f.window::triggerInstall).get(10, TimeUnit.SECONDS);
+            final String detail = edt(f.window::currentDetailText);
+            assertTrue(detail.contains("updates.install.ready.framework"), detail);
+            assertFalse(detail.contains("staged_count"), detail);
+            assertFalse(detail.contains("no-shutdown"), detail);
         }
     }
 

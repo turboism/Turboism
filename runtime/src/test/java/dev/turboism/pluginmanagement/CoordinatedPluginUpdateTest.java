@@ -137,6 +137,79 @@ class CoordinatedPluginUpdateTest {
     }
 
     @Test
+    void forceRefreshRevalidatesWithCachedEtagAndAccepts304() throws Exception {
+        final byte[] catalogBytes = catalogWithReason("ok", "ok");
+        final byte[] sigBytes = signEnvelope(catalogBytes, keyPair.getPrivate(), TEST_KEY_ID);
+        final PluginCatalog verified = verifier.verify(catalogBytes, sigBytes);
+        final PluginCatalogStateStore stateStore = new PluginCatalogStateStore(tempHome);
+        stateStore.save(stateStore
+                .read()
+                .withVerifiedCatalog(verified, catalogBytes, sigBytes, Optional.of("\"cached-etag\"")));
+        final java.util.concurrent.atomic.AtomicReference<String> sentEtag =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        final PluginCatalogClient revalidatingClient = new PluginCatalogClient(
+                URI.create("https://plugin.turboism.dev/api/v2/catalog.json"),
+                URI.create("https://plugin.turboism.dev/api/v2/catalog.json.sig"),
+                java.time.Duration.ofSeconds(5),
+                uri -> new java.net.HttpURLConnection(uri.toURL()) {
+                    @Override
+                    public void setRequestProperty(final String key, final String value) {
+                        super.setRequestProperty(key, value);
+                        if ("If-None-Match".equalsIgnoreCase(key)) {
+                            sentEtag.set(value);
+                        }
+                    }
+
+                    @Override
+                    public int getResponseCode() {
+                        return java.net.HttpURLConnection.HTTP_NOT_MODIFIED;
+                    }
+
+                    @Override
+                    public java.io.InputStream getInputStream() {
+                        return java.io.InputStream.nullInputStream();
+                    }
+
+                    @Override
+                    public String getHeaderField(final String name) {
+                        return "ETag".equalsIgnoreCase(name) ? "\"cached-etag\"" : null;
+                    }
+
+                    @Override
+                    public long getContentLengthLong() {
+                        return 0L;
+                    }
+
+                    @Override
+                    public void disconnect() {}
+
+                    @Override
+                    public boolean usingProxy() {
+                        return false;
+                    }
+
+                    @Override
+                    public void connect() {}
+                });
+        try (var mgmt = new RuntimePluginManagementService(tempHome, Optional::empty, List::of);
+                var market = new PluginMarketService(
+                        tempHome,
+                        revalidatingClient,
+                        verifier,
+                        stateStore,
+                        new PendingPluginOperations(tempHome),
+                        mgmt,
+                        Optional::empty,
+                        dev.turboism.core.FrameworkBuildInfo.current().apiVersion(),
+                        ignored -> {})) {
+            final PluginCatalog refreshed =
+                    market.loadCatalog(true).toCompletableFuture().get(5, java.util.concurrent.TimeUnit.SECONDS);
+            assertEquals("\"cached-etag\"", sentEtag.get());
+            assertEquals(verified.catalogVersion(), refreshed.catalogVersion());
+        }
+    }
+
+    @Test
     void truncatesCatalogReasonsAtRetainedLimit() throws Exception {
         for (String reason : List.of(
                 "r".repeat(MAX_REASON_CODE_POINTS + 1),
