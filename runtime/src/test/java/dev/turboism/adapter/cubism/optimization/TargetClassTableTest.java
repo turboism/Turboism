@@ -34,6 +34,7 @@ class TargetClassTableTest {
             "mesh-mirror",
             "mesh-triangulation-hash",
             "model-update-skip",
+            "parts-tree-custom-object",
             "physics-editor",
             "project-lifecycle",
             "psd-pass-through-blend",

@@ -340,6 +340,7 @@ Selector contracts and target-class tables that narrow verified capabilities to 
 | target-classes/`palette-host.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`parameter-point-context-menu.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`parameter-row-repaint.json` | `TargetClassTable` | 5.0.00–5.3.05 |
+| target-classes/`parts-tree-custom-object.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`performance-probe.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`physics-acceleration.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`physics-editor.json` | `TargetClassTable` | 5.0.00–5.3.05 |
