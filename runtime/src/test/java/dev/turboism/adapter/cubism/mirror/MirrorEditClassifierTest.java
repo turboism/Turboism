@@ -2,6 +2,8 @@ package dev.turboism.adapter.cubism.mirror;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.mirror.MirrorEditClassifier.EditAction;
@@ -20,6 +22,23 @@ final class MirrorEditClassifierTest {
     private static final String PARENT_ROOT = "";
     private static final String PARENT_DEFORMER = "deformer-new";
     private static final String STRUCTURE_KEY = "param-x:0.0,1.0;";
+
+    @Test
+    void sharesUnchangedCoordinatesAndIsolatesInPlaceEdits() {
+        final int x = 0;
+        final float original = 10f;
+        final float edited = 15f;
+        final float[] live = {original, original};
+        final float[] saved = NativeMirrorSyncEngine.snapshotPositions(live, null);
+        final FormSnapshot previous =
+                artMeshSnapshot(FORM_GUID_A, saved, 1f, 0, PARENT_ROOT).forms().get(FORM_GUID_A);
+        assertSame(saved, NativeMirrorSyncEngine.snapshotPositions(live, previous));
+        live[x] = edited;
+        final float[] changed = NativeMirrorSyncEngine.snapshotPositions(live, previous);
+        assertNotSame(live, changed);
+        assertEquals(original, saved[x]);
+        assertEquals(edited, changed[x]);
+    }
 
     @Test
     void allowsDeformerCreationAndReparentingWhenBothEndpointsSelected() {

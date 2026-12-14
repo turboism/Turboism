@@ -16,6 +16,7 @@ import dev.turboism.sdk.cubism.mirror.MirrorRelationHealthEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorRelationHealthStatus;
 import dev.turboism.sdk.cubism.mirror.TopologyCheckResult;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -74,9 +75,11 @@ final class NativeMirrorSyncEngine {
             if (relations.isEmpty()) {
                 return;
             }
-            final Map<String, ObjectSnapshot> preEditSnapshots = captureSnapshotsForRelations(modelSource, relations);
+            final Map<String, Object> objects = indexObjects(modelSource);
+            final Map<String, ObjectSnapshot> preEditSnapshots = captureSnapshotsForRelations(
+                    objects, relations, latestBaselinesByModel.getOrDefault(modelGuid, Map.of()));
             final Map<String, NativeMirrorOperations.RelationBasis> frozenBases =
-                    captureFrozenBases(modelSource, relations);
+                    captureFrozenBases(modelSource, relations, objects);
             latestBaselinesByModel.put(modelGuid, preEditSnapshots);
             editSessionsByModel.put(
                     modelGuid,
@@ -114,15 +117,16 @@ final class NativeMirrorSyncEngine {
                 return;
             }
 
-            final EditSessionState session = ensureEditSession(modelGuid, modelSource, relations, groupUndo);
+            final Map<String, Object> objects = indexObjects(modelSource);
+            final EditSessionState session = ensureEditSession(modelGuid, modelSource, relations, groupUndo, objects);
             final Set<String> selectedGuids = readSelectionGuidSet();
 
             enterSync();
             try {
                 boolean mutatedAny = false;
                 for (final MirrorRelationDefinition relation : relations) {
-                    final Object objA = handles.findObjectByGuid(modelSource, relation.leftGuid());
-                    final Object objB = handles.findObjectByGuid(modelSource, relation.rightGuid());
+                    final Object objA = objects.get(relation.leftGuid());
+                    final Object objB = objects.get(relation.rightGuid());
                     if (objA == null || objB == null) {
                         continue;
                     }
@@ -130,8 +134,8 @@ final class NativeMirrorSyncEngine {
                     final ObjectSnapshot preB = session.preEditSnapshots.get(relation.rightGuid());
                     final ObjectSnapshot lastA = session.lastSyncedSnapshots.get(relation.leftGuid());
                     final ObjectSnapshot lastB = session.lastSyncedSnapshots.get(relation.rightGuid());
-                    final ObjectSnapshot curA = captureObjectSnapshot(objA, relation.kind());
-                    final ObjectSnapshot curB = captureObjectSnapshot(objB, relation.kind());
+                    final ObjectSnapshot curA = captureObjectSnapshot(objA, relation.kind(), lastA);
+                    final ObjectSnapshot curB = captureObjectSnapshot(objB, relation.kind(), lastB);
 
                     final EndpointDiff diffA =
                             MirrorEditClassifier.classifyDelta(preA, lastA, curA, relation.channels());
@@ -226,7 +230,9 @@ final class NativeMirrorSyncEngine {
                 return false;
             }
 
-            final EditSessionState activeSession = ensureEditSession(modelGuid, modelSource, relations, groupUndo);
+            final Map<String, Object> objects = indexObjects(modelSource);
+            final EditSessionState activeSession =
+                    ensureEditSession(modelGuid, modelSource, relations, groupUndo, objects);
             final Set<String> selectedGuids = readSelectionGuidSet();
 
             enterSync();
@@ -238,8 +244,8 @@ final class NativeMirrorSyncEngine {
                 boolean mutatedAny = false;
                 boolean createdParams = false;
                 for (final MirrorRelationDefinition relation : relations) {
-                    final Object objA = handles.findObjectByGuid(modelSource, relation.leftGuid());
-                    final Object objB = handles.findObjectByGuid(modelSource, relation.rightGuid());
+                    final Object objA = objects.get(relation.leftGuid());
+                    final Object objB = objects.get(relation.rightGuid());
                     if (objA == null || objB == null) {
                         continue;
                     }
@@ -247,8 +253,8 @@ final class NativeMirrorSyncEngine {
                     final ObjectSnapshot preB = activeSession.preEditSnapshots.get(relation.rightGuid());
                     final ObjectSnapshot lastA = activeSession.lastSyncedSnapshots.get(relation.leftGuid());
                     final ObjectSnapshot lastB = activeSession.lastSyncedSnapshots.get(relation.rightGuid());
-                    final ObjectSnapshot curA = captureObjectSnapshot(objA, relation.kind());
-                    final ObjectSnapshot curB = captureObjectSnapshot(objB, relation.kind());
+                    final ObjectSnapshot curA = captureObjectSnapshot(objA, relation.kind(), lastA);
+                    final ObjectSnapshot curB = captureObjectSnapshot(objB, relation.kind(), lastB);
 
                     final EndpointDiff trailingA =
                             MirrorEditClassifier.classifyDelta(preA, lastA, curA, relation.channels());
@@ -448,10 +454,12 @@ final class NativeMirrorSyncEngine {
     }
 
     private void revalidateRelationHealth(
-            final String modelGuid, final Object modelSource, final List<MirrorRelationDefinition> relations) {
+            final String modelGuid, final Object modelSource, final List<MirrorRelationDefinition> relations)
+            throws Throwable {
+        final Map<String, Object> objects = indexObjects(modelSource);
         for (final MirrorRelationDefinition relation : relations) {
-            final Object objA = handles.findObjectByGuid(modelSource, relation.leftGuid());
-            final Object objB = handles.findObjectByGuid(modelSource, relation.rightGuid());
+            final Object objA = objects.get(relation.leftGuid());
+            final Object objB = objects.get(relation.rightGuid());
             if (objA == null || objB == null) {
                 final MirrorRelationHealthStatus missingStatus = objA == null
                         ? MirrorRelationHealthStatus.MISSING_LEFT
@@ -518,9 +526,10 @@ final class NativeMirrorSyncEngine {
             handles.groupUndoUndo.invokeExact(groupUndo);
         }
         final String modelGuid = handles.modelIdentity(modelSource);
+        final Map<String, Object> objects = indexObjects(modelSource);
         for (final MirrorRelationDefinition relation : coordinator.enabledRelations(modelGuid)) {
-            final Object objA = handles.findObjectByGuid(modelSource, relation.leftGuid());
-            final Object objB = handles.findObjectByGuid(modelSource, relation.rightGuid());
+            final Object objA = objects.get(relation.leftGuid());
+            final Object objB = objects.get(relation.rightGuid());
             if (objA != null) {
                 restoreObjectSnapshot(objA, relation.kind(), session.preEditSnapshots.get(relation.leftGuid()));
             }
@@ -536,7 +545,8 @@ final class NativeMirrorSyncEngine {
             final String modelGuid,
             final Object modelSource,
             final List<MirrorRelationDefinition> relations,
-            final Object groupUndo)
+            final Object groupUndo,
+            final Map<String, Object> objects)
             throws Throwable {
         final EditSessionState existing = editSessionsByModel.get(modelGuid);
         if (existing != null && existing.groupUndo == groupUndo) {
@@ -544,26 +554,38 @@ final class NativeMirrorSyncEngine {
         }
         final Map<String, ObjectSnapshot> baseline = latestBaselinesByModel.get(modelGuid);
         final Map<String, ObjectSnapshot> preEdit =
-                baseline != null ? new HashMap<>(baseline) : captureSnapshotsForRelations(modelSource, relations);
+                baseline != null ? new HashMap<>(baseline) : captureSnapshotsForRelations(objects, relations, Map.of());
         final Map<String, NativeMirrorOperations.RelationBasis> frozenBases =
-                captureFrozenBases(modelSource, relations);
+                captureFrozenBases(modelSource, relations, objects);
         final EditSessionState created =
                 new EditSessionState(groupUndo, preEdit, frozenBases, isAllowedSimultaneousCommand());
         editSessionsByModel.put(modelGuid, created);
         return created;
     }
 
-    private Map<String, NativeMirrorOperations.RelationBasis> captureFrozenBases(
-            final Object modelSource, final List<MirrorRelationDefinition> relations) {
-        final Map<String, NativeMirrorOperations.RelationBasis> frozen = new HashMap<>(relations.size());
-        for (final MirrorRelationDefinition relation : relations) {
-            final Object objA = handles.findObjectByGuid(modelSource, relation.leftGuid());
-            final Object objB = handles.findObjectByGuid(modelSource, relation.rightGuid());
-            if (objA != null && objB != null) {
-                frozen.put(relation.relationId(), operations.resolveRelationBasis(modelSource, relation, objA, objB));
+    /** Limits host references to one callback because undo can replace objects under the same GUID. */
+    private Map<String, Object> indexObjects(final Object modelSource) throws Throwable {
+        final List<?> all = (List<?>) handles.modelSourceGetAllObjects.invokeExact(modelSource);
+        final Map<String, Object> objects = new HashMap<>();
+        if (all != null) {
+            for (final Object obj : all) {
+                if (obj != null) {
+                    objects.putIfAbsent(handles.uuidString(handles.controllableGetGuid.invokeExact(obj)), obj);
+                }
             }
         }
-        return frozen;
+        return objects;
+    }
+
+    private Map<String, NativeMirrorOperations.RelationBasis> captureFrozenBases(
+            final Object modelSource, final List<MirrorRelationDefinition> relations, final Map<String, Object> objects)
+            throws Throwable {
+        enterSync();
+        try {
+            return operations.freezeRelationBases(modelSource, relations, objects);
+        } finally {
+            exitSync();
+        }
     }
 
     private NativeMirrorOperations.RelationBasis resolveSessionBasis(
@@ -582,25 +604,30 @@ final class NativeMirrorSyncEngine {
             latestBaselinesByModel.remove(modelGuid);
             return;
         }
-        latestBaselinesByModel.put(modelGuid, captureSnapshotsForRelations(modelSource, relations));
+        final Map<String, ObjectSnapshot> previous = latestBaselinesByModel.getOrDefault(modelGuid, Map.of());
+        latestBaselinesByModel.put(
+                modelGuid, captureSnapshotsForRelations(indexObjects(modelSource), relations, previous));
     }
 
     private Map<String, ObjectSnapshot> captureSnapshotsForRelations(
-            final Object modelSource, final List<MirrorRelationDefinition> relations) throws Throwable {
+            final Map<String, Object> objects,
+            final List<MirrorRelationDefinition> relations,
+            final Map<String, ObjectSnapshot> previous)
+            throws Throwable {
         final Map<String, ObjectSnapshot> map = new HashMap<>();
         for (final MirrorRelationDefinition relation : relations) {
             final String leftGuid = relation.leftGuid();
             if (!map.containsKey(leftGuid)) {
-                final Object objA = handles.findObjectByGuid(modelSource, leftGuid);
+                final Object objA = objects.get(leftGuid);
                 if (objA != null) {
-                    map.put(leftGuid, captureObjectSnapshot(objA, relation.kind()));
+                    map.put(leftGuid, captureObjectSnapshot(objA, relation.kind(), previous.get(leftGuid)));
                 }
             }
             final String rightGuid = relation.rightGuid();
             if (!map.containsKey(rightGuid)) {
-                final Object objB = handles.findObjectByGuid(modelSource, rightGuid);
+                final Object objB = objects.get(rightGuid);
                 if (objB != null) {
-                    map.put(rightGuid, captureObjectSnapshot(objB, relation.kind()));
+                    map.put(rightGuid, captureObjectSnapshot(objB, relation.kind(), previous.get(rightGuid)));
                 }
             }
         }
@@ -608,13 +635,18 @@ final class NativeMirrorSyncEngine {
     }
 
     private ObjectSnapshot captureObjectSnapshot(final Object obj, final MirrorObjectKind kind) throws Throwable {
+        return captureObjectSnapshot(obj, kind, null);
+    }
+
+    private ObjectSnapshot captureObjectSnapshot(
+            final Object obj, final MirrorObjectKind kind, final ObjectSnapshot previous) throws Throwable {
         final Map<String, FormSnapshot> forms = new LinkedHashMap<>();
         @SuppressWarnings("unchecked")
         final List<Object> keyforms = (List<Object>) handles.controllableGetKeyforms.invokeExact(obj);
         if (keyforms != null) {
             for (final Object form : keyforms) {
                 if (form != null) {
-                    final FormSnapshot snap = captureFormSnapshot(form, kind);
+                    final FormSnapshot snap = captureFormSnapshot(form, kind, previous);
                     forms.put(snap.formGuid(), snap);
                 }
             }
@@ -625,7 +657,16 @@ final class NativeMirrorSyncEngine {
         return new ObjectSnapshot(forms, structureKey, parentDeformerGuid);
     }
 
-    private FormSnapshot captureFormSnapshot(final Object form, final MirrorObjectKind kind) throws Throwable {
+    /** Host edits can change coordinates in place without a version change. */
+    static float[] snapshotPositions(final float[] raw, final FormSnapshot previous) {
+        if (raw == null) {
+            return null;
+        }
+        return previous != null && Arrays.equals(raw, previous.positions()) ? previous.positions() : raw.clone();
+    }
+
+    private FormSnapshot captureFormSnapshot(
+            final Object form, final MirrorObjectKind kind, final ObjectSnapshot previous) throws Throwable {
         final String formGuid = handles.uuidString(handles.formGetGuid.invokeExact(form));
         final int editVersion = (int) handles.formGetEditVersion.invokeExact(form);
         return switch (kind) {
@@ -637,7 +678,8 @@ final class NativeMirrorSyncEngine {
                         formGuid,
                         form,
                         editVersion,
-                        raw == null ? null : raw.clone(),
+                        snapshotPositions(
+                                raw, previous == null ? null : previous.forms().get(formGuid)),
                         opacity,
                         drawOrder,
                         0f,
@@ -654,7 +696,8 @@ final class NativeMirrorSyncEngine {
                         formGuid,
                         form,
                         editVersion,
-                        raw == null ? null : raw.clone(),
+                        snapshotPositions(
+                                raw, previous == null ? null : previous.forms().get(formGuid)),
                         opacity,
                         0,
                         0f,
