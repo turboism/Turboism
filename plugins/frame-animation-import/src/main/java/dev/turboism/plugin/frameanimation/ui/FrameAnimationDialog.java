@@ -8,7 +8,7 @@ import dev.turboism.plugin.frameanimation.domain.KeyformBindingMode;
 import dev.turboism.plugin.frameanimation.domain.ParameterConfig;
 import dev.turboism.plugin.frameanimation.domain.SpriteSheetConfig;
 import dev.turboism.plugin.frameanimation.service.FrameProgress;
-import dev.turboism.plugin.frameanimation.slice.SequenceAtlas;
+import dev.turboism.plugin.frameanimation.slice.FrameSequence;
 import dev.turboism.plugin.frameanimation.slice.SpriteSheetSlicer;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.ui.window.TurboismProgressDialog;
@@ -316,8 +316,7 @@ public final class FrameAnimationDialog extends JDialog {
                 JOptionPane.showMessageDialog(this, loc.text("status.noFrames"));
                 return;
             }
-            final String label = txtPartName.getText().strip();
-            prepare(files.size(), (cancelled, count) -> SequenceAtlas.prepare(files, label, cancelled, count));
+            prepare(files.size(), (cancelled, count) -> FrameSequence.prepare(files, cancelled, count));
         }
     }
 
