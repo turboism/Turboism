@@ -603,6 +603,99 @@ jobs:
       version: ${{ needs.build.outputs.version || needs.build-fast-stable.outputs.version }}
       payload_artifact: turboism-release-payload-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
 
+  verify-release-candidate:
+    needs: [preflight, allocate-build, build, build-fast-stable, sign-framework-update]
+    if: >-
+      !failure() && !cancelled() &&
+      needs.preflight.result == 'success' &&
+      needs.allocate-build.result == 'success' &&
+      needs.preflight.outputs.should_build == 'true' &&
+      needs.preflight.outputs.channel != 'nightly' &&
+      (needs.build.result == 'success' || needs.build-fast-stable.result == 'success') &&
+      (needs.sign-framework-update.result == 'success' || needs.sign-framework-update.result == 'skipped')
+    runs-on: windows-2022
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Check out immutable candidate revision
+        uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Set up Java 17
+        uses: actions/setup-java@d2bb5a81bf6132351ee9adcc0bba8261a8d34d48
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Download verified release candidate payload
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: turboism-release-candidate-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/release-candidate
+
+      - name: Download previous published release installer for upgrade and self-update verification
+        id: previous
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHANNEL: ${{ needs.preflight.outputs.channel }}
+          TARGET_VERSION: ${{ needs.build.outputs.version || needs.build-fast-stable.outputs.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $releases = gh release list --limit 30 --json tagName,isPrerelease,isDraft | ConvertFrom-Json
+          $selected = $null
+          foreach ($rel in $releases) {
+            if ($rel.isDraft) { continue }
+            $tag = [string]$rel.tagName
+            if ($tag -eq "v$env:TARGET_VERSION") { continue }
+            if ($env:CHANNEL -eq 'beta') {
+              if ($rel.isPrerelease -and $tag -match '^v[0-9]+\.[0-9]+\.[0-9]+-beta\.[0-9]+$') {
+                $selected = $tag
+                break
+              }
+            } else {
+              if (-not $rel.isPrerelease -and $tag -match '^v[0-9]+\.[0-9]+\.[0-9]+$') {
+                $selected = $tag
+                break
+              }
+            }
+          }
+          if (-not $selected) {
+            Write-Host "::warning::No previous published $env:CHANNEL release found; upgrade and self-update gates will be skipped."
+            Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value "installer=" -Encoding utf8
+            exit 0
+          }
+          $prevDir = Join-Path $env:RUNNER_TEMP 'previous-release'
+          New-Item -ItemType Directory -Path $prevDir -Force | Out-Null
+          gh release download $selected --pattern 'TurboismInstaller-*.exe' --dir $prevDir
+          $exe = Get-ChildItem -LiteralPath $prevDir -Filter 'TurboismInstaller-*.exe' | Select-Object -First 1
+          if (-not $exe) {
+            throw "Previous release $selected has no TurboismInstaller-*.exe asset."
+          }
+          Write-Host "Selected previous $env:CHANNEL release: $selected ($($exe.Name))"
+          Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value "installer=$($exe.FullName)" -Encoding utf8
+
+      - name: Verify clean install, upgrade install, and self-update from previous release
+        shell: powershell
+        env:
+          CANDIDATE_VERSION: ${{ needs.build.outputs.version || needs.build-fast-stable.outputs.version }}
+          CANDIDATE_CHANNEL: ${{ needs.preflight.outputs.channel }}
+          PREVIOUS_INSTALLER: ${{ steps.previous.outputs.installer }}
+        run: |
+          $javaExe = Join-Path $env:JAVA_HOME 'bin\java.exe'
+          & .\packaging\windows-installer\verify-release-candidate.ps1 `
+            -CandidateDir (Join-Path $env:RUNNER_TEMP 'release-candidate') `
+            -Version $env:CANDIDATE_VERSION `
+            -Channel $env:CANDIDATE_CHANNEL `
+            -PreviousInstallerPath $env:PREVIOUS_INSTALLER `
+            -JavaPath $javaExe `
+            -ReleasePluginsPath (Resolve-Path 'packaging\release-plugins.txt').Path `
+            -WorkRoot (Join-Path $env:RUNNER_TEMP 'release-gate-work')
+
   publish-nightly:
     needs: [preflight, allocate-build, build]
     if: needs.preflight.outputs.channel == 'nightly' && needs.build.result == 'success'
