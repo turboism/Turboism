@@ -18,6 +18,7 @@ import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URL;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
@@ -178,22 +179,37 @@ public final class VerifiedVerticalToolbarHostOperations implements VerticalTool
             strip.setMaximumSize(new java.awt.Dimension(STRIP_WIDTH, Integer.MAX_VALUE));
         }
 
+        final RightDockPanel rightDock = right ? getOrCreateSharedRightDock(host) : null;
+        final List<RightDockPanel.TabEntry> registeredTabs = new ArrayList<>();
         for (final VerticalToolbarContribution.ToolButton button :
                 descriptor.contribution().buttons()) {
-            final Object nativeButton = nativeButton(descriptor.pluginId(), button, stripId + "." + button.id(), click);
+            final String nativeId = stripId + "." + button.id();
+            final Runnable trigger = () -> click.accept(button.actionId());
+            final Consumer<String> wrappedClick = actionId -> {
+                if (rightDock != null) {
+                    rightDock.recordActiveTabId(nativeId);
+                }
+                click.accept(actionId);
+            };
+            final Object nativeButton = nativeButton(descriptor.pluginId(), button, nativeId, wrappedClick);
             final JComponent anchor = jComponent(nativeButton);
             anchor.setAlignmentX(Component.CENTER_ALIGNMENT);
             anchor.putClientProperty(FLYOUT_ANCHOR, new FlyoutAnchor(anchor, right));
             strip.add(anchor);
             strip.add(right ? Box.createVerticalStrut(4) : Box.createHorizontalStrut(4));
+            if (rightDock != null) {
+                final RightDockPanel.TabEntry entry =
+                        new RightDockPanel.TabEntry(nativeId, button.tooltipKey(), anchor, trigger);
+                rightDock.registerTab(entry);
+                registeredTabs.add(entry);
+            }
         }
 
         if (right) {
-            final JPanel sharedStrip = getOrCreateSharedRightStrip(host);
-            sharedStrip.add(strip);
+            rightDock.stripSlots().add(strip);
             installedHosts.add(host);
-            sharedStrip.revalidate();
-            sharedStrip.repaint();
+            rightDock.revalidate();
+            rightDock.repaint();
             host.revalidate();
             host.repaint();
             dev.turboism.runtime.log.RuntimeDiagnostics.info(
@@ -207,16 +223,18 @@ public final class VerifiedVerticalToolbarHostOperations implements VerticalTool
                             + " showing=" + host.isShowing());
 
             return () -> onEdtEventually(() -> {
-                sharedStrip.remove(strip);
-                if (sharedStrip.getComponentCount() == 0) {
+                rightDock.unregisterTabs(registeredTabs);
+                rightDock.stripSlots().remove(strip);
+                if (rightDock.stripSlots().getComponentCount() == 0) {
+                    rightDock.collapse();
                     installedHosts.remove(host);
-                    host.remove(sharedStrip);
-                    if (host.getClientProperty(SHARED_RIGHT_STRIP_KEY) == sharedStrip) {
+                    host.remove(rightDock);
+                    if (host.getClientProperty(SHARED_RIGHT_STRIP_KEY) == rightDock) {
                         host.putClientProperty(SHARED_RIGHT_STRIP_KEY, null);
                     }
                 } else {
-                    sharedStrip.revalidate();
-                    sharedStrip.repaint();
+                    rightDock.revalidate();
+                    rightDock.repaint();
                 }
                 host.revalidate();
                 host.repaint();
@@ -249,7 +267,13 @@ public final class VerifiedVerticalToolbarHostOperations implements VerticalTool
     }
 
     private static Optional<FlyoutAnchor> findFlyoutAnchor(final Component component, final String name) {
-        if (!component.isShowing()) {
+        return findFlyoutAnchor(component, name, false);
+    }
+
+    private static Optional<FlyoutAnchor> findFlyoutAnchor(
+            final Component component, final String name, final boolean insideShowingDock) {
+        final boolean dockShowing = component instanceof RightDockPanel && component.isShowing();
+        if (!component.isShowing() && !insideShowingDock) {
             return Optional.empty();
         }
         if (component instanceof JComponent swing
@@ -258,8 +282,9 @@ public final class VerifiedVerticalToolbarHostOperations implements VerticalTool
             return Optional.of(anchor);
         }
         if (component instanceof Container container) {
+            final boolean childInDock = insideShowingDock || dockShowing;
             for (final Component child : container.getComponents()) {
-                final Optional<FlyoutAnchor> anchor = findFlyoutAnchor(child, name);
+                final Optional<FlyoutAnchor> anchor = findFlyoutAnchor(child, name, childInDock);
                 if (anchor.isPresent()) {
                     return anchor;
                 }
@@ -366,21 +391,15 @@ public final class VerifiedVerticalToolbarHostOperations implements VerticalTool
         return HostKotlinInterop.kotlinUnit(resolver.hostClassLoader(), "toolbar callback");
     }
 
-    private static JPanel getOrCreateSharedRightStrip(final JComponent host) {
-        if (host.getClientProperty(SHARED_RIGHT_STRIP_KEY) instanceof JPanel existing && existing.getParent() == host) {
+    private static RightDockPanel getOrCreateSharedRightDock(final JComponent host) {
+        if (host.getClientProperty(SHARED_RIGHT_STRIP_KEY) instanceof RightDockPanel existing
+                && existing.getParent() == host) {
             return existing;
         }
-        final JPanel shared = new JPanel();
-        shared.setLayout(new BoxLayout(shared, BoxLayout.Y_AXIS));
-        shared.setName("turboism:vertical-toolbar:right-strip");
-        shared.setBorder(BorderFactory.createEmptyBorder(2, 2, 2, 2));
-        // Lock the strip to its exact width so custom canvas layouts cannot stretch it.
-        shared.setMinimumSize(new java.awt.Dimension(STRIP_WIDTH, 28));
-        shared.setPreferredSize(new java.awt.Dimension(STRIP_WIDTH, 200));
-        shared.setMaximumSize(new java.awt.Dimension(STRIP_WIDTH, Integer.MAX_VALUE));
-        host.putClientProperty(SHARED_RIGHT_STRIP_KEY, shared);
-        host.add(shared, host.getComponentCount());
-        return shared;
+        final RightDockPanel dock = new RightDockPanel();
+        host.putClientProperty(SHARED_RIGHT_STRIP_KEY, dock);
+        host.add(dock, host.getComponentCount());
+        return dock;
     }
 
     private Icon icon(final String pluginId, final String resourcePath) {
