@@ -34,11 +34,11 @@ public final class NativeDeformerControlRowAppearanceBridge {
         if (installed == null || !javax.swing.SwingUtilities.isEventDispatchThread()) return component;
         try {
             final String id = installed.selectors().deformerId(renderer, row);
-            if (id == null) installed.provider().restore();
+            if (id == null) installed.provider().restoreRenderer(component);
             else installed.provider().apply(installed.generation(), id, component);
         } catch (Throwable ignored) {
             FatalErrors.rethrowIfFatal(ignored);
-            installed.provider().restore();
+            installed.provider().restoreRenderer(component);
         }
         return component;
     }

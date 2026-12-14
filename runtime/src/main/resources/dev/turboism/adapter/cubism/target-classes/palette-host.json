@@ -2,6 +2,7 @@
   "default": [
     "com/live2d/ui/window/CFrame",
     "com/live2d/cubism/view/palette/deformer/CDeformerTreeTable/CDeformerTreeTable",
+    "com/live2d/cubism/view/palette/parts/CPartsTreeTable/CPartsTreeTable",
     "com/live2d/cubism/view/palette/scene/m",
     "com/live2d/ui/swingImpl/n",
     "com/live2d/ui/swingImpl/p",
@@ -13,6 +14,7 @@
       "framePrefix": "com.live2d.ui.window.CFrame",
       "paletteIdPrefix": "com.live2d.",
       "deformerTablePrefix": "com.live2d.cubism.view.palette.deformer.CDeformerTreeTable",
+      "partsTablePrefix": "com.live2d.cubism.view.palette.parts.CPartsTreeTable",
       "sceneListenerClass": "com.live2d.cubism.view.palette.scene.m",
       "parameterFolderClass": "com.live2d.ui.swingImpl.n",
       "parameterRowClass": "com.live2d.ui.swingImpl.p",

@@ -65,6 +65,11 @@ public final class AsyncReadbackBridge {
 
     private AsyncReadbackBridge() {}
 
+    /** An active pipeline can need a second paint to present the latest parameter value. */
+    public static boolean isActive() {
+        return active.get();
+    }
+
     static void setActiveCanvasDragSupplierForTest(final BooleanSupplier supplier) {
         activeCanvasDragSupplier = supplier == null ? EditDragResponsivenessBridge::isAnyCanvasDragging : supplier;
     }
@@ -125,6 +130,7 @@ public final class AsyncReadbackBridge {
     private static void invalidatePipelinedState() {
         final State current = state;
         current.primed = false;
+        current.savedPrime = false;
         current.verifyPending = false;
     }
 
@@ -146,22 +152,46 @@ public final class AsyncReadbackBridge {
             current = reset(true);
         }
         final int expected = width * height * BYTES_PER_PIXEL;
-        if (current.names[0] == 0 || current.bytes != expected) {
+        if (current.names[0] == 0
+                || current.bytes != expected
+                || current.width != width
+                || current.format != format
+                || current.type != type) {
             allocate(gl, current, expected);
+            current.width = width;
+            current.format = format;
+            current.type = type;
         }
 
-        // 1. Queue the current frame; this call does not wait for the GPU.
+        if (!current.primed
+                && current.verified
+                && destination instanceof IntBuffer ints
+                && ints.limit() >= current.verify.length) {
+            nativeRead(gl, x, y, width, height, format, type, destination);
+            ints.get(0, current.verify);
+            current.savedPrime = true;
+            current.primed = true;
+            return;
+        }
+
         GlCalls.bindBuffer(gl, GL_PIXEL_PACK_BUFFER, current.names[current.cur]);
         GlCalls.readPixelsIntoBuffer(gl, x, y, width, height, format, type);
         GlCalls.bindBuffer(gl, GL_PIXEL_PACK_BUFFER, 0);
         asyncReads.increment();
         bytes.add(expected);
 
-        // 2. Deliver the frame that was queued one call earlier.
         if (!current.primed) {
             nativeRead(gl, x, y, width, height, format, type, destination);
             current.primed = true;
             captureVerificationFrame(current, destination);
+        } else if (current.savedPrime) {
+            current.savedPrime = false;
+            if (destination instanceof IntBuffer ints && ints.limit() >= current.verify.length) {
+                ints.put(0, current.verify);
+                ints.position(0);
+            } else {
+                nativeRead(gl, x, y, width, height, format, type, destination);
+            }
         } else {
             GlCalls.bindBuffer(gl, GL_PIXEL_PACK_BUFFER, current.names[1 - current.cur]);
             final ByteBuffer image = GlCalls.mapBuffer(gl, GL_PIXEL_PACK_BUFFER);
@@ -202,13 +232,12 @@ public final class AsyncReadbackBridge {
      * reads see the same FBO, so a mismatch means the pipeline itself is wrong.
      */
     private static void captureVerificationFrame(final State current, final Buffer destination) {
-        if (current.verify != null || !(destination instanceof IntBuffer ints)) {
+        if (!(destination instanceof IntBuffer ints)) {
             return;
         }
-        current.verify = new int[ints.capacity()];
-        for (int i = 0; i < current.verify.length; i++) {
-            current.verify[i] = ints.get(i);
-        }
+        final int pixels = current.bytes / Integer.BYTES;
+        if (current.verify == null) current.verify = new int[pixels];
+        ints.get(0, current.verify);
         current.verifyPending = true;
     }
 
@@ -224,6 +253,7 @@ public final class AsyncReadbackBridge {
             }
         }
         verified.increment();
+        current.verified = differences == 0;
         if (differences != 0) {
             mismatched.add(differences);
             // The pipelined bytes must equal the bytes the synchronous read produced for the same
@@ -268,6 +298,10 @@ public final class AsyncReadbackBridge {
         target.bytes = expected;
         target.cur = 0;
         target.primed = false;
+        target.verify = null;
+        target.verifyPending = false;
+        target.verified = false;
+        target.savedPrime = false;
     }
 
     private static void copy(final ByteBuffer source, final Buffer destination, final int expected) {
@@ -354,10 +388,16 @@ public final class AsyncReadbackBridge {
         final int[] names = new int[2];
         int cur;
         int bytes;
+        int width;
+        int format;
+        int type;
         boolean primed;
         boolean failed;
         int[] verify;
         boolean verifyPending;
+        boolean verified;
+        /** The verification array also preserves the release frame without a second GPU transfer. */
+        boolean savedPrime;
     }
 
     /** Reflective GL entry points, resolved once per GL class and cached by class identity. */

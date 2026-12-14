@@ -38,7 +38,7 @@ class AsyncReadbackBridgeTest {
         AsyncReadbackBridge.install();
         final FakeGl gl = new FakeGl();
 
-        final IntBuffer f1 = frameBuffer();
+        final IntBuffer f1 = IntBuffer.allocate(WIDTH * HEIGHT + WIDTH);
         AsyncReadbackBridge.read(gl, 0, 0, WIDTH, HEIGHT, 0x80E1, 0x1401, f1);
         assertValues(f1, 1, "initial frame must deliver synchronously");
 
@@ -68,6 +68,11 @@ class AsyncReadbackBridgeTest {
 
         final Map<String, Long> stats = AsyncReadbackBridge.snapshot();
         assertEquals(2L, stats.get("dragBypassed"));
+        assertEquals(3L, stats.get("asyncReads"), "release must not queue a second copy of the synchronous frame");
+        assertEquals(1L, stats.get("maps"), "the saved release frame needs no GPU mapping");
+        final IntBuffer resumed = frameBuffer();
+        AsyncReadbackBridge.read(gl, 0, 0, WIDTH, HEIGHT, 0x80E1, 0x1401, resumed);
+        assertValues(resumed, 6, "the next map must deliver the frame queued after release");
         assertEquals(0L, stats.get("fallbacks"));
         assertEquals(0L, stats.get("failures"));
         assertEquals(0L, stats.get("mismatched"));

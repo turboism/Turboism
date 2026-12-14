@@ -48,8 +48,15 @@ public final class DeformerTreeControlAppearanceProvider implements AutoCloseabl
         return target;
     }
 
+    void restoreRenderer(final Component component) {
+        styles.restoreRenderer(component);
+    }
+
     void restore() {
-        final Runnable action = styles::restoreAll;
+        final Runnable action = () -> {
+            styles.restoreAll();
+            PaletteTableRepaint.request();
+        };
         if (javax.swing.SwingUtilities.isEventDispatchThread()) action.run();
         else javax.swing.SwingUtilities.invokeLater(action);
     }

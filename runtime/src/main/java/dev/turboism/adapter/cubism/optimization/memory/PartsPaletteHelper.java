@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.memory;
 
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
+import dev.turboism.adapter.cubism.optimization.readback.AsyncReadbackBridge;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.awt.event.MouseListener;
@@ -14,6 +15,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import javax.swing.JTable;
+import javax.swing.SwingUtilities;
 
 /**
  * Eliminates {@code CPartsTreeTable} / {@code util.KeyListener} retention leaks and skips
@@ -39,6 +41,28 @@ final class PartsPaletteHelper {
     private static final String PARTS_INTERACTION_CLASS = "com/live2d/cubism/view/palette/parts/T";
     private static final String INTERACTION_FULL_SYNC_METHOD = "f";
     private static final String INTERACTION_LEGACY_SYNC_METHOD = "e";
+    private static final String UPDATE_PART_PALETTE = "updatePartPalette";
+    private static final StackWalker CALLERS = StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE);
+
+    private final ParameterRefresh parameterRefresh;
+
+    /** The parameter setter requests its own canvas paint before the deferred Parts update. */
+    record ParameterRefresh(Class<?> packType, String callback) {
+        boolean coversCanvas() {
+            if (callback == null || !SwingUtilities.isEventDispatchThread() || AsyncReadbackBridge.isActive()) {
+                return false;
+            }
+            return CALLERS.walk(frames -> {
+                final var callers = frames.dropWhile(frame -> frame.getDeclaringClass() != packType)
+                        .iterator();
+                if (!callers.hasNext()
+                        || !UPDATE_PART_PALETTE.equals(callers.next().getMethodName())) return false;
+                if (!callers.hasNext()) return false;
+                final Class<?> owner = callers.next().getDeclaringClass();
+                return owner.getClassLoader() == packType.getClassLoader() && callback.equals(owner.getName());
+            });
+        }
+    }
 
     private final WeakIdentityMap<Object, TreeTableSupport.CachedPanelState> cachedStates = new WeakIdentityMap<>();
     private final Listener statsListener;
@@ -104,6 +128,8 @@ final class PartsPaletteHelper {
 
         final Class<?> partsPanelClass = HostHandles.load(loader, MemoryLeakMitigationTarget.PARTS_PANEL_OWNER);
         final Class<?> completePackClass = HostHandles.load(loader, COMPLETE_PACK_CLASS);
+        parameterRefresh = new ParameterRefresh(
+                completePackClass, target.parameterRefreshOwner().replace('/', '.'));
         final Class<?> modelingDocClass = HostHandles.load(loader, MODEL_DOC_CLASS);
         final Class<?> cModelClass = HostHandles.load(loader, CMODEL_CLASS);
         final Class<?> viewContextClass = HostHandles.load(loader, VIEW_CONTEXT_CLASS);
@@ -403,7 +429,7 @@ final class PartsPaletteHelper {
                     updateMgrExpandParts.invokeExact(updateMgr, selectedGuids);
                 }
             }
-            if (pack != null && repaintCanvasPartsFlag != null) {
+            if (pack != null && repaintCanvasPartsFlag != null && !parameterRefresh.coversCanvas()) {
                 packRepaintCanvas.invokeExact(pack, repaintCanvasPartsFlag);
             }
             if (partsInteractionField != null && interactionSync != null) {

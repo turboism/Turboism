@@ -33,7 +33,6 @@ record NativeControlStyle(Font font, Color foreground, Color background, boolean
         component.setForeground(foreground);
         component.setBackground(background);
         if (component instanceof javax.swing.JComponent swing) swing.setOpaque(opaque);
-        component.repaint();
     }
 
     private static Font font(final Font nativeFont, final PaletteEntryState state) {
