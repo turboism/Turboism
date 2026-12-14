@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.mirror;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.sdk.cubism.mirror.MirrorAxisSpec;
 import dev.turboism.sdk.cubism.mirror.MirrorConflictEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorDefaultParamPolicy;
@@ -19,6 +20,24 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 final class MirrorRelationCoordinatorTest {
+
+    @Test
+    void loadsObfuscatedMirrorHostNamesFromDedicatedTableForEveryReviewedVersion() {
+        assertEquals("com/live2d/core/a", MirrorHostNames.COPY_PARAM_CLASS);
+        assertEquals("com/live2d/core/a$c", MirrorHostNames.COPY_MODE_CLASS);
+        assertEquals("a", MirrorHostNames.COPY_MODE_DEFAULT_FIELD);
+        assertEquals("a", MirrorHostNames.COPY_PARAM_DO_COPY_METHOD);
+        assertEquals("a", MirrorHostNames.MODEL_HANDLER_ADD_CONTROLLABLE_METHOD);
+        assertEquals("a", MirrorHostNames.MODEL_HANDLER_ADD_PARAMETER_METHOD);
+        assertEquals("a", MirrorHostNames.KEYFORM_ON_GRID_ACCESS_KEY_METHOD);
+        assertEquals("b", MirrorHostNames.KEYFORM_ON_GRID_FORM_GUID_METHOD);
+        assertEquals("a", MirrorHostNames.GRID_ACCESS_KEY_LIST_METHOD);
+        assertEquals("Lcom/live2d/core/a;", MirrorHostNames.COPY_PARAMETER_DESCRIPTOR);
+        final var baseline = TargetClassTable.values(MirrorHostNames.TABLE, "5.0.00");
+        for (final String version : TargetClassTable.load(MirrorHostNames.TABLE).keySet()) {
+            assertEquals(baseline, TargetClassTable.values(MirrorHostNames.TABLE, version), version);
+        }
+    }
 
     @Test
     void managesRelationLifecycleDebouncesConflictsAndMergesAutoRules() {

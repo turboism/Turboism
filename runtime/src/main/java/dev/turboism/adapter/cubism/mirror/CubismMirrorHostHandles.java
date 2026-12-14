@@ -56,8 +56,8 @@ final class CubismMirrorHostHandles {
     static final String TRANSFORM_CLASS = "com/live2d/doc/selection/ITransformBetweenLocalAndCanvas";
     static final String GVECTOR2_CLASS = "com/live2d/graphics3d/type/GVector2";
     static final String GROUP_UNDO_CLASS = "com/live2d/undo/GroupUndo";
-    static final String COPY_PARAM_CLASS = "com/live2d/core/a";
-    static final String COPY_MODE_CLASS = "com/live2d/core/a$c";
+    static final String COPY_PARAM_CLASS = MirrorHostNames.COPY_PARAM_CLASS;
+    static final String COPY_MODE_CLASS = MirrorHostNames.COPY_MODE_CLASS;
     static final String GUID_CLASS = "com/live2d/type/Guid";
     static final String PARAM_GUID_CLASS = "com/live2d/type/CParameterGuid";
     static final String ID_BASE_CLASS = "com/live2d/core/id/Id";
@@ -430,12 +430,12 @@ final class CubismMirrorHostHandles {
 
         modelHandlerAddControllable = HostHandles.virtual(
                 modelHandler,
-                "a",
+                MirrorHostNames.MODEL_HANDLER_ADD_CONTROLLABLE_METHOD,
                 "(Lcom/live2d/cubism/doc/model/ACParameterControllableSource;I)Lcom/live2d/undo/ACUndoable;",
                 MethodType.methodType(Object.class, Object.class, Object.class, int.class));
         modelHandlerAddParameter = HostHandles.virtual(
                 modelHandler,
-                "a",
+                MirrorHostNames.MODEL_HANDLER_ADD_PARAMETER_METHOD,
                 "(Lcom/live2d/cubism/doc/model/param/group/CParameterGroup;Lcom/live2d/cubism/doc/model/param/CParameterSource;I)Lcom/live2d/undo/ACUndoable;",
                 MethodType.methodType(Object.class, Object.class, Object.class, Object.class, int.class));
 
@@ -497,7 +497,8 @@ final class CubismMirrorHostHandles {
         controllableDeepCopy = HostHandles.virtual(
                 controllableSource,
                 "deepCopy",
-                "(Lcom/live2d/core/a;)Lcom/live2d/cubism/doc/model/ACParameterControllableSource;",
+                "(" + MirrorHostNames.COPY_PARAMETER_DESCRIPTOR
+                        + ")Lcom/live2d/cubism/doc/model/ACParameterControllableSource;",
                 REF_2);
         controllableSetChildrensDirtyFlags =
                 HostHandles.virtual(controllableSource, "setChildrensDirtyFlags", "()V", VOID_1);
@@ -700,10 +701,20 @@ final class CubismMirrorHostHandles {
                 gridSource, "setDirtyFlag", "(Z)V", MethodType.methodType(void.class, Object.class, boolean.class));
 
         keyformOnGridGetAccessKey = HostHandles.virtual(
-                keyformOnGrid, "a", "()Lcom/live2d/cubism/doc/model/interpolator/KeyformGridAccessKey;", REF_1);
-        keyformOnGridGetFormGuid = HostHandles.virtual(keyformOnGrid, "b", "()Lcom/live2d/type/CFormGuid;", REF_1);
+                keyformOnGrid,
+                MirrorHostNames.KEYFORM_ON_GRID_ACCESS_KEY_METHOD,
+                "()Lcom/live2d/cubism/doc/model/interpolator/KeyformGridAccessKey;",
+                REF_1);
+        keyformOnGridGetFormGuid = HostHandles.virtual(
+                keyformOnGrid,
+                MirrorHostNames.KEYFORM_ON_GRID_FORM_GUID_METHOD,
+                "()Lcom/live2d/type/CFormGuid;",
+                REF_1);
         accessKeyGetList = HostHandles.virtual(
-                gridAccessKey, "a", "()Ljava/util/List;", MethodType.methodType(List.class, Object.class));
+                gridAccessKey,
+                MirrorHostNames.GRID_ACCESS_KEY_LIST_METHOD,
+                "()Ljava/util/List;",
+                MethodType.methodType(List.class, Object.class));
         keyOnParamGetParamGuid =
                 HostHandles.virtual(keyOnParam, "getParameterGuid", "()Lcom/live2d/type/CParameterGuid;", REF_1);
         keyOnParamGetValue = HostHandles.virtual(keyOnParam, "getValue", "()F", FLOAT_1);
@@ -763,9 +774,12 @@ final class CubismMirrorHostHandles {
         paramSourceCtor = paramSource.getConstructor();
         morphTargetCtor = morphTarget.getConstructor(formBase, paramGuid, float.class);
         copyParamCtor = copyParam.getConstructor(copyMode, boolean.class);
-        duplicateCopyMode = copyMode.getField("a").get(null);
-        copyParamDoCopy =
-                HostHandles.virtual(copyParam, "a", "(Lkotlin/jvm/functions/Function0;)Ljava/lang/Object;", REF_2);
+        duplicateCopyMode = copyMode.getField(MirrorHostNames.COPY_MODE_DEFAULT_FIELD).get(null);
+        copyParamDoCopy = HostHandles.virtual(
+                copyParam,
+                MirrorHostNames.COPY_PARAM_DO_COPY_METHOD,
+                "(Lkotlin/jvm/functions/Function0;)Ljava/lang/Object;",
+                REF_2);
     }
 
     /** Executes native {@code CopyParam.doCopy { source.deepCopy(copyParam) }} to preserve full native fidelity. */
