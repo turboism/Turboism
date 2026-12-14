@@ -617,6 +617,8 @@ public final class MirrorRelationPlugin implements CubismPlugin {
                 notifyStatus("ERROR", i18n.format("status.syncFailed", dup.message()));
                 return;
             }
+            final MirrorAxisSpec relationAxis = normalizeLinkAxis(result.axis());
+            rememberAxisPreference(relationAxis);
             final MirrorRelationDefinition def = new MirrorRelationDefinition(
                     UUID.randomUUID().toString(),
                     modelGuid,
@@ -627,7 +629,7 @@ public final class MirrorRelationPlugin implements CubismPlugin {
                     left.objectId(),
                     dup.createdId(),
                     result.parentPartId(),
-                    result.axis(),
+                    relationAxis,
                     dup.vertexMapAtoB(),
                     dup.resolvedParameterRules(),
                     result.defaultParamPolicy(),

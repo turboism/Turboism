@@ -218,11 +218,6 @@ final class MirrorRelationDialog extends JDialog {
         } else {
             axisCombo.addItem(new AxisChoice(MirrorAxisMode.OBJECT_MIDPOINT_X, i18n.text("axis.midpointX")));
             axisCombo.addItem(new AxisChoice(MirrorAxisMode.OBJECT_MIDPOINT_Y, i18n.text("axis.midpointY")));
-            if (existing != null && existing.axis().mode() == MirrorAxisMode.CANVAS_X_ZERO) {
-                axisCombo.addItem(new AxisChoice(MirrorAxisMode.CANVAS_X_ZERO, i18n.text("axis.canvasX")));
-            } else if (existing != null && existing.axis().mode() == MirrorAxisMode.CANVAS_Y_ZERO) {
-                axisCombo.addItem(new AxisChoice(MirrorAxisMode.CANVAS_Y_ZERO, i18n.text("axis.canvasY")));
-            }
             axisCombo.addItem(new AxisChoice(MirrorAxisMode.CUSTOM, i18n.text("axis.custom")));
         }
 
@@ -245,7 +240,17 @@ final class MirrorRelationDialog extends JDialog {
 
         if (existing != null) {
             displayNameField.setText(existing.displayName());
-            selectAxis(existing.axis());
+            final MirrorAxisSpec normalizedExisting =
+                    switch (existing.axis().mode()) {
+                        case CANVAS_X_ZERO ->
+                            MirrorAxisSpec.midpointVertical()
+                                    .withMirrorPosition(existing.axis().mirrorPosition());
+                        case CANVAS_Y_ZERO ->
+                            MirrorAxisSpec.midpointHorizontal()
+                                    .withMirrorPosition(existing.axis().mirrorPosition());
+                        case OBJECT_MIDPOINT_X, OBJECT_MIDPOINT_Y, CUSTOM -> existing.axis();
+                    };
+            selectAxis(normalizedExisting);
             selectPolicy(existing.defaultParamPolicy());
             selectPart(existing.parentPartId());
             geomBox.setSelected(existing.channels().geometry());
