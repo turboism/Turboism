@@ -328,7 +328,6 @@ final class EventOwnerGenerations {
 
         private static final String EVENT_TASK_TYPE = "event.subscribe";
         private static final String DEFAULT_CAPABILITY = "none";
-        private static final long UNRETAINED_SEQUENCE = 0L;
 
         private final PluginEventOwnerKey key;
         private final PluginTask drainTask;
@@ -384,21 +383,7 @@ final class EventOwnerGenerations {
          * and counts it instead of blocking the publisher, and only the first queued delivery of a
          * burst schedules a drain.
          */
-        EnqueueResult enqueue(final EventDelivery delivery) {
-            return enqueue(delivery, false, UNRETAINED_SEQUENCE);
-        }
-
-        /**
-         * Admits a retained snapshot under the mailbox monitor after its permission check passed.
-         * The per-route sequence claim suppresses duplicate and out-of-order replays atomically
-         * with mailbox insertion.
-         */
-        EnqueueResult enqueueRetained(final EventDelivery delivery, final long sequence) {
-            return enqueue(delivery, true, sequence);
-        }
-
-        private EnqueueResult enqueue(
-                final EventDelivery delivery, final boolean retained, final long sequence) {
+        EnqueueResult enqueue(final EventDelivery delivery, final long sequence) {
             synchronized (monitor) {
                 if (lifecycle != RuntimeEventBroker.OwnerLifecycle.ACTIVE
                         && lifecycle != RuntimeEventBroker.OwnerLifecycle.ENABLING
@@ -409,7 +394,7 @@ final class EventOwnerGenerations {
                     droppedDeliveries++;
                     return EnqueueResult.SATURATED;
                 }
-                if (retained
+                if (sequence != EventDeliveryPipeline.UNRETAINED_SEQUENCE
                         && !delivery.subscription()
                                 .claimRetainedSequence(delivery.event().getClass(), sequence)) {
                     return EnqueueResult.SUPERSEDED;

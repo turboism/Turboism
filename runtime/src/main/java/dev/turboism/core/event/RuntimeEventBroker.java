@@ -490,7 +490,7 @@ public final class RuntimeEventBroker {
     private <T extends EventBus.TurboismEvent> void publishRuntime(final T event, final boolean retain) {
         final T value = Objects.requireNonNull(event, "event");
         if (!retain) {
-            pipeline.publishRouted(value);
+            pipeline.publishRouted(value, EventDeliveryPipeline.UNRETAINED_SEQUENCE);
             return;
         }
         final Class<?> concreteType = value.getClass();
@@ -498,12 +498,7 @@ public final class RuntimeEventBroker {
                 concreteType,
                 (ignored, previous) -> new RetainedRuntimeEvent(
                         previous == null ? FIRST_RETAINED_SEQUENCE : previous.sequence() + 1L, value));
-        for (EventSubscription<? extends EventBus.TurboismEvent> subscription : registry.dispatchPlan(concreteType)) {
-            if (!subscription.active() || !publicRoutes.mayReceive(subscription.owner(), concreteType)) {
-                continue;
-            }
-            pipeline.enqueueRetained(retained.event(), subscription, retained.sequence());
-        }
+        pipeline.publishRouted(value, retained.sequence());
     }
 
     private void replayRetained(final EventSubscription<? extends EventBus.TurboismEvent> subscription) {
@@ -513,7 +508,7 @@ public final class RuntimeEventBroker {
                     || !publicRoutes.mayReceive(subscription.owner(), concreteType)) {
                 return;
             }
-            pipeline.enqueueRetained(retained.event(), subscription, retained.sequence());
+            pipeline.enqueue(retained.event(), subscription, retained.sequence());
         });
     }
 

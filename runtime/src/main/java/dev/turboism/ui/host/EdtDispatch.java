@@ -364,7 +364,7 @@ public final class EdtDispatch {
             // The task started concurrently; defer the interrupt until it completes.
             interrupted = true;
         }
-        return awaitCompletion(label, queued, abandonCompensation, interrupted, exact);
+        return awaitCompletion(label, queued, abandonCompensation, interrupted, exact, WaitPolicy.FINISH_STARTED);
     }
 
     /**
@@ -410,51 +410,37 @@ public final class EdtDispatch {
 
     /** {@link #runEventually(String, Runnable)} with an explicit acceptance bound. */
     public static void runEventually(final String label, final Duration acceptTimeout, final Runnable task) {
-        Objects.requireNonNull(label, "label");
-        Objects.requireNonNull(task, "task");
-        Objects.requireNonNull(acceptTimeout, "acceptTimeout");
-        if (SwingUtilities.isEventDispatchThread()) {
-            runInlineCleanup(task);
-            return;
-        }
-        final Queued<Void> queued = queueCleanup(label, acceptTimeout, task);
-        if (queued != null) {
-            awaitCompletion(label, queued, null, false, false);
-        }
+        runCleanup(label, acceptTimeout, task, WaitPolicy.FINISH_STARTED);
     }
 
     /**
-     * Queues idempotent teardown cleanup and bounds the wait for completion. When the task starts
-     * within the acceptance bound the caller waits for completion and receives {@code true}
-     * (same failure propagation as {@link #call}). An acceptance timeout, unresponsive mode,
-     * process exit, or caller interrupt returns {@code false} immediately and restores the
-     * interrupt. The queued or running cleanup still executes exactly once; deferred failures are
-     * logged, never dropped silently. Only UI teardown uses this interrupted wait contract.
+     * Allows an interrupted plugin teardown to stop waiting even after the EDT starts cleanup.
+     * The timeout bounds acceptance only. The EDT still runs the cleanup exactly once.
      */
     public static boolean runEventuallyInterruptibly(
             final String label, final Duration acceptTimeout, final Runnable task) {
+        return runCleanup(label, acceptTimeout, task, WaitPolicy.INTERRUPTIBLE);
+    }
+
+    private enum WaitPolicy {
+        FINISH_STARTED,
+        INTERRUPTIBLE
+    }
+
+    private static boolean runCleanup(
+            final String label, final Duration acceptTimeout, final Runnable task, final WaitPolicy policy) {
         Objects.requireNonNull(label, "label");
         Objects.requireNonNull(task, "task");
         Objects.requireNonNull(acceptTimeout, "acceptTimeout");
         if (SwingUtilities.isEventDispatchThread()) {
-            runInlineCleanup(task);
-            return true;
+            HostReadEpoch.enter();
+            try {
+                task.run();
+                return true;
+            } finally {
+                HostReadEpoch.exit();
+            }
         }
-        final Queued<Void> queued = queueCleanup(label, acceptTimeout, task);
-        return queued != null && awaitCleanupCompletion(label, queued);
-    }
-
-    private static void runInlineCleanup(final Runnable task) {
-        HostReadEpoch.enter();
-        try {
-            task.run();
-        } finally {
-            HostReadEpoch.exit();
-        }
-    }
-
-    private static Queued<Void> queueCleanup(
-            final String label, final Duration acceptTimeout, final Runnable task) {
         final Queued<Void> queued = new Queued<>(label, () -> {
             task.run();
             return null;
@@ -464,7 +450,7 @@ public final class EdtDispatch {
             queued.callerGone.set(true);
             RuntimeDiagnostics.debug(
                     COMPONENT, label + " deferred while the EDT is unresponsive or the JVM is exiting");
-            return null;
+            return false;
         }
         try {
             if (!queued.awaitStart(acceptTimeout)) {
@@ -474,15 +460,16 @@ public final class EdtDispatch {
                 queued.callerGone.set(true);
                 RuntimeDiagnostics.debug(
                         COMPONENT, label + " deferred: EDT did not accept within " + acceptTimeout.toMillis() + "ms");
-                return null;
+                return false;
             }
         } catch (InterruptedException interruptedWait) {
             // The caller's lane must not stall; the cleanup still runs when the EDT drains.
             queued.callerGone.set(true);
             Thread.currentThread().interrupt();
-            return null;
+            return false;
         }
-        return queued;
+        awaitCompletion(label, queued, null, false, false, policy);
+        return !queued.callerGone.get();
     }
 
     /**
@@ -534,40 +521,13 @@ public final class EdtDispatch {
         throw (E) failure;
     }
 
-    private static boolean awaitCleanupCompletion(final String label, final Queued<Void> queued) {
-        boolean warned = false;
-        final long waitStart = System.nanoTime();
-        while (true) {
-            try {
-                if (queued.awaitDone(COMPLETION_TICK_MILLIS)) {
-                    break;
-                }
-            } catch (InterruptedException interruptedWait) {
-                queued.callerGone.set(true);
-                Thread.currentThread().interrupt();
-                return false;
-            }
-            if (!warned
-                    && System.nanoTime() - waitStart >= TimeUnit.MILLISECONDS.toNanos(SLOW_COMPLETION_WARN_MILLIS)) {
-                warned = true;
-                final Thread edt = findEdtThread(queued.runningThread());
-                final String stack = dumpThreadStack(edt);
-                RuntimeDiagnostics.warn(
-                        COMPONENT,
-                        label + " is still running on the EDT after " + SLOW_COMPLETION_WARN_MILLIS
-                                + "ms; cleanup wait continues until completion or interrupt. EDT stack:\n" + stack);
-            }
-        }
-        queued.outcome(label, false);
-        return true;
-    }
-
     private static <T> T awaitCompletion(
             final String label,
             final Queued<T> queued,
             final Runnable abandonCompensation,
             final boolean alreadyInterrupted,
-            final boolean exact) {
+            final boolean exact,
+            final WaitPolicy policy) {
         boolean interrupted = alreadyInterrupted;
         boolean compensated = false;
         boolean warned = false;
@@ -588,6 +548,11 @@ public final class EdtDispatch {
                     break;
                 }
             } catch (InterruptedException interruptedWait) {
+                if (policy == WaitPolicy.INTERRUPTIBLE) {
+                    queued.callerGone.set(true);
+                    Thread.currentThread().interrupt();
+                    return null;
+                }
                 interrupted = true;
             }
             if (!warned

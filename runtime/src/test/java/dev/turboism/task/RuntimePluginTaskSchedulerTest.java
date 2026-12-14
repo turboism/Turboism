@@ -1193,8 +1193,8 @@ class RuntimePluginTaskSchedulerTest {
             releaseBlocker.countDown();
         }
         delays.advanceBy(Duration.ofMillis(20));
-        waitUntil(() -> runs.get() >= 1, 1_000);
-        waitUntil(() -> fixed.handle().progress().runCount() >= 1, 1_000);
+        waitUntil(() -> fixed.handle().progress().lastRunOutcome().isPresent(), 1_000);
+        assertEquals(1, runs.get());
         assertEquals(1, fixed.handle().progress().lastRunOutcome().orElseThrow().runNumber());
         assertFalse(fixed.handle().completion().toCompletableFuture().isDone());
         assertTrue(fixed.handle().cancel());
