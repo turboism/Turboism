@@ -179,6 +179,13 @@ def nsis_compile_source(text: str) -> str:
     )
 
 
+PROPERTIES_UNICODE_ESCAPE = re.compile(r"\\u([0-9a-fA-F]{4})")
+
+
+def decode_properties_value(value: str) -> str:
+    return PROPERTIES_UNICODE_ESCAPE.sub(lambda match: chr(int(match.group(1), 16)), value)
+
+
 def nsis_escape(s: str) -> str:
     return s.replace("$", "$$").replace('"', '$\\"').replace("\r", " ").replace("\n", " ")
 
@@ -207,7 +214,7 @@ for module in modules:
                 if not raw_line or raw_line.startswith(("#", "!")) or "=" not in raw_line:
                     continue
                 key, value = raw_line.split("=", 1)
-                values[key.strip()] = value.strip()
+                values[key.strip()] = decode_properties_value(value.strip())
             name = values.get("plugin.name", "")
             description = values.get("plugin.description", "")
             if not name or not description:

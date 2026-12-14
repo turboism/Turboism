@@ -52,7 +52,7 @@ public final class PluginCatalogClient {
             Set.of("github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com");
 
     /** Default per-request deadline. */
-    public static final Duration DEFAULT_REQUEST_DEADLINE = Duration.ofSeconds(60);
+    public static final Duration DEFAULT_REQUEST_DEADLINE = Duration.ofMinutes(2);
 
     /** Total artifact budget, including redirects, retry and local writes. */
     public static final Duration DEFAULT_ARTIFACT_DEADLINE = Duration.ofMinutes(5);
