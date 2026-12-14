@@ -8,6 +8,7 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -65,7 +66,7 @@ final class PluginLifecycleLane {
 
     private <T> Invocation<T> dispatch(final Invocation<T> invocation, final Callable<T> work) {
         try {
-            invocation.raw = executor.submit(() -> {
+            final LaneTask task = new LaneTask(() -> {
                 if (!invocation.state.compareAndSet(Invocation.PENDING, Invocation.RUNNING)) {
                     // Cancellation won the handshake before this worker entered the body: plugin
                     // work must not start, but workerDone is still owed to retention waiters.
@@ -75,13 +76,16 @@ final class PluginLifecycleLane {
                 try {
                     invocation.result.complete(work.call());
                 } catch (Throwable failure) {
-                    FatalErrors.rethrowIfFatal(failure);
+                    // @containment-exempt: settles result before rethrowing fatal JVM conditions
                     invocation.result.completeExceptionally(failure);
+                    FatalErrors.rethrowIfFatal(failure);
                 } finally {
                     invocation.workerDone.complete(null);
                 }
                 return null;
             });
+            invocation.raw = task;
+            executor.execute(task);
         } catch (RejectedExecutionException rejected) {
             invocation.rejected = true;
             invocation.workerDone.complete(null);
@@ -166,6 +170,19 @@ final class PluginLifecycleLane {
         }
     }
 
+    /** Keeps fatal errors visible to the worker's uncaught exception handler after the caller times out. */
+    private static final class LaneTask extends FutureTask<Void> {
+        private LaneTask(final Callable<Void> body) {
+            super(body);
+        }
+
+        @Override
+        protected void setException(final Throwable failure) {
+            super.setException(failure);
+            FatalErrors.rethrowIfFatal(failure);
+        }
+    }
+
     enum Outcome {
         SUCCEEDED,
         FAILED,
@@ -188,7 +205,11 @@ final class PluginLifecycleLane {
             return new AwaitResult<>(Outcome.SUCCEEDED, value, null);
         }
 
+        /** Propagates fatal errors without transferring worker interruption to the caller. */
         static <T> AwaitResult<T> failed(final Throwable failure) {
+            if (FatalErrors.isFatal(failure)) {
+                FatalErrors.rethrowIfFatal(failure);
+            }
             return new AwaitResult<>(Outcome.FAILED, null, failure);
         }
 

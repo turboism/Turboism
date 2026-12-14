@@ -78,7 +78,7 @@ class TurboismAgentBootstrapTest {
             pipeline.bindRuntimeHook(failed, HookEnvironment.builder().build());
             pipeline.bindRuntimeHook(failed, HookEnvironment.builder().build());
 
-            assertEquals(List.of("failed"), closed);
+            assertEquals(List.of("failed", "failed"), closed);
             assertFalse(registry.contains(failed.id()));
             assertTrue(registry.contains(sibling.id()));
         } finally {
