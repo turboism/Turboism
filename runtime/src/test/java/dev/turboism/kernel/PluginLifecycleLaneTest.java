@@ -2,9 +2,12 @@ package dev.turboism.kernel;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Duration;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -148,6 +151,71 @@ class PluginLifecycleLaneTest {
         retained.workerDone.get(5, TimeUnit.SECONDS);
         assertTrue(retainedRan.get());
         lane.shutdown();
+    }
+
+    @Test
+    void fatalWorkerFailureSettlesResultAndPropagatesOriginalError() throws Exception {
+        final PluginLifecycleLane lane = new PluginLifecycleLane(POLICY);
+        final StackOverflowError fatal = new StackOverflowError("synthetic");
+        try {
+            final PluginLifecycleLane.Invocation<Void> invocation = lane.submit("p", "load", () -> {
+                throw fatal;
+            });
+            invocation.workerDone.get(5, TimeUnit.SECONDS);
+            assertTrue(invocation.result.isDone(), "a fatal worker failure must settle the result");
+            final StackOverflowError thrown =
+                    assertThrows(StackOverflowError.class, () -> lane.await(invocation, Duration.ofSeconds(2), null));
+            assertSame(fatal, thrown, "await must propagate the original fatal error");
+        } finally {
+            lane.shutdown();
+        }
+    }
+
+    @Test
+    void fatalWorkerFailureAfterTimeoutStillSettlesResultAndPropagates() throws Exception {
+        final PluginLifecycleLane lane = new PluginLifecycleLane(POLICY);
+        final CountDownLatch entered = new CountDownLatch(1);
+        final CompletableFuture<Void> release = new CompletableFuture<>();
+        final CompletableFuture<Throwable> uncaught = new CompletableFuture<>();
+        final StackOverflowError fatal = new StackOverflowError("synthetic late fatal");
+        try {
+            final PluginLifecycleLane.Invocation<Void> invocation = lane.submit("p", "load", () -> {
+                Thread.currentThread().setUncaughtExceptionHandler((worker, error) -> uncaught.complete(error));
+                entered.countDown();
+                release.join();
+                throw fatal;
+            });
+            assertTrue(entered.await(5, TimeUnit.SECONDS));
+            final PluginLifecycleLane.AwaitResult<Void> first =
+                    lane.await(invocation, Duration.ofMillis(60), new PluginLifecycleLease("p"));
+            assertEquals(PluginLifecycleLane.Outcome.TIMED_OUT, first.outcome);
+            release.complete(null);
+            invocation.workerDone.get(5, TimeUnit.SECONDS);
+            assertSame(fatal, uncaught.get(5, TimeUnit.SECONDS));
+            assertTrue(invocation.result.isCompletedExceptionally());
+        } finally {
+            release.complete(null);
+            lane.shutdown();
+        }
+    }
+
+    @Test
+    void interruptedWorkerFailureDoesNotInterruptTheCaller() throws Exception {
+        final PluginLifecycleLane lane = new PluginLifecycleLane(POLICY);
+        try {
+            final PluginLifecycleLane.Invocation<Void> invocation = lane.submit("p", "load", () -> {
+                throw new InterruptedException("worker interrupted");
+            });
+            invocation.workerDone.get(5, TimeUnit.SECONDS);
+            assertFalse(Thread.currentThread().isInterrupted(), "worker failure must not mark the caller");
+            final PluginLifecycleLane.AwaitResult<Void> result = lane.await(invocation, Duration.ofSeconds(2), null);
+            assertEquals(PluginLifecycleLane.Outcome.FAILED, result.outcome);
+            assertTrue(result.failure instanceof InterruptedException);
+            assertFalse(Thread.currentThread().isInterrupted(), "await must preserve the caller interrupt state");
+        } finally {
+            Thread.interrupted();
+            lane.shutdown();
+        }
     }
 
     @Test

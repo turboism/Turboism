@@ -134,6 +134,47 @@ class RuntimeUiSchedulerTeardownTest {
     }
 
     @Test
+    void interruptAfterCleanupStartedReturnsFalseRestoresInterruptAndRunsCleanupOnce() throws Exception {
+        final CountDownLatch cleanupStarted = new CountDownLatch(1);
+        final CountDownLatch releaseCleanup = new CountDownLatch(1);
+        final AtomicInteger executions = new AtomicInteger();
+        final AtomicReference<Boolean> completed = new AtomicReference<>();
+        final AtomicBoolean interruptRestored = new AtomicBoolean();
+        final CountDownLatch callerDone = new CountDownLatch(1);
+        final Thread caller = new Thread(
+                () -> {
+                    try {
+                        completed.set(uiScheduler.runUiTeardown(
+                                () -> {
+                                    executions.incrementAndGet();
+                                    cleanupStarted.countDown();
+                                    awaitUninterruptibly(releaseCleanup);
+                                },
+                                GENEROUS_BOUND));
+                    } finally {
+                        interruptRestored.set(Thread.currentThread().isInterrupted());
+                        callerDone.countDown();
+                    }
+                },
+                "ui-teardown-started-interrupt-test");
+        caller.setDaemon(true);
+        caller.start();
+        try {
+            assertTrue(cleanupStarted.await(5, TimeUnit.SECONDS), "cleanup must start on the EDT");
+            caller.interrupt();
+            assertTrue(callerDone.await(5, TimeUnit.SECONDS), "interrupt must release the waiting caller");
+            assertFalse(completed.get(), "an interrupted wait must report deferred cleanup");
+            assertTrue(interruptRestored.get(), "interrupt status must be preserved while cleanup starts");
+            assertEquals(1, executions.get());
+        } finally {
+            releaseCleanup.countDown();
+            caller.join(2_000L);
+        }
+        drainEdt();
+        assertEquals(1, executions.get(), "cleanup must run exactly once across the caller interrupt");
+    }
+
+    @Test
     void failureWhileTheCallerWaitsPropagatesUnchanged() {
         final IllegalStateException failure = new IllegalStateException("window dispose broke");
 
@@ -166,6 +207,21 @@ class RuntimeUiSchedulerTeardownTest {
 
         assertEquals("UI_SCHEDULER_CLOSED", failure.getMessage());
         assertEquals(0, executions.get());
+    }
+
+    private static void awaitUninterruptibly(final CountDownLatch latch) {
+        boolean interrupted = false;
+        while (true) {
+            try {
+                latch.await();
+                break;
+            } catch (InterruptedException ignored) {
+                interrupted = true;
+            }
+        }
+        if (interrupted) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     private void wedgeEdt() throws InterruptedException {

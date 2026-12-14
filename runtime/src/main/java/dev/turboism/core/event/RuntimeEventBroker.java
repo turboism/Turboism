@@ -32,6 +32,7 @@ public final class RuntimeEventBroker {
 
     private static final int DEFAULT_MAILBOX_CAPACITY = 64;
     private static final Duration DEFAULT_SLOW_DELIVERY = Duration.ofSeconds(5);
+    private static final long FIRST_RETAINED_SEQUENCE = 1L;
 
     private final EventSubscriptionRegistry registry = new EventSubscriptionRegistry();
     private final EventOwnerGenerations generations;
@@ -43,7 +44,7 @@ public final class RuntimeEventBroker {
     private final ConcurrentMap<PluginEventOwnerKey, EventFailureInterceptor> failureInterceptors =
             new ConcurrentHashMap<>();
     private final ConcurrentMap<Class<?>, AtomicReference<?>> runtimeObservationBaselines = new ConcurrentHashMap<>();
-    private final ConcurrentMap<Class<?>, EventBus.TurboismEvent> retainedRuntimeEvents = new ConcurrentHashMap<>();
+    private final ConcurrentMap<Class<?>, RetainedRuntimeEvent> retainedRuntimeEvents = new ConcurrentHashMap<>();
     private final CopyOnWriteArrayList<Consumer<Class<?>>> subscriptionDemandListeners = new CopyOnWriteArrayList<>();
 
     public RuntimeEventBroker(final RuntimeScheduler scheduler) {
@@ -488,19 +489,26 @@ public final class RuntimeEventBroker {
 
     private <T extends EventBus.TurboismEvent> void publishRuntime(final T event, final boolean retain) {
         final T value = Objects.requireNonNull(event, "event");
-        if (retain) {
-            retainedRuntimeEvents.put(value.getClass(), value);
+        if (!retain) {
+            pipeline.publishRouted(value, EventDeliveryPipeline.UNRETAINED_SEQUENCE);
+            return;
         }
-        pipeline.publishRouted(value);
+        final Class<?> concreteType = value.getClass();
+        final RetainedRuntimeEvent retained = retainedRuntimeEvents.compute(
+                concreteType,
+                (ignored, previous) -> new RetainedRuntimeEvent(
+                        previous == null ? FIRST_RETAINED_SEQUENCE : previous.sequence() + 1L, value));
+        pipeline.publishRouted(value, retained.sequence());
     }
 
     private void replayRetained(final EventSubscription<? extends EventBus.TurboismEvent> subscription) {
-        retainedRuntimeEvents.forEach((concreteType, event) -> {
-            if (subscription.type().isAssignableFrom(concreteType)
-                    && pipeline.mayDeliver(subscription, concreteType)
-                    && publicRoutes.mayReceive(subscription.owner(), concreteType)) {
-                pipeline.enqueue(event, subscription);
+        retainedRuntimeEvents.forEach((concreteType, retained) -> {
+            if (!subscription.active()
+                    || !subscription.type().isAssignableFrom(concreteType)
+                    || !publicRoutes.mayReceive(subscription.owner(), concreteType)) {
+                return;
             }
+            pipeline.enqueue(retained.event(), subscription, retained.sequence());
         });
     }
 
@@ -673,6 +681,8 @@ public final class RuntimeEventBroker {
         /** The owner is fully closed and its mailbox is released. */
         CLOSED
     }
+
+    private record RetainedRuntimeEvent(long sequence, EventBus.TurboismEvent event) {}
 
     /** Structured, contained failure raised while delivering one event subscriber. */
     public record SubscriberFailure(

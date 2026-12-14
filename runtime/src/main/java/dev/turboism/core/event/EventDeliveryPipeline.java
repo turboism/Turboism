@@ -24,6 +24,8 @@ import java.util.concurrent.ConcurrentMap;
  */
 final class EventDeliveryPipeline {
 
+    static final long UNRETAINED_SEQUENCE = 0L;
+
     private final RuntimeScheduler scheduler;
     private final EventOwnerGenerations generations;
     private final EventSubscriptionRegistry registry;
@@ -71,17 +73,17 @@ final class EventDeliveryPipeline {
     <T extends EventBus.TurboismEvent> void publishExact(final T event) {
         for (EventSubscription<? extends EventBus.TurboismEvent> subscription : registry.exactRoute(event.getClass())) {
             if (publicRoutes.mayReceive(subscription.owner(), event.getClass())) {
-                enqueue(event, subscription);
+                enqueue(event, subscription, UNRETAINED_SEQUENCE);
             }
         }
     }
 
     /** Routes one event through the assignable-type plan, which covers root and supertype routes. */
-    <T extends EventBus.TurboismEvent> void publishRouted(final T event) {
+    <T extends EventBus.TurboismEvent> void publishRouted(final T event, final long sequence) {
         for (EventSubscription<? extends EventBus.TurboismEvent> subscription :
                 registry.dispatchPlan(event.getClass())) {
             if (publicRoutes.mayReceive(subscription.owner(), event.getClass())) {
-                enqueue(event, subscription);
+                enqueue(event, subscription, sequence);
             }
         }
     }
@@ -94,7 +96,8 @@ final class EventDeliveryPipeline {
      */
     void enqueue(
             final EventBus.TurboismEvent event,
-            final EventSubscription<? extends EventBus.TurboismEvent> subscription) {
+            final EventSubscription<? extends EventBus.TurboismEvent> subscription,
+            final long sequence) {
         if (!subscription.active() || !subscription.type().isInstance(event)) {
             return;
         }
@@ -104,7 +107,8 @@ final class EventDeliveryPipeline {
                 || !mayDeliver(subscription, event.getClass())) {
             return;
         }
-        final EventOwnerGenerations.EnqueueResult result = owner.enqueue(new EventDelivery(event, subscription));
+        final EventDelivery delivery = new EventDelivery(event, subscription);
+        final EventOwnerGenerations.EnqueueResult result = owner.enqueue(delivery, sequence);
         if (result == EventOwnerGenerations.EnqueueResult.SCHEDULE) {
             scheduleDrain(owner);
         } else if (result == EventOwnerGenerations.EnqueueResult.SATURATED) {

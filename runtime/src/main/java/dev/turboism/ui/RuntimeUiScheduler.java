@@ -79,11 +79,12 @@ public final class RuntimeUiScheduler implements UiScheduler, AutoCloseable {
     }
 
     /**
-     * Runs idempotent plugin UI cleanup through {@link EdtDispatch#runEventually}, deliberately
-     * bypassing the runtime scheduler: teardown executes during unload, when worker budgets and
-     * queues are not guaranteed to admit new work. Runs inline on the EDT; otherwise the caller
-     * waits up to {@code timeout} for the EDT to start the cleanup, then abandons the wait with
-     * a diagnostic while the cleanup stays queued and still runs exactly once.
+     * Runs idempotent plugin UI cleanup through {@link EdtDispatch#runEventuallyInterruptibly},
+     * deliberately bypassing the runtime scheduler: teardown executes during unload, when worker
+     * budgets and queues are not guaranteed to admit new work. Runs inline on the EDT; otherwise
+     * the caller waits up to {@code timeout} for the EDT to start the cleanup. Timeout or caller
+     * interrupt returns {@code false} with the interrupt restored while the cleanup still runs
+     * exactly once.
      */
     @Override
     public boolean runUiTeardown(final Runnable cleanup, final Duration timeout) {
@@ -95,12 +96,7 @@ public final class RuntimeUiScheduler implements UiScheduler, AutoCloseable {
         if (closed.get()) {
             throw new IllegalStateException("UI_SCHEDULER_CLOSED");
         }
-        final AtomicBoolean completed = new AtomicBoolean();
-        EdtDispatch.runEventually(pluginId + " ui teardown", timeout, () -> {
-            cleanup.run();
-            completed.set(true);
-        });
-        return completed.get();
+        return EdtDispatch.runEventuallyInterruptibly(pluginId + " ui teardown", timeout, cleanup);
     }
 
     @Override

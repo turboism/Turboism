@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 
 /**
@@ -19,9 +20,10 @@ import java.util.function.Consumer;
  *
  * <p>Enrollment on the premain and bootstrap threads races the JVM
  * shutdown-hook close pass, so entries live in a {@link CopyOnWriteArrayList}.
- * Each close pass walks a snapshot and claims entries with an atomic
- * {@code remove}: a handle enrolled mid-pass is simply left enrolled, and
- * two racing passes never close the same handle twice.</p>
+ * Each close pass walks a snapshot and atomically claims entries, so a handle
+ * enrolled mid-pass stays enrolled and racing passes never close the same
+ * handle twice. A successful close removes the entry; a failed close keeps it
+ * retryable without treating it as an active binding.</p>
  */
 final class HookRegistry {
 
@@ -41,10 +43,10 @@ final class HookRegistry {
     }
 
     /**
-     * @return {@code true} when a hook with this identity is enrolled
+     * @return {@code true} when a hook with this identity is actively enrolled
      */
     boolean contains(final String id) {
-        return entries.stream().anyMatch(entry -> entry.id.equals(id));
+        return entries.stream().anyMatch(entry -> entry.id.equals(id) && entry.isActive());
     }
 
     /** Closes a failed binding without disabling independent installed hooks. */
@@ -53,9 +55,10 @@ final class HookRegistry {
     }
 
     /**
-     * Closes only the handles installed in the given phase, removing them from
-     * the registry. Used by the bootstrap failure path to tear down the
-     * runtime-dependent hooks without touching premain host fixes.
+     * Closes only the handles installed in the given phase. Successful handles
+     * leave the registry; failed handles stay retryable. Used by the bootstrap
+     * failure path to tear down the runtime-dependent hooks without touching
+     * premain host fixes.
      *
      * @param phase the phase whose handles close
      * @param warn receives one message per failed close
@@ -66,9 +69,9 @@ final class HookRegistry {
     }
 
     /**
-     * Closes only the handles flagged {@link HookContributor#closesOnProcessExit()},
-     * removing them from the registry. Each close is isolated: a failing hook
-     * is reported and the rest still close.
+     * Closes only the handles flagged {@link HookContributor#closesOnProcessExit()}.
+     * Successful handles leave the registry; failed handles stay retryable. Each
+     * close is isolated: a failing hook is reported and the rest still close.
      *
      * @param warn receives one message per failed close
      * @param info receives the {@code cleanup=COMPLETE} protocol lines
@@ -78,8 +81,8 @@ final class HookRegistry {
     }
 
     /**
-     * Closes every remaining handle in reverse install order, removing them
-     * from the registry.
+     * Closes every remaining handle in reverse install order. Successful handles
+     * leave the registry; failed handles stay retryable.
      *
      * @param warn receives one message per failed close
      * @param info receives the {@code cleanup=COMPLETE} protocol lines
@@ -108,18 +111,19 @@ final class HookRegistry {
             if (processExitOnly && !entry.processExit) {
                 continue;
             }
-            if (!filter.test(entry)) {
-                continue;
-            }
-            if (!entries.remove(entry)) {
+            if (!filter.test(entry) || !entry.tryBeginClose()) {
                 continue;
             }
             try {
                 entry.handle.close();
+                entry.state.set(Entry.CLOSED);
+                entries.remove(entry);
                 if (entry.processExit) {
                     info.accept(entry.id + " cleanup=COMPLETE phase=" + phase);
                 }
             } catch (Throwable failure) {
+                // @containment-exempt: retains the retryable entry before rethrowing fatal JVM conditions
+                entry.state.compareAndSet(Entry.CLOSING, Entry.RETRY);
                 FatalErrors.rethrowIfFatal(failure);
                 warn.accept("Turboism hook cleanup failed safely: " + entry.id + " phase=" + phase);
             }
@@ -127,10 +131,16 @@ final class HookRegistry {
     }
 
     private static final class Entry {
+        private static final int ACTIVE = 0;
+        private static final int CLOSING = 1;
+        private static final int RETRY = 2;
+        private static final int CLOSED = 3;
+
         private final String id;
         private final AutoCloseable handle;
         private final boolean processExit;
         private final HookContributor.Phase phase;
+        private final AtomicInteger state = new AtomicInteger(ACTIVE);
 
         private Entry(
                 final String id,
@@ -141,6 +151,23 @@ final class HookRegistry {
             this.handle = handle;
             this.processExit = processExit;
             this.phase = phase;
+        }
+
+        private boolean isActive() {
+            return state.get() == ACTIVE;
+        }
+
+        /** Claims this entry for one close pass so racing passes skip it. */
+        private boolean tryBeginClose() {
+            while (true) {
+                final int current = state.get();
+                if (current != ACTIVE && current != RETRY) {
+                    return false;
+                }
+                if (state.compareAndSet(current, CLOSING)) {
+                    return true;
+                }
+            }
         }
     }
 }

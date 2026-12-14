@@ -1162,6 +1162,45 @@ class RuntimePluginTaskSchedulerTest {
     }
 
     @Test
+    void queuedFirstIterationTimeoutReschedulesAndKeepsRealRunCount() throws Exception {
+        delays = new ManualScheduledExecutor();
+        createScheduler(1, 8, 100L, ignored -> WorkBudget.LIGHTWEIGHT);
+        final CountDownLatch blockerStarted = new CountDownLatch(1);
+        final CountDownLatch releaseBlocker = new CountDownLatch(1);
+        final TaskSubmission blocker = scheduler.submit(request("blocker", token -> {
+            blockerStarted.countDown();
+            awaitUninterruptibly(releaseBlocker);
+        }));
+        assertTrue(blocker.accepted());
+        assertTrue(blockerStarted.await(1, TimeUnit.SECONDS));
+        final AtomicInteger runs = new AtomicInteger();
+        final TaskSubmission fixed = scheduler.scheduleWithFixedDelay(new FixedDelayTaskRequest(
+                new TaskId("queued-timeout"),
+                PluginTaskKind.LOW_FREQUENCY_REFRESH,
+                PluginTaskPriority.LOW,
+                Duration.ZERO,
+                Duration.ofMillis(20),
+                token -> runs.incrementAndGet()));
+        assertTrue(fixed.accepted());
+        try {
+            delays.runDueTasks();
+            timeouts.advanceBy(Duration.ofMillis(100));
+            waitUntil(() -> delays.pendingTaskCount() == 1, 1_000);
+            assertEquals(0, fixed.handle().progress().runCount());
+            assertTrue(fixed.handle().progress().lastRunOutcome().isEmpty());
+            assertFalse(fixed.handle().completion().toCompletableFuture().isDone());
+        } finally {
+            releaseBlocker.countDown();
+        }
+        delays.advanceBy(Duration.ofMillis(20));
+        waitUntil(() -> fixed.handle().progress().lastRunOutcome().isPresent(), 1_000);
+        assertEquals(1, runs.get());
+        assertEquals(1, fixed.handle().progress().lastRunOutcome().orElseThrow().runNumber());
+        assertFalse(fixed.handle().completion().toCompletableFuture().isDone());
+        assertTrue(fixed.handle().cancel());
+    }
+
+    @Test
     void scopeCloseWaitsForCompletionContinuationQuiescence() throws Exception {
         createScheduler(1, 8);
         final CountDownLatch actionStarted = new CountDownLatch(1);

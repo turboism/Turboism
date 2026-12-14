@@ -313,6 +313,8 @@ final class EventOwnerGenerations {
         QUEUED,
         /** The mailbox was full; the delivery was dropped and counted. */
         SATURATED,
+        /** The retained snapshot was already admitted or superseded by a newer sequence. */
+        SUPERSEDED,
         /** The owner lifecycle no longer admits deliveries. */
         REJECTED_LIFECYCLE
     }
@@ -381,7 +383,7 @@ final class EventOwnerGenerations {
          * and counts it instead of blocking the publisher, and only the first queued delivery of a
          * burst schedules a drain.
          */
-        EnqueueResult enqueue(final EventDelivery delivery) {
+        EnqueueResult enqueue(final EventDelivery delivery, final long sequence) {
             synchronized (monitor) {
                 if (lifecycle != RuntimeEventBroker.OwnerLifecycle.ACTIVE
                         && lifecycle != RuntimeEventBroker.OwnerLifecycle.ENABLING
@@ -391,6 +393,11 @@ final class EventOwnerGenerations {
                 if (mailbox.size() >= mailboxCapacity) {
                     droppedDeliveries++;
                     return EnqueueResult.SATURATED;
+                }
+                if (sequence != EventDeliveryPipeline.UNRETAINED_SEQUENCE
+                        && !delivery.subscription()
+                                .claimRetainedSequence(delivery.event().getClass(), sequence)) {
+                    return EnqueueResult.SUPERSEDED;
                 }
                 mailbox.addLast(delivery);
                 if (drainScheduled) {

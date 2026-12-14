@@ -32,6 +32,11 @@ import java.util.stream.Collectors;
 
 /** Runtime-owned staging journal applied before plugin discovery. */
 public final class PendingPluginOperations {
+    /** Journal operation type for a pending install or update. */
+    static final String TYPE_INSTALL = "INSTALL";
+    /** Journal operation type for a pending uninstall. */
+    static final String TYPE_UNINSTALL = "UNINSTALL";
+
     private static final ObjectMapper JSON = RuntimeJson.strict();
     private static final int MAX_JOURNAL_BYTES = 64 * 1024;
     private static final java.util.Set<String> JOURNAL_FIELDS =
@@ -999,7 +1004,7 @@ public final class PendingPluginOperations {
             long jarSize) {
         static Operation install(final PreparedPluginJar prepared) {
             return new Operation(
-                    "INSTALL",
+                    TYPE_INSTALL,
                     prepared.descriptor().id(),
                     prepared.stagedJar().toString(),
                     prepared.descriptor().version(),
@@ -1009,7 +1014,7 @@ public final class PendingPluginOperations {
         }
 
         static Operation uninstall(final String id) {
-            return new Operation("UNINSTALL", id, "", "", "", "", 0);
+            return new Operation(TYPE_UNINSTALL, id, "", "", "", "", 0);
         }
 
         ObjectNode json() {
@@ -1036,7 +1041,7 @@ public final class PendingPluginOperations {
                     || operation.size() > OPERATION_FIELDS.size() + 1) throw new IllegalArgumentException();
             final String type = node.path("type").asText();
             final String pluginId = node.path("pluginId").asText();
-            if (!(type.equals("INSTALL") || type.equals("UNINSTALL")) || pluginId.isBlank())
+            if (!(type.equals(TYPE_INSTALL) || type.equals(TYPE_UNINSTALL)) || pluginId.isBlank())
                 throw new IllegalArgumentException();
             return new Operation(
                     type,

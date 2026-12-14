@@ -3,6 +3,8 @@ package dev.turboism.bootstrap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
@@ -95,6 +97,67 @@ final class HookRegistryTest {
         assertTrue(secondClosed.get());
         assertEquals(1, warnings.size());
         assertTrue(warnings.get(0).contains("HOOK_B"));
+    }
+
+    @Test
+    void failedCloseStaysRetryableWithoutCountingAsAnActiveBinding() {
+        final HookRegistry registry = new HookRegistry();
+        final AtomicInteger attempts = new AtomicInteger();
+        final List<String> warnings = new ArrayList<>();
+        registry.enroll(contributor("HOOK_RETRY", false), () -> {
+            if (attempts.incrementAndGet() == 1) {
+                throw new IllegalStateException("cleanup rejected");
+            }
+        });
+        registry.closeHook("HOOK_RETRY", warnings::add, message -> {});
+        assertEquals(1, attempts.get());
+        assertFalse(registry.contains("HOOK_RETRY"), "a failed cleanup is not an active binding");
+        assertEquals(1, warnings.size());
+
+        registry.closeAll(warnings::add, message -> {});
+        assertEquals(2, attempts.get(), "a later close pass must retry the failed handle");
+        assertFalse(registry.contains("HOOK_RETRY"));
+
+        registry.closeAll(warnings::add, message -> {});
+        assertEquals(2, attempts.get(), "a settled handle must not close again");
+    }
+
+    @Test
+    void concurrentClosePassesSkipAClaimedHandleAndNeverRepeatASettledClose() throws Exception {
+        final HookRegistry registry = new HookRegistry();
+        final AtomicInteger closes = new AtomicInteger();
+        final CountDownLatch entered = new CountDownLatch(1);
+        final CountDownLatch release = new CountDownLatch(1);
+        registry.enroll(contributor("HOOK_RACE", false), () -> {
+            closes.incrementAndGet();
+            entered.countDown();
+            release.await(5, TimeUnit.SECONDS);
+        });
+        final Thread first = new Thread(() -> registry.closeAll(message -> {}, message -> {}));
+        first.start();
+        assertTrue(entered.await(5, TimeUnit.SECONDS));
+        final Thread second = new Thread(() -> registry.closeAll(message -> {}, message -> {}));
+        second.start();
+        second.join(5_000);
+        assertEquals(1, closes.get(), "a racing close pass must skip the claimed handle");
+        release.countDown();
+        first.join(5_000);
+        registry.closeAll(message -> {}, message -> {});
+        assertEquals(1, closes.get(), "a settled handle must not close again");
+        assertFalse(registry.contains("HOOK_RACE"));
+    }
+
+    @Test
+    void fatalClosePropagatesAndKeepsTheFailedHandleRetryable() {
+        final HookRegistry registry = new HookRegistry();
+        final OutOfMemoryError fatal = new OutOfMemoryError("synthetic fatal cleanup");
+        registry.enroll(contributor("HOOK_FATAL", false), () -> {
+            throw fatal;
+        });
+        final OutOfMemoryError thrown =
+                assertThrows(OutOfMemoryError.class, () -> registry.closeAll(message -> {}, message -> {}));
+        assertSame(fatal, thrown);
+        assertFalse(registry.contains("HOOK_FATAL"), "a fatal cleanup failure is not an active binding");
     }
 
     @Test

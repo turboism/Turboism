@@ -181,6 +181,7 @@ status.prompt-complete
 status.prompt-empty-response
 status.prompt-failed
 status.prompting
+status.session-creating
 status.session-list-failed
 status.session-load-failed
 status.session-new-failed

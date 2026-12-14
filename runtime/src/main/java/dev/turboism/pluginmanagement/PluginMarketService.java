@@ -50,6 +50,8 @@ public final class PluginMarketService implements AutoCloseable {
     /** Default bounded queue capacity for market executor submissions. */
     private static final int DEFAULT_QUEUE_CAPACITY = 64;
 
+    private static final String JAR_SUFFIX = ".jar";
+
     /** Installation, compatibility and load status category of a catalog plugin. */
     public enum StatusType {
         NOT_INSTALLED,
@@ -616,7 +618,7 @@ public final class PluginMarketService implements AutoCloseable {
         final Path tempDownload;
         try {
             Files.createDirectories(stagingPackages);
-            tempDownload = Files.createTempFile(stagingPackages, "market-download-", ".jar");
+            tempDownload = Files.createTempFile(stagingPackages, "market-download-", JAR_SUFFIX);
         } catch (IOException e) {
             logSink.accept("PLUGIN_DOWNLOAD_IO_FAILED: " + e.getMessage());
             return OperationResult.rejected(
@@ -659,25 +661,64 @@ public final class PluginMarketService implements AutoCloseable {
                     "DESCRIPTOR_SHA256_MISMATCH", "Embedded descriptor SHA-256 does not match catalog pin");
         }
 
-        final boolean hotSafe = release.hotReload()
-                && hotReloadCoordinator != null
-                && pending.canHotApply(plugin.id())
-                && hotReloadCoordinator.isHotReloadSafe(prepared.stagedJar());
-
         // Commit gate: begins commit on DownloadControl
         if (Thread.currentThread().isInterrupted() || !control.beginCommit()) {
             pending.discardIfUnreferenced(prepared.stagedJar());
             return cancelledInstall();
         }
 
+        final boolean wasInstalled = installed.stream()
+                .anyMatch(info -> info.id().equals(plugin.id())
+                        && !StatusType.NOT_INSTALLED.name().equalsIgnoreCase(info.effectiveState()));
+        synchronized (PluginUpdateGate.rootLock(home)) {
+            return commitPrepared(plugin, release, prepared, wasInstalled);
+        }
+    }
+
+    private OperationResult commitPrepared(
+            final CatalogPlugin plugin,
+            final CatalogRelease release,
+            final PreparedPluginJar prepared,
+            final boolean wasInstalled) {
+        final String pluginId = plugin.id();
+        if (pending.recoveryRequired()) {
+            return stageForRestart(prepared);
+        }
+        boolean pendingForPlugin = false;
+        try {
+            for (PendingPluginOperations.Operation operation : pending.operations()) {
+                if (!operation.pluginId().equals(pluginId)) continue;
+                if (PendingPluginOperations.TYPE_UNINSTALL.equals(operation.type())) {
+                    pending.discardIfUnreferenced(prepared.stagedJar());
+                    return OperationResult.rejected(
+                            "PLUGIN_PENDING_CONFLICT",
+                            "Plugin has a pending uninstall operation; restart before applying another change.");
+                }
+                pendingForPlugin = true;
+            }
+        } catch (RuntimeException invalid) {
+            return stageForRestart(prepared);
+        }
+        final Path targetJar = pluginsDirectory.resolve(pluginId + JAR_SUFFIX);
+        final boolean targetExists = Files.isRegularFile(targetJar, LinkOption.NOFOLLOW_LINKS);
+        final boolean canHotApply = pending.canHotApply(pluginId);
+        if (wasInstalled && !targetExists && canHotApply) {
+            pending.discardIfUnreferenced(prepared.stagedJar());
+            return OperationResult.rejected(
+                    "PLUGIN_NOT_INSTALLED", "Plugin was uninstalled before the update was applied.");
+        }
+        final boolean hotSafe = release.hotReload()
+                && hotReloadCoordinator != null
+                && !pendingForPlugin
+                && canHotApply
+                && hotReloadCoordinator.isHotReloadSafe(prepared.stagedJar());
         if (hotSafe) {
-            final Path targetJar = pluginsDirectory.resolve(plugin.id() + ".jar");
-            final boolean wasInstalled = Files.isRegularFile(targetJar, LinkOption.NOFOLLOW_LINKS);
+            final boolean updateExisting = wasInstalled || targetExists;
             try {
                 Files.createDirectories(pluginsDirectory);
                 final PluginHotReloadCoordinator.HotReloadResult result;
-                if (wasInstalled) {
-                    result = hotReloadCoordinator.hotReplace(plugin.id(), prepared.stagedJar(), targetJar);
+                if (updateExisting) {
+                    result = hotReloadCoordinator.hotReplace(pluginId, prepared.stagedJar(), targetJar);
                 } else {
                     UpdateFileSupport.copyAtomic(prepared.stagedJar(), targetJar);
                     result = hotReloadCoordinator.hotLoad(targetJar);
@@ -697,10 +738,8 @@ public final class PluginMarketService implements AutoCloseable {
             } catch (IOException | RuntimeException failure) {
                 logSink.accept("Hot lifecycle operation failed; falling back to staging: " + failure.getMessage());
             }
-            return stageForRestart(prepared);
-        } else {
-            return stageForRestart(prepared);
         }
+        return stageForRestart(prepared);
     }
 
     private static OperationResult cancelledInstall() {

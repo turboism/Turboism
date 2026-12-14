@@ -173,7 +173,10 @@ refresh `current.txt` with `./gradlew updateSdkApiCurrent` and review the diff.
 from the release tags, which is what `checkPluginApiFloors` reads to verify that each
 plugin's `turboismApi` lower bound covers every SDK member the plugin links.
 
-Sole documented exception to the no-UI-type surface rule: `dev.turboism.sdk.ui.window.TurboismWindowFactory` constructs plugin-owned JDK Swing windows and applies the Turboism window icon; it is not part of the `UiHostCapabilityService` host contract. No other package may expose JDK UI types.
+Only `dev.turboism.sdk.ui.window` may expose JDK UI types for plugin-owned Swing windows.
+`TurboismWindowFactory`, `TurboismCardPageView` and `TurboismCardWindow` support these windows.
+`TurboismProgressDialog` accepts UI parameters only in `show(Window)` and `showModal(Window, JButton)`.
+The `UiHostCapabilityService` host contract excludes these types.
 
 Ordinary additive SDK APIs do not require a dedicated capability row, permission, schema, ADR, migration report, promotion step, or pre-release baseline re-issue. Those mechanisms remain required only when the underlying security, persistence, compatibility, or migration boundary actually changes.
 

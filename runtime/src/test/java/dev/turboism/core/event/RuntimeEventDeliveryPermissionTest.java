@@ -1,6 +1,7 @@
 package dev.turboism.core.event;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.lifecycle.ParameterHookRegistry;
@@ -151,6 +152,48 @@ class RuntimeEventDeliveryPermissionTest {
         assertTrue(replayed.await(5, TimeUnit.SECONDS));
         awaitMailbox(broker, broker.pluginOwner("dev.example.denied"));
         assertTrue(denied.isEmpty(), "retained replay must honor concrete permissions");
+    }
+
+    @Test
+    void retainedReplaySkipsStaleSnapshotPublishedDuringPermissionCheckWithoutBlockingPublisher() throws Exception {
+        final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler());
+        broker.publishRuntimeRetained(new BackupCompletedEvent(1L, List.of(), List.of()));
+        final RuntimeEventBroker.Owner owner = broker.admit("dev.example.replay");
+        final AtomicBoolean firstCheck = new AtomicBoolean(true);
+        final CountDownLatch replayPaused = new CountDownLatch(1);
+        final CountDownLatch resumeReplay = new CountDownLatch(1);
+        broker.bindOwnerPermissions(owner.key(), (permissionId, operation) -> {
+            if (firstCheck.compareAndSet(true, false)) {
+                replayPaused.countDown();
+                awaitUninterruptibly(resumeReplay);
+            }
+        });
+        final List<Long> observed = new CopyOnWriteArrayList<>();
+        broker.subscribe(owner.key(), BackupCompletedEvent.class, event -> observed.add(event.completedAtMillis()));
+        final Thread worker = new Thread(owner::activate, "retained-replay-activation");
+        worker.start();
+        Thread publisher = null;
+        try {
+            assertTrue(replayPaused.await(2, TimeUnit.SECONDS));
+            publisher = new Thread(
+                    () -> broker.publishRuntimeRetained(new BackupCompletedEvent(2L, List.of(), List.of())),
+                    "retained-replay-publisher");
+            publisher.start();
+            publisher.join(2_000L);
+            assertFalse(publisher.isAlive(), "publish must not block behind the replay permission check");
+        } finally {
+            resumeReplay.countDown();
+            worker.join(2_000L);
+            if (publisher != null) {
+                publisher.join(2_000L);
+            }
+        }
+        assertFalse(worker.isAlive(), "activation replay must finish");
+        if (publisher != null) {
+            assertFalse(publisher.isAlive(), "publisher must finish");
+        }
+        awaitMailbox(broker, owner.key());
+        assertEquals(List.of(2L), observed);
     }
 
     @Test
