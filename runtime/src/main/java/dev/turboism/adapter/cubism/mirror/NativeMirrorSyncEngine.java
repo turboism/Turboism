@@ -67,7 +67,7 @@ final class NativeMirrorSyncEngine {
             if (modelSource == null) {
                 return;
             }
-            final String modelGuid = handles.uuidString(handles.modelSourceGetGuid.invokeExact(modelSource));
+            final String modelGuid = handles.modelIdentity(modelSource);
             final List<MirrorRelationDefinition> relations = coordinator.enabledRelations(modelGuid);
             if (relations.isEmpty()) {
                 return;
@@ -92,7 +92,7 @@ final class NativeMirrorSyncEngine {
             return;
         }
         try {
-            final String modelGuid = handles.uuidString(handles.modelSourceGetGuid.invokeExact(modelSource));
+            final String modelGuid = handles.modelIdentity(modelSource);
             final List<MirrorRelationDefinition> relations = coordinator.enabledRelations(modelGuid);
             if (relations.isEmpty()) {
                 return;
@@ -212,7 +212,7 @@ final class NativeMirrorSyncEngine {
             if (modelSource == null) {
                 return false;
             }
-            final String modelGuid = handles.uuidString(handles.modelSourceGetGuid.invokeExact(modelSource));
+            final String modelGuid = handles.modelIdentity(modelSource);
             final List<MirrorRelationDefinition> relations = coordinator.enabledRelations(modelGuid);
             if (cancel || relations.isEmpty()) {
                 return false;
@@ -363,7 +363,7 @@ final class NativeMirrorSyncEngine {
             if (modelSource == null) {
                 return;
             }
-            final String modelGuid = handles.uuidString(handles.modelSourceGetGuid.invokeExact(modelSource));
+            final String modelGuid = handles.modelIdentity(modelSource);
             editSessionsByModel.remove(modelGuid);
             refreshBaselines(modelGuid, modelSource);
         } catch (final Throwable failure) {
@@ -422,7 +422,7 @@ final class NativeMirrorSyncEngine {
                 if (modelSource == null) {
                     continue;
                 }
-                final String modelGuid = handles.uuidString(handles.modelSourceGetGuid.invokeExact(modelSource));
+                final String modelGuid = handles.modelIdentity(modelSource);
                 final List<MirrorRelationDefinition> relations = coordinator.listRelations(modelGuid);
                 if (relations.isEmpty()) {
                     continue;
@@ -505,7 +505,7 @@ final class NativeMirrorSyncEngine {
         if ((int) handles.groupUndoGetEditCount.invokeExact(groupUndo) > 0) {
             handles.groupUndoUndo.invokeExact(groupUndo);
         }
-        final String modelGuid = handles.uuidString(handles.modelSourceGetGuid.invokeExact(modelSource));
+        final String modelGuid = handles.modelIdentity(modelSource);
         for (final MirrorRelationDefinition relation : coordinator.enabledRelations(modelGuid)) {
             final Object objA = handles.findObjectByGuid(modelSource, relation.leftGuid());
             final Object objB = handles.findObjectByGuid(modelSource, relation.rightGuid());

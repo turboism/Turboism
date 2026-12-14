@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.mirror;
 
+import dev.turboism.adapter.cubism.CubismModelIdentity;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
@@ -820,6 +821,24 @@ final class CubismMirrorHostHandles {
         }
     }
 
+    /** Resolves the collision-free model identity for one live {@code CModelSource}. */
+    String modelIdentity(final Object modelSource) {
+        if (modelSource == null) {
+            return "";
+        }
+        try {
+            final String rawGuid = uuidString(modelSourceGetGuid.invokeExact(modelSource));
+            if (rawGuid.isBlank()) {
+                return "";
+            }
+            final Object doc = modelSourceGetDocument.invokeExact(modelSource);
+            return CubismModelIdentity.resolveForDocument(doc, modelSource, rawGuid);
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            throw rethrow("Failed to resolve model identity.", failure);
+        }
+    }
+
     /** Resolves an open modeling document matching {@code modelGuid}, or null when closed. */
     Object findModelDocument(final String modelGuid) {
         try {
@@ -837,8 +856,11 @@ final class CubismMirrorHostHandles {
                     continue;
                 }
                 final Object source = docGetModelSource.invokeExact(doc);
-                if (source != null && modelGuid.equals(uuidString(modelSourceGetGuid.invokeExact(source)))) {
-                    return doc;
+                if (source != null) {
+                    final String rawGuid = uuidString(modelSourceGetGuid.invokeExact(source));
+                    if (modelGuid.equals(CubismModelIdentity.resolveForDocument(doc, source, rawGuid))) {
+                        return doc;
+                    }
                 }
             }
             return null;

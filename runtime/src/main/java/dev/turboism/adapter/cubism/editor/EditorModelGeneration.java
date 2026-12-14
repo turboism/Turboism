@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.editor;
 
+import dev.turboism.adapter.cubism.CubismModelIdentity;
 import dev.turboism.internal.Requirements;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import java.lang.ref.WeakReference;
@@ -86,17 +87,17 @@ final class EditorModelGeneration {
             throw new IllegalStateException("No verified active model is available.");
         }
         synchronized (lock) {
-            if (!changesBinding(document, source, model)) {
+            if (!changesBinding(document, source, model) && !CubismModelIdentity.isUnsaved(modelId)) {
                 return new BoundModel(identity, generation, modelId, document, source, model);
             }
         }
         // Only a real switch or reload reads the guid: it is the one identity member the hot path
         // does not need, and it must not be read while the lock is held.
-        final String mintedModelId = readModelId(source);
+        final String mintedModelId = readModelId(document, source);
         final boolean rebind;
         final BoundModel minted;
         synchronized (lock) {
-            if (!changesBinding(document, source, model)) {
+            if (!changesBinding(document, source, model) && mintedModelId.equals(modelId)) {
                 // Another thread minted this very binding while the guid was read.
                 return new BoundModel(identity, generation, modelId, document, source, model);
             }
@@ -171,13 +172,13 @@ final class EditorModelGeneration {
         return document != cached(boundDocument) || source != cached(boundSource) || model != cached(boundModel);
     }
 
-    private String readModelId(final Object source) {
+    private String readModelId(final Object document, final Object source) {
         final Object guid = resolver.invoke("cubism.editor-model.model-source.guid", source);
         final Object value = resolver.invoke("cubism.editor-model.guid.value", guid);
         if (!(value instanceof String text) || text.isBlank()) {
             throw new IllegalStateException("Verified Editor identity is unavailable.");
         }
-        return text;
+        return CubismModelIdentity.resolveForDocument(document, source, text);
     }
 
     /** @return the cached reference, or {@code null} when it was never bound or has been collected. */
