@@ -572,6 +572,27 @@ class ReleaseVerifierTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.verify(fixture)
 
+    def test_rejects_bundled_cubism_runtime_jars(self):
+        for name in (
+            "Live2D_Cubism.jar",
+            "Live2DCubismCore.jar",
+            "Live2DCubismMotionSync.jar",
+            "Live2DCubismPFUtils.jar",
+            "jogl-all.jar",
+        ):
+            with self.subTest(name=name):
+                fixture = self.standard_fixture()
+                path = fixture[0] / "turboism-0.42.0.zip"
+                with zipfile.ZipFile(path, "a") as z:
+                    z.writestr("graal/lib/" + name, b"simulated archive fixture")
+                sidecar(path)
+                with self.assertRaisesRegex(ValueError, "forbidden Cubism JAR"):
+                    self.verify(fixture)
+        fixture = self.fixture()
+        (fixture[0] / "jogl-all.jar").write_bytes(b"simulated archive fixture")
+        with self.assertRaisesRegex(ValueError, "forbidden Cubism JAR"):
+            self.verify(fixture)
+
     def test_rejects_directory_in_dist(self):
         fixture = self.fixture()
         (fixture[0] / "unexpected").mkdir()
@@ -742,7 +763,8 @@ class FrameworkUpdateToolTest(unittest.TestCase):
             path.write_bytes(data)
         source = (ROOT / "packaging/windows-installer/assemble-release.sh").read_text(encoding="utf-8")
         block = source.split("zip_dir() {", 1)[1].split("<<'PYEOF'\n", 1)[1].split("\nPYEOF", 1)[0]
-        subprocess.run([sys.executable, "-", str(stage), str(self.archive), self.identity["version"]],
+        subprocess.run([sys.executable, "-", str(stage), str(self.archive), self.identity["version"], "",
+                        str(ROOT / "packaging/forbidden-cubism-jars.txt")],
                        input=block, text=True, check=True, capture_output=True)
         with zipfile.ZipFile(self.archive) as actual:
             self.payloads = {n: actual.read(n) for n in actual.namelist()
