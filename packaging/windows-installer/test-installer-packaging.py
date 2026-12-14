@@ -198,7 +198,9 @@ def synthetic_test() -> None:
                 rtf_text = rtf_file.read_text(encoding="ascii")
                 assert rtf_text.startswith("{\\rtf1") and "dev.turboism.plugin." in rtf_text
         standard = work / "standard.zip"
-        subprocess.run([sys.executable, "-", str(stage), str(standard), "0.67.0"], input=production_blocks()[1], text=True, encoding="utf-8", check=True)
+        subprocess.run([sys.executable, "-", str(stage), str(standard), "0.67.0", "",
+                        str(ROOT / "packaging/forbidden-cubism-jars.txt")],
+                       input=production_blocks()[1], text=True, encoding="utf-8", check=True)
         with zipfile.ZipFile(standard) as archive:
             for entry in manifest["artifacts"]:
                 assert "graal/lib/" + entry["name"] not in archive.namelist()
@@ -220,7 +222,24 @@ def synthetic_test() -> None:
         except subprocess.CalledProcessError:
             failed = True
         assert failed, "packaging must reject optional engine files in staging"
-        print("INSTALLER_PACKAGING_PASS: standard plugins, SDK, and optional engine policy verified")
+        forbidden = (
+            "Live2D_Cubism.jar",
+            "Live2DCubismCore.jar",
+            "Live2DCubismMotionSync.jar",
+            "Live2DCubismPFUtils.jar",
+            "jogl-all.jar",
+        )
+        for name in forbidden:
+            (stage / "graal/lib" / name).write_bytes(b"simulated archive fixture")
+        rejected = False
+        try:
+            generate(stage, work, verification)
+        except subprocess.CalledProcessError as error:
+            rejected = "forbidden Cubism JAR" in (error.stderr or "")
+        assert rejected, "packaging must reject forbidden Cubism runtime JARs in staging"
+        for name in forbidden:
+            (stage / "graal/lib" / name).unlink()
+        print("INSTALLER_PACKAGING_PASS: standard plugins, SDK, optional engine, and Cubism JAR policy verified")
 
 
 def repack(source: Path, output: Path, version: str) -> None:
@@ -259,7 +278,9 @@ def repack(source: Path, output: Path, version: str) -> None:
         "-DICON_FILE=" + str(PACKAGE / "assets/turboism.ico"), str(output / "installer.nsi"),
     ], check=True)
     archive = dist / ("turboism-" + version + ".zip")
-    subprocess.run([sys.executable, "-", str(stage), str(archive), version], input=production_blocks()[1], text=True, check=True)
+    subprocess.run([sys.executable, "-", str(stage), str(archive), version, "",
+                    str(ROOT / "packaging/forbidden-cubism-jars.txt")],
+                   input=production_blocks()[1], text=True, check=True)
     records = []
     for path in sorted(dist.iterdir()):
         checksum = digest(path)

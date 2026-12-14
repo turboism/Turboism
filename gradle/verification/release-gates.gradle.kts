@@ -45,6 +45,7 @@ val checkReleaseTooling by tasks.registering(Exec::class) {
     inputs.files(
         "scripts/release/extract-release-notes.py",
         "scripts/release/verify-release.py",
+        "packaging/forbidden-cubism-jars.txt",
         "scripts/release/build-updates-manifests.py",
         "scripts/release/build-framework-update.py",
         "packaging/framework-update-layout.json",

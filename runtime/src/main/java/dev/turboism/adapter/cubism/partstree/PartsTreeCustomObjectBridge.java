@@ -16,10 +16,10 @@ import java.util.function.Predicate;
  */
 public final class PartsTreeCustomObjectBridge implements AutoCloseable {
 
-    /** Property slot for {@code BiConsumer<Object, Object>} invoked after {@code parts.b.H()} builds the tree root. */
+    /** Property slot for {@code BiConsumer<Object, Object>} invoked after the host tree builder returns the root. */
     public static final String AFTER_BUILD_TREE_SLOT = "turboism.parts-tree-custom.after-build-tree";
 
-    /** Property slot for {@code Consumer<Object>} invoked after {@code parts.b.a(boolean, boolean)} wires the table. */
+    /** Property slot for {@code Consumer<Object>} invoked after the host attaches the Parts tree table. */
     public static final String AFTER_ATTACH_TABLE_SLOT = "turboism.parts-tree-custom.after-attach-table";
 
     /** Property slot for {@code Predicate<Object>} testing whether a tree node represents a synthetic custom object. */
@@ -55,9 +55,25 @@ public final class PartsTreeCustomObjectBridge implements AutoCloseable {
      */
     public PartsTreeCustomObjectBridge(final ClassLoader loader, final PartsTreeCustomObjectCoordinator coordinator)
             throws ReflectiveOperationException {
+        this(loader, coordinator, PartsTreeCustomObjectHostProfile.defaultProfile());
+    }
+
+    /**
+     * Creates a bridge bound to the verified host class loader, coordinator, and reviewed profile.
+     *
+     * @param loader Cubism host class loader
+     * @param coordinator session-scoped custom object coordinator
+     * @param profile reviewed Parts tree selector profile for the running Cubism version
+     * @throws ReflectiveOperationException when mandatory Parts tree host members cannot be resolved
+     */
+    public PartsTreeCustomObjectBridge(
+            final ClassLoader loader,
+            final PartsTreeCustomObjectCoordinator coordinator,
+            final PartsTreeCustomObjectHostProfile profile)
+            throws ReflectiveOperationException {
         Objects.requireNonNull(loader, "loader");
         this.coordinator = Objects.requireNonNull(coordinator, "coordinator");
-        this.adapter = new PartsTreeCustomObjectAdapter(loader);
+        this.adapter = new PartsTreeCustomObjectAdapter(loader, Objects.requireNonNull(profile, "profile"));
         this.refreshListener = adapter::requestPartsPaletteRefresh;
     }
 

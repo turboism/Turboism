@@ -29,6 +29,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -49,16 +50,13 @@ import javax.swing.tree.TreePath;
 final class PartsTreeCustomObjectAdapter {
 
     private static final String APP_CTRL_CLASS = "com/live2d/cubism/CEAppCtrl";
-    private static final String PARTS_PANEL_CLASS = "com/live2d/cubism/view/palette/parts/b";
     private static final String MODEL_SOURCE_CLASS = "com/live2d/cubism/doc/model/CModelSource";
     private static final String CMODEL_CLASS = "com/live2d/cubism/doc/model/CModel";
     private static final String PART_SOURCE_CLASS = "com/live2d/cubism/doc/model/parts/CPartSource";
     private static final String CONTROLLABLE_SOURCE_CLASS = "com/live2d/cubism/doc/model/ACParameterControllableSource";
     private static final String PART_GUID_CLASS = "com/live2d/type/CPartGuid";
-    private static final String PARTS_VISUAL_META_CLASS = "com/live2d/cubism/view/palette/parts/CPartsTreeTable/c";
     private static final String COMPLETE_PACK_CLASS = "com/live2d/cubism/pack/CECompletePack";
     private static final String TREE_TABLE_CLASS = "com/live2d/ui/treeTable/CTreeTable";
-    private static final String TREE_NODE_BASE_CLASS = "com/live2d/ui/treeTable/c";
     private static final String TEXT_FIELD_CLASS = "com/live2d/ui/control/CTextField";
     private static final String GUID_CLASS = "com/live2d/type/Guid";
     private static final String PART_ID_CLASS = "com/live2d/cubism/doc/model/id/CPartId";
@@ -67,11 +65,15 @@ final class PartsTreeCustomObjectAdapter {
             "com/live2d/cubism/view/palette/inspector/CEPaletteCtrl_Inspector";
     private static final String INSPECTOR_VIEW_CTRL_CLASS =
             "com/live2d/cubism/view/palette/inspector/CEPaletteCtrl_Inspector$ViewCtrlInspector";
-    private static final String INSPECTOR_INTERNAL_CTRL_CLASS = "com/live2d/cubism/view/palette/inspector/d";
-    private static final String INSPECTOR_CONTAINER_CLASS = "com/live2d/inspector/b";
     private static final String CSCROLL_PANE_CLASS = "com/live2d/ui/container/CScrollPane";
     private static final String CWIDGET_CLASS = "com/live2d/ui/CWidget";
     private static final String SYNTHETIC_GUID_NAMESPACE = "turboism:parts-tree-custom:";
+    private static final String GET_OBJECT_DESC = "()Ljava/lang/Object;";
+    private static final String SET_OBJECT_DESC = "(Ljava/lang/Object;)V";
+    private static final String GET_CHILDREN_DESC = "()Ljava/util/List;";
+    private static final String SET_CHILDREN_DESC = "(Ljava/util/List;)V";
+    private static final String SET_STRING_DESC = "(Ljava/lang/String;)V";
+    private static final String SET_BOOLEAN_DESC = "(Ljava/lang/Boolean;)V";
 
     private static final int COLUMN_VISIBLE = 0;
     private static final int COLUMN_LOCKED = 1;
@@ -142,8 +144,14 @@ final class PartsTreeCustomObjectAdapter {
     private volatile Class<?> cachedNodeClass;
 
     PartsTreeCustomObjectAdapter(final ClassLoader loader) throws ReflectiveOperationException {
+        this(loader, PartsTreeCustomObjectHostProfile.defaultProfile());
+    }
+
+    PartsTreeCustomObjectAdapter(final ClassLoader loader, final PartsTreeCustomObjectHostProfile profile)
+            throws ReflectiveOperationException {
+        Objects.requireNonNull(profile, "profile");
         final Class<?> appCtrlClass = HostHandles.load(loader, APP_CTRL_CLASS);
-        final Class<?> panelClass = HostHandles.load(loader, PARTS_PANEL_CLASS);
+        final Class<?> panelClass = HostHandles.load(loader, profile.partsPanelOwner());
         final Class<?> modelSourceClass = HostHandles.load(loader, MODEL_SOURCE_CLASS);
         final Class<?> cModelClass = HostHandles.load(loader, CMODEL_CLASS);
         this.partSourceClass = HostHandles.load(loader, PART_SOURCE_CLASS);
@@ -153,7 +161,7 @@ final class PartsTreeCustomObjectAdapter {
         Class<?> resolvedVisualMeta = null;
         Constructor<?> resolvedVisualMetaCtor = null;
         try {
-            resolvedVisualMeta = HostHandles.load(loader, PARTS_VISUAL_META_CLASS);
+            resolvedVisualMeta = HostHandles.load(loader, profile.partsVisualMetaClass());
             resolvedVisualMetaCtor = resolvedVisualMeta.getConstructor(controllableSourceClass, cModelClass);
         } catch (final ReflectiveOperationException ignored) {
             // Optional metadata helper present only on Cubism 5.3+.
@@ -162,7 +170,7 @@ final class PartsTreeCustomObjectAdapter {
         this.visualMetaCtor = resolvedVisualMetaCtor;
         final Class<?> packClass = HostHandles.load(loader, COMPLETE_PACK_CLASS);
         final Class<?> treeTableClass = HostHandles.load(loader, TREE_TABLE_CLASS);
-        this.treeNodeBaseClass = HostHandles.load(loader, TREE_NODE_BASE_CLASS);
+        this.treeNodeBaseClass = HostHandles.load(loader, profile.treeNodeBaseClass());
         final Class<?> textFieldClass = HostHandles.load(loader, TEXT_FIELD_CLASS);
         final Class<?> guidClass = HostHandles.load(loader, GUID_CLASS);
         final Class<?> partIdClass = HostHandles.load(loader, PART_ID_CLASS);
@@ -209,8 +217,8 @@ final class PartsTreeCustomObjectAdapter {
             final Class<?> mainFrameClass = HostHandles.load(loader, MAIN_FRAME_CTRL_CLASS);
             final Class<?> inspectorPaletteClass = HostHandles.load(loader, INSPECTOR_PALETTE_CLASS);
             final Class<?> viewCtrlClass = HostHandles.load(loader, INSPECTOR_VIEW_CTRL_CLASS);
-            final Class<?> internalCtrlClass = HostHandles.load(loader, INSPECTOR_INTERNAL_CTRL_CLASS);
-            final Class<?> containerClass = HostHandles.load(loader, INSPECTOR_CONTAINER_CLASS);
+            final Class<?> internalCtrlClass = HostHandles.load(loader, profile.inspectorCtrlOwner());
+            final Class<?> containerClass = HostHandles.load(loader, profile.inspectorContainerClass());
             final Class<?> cScrollPaneClass = HostHandles.load(loader, CSCROLL_PANE_CLASS);
             final Class<?> cWidgetClass = HostHandles.load(loader, CWIDGET_CLASS);
 
@@ -241,52 +249,51 @@ final class PartsTreeCustomObjectAdapter {
         treeTableGetJTable = unreflectNoArg(treeTableClass, "getJTable", JTable.class);
         treeTableGetJTree = unreflectNoArg(treeTableClass, "getJTree", JTree.class);
 
-        // Cubism 5.2 treeTable.c has four Object slots (extra drawOrder slot at a/g); 5.3+ has three.
-        final boolean legacyFourObjectSlots = hasDeclaredMethod(treeNodeBaseClass, "d", Object.class);
+        final PartsTreeCustomObjectHostProfile.NodeSelectors selectors = profile.nodeSelectors();
         nodeGetUserObject = HostHandles.virtual(
                 treeNodeBaseClass,
-                legacyFourObjectSlots ? "h" : "i",
-                "()Ljava/lang/Object;",
+                selectors.getUserObjectMethod(),
+                GET_OBJECT_DESC,
                 MethodType.methodType(Object.class, Object.class));
         nodeSetUserObject = HostHandles.virtual(
                 treeNodeBaseClass,
-                legacyFourObjectSlots ? "b" : "a",
-                "(Ljava/lang/Object;)V",
+                selectors.setUserObjectMethod(),
+                SET_OBJECT_DESC,
                 MethodType.methodType(void.class, Object.class, Object.class));
         nodeSetGuid = HostHandles.virtual(
                 treeNodeBaseClass,
-                legacyFourObjectSlots ? "c" : "b",
-                "(Ljava/lang/Object;)V",
+                selectors.setGuidMethod(),
+                SET_OBJECT_DESC,
                 MethodType.methodType(void.class, Object.class, Object.class));
         nodeGetChildren = HostHandles.virtual(
                 treeNodeBaseClass,
-                legacyFourObjectSlots ? "k" : "l",
-                "()Ljava/util/List;",
+                selectors.getChildrenMethod(),
+                GET_CHILDREN_DESC,
                 MethodType.methodType(List.class, Object.class));
         nodeSetChildren = HostHandles.virtual(
                 treeNodeBaseClass,
-                "a",
-                "(Ljava/util/List;)V",
+                selectors.setChildrenMethod(),
+                SET_CHILDREN_DESC,
                 MethodType.methodType(void.class, Object.class, List.class));
         nodeSetName = HostHandles.virtual(
                 treeNodeBaseClass,
-                "a",
-                "(Ljava/lang/String;)V",
+                selectors.setNameMethod(),
+                SET_STRING_DESC,
                 MethodType.methodType(void.class, Object.class, String.class));
         nodeSetVisible = HostHandles.virtual(
                 treeNodeBaseClass,
-                "a",
-                "(Ljava/lang/Boolean;)V",
+                selectors.setVisibleMethod(),
+                SET_BOOLEAN_DESC,
                 MethodType.methodType(void.class, Object.class, Boolean.class));
         nodeSetLocked = HostHandles.virtual(
                 treeNodeBaseClass,
-                "b",
-                "(Ljava/lang/Boolean;)V",
+                selectors.setLockedMethod(),
+                SET_BOOLEAN_DESC,
                 MethodType.methodType(void.class, Object.class, Boolean.class));
         nodeSetId = HostHandles.virtual(
                 treeNodeBaseClass,
-                legacyFourObjectSlots ? "d" : "c",
-                "(Ljava/lang/Object;)V",
+                selectors.setIdMethod(),
+                SET_OBJECT_DESC,
                 MethodType.methodType(void.class, Object.class, Object.class));
     }
 
@@ -1230,15 +1237,6 @@ final class PartsTreeCustomObjectAdapter {
         }
         ReflectAccess.open(found);
         return found;
-    }
-
-    private static boolean hasDeclaredMethod(final Class<?> owner, final String name, final Class<?>... paramTypes) {
-        try {
-            owner.getDeclaredMethod(name, paramTypes);
-            return true;
-        } catch (final NoSuchMethodException ignored) {
-            return false;
-        }
     }
 
     private static MethodHandle unreflectByReturn(final Class<?> owner, final Class<?> returnType)

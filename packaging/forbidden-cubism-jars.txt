@@ -1,0 +1,5 @@
+Live2D_Cubism.jar
+Live2DCubismCore.jar
+Live2DCubismMotionSync.jar
+Live2DCubismPFUtils.jar
+jogl-all.jar
