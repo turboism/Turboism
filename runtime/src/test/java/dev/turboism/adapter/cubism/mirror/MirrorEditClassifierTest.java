@@ -87,6 +87,10 @@ final class MirrorEditClassifierTest {
 
         assertEquals(EditAction.BLOCK_CONFLICT, MirrorEditClassifier.decideUpdateAction(diffA, diffB, true, false));
         assertTrue(MirrorEditClassifier.shouldBlockAtEndEdit(diffA, diffB, diffA, diffB, true));
+
+        // Explicit bulk commands such as Synthesize Corners pass through when both endpoints are selected.
+        assertEquals(EditAction.PASS_THROUGH, MirrorEditClassifier.decideUpdateAction(diffA, diffB, true, false, true));
+        assertFalse(MirrorEditClassifier.shouldBlockAtEndEdit(diffA, diffB, diffA, diffB, true, true));
     }
 
     @Test
