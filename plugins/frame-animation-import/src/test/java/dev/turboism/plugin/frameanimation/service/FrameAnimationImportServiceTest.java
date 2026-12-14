@@ -12,7 +12,7 @@ import dev.turboism.plugin.frameanimation.domain.FrameAnimationImportResult;
 import dev.turboism.plugin.frameanimation.domain.FrameItem;
 import dev.turboism.plugin.frameanimation.domain.KeyformBindingMode;
 import dev.turboism.plugin.frameanimation.domain.ParameterConfig;
-import dev.turboism.plugin.frameanimation.slice.SequenceAtlas;
+import dev.turboism.plugin.frameanimation.slice.FrameSequence;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.ModelId;
@@ -33,7 +33,6 @@ import dev.turboism.sdk.cubism.model.Parameters;
 import dev.turboism.sdk.cubism.model.Part;
 import dev.turboism.sdk.cubism.model.PartId;
 import dev.turboism.sdk.cubism.model.Parts;
-import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOutcome;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionReceipt;
@@ -78,7 +77,7 @@ class FrameAnimationImportServiceTest {
         final var progress = new ArrayList<Integer>();
         final var files = List.of(valid, invalid, valid);
         final var error =
-                assertThrows(IOException.class, () -> SequenceAtlas.prepare(files, LABEL, () -> false, progress::add));
+                assertThrows(IOException.class, () -> FrameSequence.prepare(files, () -> false, progress::add));
         assertTrue(error.getMessage().contains(invalid.getName()));
         assertEquals(List.of(FIRST_FRAME), progress);
     }
@@ -89,7 +88,7 @@ class FrameAnimationImportServiceTest {
         final File sample = new File(folder, SAMPLE);
         ImageIO.write(new BufferedImage(TILE_EDGE, TILE_EDGE, BufferedImage.TYPE_INT_ARGB), PNG, sample);
         final var files = java.util.Collections.nCopies(count, sample);
-        final var frames = SequenceAtlas.prepare(files, LABEL, () -> false, ignored -> {});
+        final var frames = FrameSequence.prepare(files, () -> false, ignored -> {});
         final var plan = new FrameAnimationImportPlan(
                 LABEL,
                 frames,
@@ -121,13 +120,14 @@ class FrameAnimationImportServiceTest {
         assertEquals(count, result.value().orElseThrow().createdMeshIds().size());
         assertEquals(SINGLE_BATCH, transactions.batches);
         assertEquals(SINGLE_BATCH, model.drawables.batches);
-        assertEquals(SINGLE_BATCH, model.textures.registeredImages.size());
+        assertEquals(count, model.textures.registeredImages.size());
+        assertTrue(model.textures.reused.isEmpty());
         assertEquals(count, model.bindings.size());
         assertTrue(model.bindings.stream().allMatch(call -> call.points().size() <= LOCAL_KEY_LIMIT));
     }
 
     @Test
-    void sharesPagesWithoutChangingFrameOrderOrCanvasSize(@TempDir File folder) throws IOException {
+    void keepsIndependentImagesInFrameOrder(@TempDir File folder) throws IOException {
         final File first = new File(folder, "first.png");
         final File second = new File(folder, "second.png");
         final File third = new File(folder, "third.png");
@@ -138,18 +138,15 @@ class FrameAnimationImportServiceTest {
         ImageIO.write(image.getSubimage(0, 0, 16, 16), "png", third);
         final List<Integer> progress = new ArrayList<>();
         final var files = List.of(first, second, third);
-        final var frames = SequenceAtlas.prepare(files, LABEL, () -> false, progress::add);
+        final var frames = FrameSequence.prepare(files, () -> false, progress::add);
         assertEquals(List.of(1, 2, 3), progress);
-        final var tile = frames.get(1);
-        assertEquals(second.getName(), tile.name());
-        assertEquals(32, tile.width());
+        final var frame = frames.get(1);
+        assertEquals(second.getName(), frame.name());
         final var pixels =
-                ImageIO.read(new java.io.ByteArrayInputStream(tile.page().copyBytes()));
-        assertEquals(0xff112233, pixels.getRGB(tile.x(), tile.y()));
-        final var geometry = FrameMeshAssembler.atlasGeometry(tile, true);
-        assertEquals(
-                new Point2((float) tile.x() / pixels.getWidth(), 1f),
-                geometry.uvs().get(0));
+                ImageIO.read(new java.io.ByteArrayInputStream(frame.image().copyBytes()));
+        assertEquals(frame.width(), pixels.getWidth());
+        assertEquals(frame.height(), pixels.getHeight());
+        assertEquals(0xff112233, pixels.getRGB(0, 0));
         final FakeModel model = new FakeModel();
         final var plan = new FrameAnimationImportPlan(
                 "Run",
@@ -163,13 +160,13 @@ class FrameAnimationImportServiceTest {
                 500);
         final var result = new FrameAnimationImportService().execute(model, plan, new FakeTransactionService());
         assertEquals(AuthoringTransactionOutcome.COMMITTED, result.outcome());
-        assertEquals(2, model.textures.registeredImages.size());
-        assertEquals(List.of(new ModelImageId("model_img_0")), model.textures.reused);
+        assertEquals(frames.stream().map(frameItem -> frameItem.image()).toList(), model.textures.registeredImages);
+        assertTrue(model.textures.reused.isEmpty());
         assertEquals(3, model.drawables.createdMeshes.size());
         progress.clear();
         assertThrows(
                 CancellationException.class,
-                () -> SequenceAtlas.prepare(files, LABEL, () -> !progress.isEmpty(), progress::add));
+                () -> FrameSequence.prepare(files, () -> !progress.isEmpty(), progress::add));
         assertEquals(List.of(1), progress);
     }
 

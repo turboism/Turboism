@@ -1,19 +1,16 @@
 package dev.turboism.plugin.frameanimation.service;
 
-import dev.turboism.plugin.frameanimation.domain.AtlasFrame;
 import dev.turboism.plugin.frameanimation.domain.FrameAnimationImportPlan;
 import dev.turboism.plugin.frameanimation.domain.FrameAnimationImportResult;
 import dev.turboism.plugin.frameanimation.domain.FrameItem;
 import dev.turboism.plugin.frameanimation.domain.FrameSource;
+import dev.turboism.plugin.frameanimation.domain.PreparedFrame;
 import dev.turboism.plugin.frameanimation.slice.FrameImageProcessor;
-import dev.turboism.sdk.cubism.id.ArtMeshId;
-import dev.turboism.sdk.cubism.id.ModelImageId;
 import dev.turboism.sdk.cubism.model.ArtMeshGeometry;
 import dev.turboism.sdk.cubism.model.AuthorizedImageContent;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.Drawable;
 import dev.turboism.sdk.cubism.model.Drawables.SourceGeometryRequest;
-import dev.turboism.sdk.cubism.model.ModelTextures;
 import dev.turboism.sdk.cubism.model.Parameter;
 import dev.turboism.sdk.cubism.model.Part;
 import dev.turboism.sdk.cubism.model.Point2;
@@ -23,7 +20,6 @@ import dev.turboism.sdk.cubism.transaction.AuthoringTransactionResult;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionService;
 import dev.turboism.sdk.plugin.PluginLogger;
 import java.util.ArrayList;
-import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -114,9 +110,9 @@ public final class FrameAnimationImportService {
         final var requests = new ArrayList<SourceGeometryRequest>(plan.frames().size());
         for (final FrameSource frame : plan.frames()) {
 
-            // Construct normalized source geometry matching image dimensions (eliminating phase shift)
-            final ArtMeshGeometry sourceGeometry = frame instanceof AtlasFrame tile
-                    ? FrameMeshAssembler.atlasGeometry(tile, plan.flipVertical())
+            final ArtMeshGeometry sourceGeometry = frame instanceof PreparedFrame prepared
+                    ? FrameMeshAssembler.createSourceGeometry(
+                            prepared.image().width(), prepared.image().height(), plan.flipVertical())
                     : FrameMeshAssembler.createSourceGeometry(frame.width(), frame.height(), plan.flipVertical());
 
             // Calculate visible canvas coordinates centered on model canvas
@@ -133,11 +129,10 @@ public final class FrameAnimationImportService {
         final var images = plan.frames().stream()
                 .map(FrameAnimationImportService::imageFor)
                 .toList();
-        textures.withImageGroup(plan.partName(), images.stream().distinct().toList(), () -> {
-            final var pages = new IdentityHashMap<AuthorizedImageContent, ModelImageId>();
+        textures.withImageGroup(plan.partName(), images, () -> {
             int bound = FrameProgress.START;
             for (final var image : images) {
-                bindTexture(textures, image, createdMeshIds.get(bound), pages);
+                textures.registerImageAndBind(image, createdMeshIds.get(bound));
                 progress.update(FrameProgress.Stage.TEXTURES, ++bound, total);
             }
         });
@@ -171,21 +166,8 @@ public final class FrameAnimationImportService {
     }
 
     private static AuthorizedImageContent imageFor(FrameSource frame) {
-        if (frame instanceof AtlasFrame tile) return tile.page();
+        if (frame instanceof PreparedFrame prepared) return prepared.image();
         final var item = (FrameItem) frame;
         return FrameImageProcessor.toAuthorizedImage(item.image(), FRAME_LABEL.formatted(item.index(), item.name()));
-    }
-
-    private static void bindTexture(
-            final ModelTextures textures,
-            final AuthorizedImageContent page,
-            final ArtMeshId target,
-            final IdentityHashMap<AuthorizedImageContent, ModelImageId> pages) {
-        final ModelImageId existing = pages.get(page);
-        if (existing == null) {
-            pages.put(page, textures.registerImageAndBind(page, target).modelImageId());
-        } else {
-            textures.bindModelImage(existing, target);
-        }
     }
 }
