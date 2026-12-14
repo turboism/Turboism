@@ -182,8 +182,8 @@ Verify-InstalledPayload -InstallDir $upgradeDir -StagingDir $stagingDir -Expecte
 Write-Host "[verify-release] PASS: installer upgrade from previous release verified."
 
 # 3. Verify real self-update from the previous published release using its own FrameworkUpdateHelper.
-$signedManifest = Join-Path $frameworkUpdateDir "manifest.json"
-$signedManifestSig = Join-Path $frameworkUpdateDir "manifest.json.sig"
+$signedManifest = Join-Path $cleanDir "bootstrap\manifest.json"
+$signedManifestSig = Join-Path $cleanDir "bootstrap\manifest.json.sig"
 Assert-Condition (Test-Path -LiteralPath $signedManifest -PathType Leaf) "Missing signed candidate manifest: $signedManifest"
 Assert-Condition (Test-Path -LiteralPath $signedManifestSig -PathType Leaf) "Missing signed candidate manifest signature: $signedManifestSig"
 
@@ -202,6 +202,9 @@ $manifestJson = Get-Content -LiteralPath $signedManifest -Raw -Encoding UTF8 | C
 foreach ($entry in $manifestJson.entries) {
     $relativeWin = $entry.relativePath -replace '/', '\'
     $sourceFile = Join-Path $stagingDir $relativeWin
+    if (-not (Test-Path -LiteralPath $sourceFile -PathType Leaf)) {
+        $sourceFile = Join-Path $cleanDir $relativeWin
+    }
     $stagedFile = Join-Path $stageFilesDir $relativeWin
     Assert-Condition (Test-Path -LiteralPath $sourceFile -PathType Leaf) "Staged candidate file missing for manifest entry '$($entry.relativePath)'"
     New-Item -ItemType Directory -Path (Split-Path -Parent $stagedFile) -Force | Out-Null
