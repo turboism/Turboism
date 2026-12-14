@@ -278,7 +278,7 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
             // Keep closed native and active custom palettes discoverable via the palette manager
             // so closing docked tabs never removes them from the vertical flyout strip.
             for (final String candidateId :
-                    dev.turboism.mapping.profile.CubismPaletteHostProfile.coreModelingPaletteIds()) {
+                    dev.turboism.mapping.profile.CubismPaletteHostProfile.knownNativePaletteIds()) {
                 probePaletteManagerForTab(dock, discovered, candidateId, false);
             }
             for (final String candidateId : observedNativePaletteIds) {

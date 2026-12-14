@@ -42,9 +42,15 @@ class CubismPaletteHostProfileTest {
                         "com.live2d.Parts",
                         "com.live2d.Deformer",
                         "com.live2d.Param",
+                        "com.live2d.ParamIns",
                         "com.live2d.Inspector",
                         "com.live2d.Tool",
-                        "com.live2d.Log"),
-                CubismPaletteHostProfile.coreModelingPaletteIds());
+                        "com.live2d.Log",
+                        "com.live2d.Scene",
+                        "com.live2d.Timeline",
+                        "com.live2d.Outliner",
+                        "com.live2d.Resource",
+                        "com.live2d.Library"),
+                CubismPaletteHostProfile.knownNativePaletteIds());
     }
 }

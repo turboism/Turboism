@@ -55,18 +55,24 @@ public final class CubismPaletteHostProfile {
     public static final String PARAMETER_MENU_DESCRIPTOR =
             ReviewedResourceTable.baselineValue(TABLE, PARAMETER_MENU_DESCRIPTOR_ID);
 
-    private static final List<String> CORE_MODELING_PALETTE_IDS = List.of(
+    private static final List<String> KNOWN_NATIVE_PALETTE_IDS = List.of(
             PALETTE_ID_PREFIX + "Project",
             PALETTE_ID_PREFIX + "Parts",
             PALETTE_ID_PREFIX + "Deformer",
             PALETTE_ID_PREFIX + "Param",
+            PALETTE_ID_PREFIX + "ParamIns",
             PALETTE_ID_PREFIX + "Inspector",
             PALETTE_ID_PREFIX + "Tool",
-            PALETTE_ID_PREFIX + "Log");
+            PALETTE_ID_PREFIX + "Log",
+            PALETTE_ID_PREFIX + "Scene",
+            PALETTE_ID_PREFIX + "Timeline",
+            PALETTE_ID_PREFIX + "Outliner",
+            PALETTE_ID_PREFIX + "Resource",
+            PALETTE_ID_PREFIX + "Library");
 
-    /** Returns core modeling palette IDs that remain accessible even when closed from the dock. */
-    public static List<String> coreModelingPaletteIds() {
-        return CORE_MODELING_PALETTE_IDS;
+    /** Returns all known native Cubism palette IDs so closed tabs stay accessible in the flyout strip. */
+    public static List<String> knownNativePaletteIds() {
+        return KNOWN_NATIVE_PALETTE_IDS;
     }
 
     /** Classifies a host palette ID into an SDK-safe semantic kind without leaking host prefixes. */
