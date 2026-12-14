@@ -103,6 +103,11 @@ public final class MirrorRelationCoordinator implements AutoCloseable {
         Objects.requireNonNull(listener, "listener");
         final Map<String, OwnedRelation> perModel =
                 relationsByModel.computeIfAbsent(definition.modelGuid(), ignored -> new ConcurrentHashMap<>());
+        // Evict any duplicate registration for the same unordered endpoint pair so two active relations never
+        // self-conflict.
+        perModel.entrySet()
+                .removeIf(entry -> !entry.getKey().equals(definition.relationId())
+                        && sameEndpointPair(entry.getValue().definition(), definition));
         final OwnedRelation owned = new OwnedRelation(pluginId, definition, listener);
         perModel.put(definition.relationId(), owned);
 
@@ -127,6 +132,15 @@ public final class MirrorRelationCoordinator implements AutoCloseable {
                 }
             }
         };
+    }
+
+    private static boolean sameEndpointPair(
+            final MirrorRelationDefinition first, final MirrorRelationDefinition second) {
+        final String a1 = first.leftGuid();
+        final String b1 = first.rightGuid();
+        final String a2 = second.leftGuid();
+        final String b2 = second.rightGuid();
+        return (a1.equals(a2) && b1.equals(b2)) || (a1.equals(b2) && b1.equals(a2));
     }
 
     /** Updates configuration of an already active Mirror Relation without interrupting its lifecycle. */

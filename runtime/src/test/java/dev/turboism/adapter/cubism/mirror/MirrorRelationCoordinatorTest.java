@@ -90,4 +90,52 @@ final class MirrorRelationCoordinatorTest {
 
         coordinator.close();
     }
+
+    @Test
+    void activateRelationEvictsDuplicateUnorderedEndpointPair() {
+        final MirrorRelationCoordinator coordinator = new MirrorRelationCoordinator();
+        final MirrorRelationListener listener = new MirrorRelationListener() {};
+        final MirrorRelationDefinition first = new MirrorRelationDefinition(
+                "rel-1",
+                "model-1",
+                "Eye L <-> Eye R",
+                MirrorObjectKind.WARP_DEFORMER,
+                "guid-a",
+                "guid-b",
+                "Warp_L",
+                "Warp_R",
+                Optional.empty(),
+                MirrorAxisSpec.canvasVertical(),
+                List.of(0, 1),
+                List.of(),
+                MirrorDefaultParamPolicy.AUTO_PAIR_OR_SAME,
+                false,
+                MirrorSyncChannels.all(),
+                true);
+        final MirrorRelationDefinition reversedDuplicate = new MirrorRelationDefinition(
+                "rel-2",
+                "model-1",
+                "Eye R <-> Eye L",
+                MirrorObjectKind.WARP_DEFORMER,
+                "guid-b",
+                "guid-a",
+                "Warp_R",
+                "Warp_L",
+                Optional.empty(),
+                MirrorAxisSpec.canvasVertical(),
+                List.of(0, 1),
+                List.of(),
+                MirrorDefaultParamPolicy.AUTO_PAIR_OR_SAME,
+                false,
+                MirrorSyncChannels.all(),
+                true);
+
+        coordinator.activateRelation("dev.turboism.plugin.mirror-relation", first, listener);
+        coordinator.activateRelation("dev.turboism.plugin.mirror-relation", reversedDuplicate, listener);
+
+        final List<MirrorRelationDefinition> active = coordinator.listRelations("model-1");
+        assertEquals(1, active.size());
+        assertEquals("rel-2", active.get(0).relationId());
+        coordinator.close();
+    }
 }
