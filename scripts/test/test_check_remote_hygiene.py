@@ -70,6 +70,8 @@ class PathRuleTest(unittest.TestCase):
                   "sdk/api-contracts/baselines/sdk-api-v2-exact.json",
                   "validation/mcp-host-probe/src/dev/turboism/Probe.java",
                   "validation/mcp-host-probe/src/META-INF/turboism/plugin.json",
+                  "gradle/wrapper/gradle-wrapper.jar",
+                  "docs/notes/Live2D_Cubism.jar.md",
                   ".github/workflows/remote-hygiene.yml"]:
             self.assertIsNone(crh.classify_path(p), p)
 
@@ -142,6 +144,11 @@ class PathRuleTest(unittest.TestCase):
             "models/backup.cmo3.bak": "suffix:*.cmo3.bak",
             "art/texture.psd": "suffix:*.psd",
             "live2d/character.moc3": "suffix:*.moc3",
+            "vendor/Live2D_Cubism.jar": "cubism-jar:live2d_cubism.jar",
+            "vendor/Live2DCubismCore.jar": "cubism-jar:live2dcubismcore.jar",
+            "vendor/Live2DCubismMotionSync.jar": "cubism-jar:live2dcubismmotionsync.jar",
+            "vendor/Live2DCubismPFUtils.jar": "cubism-jar:live2dcubismpfutils.jar",
+            "vendor/jogl-all.jar": "cubism-jar:jogl-all.jar",
         }
         for p, rule in cases.items():
             self.assertEqual(crh.classify_path(p), rule, p)
@@ -155,7 +162,8 @@ class PathRuleTest(unittest.TestCase):
                   ".CLAUDE/set.json", ".PI/session.jsonl", ".SPECIFY/task.json",
                   "App.LOCAL.yaml", "nested/COPILOT.MD", "RUNTIME/LOGS/trace.log",
                   "MODELS/SAMPLE.CMO3", "ART/TEXTURE.PSD", "LIVE2D/CHARACTER.MOC3",
-                  "ANIM/TEST.CAN3", "BACKUP/MODEL.CMO3.BAK"]:
+                  "ANIM/TEST.CAN3", "BACKUP/MODEL.CMO3.BAK",
+                  "VENDOR/LIVE2D_CUBISM.JAR", "VENDOR/JOGL-ALL.JAR"]:
             self.assertIsNotNone(crh.classify_path(p), p)
 
     def test_model_and_psd_assets_rejected_in_staged_mode(self):
@@ -187,6 +195,22 @@ class PathRuleTest(unittest.TestCase):
         self.assertEqual(out.returncode, 1, out.stdout + out.stderr)
         self.assertIn("segment:cubism-ref", out.stdout)
 
+    def test_cubism_jars_are_rejected_in_staged_mode(self):
+        repo = fresh_repo(tempfile.mkdtemp(prefix="crh-cubism-jars-"))
+        (Path(repo) / "ok.txt").write_text("fine\n")
+        commit_all(repo, "base")
+        vendor = Path(repo) / "vendor"
+        vendor.mkdir()
+        for name in ("Live2D_Cubism.jar", "Live2DCubismCore.jar", "Live2DCubismMotionSync.jar",
+                     "Live2DCubismPFUtils.jar", "jogl-all.jar"):
+            (vendor / name).write_bytes(b"simulated archive fixture")
+            run_git(repo, "add", f"vendor/{name}")
+        out = run_checker(repo, "--staged")
+        self.assertEqual(out.returncode, 1, out.stdout + out.stderr)
+        for name in ("Live2D_Cubism.jar", "Live2DCubismCore.jar", "Live2DCubismMotionSync.jar",
+                     "Live2DCubismPFUtils.jar", "jogl-all.jar"):
+            self.assertIn(f"vendor/{name}: cubism-jar:{name.lower()}", out.stdout)
+
     def test_runtime_log_is_rejected_in_staged_mode(self):
         repo = fresh_repo(tempfile.mkdtemp(prefix="crh-runtime-log-"))
         (Path(repo) / "ok.txt").write_text("fine\n")
@@ -209,6 +233,8 @@ class ContentRuleTest(unittest.TestCase):
             "const env = process.env.NODE_ENV;",
             "ak = compute_average(query)",
             "# see the github_pat style docs",  # prefix + <20 chars: not a token
+            'String jar = "Live2D_Cubism.jar";',  # external references are not files
+            "javap -classpath /opt/refs/Live2DCubismCore.jar com.live2d.sdk.cubism.core.CubismModel",
         ]
         for text in allowed:
             self.assertEqual(crh.scan_content(text.encode()), [], text)

@@ -334,6 +334,7 @@ Selector contracts and target-class tables that narrow verified capabilities to 
 | target-classes/`mesh-interpolation.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`mesh-mirror.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`mesh-triangulation-hash.json` | `TargetClassTable` | 5.0.00–5.3.05 |
+| target-classes/`mirror-relation.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`model-update-skip.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`object-context-menu.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`off-canvas-background.json` | `TargetClassTable` | 5.0.00–5.3.05 |

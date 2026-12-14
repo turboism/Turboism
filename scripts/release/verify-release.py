@@ -9,10 +9,41 @@ import os
 import re
 import tempfile
 import zipfile
-from pathlib import Path
+from collections.abc import Iterable
+from pathlib import Path, PurePosixPath
 
 
 STRICT_VERSION = re.compile(r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
+FORBIDDEN_CUBISM_JAR_LIST = (
+    Path(__file__).resolve().parents[2] / "packaging" / "forbidden-cubism-jars.txt"
+)
+
+
+def load_forbidden_cubism_jars() -> frozenset[str]:
+    try:
+        names = frozenset(
+            line.strip().lower()
+            for line in FORBIDDEN_CUBISM_JAR_LIST.read_text(encoding="utf-8").splitlines()
+            if line.strip()
+        )
+    except OSError as failure:
+        raise ValueError(f"forbidden Cubism JAR list unavailable: {failure}") from failure
+    if not names:
+        raise ValueError("forbidden Cubism JAR list is empty")
+    return names
+
+
+def verify_no_forbidden_cubism_jars(names: Iterable[str], context: str) -> None:
+    """Reject Cubism runtime JAR basenames from a release payload or directory."""
+    forbidden_names = load_forbidden_cubism_jars()
+    forbidden = sorted({
+        name for name in names
+        if PurePosixPath(name).name.lower() in forbidden_names
+    })
+    if forbidden:
+        raise ValueError(f"{context} contains forbidden Cubism JAR(s): {forbidden}")
+
+
 def sha256(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as source:
@@ -66,6 +97,7 @@ def release_plugin_modules(path: Path) -> set[str]:
 def verify_zip(path: Path, version: str, full: bool, plugins: set[str]) -> None:
     with zipfile.ZipFile(path) as archive:
         names = set(archive.namelist())
+        verify_no_forbidden_cubism_jars(names, f"release archive {path.name}")
         agent = archive.read("turboism-agent.jar")
         readme = archive.read("README.txt").decode("utf-8")
     packaged = {
@@ -168,6 +200,7 @@ def verify(
     if unsafe:
         raise ValueError(f"release directory contains non-regular entries: {unsafe}")
     actual_names = {path.name for path in entries}
+    verify_no_forbidden_cubism_jars(actual_names, f"release directory {dist}")
     if actual_names != expected_names:
         raise ValueError(
             "release directory contents differ\n"

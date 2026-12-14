@@ -134,16 +134,16 @@ final class MirrorRelationInspectorView {
         final List<PanelView.Option> axisOptions = List.of(
                 PanelView.option(MirrorAxisMode.OBJECT_MIDPOINT_X.name(), i18n.text("axis.midpointX")),
                 PanelView.option(MirrorAxisMode.OBJECT_MIDPOINT_Y.name(), i18n.text("axis.midpointY")),
-                PanelView.option(MirrorAxisMode.CANVAS_X_ZERO.name(), i18n.text("axis.canvasX")),
-                PanelView.option(MirrorAxisMode.CANVAS_Y_ZERO.name(), i18n.text("axis.canvasY")),
                 PanelView.option(MirrorAxisMode.CUSTOM.name(), i18n.text("axis.custom")));
+        final MirrorAxisMode displayMode =
+                switch (axis.mode()) {
+                    case CANVAS_X_ZERO -> MirrorAxisMode.OBJECT_MIDPOINT_X;
+                    case CANVAS_Y_ZERO -> MirrorAxisMode.OBJECT_MIDPOINT_Y;
+                    case OBJECT_MIDPOINT_X, OBJECT_MIDPOINT_Y, CUSTOM -> axis.mode();
+                };
         final List<PanelView> items = new ArrayList<>();
         items.add(PanelView.select(
-                CONTROL_AXIS_MODE,
-                i18n.text("axis.label"),
-                axisOptions,
-                axis.mode().name(),
-                ACTION_AXIS_MODE));
+                CONTROL_AXIS_MODE, i18n.text("axis.label"), axisOptions, displayMode.name(), ACTION_AXIS_MODE));
         items.add(PanelView.toggle(
                 CONTROL_MIRROR_POSITION,
                 i18n.text("inspector.axis.mirrorPosition"),

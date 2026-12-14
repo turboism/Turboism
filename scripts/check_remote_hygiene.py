@@ -7,7 +7,9 @@ Policy: forbidden from remote history
   - AI instructions, prompts, transcripts, tool state;
   - assistant attribution trailers on commits (they name an assistant as a co-author);
   - agent/task/research artifacts and editor swap files;
-  - binary model/artwork assets (.cmo3, .can3, .cmo3.bak, .psd, .moc3; distributed via release corpus).
+  - binary model/artwork assets (.cmo3, .can3, .cmo3.bak, .psd, .moc3; distributed via release corpus);
+  - third-party Cubism runtime JAR archives (Live2D_Cubism.jar, Live2DCubismCore.jar,
+    Live2DCubismMotionSync.jar, Live2DCubismPFUtils.jar, jogl-all.jar);
 
 Allowed:
   - ordinary program local-variable names;
@@ -32,7 +34,8 @@ Modes (exactly one):
 Optional modifiers:
   --boundary-file PATH optional cache for incremental --all history scanning.
                        Contains JSON with {rules_fingerprint, tips: [...]}.
-                       rules_fingerprint is the SHA-256 of this checker script.
+                       rules_fingerprint is the SHA-256 of this checker script and
+                       the packaging/forbidden-cubism-jars.txt deny list.
                        On match, only new commits from "git rev-list --all --not <tips>"
                        are scanned, updating boundary tips upon a clean exit.
                        Missing, corrupt, or fingerprint-mismatched files fall back
@@ -58,7 +61,7 @@ import re
 import stat
 import subprocess
 import sys
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 
 # --------------------------------------------------------------------------
 # path rules (canonical names are lowercase; matching is case-insensitive)
@@ -79,6 +82,23 @@ FORBIDDEN_BASENAMES = frozenset({
     "agents.md", "claude.md", "gemini.md", "copilot.md",
     ".agents.md.swp", ".env", ".envrc", "local.properties",
 })
+FORBIDDEN_CUBISM_JAR_LIST = (
+    Path(__file__).resolve().parents[1] / "packaging" / "forbidden-cubism-jars.txt"
+)
+
+
+def load_forbidden_cubism_jars(path=FORBIDDEN_CUBISM_JAR_LIST):
+    names = frozenset(
+        line.strip().lower()
+        for line in path.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    )
+    if not names:
+        raise RuntimeError(f"forbidden Cubism JAR list is empty: {path}")
+    return names
+
+
+FORBIDDEN_CUBISM_JAR_BASENAMES = load_forbidden_cubism_jars()
 ALLOWED_ENV_TEMPLATES = frozenset({".env.example"})
 
 SWAP_SUFFIXES = (".swp", ".swo", ".swn", ".swx")
@@ -230,6 +250,8 @@ def classify_path(path):
             return "validation-output:*" + PurePosixPath(lows[-1]).suffix
     base = parts[-1]
     low = base.lower()
+    if low in FORBIDDEN_CUBISM_JAR_BASENAMES:
+        return "cubism-jar:" + low
     if low in FORBIDDEN_BASENAMES:
         return "basename:" + low
     if low == "copilot-instructions.md":
@@ -555,10 +577,18 @@ def resolve_push_base(repo, local_sha, remote_sha):
 # --------------------------------------------------------------------------
 
 def compute_rules_fingerprint():
-    """SHA-256 hex digest of this checker script file."""
+    """SHA-256 hex digest of this checker script and the forbidden Cubism JAR list.
+
+    The deny list is part of the rule set, so editing it invalidates cached
+    boundary files exactly like editing this script.
+    """
+    digest = hashlib.sha256()
     script_path = os.path.realpath(__file__)
     with open(script_path, "rb") as fh:
-        return hashlib.sha256(fh.read()).hexdigest()
+        digest.update(fh.read())
+    with open(FORBIDDEN_CUBISM_JAR_LIST, "rb") as fh:
+        digest.update(fh.read())
+    return digest.hexdigest()
 
 
 def load_boundary_file(path):

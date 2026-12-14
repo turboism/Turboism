@@ -137,6 +137,34 @@ manifest = Path(sys.argv[3])
 generated = Path(sys.argv[4])
 generated.mkdir(parents=True, exist_ok=True)
 
+def load_forbidden_cubism_jars() -> set[str]:
+    path = manifest.parent / "forbidden-cubism-jars.txt"
+    try:
+        names = {
+            line.strip().lower()
+            for line in path.read_text(encoding="utf-8").splitlines()
+            if line.strip()
+        }
+    except OSError as failure:
+        sys.exit(f"error: forbidden Cubism JAR list unavailable: {path}: {failure}")
+    if not names:
+        sys.exit(f"error: forbidden Cubism JAR list is empty: {path}")
+    return names
+
+
+def reject_forbidden_cubism_jars(root: Path) -> None:
+    forbidden = load_forbidden_cubism_jars()
+    offenders = sorted(
+        path.relative_to(root).as_posix()
+        for path in root.rglob("*")
+        if path.name.lower() in forbidden
+    )
+    if offenders:
+        sys.exit(f"error: staged payload contains forbidden Cubism JAR(s): {offenders}")
+
+
+reject_forbidden_cubism_jars(stage)
+
 if not manifest.is_file():
     sys.exit(f"error: release plugin manifest missing: {manifest}")
 
@@ -801,12 +829,37 @@ fi
 # uninstall.command) do not enter the Windows zip.
 zip_dir() {
   local src="$1" out="$2" bdir="${3:-}"
-  python3 - "$src" "$out" "$VER" "$bdir" <<'PYEOF'
+  python3 - "$src" "$out" "$VER" "$bdir" "$repo_root/packaging/forbidden-cubism-jars.txt" <<'PYEOF'
 import hashlib, json, os, stat, sys, zipfile
+from pathlib import Path
 src, out, ver = sys.argv[1], sys.argv[2], sys.argv[3]
 bootstrap_dir = sys.argv[4] if len(sys.argv) > 4 and sys.argv[4] else ""
+list_arg = sys.argv[5] if len(sys.argv) > 5 and sys.argv[5] else ""
 EXCLUDED = {"config.template.json", "README.java-installer.txt", "uninstall.command"}
 TIMESTAMP = (1980, 1, 1, 0, 0, 0)
+
+def load_forbidden_cubism_jars():
+    candidates = []
+    if list_arg:
+        candidates.append(Path(list_arg))
+    if os.environ.get("TURBOISM_FORBIDDEN_CUBISM_JARS"):
+        candidates.append(Path(os.environ["TURBOISM_FORBIDDEN_CUBISM_JARS"]))
+    candidates.append(Path.cwd() / "packaging" / "forbidden-cubism-jars.txt")
+    for parent in Path(src).resolve().parents:
+        candidates.append(parent / "packaging" / "forbidden-cubism-jars.txt")
+    for candidate in candidates:
+        if candidate.is_file():
+            names = {
+                line.strip().lower()
+                for line in candidate.read_text(encoding="utf-8").splitlines()
+                if line.strip()
+            }
+            if not names:
+                raise SystemExit(f"error: forbidden Cubism JAR list is empty: {candidate}")
+            return names
+    raise SystemExit("error: forbidden Cubism JAR list unavailable")
+
+FORBIDDEN_CUBISM_JAR_BASENAMES = load_forbidden_cubism_jars()
 def write_bytes(archive, name, data, mode):
     info = zipfile.ZipInfo(name, TIMESTAMP)
     info.compress_type = zipfile.ZIP_DEFLATED
@@ -822,6 +875,8 @@ with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
                 continue
             full = os.path.join(root, f)
             arc = os.path.relpath(full, src).replace(os.sep, "/")
+            if f.lower() in FORBIDDEN_CUBISM_JAR_BASENAMES:
+                raise SystemExit(f"error: release ZIP source contains forbidden Cubism JAR: {arc}")
             write_bytes(z, arc, open(full, "rb").read(), stat.S_IMODE(os.stat(full).st_mode))
     names = set(z.namelist())
     if not any(name.startswith("plugins/") and name.endswith(".jar") for name in names):

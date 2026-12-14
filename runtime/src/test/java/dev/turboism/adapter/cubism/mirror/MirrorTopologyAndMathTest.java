@@ -155,24 +155,27 @@ final class MirrorTopologyAndMathTest {
         assertTrue(reversedOrder.compatible());
         assertEquals(List.of(2, 1, 0, 5, 4, 3), reversedOrder.vertexMapAtoB());
 
-        // Same-position mode (e.g. eyeballs): top-left of A maps to physical top-left of B with identical delta.
-        final MirrorAxisSpec samePosAxis = MirrorAxisSpec.midpointVertical().withMirrorPosition(false);
-        final TopologyCheckResult sameSideIndependent = MirrorTopologyValidator.validateWarpDeformer(
-                1, 2, false, 6, warpA, 1, 2, false, 6, warpBIndependent, samePosAxis, 1000f, 1000f);
-        assertEquals(List.of(0, 1, 2, 3, 4, 5), sameSideIndependent.vertexMapAtoB());
-        final TopologyCheckResult sameSideReflected = MirrorTopologyValidator.validateWarpDeformer(
-                1, 2, false, 6, warpA, 1, 2, false, 6, warpBNativeReflected, samePosAxis, 1000f, 1000f);
-        assertEquals(List.of(2, 1, 0, 5, 4, 3), sameSideReflected.vertexMapAtoB());
+        // Non-inverted displacement mode keeps mirrored point correspondence and applies identical delta.
+        final MirrorAxisSpec sameDeltaAxis = MirrorAxisSpec.midpointVertical().withMirrorPosition(false);
+        final TopologyCheckResult sameDeltaIndependent = MirrorTopologyValidator.validateWarpDeformer(
+                1, 2, false, 6, warpA, 1, 2, false, 6, warpBIndependent, sameDeltaAxis, 1000f, 1000f);
+        assertEquals(List.of(2, 1, 0, 5, 4, 3), sameDeltaIndependent.vertexMapAtoB());
+        final TopologyCheckResult sameDeltaReflected = MirrorTopologyValidator.validateWarpDeformer(
+                1, 2, false, 6, warpA, 1, 2, false, 6, warpBNativeReflected, sameDeltaAxis, 1000f, 1000f);
+        assertEquals(List.of(0, 1, 2, 3, 4, 5), sameDeltaReflected.vertexMapAtoB());
 
         final float[] editedA = warpA.clone();
         editedA[0] += 20.0f;
         editedA[1] -= 10.0f;
         final float[] syncedB = MirrorGeometryMath.translateMappedPositions(
-                editedA, warpA, warpBNativeReflected, MirrorGeometryMath.toIntArray(sameSideReflected.vertexMapAtoB()));
-        // Physical top-left of warpBNativeReflected sits at index 2 (1300, 500).
-        assertEquals(1320.0f, syncedB[4], 1.0E-4f);
-        assertEquals(490.0f, syncedB[5], 1.0E-4f);
-        assertEquals(1400.0f, syncedB[0], 1.0E-4f);
+                editedA,
+                warpA,
+                warpBNativeReflected,
+                MirrorGeometryMath.toIntArray(sameDeltaReflected.vertexMapAtoB()));
+        // Mirrored partner of warpA[0] (600, 500) is warpBNativeReflected[0] (1400, 500).
+        assertEquals(1420.0f, syncedB[0], 1.0E-4f);
+        assertEquals(490.0f, syncedB[1], 1.0E-4f);
+        assertEquals(1300.0f, syncedB[4], 1.0E-4f);
 
         final MirrorGeometryMath.MirroredRotation sameRot = MirrorGeometryMath.translateRotation(
                 620f, 510f, 600f, 500f, 1300f, 500f, 15f, 0f, 0f, 1.1f, false, false);

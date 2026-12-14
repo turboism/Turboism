@@ -18,31 +18,27 @@ import org.objectweb.asm.Opcodes;
  * Instruments the Parts palette builder and optional extra-column tree-table model to attach
  * synthetic custom object nodes without modifying native model sources.
  *
- * <p>Rewritten seams never conflict with {@code MemoryLeakMitigationTransformer}: it targets
- * the zero-arg tree-builder method ({@code F()}/{@code H()}/{@code I()}) and {@code a(boolean, boolean)}
- * on {@code parts.b}, plus the optional 5.3+ {@code CPartsTreeTable/a.a(Object, int)} extra-column accessor.</p>
+ * <p>Rewritten seams dispatch through reviewed per-version selectors in
+ * {@link PartsTreeCustomObjectHostProfile} and never conflict with
+ * {@code MemoryLeakMitigationTransformer}.</p>
  */
 public final class PartsTreeCustomObjectTransformer implements ClassFileTransformer {
 
+    private static final PartsTreeCustomObjectHostProfile DEFAULT_PROFILE =
+            PartsTreeCustomObjectHostProfile.defaultProfile();
+
     /** Internal name of the Cubism Parts palette controller class. */
-    public static final String PARTS_PANEL_OWNER = "com/live2d/cubism/view/palette/parts/b";
+    public static final String PARTS_PANEL_OWNER = DEFAULT_PROFILE.partsPanelOwner();
 
     /** Internal name of the Cubism 5.3+ Parts tree-table model class (5.2 uses this name for node). */
-    public static final String PARTS_TABLE_MODEL_OWNER = "com/live2d/cubism/view/palette/parts/CPartsTreeTable/a";
+    public static final String PARTS_TABLE_MODEL_OWNER = DEFAULT_PROFILE.partsTableModelOwner();
 
     /** Internal name of the Cubism Inspector palette internal controller class. */
-    public static final String INSPECTOR_CTRL_OWNER = "com/live2d/cubism/view/palette/inspector/d";
+    public static final String INSPECTOR_CTRL_OWNER = DEFAULT_PROFILE.inspectorCtrlOwner();
 
     /** Internal name prefix covering native Parts tree-table renderer classes across Cubism releases. */
-    public static final String PARTS_TREE_TABLE_PREFIX = "com/live2d/cubism/view/palette/parts/CPartsTreeTable/";
+    public static final String PARTS_TREE_TABLE_PREFIX = DEFAULT_PROFILE.partsTreeTablePrefix();
 
-    private static final String BUILD_TREE_DESC_PREFIX = "()Lcom/live2d/cubism/view/palette/parts/CPartsTreeTable/";
-    private static final String ATTACH_TABLE_METHOD = "a";
-    private static final String ATTACH_TABLE_DESC = "(ZZ)V";
-    private static final String TABLE_VALUE_METHOD = "a";
-    private static final String TABLE_VALUE_DESC = "(Ljava/lang/Object;I)Ljava/lang/Object;";
-    private static final String INSPECTOR_SET_SELECTION_METHOD = "a";
-    private static final String INSPECTOR_SET_SELECTION_DESC = "(Ljava/util/List;)V";
     private static final String RENDER_CELL_METHOD = "getTreeCellRendererComponent";
     private static final String RENDER_CELL_DESC = "(Ljavax/swing/JTree;Ljava/lang/Object;ZZZIZ)Ljava/awt/Component;";
     private static final int EXTRA_COLUMN_START_INDEX = 3;
@@ -139,8 +135,8 @@ public final class PartsTreeCustomObjectTransformer implements ClassFileTransfor
                             return null;
                         }
                         if ((access & Opcodes.ACC_STATIC) == 0
-                                && descriptor.startsWith(profile.buildTreeDescPrefix())
-                                && (profile.buildTreeMethod().equals(name) || sites[0] == 0)) {
+                                && profile.buildTreeMethod().equals(name)
+                                && descriptor.startsWith(profile.buildTreeDescPrefix())) {
                             sites[0]++;
                             return new AfterBuildTreeVisitor(delegate);
                         }

@@ -112,7 +112,8 @@ public final class MirrorRelationPlugin implements CubismPlugin {
     private final Map<String, Long> loadGenerationByModel = new ConcurrentHashMap<>();
     private final Set<String> loadedModelGuids = ConcurrentHashMap.newKeySet();
     private volatile String lastKnownActiveModelGuid;
-    private volatile MirrorAxisSpec lastPreferredAxis = MirrorAxisSpec.canvasVertical();
+    private volatile MirrorAxisSpec lastPreferredAxis = MirrorAxisSpec.midpointVertical();
+    private volatile boolean axisPreferencePersisted;
     private final AtomicBoolean conflictDialogVisible = new AtomicBoolean();
     private final AtomicBoolean closed = new AtomicBoolean();
     private final ExecutorService storageIo = Executors.newSingleThreadExecutor(runnable -> {
@@ -616,6 +617,8 @@ public final class MirrorRelationPlugin implements CubismPlugin {
                 notifyStatus("ERROR", i18n.format("status.syncFailed", dup.message()));
                 return;
             }
+            final MirrorAxisSpec relationAxis = normalizeLinkAxis(result.axis());
+            rememberAxisPreference(relationAxis);
             final MirrorRelationDefinition def = new MirrorRelationDefinition(
                     UUID.randomUUID().toString(),
                     modelGuid,
@@ -626,7 +629,7 @@ public final class MirrorRelationPlugin implements CubismPlugin {
                     left.objectId(),
                     dup.createdId(),
                     result.parentPartId(),
-                    result.axis(),
+                    relationAxis,
                     dup.vertexMapAtoB(),
                     dup.resolvedParameterRules(),
                     result.defaultParamPolicy(),
@@ -1018,6 +1021,7 @@ public final class MirrorRelationPlugin implements CubismPlugin {
                         def.defaultParamPolicy(),
                         def.channels(),
                         def.enabled()));
+        rememberAxisPreference(nextAxis);
     }
 
     private void commitDefinitionUpdate(final ActiveRelation active, final MirrorRelationDefinition updated) {
@@ -1294,18 +1298,15 @@ public final class MirrorRelationPlugin implements CubismPlugin {
         JOptionPane.showMessageDialog(null, message, i18n.text("duplicate.title"), JOptionPane.WARNING_MESSAGE);
     }
 
-    /** Validates topology before opening the link dialog, falling back across standard mirror axes. */
+    /** Validates topology before opening the link dialog, prioritizing last axis then midpoint axes. */
     TopologyPrecheck precheckLinkTopology(
             final String modelGuid, final MirrorRelationTarget left, final MirrorRelationTarget right) {
-        final MirrorAxisSpec preferred =
-                lastPreferredAxis != null ? lastPreferredAxis : MirrorAxisSpec.midpointVertical();
+        final MirrorAxisSpec preferred = normalizeLinkAxis(lastPreferredAxis);
+        final boolean mirrorPos = preferred.mirrorPosition();
         final List<MirrorAxisSpec> candidates = new ArrayList<>();
         addUniqueAxis(candidates, preferred);
-        addUniqueAxis(candidates, MirrorAxisSpec.midpointVertical());
-        addUniqueAxis(candidates, MirrorAxisSpec.midpointHorizontal());
-        addUniqueAxis(candidates, MirrorAxisSpec.canvasVertical());
-        addUniqueAxis(candidates, MirrorAxisSpec.canvasHorizontal());
-        addUniqueAxis(candidates, preferred.withMirrorPosition(false));
+        addUniqueAxis(candidates, MirrorAxisSpec.midpointVertical().withMirrorPosition(mirrorPos));
+        addUniqueAxis(candidates, MirrorAxisSpec.midpointHorizontal().withMirrorPosition(mirrorPos));
 
         dev.turboism.sdk.cubism.mirror.TopologyCheckResult firstFailure = null;
         for (final MirrorAxisSpec candidate : candidates) {
@@ -1323,6 +1324,17 @@ public final class MirrorRelationPlugin implements CubismPlugin {
                 : dev.turboism.sdk.cubism.mirror.TopologyCheckResult.incompatible(
                         "Topology check failed.", "", 0, 0, 0, 0, 0, 0, 0, 0);
         return new TopologyPrecheck(preferred, failure);
+    }
+
+    private static MirrorAxisSpec normalizeLinkAxis(final MirrorAxisSpec axis) {
+        if (axis == null) {
+            return MirrorAxisSpec.midpointVertical();
+        }
+        return switch (axis.mode()) {
+            case CANVAS_X_ZERO -> MirrorAxisSpec.midpointVertical().withMirrorPosition(axis.mirrorPosition());
+            case CANVAS_Y_ZERO -> MirrorAxisSpec.midpointHorizontal().withMirrorPosition(axis.mirrorPosition());
+            case OBJECT_MIDPOINT_X, OBJECT_MIDPOINT_Y, CUSTOM -> axis;
+        };
     }
 
     private static void addUniqueAxis(final List<MirrorAxisSpec> axes, final MirrorAxisSpec candidate) {
@@ -1431,14 +1443,26 @@ public final class MirrorRelationPlugin implements CubismPlugin {
                 return;
             }
             try {
+                final StorageReadResult<String> prefRead = context.storage()
+                        .readUtf8(
+                                MirrorRelationStore.preferencesStoragePath(), MirrorRelationStore.MAX_PREFERENCES_BYTES)
+                        .toCompletableFuture()
+                        .join();
+                prefRead.value()
+                        .flatMap(MirrorRelationStore::parseAxisPreference)
+                        .ifPresent(axis -> {
+                            lastPreferredAxis = axis;
+                            axisPreferencePersisted = true;
+                        });
                 final StorageReadResult<String> read = context.storage()
                         .readUtf8(
                                 MirrorRelationStore.preferencesStoragePath(), MirrorRelationStore.MAX_PREFERENCES_BYTES)
                         .toCompletableFuture()
                         .join();
-                read.value()
-                        .flatMap(MirrorRelationStore::parseAxisPreference)
-                        .ifPresent(axis -> lastPreferredAxis = axis);
+                read.value().flatMap(MirrorRelationStore::parseAxisPreference).ifPresent(axis -> {
+                    lastPreferredAxis = axis;
+                    axisPreferencePersisted = true;
+                });
             } catch (final RuntimeException ignored) {
                 // Keep default canvas-vertical axis when preferences cannot be read.
             }
@@ -1450,6 +1474,7 @@ public final class MirrorRelationPlugin implements CubismPlugin {
             return;
         }
         lastPreferredAxis = axis;
+        axisPreferencePersisted = true;
         if (closed.get()) {
             return;
         }
@@ -1476,6 +1501,17 @@ public final class MirrorRelationPlugin implements CubismPlugin {
                 return;
             }
             try {
+                final StorageReadResult<String> prefRead = context.storage()
+                        .readUtf8(
+                                MirrorRelationStore.preferencesStoragePath(), MirrorRelationStore.MAX_PREFERENCES_BYTES)
+                        .toCompletableFuture()
+                        .join();
+                prefRead.value()
+                        .flatMap(MirrorRelationStore::parseAxisPreference)
+                        .ifPresent(axis -> {
+                            lastPreferredAxis = axis;
+                            axisPreferencePersisted = true;
+                        });
                 final StorageReadResult<String> read = context.storage()
                         .readUtf8(
                                 MirrorRelationStore.storagePathForModel(modelGuid), MirrorRelationStore.MAX_STORE_BYTES)
@@ -1499,6 +1535,9 @@ public final class MirrorRelationPlugin implements CubismPlugin {
                     if (!closed.get() && loadGenerationByModel.getOrDefault(modelGuid, 0L) == expectedGen) {
                         for (final MirrorRelationDefinition def : loaded) {
                             activateInMemory(def);
+                        }
+                        if (!axisPreferencePersisted) {
+                            lastPreferredAxis = loaded.get(loaded.size() - 1).axis();
                         }
                         logger.info("MirrorRelationPlugin restored " + loaded.size() + " relation(s) for model "
                                 + modelGuid);

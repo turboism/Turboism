@@ -6,10 +6,11 @@ import dev.turboism.mapping.verification.CubismVersionAdapter;
 import dev.turboism.mapping.verification.CubismVersionAdapter.VersionFacts;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Reviewed per-version Parts palette and Inspector selector profile backed by
+ * Reviewed per-version Parts palette, tree-node, and Inspector selector profile backed by
  * {@code target-classes/parts-tree-custom-object.json}.
  */
 public record PartsTreeCustomObjectHostProfile(
@@ -25,7 +26,12 @@ public record PartsTreeCustomObjectHostProfile(
         String tableValueMethod,
         String tableValueDesc,
         String inspectorSetSelectionMethod,
-        String inspectorSetSelectionDesc) {
+        String inspectorSetSelectionDesc,
+        String treeCellRendererClass,
+        String partsVisualMetaClass,
+        String inspectorContainerClass,
+        String treeNodeBaseClass,
+        NodeSelectors nodeSelectors) {
 
     public static final String TABLE = "parts-tree-custom-object";
 
@@ -41,9 +47,47 @@ public record PartsTreeCustomObjectHostProfile(
     private static final String TABLE_VALUE_DESC_KEY = "tableValueDesc";
     private static final String INSPECTOR_SET_SELECTION_METHOD_KEY = "inspectorSetSelectionMethod";
     private static final String INSPECTOR_SET_SELECTION_DESC_KEY = "inspectorSetSelectionDesc";
+    private static final String TREE_CELL_RENDERER_CLASS_KEY = "treeCellRendererClass";
+    private static final String PARTS_VISUAL_META_CLASS_KEY = "partsVisualMetaClass";
+    private static final String INSPECTOR_CONTAINER_CLASS_KEY = "inspectorContainerClass";
+    private static final String TREE_NODE_BASE_CLASS_KEY = "treeNodeBaseClass";
+    private static final String NODE_GET_USER_OBJECT_METHOD_KEY = "nodeGetUserObjectMethod";
+    private static final String NODE_SET_USER_OBJECT_METHOD_KEY = "nodeSetUserObjectMethod";
+    private static final String NODE_SET_GUID_METHOD_KEY = "nodeSetGuidMethod";
+    private static final String NODE_GET_CHILDREN_METHOD_KEY = "nodeGetChildrenMethod";
+    private static final String NODE_SET_CHILDREN_METHOD_KEY = "nodeSetChildrenMethod";
+    private static final String NODE_SET_NAME_METHOD_KEY = "nodeSetNameMethod";
+    private static final String NODE_SET_VISIBLE_METHOD_KEY = "nodeSetVisibleMethod";
+    private static final String NODE_SET_LOCKED_METHOD_KEY = "nodeSetLockedMethod";
+    private static final String NODE_SET_ID_METHOD_KEY = "nodeSetIdMethod";
 
     private static final CubismVersionAdapter<PartsTreeCustomObjectHostProfile> PROFILES =
             CubismVersionAdapter.ofFullRuntimeTable(TABLE, PartsTreeCustomObjectHostProfile::reviewed);
+
+    /** Reviewed obfuscated member names on the shared Cubism tree-node base class. */
+    public record NodeSelectors(
+            String getUserObjectMethod,
+            String setUserObjectMethod,
+            String setGuidMethod,
+            String getChildrenMethod,
+            String setChildrenMethod,
+            String setNameMethod,
+            String setVisibleMethod,
+            String setLockedMethod,
+            String setIdMethod) {
+
+        public NodeSelectors {
+            getUserObjectMethod = Requirements.text(getUserObjectMethod, NODE_GET_USER_OBJECT_METHOD_KEY);
+            setUserObjectMethod = Requirements.text(setUserObjectMethod, NODE_SET_USER_OBJECT_METHOD_KEY);
+            setGuidMethod = Requirements.text(setGuidMethod, NODE_SET_GUID_METHOD_KEY);
+            getChildrenMethod = Requirements.text(getChildrenMethod, NODE_GET_CHILDREN_METHOD_KEY);
+            setChildrenMethod = Requirements.text(setChildrenMethod, NODE_SET_CHILDREN_METHOD_KEY);
+            setNameMethod = Requirements.text(setNameMethod, NODE_SET_NAME_METHOD_KEY);
+            setVisibleMethod = Requirements.text(setVisibleMethod, NODE_SET_VISIBLE_METHOD_KEY);
+            setLockedMethod = Requirements.text(setLockedMethod, NODE_SET_LOCKED_METHOD_KEY);
+            setIdMethod = Requirements.text(setIdMethod, NODE_SET_ID_METHOD_KEY);
+        }
+    }
 
     public PartsTreeCustomObjectHostProfile {
         hostVersion = Requirements.text(hostVersion, "hostVersion");
@@ -60,6 +104,11 @@ public record PartsTreeCustomObjectHostProfile(
         inspectorSetSelectionMethod =
                 Requirements.text(inspectorSetSelectionMethod, INSPECTOR_SET_SELECTION_METHOD_KEY);
         inspectorSetSelectionDesc = Requirements.text(inspectorSetSelectionDesc, INSPECTOR_SET_SELECTION_DESC_KEY);
+        treeCellRendererClass = Requirements.text(treeCellRendererClass, TREE_CELL_RENDERER_CLASS_KEY);
+        partsVisualMetaClass = Requirements.text(partsVisualMetaClass, PARTS_VISUAL_META_CLASS_KEY);
+        inspectorContainerClass = Requirements.text(inspectorContainerClass, INSPECTOR_CONTAINER_CLASS_KEY);
+        treeNodeBaseClass = Requirements.text(treeNodeBaseClass, TREE_NODE_BASE_CLASS_KEY);
+        nodeSelectors = Objects.requireNonNull(nodeSelectors, "nodeSelectors");
     }
 
     /** Resolves the reviewed profile for a verified Cubism host artifact digest. */
@@ -107,6 +156,20 @@ public record PartsTreeCustomObjectHostProfile(
                 facts.value(TABLE_VALUE_METHOD_KEY),
                 facts.value(TABLE_VALUE_DESC_KEY),
                 facts.value(INSPECTOR_SET_SELECTION_METHOD_KEY),
-                facts.value(INSPECTOR_SET_SELECTION_DESC_KEY));
+                facts.value(INSPECTOR_SET_SELECTION_DESC_KEY),
+                facts.value(TREE_CELL_RENDERER_CLASS_KEY),
+                facts.value(PARTS_VISUAL_META_CLASS_KEY),
+                facts.value(INSPECTOR_CONTAINER_CLASS_KEY),
+                facts.value(TREE_NODE_BASE_CLASS_KEY),
+                new NodeSelectors(
+                        facts.value(NODE_GET_USER_OBJECT_METHOD_KEY),
+                        facts.value(NODE_SET_USER_OBJECT_METHOD_KEY),
+                        facts.value(NODE_SET_GUID_METHOD_KEY),
+                        facts.value(NODE_GET_CHILDREN_METHOD_KEY),
+                        facts.value(NODE_SET_CHILDREN_METHOD_KEY),
+                        facts.value(NODE_SET_NAME_METHOD_KEY),
+                        facts.value(NODE_SET_VISIBLE_METHOD_KEY),
+                        facts.value(NODE_SET_LOCKED_METHOD_KEY),
+                        facts.value(NODE_SET_ID_METHOD_KEY)));
     }
 }
