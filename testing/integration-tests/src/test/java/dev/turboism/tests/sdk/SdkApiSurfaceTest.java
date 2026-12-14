@@ -20,6 +20,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Stream;
 import javax.tools.ToolProvider;
@@ -36,6 +37,10 @@ class SdkApiSurfaceTest {
             "dev.turboism.sdk.ui.window.TurboismWindowFactory",
             "dev.turboism.sdk.ui.window.TurboismCardPageView",
             "dev.turboism.sdk.ui.window.TurboismCardWindow");
+    private static final String PROGRESS_DIALOG = "dev.turboism.sdk.ui.window.TurboismProgressDialog";
+    private static final Map<String, List<Type>> PROGRESS_DIALOG_PARAMETERS = Map.of(
+            "show", List.of(java.awt.Window.class),
+            "showModal", List.of(java.awt.Window.class, javax.swing.JButton.class));
 
     @Test
     void publicSdkApiSurfaceDoesNotExposeHostUiReflectionOrRawObjectEscapeHatches() throws Exception {
@@ -450,9 +455,15 @@ class SdkApiSurfaceTest {
     private static void assertMethodTypesAreAllowed(Class<?> owner, Method method) {
         String source = owner.getName() + "." + method.getName();
         boolean allowedObjectMethod = isAllowedObjectMethod(method);
+        boolean windowParameters = PROGRESS_DIALOG.equals(owner.getName())
+                && method.getDeclaringClass() == owner
+                && method.getReturnType() == void.class
+                && List.of(method.getGenericParameterTypes()).equals(PROGRESS_DIALOG_PARAMETERS.get(method.getName()));
         assertTypeIsAllowed(source + " return", method.getReturnType());
-        if (allowedObjectMethod) {
-            assertTypesAreAllowed(source + " parameters", method.getParameterTypes());
+        if (allowedObjectMethod || windowParameters) {
+            if (allowedObjectMethod) {
+                assertTypesAreAllowed(source + " parameters", method.getParameterTypes());
+            }
             assertGenericTypesAreAllowed(source + " throws", method.getGenericExceptionTypes(), new HashSet<>());
             assertTypeVariablesAreAllowed(source + " type parameters", method.getTypeParameters());
         } else {

@@ -40,9 +40,11 @@ IDENTITY = {
 RUN_ID = "123456"
 RUN_ATTEMPT = 2
 POLICY = json.loads(framework_update.POLICY.read_text(encoding="utf-8"))
+RELEASE_PLUGINS = Path("packaging/release-plugins.txt")
+FORBIDDEN_CUBISM_JARS = Path("packaging/forbidden-cubism-jars.txt")
 ROSTER = [
     line.strip().split(":")[-1]
-    for line in (ROOT / "packaging/release-plugins.txt")
+    for line in (ROOT / RELEASE_PLUGINS)
     .read_text(encoding="utf-8")
     .splitlines()
     if line.strip()
@@ -137,10 +139,8 @@ class Workspace:
             dirs_exist_ok=True,
             ignore=shutil.ignore_patterns("*.nsh", "*.log"),
         )
-        shutil.copy2(
-            ROOT / "packaging/release-plugins.txt",
-            root / "packaging/release-plugins.txt",
-        )
+        for manifest in (RELEASE_PLUGINS, FORBIDDEN_CUBISM_JARS):
+            shutil.copy2(ROOT / manifest, root / manifest)
         (root / "scripts/dev").mkdir(parents=True, exist_ok=True)
         for name in ("worktree-id.sh", "worktree-id-lib.sh"):
             shutil.copy2(ROOT / "scripts/dev" / name, root / "scripts/dev" / name)
