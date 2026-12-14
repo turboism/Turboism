@@ -59,6 +59,7 @@ public final class SelectionObservationPublisher implements AutoCloseable {
     private final dev.turboism.adapter.cubism.lifecycle.ProjectDocumentLifecycleEvents documentEvents =
             new dev.turboism.adapter.cubism.lifecycle.ProjectDocumentLifecycleEvents();
     private String observedDocumentId;
+    private boolean documentBaselineEstablished;
 
     private RuntimeTimerHandle pendingTimer;
     private SelectionProbe lastProbe;
@@ -233,14 +234,15 @@ public final class SelectionObservationPublisher implements AutoCloseable {
      * document really did change the active document.</p>
      */
     private void publishDocumentSwitch(final String documentId) {
+        if (!documentBaselineEstablished) {
+            documentBaselineEstablished = true;
+            observedDocumentId = documentId;
+            return;
+        }
         if (Objects.equals(observedDocumentId, documentId)) {
             return;
         }
-        final boolean baseline = observedDocumentId == null;
         observedDocumentId = documentId;
-        if (baseline) {
-            return;
-        }
         documentEvents.switchedDocument(
                 Optional.ofNullable(documentId).map(SelectionObservationPublisher::documentIdText),
                 Optional.of(DocumentKind.MODEL));

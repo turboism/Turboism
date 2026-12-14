@@ -104,7 +104,14 @@ function Verify-InstalledPayload {
     Assert-Condition (Test-Path -LiteralPath $buildFile -PathType Leaf) "Missing installed-build.json in $InstallDir"
     $buildInfo = Get-Content -LiteralPath $buildFile -Raw -Encoding UTF8 | ConvertFrom-Json
     Assert-Condition ($buildInfo.version -eq $ExpectedVersion) "Expected version '$ExpectedVersion', got '$($buildInfo.version)' in $buildFile"
-    Assert-Condition ($buildInfo.channel -eq $ExpectedChannel) "Expected channel '$ExpectedChannel', got '$($buildInfo.channel)' in $buildFile"
+    Assert-Condition ($buildInfo.variant -eq "full") "Expected variant 'full', got '$($buildInfo.variant)' in $buildFile"
+
+    $bootstrapManifest = Join-Path $InstallDir "bootstrap\manifest.json"
+    if (Test-Path -LiteralPath $bootstrapManifest -PathType Leaf) {
+        $manifestInfo = Get-Content -LiteralPath $bootstrapManifest -Raw -Encoding UTF8 | ConvertFrom-Json
+        Assert-Condition ($manifestInfo.channel -eq $ExpectedChannel) "Expected channel '$ExpectedChannel', got '$($manifestInfo.channel)' in $bootstrapManifest"
+        Assert-Condition ($manifestInfo.version -eq $ExpectedVersion) "Expected version '$ExpectedVersion', got '$($manifestInfo.version)' in $bootstrapManifest"
+    }
 
     $expectedAgentHash = Get-FileSha256 (Join-Path $StagingDir "turboism-agent.jar")
     $installedAgent = Join-Path $InstallDir "turboism-agent.jar"
