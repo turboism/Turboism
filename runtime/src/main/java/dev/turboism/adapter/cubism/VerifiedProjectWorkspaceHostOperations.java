@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.adapter.cubism.lifecycle.ProjectContentIdentity;
 import dev.turboism.adapter.ui.AdapterHostException;
 import dev.turboism.core.reflect.MethodHandleCache;
@@ -31,7 +33,10 @@ import java.util.regex.Pattern;
 
 /** Project/workspace HostOperations backed only by exact verified selectors and reviewed host types. */
 public final class VerifiedProjectWorkspaceHostOperations implements ProjectWorkspaceAdapter.HostOperations {
+    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
+    private static final String HOST_DOCUMENT_CONTENT_GETTER = hostSymbol("documentContentGetter");
 
+    private static final String HOST_OPENED_DOCUMENT_CONTENT_GETTER = hostSymbol("openedDocumentContentGetter");
     private static final String MODELING_DOCUMENT_CLASS = "com.live2d.cubism.doc.modeling.CModelingDocument";
     private static final String ANIMATION_SCENE_DOCUMENT_CLASS = "com.live2d.cubism.doc.animation.CSceneDocument";
     private static final String ANIMATION_CONTENT_CLASS = "com.live2d.cubism.doc.animation.CAnimationFileContent";
@@ -42,7 +47,7 @@ public final class VerifiedProjectWorkspaceHostOperations implements ProjectWork
     private static final Pattern SEGMENT_DASHES = Pattern.compile("-+");
     private static final Pattern SEGMENT_EDGES = Pattern.compile("^[-.]+|[-.]+$");
 
-    private static final String IMAGE_DOCUMENT_CLASS = "com.live2d.cubism.doc.resources.g";
+    private static final String IMAGE_DOCUMENT_CLASS = hostSymbol("imageDocumentClass");
     private static final String IMAGE_PROJECT_ENTRY_CLASS =
             "com.live2d.cubism.doc.resources.CImageDocumentProjectEntry";
     private static final String LAYERED_IMAGE_CLASS = "com.live2d.cubism.doc.resources.CLayeredImage";
@@ -331,7 +336,7 @@ public final class VerifiedProjectWorkspaceHostOperations implements ProjectWork
         final Object contentOwner;
         final File file;
         if (kind == DocumentKind.IMAGE) {
-            contentOwner = invokePublic(document, "a").orElse(null);
+            contentOwner = invokePublic(document, HOST_DOCUMENT_CONTENT_GETTER).orElse(null);
             file = imageSourceFile(contentOwner);
         } else {
             contentOwner = resolver.invoke(ProjectWorkspaceAliases.DOCUMENT_FILE_CONTENT, document);
@@ -512,7 +517,8 @@ public final class VerifiedProjectWorkspaceHostOperations implements ProjectWork
                 invokePublic(projectEntry, "getOpenedImageDocument").orElse(null);
         final Object layeredImage = isInstance(layeredImageType, projectEntry)
                 ? projectEntry
-                : invokePublic(openedDocument, "a").orElse(null);
+                : invokePublic(openedDocument, HOST_OPENED_DOCUMENT_CONTENT_GETTER)
+                        .orElse(null);
         final Object identityOwner = layeredImage == null ? projectEntry : layeredImage;
         final File file =
                 Optional.ofNullable(imageSourceFile(projectEntry)).orElseGet(() -> imageSourceFile(layeredImage));

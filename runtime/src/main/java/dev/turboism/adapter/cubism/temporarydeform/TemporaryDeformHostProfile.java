@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.temporarydeform;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -53,10 +55,10 @@ public record TemporaryDeformHostProfile(
     private static final String HAS_HANDLER_TYPE = "hasHandlerTypeMethod";
 
     /** Hover-cursor accessor every reviewed generation declares under this name. */
-    private static final String HOVER_CURSOR_METHOD = "G";
+    private static final String HOVER_CURSOR_METHOD = hostSymbol("hoverCursorMethod");
 
     /** Default-cursor accessor every reviewed generation declares under this name. */
-    private static final String DEFAULT_CURSOR_METHOD = "C";
+    private static final String DEFAULT_CURSOR_METHOD = hostSymbol("defaultCursorMethod");
 
     public TemporaryDeformHostProfile {
         Objects.requireNonNull(editorVersion, "editorVersion");

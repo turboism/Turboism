@@ -1,5 +1,7 @@
 package dev.turboism.bootstrap;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.modelupdate.incremental.IncrementalUpdateBridge;
@@ -44,7 +46,7 @@ final class VerifiedIncrementalUpdateInstaller implements VerifiedHookInstaller 
     static final int EXPECTED_OWNERS = 5;
 
     /** Frame-update core entry method name on the updater singleton. */
-    private static final String CORE_ENTRY_METHOD = "a";
+    private static final String CORE_ENTRY_METHOD = hostSymbol("coreEntryMethod");
 
     private static final List<ReviewedHostContract.Candidate<IncrementalUpdateTarget>> CANDIDATES =
             ReviewedHostContract.candidatesWithMethods(

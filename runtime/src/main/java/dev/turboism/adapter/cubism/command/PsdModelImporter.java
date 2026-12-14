@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.command;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import java.io.File;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
@@ -13,12 +15,13 @@ import java.util.Objects;
 final class PsdModelImporter {
 
     private static final String PSD_DOCUMENT_CLASS = "com.live2d.graphics.psd.CPsdDocument";
+
     private static final String LAYERED_IMAGE_CLASS = "com.live2d.cubism.doc.resources.CLayeredImage";
     private static final String MODEL_SOURCE_CLASS = "com.live2d.cubism.doc.model.CModelSource";
     private static final String PSD_IMPORT_CLASS = "com.live2d.cubism.process.psd.CEPsdImport_Import";
-    private static final String PSD_IMPORT_MODE_CLASS = "com.live2d.cubism.process.psd.CEPsdImport_Import$a";
+    private static final String PSD_IMPORT_MODE_CLASS = hostSymbol("psdImportModeClass");
     private static final String GROUP_UNDO_CLASS = "com.live2d.undo.GroupUndo";
-    private static final String PROGRESS_CLASS = "com.live2d.util.a.a";
+    private static final String PROGRESS_CLASS = hostSymbol("progressClass");
     private static final String GET_TEXTURE_MANAGER_METHOD = "getTextureManager";
     private static final String SET_PREVIEW_REDUCTION_RATIO_METHOD = "setPreviewReductionRatio";
     private static final String OPEN_MODEL_DOCUMENT_METHOD = "openModelDocument";
@@ -28,8 +31,8 @@ final class PsdModelImporter {
     private static final String UPDATE_DEFORMER_METHOD = "updateDeformer";
     private static final String GET_WIDTH_METHOD = "getWidth";
     private static final String GET_HEIGHT_METHOD = "getHeight";
-    private static final String OBFUSCATED_STATIC_INSTANCE_FIELD = "a";
-    private static final String OBFUSCATED_INVOKE_METHOD = "a";
+    private static final String OBFUSCATED_STATIC_INSTANCE_FIELD = hostSymbol("obfuscatedStaticInstanceField");
+    private static final String OBFUSCATED_INVOKE_METHOD = hostSymbol("obfuscatedInvokeMethod");
     private static final char EXTENSION_SEPARATOR = '.';
 
     private static final int FULL_RESOLUTION_MAX_EDGE = 2048;

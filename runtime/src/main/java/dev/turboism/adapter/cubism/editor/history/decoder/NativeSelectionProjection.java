@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.editor.history.decoder;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.history.HistoryAction;
@@ -21,18 +23,20 @@ import java.util.Set;
 
 /** Reads the stored selection copies instead of consulting the editor's current selection. */
 final class NativeSelectionProjection {
-    private static final String SNAPSHOT = "com.live2d.cubism.doc.selection.ACGuidSelector$a";
+
+    private static final String SNAPSHOT = hostSymbol("snapshotClass");
+
     private static final String UNDO = "com.live2d.undo.ACUndoable";
     private static final String MESH_SELECTION = "com.live2d.cubism.doc.model.drawable.artMesh.ArtMeshSelection";
     private static final String MESH_POINT = "com.live2d.cubism.doc.model.drawable.artMesh.MeshPointRef";
     private static final String POINT_SELECTOR = "com.live2d.doc.selection.PointSelector";
     private static final String PRE_SELECTION = "getPreSelectionState";
     private static final String POST_SELECTION = "getPostSelectionState";
-    private static final String SNAPSHOT_COPY_FIELD = "c";
+    private static final String SNAPSHOT_COPY_FIELD = hostSymbol("snapshotCopyField");
     private static final String SOURCE = "getSource";
     private static final String GET_POINT_SELECTOR = "getPointSelector";
     private static final String GET_POINTS = "getSelectedPoints";
-    private static final String POINT_INDEX = "a";
+    private static final String POINT_INDEX = hostSymbol("pointIndex");
     private static final String OBJECT_SELECTION = "selection";
     private static final String VERTEX_SELECTION = "vertexSelection";
     private static final int MAX_TARGETS = 64;

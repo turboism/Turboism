@@ -1,5 +1,7 @@
 package dev.turboism.bootstrap;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.warpalt.WarpAltMirrorHostProfile;
 import dev.turboism.core.lifecycle.CapabilityAdmission;
@@ -23,9 +25,10 @@ import java.util.concurrent.atomic.AtomicReference;
  */
 final class WarpAltMirrorHookContributor implements HookContributor {
 
-    private static final String LEGACY_STRIP_MOUNT_METHOD = "L";
-    private static final String LEGACY_STRIP_LAZY_ACCESSOR = "r";
-    private static final String MODERN_STRIP_LAZY_ACCESSOR = "L";
+    private static final String LEGACY_STRIP_MOUNT_METHOD = hostSymbol("legacyStripMountMethod");
+
+    private static final String LEGACY_STRIP_LAZY_ACCESSOR = hostSymbol("legacyStripLazyAccessor");
+    private static final String MODERN_STRIP_LAZY_ACCESSOR = hostSymbol("modernStripLazyAccessor");
     private static final String KOTLIN_LAZY_ACCESSOR_DESCRIPTOR = "()Lkotlin/Lazy;";
     static final String HOOK_ID = "cubism.warp.alt-symmetry";
     static final AtomicReference<VerifiedWarpAltMirrorHookInstaller> CURRENT = new AtomicReference<>();

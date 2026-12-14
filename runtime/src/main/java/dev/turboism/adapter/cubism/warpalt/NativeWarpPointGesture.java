@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.warpalt;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -18,6 +20,11 @@ import java.util.Set;
 
 /** Keeps the pressed side of each selected pair in charge of a native point drag. */
 final class NativeWarpPointGesture {
+    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
+    private static final String HOST_MOVE_INDEX = hostSymbol("move.index");
+
+    private static final String HOST_MOVE_POSITIONS = hostSymbol("move.positions");
+    private static final String HOST_MOVE_SOURCE = hostSymbol("move.source");
     private static final String CPOINT_CLASS = "com.live2d.type.CPoint";
     private static final String CURRENT_EDIT_MODE = "getCurrentEditMode";
     private static final String CURRENT_MODEL = "getCurrentModel";
@@ -122,9 +129,9 @@ final class NativeWarpPointGesture {
         Gesture gesture = CURRENT.get();
         if (gesture == null || ref == null || target == null || axis == 0 || !Float.isFinite(weight) || weight <= 0)
             return false;
-        float[] positions = (float[]) call(ref, "g");
-        int index = ((Number) call(ref, "a")).intValue();
-        Object source = call(ref, "d");
+        float[] positions = (float[]) call(ref, HOST_MOVE_POSITIONS);
+        int index = ((Number) call(ref, HOST_MOVE_INDEX)).intValue();
+        Object source = call(ref, HOST_MOVE_SOURCE);
         int width = ((Number) call(source, "getCol")).intValue() + 1;
         int height = ((Number) call(source, "getRow")).intValue() + 1;
         if (width < 1 || height < 1 || positions.length != 2L * width * height || index < 0 || index >= width * height)

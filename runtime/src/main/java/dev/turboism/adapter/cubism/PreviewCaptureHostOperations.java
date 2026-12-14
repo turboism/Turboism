@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -54,7 +56,8 @@ import javax.swing.SwingUtilities;
  * failure fails closed to the next tier or to an exceptional completion.</p>
  */
 public final class PreviewCaptureHostOperations implements ScreenshotCaptureAdapter.HostOperations {
-
+    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
+    private static final String HOST_SHARED_DRAWABLE_WRAPPER = hostSymbol("sharedDrawable.wrapper");
     /** Longest allowed debounce window; mirrors the legacy RECENT_PREVIEW_CAPTURE_DEBOUNCE_MS. */
     static final long CAPTURE_DEBOUNCE_MS = 2500L;
 
@@ -794,7 +797,8 @@ public final class PreviewCaptureHostOperations implements ScreenshotCaptureAdap
             for (Component current = component; current != null; current = current.getParent()) {
                 final String name = current.getClass().getName();
                 if (name.contains("GLJPanelWrapper$b")) {
-                    final java.lang.reflect.Field wrapper = MethodHandleCache.declaredField(current.getClass(), "b");
+                    final java.lang.reflect.Field wrapper =
+                            MethodHandleCache.declaredField(current.getClass(), HOST_SHARED_DRAWABLE_WRAPPER);
                     ReflectAccess.open(wrapper);
                     final Object host = wrapper.get(current);
                     return MethodHandleCache.method(host.getClass(), "getSharedDrawable")

@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.editor;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.sdk.cubism.skinning.SkinningService;
 import java.lang.ref.WeakReference;
@@ -13,19 +15,21 @@ import javax.swing.SwingUtilities;
 
 /** Invokes the non-interactive Glue Skinning core with native Undo ownership. */
 public final class NativeSkinningBridge {
+
     private static final String APP = "com.live2d.cubism.CEAppCtrl";
+
     private static final String MODEL = "com.live2d.cubism.doc.model.CModel";
     private static final String MESH = "com.live2d.cubism.doc.model.drawable.artMesh.CArtMesh";
     private static final String ROTATION_SOURCE =
             "com.live2d.cubism.doc.model.deformer.rotation.CRotationDeformerSource";
-    private static final String CORE = "com.live2d.cubism.doc.model.affecter.glue.a.b";
-    private static final String OPTIONS = "com.live2d.cubism.doc.model.affecter.glue.a.a";
+    private static final String CORE = hostSymbol("nativeSkinningBridge.core");
+    private static final String OPTIONS = hostSymbol("nativeSkinningBridge.options");
     private static final String GROUP = "com.live2d.undo.GroupUndo";
     private static final String FUNCTION = "kotlin.jvm.functions.Function1";
     private static final String MAIN_MODE = "com.live2d.cubism.doc.modeling.CModelingEditMode_Main";
     private static final String COMPANION = "Companion";
-    private static final String SINGLETON = "a";
-    private static final String INSTANCE = "c";
+    private static final String SINGLETON = hostSymbol("nativeSkinningBridge.singleton");
+    private static final String INSTANCE = hostSymbol("nativeSkinningBridge.instance");
     private static final String CURRENT_VIEW = "getCurrentViewContext";
     private static final String CURRENT_MODE = "getCurrentEditMode";
     private static final String GET_MODEL = "getModel";

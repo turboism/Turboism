@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.editor;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -10,14 +12,15 @@ import java.util.Objects;
  */
 final class NativeDeformerReparentBridge {
 
-    private static final String HELPER_CLASS_NAME = "com.live2d.cubism.doc.model.deformer.k";
+    private static final String HELPER_CLASS_NAME = hostSymbol("helperClassName");
+
     private static final String MODEL_CLASS_NAME = "com.live2d.cubism.doc.model.CModel";
     private static final String CONTROLLABLE_SOURCE_CLASS_NAME =
             "com.live2d.cubism.doc.model.ACParameterControllableSource";
     private static final String DEFORMER_GUID_CLASS_NAME = "com.live2d.type.CDeformerGuid";
     private static final String GROUP_UNDO_CLASS_NAME = "com.live2d.undo.GroupUndo";
-    private static final String SINGLETON_FIELD_NAME = "a";
-    private static final String REPARENT_METHOD_NAME = "a";
+    private static final String SINGLETON_FIELD_NAME = hostSymbol("singletonFieldName");
+    private static final String REPARENT_METHOD_NAME = hostSymbol("reparentMethodName");
 
     private static volatile ResolvedBridge cachedBridge;
     private static volatile boolean resolutionAttempted;

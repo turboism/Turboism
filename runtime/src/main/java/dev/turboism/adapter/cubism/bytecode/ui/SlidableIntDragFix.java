@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.bytecode.ui;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import java.awt.event.MouseMotionListener;
 import java.lang.instrument.Instrumentation;
 import java.lang.instrument.UnmodifiableClassException;
@@ -12,9 +14,10 @@ import java.util.Objects;
  */
 public final class SlidableIntDragFix implements AutoCloseable {
 
-    private static final String SLIDABLE_INT_INNER_CLASS = "com.live2d.ui.control.CSlidableInt$b";
+    private static final String SLIDABLE_INT_INNER_CLASS = hostSymbol("slidableIntInnerClass");
+
     private static final List<String> LISTENER_CANDIDATES =
-            List.of("com.live2d.ui.control.a.a.h", "com.live2d.ui.control.a.a.g");
+            List.of(hostSymbol("listenerCandidates"), hostSymbol("listenerCandidates2"));
     private static final String BASE_FIELD_BINARY_NAME = SlidableIntDragTransformer.BASE_FIELD_OWNER.replace('/', '.');
     private static final int EXPECTED_SITE_COUNT = 1;
 

@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.performance;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
@@ -36,8 +38,7 @@ public final class ClipMaskProbeTargets {
 
     public static final String FRAME_METHOD = "renderScene_exe";
 
-    public static final String FRAME_DESCRIPTOR =
-            "(Lcom/live2d/graphics3d/a;Lcom/live2d/type/CRect;Lcom/live2d/type/CRect;)V";
+    public static final String FRAME_DESCRIPTOR = hostSymbol("frameDescriptor");
 
     /** Trimmed mask-set accessor read by the render system once per real mask pass. */
     public static final String MASK_SET_OWNER = "com/live2d/graphics3d/component/GClipping";
@@ -54,19 +55,18 @@ public final class ClipMaskProbeTargets {
 
     public static final String BIND_METHOD = "bind";
 
-    public static final String BIND_DESCRIPTOR = "(Lcom/live2d/graphics3d/a;)V";
+    public static final String BIND_DESCRIPTOR = hostSymbol("bindDescriptor");
 
     /** Transparent-group renderer: one offscreen ARGB FBO per group per frame. */
     public static final String GROUP_OWNER = "com/live2d/graphics3d/component/GGroupRenderer";
 
     public static final String GROUP_METHOD = "render";
 
-    public static final String GROUP_DESCRIPTOR = "(Lcom/live2d/graphics3d/a;)V";
+    public static final String GROUP_DESCRIPTOR = hostSymbol("groupDescriptor");
 
-    public static final String MASK_DISPATCH_METHOD = "a";
+    public static final String MASK_DISPATCH_METHOD = hostSymbol("maskDispatchMethod");
 
-    public static final String MASK_DISPATCH_DESCRIPTOR =
-            "(Lcom/live2d/graphics3d/component/AGRenderer;Lcom/live2d/graphics3d/a;Lcom/live2d/type/CRect;)V";
+    public static final String MASK_DISPATCH_DESCRIPTOR = hostSymbol("maskDispatchDescriptor");
 
     private ClipMaskProbeTargets() {}
 

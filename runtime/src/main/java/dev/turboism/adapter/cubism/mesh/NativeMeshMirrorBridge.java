@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.mesh;
 
 import static dev.turboism.adapter.cubism.mesh.NativeMeshMirrorReflectionOps.*;
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.core.reflect.ReflectAccess;
@@ -26,19 +27,36 @@ import javax.swing.SwingUtilities;
 
 /** Fail-closed static entrypoint used only by the exact mesh-mirror transformer. */
 public final class NativeMeshMirrorBridge {
+    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
+    private static final String HOST_BEGIN_UNDO_GROUP_BEGIN = hostSymbol("beginUndoGroup.begin");
+
+    private static final String HOST_DRAWER_SORT_ORDER_METHOD = hostSymbol("drawerSortOrderMethod");
+    private static final String HOST_DRAW_AXES_LINE_METHOD = hostSymbol("drawAxesLineMethod");
+    private static final String HOST_EDIT_MODE_ACTION_PACK = hostSymbol("editModeActionPack");
+    private static final String HOST_END_UNDO_GROUP_COMMIT = hostSymbol("endUndoGroup.commit");
+    private static final String HOST_LEGACY_AXIS_DRAW_METHOD = hostSymbol("legacyAxisDrawMethod");
+    private static final String HOST_MIRROR_MOVE_SELECTED_DELTA = hostSymbol("mirrorMoveSelected.delta");
+    private static final String HOST_MIRROR_MOVE_SELECTED_MESH = hostSymbol("mirrorMoveSelected.mesh");
+    private static final String HOST_MIRROR_MOVE_SELECTED_SCALE = hostSymbol("mirrorMoveSelected.scale");
+    private static final String HOST_NATIVE_SEGMENT_COMPLETE_PACK = hostSymbol("nativeSegment.completePack");
+    private static final String HOST_NATIVE_SEGMENT_DRAWER = hostSymbol("nativeSegment.drawer");
+    private static final String HOST_NATIVE_SEGMENT_VIEW_CONTEXT = hostSymbol("nativeSegment.viewContext");
+    private static final String HOST_SNAPSHOT_MESHES_FOR_UNDO_SNAPSHOT = hostSymbol("snapshotMeshesForUndo.snapshot");
+    private static final String HOST_SORTING_LAYER = hostSymbol("sortingLayer");
+    private static final String HOST_SORTING_LAYER2 = hostSymbol("sortingLayer2");
     private static final AtomicReference<Binding> INSTALLED = new AtomicReference<>();
     private static final AtomicReference<Object> CURRENT_PANEL = new AtomicReference<>();
     private static final AtomicReference<Object> CURRENT_CONTEXT = new AtomicReference<>();
     private static final String CURRENT_EDIT_MODE = "currentEditMode";
     private static final String EDIT_DATA_LIST = "getEditDataList";
-    private static final String EDITABLE_MESH = "b";
+    private static final String EDITABLE_MESH = hostSymbol("editableMesh");
     private static final String CREATE_ACTION_PACK = "createActionPack";
-    private static final String FRAME_FOR_MESH = "a";
+    private static final String FRAME_FOR_MESH = hostSymbol("frameForMesh");
     private static final String MESH_POSITIONS = "getGlPositions";
-    private static final String TO_MIRROR_SPACE = "b";
+    private static final String TO_MIRROR_SPACE = hostSymbol("toMirrorSpace");
     private static final String GET_X = "getX";
     private static final String GET_Y = "getY";
-    private static final String MIRROR_POSITION = "c";
+    private static final String MIRROR_POSITION = hostSymbol("nativeMeshMirrorBridge.mirrorPosition");
     private static final int XY_STRIDE = 2;
     private static final int ORIGIN = 0;
     private static final float MIDPOINT = 0.5f;
@@ -270,7 +288,7 @@ public final class NativeMeshMirrorBridge {
                     MeshMirrorGeometry.covering(line, nativeSegment.firstCorner, nativeSegment.oppositeCorner);
             if (!invokeVoid(
                     nativeSegment.drawer,
-                    "a",
+                    HOST_DRAW_AXES_LINE_METHOD,
                     vector(drawImpl, segment.start()),
                     vector(drawImpl, segment.end()),
                     color,
@@ -367,7 +385,8 @@ public final class NativeMeshMirrorBridge {
             final Object defaults)
             throws ReflectiveOperationException {
         if (drawer == null) throw new NoSuchMethodException("drawer");
-        for (final Method method : MethodHandleCache.declaredOverloads(drawer.getClass(), "a", 8)) {
+        for (final Method method :
+                MethodHandleCache.declaredOverloads(drawer.getClass(), HOST_LEGACY_AXIS_DRAW_METHOD, 8)) {
             if (!Modifier.isStatic(method.getModifiers())) continue;
             try {
                 if (!method.canAccess(null)) ReflectAccess.open(method);
@@ -431,17 +450,17 @@ public final class NativeMeshMirrorBridge {
 
     private static NativeSegment nativeSegment(final Object drawImpl, final float axisValue, final boolean vertical)
             throws ReflectiveOperationException {
-        final Object viewContext = invoke(drawImpl, "a");
-        final Object completePack = invoke(drawImpl, "b");
+        final Object viewContext = invoke(drawImpl, HOST_NATIVE_SEGMENT_VIEW_CONTEXT);
+        final Object completePack = invoke(drawImpl, HOST_NATIVE_SEGMENT_COMPLETE_PACK);
         final Object renderSystem = invoke(viewContext, "getRenderSystem");
-        final Object drawer = invoke(renderSystem, "b");
+        final Object drawer = invoke(renderSystem, HOST_NATIVE_SEGMENT_DRAWER);
         final Object sceneGraph = invoke(viewContext, "getSceneGraph");
         final Object objectsOnCanvas = invoke(sceneGraph, "getObjectsOnCanvas");
         final Object sortingLayer =
-                staticField(drawImpl.getClass().getClassLoader(), "com.live2d.graphics3d.component.a.c$b", "a");
-        if (!invokeVoid(drawer, "a", objectsOnCanvas)
-                || !invokeVoid(drawer, "a", sortingLayer)
-                || !invokeVoid(drawer, "a", 51)) return null;
+                staticField(drawImpl.getClass().getClassLoader(), HOST_SORTING_LAYER, HOST_SORTING_LAYER2);
+        if (!invokeVoid(drawer, HOST_DRAWER_SORT_ORDER_METHOD, objectsOnCanvas)
+                || !invokeVoid(drawer, HOST_DRAWER_SORT_ORDER_METHOD, sortingLayer)
+                || !invokeVoid(drawer, HOST_DRAWER_SORT_ORDER_METHOD, 51)) return null;
 
         final MeshMirrorGeometry.Point[] bounds =
                 viewportBounds(viewContext, completePack, drawImpl.getClass().getClassLoader());
@@ -833,13 +852,13 @@ public final class NativeMeshMirrorBridge {
             }
             final Object mirror = NativeMeshMirrorCounterpartOps.hostMirror(pack);
             if (mirror == null || !NativeMeshMirrorCounterpartOps.hostMirrorEnabled(mirror, pack)) return;
-            final Object scale = call(pack, "aL", NO_PARAMS);
+            final Object scale = call(pack, HOST_MIRROR_MOVE_SELECTED_SCALE, NO_PARAMS);
             if (!(scale instanceof Number number)) return;
             final float tolerance = 20.0f * number.floatValue();
             int moved = 0;
             for (Object context : contexts(pack)) {
-                final Object delta = call(context, "p", NO_PARAMS);
-                final Object mesh = call(context, "b", NO_PARAMS);
+                final Object delta = call(context, HOST_MIRROR_MOVE_SELECTED_DELTA, NO_PARAMS);
+                final Object mesh = call(context, HOST_MIRROR_MOVE_SELECTED_MESH, NO_PARAMS);
                 if (delta == null || mesh == null) continue;
                 final Object selection = call(mesh, "getSelection", NO_PARAMS);
                 final Object selector = call(selection, "getPointSelector", NO_PARAMS);
@@ -1279,7 +1298,7 @@ public final class NativeMeshMirrorBridge {
             if (PopupMeshUndoContract.admitted(actionPack)) {
                 return PopupMeshUndoContract.owns(actionPack, editMode);
             }
-            return call(actionPack, "aP", NO_PARAMS) == editMode;
+            return call(actionPack, HOST_EDIT_MODE_ACTION_PACK, NO_PARAMS) == editMode;
         } catch (ReflectiveOperationException | RuntimeException failure) {
             return false;
         }
@@ -1297,7 +1316,7 @@ public final class NativeMeshMirrorBridge {
     /** Starts one undoable step through the host's own mechanism; never invents an undo group. */
     static Object beginUndoGroup(final Object owner, final String label) {
         try {
-            Method begin = declaredMethod(owner.getClass(), "a", String.class);
+            Method begin = declaredMethod(owner.getClass(), HOST_BEGIN_UNDO_GROUP_BEGIN, String.class);
             if (begin == null) begin = declaredMethod(owner.getClass(), "beginEdit", String.class);
             return begin == null ? null : begin.invoke(owner, label);
         } catch (ReflectiveOperationException | RuntimeException failure) {
@@ -1312,7 +1331,8 @@ public final class NativeMeshMirrorBridge {
             PopupMeshUndoContract.snapshot(actionPack, label, group);
             return;
         }
-        final Method snapshot = declaredMethod(actionPack.getClass(), "d", String.class);
+        final Method snapshot =
+                declaredMethod(actionPack.getClass(), HOST_SNAPSHOT_MESHES_FOR_UNDO_SNAPSHOT, String.class);
         if (snapshot == null) throw new NoSuchMethodException("mesh snapshot helper");
         snapshot.invoke(actionPack, label);
     }
@@ -1329,7 +1349,8 @@ public final class NativeMeshMirrorBridge {
 
     private static void endUndoGroup(final Object owner, final boolean cancelled, final boolean revert)
             throws ReflectiveOperationException {
-        final Method commit = findMethod(owner.getClass(), "a", boolean.class, boolean.class, null);
+        final Method commit =
+                findMethod(owner.getClass(), HOST_END_UNDO_GROUP_COMMIT, boolean.class, boolean.class, null);
         if (commit != null) {
             commit.invoke(owner, cancelled, revert, null);
             return;

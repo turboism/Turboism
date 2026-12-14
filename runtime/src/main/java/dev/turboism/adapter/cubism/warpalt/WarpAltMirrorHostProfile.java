@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.warpalt;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
@@ -67,7 +69,19 @@ public record WarpAltMirrorHostProfile(
         String inputIngressDescriptor,
         String stripGroupField,
         String greenDeltaMethod) {
+    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
+    private static final String HOST_ACTION_CLAIM_DESCRIPTOR_PREFIX = hostSymbol("actionClaimDescriptorPrefix");
 
+    private static final String HOST_ACTION_CLAIM_DESCRIPTOR_SUFFIX = hostSymbol("actionClaimDescriptorSuffix");
+    private static final String HOST_ACTION_DISPATCH_DESCRIPTOR = hostSymbol("actionDispatchDescriptor");
+    private static final String HOST_DRAG_TICK_DESCRIPTOR_SUFFIX = hostSymbol("dragTickDescriptorSuffix");
+    private static final String HOST_DRAG_TICK_METHOD = hostSymbol("dragTickMethod");
+    private static final String HOST_GREEN_TICK_DESCRIPTOR = hostSymbol("greenTickDescriptor");
+    private static final String HOST_GREEN_TICK_METHOD = hostSymbol("greenTickMethod");
+    private static final String HOST_INPUT_INGRESS_DESCRIPTOR = hostSymbol("inputIngressDescriptor");
+    private static final String HOST_STRIP_ICON_SET_OWNER = hostSymbol("stripIconSetOwner");
+    private static final String HOST_STRIP_LAYOUT_DESCRIPTOR_PREFIX = hostSymbol("stripLayoutDescriptorPrefix");
+    private static final String HOST_STRIP_LAYOUT_METHOD = hostSymbol("stripLayoutMethod");
     /** Returns the native ArtMesh point-movement hook owner. */
     public String artMeshMoveOwner() {
         return "com/live2d/cubism/doc/model/drawable/artMesh/MeshPointRefEx";
@@ -99,7 +113,7 @@ public record WarpAltMirrorHostProfile(
 
     /** Returns the internal owner name of the 7-slot icon set class. */
     public String stripIconSetOwner() {
-        return "com/live2d/cubism/view/context/guiEntity/q";
+        return HOST_STRIP_ICON_SET_OWNER;
     }
 
     /** Target-class table carrying the reviewed class scope and every version-varying name. */
@@ -147,8 +161,8 @@ public record WarpAltMirrorHostProfile(
     }
 
     private static final String WARP_POINT_REF = "com/live2d/cubism/doc/model/deformer/warp/WarpPointRef";
-    private static final String DRAG_TICK = "com/live2d/cubism/view/context/temporaryHandler/a";
-    private static final String GREEN_TICK = "com/live2d/cubism/doc/model/deformer/warp/a$b";
+    private static final String DRAG_TICK = hostSymbol("dragTickOwner");
+    private static final String GREEN_TICK = hostSymbol("greenTickOwner");
     private static final String POINT_SELECTOR = "com/live2d/doc/selection/PointSelector";
     private static final String ACTION_DISPATCH = "com/live2d/cubism/view/context/actionManager/CEActionManager";
     private static final String INPUT_INGRESS = "com/live2d/cubism/view/context/CEViewContext";
@@ -172,16 +186,16 @@ public record WarpAltMirrorHostProfile(
                 "moveToOnLocal",
                 "(Lcom/live2d/graphics3d/type/GVector2;F)V",
                 DRAG_TICK,
-                "b",
-                "(Lcom/live2d/graphics3d/type/GVector2;" + "Lcom/live2d/cubism/view/context/actionManager/aG;)V",
+                HOST_DRAG_TICK_METHOD,
+                "(Lcom/live2d/graphics3d/type/GVector2;" + HOST_DRAG_TICK_DESCRIPTOR_SUFFIX,
                 TargetClassTable.value(TABLE, version, STRIP_OWNER_VALUE),
                 TargetClassTable.value(TABLE, version, STRIP_MOUNT_METHOD_VALUE),
                 "()V",
-                "a",
-                "(Lcom/live2d/cubism/view/context/actionManager/N;" + "Lcom/live2d/graphics3d/entity/GEntity;)V",
+                HOST_STRIP_LAYOUT_METHOD,
+                HOST_STRIP_LAYOUT_DESCRIPTOR_PREFIX + "Lcom/live2d/graphics3d/entity/GEntity;)V",
                 GREEN_TICK,
-                "b",
-                "(Lcom/live2d/cubism/view/context/actionManager/N;)V",
+                HOST_GREEN_TICK_METHOD,
+                HOST_GREEN_TICK_DESCRIPTOR,
                 POINT_SELECTOR,
                 "add",
                 "(Lcom/live2d/doc/selection/IPointRef;FZ)Z",
@@ -189,13 +203,12 @@ public record WarpAltMirrorHostProfile(
                 "(Lcom/live2d/doc/selection/IPointRef;F)V",
                 ACTION_DISPATCH,
                 "mouseAction",
-                "(Lcom/live2d/cubism/view/context/actionManager/N;)V",
+                HOST_ACTION_DISPATCH_DESCRIPTOR,
                 "setCurrentAction",
-                "(Lcom/live2d/cubism/view/context/actionManager/a;"
-                        + "Lcom/live2d/cubism/view/context/actionManager/N;)V",
+                HOST_ACTION_CLAIM_DESCRIPTOR_PREFIX + HOST_ACTION_CLAIM_DESCRIPTOR_SUFFIX,
                 INPUT_INGRESS,
                 "onInputEvent_exe",
-                "(Lcom/live2d/ui/event/h;)V",
+                HOST_INPUT_INGRESS_DESCRIPTOR,
                 TargetClassTable.value(TABLE, version, STRIP_GROUP_FIELD_VALUE),
                 TargetClassTable.value(TABLE, version, GREEN_DELTA_METHOD_VALUE));
     }

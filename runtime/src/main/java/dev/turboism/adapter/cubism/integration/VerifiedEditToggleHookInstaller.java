@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.integration;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -43,8 +45,8 @@ public final class VerifiedEditToggleHookInstaller implements AutoCloseable {
             EditorIntegrationSettingsDialogSelectorContract.EDIT_TOGGLE_CAPABILITY_ID;
     private static final String BUILD_HOOK_ALIAS = EditorIntegrationSettingsDialogSelectorContract.BUILD_HOOK_ALIAS;
 
-    private static final String BUILD_OWNER = "com/live2d/cubism/doc/webSocket/y";
-    private static final String BUILD_NAME = "b";
+    private static final String BUILD_OWNER = hostSymbol("buildOwner");
+    private static final String BUILD_NAME = hostSymbol("buildName");
     private static final int BUILD_REQUIRED_ACCESS = 0x0012; // ACC_PRIVATE | ACC_FINAL
 
     private final Instrumentation instrumentation;

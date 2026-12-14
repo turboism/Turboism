@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.temporarydeform;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformOption;
@@ -34,10 +36,10 @@ final class NativeTemporaryDeformToolDetailAdapter {
 
     static final String OPTIONS_PANEL_MARKER = "turboism.temporaryDeform.toolDetailOptions";
 
-    private static final String INSPECTOR_FIELD = "a";
-    private static final String ROOT_VBOX_FIELD = "d";
-    private static final String UNBIND_BUTTON_FIELD = "f";
-    private static final String WARP_SPLIT_BOX_FIELD = "m";
+    private static final String INSPECTOR_FIELD = hostSymbol("inspectorField");
+    private static final String ROOT_VBOX_FIELD = hostSymbol("rootVboxField");
+    private static final String UNBIND_BUTTON_FIELD = hostSymbol("unbindButtonField");
+    private static final String WARP_SPLIT_BOX_FIELD = hostSymbol("warpSplitBoxField");
 
     private static final String ENUM_COMBO_FIELD = "comboBox";
     private static final String COMBO_BOX_CLASS = "com.live2d.ui.control.CComboBox2";

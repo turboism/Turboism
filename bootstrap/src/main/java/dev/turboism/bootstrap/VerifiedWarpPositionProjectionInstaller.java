@@ -1,5 +1,7 @@
 package dev.turboism.bootstrap;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.geometry.WarpPositionProjectionBridge;
@@ -21,6 +23,10 @@ import java.util.Optional;
  * contract table and its dependency-body proof. It requires Java 17 or newer.</p>
  */
 final class VerifiedWarpPositionProjectionInstaller implements VerifiedHookInstaller {
+    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
+    private static final String HOST_HELPER_OVERLOAD_METHOD = hostSymbol("helperOverloadMethod");
+
+    private static final String HOST_REFS_ACCESSOR_METHOD = hostSymbol("refsAccessorMethod");
     static final String HOOK_ID = "cubism.warp-position-projection";
 
     /** The admission row this hook froze: policy id, kill-switch semantics and JVM predicate. */
@@ -102,8 +108,9 @@ final class VerifiedWarpPositionProjectionInstaller implements VerifiedHookInsta
             refs.getMethod("getPos"),
             vector.getMethod("setX", float.class),
             vector.getMethod("setY", float.class),
-            helper.getMethod("a", float[].class, int.class, int.class, vector, int.class, Object.class),
-            helper.getMethod("a", float[].class, int.class, int.class, vector)
+            helper.getMethod(
+                    HOST_HELPER_OVERLOAD_METHOD, float[].class, int.class, int.class, vector, int.class, Object.class),
+            helper.getMethod(HOST_HELPER_OVERLOAD_METHOD, float[].class, int.class, int.class, vector)
         }) {
             final Class<?> owner = method.getDeclaringClass();
             VerifiedHookInstallerSupport.attestClassSource(
@@ -129,8 +136,13 @@ final class VerifiedWarpPositionProjectionInstaller implements VerifiedHookInsta
                 "<init>",
                 MethodType.methodType(void.class, origin, int.class, form).descriptorString(),
                 observed);
-        verifyMethod(source, refs, "a", MethodType.methodType(void.class, form).descriptorString(), observed);
-        verifyMethod(source, refs, "a", "()I", observed);
+        verifyMethod(
+                source,
+                refs,
+                HOST_REFS_ACCESSOR_METHOD,
+                MethodType.methodType(void.class, form).descriptorString(),
+                observed);
+        verifyMethod(source, refs, HOST_REFS_ACCESSOR_METHOD, "()I", observed);
         contract.requireUnchanged(source.artifact());
         return List.of(
                 WeaveTarget.single(target, transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure));

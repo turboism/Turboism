@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.integration;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -45,8 +47,8 @@ public final class VerifiedEditApiDispatchInstaller implements AutoCloseable {
     private static final String CAPABILITY_ID = EditorIntegrationWebSocketSelectorContract.DISPATCH_CAPABILITY_ID;
     private static final String DISPATCH_ENTRY_ALIAS = "cubism.integration.websocket.dispatch.on-message";
 
-    private static final String DISPATCH_OWNER = "com/live2d/cubism/doc/webSocket/l";
-    private static final String DISPATCH_NAME = "a";
+    private static final String DISPATCH_OWNER = hostSymbol("dispatchOwner");
+    private static final String DISPATCH_NAME = hostSymbol("dispatchName");
     private static final String DISPATCH_DESCRIPTOR = "(Ljava/lang/String;Lorg/java_websocket/WebSocket;)V";
     private static final int DISPATCH_REQUIRED_ACCESS = 0x0012; // ACC_PRIVATE | ACC_FINAL
 

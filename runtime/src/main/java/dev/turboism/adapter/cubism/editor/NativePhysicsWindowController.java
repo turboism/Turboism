@@ -13,6 +13,7 @@ import static dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.re
 import static dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.readFloat;
 import static dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.readInt;
 import static dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.type;
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.core.reflect.ReflectAccess;
@@ -49,48 +50,49 @@ import javax.swing.SwingUtilities;
 final class NativePhysicsWindowController {
 
     private static final String VIEWER_CLASS = "com.live2d.cubism.doc.modeling.ui.viewer.ViewerUI_Main";
+
     private static final String VIEWER_MAIN_PANEL_CLASS = VIEWER_CLASS + "$MainPanel";
     private static final String VIEWER_MAIN_PANEL_OWNER_FIELD = "this$0";
     private static final String PREVIEW_PANEL_OWNER_FIELD = "this$0";
-    private static final String VIEWER_PANEL_MAIN_GETTER = "a";
-    private static final String VIEWER_DIALOG_WRAPPER_GETTER = "b";
-    private static final String DIALOG_WINDOW_WRAPPER_GETTER = "h";
+    private static final String VIEWER_PANEL_MAIN_GETTER = hostSymbol("viewerPanelMainGetter");
+    private static final String VIEWER_DIALOG_WRAPPER_GETTER = hostSymbol("viewerDialogWrapperGetter");
+    private static final String DIALOG_WINDOW_WRAPPER_GETTER = hostSymbol("dialogWindowWrapperGetter");
     private static final String WINDOW_SWING_GETTER = "getJWindow";
     private static final String COMPONENT_SWING_GETTER = "getJComponent";
-    private static final String VIEWER_PANEL_GETTER = "c";
-    private static final String VIEWER_PANEL_MODEL_DRAW_GETTER = "d";
-    private static final String VIEWER_PANEL_TABS_GETTER = "m";
-    private static final String VIEWER_PANEL_PHYSICS_GETTER = "l";
-    private static final String VIEWER_STATE_GETTER = "a";
-    private static final String VIEWER_MENU_BAR_GETTER = "e";
-    private static final String VIEWER_FPS_COMBO_FIELD = "x";
-    private static final String VIEWER_MOTION_MANAGER_GETTER = "x";
-    private static final String VIEWER_PREVIEW_MODE_FIELD = "w";
-    private static final String VIEWER_PREVIEW_ZOOM_FIELD = "z";
-    private static final String VIEWER_DIALOGS_GETTER = "y";
-    private static final String MOTION_MANAGER_SHUFFLE_GETTER = "e";
-    private static final String SHUFFLE_STATE_READ = "a";
-    private static final String SHUFFLE_STATE_WRITE = "a";
+    private static final String VIEWER_PANEL_GETTER = hostSymbol("viewerPanelGetter");
+    private static final String VIEWER_PANEL_MODEL_DRAW_GETTER = hostSymbol("viewerPanelModelDrawGetter");
+    private static final String VIEWER_PANEL_TABS_GETTER = hostSymbol("viewerPanelTabsGetter");
+    private static final String VIEWER_PANEL_PHYSICS_GETTER = hostSymbol("viewerPanelPhysicsGetter");
+    private static final String VIEWER_STATE_GETTER = hostSymbol("viewerStateGetter");
+    private static final String VIEWER_MENU_BAR_GETTER = hostSymbol("viewerMenuBarGetter");
+    private static final String VIEWER_FPS_COMBO_FIELD = hostSymbol("viewerFpsComboField");
+    private static final String VIEWER_MOTION_MANAGER_GETTER = hostSymbol("viewerMotionManagerGetter");
+    private static final String VIEWER_PREVIEW_MODE_FIELD = hostSymbol("viewerPreviewModeField");
+    private static final String VIEWER_PREVIEW_ZOOM_FIELD = hostSymbol("viewerPreviewZoomField");
+    private static final String VIEWER_DIALOGS_GETTER = hostSymbol("viewerDialogsGetter");
+    private static final String MOTION_MANAGER_SHUFFLE_GETTER = hostSymbol("motionManagerShuffleGetter");
+    private static final String SHUFFLE_STATE_READ = hostSymbol("shuffleStateRead");
+    private static final String SHUFFLE_STATE_WRITE = hostSymbol("shuffleStateWrite");
     private static final String FPS_COMBO_ITEMS = "getItems";
     private static final String FPS_COMBO_SELECTED_INDEX = "setSelectedIndex";
 
-    private static final String FLAG_PHYSICS_GETTER = "q";
-    private static final String FLAG_PHYSICS_SETTER = "e";
-    private static final String FLAG_CURSOR_GETTER = "p";
-    private static final String FLAG_CURSOR_SETTER = "d";
-    private static final String FLAG_AUTO_BLINK_GETTER = "n";
-    private static final String FLAG_AUTO_BLINK_SETTER = "b";
-    private static final String FLAG_BREATH_GETTER = "o";
-    private static final String FLAG_BREATH_SETTER = "c";
-    private static final String FLAG_PHYSICS_LOG_GETTER = "r";
-    private static final String FLAG_PHYSICS_LOG_SETTER = "f";
-    private static final String FLAG_LOOP_GETTER = "t";
-    private static final String FLAG_LOOP_SETTER = "h";
+    private static final String FLAG_PHYSICS_GETTER = hostSymbol("flagPhysicsGetter");
+    private static final String FLAG_PHYSICS_SETTER = hostSymbol("flagPhysicsSetter");
+    private static final String FLAG_CURSOR_GETTER = hostSymbol("flagCursorGetter");
+    private static final String FLAG_CURSOR_SETTER = hostSymbol("flagCursorSetter");
+    private static final String FLAG_AUTO_BLINK_GETTER = hostSymbol("flagAutoBlinkGetter");
+    private static final String FLAG_AUTO_BLINK_SETTER = hostSymbol("flagAutoBlinkSetter");
+    private static final String FLAG_BREATH_GETTER = hostSymbol("flagBreathGetter");
+    private static final String FLAG_BREATH_SETTER = hostSymbol("flagBreathSetter");
+    private static final String FLAG_PHYSICS_LOG_GETTER = hostSymbol("flagPhysicsLogGetter");
+    private static final String FLAG_PHYSICS_LOG_SETTER = hostSymbol("flagPhysicsLogSetter");
+    private static final String FLAG_LOOP_GETTER = hostSymbol("flagLoopGetter");
+    private static final String FLAG_LOOP_SETTER = hostSymbol("flagLoopSetter");
 
-    private static final String ANGLE_INTERPOLATION_CLASS = "com.live2d.cubism.doc.gameData.physics.b";
-    private static final String ANGLE_INTERPOLATION_COMPANION_FIELD = "a";
-    private static final String ANGLE_INTERPOLATION_READ = "a";
-    private static final String ANGLE_INTERPOLATION_WRITE = "a";
+    private static final String ANGLE_INTERPOLATION_CLASS = hostSymbol("angleInterpolationClass");
+    private static final String ANGLE_INTERPOLATION_COMPANION_FIELD = hostSymbol("angleInterpolationCompanionField");
+    private static final String ANGLE_INTERPOLATION_READ = hostSymbol("angleInterpolationRead");
+    private static final String ANGLE_INTERPOLATION_WRITE = hostSymbol("angleInterpolationWrite");
 
     private static final String HIT_AREA_READ = "isHitAreaVisible";
     private static final String HIT_AREA_WRITE = "setHitAreaVisible";
@@ -121,7 +123,7 @@ final class NativePhysicsWindowController {
 
     private static final String SCENE_BLENDING_GETTER = "getSceneBlendingSettings";
     private static final String ANIMATION_GETTER = "getAnimation";
-    private static final String ANIMATION_FILE_GETTER = "d";
+    private static final String ANIMATION_FILE_GETTER = hostSymbol("animationFileGetter");
     private static final String PLAYLISTS_GETTER = "getPlaylists";
     private static final String SCENE_GROUPS_GETTER = "getSceneGroups";
     private static final String SELECTED_PLAYLIST_GETTER = "getSelectedPlaylistGuid";
@@ -144,32 +146,34 @@ final class NativePhysicsWindowController {
     private static final String UNDO_MANAGER_GETTER = "getUndoManager";
     private static final String UNDO_ACTION = "undo";
     private static final String REDO_ACTION = "redo";
-    private static final String OUTPUT_ROWS_COPY = "f";
-    private static final String OUTPUT_ROWS_PASTE = "g";
+    private static final String OUTPUT_ROWS_COPY = hostSymbol("outputRowsCopy");
+    private static final String OUTPUT_ROWS_PASTE = hostSymbol("outputRowsPaste");
     private static final String RANDOM_POSE_LABEL_KEY = "CUB3-3266";
 
-    private static final String MESSAGE_BUNDLE_CLASS = "b.c";
-    private static final String MESSAGE_BUNDLE_INSTANCE_FIELD = "a";
-    private static final String MESSAGE_BUNDLE_LOOKUP = "a";
+    private static final String MESSAGE_BUNDLE_CLASS = hostSymbol("nativePhysicsWindowController.messageBundleClass");
+    private static final String MESSAGE_BUNDLE_INSTANCE_FIELD =
+            hostSymbol("nativePhysicsWindowController.messageBundleInstanceField");
+    private static final String MESSAGE_BUNDLE_LOOKUP = hostSymbol("nativePhysicsWindowController.messageBundleLookup");
 
     private static final String CONFIG_CLASS = "com.live2d.util.UUConfig";
-    private static final String CONFIG_SINGLETON_FIELD = "a";
-    private static final String CONFIG_READ = "a";
+    private static final String CONFIG_SINGLETON_FIELD =
+            hostSymbol("nativePhysicsWindowController.configSingletonField");
+    private static final String CONFIG_READ = hostSymbol("nativePhysicsWindowController.configRead");
     private static final String AUTO_UPDATE_MAX_OUTPUT_CONFIG_KEY =
             "ViewerPhysicsUI.checkBtnAutoUpdateOutput.isSelected";
-    private static final String OUTPUT_SETTINGS_DIALOG_CLASS_SUFFIX =
-            "com.live2d.cubism.doc.modeling.ui.viewer.physics.cU";
-    private static final String OUTPUT_SETTINGS_CHECKBOX_GETTER = "l";
+    private static final String OUTPUT_SETTINGS_DIALOG_CLASS_SUFFIX = hostSymbol("outputSettingsDialogClassSuffix");
+    private static final String OUTPUT_SETTINGS_CHECKBOX_GETTER = hostSymbol("outputSettingsCheckboxGetter");
     private static final String CHECKBOX_SELECTED_SETTER = "setSelected";
 
-    private static final String VIEWER_FADE_TYPE_GETTER = "s";
-    private static final String VIEWER_FADE_DURATION_GETTER = "r";
-    private static final String VIEWER_INTERVAL_GETTER = "t";
+    private static final String VIEWER_FADE_TYPE_GETTER = hostSymbol("viewerFadeTypeGetter");
+    private static final String VIEWER_FADE_DURATION_GETTER = hostSymbol("viewerFadeDurationGetter");
+    private static final String VIEWER_INTERVAL_GETTER = hostSymbol("viewerIntervalGetter");
     private static final String SLIDABLE_VALUE_WRITE = "setValue";
     private static final String PLAYLIST_ITEMS_SETTER = "setList";
-    private static final String APP_CONTROLLER_CLASS = "com.live2d.cubism.appCtrlImpl.ar";
-    private static final String APP_CONTROLLER_SINGLETON_FIELD = "a";
-    private static final String OPEN_SIMULATOR = "aA";
+    private static final String APP_CONTROLLER_CLASS = hostSymbol("nativePhysicsWindowController.appControllerClass");
+    private static final String APP_CONTROLLER_SINGLETON_FIELD =
+            hostSymbol("nativePhysicsWindowController.appControllerSingletonField");
+    private static final String OPEN_SIMULATOR = hostSymbol("openSimulator");
 
     private static final String AXIS_X = "X";
     private static final String AXIS_Y = "Y";

@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.editor.history;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.adapter.cubism.editor.history.decoder.ModelTargetProjection;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -24,20 +26,22 @@ import java.util.Set;
 
 /** Associates native canvas move gestures with the Undo entry that owns the gesture. */
 final class CanvasMoveGesture {
+
     private static final String CANVAS = "com.jogamp.opengl.awt.GLJPanel";
+
     private static final String APP = "com.live2d.cubism.CEAppCtrl";
     private static final String VIEW = "com.live2d.cubism.view.context.CEViewContext";
     private static final String ACTION_MANAGER = "com.live2d.cubism.view.context.actionManager.CEActionManager";
-    private static final String BOX_ACTION = "com.live2d.cubism.view.context.action.h$a";
-    private static final String ROTATION_POINT_ACTION = "com.live2d.cubism.view.context.action.U$b";
-    private static final String MESH_POINT_ACTION = "com.live2d.cubism.view.context.action.T$e";
-    private static final String POINT_HIT = "com.live2d.doc.selection.m";
+    private static final String BOX_ACTION = hostSymbol("boxAction");
+    private static final String ROTATION_POINT_ACTION = hostSymbol("rotationPointAction");
+    private static final String MESH_POINT_ACTION = hostSymbol("meshPointAction");
+    private static final String POINT_HIT = hostSymbol("pointHit");
     private static final String ROTATION_POINT =
             "com.live2d.cubism.doc.model.deformer.rotation.RotationDeformerPointRef";
     private static final String MESH_POINT = "com.live2d.cubism.doc.model.drawable.artMesh.MeshPointRef";
     private static final String DOCUMENT = "com.live2d.cubism.doc.modeling.CModelingDocument";
     private static final String SELECTOR = "com.live2d.cubism.doc.modeling.CModelingSelector_Main";
-    private static final String ACTION_KIND = "com.live2d.cubism.view.context.boundingBox.ACBoundingBox$a";
+    private static final String ACTION_KIND = hostSymbol("actionKind");
     private static final String UNDO = "com.live2d.undo.ACUndoable";
     private static final String APP_INSTANCE = "access$get_instance$cp";
     private static final String CURRENT_VIEW = "getCurrentViewContext";
@@ -46,14 +50,14 @@ final class CanvasMoveGesture {
     private static final String CURRENT_DOCUMENT = "getCurrentDoc";
     private static final String DOCUMENT_SELECTOR = "getSelector";
     private static final String SELECTED_OBJECTS = "getSelectedObjects";
-    private static final String ACTION_KIND_FIELD = "b";
-    private static final String ACTION_UNDO_FIELD = "q";
-    private static final String POINT_HIT_FIELD = "a";
-    private static final String POINT_GETTER = "a";
+    private static final String ACTION_KIND_FIELD = hostSymbol("actionKindField");
+    private static final String ACTION_UNDO_FIELD = hostSymbol("actionUndoField");
+    private static final String POINT_HIT_FIELD = hostSymbol("pointHitField");
+    private static final String POINT_GETTER = hostSymbol("pointGetter");
     private static final String POINT_SOURCE = "getSource";
-    private static final String ROTATION_UNDO_FIELD = "e";
-    private static final String MESH_UNDO_FIELD = "d";
-    private static final String ACTION_CODE = "a";
+    private static final String ROTATION_UNDO_FIELD = hostSymbol("rotationUndoField");
+    private static final String MESH_UNDO_FIELD = hostSymbol("meshUndoField");
+    private static final String ACTION_CODE = hostSymbol("actionCode");
     private static final int MOVE_HANDLE_CODE = 100;
     private static final int FIRST_TARGET = 0;
     private static final String WARP = "WARP_DEFORMER";

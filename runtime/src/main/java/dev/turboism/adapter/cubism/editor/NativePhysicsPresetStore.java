@@ -14,6 +14,7 @@ import static dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.re
 import static dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.readFloat;
 import static dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.readInt;
 import static dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.type;
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.sdk.cubism.model.PhysicsSettings;
@@ -41,49 +42,51 @@ import java.util.regex.Pattern;
  */
 final class NativePhysicsPresetStore {
 
-    private static final String APP_CONTROLLER_CLASS = "com.live2d.cubism.appCtrlImpl.al";
-    private static final String APP_CONTROLLER_SINGLETON_FIELD = "a";
-    private static final String APP_CONTROLLER_STORE_GETTER = "a";
-    private static final String APP_CONTROLLER_INITIALIZE = "b";
-    private static final String APP_CONTROLLER_PERSIST = "d";
-    private static final String STORE_FACTORY_FIELD = "d";
-    private static final String STORE_LIVE_GETTER = "a";
-    private static final String STORE_RESET_INPUT = "b";
-    private static final String STORE_RESET_PHYSICS_MODEL = "c";
-    private static final String STORE_MERGE_FILE = "b";
-    private static final String STORE_WRITE_FILE = "c";
+    private static final String APP_CONTROLLER_CLASS = hostSymbol("appControllerClass");
+
+    private static final String APP_CONTROLLER_SINGLETON_FIELD = hostSymbol("appControllerSingletonField");
+    private static final String APP_CONTROLLER_STORE_GETTER = hostSymbol("appControllerStoreGetter");
+    private static final String APP_CONTROLLER_INITIALIZE = hostSymbol("appControllerInitialize");
+    private static final String APP_CONTROLLER_PERSIST = hostSymbol("appControllerPersist");
+    private static final String STORE_FACTORY_FIELD = hostSymbol("storeFactoryField");
+    private static final String STORE_LIVE_GETTER = hostSymbol("storeLiveGetter");
+    private static final String STORE_RESET_INPUT = hostSymbol("storeResetInput");
+    private static final String STORE_RESET_PHYSICS_MODEL = hostSymbol("storeResetPhysicsModel");
+    private static final String STORE_MERGE_FILE = hostSymbol("storeMergeFile");
+    private static final String STORE_WRITE_FILE = hostSymbol("storeWriteFile");
 
     private static final String PRESET_CLASS = "com.live2d.cubism.appCtrlImpl.ui.physicsPreset.CPhysicsPreset";
-    private static final String PRESET_INPUT_CLASS = PRESET_CLASS + "$e";
-    private static final String PRESET_PENDULUM_CLASS = PRESET_CLASS + "$g";
-    private static final String PRESET_INPUT_ITEM_CLASS = PRESET_CLASS + "$d";
-    private static final String PRESET_PENDULUM_ITEM_CLASS = PRESET_CLASS + "$f";
-    private static final String PRESET_NORMALIZATION_CLASS = PRESET_CLASS + "$h";
-    private static final String PRESET_INPUT_APPLIER_CLASS = "com.live2d.cubism.appCtrlImpl.ui.physicsPreset.b";
-    private static final String PRESET_PENDULUM_APPLIER_CLASS = "com.live2d.cubism.appCtrlImpl.ui.physicsPreset.d";
+    private static final String PRESET_INPUT_CLASS = PRESET_CLASS + hostSymbol("presetInputClassSuffix");
+    private static final String PRESET_PENDULUM_CLASS = PRESET_CLASS + hostSymbol("presetPendulumClassSuffix");
+    private static final String PRESET_INPUT_ITEM_CLASS = PRESET_CLASS + hostSymbol("presetInputItemClassSuffix");
+    private static final String PRESET_PENDULUM_ITEM_CLASS = PRESET_CLASS + hostSymbol("presetPendulumItemClassSuffix");
+    private static final String PRESET_NORMALIZATION_CLASS =
+            PRESET_CLASS + hostSymbol("presetNormalizationClassSuffix");
+    private static final String PRESET_INPUT_APPLIER_CLASS = hostSymbol("presetInputApplierClass");
+    private static final String PRESET_PENDULUM_APPLIER_CLASS = hostSymbol("presetPendulumApplierClass");
 
     private static final String GET_INPUT_GROUP = "getInputGroup";
     private static final String GET_PHYSICS_MODEL_GROUP = "getPhysicsModelGroup";
     private static final String IS_NOT_EMPTY = "isNotEmpty";
-    private static final String GET_ITEMS = "b";
-    private static final String GET_NAME = "a";
-    private static final String SET_NAME = "a";
-    private static final String GET_POSITION_NORMALIZATION = "d";
-    private static final String GET_ANGLE_NORMALIZATION = "e";
-    private static final String ITEM_SOURCE = "c";
-    private static final String ITEM_WEIGHT = "d";
-    private static final String ITEM_TYPE = "e";
-    private static final String ITEM_REFLECT = "f";
-    private static final String NORMALIZATION_MIN = "c";
-    private static final String NORMALIZATION_DEFAULT = "d";
-    private static final String NORMALIZATION_MAX = "e";
-    private static final String VERTEX_INDEX = "c";
-    private static final String VERTEX_X = "d";
-    private static final String VERTEX_Y = "e";
-    private static final String VERTEX_MOBILITY = "f";
-    private static final String VERTEX_DELAY = "g";
-    private static final String VERTEX_ACCELERATION = "h";
-    private static final String VERTEX_LENGTH = "i";
+    private static final String GET_ITEMS = hostSymbol("getItems");
+    private static final String GET_NAME = hostSymbol("getName");
+    private static final String SET_NAME = hostSymbol("setName");
+    private static final String GET_POSITION_NORMALIZATION = hostSymbol("getPositionNormalization");
+    private static final String GET_ANGLE_NORMALIZATION = hostSymbol("getAngleNormalization");
+    private static final String ITEM_SOURCE = hostSymbol("itemSource");
+    private static final String ITEM_WEIGHT = hostSymbol("itemWeight");
+    private static final String ITEM_TYPE = hostSymbol("itemType");
+    private static final String ITEM_REFLECT = hostSymbol("itemReflect");
+    private static final String NORMALIZATION_MIN = hostSymbol("normalizationMin");
+    private static final String NORMALIZATION_DEFAULT = hostSymbol("normalizationDefault");
+    private static final String NORMALIZATION_MAX = hostSymbol("normalizationMax");
+    private static final String VERTEX_INDEX = hostSymbol("vertexIndex");
+    private static final String VERTEX_X = hostSymbol("vertexX");
+    private static final String VERTEX_Y = hostSymbol("vertexY");
+    private static final String VERTEX_MOBILITY = hostSymbol("vertexMobility");
+    private static final String VERTEX_DELAY = hostSymbol("vertexDelay");
+    private static final String VERTEX_ACCELERATION = hostSymbol("vertexAcceleration");
+    private static final String VERTEX_LENGTH = hostSymbol("vertexLength");
 
     private static final String SET_INPUT_SETTING_FROM_PRESET = "setInputSettingFromPreset";
     private static final String SET_VERTEX_SETTING_FROM_PRESET = "setVertexSettingFromPreset";
@@ -92,9 +95,9 @@ final class NativePhysicsPresetStore {
     private static final String SET_ENABLE = "setEnable";
     private static final String SET_NAME_GROUP = "setName";
 
-    private static final String MESSAGE_BUNDLE_CLASS = "b.c";
-    private static final String MESSAGE_BUNDLE_INSTANCE_FIELD = "a";
-    private static final String MESSAGE_BUNDLE_LOOKUP = "a";
+    private static final String MESSAGE_BUNDLE_CLASS = hostSymbol("messageBundleClass");
+    private static final String MESSAGE_BUNDLE_INSTANCE_FIELD = hostSymbol("messageBundleInstanceField");
+    private static final String MESSAGE_BUNDLE_LOOKUP = hostSymbol("messageBundleLookup");
 
     private static final String FACTORY_PRESET_RESOURCE = "res/values/physics/default_physics_preset40.xml";
     private static final String BUILT_IN_PREFIX = "##";

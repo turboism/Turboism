@@ -9,6 +9,7 @@ import static dev.turboism.adapter.cubism.textureatlas.VerifiedTextureAtlasNativ
 import static dev.turboism.adapter.cubism.textureatlas.VerifiedTextureAtlasNativeInvocationAdapter.STATISTICS_DATA_MODEL_CURRENT_PAGE;
 import static dev.turboism.adapter.cubism.textureatlas.VerifiedTextureAtlasNativeInvocationAdapter.STATISTICS_PAGE_STATE_ATLAS;
 import static dev.turboism.adapter.cubism.textureatlas.VerifiedTextureAtlasNativeInvocationAdapter.STATISTICS_VIEW_DATA_MODEL;
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasAutoLayoutOptions;
@@ -52,7 +53,14 @@ import javax.swing.SwingUtilities;
  * {@link RuntimeTextureAtlasEditorUi}.
  */
 public final class RuntimeTextureAtlasEditorSession implements TextureAtlasEditorSession {
+    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
+    private static final String HOST_AUTO_LAYOUT_ALLOW_ROTATION_SETTER = hostSymbol("autoLayoutAllowRotationSetter");
 
+    private static final String HOST_AUTO_LAYOUT_BOUNDS_SETTER = hostSymbol("autoLayoutBoundsSetter");
+    private static final String HOST_AUTO_LAYOUT_MARGIN_SETTER = hostSymbol("autoLayoutMarginSetter");
+    private static final String HOST_AUTO_LAYOUT_SCALE_SETTER = hostSymbol("autoLayoutScaleSetter");
+    private static final String HOST_PAGE_STATE_PRIMARY_ACCESSOR = hostSymbol("pageStatePrimaryAccessor");
+    private static final String HOST_PAGE_STATE_SECONDARY_ACCESSOR = hostSymbol("pageStateSecondaryAccessor");
     private static final String CMD_TEXTURE_ATLAS = "CMD_TEXTURE_ATLAS";
     private static final String EDIT_LAYER_IMAGE = "cubism.texture-atlas.scale-lock.edit-layer-image";
     private static final String IMAGE_GUID = "cubism.texture-atlas.image.guid";
@@ -483,7 +491,7 @@ public final class RuntimeTextureAtlasEditorSession implements TextureAtlasEdito
 
     private static Object extractPageState(final VerifiedMemberResolver resolver, final Component tabComponent) {
         if (tabComponent == null) return null;
-        for (String methodName : List.of("c", "g")) {
+        for (String methodName : List.of(HOST_PAGE_STATE_PRIMARY_ACCESSOR, HOST_PAGE_STATE_SECONDARY_ACCESSOR)) {
             try {
                 final Method method = tabComponent.getClass().getMethod(methodName);
                 if (method.getParameterCount() != 0) continue;
@@ -535,10 +543,14 @@ public final class RuntimeTextureAtlasEditorSession implements TextureAtlasEdito
     private static Object buildAutoLayoutSettings(
             final Class<?> settingsType, final TextureAtlasAutoLayoutOptions options) throws Exception {
         final Object settings = settingsType.getConstructor().newInstance();
-        settingsType.getMethod("a", int.class).invoke(settings, options.margin());
-        settingsType.getMethod("a", boolean.class).invoke(settings, options.allowRotation());
-        settingsType.getMethod("b", boolean.class).invoke(settings, options.useModelImageBounds());
-        settingsType.getMethod("a", double.class).invoke(settings, options.scale());
+        settingsType.getMethod(HOST_AUTO_LAYOUT_MARGIN_SETTER, int.class).invoke(settings, options.margin());
+        settingsType
+                .getMethod(HOST_AUTO_LAYOUT_ALLOW_ROTATION_SETTER, boolean.class)
+                .invoke(settings, options.allowRotation());
+        settingsType
+                .getMethod(HOST_AUTO_LAYOUT_BOUNDS_SETTER, boolean.class)
+                .invoke(settings, options.useModelImageBounds());
+        settingsType.getMethod(HOST_AUTO_LAYOUT_SCALE_SETTER, double.class).invoke(settings, options.scale());
         return settings;
     }
 

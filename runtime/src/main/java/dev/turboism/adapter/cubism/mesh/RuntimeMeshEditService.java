@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.mesh;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.sdk.cubism.mesh.MeshEdgeRef;
 import dev.turboism.sdk.cubism.mesh.MeshEditResult;
@@ -27,6 +29,8 @@ import java.util.function.Supplier;
  * guessed.</p>
  */
 public final class RuntimeMeshEditService implements MeshEditService {
+    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
+    private static final String HOST_MESHES_MESH = hostSymbol("meshes.mesh");
 
     @Override
     public MeshSnapshot snapshot() {
@@ -346,7 +350,7 @@ public final class RuntimeMeshEditService implements MeshEditService {
         final List<Object> meshes = new ArrayList<>();
         if (!(data instanceof Iterable<?> iterable)) return meshes;
         for (Object entry : iterable) {
-            final Object mesh = NativeMeshMirrorBridge.call(entry, "b", new Class<?>[0]);
+            final Object mesh = NativeMeshMirrorBridge.call(entry, HOST_MESHES_MESH, new Class<?>[0]);
             if (mesh != null) meshes.add(mesh);
         }
         return meshes;

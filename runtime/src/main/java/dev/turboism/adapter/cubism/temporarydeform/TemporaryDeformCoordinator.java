@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.temporarydeform;
 
 import static dev.turboism.mapping.selector.ModelingSelectionSelectorContract.*;
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.SelectorAdmission;
@@ -26,15 +27,17 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * synchronization, and native temporary handler activation on the EDT.
  */
 public final class TemporaryDeformCoordinator implements AutoCloseable, NativeTemporaryDeformBridge.Handler {
+    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
+    private static final String HOST_REPAINT_CANVAS_REPAINT = hostSymbol("repaintCanvas.repaint");
 
     private static final String LOG_COMPONENT = "temporary-deform";
-    private static final String MANAGER_FIELD_HANDLER = "b";
-    private static final String MANAGER_ENTER_SNAPSHOT = "m";
-    private static final String MANAGER_ENTER_FINISH = "n";
-    private static final String MANAGER_UNBIND = "i";
-    private static final String MANAGER_ACTION_PACK_HELPER = "b";
-    private static final String ACTION_CONTEXT_CLASS = "com.live2d.cubism.view.context.actionManager.aG";
-    private static final String ACTION_BASE_CLASS = "com.live2d.cubism.view.context.actionManager.N";
+    private static final String MANAGER_FIELD_HANDLER = hostSymbol("managerFieldHandler");
+    private static final String MANAGER_ENTER_SNAPSHOT = hostSymbol("managerEnterSnapshot");
+    private static final String MANAGER_ENTER_FINISH = hostSymbol("managerEnterFinish");
+    private static final String MANAGER_UNBIND = hostSymbol("managerUnbind");
+    private static final String MANAGER_ACTION_PACK_HELPER = hostSymbol("managerActionPackHelper");
+    private static final String ACTION_CONTEXT_CLASS = hostSymbol("temporaryDeformCoordinator.actionContextClass");
+    private static final String ACTION_BASE_CLASS = hostSymbol("temporaryDeformCoordinator.actionBaseClass");
     private static final String COMPLETE_PACK_CLASS = "com.live2d.cubism.pack.CECompletePack";
     private static final String QUALIFIED_ID_SEPARATOR = ":";
 
@@ -416,7 +419,8 @@ public final class TemporaryDeformCoordinator implements AutoCloseable, NativeTe
     private void repaintCanvas(final Object modelingView, final Object actionContext) {
         try {
             final Class<?> baseClass = Class.forName(ACTION_BASE_CLASS, false, hostLoader);
-            final Method repaint = baseClass.getMethod("a", baseClass, boolean.class, int.class, Object.class);
+            final Method repaint =
+                    baseClass.getMethod(HOST_REPAINT_CANVAS_REPAINT, baseClass, boolean.class, int.class, Object.class);
             repaint.invoke(null, actionContext, false, 1, null);
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);

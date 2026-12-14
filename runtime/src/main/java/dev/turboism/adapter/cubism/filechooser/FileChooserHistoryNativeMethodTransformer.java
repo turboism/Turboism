@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.filechooser;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.internal.Requirements;
 import java.lang.instrument.ClassFileTransformer;
@@ -23,6 +25,8 @@ import org.objectweb.asm.Opcodes;
  * while the returned {@code java/io/File} is still on the stack (DUP + call).
  */
 public final class FileChooserHistoryNativeMethodTransformer implements ClassFileTransformer {
+    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
+    private static final String HOST_SWING_SHOW_SAVE_DIALOG_OWNER = hostSymbol("swingShowSaveDialogOwner");
 
     private static final String BRIDGE = "dev/turboism/adapter/cubism/filechooser/NativeFileChooserHistoryBridge";
 
@@ -149,7 +153,7 @@ public final class FileChooserHistoryNativeMethodTransformer implements ClassFil
                     final boolean isInterface) {
                 if (validationDialogShim
                         && opcode == Opcodes.INVOKEVIRTUAL
-                        && owner.equals("com/live2d/ui/swingImpl/m")
+                        && owner.equals(HOST_SWING_SHOW_SAVE_DIALOG_OWNER)
                         && name.equals("showSaveDialog")
                         && descriptor.equals("(Ljava/awt/Component;)I")) {
                     super.visitLdcInsn(method.name() + method.descriptor());

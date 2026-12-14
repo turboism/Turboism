@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.bytecode.ui;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
@@ -25,20 +27,21 @@ import org.objectweb.asm.Opcodes;
  */
 public final class SlidableIntDragTransformer implements ClassFileTransformer {
 
-    static final String BASE_FIELD_OWNER = "com/live2d/ui/control/a/a/b";
+    static final String BASE_FIELD_OWNER = hostSymbol("baseFieldOwner");
+
     static final String BASE_FIELD_DESCRIPTOR = "L" + BASE_FIELD_OWNER + ";";
-    static final String LISTENER_FIELD_NAME = "a";
+    static final String LISTENER_FIELD_NAME = hostSymbol("listenerFieldName");
     static final String MOUSE_DRAGGED_METHOD = "mouseDragged";
     static final String MOUSE_DRAGGED_DESCRIPTOR = "(Ljava/awt/event/MouseEvent;)V";
-    static final String ADJUST_DELTA_METHOD = "d";
+    static final String ADJUST_DELTA_METHOD = hostSymbol("adjustDeltaMethod");
     static final String ADJUST_DELTA_DESCRIPTOR = "(F)F";
-    static final String FIRE_CHANGE_METHOD = "a";
+    static final String FIRE_CHANGE_METHOD = hostSymbol("fireChangeMethod");
     static final String FIRE_CHANGE_DESCRIPTOR = "(FZZ)V";
-    static final String GET_MOUSE_SPEED_METHOD = "t";
+    static final String GET_MOUSE_SPEED_METHOD = hostSymbol("getMouseSpeedMethod");
     static final String GET_MOUSE_SPEED_DESCRIPTOR = "()I";
-    static final String SET_DRAG_COUNT_METHOD = "c";
+    static final String SET_DRAG_COUNT_METHOD = hostSymbol("setDragCountMethod");
     static final String SET_DRAG_COUNT_DESCRIPTOR = "(I)V";
-    static final String GET_LABEL_METHOD = "o";
+    static final String GET_LABEL_METHOD = hostSymbol("getLabelMethod");
     static final String GET_LABEL_DESCRIPTOR = "()Ljavax/swing/JLabel;";
 
     private static final String JLABEL_OWNER = "javax/swing/JLabel";

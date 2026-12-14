@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.warpalt;
 
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+
 import dev.turboism.adapter.cubism.mesh.MirrorAxisColors;
 import dev.turboism.adapter.cubism.mesh.MirrorAxisIcons;
 import dev.turboism.adapter.cubism.mesh.MirrorAxisImage;
@@ -32,6 +34,23 @@ import java.util.WeakHashMap;
 
 /** Native modeling-view axis controls and ArtMesh writes inside the host gesture's undo group. */
 public final class NativeArtMeshSymmetryBridge {
+    /** Host obfuscated names loaded once from the reviewed host-symbols table. */
+    private static final String HOST_AWT_FIELD = hostSymbol("awtField");
+
+    private static final String HOST_COMPONENT_POINT_FIELD = hostSymbol("componentPointField");
+    private static final String HOST_DRAWER_METHOD = hostSymbol("drawerMethod");
+    private static final String HOST_DRAWER_SET_ORDER = hostSymbol("drawerSetOrder");
+    private static final String HOST_DRAWER_TYPE = hostSymbol("drawerType");
+    private static final String HOST_FIND_DRAWER_LINE_DRAWER_TYPE = hostSymbol("findDrawerLine.drawerType");
+    private static final String HOST_FIND_DRAWER_SETTER_DRAWER_TYPE = hostSymbol("findDrawerSetter.drawerType");
+    private static final String HOST_GET_COORD = hostSymbol("getCoord");
+    private static final String HOST_GET_FORM = hostSymbol("getForm");
+    private static final String HOST_GET_INDEX = hostSymbol("getIndex");
+    private static final String HOST_GET_POSITIONS = hostSymbol("getPositions");
+    private static final String HOST_GET_SOURCE = hostSymbol("getSource");
+    private static final String HOST_GET_STEP = hostSymbol("getStep");
+    private static final String HOST_MOVE_REF_METHOD = hostSymbol("moveRefMethod");
+    private static final String HOST_RAW_DRAWER_OF = hostSymbol("rawDrawerOf");
     private static final String REF = "com.live2d.cubism.doc.model.drawable.artMesh.MeshPointRef";
     private static final String EX = REF + "Ex";
     private static final String MODELING_VIEW_CLASS = "com.live2d.cubism.view.context.CEViewContext_ModelingView";
@@ -44,7 +63,7 @@ public final class NativeArtMeshSymmetryBridge {
     private static final String CPOINT_CLASS = "com.live2d.type.CPoint";
     private static final String CCOLOR_CLASS = "com.live2d.type.CColor";
     private static final String CFONT_CLASS = "com.live2d.type.CFont";
-    private static final String LAYER_BASE_CLASS = "com.live2d.graphics3d.component.a.c";
+    private static final String LAYER_BASE_CLASS = hostSymbol("nativeArtMeshSymmetryBridge.layerBaseClass");
     private static final String DRAG_ACTION_PACKAGE = "com.live2d.cubism.view.context.action.";
     private static final String DEFORM_PATH_ACTION_PACKAGE = "com.live2d.cubism.doc.model.extension.controller.";
     private static final String HOST_ADAPTER_PACKAGE = "dev.turboism.";
@@ -1157,17 +1176,22 @@ public final class NativeArtMeshSymmetryBridge {
             this.baseType = baseType;
             this.formType = formType;
             this.vectorType = vectorType;
-            this.getPositions = ViewUiHandles.unreflect(lookup, refType, "h", 0)
+            this.getPositions = ViewUiHandles.unreflect(lookup, refType, HOST_GET_POSITIONS, 0)
                     .asType(MethodType.methodType(float[].class, Object.class));
-            this.getIndex = ViewUiHandles.unreflect(lookup, refType, "a", 0).asType(INT_GETTER_TYPE);
-            this.getStep = ViewUiHandles.unreflect(lookup, refType, "i", 0).asType(INT_GETTER_TYPE);
-            this.getSource = ViewUiHandles.unreflect(lookup, refType, "d", 0).asType(OBJECT_GETTER_TYPE);
-            this.getForm = ViewUiHandles.unreflect(lookup, refType, "g", 0).asType(OBJECT_GETTER_TYPE);
-            this.getCoord = ViewUiHandles.unreflect(lookup, refType, "c", 0).asType(OBJECT_GETTER_TYPE);
+            this.getIndex =
+                    ViewUiHandles.unreflect(lookup, refType, HOST_GET_INDEX, 0).asType(INT_GETTER_TYPE);
+            this.getStep =
+                    ViewUiHandles.unreflect(lookup, refType, HOST_GET_STEP, 0).asType(INT_GETTER_TYPE);
+            this.getSource =
+                    ViewUiHandles.unreflect(lookup, refType, HOST_GET_SOURCE, 0).asType(OBJECT_GETTER_TYPE);
+            this.getForm =
+                    ViewUiHandles.unreflect(lookup, refType, HOST_GET_FORM, 0).asType(OBJECT_GETTER_TYPE);
+            this.getCoord =
+                    ViewUiHandles.unreflect(lookup, refType, HOST_GET_COORD, 0).asType(OBJECT_GETTER_TYPE);
             this.moveRef = tryUnreflect(
                     lookup,
                     refType,
-                    "a",
+                    HOST_MOVE_REF_METHOD,
                     MethodType.methodType(void.class, Object.class, Object.class, float.class),
                     vectorType,
                     float.class);
@@ -1892,8 +1916,8 @@ public final class NativeArtMeshSymmetryBridge {
 
         EventHandles(Class<?> eventType) {
             MethodHandles.Lookup lookup = MethodHandles.lookup();
-            awt = tryUnreflect(lookup, eventType, "f");
-            componentPoint = tryUnreflect(lookup, eventType, "K");
+            awt = tryUnreflect(lookup, eventType, HOST_AWT_FIELD);
+            componentPoint = tryUnreflect(lookup, eventType, HOST_COMPONENT_POINT_FIELD);
         }
 
         private static MethodHandle tryUnreflect(MethodHandles.Lookup lookup, Class<?> type, String name) {
@@ -2039,7 +2063,7 @@ public final class NativeArtMeshSymmetryBridge {
             vectorX = unreflect(lookup, vectorType, "getX", 0).asType(FLOAT_GETTER_TYPE);
             vectorY = unreflect(lookup, vectorType, "getY", 0).asType(FLOAT_GETTER_TYPE);
 
-            MethodHandle rawDrawerOf = unreflect(lookup, renderSystemType, "b", 0);
+            MethodHandle rawDrawerOf = unreflect(lookup, renderSystemType, HOST_RAW_DRAWER_OF, 0);
             drawerOf = rawDrawerOf.asType(OBJECT_GETTER_TYPE);
             getObjectsOnComponent =
                     unreflect(lookup, graphType, "getObjectsOnComponent", 0).asType(OBJECT_GETTER_TYPE);
@@ -2049,7 +2073,7 @@ public final class NativeArtMeshSymmetryBridge {
                     .asType(MethodType.methodType(void.class, Object.class, Object.class));
             drawerSetLayer = findDrawerLayerSetter(lookup, drawerType, loader)
                     .asType(MethodType.methodType(void.class, Object.class, Object.class));
-            drawerSetOrder = unreflectExact(lookup, drawerType, "a", int.class)
+            drawerSetOrder = unreflectExact(lookup, drawerType, HOST_DRAWER_SET_ORDER, int.class)
                     .asType(MethodType.methodType(void.class, Object.class, int.class));
             drawerLine = findDrawerLine(lookup, drawerType, vectorType, loader)
                     .asType(MethodType.methodType(
@@ -2134,7 +2158,7 @@ public final class NativeArtMeshSymmetryBridge {
         private static MethodHandle findDrawerSetter(
                 MethodHandles.Lookup lookup, Class<?> drawerType, Class<?> fallback)
                 throws ReflectiveOperationException {
-            for (Method method : MethodHandleCache.overloads(drawerType, "a", 1)) {
+            for (Method method : MethodHandleCache.overloads(drawerType, HOST_FIND_DRAWER_SETTER_DRAWER_TYPE, 1)) {
                 Class<?> param = method.getParameterTypes()[0];
                 if (param.getName().endsWith("GEntity") || param == fallback) {
                     ReflectAccess.open(method);
@@ -2149,7 +2173,7 @@ public final class NativeArtMeshSymmetryBridge {
                 throws ReflectiveOperationException {
             try {
                 Class<?> layerType = Class.forName(LAYER_BASE_CLASS, false, loader);
-                return unreflectExact(lookup, drawerType, "a", layerType);
+                return unreflectExact(lookup, drawerType, HOST_DRAWER_TYPE, layerType);
             } catch (ClassNotFoundException | NoSuchMethodException ignored) {
                 return findDrawerSetter(lookup, drawerType, Object.class);
             }
@@ -2159,7 +2183,15 @@ public final class NativeArtMeshSymmetryBridge {
                 MethodHandles.Lookup lookup, Class<?> drawerType, Class<?> vectorType, ClassLoader loader)
                 throws ReflectiveOperationException {
             Class<?> colorType = Class.forName(CCOLOR_CLASS, false, loader);
-            return unreflectExact(lookup, drawerType, "a", vectorType, vectorType, colorType, float.class, float.class);
+            return unreflectExact(
+                    lookup,
+                    drawerType,
+                    HOST_FIND_DRAWER_LINE_DRAWER_TYPE,
+                    vectorType,
+                    vectorType,
+                    colorType,
+                    float.class,
+                    float.class);
         }
 
         private static MethodHandle findDrawerText(MethodHandles.Lookup lookup, Class<?> drawerType, ClassLoader loader)
@@ -2169,7 +2201,7 @@ public final class NativeArtMeshSymmetryBridge {
             return unreflectExact(
                     lookup,
                     drawerType,
-                    "a",
+                    HOST_DRAWER_METHOD,
                     String.class,
                     fontType,
                     float.class,
