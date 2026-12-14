@@ -21,6 +21,10 @@ final class AcpChatTheme {
         return background().getGreen() >= LIGHT_THRESHOLD;
     }
 
+    static boolean isDark() {
+        return !light();
+    }
+
     static Color workspace() {
         return light() ? MIST : background();
     }

@@ -1,17 +1,14 @@
 package dev.turboism.plugin.acp;
 
 import dev.turboism.sdk.i18n.PluginLocalization;
-import dev.turboism.sdk.ui.window.TurboismWindowFactory;
 import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
-import java.awt.Font;
 import java.awt.Frame;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
-import java.awt.Image;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.event.MouseAdapter;
@@ -19,10 +16,8 @@ import java.awt.event.MouseEvent;
 import java.awt.event.WindowEvent;
 import javax.swing.BorderFactory;
 import javax.swing.Icon;
-import javax.swing.ImageIcon;
 import javax.swing.JButton;
 import javax.swing.JFrame;
-import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
 
@@ -30,33 +25,23 @@ import javax.swing.SwingUtilities;
 final class AcpTitleBar extends JPanel {
     private static final int EDGE = 5;
     private static final int CORNER = 12;
-    private static final int HEIGHT = 46;
-    private static final int CONTROL = 34;
-    private static final int LOGO = 26;
-    private static final float TITLE_SIZE = 15F;
+    static final int HEIGHT = 46;
+    static final int CONTROL = 34;
     private static final int GAP = 8;
     private static final int DOUBLE_CLICK = 2;
-    private static final String TITLE = "window.agent-title";
     private static final String NAME = "turboism-acp.title-bar";
     private static final String RESTORE = "window.restore";
     private final PluginLocalization localization;
     private final JButton minimize;
     private final JButton maximize;
     private final JButton close;
-    private final JLabel title;
 
     AcpTitleBar(final PluginLocalization localization, final JButton reload, final JButton settings) {
         super(new BorderLayout());
         this.localization = localization;
         setName(NAME);
         setBorder(BorderFactory.createEmptyBorder(0, CORNER, 0, 0));
-        title = new JLabel(localization.text(TITLE));
-        title.setFont(title.getFont()
-                .deriveFont(Font.BOLD, Math.max(TITLE_SIZE, title.getFont().getSize2D())));
-        final Image logo = TurboismWindowFactory.windowIcon();
-        if (logo != null) title.setIcon(new ImageIcon(logo.getScaledInstance(LOGO, LOGO, Image.SCALE_SMOOTH)));
-        title.setIconTextGap(GAP);
-        add(title, BorderLayout.CENTER);
+        setPreferredSize(new Dimension(0, HEIGHT));
         final JPanel actions = new JPanel(new FlowLayout(FlowLayout.TRAILING, 0, (HEIGHT - CONTROL) / 2));
         final Dimension size = new Dimension(CONTROL, CONTROL);
         reload.setPreferredSize(size);
@@ -73,15 +58,19 @@ final class AcpTitleBar extends JPanel {
         add(actions, BorderLayout.EAST);
     }
 
-    void install(final JFrame frame, final JPanel content) {
+    void install(final JFrame frame, final JPanel content, final Component... extraDragTargets) {
         minimize.addActionListener(event -> frame.setExtendedState(frame.getExtendedState() | Frame.ICONIFIED));
         maximize.addActionListener(event -> toggle(frame));
         close.addActionListener(event -> frame.dispatchEvent(new WindowEvent(frame, WindowEvent.WINDOW_CLOSING)));
         final MouseAdapter move = new Move(frame);
-        title.addMouseListener(move);
-        title.addMouseMotionListener(move);
         addMouseListener(move);
         addMouseMotionListener(move);
+        for (Component target : extraDragTargets) {
+            if (target != null) {
+                target.addMouseListener(move);
+                target.addMouseMotionListener(move);
+            }
+        }
         final MouseAdapter resize = new Resize(frame);
         content.setBorder(BorderFactory.createEmptyBorder(EDGE, EDGE, EDGE, EDGE));
         content.addMouseListener(resize);

@@ -545,7 +545,7 @@ final class AcpChatWindowRenderingTest {
                 assertEquals(1, after.split("结果", -1).length - 1);
 
                 toggleDisclosureWithKeyboard(transcript, "Tools: 1");
-                assertTrue(transcriptText(transcript).contains("▸  Thinking"));
+                assertTrue(transcriptText(transcript).contains("Thinking"));
                 assertFalse(transcriptText(transcript).contains("分析参数"));
                 toggleDisclosureWithKeyboard(transcript, "Thinking");
                 assertTrue(transcriptText(transcript).contains("分析参数"));
@@ -593,8 +593,8 @@ final class AcpChatWindowRenderingTest {
                 } catch (javax.swing.text.BadLocationException failure) {
                     throw new AssertionError(failure);
                 }
-                assertTrue(transcriptText(transcript).contains("▸  检查文件 · in_progress"));
-                assertTrue(transcriptText(transcript).contains("▸  读取参数 · completed"));
+                assertTrue(transcriptText(transcript).contains("检查文件 · in_progress"));
+                assertTrue(transcriptText(transcript).contains("读取参数 · completed"));
                 assertFalse(transcriptText(transcript).contains("ls -la"));
                 assertFalse(transcriptText(transcript).contains("ParamAngleX = 0"));
                 toggleDisclosureWithKeyboard(transcript, "检查文件");
@@ -1058,7 +1058,7 @@ final class AcpChatWindowRenderingTest {
                 window.appendThinking("**第一段");
                 window.appendThinking("思考**");
                 final JTextPane transcript = component(window, "transcript", JTextPane.class);
-                assertTrue(transcriptText(transcript).contains("▸  Thinking"));
+                assertTrue(transcriptText(transcript).contains("Thinking"));
                 assertFalse(transcriptText(transcript).contains("第一段思考"));
                 toggleDisclosureWithKeyboard(transcript, "Thinking");
                 window.appendThinking("，继续分析");
@@ -1070,16 +1070,17 @@ final class AcpChatWindowRenderingTest {
                 String text = transcriptText(transcript);
                 // Summary omits Thinking and shows nested Thinking disclosures inside the expanded group.
                 assertFalse(text.contains("Thinking · Tools: 2"));
-                assertTrue(text.contains("▾  Tools: 2  ·  1 running"));
-                assertEquals(2, text.split("▸  Thinking", -1).length - 1);
+                assertTrue(text.contains("Tools: 2  ·  1 running"));
+                assertEquals(2, text.split("Thinking", -1).length - 1);
                 assertFalse(text.contains("第一段思考"));
                 assertFalse(text.contains("第二段思考"));
-                toggleDisclosureWithKeyboard(transcript, "▸  Thinking");
+                toggleDisclosureWithKeyboard(transcript, "Thinking");
                 text = transcriptText(transcript);
-                assertTrue(text.contains("▾  Thinking"));
+                assertTrue(text.contains("Thinking"));
                 assertTrue(text.indexOf("第一段思考") < text.indexOf("读取模型"));
-                assertTrue(text.indexOf("读取模型") < text.indexOf("▸  Thinking"));
-                assertTrue(text.indexOf("▸  Thinking") < text.indexOf("检查参数"));
+                final int secondThinking = text.indexOf("Thinking", text.indexOf("读取模型"));
+                assertTrue(secondThinking > text.indexOf("读取模型"));
+                assertTrue(secondThinking < text.indexOf("检查参数"));
 
                 window.updateTool("one", "completed", "读取完成");
                 assertFalse(transcriptText(transcript).contains("读取完成"));
@@ -1087,7 +1088,7 @@ final class AcpChatWindowRenderingTest {
                 assertTrue(transcriptText(transcript).contains("读取完成"));
                 toggleDisclosureWithKeyboard(transcript, "Tools: 2");
                 text = transcriptText(transcript);
-                assertTrue(text.contains("▸  Tools: 2"));
+                assertTrue(text.contains("Tools: 2"));
                 assertFalse(text.contains("Thinking"));
                 assertFalse(text.contains("第一段思考"));
                 assertFalse(text.contains("第二段思考"));
@@ -1843,6 +1844,34 @@ final class AcpChatWindowRenderingTest {
             }
         }
         return count;
+    }
+
+    @Test
+    void showConnectedLogsSingleConciseAgentLineAndWrapsFrameWithShadowShell() throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless());
+        SwingUtilities.invokeAndWait(() -> {
+            final var window = new AcpChatWindow(localization(), "pi", "", "");
+            try {
+                final var frame = component(window, "agentFrame", javax.swing.JFrame.class);
+                assertTrue(frame.getContentPane() instanceof AcpWindowShadow);
+                final var shadow = (AcpWindowShadow) frame.getContentPane();
+                shadow.setMaximized(true);
+                assertEquals(new java.awt.Insets(0, 0, 0, 0), shadow.getInsets());
+                shadow.setMaximized(false);
+                assertTrue(shadow.getInsets().bottom > 0);
+
+                window.clearTranscript();
+                window.showConnected(
+                        new AcpClient.AcpAgentInfo("pi", "Pi", "native"),
+                        List.of(),
+                        true,
+                        AcpClient.McpAttachment.STDIO);
+                final var transcript = component(window, "transcript", JTextPane.class);
+                assertEquals("Connected to Pi", transcriptText(transcript).strip());
+            } finally {
+                window.dispose();
+            }
+        });
     }
 
     private static <T> T component(final AcpChatWindow window, final String name, final Class<T> type) {
