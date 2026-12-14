@@ -327,6 +327,41 @@ class SelectionObservationPublisherTest {
         assertEquals(Optional.of("doc-2"), events.get(0).documentId());
     }
 
+    @Test
+    void openingFirstDocumentAfterEmptyBaselinePublishesSwitchEvent() throws Exception {
+        final MutableHostSource source = new MutableHostSource();
+        source.replaceDocument(null);
+        harness(source);
+        final List<Optional<String>> observed = new ArrayList<>();
+        final CountDownLatch firstOpen = new CountDownLatch(1);
+        final CountDownLatch reopenAfterClose = new CountDownLatch(3);
+        final RuntimeEventBroker.Owner owner = broker.admit("plugin.mirror-relation");
+        broker.subscribe(owner.key(), ProjectDocumentLifecycleEvent.class, event -> {
+            if (event instanceof ProjectDocumentLifecycleEvent.After after
+                    && after.operation() == ProjectDocumentLifecycleEvent.Operation.SWITCH_ACTIVE) {
+                observed.add(after.documentId());
+                firstOpen.countDown();
+                reopenAfterClose.countDown();
+            }
+        });
+        owner.activate();
+
+        awaitBaselineCommit();
+        assertTrue(observed.isEmpty(), "empty startup baseline must not emit a spurious switch");
+
+        source.replaceDocument("doc-1");
+        assertTrue(firstOpen.await(5, TimeUnit.SECONDS), "opening first document after empty startup must publish");
+        assertEquals(List.of(Optional.of("doc-1")), List.copyOf(observed));
+
+        source.replaceDocument(null);
+        Await.condition("close transition not observed", () -> observed.size() == 2, Duration.ofSeconds(5));
+        source.replaceDocument("doc-2");
+        assertTrue(
+                reopenAfterClose.await(5, TimeUnit.SECONDS),
+                "opening a document after closing the last document must publish");
+        assertEquals(List.of(Optional.of("doc-1"), Optional.empty(), Optional.of("doc-2")), List.copyOf(observed));
+    }
+
     // -- harness ------------------------------------------------------------
 
     private void harness(final HostSnapshotSource source) {
