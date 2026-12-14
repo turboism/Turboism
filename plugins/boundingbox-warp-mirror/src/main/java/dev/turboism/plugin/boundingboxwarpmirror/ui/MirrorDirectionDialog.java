@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
@@ -28,9 +29,9 @@ import javax.swing.plaf.basic.BasicArrowButton;
 /**
  * Modal direction chooser for the BoundingBox overlay mirror, reusing the legacy
  * visual design: a 3x3 cross of {@link BasicArrowButton}s (button placed on the
- * side the mirror lands on, arrow pointing outward in the copy direction), a
- * default-checked "preserve child objects" box centered above OK/Cancel. OK
- * stays disabled until a direction is picked. Cancelling performs no write.
+ * side the mirror lands on, arrow pointing outward in the copy direction), and a
+ * "preserve child objects" box centered above OK/Cancel. OK stays disabled until
+ * a direction is picked. Cancelling performs no write.
  */
 public final class MirrorDirectionDialog extends JDialog {
 
@@ -49,8 +50,20 @@ public final class MirrorDirectionDialog extends JDialog {
     private Choice result;
 
     public MirrorDirectionDialog(final PluginLocalization localization) {
+        this(localization, true, ignored -> {});
+    }
+
+    public MirrorDirectionDialog(final PluginLocalization localization, final boolean initialPreserveDescendants) {
+        this(localization, initialPreserveDescendants, ignored -> {});
+    }
+
+    public MirrorDirectionDialog(
+            final PluginLocalization localization,
+            final boolean initialPreserveDescendants,
+            final Consumer<Boolean> onPreserveDescendantsChanged) {
         super((Frame) null, localization.text("dialog.title"), true);
         Objects.requireNonNull(localization, "localization");
+        Objects.requireNonNull(onPreserveDescendantsChanged, "onPreserveDescendantsChanged");
         TurboismWindowFactory.style(this);
         setResizable(false);
         setDefaultCloseOperation(DISPOSE_ON_CLOSE);
@@ -115,8 +128,9 @@ public final class MirrorDirectionDialog extends JDialog {
         gridHolder.setOpaque(false);
         gridHolder.add(grid);
 
-        preserveChildren = new JCheckBox(localization.text("dialog.preserveChildren"), true);
+        preserveChildren = new JCheckBox(localization.text("dialog.preserveChildren"), initialPreserveDescendants);
         preserveChildren.setToolTipText(localization.text("dialog.preserveChildren.tooltip"));
+        preserveChildren.addActionListener(event -> onPreserveDescendantsChanged.accept(preserveChildren.isSelected()));
 
         confirm.addActionListener(event -> {
             final WarpMirrorDirection direction = selected.get();

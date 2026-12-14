@@ -69,10 +69,12 @@ Turboism ディストリビューションに同梱されています。イン�
 - `turboism.cubism.model.read`
 - `turboism.cubism.model.write`
 - `turboism.ui.overlay.contribute`
+- `turboism.config.plugin.read`
+- `turboism.config.plugin.write`
 
 ## 개인정보 및 데이터
 
-現在の選択状態とモデルジオメトリのみを読み取り、データの保存や外部送信は一切行いません。
+현재 선택 상태와 모델 지오메트리를 읽으며, 하위 객체 유지 체크박스 상태만 플러그인 설정에 저장합니다. 외부 전송은 전혀 수행하지 않습니다.
 
 ## 상태 및 제한 사항
 
