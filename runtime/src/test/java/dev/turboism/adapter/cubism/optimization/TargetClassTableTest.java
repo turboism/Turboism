@@ -37,6 +37,7 @@ class TargetClassTableTest {
             "model-update-skip",
             "parts-tree-custom-object",
             "physics-editor",
+            "physics-open",
             "project-lifecycle",
             "psd-pass-through-blend",
             "reinit-pair-elision",
