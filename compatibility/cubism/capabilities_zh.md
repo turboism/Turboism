@@ -346,6 +346,7 @@ Cubism Editor 本身缺少相应功能的已确认宿主边界，均经官方更
 | target-classes/`performance-probe.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`physics-acceleration.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`physics-editor.json` | `TargetClassTable` | 5.0.00–5.3.05 |
+| target-classes/`physics-viewer.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`project-lifecycle.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`protected-export.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`psd-pass-through-blend.json` | `TargetClassTable` | 5.0.00–5.3.05 |

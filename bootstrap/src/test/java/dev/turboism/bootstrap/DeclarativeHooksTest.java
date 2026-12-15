@@ -15,6 +15,7 @@ import dev.turboism.adapter.cubism.optimization.inputpath.InputPathElisionTransf
 import dev.turboism.adapter.cubism.optimization.inspector.InspectorPropertyBypassBridge;
 import dev.turboism.adapter.cubism.optimization.meshsetup.SkippedFrameMeshSetupElisionBridge;
 import dev.turboism.adapter.cubism.optimization.physics.PhysicsAccelerationBridge;
+import dev.turboism.adapter.cubism.optimization.physicsviewer.PhysicsViewerBridge;
 import dev.turboism.adapter.cubism.optimization.stateelision.RedundantStateElisionTransformer;
 import dev.turboism.adapter.cubism.optimization.uploadelision.SkippedFrameUploadElisionTransformer;
 import dev.turboism.adapter.cubism.performance.ClipMaskProbeMethodTransformer;
@@ -117,6 +118,8 @@ final class DeclarativeHooksTest {
                     true,
                     "false",
                     false),
+            new GateCase("verified-physics-viewer", PhysicsViewerBridge.VALIDATION_PROPERTY, false, "true", true),
+            new GateCase("verified-physics-viewer", PhysicsViewerBridge.VALIDATION_PROPERTY, true, "false", false),
             new GateCase(
                     LINE_RENDERER_UPLOAD_SPLIT,
                     NativeOptimizationPolicy.LINE_RENDERER_UPLOAD_SPLIT_OVERRIDE,

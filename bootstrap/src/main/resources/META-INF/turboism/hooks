@@ -151,6 +151,8 @@ dev.turboism.bootstrap.ControlAppearanceHookContributor
 @verified-animation-acceleration
 # Zero-allocation physics pendulum evaluation preserving exact IEEE-754 float order.
 @verified-physics-acceleration
+# Physics Settings window: OpenGL render-rate cap and attribute-panel repaint gate.
+@verified-physics-viewer
 # Cached atlas overlay sprites, viewport clipping, drag UI coalescing, and wheel/tab elisions.
 @verified-atlas-interactive-render
 # Memory, OpenGL buffer/texture, undo, image cache, and UI lifecycle leak mitigations.

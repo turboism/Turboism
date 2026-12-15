@@ -33,6 +33,7 @@ dev.turboism.bootstrap.VerifiedUniformLocationInstallerTest.* # exact reference 
 dev.turboism.bootstrap.VerifiedWarpDeformEditAccelerationInstallerTest.* # exact reference artifact not supplied
 dev.turboism.bootstrap.VerifiedEditDragResponsivenessInstallerTest.* # exact reference artifact not supplied
 dev.turboism.bootstrap.VerifiedPhysicsAccelerationInstallerTest.* # exact reference artifact not supplied
+dev.turboism.bootstrap.VerifiedPhysicsViewerInstallerTest.admitsAvailableReviewedCubismArtifacts() # exact reference artifact not supplied
 dev.turboism.bootstrap.VerifiedAnimationAccelerationInstallerTest.* # exact reference artifact not supplied
 dev.turboism.bootstrap.VerifiedWarpPositionProjectionInstallerTest.* # exact reference artifact not supplied
 dev.turboism.bootstrap.VerifiedMemoryLeakMitigationInstallerTest.* # requires local reviewed Cubism reference JARs; offline runs skip by design
@@ -53,6 +54,7 @@ dev.turboism.adapter.cubism.optimization.scenehandler.InputAndRenderWeavesArtifa
 dev.turboism.adapter.cubism.optimization.warpgrid.WarpGridInterpolationArtifactTest.* # requires TURBOISM_CUBISM_REF exact-host evidence.
 dev.turboism.adapter.cubism.optimization.drag.EditDragResponsivenessArtifactTest.* # requires local reviewed Cubism reference JARs; offline runs skip by design.
 dev.turboism.adapter.cubism.optimization.physics.PhysicsAccelerationArtifactTest.* # requires local reviewed Cubism reference JARs; offline runs skip by design.
+dev.turboism.adapter.cubism.optimization.physicsviewer.PhysicsViewerArtifactTest.* # requires local reviewed Cubism reference JARs; offline runs skip by design.
 dev.turboism.adapter.cubism.optimization.animation.AnimationAccelerationArtifactTest.* # requires local reviewed Cubism reference JARs; offline runs skip by design.
 dev.turboism.adapter.cubism.optimization.lineupload.LineRendererUploadSplitArtifactTest.* # requires TURBOISM_CUBISM_REF exact-host evidence.
 dev.turboism.adapter.cubism.optimization.paramrow.ParameterRowRepaintArtifactTest.* # requires TURBOISM_CUBISM_REF exact-host evidence.

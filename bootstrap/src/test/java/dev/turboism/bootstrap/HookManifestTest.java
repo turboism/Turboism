@@ -120,6 +120,7 @@ final class HookManifestTest {
                         DeclarativeHookContributor.class,
                         DeclarativeHookContributor.class,
                         DeclarativeHookContributor.class,
+                        DeclarativeHookContributor.class,
                         // Declarative hot-path family continued: atlas, leak, PSD and picker weaves.
                         DeclarativeHookContributor.class,
                         DeclarativeHookContributor.class,
