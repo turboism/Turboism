@@ -431,6 +431,7 @@ final class NativeOptimizationPolicy {
         dev.turboism.adapter.cubism.optimization.drag.EditDragResponsivenessBridge.setConfiguredDefault(enabled);
         dev.turboism.adapter.cubism.optimization.animation.AnimationAccelerationBridge.setConfiguredDefault(enabled);
         dev.turboism.adapter.cubism.optimization.physics.PhysicsAccelerationBridge.setConfiguredDefault(enabled);
+        dev.turboism.adapter.cubism.optimization.physicsviewer.PhysicsViewerBridge.setConfiguredDefault(enabled);
         return enabled;
     }
 }

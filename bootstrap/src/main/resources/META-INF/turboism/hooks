@@ -107,6 +107,9 @@ dev.turboism.bootstrap.FloatingFrameDisposeHookContributor
 dev.turboism.bootstrap.FloatingTabCloseHookContributor
 dev.turboism.bootstrap.ObjectContextMenuHookContributor
 dev.turboism.bootstrap.PhysicsEditorHookContributor
+# Physics Simulator open path: the preview model holder is rewritten on load, which happens after
+# this hook installs, so no other transformer and no ordering constraint is involved.
+dev.turboism.bootstrap.PhysicsOpenHookContributor
 dev.turboism.bootstrap.BoundingBoxOverlayHookContributor
 dev.turboism.bootstrap.ControlAppearanceHookContributor
 # Measurement-only clipping-mask/transparent-group probe. It injects no
@@ -151,6 +154,8 @@ dev.turboism.bootstrap.ControlAppearanceHookContributor
 @verified-animation-acceleration
 # Zero-allocation physics pendulum evaluation preserving exact IEEE-754 float order.
 @verified-physics-acceleration
+# Physics Settings window: OpenGL render-rate cap and attribute-panel repaint gate.
+@verified-physics-viewer
 # Cached atlas overlay sprites, viewport clipping, drag UI coalescing, and wheel/tab elisions.
 @verified-atlas-interactive-render
 # Memory, OpenGL buffer/texture, undo, image cache, and UI lifecycle leak mitigations.

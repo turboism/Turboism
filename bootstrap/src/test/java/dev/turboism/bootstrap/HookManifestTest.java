@@ -93,6 +93,8 @@ final class HookManifestTest {
                         FloatingTabCloseHookContributor.class,
                         ObjectContextMenuHookContributor.class,
                         PhysicsEditorHookContributor.class,
+                        // Rewrites the preview model holder class on load, which happens after install.
+                        PhysicsOpenHookContributor.class,
                         BoundingBoxOverlayHookContributor.class,
                         ControlAppearanceHookContributor.class,
                         // Measurement-only: no behaviour, no ordering constraints.
@@ -117,6 +119,7 @@ final class HookManifestTest {
                         DeclarativeHookContributor.class,
                         DeclarativeHookContributor.class,
                         // Declarative: warp-deform edit acceleration, one token per weave.
+                        DeclarativeHookContributor.class,
                         DeclarativeHookContributor.class,
                         DeclarativeHookContributor.class,
                         DeclarativeHookContributor.class,

@@ -56,7 +56,7 @@ final class OptimizationCatalogTest {
         assertEquals(32, OptimizationCatalog.launcherFieldNames().size());
         assertEquals(32, OptimizationCatalog.booleanLauncherFieldNames().size());
         assertEquals(13, OptimizationCatalog.rootFieldNames().size());
-        assertEquals(54, OptimizationCatalog.protocols().size(), "49 reported protocols plus 5 probe protocols");
+        assertEquals(55, OptimizationCatalog.protocols().size(), "50 reported protocols plus 5 probe protocols");
     }
 
     private static final java.util.Set<Optimization> DEFAULT_ON = java.util.Set.of(

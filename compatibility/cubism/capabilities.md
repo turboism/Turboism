@@ -346,6 +346,8 @@ Selector contracts and target-class tables that narrow verified capabilities to 
 | target-classes/`performance-probe.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`physics-acceleration.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`physics-editor.json` | `TargetClassTable` | 5.0.00–5.3.05 |
+| target-classes/`physics-open.json` | `TargetClassTable` | 5.0.00–5.3.05 |
+| target-classes/`physics-viewer.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`project-lifecycle.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`protected-export.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`psd-pass-through-blend.json` | `TargetClassTable` | 5.0.00–5.3.05 |

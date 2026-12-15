@@ -1,0 +1,153 @@
+{
+  "default": [
+    "com/live2d/cubism/doc/model/id/CParameterId",
+    "com/live2d/cubism/doc/modeling/ui/viewer/ViewerUI_Main",
+    "com/live2d/cubism/view/palette/timeline/insidePanel/attribute/a/b/a",
+    "com/live2d/cubism/view/palette/timeline/insidePanel/attribute/a/c",
+    "com/live2d/graphics3d/view/glWrapper/GLJPanelWrapper",
+    "com/live2d/ui/container/CBorderPane"
+  ],
+  "values": {
+    "default": {
+      "attributePanelOwner": "com/live2d/cubism/view/palette/timeline/insidePanel/attribute/a/c",
+      "parameterMapMethod": "a",
+      "parameterRowsField": "c",
+      "parameterSyncMethod": "d",
+      "borderPaneField": "l",
+      "parameterRowOwner": "com/live2d/cubism/view/palette/timeline/insidePanel/attribute/a/b/a",
+      "rowIdMethod": "e",
+      "rowValueGetter": "h",
+      "rowValueSetter": "a",
+      "fpsApplyMethod": "B"
+    },
+    "overrides": {
+      "5.0.00": {
+        "attributePanelOwner": "com/live2d/cubism/view/palette/timeline/insidePanel/attribute/a/c",
+        "parameterMapMethod": "a",
+        "parameterRowsField": "c",
+        "parameterSyncMethod": "d",
+        "borderPaneField": "l",
+        "parameterRowOwner": "com/live2d/cubism/view/palette/timeline/insidePanel/attribute/a/b/a",
+        "rowIdMethod": "e",
+        "rowValueGetter": "h",
+        "rowValueSetter": "a"
+      },
+      "5.0.01": {
+        "attributePanelOwner": "com/live2d/cubism/view/palette/timeline/insidePanel/attribute/a/c",
+        "parameterMapMethod": "a",
+        "parameterRowsField": "c",
+        "parameterSyncMethod": "d",
+        "borderPaneField": "l",
+        "parameterRowOwner": "com/live2d/cubism/view/palette/timeline/insidePanel/attribute/a/b/a",
+        "rowIdMethod": "e",
+        "rowValueGetter": "h",
+        "rowValueSetter": "a"
+      },
+      "5.0.02": {
+        "attributePanelOwner": "com/live2d/cubism/view/palette/timeline/insidePanel/attribute/a/c",
+        "parameterMapMethod": "a",
+        "parameterRowsField": "c",
+        "parameterSyncMethod": "d",
+        "borderPaneField": "l",
+        "parameterRowOwner": "com/live2d/cubism/view/palette/timeline/insidePanel/attribute/a/b/a",
+        "rowIdMethod": "e",
+        "rowValueGetter": "h",
+        "rowValueSetter": "a"
+      },
+      "5.0.03": {
+        "attributePanelOwner": "com/live2d/cubism/view/palette/timeline/insidePanel/attribute/a/c",
+        "parameterMapMethod": "a",
+        "parameterRowsField": "c",
+        "parameterSyncMethod": "d",
+        "borderPaneField": "l",
+        "parameterRowOwner": "com/live2d/cubism/view/palette/timeline/insidePanel/attribute/a/b/a",
+        "rowIdMethod": "e",
+        "rowValueGetter": "h",
+        "rowValueSetter": "a"
+      },
+      "5.0.04": {
+        "attributePanelOwner": "com/live2d/cubism/view/palette/timeline/insidePanel/attribute/a/c",
+        "parameterMapMethod": "a",
+        "parameterRowsField": "c",
+        "parameterSyncMethod": "d",
+        "borderPaneField": "l",
+        "parameterRowOwner": "com/live2d/cubism/view/palette/timeline/insidePanel/attribute/a/b/a",
+        "rowIdMethod": "e",
+        "rowValueGetter": "h",
+        "rowValueSetter": "a"
+      },
+      "5.0.05": {
+        "attributePanelOwner": "com/live2d/cubism/view/palette/timeline/insidePanel/attribute/a/c",
+        "parameterMapMethod": "a",
+        "parameterRowsField": "c",
+        "parameterSyncMethod": "d",
+        "borderPaneField": "l",
+        "parameterRowOwner": "com/live2d/cubism/view/palette/timeline/insidePanel/attribute/a/b/a",
+        "rowIdMethod": "e",
+        "rowValueGetter": "h",
+        "rowValueSetter": "a",
+        "fpsApplyMethod": "A"
+      },
+      "5.0.06": {
+        "attributePanelOwner": "com/live2d/cubism/view/palette/timeline/insidePanel/attribute/a/c",
+        "parameterMapMethod": "a",
+        "parameterRowsField": "c",
+        "parameterSyncMethod": "d",
+        "borderPaneField": "l",
+        "parameterRowOwner": "com/live2d/cubism/view/palette/timeline/insidePanel/attribute/a/b/a",
+        "rowIdMethod": "e",
+        "rowValueGetter": "h",
+        "rowValueSetter": "a",
+        "fpsApplyMethod": "A"
+      },
+      "5.1.00": {
+        "attributePanelOwner": "com/live2d/cubism/view/palette/timeline/insidePanel/attribute/a/c",
+        "parameterMapMethod": "a",
+        "parameterRowsField": "c",
+        "parameterSyncMethod": "d",
+        "borderPaneField": "l",
+        "parameterRowOwner": "com/live2d/cubism/view/palette/timeline/insidePanel/attribute/a/b/a",
+        "rowIdMethod": "e",
+        "rowValueGetter": "h",
+        "rowValueSetter": "a",
+        "fpsApplyMethod": "A"
+      },
+      "5.1.01": {
+        "attributePanelOwner": "com/live2d/cubism/view/palette/timeline/insidePanel/attribute/a/c",
+        "parameterMapMethod": "a",
+        "parameterRowsField": "c",
+        "parameterSyncMethod": "d",
+        "borderPaneField": "l",
+        "parameterRowOwner": "com/live2d/cubism/view/palette/timeline/insidePanel/attribute/a/b/a",
+        "rowIdMethod": "e",
+        "rowValueGetter": "h",
+        "rowValueSetter": "a",
+        "fpsApplyMethod": "A"
+      },
+      "5.1.02": {
+        "attributePanelOwner": "com/live2d/cubism/view/palette/timeline/insidePanel/attribute/a/c",
+        "parameterMapMethod": "a",
+        "parameterRowsField": "c",
+        "parameterSyncMethod": "d",
+        "borderPaneField": "l",
+        "parameterRowOwner": "com/live2d/cubism/view/palette/timeline/insidePanel/attribute/a/b/a",
+        "rowIdMethod": "e",
+        "rowValueGetter": "h",
+        "rowValueSetter": "a",
+        "fpsApplyMethod": "A"
+      },
+      "5.1.03": {
+        "attributePanelOwner": "com/live2d/cubism/view/palette/timeline/insidePanel/attribute/a/c",
+        "parameterMapMethod": "a",
+        "parameterRowsField": "c",
+        "parameterSyncMethod": "d",
+        "borderPaneField": "l",
+        "parameterRowOwner": "com/live2d/cubism/view/palette/timeline/insidePanel/attribute/a/b/a",
+        "rowIdMethod": "e",
+        "rowValueGetter": "h",
+        "rowValueSetter": "a",
+        "fpsApplyMethod": "A"
+      }
+    }
+  }
+}
