@@ -507,8 +507,7 @@ final class CubismMirrorHostHandles {
                 "deepCopy",
                 "(" + MirrorHostNames.COPY_PARAMETER_DESCRIPTOR + ")L" + FORM_BASE_CLASS + ";",
                 REF_2);
-        morphTargetSetup = HostHandles.virtual(
-                morphTarget, "setup", "(L" + CONTROLLABLE_SOURCE_CLASS + ";)V", VOID_2);
+        morphTargetSetup = HostHandles.virtual(morphTarget, "setup", "(L" + CONTROLLABLE_SOURCE_CLASS + ";)V", VOID_2);
         controllableSetChildrensDirtyFlags =
                 HostHandles.virtual(controllableSource, "setChildrensDirtyFlags", "()V", VOID_1);
 
