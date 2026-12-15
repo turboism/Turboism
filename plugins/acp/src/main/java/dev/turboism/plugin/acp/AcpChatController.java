@@ -52,6 +52,11 @@ final class AcpChatController implements AutoCloseable, AcpListener {
             "Use the Turboism MCP tools for Cubism automation. Also fetch documents from turboism.dev and live2d "
                     + "cubism official website if you need";
     static final String SYSTEM_BOUNDARY = "Turboism session context:\n";
+    private static final String TURN_CONTEXT = SYSTEM_BOUNDARY
+            + "You assist with Live2D Cubism modeling through Turboism. Default to the active Cubism project. "
+            + "Unless the user specifies otherwise, interpret preferences as modeling preferences. "
+            + "Use Turboism MCP and the modeling conversation for evidence. Exclude coding rules from preference summaries. "
+            + "If you lack project access or evidence, explain the gap and ask for the missing context.\n\n";
     private static final String SESSION_GUIDANCE =
             "For Cubism tasks, use Turboism MCP to inspect the active document and model as needed. "
                     + "For rigging guidance, read turboism://guides/modeling-reference when available. "
@@ -834,6 +839,7 @@ final class AcpChatController implements AutoCloseable, AcpListener {
         if (!reload && Objects.equals(previous, id) && id != null) return;
         final AcpClient active = client.get();
         final AcpSession before = session;
+        boolean previewing = false;
         try {
             history.select(id);
             if (active == null) {
@@ -841,12 +847,31 @@ final class AcpChatController implements AutoCloseable, AcpListener {
                 showLocalConversation(true);
                 return;
             }
+            previewing = !reload
+                    && id != null
+                    && before != null
+                    && !history.messages().isEmpty();
+            if (previewing) {
+                final String agent = history.agent();
+                ui(() -> view.showConnecting(agent));
+                showLocalConversation(false);
+            }
             establishSession(active, mcpConnection, history.nativeId());
             if (!reload) ui(view::animateSessionSwitch);
         } catch (IOException | AcpException | RuntimeException failure) {
             context.logger().error("ACP conversation switch failed", failure);
             try {
-                if (history != null && Objects.equals(before, session)) history.select(previous);
+                if (history != null && Objects.equals(before, session)) {
+                    history.select(previous);
+                    if (previewing) {
+                        ui(() -> view.showConnected(
+                                active.agentInfo(),
+                                before.configOptions(),
+                                before.durableSessionsAvailable(),
+                                before.mcpAttachment()));
+                        showLocalConversation(false);
+                    }
+                }
             } catch (IOException | RuntimeException restoreFailure) {
                 history = null;
                 historyFailure(restoreFailure);
@@ -1336,7 +1361,7 @@ final class AcpChatController implements AutoCloseable, AcpListener {
     }
 
     static String promptPrefix(final String initial, final AcpTargetSdk targetSdk) {
-        return SYSTEM_BOUNDARY + SESSION_GUIDANCE + "\n\n" + targetSdkGuidance(targetSdk)
+        return TURN_CONTEXT + SESSION_GUIDANCE + "\n\n" + targetSdkGuidance(targetSdk)
                 + (initial.isEmpty() ? "" : USER_INSTRUCTIONS_HEADER + initial)
                 + USER_REQUEST_MARKER;
     }
@@ -1366,18 +1391,16 @@ final class AcpChatController implements AutoCloseable, AcpListener {
         final AcpSession current = session;
         if (current == null) return;
         final AcpTargetSdk targetSdk = settings.targetSdk();
-        String prefix = "";
+        String prefix = TURN_CONTEXT + USER_REQUEST_MARKER;
         if (initialPromptPending) {
             prefix = promptPrefix(settings.initialPrompt().orElse("").strip(), targetSdk);
         } else if (promptedTargetSdk != targetSdk) {
-            prefix = SYSTEM_BOUNDARY + targetSdkGuidance(targetSdk) + USER_REQUEST_MARKER;
+            prefix = TURN_CONTEXT + targetSdkGuidance(targetSdk) + USER_REQUEST_MARKER;
         }
         if (history != null) {
             final String handoff = history.handoff();
             if (!handoff.isEmpty()) {
-                prefix = (prefix.isEmpty()
-                                ? SYSTEM_BOUNDARY
-                                : prefix.substring(0, prefix.length() - USER_REQUEST_MARKER.length()))
+                prefix = prefix.substring(0, prefix.length() - USER_REQUEST_MARKER.length())
                         + handoff
                         + USER_REQUEST_MARKER;
             }

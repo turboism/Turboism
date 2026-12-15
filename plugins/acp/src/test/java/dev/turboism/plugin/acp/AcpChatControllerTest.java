@@ -342,6 +342,7 @@ final class AcpChatControllerTest {
             awaitSerial(controller);
             controller.sendPrompt("Continue");
             final String delta = promptText(back.requestAt(1));
+            assertTrue(delta.contains("Live2D Cubism"));
             assertTrue(delta.contains("New request"));
             assertFalse(delta.contains("Original request"));
             assertEquals("Continue", AcpChatController.stripPromptPrefix(delta));
@@ -367,9 +368,31 @@ final class AcpChatControllerTest {
             final String fresh = promptText(back.requestAt(3));
             assertFalse(fresh.contains("Original request"));
             assertFalse(fresh.contains("New request"));
+            fixture.view.timeline.clear();
             respond(back, 3, Map.of("stopReason", "max_tokens"));
             fixture.view.awaitTimeline("complete:max_tokens");
             awaitSerial(controller);
+            flushUi();
+            fixture.view.userMessages.clear();
+            controller.selectSession(conversation);
+            final var pending = back.requestAt(4);
+            assertEquals("session/load", pending.get("method"));
+            flushUi();
+            assertEquals(List.of("Original request", "New request", "Continue"), fixture.view.userMessages);
+            fixture.view.userMessages.clear();
+            writeAgentMessage(
+                    back,
+                    Map.of(
+                            "jsonrpc",
+                            "2.0",
+                            "id",
+                            pending.get("id"),
+                            "error",
+                            Map.of("code", AcpClient.AUTH_REQUIRED_CODE, "message", "Sign in")));
+            awaitSerial(controller);
+            flushUi();
+            assertEquals("native-new", session(controller).sessionId());
+            assertEquals(List.of("Separate question"), fixture.view.userMessages);
             controller.disconnect();
             awaitSerial(controller);
             fixture.view.userMessages.clear();
@@ -451,8 +474,13 @@ final class AcpChatControllerTest {
 
             controller.sendPrompt("如何评价");
             final Map<String, Object> followUpRequest = transport.requestAt(1);
-            final Map<String, Object> followUp = object(followUpRequest.get("params"));
-            assertEquals(List.of(Map.of("type", "text", "text", "如何评价")), followUp.get("prompt"));
+            final String followUp = promptText(followUpRequest);
+            assertTrue(followUp.contains("Live2D Cubism"));
+            assertTrue(followUp.contains("Turboism MCP"));
+            assertTrue(followUp.contains("modeling preferences"));
+            assertFalse(followUp.contains("Prefer concise Cubism edits."));
+            assertFalse(followUp.contains("turboism://guides/modeling-reference"));
+            assertEquals("如何评价", AcpChatController.stripPromptPrefix(followUp));
 
             writeAgentMessage(
                     transport,
