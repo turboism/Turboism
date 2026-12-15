@@ -231,7 +231,8 @@ final class McpEvaluatedWarpDomain {
             final WarpDeformer warp = findWarp(current, objectId);
             final var transactions = cubism.authoringTransactions();
             synchronized (operations) {
-                if (operations.size() >= MAX_OPERATIONS) {
+                if (McpWriteResults.sessionEntryCount(operations, OperationKey::sessionId, sessionId)
+                        >= MAX_OPERATIONS) {
                     return envelope(failureOutput(
                             operationId,
                             "NOT_APPLIED",
@@ -516,6 +517,13 @@ final class McpEvaluatedWarpDomain {
     private static String safeMessage(final RuntimeException failure) {
         final String message = failure.getMessage();
         return (message == null || message.isBlank()) ? failure.getClass().getSimpleName() : message;
+    }
+
+    /** Releases every retained operation owned by a closed or expired session. */
+    void dropSession(final String sessionId) {
+        synchronized (operations) {
+            operations.keySet().removeIf(key -> key.sessionId().equals(sessionId));
+        }
     }
 
     private record OperationKey(String sessionId, String operationId) {}

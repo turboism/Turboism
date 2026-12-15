@@ -152,6 +152,12 @@ class McpAtlasDomainTest {
         }
         other.put("operationId", "full");
         assertEquals("RESULT_STORE_FULL", f.call(McpAtlasDomain.APPLY, other).get("error"));
+        // A fresh session keeps an isolated retention budget even before the full session expires.
+        other.put("operationId", "fresh-session-op");
+        final Map<String, Object> freshSessionResult = McpRequestRegistry.inSession(
+                "fresh-session",
+                () -> map(f.tools.call(McpAtlasDomain.APPLY, other).get("structuredContent")));
+        assertEquals("NOT_APPLIED", freshSessionResult.get("outcome"));
         assertEquals(1, f.writes);
     }
 

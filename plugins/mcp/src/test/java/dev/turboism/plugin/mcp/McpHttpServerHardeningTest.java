@@ -159,6 +159,31 @@ final class McpHttpServerHardeningTest {
         }
     }
 
+    /** High configured rate limits up to MAX_REQUESTS_PER_MINUTE and live updates take effect immediately. */
+    @Test
+    void rateLimitAcceptsConfiguredCeilingAndLiveUpdatesLift429Immediately() throws Exception {
+        try (McpHttpServer high = start(FakeDirectUiScheduler.direct(), McpHttpServer.MAX_REQUESTS_PER_MINUTE)) {
+            assertEquals(McpHttpServer.MAX_REQUESTS_PER_MINUTE, high.requestsPerMinute());
+        }
+        final int initialLimit = McpHttpServer.MIN_REQUESTS_PER_MINUTE;
+        try (McpHttpServer server = start(FakeDirectUiScheduler.direct(), initialLimit)) {
+            final String session = initializeSession(server.endpoint());
+            HttpResponse<byte[]> limited = null;
+            for (int index = 0; index < initialLimit + 10 && limited == null; index++) {
+                final HttpResponse<byte[]> response = toolCall(
+                        server.endpoint(), session, 1000 + index, McpAtlasDomain.RESULT, Map.of("operationId", "live"));
+                if (response.statusCode() == 429) limited = response;
+            }
+            assertTrue(limited != null, "initial budget must trigger 429");
+
+            server.setRequestsPerMinute(McpHttpServer.MAX_REQUESTS_PER_MINUTE);
+            assertEquals(McpHttpServer.MAX_REQUESTS_PER_MINUTE, server.requestsPerMinute());
+            final HttpResponse<byte[]> recovered = toolCall(
+                    server.endpoint(), session, 2000, McpAtlasDomain.RESULT, Map.of("operationId", "after-raise"));
+            assertEquals(200, recovered.statusCode());
+        }
+    }
+
     private McpHttpServer start(final UiScheduler host, final int requestsPerMinute) throws Exception {
         final McpHttpServerTestFixtures.FakeReadServices reads = new McpHttpServerTestFixtures.FakeReadServices();
         return McpHttpServer.start(new McpHttpServer.Dependencies(

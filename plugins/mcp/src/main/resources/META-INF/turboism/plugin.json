@@ -50,6 +50,21 @@
       "reason": "Adds the MCP Connection entry to the Turboism menu."
     },
     {
+      "id": "turboism.config.plugin.read",
+      "scope": "application",
+      "reason": "Reads persisted MCP server rate-limit, session timeout, authentication, and port preferences."
+    },
+    {
+      "id": "turboism.config.plugin.write",
+      "scope": "application",
+      "reason": "Saves user-configured MCP server preferences from Plugin Settings."
+    },
+    {
+      "id": "turboism.ui.settings.contribute",
+      "scope": "application",
+      "reason": "Contributes MCP server configuration controls to Plugin Settings."
+    },
+    {
       "id": "turboism.ui.appearance.modify",
       "scope": "application",
       "reason": "Applies optional palette label text-color overrides requested through MCP for parameters, parameter groups, parts, deformers, and ArtMeshes."

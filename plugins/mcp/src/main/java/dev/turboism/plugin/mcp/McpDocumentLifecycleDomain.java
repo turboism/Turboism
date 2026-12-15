@@ -135,7 +135,8 @@ final class McpDocumentLifecycleDomain {
                 if (!old.fingerprint.equals(fingerprint)) throw new Rejected("OPERATION_ID_CONFLICT");
                 return old;
             }
-            if (operations.size() >= 128) throw new Rejected("RESULT_STORE_FULL");
+            if (McpWriteResults.sessionEntryCount(operations, Key::session, key.session) >= 128)
+                throw new Rejected("RESULT_STORE_FULL");
             Snapshot snapshot;
             synchronized (snapshots) {
                 prune();

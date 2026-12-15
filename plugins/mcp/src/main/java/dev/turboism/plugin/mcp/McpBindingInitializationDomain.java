@@ -188,7 +188,7 @@ final class McpBindingInitializationDomain {
             beforeHash = hash(prepared, prepared.expected.nativeSnapshot());
             var transactions = cubism.authoringTransactions();
             synchronized (operations) {
-                if (operations.size() >= MAX_OPERATIONS)
+                if (McpWriteResults.sessionEntryCount(operations, Key::session, key.session) >= MAX_OPERATIONS)
                     return envelope(output(
                             id, "NOT_APPLIED", "RESULT_STORE_FULL", null, null, beforeHash, null, false, List.of()));
                 operations.put(

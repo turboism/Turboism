@@ -65,7 +65,8 @@ final class McpFileInspectDomain implements AutoCloseable {
         var old = jobs.get(key);
         if (old != null) return old.fingerprint.equals(fingerprint) ? output(old) : error("OPERATION_ID_CONFLICT");
         if (active != null) return error("READ_BUSY");
-        if (jobs.size() >= MAX_OPERATIONS) return error("RESULT_STORE_FULL");
+        if (McpWriteResults.sessionEntryCount(jobs, Key::session, session) >= MAX_OPERATIONS)
+            return error("RESULT_STORE_FULL");
         int limit = ((Number) args.get("maxBytes")).intValue();
         var job = new Job(key, fingerprint, limit);
         jobs.put(key, job);

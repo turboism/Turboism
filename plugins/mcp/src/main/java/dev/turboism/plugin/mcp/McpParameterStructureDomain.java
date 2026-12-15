@@ -195,7 +195,7 @@ final class McpParameterStructureDomain {
             beforeHash = digest(source.state.json());
             afterHash = digest(plan.after.json());
             synchronized (operations) {
-                if (operations.size() >= 256)
+                if (McpWriteResults.sessionEntryCount(operations, Key::session, key.session) >= 256)
                     return envelope(output(
                             id,
                             "NOT_APPLIED",

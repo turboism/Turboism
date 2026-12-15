@@ -5,6 +5,7 @@ import static dev.turboism.plugin.mcp.McpSchemas.*;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionReceipt;
 import dev.turboism.sdk.json.Json;
 import java.util.*;
+import java.util.function.Function;
 
 /** Common bounded wire semantics for retained transactional operation results. */
 final class McpWriteResults {
@@ -82,6 +83,18 @@ final class McpWriteResults {
 
     static String digest(Object value) {
         return McpDigests.canonicalJsonSha256Hex(value);
+    }
+
+    /** Counts retained entries owned by {@code session} so separate sessions keep isolated budgets. */
+    static <K> int sessionEntryCount(
+            final Map<K, ?> store, final Function<K, String> sessionExtractor, final String session) {
+        int count = 0;
+        for (final K key : store.keySet()) {
+            if (Objects.equals(sessionExtractor.apply(key), session)) {
+                count++;
+            }
+        }
+        return count;
     }
 
     static Map<String, Object> schema() {

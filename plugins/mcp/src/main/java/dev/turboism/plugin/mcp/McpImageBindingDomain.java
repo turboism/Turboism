@@ -176,7 +176,7 @@ final class McpImageBindingDomain {
             afterHash = digest(identityState(expected, Map.of("kind", "MODEL_IMAGE", "modelImageId", image)));
             var transactions = cubism.authoringTransactions();
             synchronized (operations) {
-                if (operations.size() >= MAX_OPERATIONS)
+                if (McpWriteResults.sessionEntryCount(operations, Key::session, key.session) >= MAX_OPERATIONS)
                     return envelope(
                             output(id, "NOT_APPLIED", "RESULT_STORE_FULL", null, null, null, null, false, null));
                 operations.put(
