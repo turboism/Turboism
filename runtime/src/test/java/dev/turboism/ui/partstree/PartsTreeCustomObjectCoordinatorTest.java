@@ -55,6 +55,24 @@ import org.objectweb.asm.Opcodes;
 final class PartsTreeCustomObjectCoordinatorTest {
 
     @Test
+    void pausedRowPreservesSharedRendererFont() throws Exception {
+        final String typeId = "mirror-relation";
+        final PartsTreeCustomObjectType type = new PartsTreeCustomObjectType(
+                typeId, "Mirror Relation", Optional.empty(), List.of(), new PartsTreeCustomObjectHandler() {});
+        final PartsTreeCustomObject object = PartsTreeCustomObject.builder("model-1", "rel-1", typeId, "Left <-> Right")
+                .status(PartsTreeCustomObjectStatus.PAUSED)
+                .build();
+        final PartsTreeSyntheticEntry entry = new PartsTreeSyntheticEntry("dev.turboism.test.plugin", object, type);
+        javax.swing.SwingUtilities.invokeAndWait(() -> {
+            final JLabel renderer = new JLabel();
+            final java.awt.Font hostFont = renderer.getFont().deriveFont(java.awt.Font.BOLD);
+            renderer.setFont(hostFont);
+            assertTrue(NativePartsTreeCustomObjectBridge.styleSyntheticRow(renderer, entry));
+            assertEquals(hostFont, renderer.getFont());
+        });
+    }
+
+    @Test
     void registersUpsertsRevisesAndCleansUpOnScopeClose() throws Exception {
         final PartsTreeCustomObjectCoordinator coordinator = new PartsTreeCustomObjectCoordinator();
         final AtomicInteger refreshes = new AtomicInteger();

@@ -13,7 +13,6 @@ import java.awt.Color;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.Dimension;
-import java.awt.Font;
 import java.awt.Rectangle;
 import java.util.List;
 import java.util.Objects;
@@ -222,14 +221,6 @@ public final class NativePartsTreeCustomObjectBridge {
                 final Color tint = tintFor(entry.object().status());
                 if (tint != null) {
                     label.setForeground(tint);
-                }
-                final Font baseFont = label.getFont();
-                if (baseFont != null) {
-                    final int style =
-                            entry.object().status() == PartsTreeCustomObjectStatus.PAUSED ? Font.ITALIC : Font.PLAIN;
-                    if (baseFont.getStyle() != style) {
-                        label.setFont(baseFont.deriveFont(style));
-                    }
                 }
                 final String tooltip = entry.object().tooltip();
                 label.setToolTipText(tooltip.isEmpty() ? null : tooltip);
