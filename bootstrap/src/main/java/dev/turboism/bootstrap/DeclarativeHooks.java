@@ -11,6 +11,7 @@ import dev.turboism.adapter.cubism.optimization.inputpath.InputPathElisionTransf
 import dev.turboism.adapter.cubism.optimization.inspector.InspectorPropertyBypassBridge;
 import dev.turboism.adapter.cubism.optimization.meshsetup.SkippedFrameMeshSetupElisionTarget;
 import dev.turboism.adapter.cubism.optimization.physics.PhysicsAccelerationBridge;
+import dev.turboism.adapter.cubism.optimization.physicsviewer.PhysicsViewerBridge;
 import dev.turboism.adapter.cubism.optimization.stateelision.RedundantStateElisionTransformer;
 import dev.turboism.adapter.cubism.optimization.uploadelision.SkippedFrameUploadElisionTarget;
 import dev.turboism.adapter.cubism.optimization.uploadelision.SkippedFrameUploadElisionTransformer;
@@ -58,6 +59,8 @@ final class DeclarativeHooks {
     private static final int ANIMATION_PROTOCOL = 2;
 
     private static final int PHYSICS_PROTOCOL = 3;
+
+    private static final int PHYSICS_VIEWER_PROTOCOL = 4;
 
     /** Why a requested {@code mesaGlThread} without deferred checks can still hurt Mesa-only hosts. */
     private static final String MESA_ONLY_RISK =
@@ -505,6 +508,25 @@ final class DeclarativeHooks {
                             })
                     .withPreference(NativeOptimizationPolicy.overridden(
                             PhysicsAccelerationBridge.VALIDATION_PROPERTY,
+                            NativeOptimizationPolicy::warpDeformEditAccelerationEnabled)),
+            DeclarativeHook.of(
+                            OptimizationCatalog.WARP_DEFORM_EDIT_ACCELERATION,
+                            OptimizationCatalog.WARP_DEFORM_EDIT_ACCELERATION
+                                    .protocols()
+                                    .get(PHYSICS_VIEWER_PROTOCOL),
+                            (environment, reporter) -> {
+                                final InstallContext context = InstallContext.of(environment);
+                                if (!VerifiedPhysicsViewerInstaller.admitted(context)) {
+                                    return Outcome.refused(VerifiedInstall.ADMISSION_REFUSED);
+                                }
+                                final VerifiedPhysicsViewerInstaller installer =
+                                        new VerifiedPhysicsViewerInstaller(context);
+                                installer.install();
+                                reporter.info("physicsViewer=ACTIVE glFpsCap=" + PhysicsViewerBridge.glFpsCap());
+                                return Outcome.installed(installer);
+                            })
+                    .withPreference(NativeOptimizationPolicy.overridden(
+                            PhysicsViewerBridge.VALIDATION_PROPERTY,
                             NativeOptimizationPolicy::warpDeformEditAccelerationEnabled)),
             DeclarativeHook.verified(
                     OptimizationCatalog.ATLAS_INTERACTIVE_RENDER, VerifiedAtlasInteractiveRenderInstaller::new),
