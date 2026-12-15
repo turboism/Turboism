@@ -1,12 +1,12 @@
 package dev.turboism.ui.resource;
 
+import dev.turboism.mapping.verification.ArtifactJarSession;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.ui.resource.UiIconAvailability;
 import java.awt.Component;
 import java.awt.Graphics;
 import java.awt.image.BufferedImage;
-import java.io.BufferedInputStream;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -15,6 +15,7 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Enumeration;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -22,8 +23,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipInputStream;
+import java.util.jar.JarEntry;
+import java.util.jar.JarFile;
 import javax.imageio.ImageIO;
 import javax.imageio.stream.MemoryCacheImageInputStream;
 import javax.swing.Icon;
@@ -108,11 +109,10 @@ public final class CubismNativeIconResolver implements AutoCloseable {
                 return unverified();
             }
             final CubismNativeIconResolver decoded;
-            try (InputStream stream =
-                    new BufferedInputStream(Files.newInputStream(artifact, LinkOption.NOFOLLOW_LINKS))) {
-                decoded = decodeArchive(stream);
+            try (ArtifactJarSession.JarHandle handle = ArtifactJarSession.openJar(artifact)) {
+                decoded = decodeArchive(handle.jar());
             }
-            // Reject an artifact swapped on disk between cached attestation and stream read.
+            // Reject an artifact swapped on disk between cached attestation and archive read.
             if (!Files.isRegularFile(artifact, LinkOption.NOFOLLOW_LINKS)
                     || !expected.get().equals(HostArtifactDigest.cached(artifact))) {
                 decoded.close();
@@ -124,28 +124,37 @@ public final class CubismNativeIconResolver implements AutoCloseable {
         }
     }
 
-    private static CubismNativeIconResolver decodeArchive(final InputStream archive) throws IOException {
+    /**
+     * Reads only reviewed icon entries from the open JAR central directory to avoid decompressing
+     * unrelated host classes during startup, while still rejecting duplicate resource names.
+     */
+    static CubismNativeIconResolver decodeArchive(final JarFile jar) throws IOException {
         final Map<String, List<NativeIconVariant>> allowed = new HashMap<>();
         CubismNativeIconCatalog.resources()
                 .keySet()
                 .forEach(key -> allowed.computeIfAbsent(key.resourcePath(), ignored -> new ArrayList<>())
                         .add(key));
+        final Map<String, JarEntry> matched = new HashMap<>(allowed.size());
+        final Set<String> duplicates = new HashSet<>();
+        final Enumeration<JarEntry> entries = jar.entries();
+        while (entries.hasMoreElements()) {
+            final JarEntry entry = entries.nextElement();
+            final String name = entry.getName();
+            if (!allowed.containsKey(name)) continue;
+            if (matched.putIfAbsent(name, entry) != null) {
+                duplicates.add(name);
+            }
+        }
         final Map<NativeIconVariant, BufferedImage> prepared = new HashMap<>();
-        final Set<String> seen = new HashSet<>();
-        try (var zip = new ZipInputStream(archive)) {
-            for (ZipEntry entry; (entry = zip.getNextEntry()) != null; ) {
-                final List<NativeIconVariant> keys = allowed.get(entry.getName());
-                if (keys == null) continue;
-                if (!seen.add(entry.getName())) {
-                    for (final NativeIconVariant key : keys) {
-                        final BufferedImage duplicate = prepared.remove(key);
-                        if (duplicate != null) duplicate.flush();
-                    }
-                    continue;
-                }
+        try {
+            for (final Map.Entry<String, JarEntry> item : matched.entrySet()) {
+                final String name = item.getKey();
+                if (duplicates.contains(name)) continue;
+                final JarEntry entry = item.getValue();
                 if (entry.isDirectory() || entry.getSize() > MAX_PNG_BYTES) continue;
-                try {
-                    final byte[] bytes = dev.turboism.sdk.io.BoundedInput.readNBytes(zip, MAX_PNG_BYTES);
+                final List<NativeIconVariant> keys = allowed.get(name);
+                try (InputStream entryStream = jar.getInputStream(entry)) {
+                    final byte[] bytes = dev.turboism.sdk.io.BoundedInput.readNBytes(entryStream, MAX_PNG_BYTES);
                     final BufferedImage decoded = decodePng(bytes, keys.get(0).physicalSize());
                     for (final NativeIconVariant key : keys) {
                         if (key.physicalSize() == decoded.getWidth()) {
@@ -157,7 +166,7 @@ public final class CubismNativeIconResolver implements AutoCloseable {
                 }
             }
             return new CubismNativeIconResolver(prepared, UiIconAvailability.RESOURCE_UNAVAILABLE);
-        } catch (IOException | RuntimeException failure) {
+        } catch (RuntimeException failure) {
             prepared.values().forEach(BufferedImage::flush);
             throw failure;
         }

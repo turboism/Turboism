@@ -237,6 +237,34 @@ class CubismNativeIconResolverTest {
         }
     }
 
+    @Test
+    void decodeArchiveLoadsReviewedEntryAndIgnoresUnrelatedOrCorruptEntries() throws Exception {
+        final NativeIconVariant validKey = normal();
+        final NativeIconVariant corruptKey =
+                new NativeIconVariant(CubismIcon.PART, NativeIconVariant.Theme.LIGHT, 100, false);
+        final Path archive = temporary.resolve("icons.jar");
+        try (var jarOut = new java.util.jar.JarOutputStream(Files.newOutputStream(archive))) {
+            jarOut.putNextEntry(new java.util.jar.JarEntry("unrelated/BigClass.class"));
+            jarOut.write(new byte[] {0x01, 0x02, 0x03});
+            jarOut.closeEntry();
+
+            jarOut.putNextEntry(new java.util.jar.JarEntry(validKey.resourcePath()));
+            jarOut.write(png(validKey.physicalSize()));
+            jarOut.closeEntry();
+
+            jarOut.putNextEntry(new java.util.jar.JarEntry(corruptKey.resourcePath()));
+            jarOut.write(new byte[] {0x00, 0x01, 0x02, 0x03});
+            jarOut.closeEntry();
+        }
+        try (var jar = new java.util.jar.JarFile(archive.toFile(), false);
+                var resolver = CubismNativeIconResolver.decodeArchive(jar)) {
+            assertEquals(UiIconAvailability.AVAILABLE, resolver.availability(validKey));
+            assertTrue(resolver.resolve(validKey).isPresent());
+            assertEquals(UiIconAvailability.RESOURCE_UNAVAILABLE, resolver.availability(corruptKey));
+            assertTrue(resolver.resolve(corruptKey).isEmpty());
+        }
+    }
+
     private static NativeIconVariant normal() {
         return new NativeIconVariant(CubismIcon.ART_MESH, NativeIconVariant.Theme.LIGHT, 100, false);
     }

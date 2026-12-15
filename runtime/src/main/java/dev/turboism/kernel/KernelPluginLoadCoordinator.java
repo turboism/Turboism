@@ -69,7 +69,17 @@ final class KernelPluginLoadCoordinator {
         return hotReloadCoordinator;
     }
 
-    LocalPluginRuntime.LoadReport loadAll() {
+    /** Pre-discovered plugin candidates and diagnostics ready for wave loading. */
+    record DiscoveryPlan(
+            Map<String, PreviewPluginCandidate> candidates,
+            List<LocalPluginRuntime.PluginFailure> failures,
+            boolean configInvalid) {}
+
+    /**
+     * Scans plugin JARs and resolves configured exclusions without touching the host EDT so
+     * discovery can overlap with host startup.
+     */
+    DiscoveryPlan discoverAll() {
         final List<LocalPluginRuntime.PluginFailure> failures = new ArrayList<>();
         final Map<String, PreviewPluginCandidate> candidates = discovery.discover(failures);
         final Set<String> configuredDisabled;
@@ -84,23 +94,52 @@ final class KernelPluginLoadCoordinator {
                     home.resolve("config.json"),
                     "RUNTIME_CONFIG_INVALID",
                     "Plugin discovery failed closed because canonical runtime config is invalid."));
-            return new LocalPluginRuntime.LoadReport(List.of(), List.copyOf(failures), List.of());
+            return new DiscoveryPlan(candidates, failures, true);
         }
         for (String disabledId : configuredDisabled) {
             if (candidates.remove(disabledId) != null) {
                 log.info(disabledId, "Plugin lifecycle: load skipped because plugin is configured disabled");
             }
         }
-        if (candidates.isEmpty()) {
-            log.warn("plugin-loader", "No valid plugin JARs found in " + pluginDirectory);
-            return new LocalPluginRuntime.LoadReport(List.of(), List.copyOf(failures), List.of());
+        return new DiscoveryPlan(candidates, failures, false);
+    }
+
+    LocalPluginRuntime.LoadReport loadAll() {
+        return loadDiscovered(discoverAll(), null);
+    }
+
+    /**
+     * Loads previously discovered plugins and flushes {@code inheritedDeferral} together with the
+     * load wave's own Editor UI reconciles when supplied.
+     */
+    LocalPluginRuntime.LoadReport loadDiscovered(final DiscoveryPlan plan, final AutoCloseable inheritedDeferral) {
+        if (plan.configInvalid()) {
+            closeDeferredSafely(inheritedDeferral);
+            return new LocalPluginRuntime.LoadReport(List.of(), List.copyOf(plan.failures()), List.of());
         }
-        return loadResolved(candidates, failures);
+        if (plan.candidates().isEmpty()) {
+            closeDeferredSafely(inheritedDeferral);
+            log.warn("plugin-loader", "No valid plugin JARs found in " + pluginDirectory);
+            return new LocalPluginRuntime.LoadReport(List.of(), List.copyOf(plan.failures()), List.of());
+        }
+        return loadResolved(plan.candidates(), plan.failures(), inheritedDeferral);
+    }
+
+    private void closeDeferredSafely(final AutoCloseable deferred) {
+        if (deferred == null) {
+            return;
+        }
+        try {
+            deferred.close();
+        } catch (Exception flushFailure) {
+            log.warn("plugin-loader", "Deferred Editor UI flush reported: " + flushFailure.getMessage());
+        }
     }
 
     private LocalPluginRuntime.LoadReport loadResolved(
             final Map<String, PreviewPluginCandidate> candidates,
-            final List<LocalPluginRuntime.PluginFailure> failures) {
+            final List<LocalPluginRuntime.PluginFailure> failures,
+            final AutoCloseable inheritedDeferral) {
         final DependencyResolver.ResolutionResult resolution = new DependencyResolver()
                 .resolve(candidates.values().stream()
                         .map(PreviewPluginCandidate::descriptor)
@@ -120,7 +159,8 @@ final class KernelPluginLoadCoordinator {
         // this block realizes them and records any provider failure through the authority.
         java.util.List<java.util.List<DependencyResolver.ResolvedPlugin>> waves =
                 loadWaves(resolution, candidates, disabled);
-        try (AutoCloseable deferred = contextFactory.deferEditorUiReconciles()) {
+        try (AutoCloseable outerDeferred = inheritedDeferral;
+                AutoCloseable deferred = contextFactory.deferEditorUiReconciles()) {
             for (List<DependencyResolver.ResolvedPlugin> wave : waves) {
                 final long waveStarted = System.nanoTime();
                 log.info(

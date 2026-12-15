@@ -415,6 +415,29 @@ class ModelingBrushTest {
         }
     }
 
+    @Test
+    void connectAndLifecycleReadyDoNotBlockStartupWhenEdtIsOccupied() throws Exception {
+        Fixture f = new Fixture();
+        ModelingToolCoordinator coordinator = new ModelingToolCoordinator();
+        final CountDownLatch wedged = new CountDownLatch(1);
+        final CountDownLatch release = new CountDownLatch(1);
+        try {
+            SwingUtilities.invokeLater(() -> {
+                wedged.countDown();
+                await(release);
+            });
+            assertTrue(wedged.await(5, TimeUnit.SECONDS));
+            coordinator.connect(f.resolver, 7);
+            coordinator.lifecycleReady(7, true);
+            release.countDown();
+            SwingUtilities.invokeAndWait(() -> {});
+            assertTrue(coordinator.isAvailable(), "queued connect and ready must apply once the EDT drains");
+        } finally {
+            release.countDown();
+            coordinator.close();
+        }
+    }
+
     private static void await(final CountDownLatch latch) {
         try {
             latch.await();

@@ -163,20 +163,23 @@ public final class RuntimeKeybindingService implements KeybindingService, AutoCl
         }
     }
 
+    private static final String KEYBINDING_INSTALL_EDT_LABEL = "keybinding dispatcher install";
+
     /**
-     * Installs the global key dispatcher on the host focus manager. Must be called before
-     * plugins load so bindings are live from the first key event; failures are reported and
-     * leave the service usable for the settings UI but non-intercepting.
+     * Installs the global key dispatcher on the host focus manager. Posts on the EDT without
+     * blocking startup while the host still owns the EDT; runs inline when already on the EDT.
      */
     public void install() {
         if (closed.get()) {
             return;
         }
         try {
-            EdtDispatch.call("keybinding dispatcher install", () -> {
+            EdtDispatch.post(KEYBINDING_INSTALL_EDT_LABEL, () -> {
+                if (closed.get()) {
+                    return;
+                }
                 KeyboardFocusManager.getCurrentKeyboardFocusManager().addKeyEventDispatcher(dispatcher);
                 installed.set(true);
-                return null;
             });
         } catch (RuntimeException failure) {
             diagnostic.accept("keybindings: dispatcher install failed: " + failure.getMessage());

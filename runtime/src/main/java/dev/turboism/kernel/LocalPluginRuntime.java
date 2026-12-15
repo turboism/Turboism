@@ -482,53 +482,71 @@ public final class LocalPluginRuntime implements AutoCloseable {
      */
     public synchronized LoadReport loadAll() {
         ensureCanStart();
+        // Discover plugin JARs and warm management summaries before any synchronous EDT work
+        // (keybinding native catalog scan or shell EDT probe) so disk I/O overlaps host boot.
+        final KernelPluginLoadCoordinator.DiscoveryPlan discoveryPlan = loadCoordinator.discoverAll();
+        pluginManagement.plugins();
         try {
             keybindingService.load();
             keybindingService.install();
         } catch (RuntimeException failure) {
             log.warn("keybindings", "Keybinding service startup failed safely: " + failure);
         }
-        if (shellAdmission != null) {
-            final long shellStartedAt = System.nanoTime();
-            try {
-                coreShell = CoreShellRuntime.start(
-                        contextFactory,
-                        shutdown,
-                        shellAdmission,
-                        new dev.turboism.internal.core.ShellServices(
-                                runtimeSettings,
-                                cubismJvmSettings,
-                                optimizationSettings,
-                                dev.turboism.ui.settings.ProcessSettingsContributions.forHost(
-                                        contextFactory.hostAccessIdentity()),
-                                pluginManagement,
-                                dev.turboism.ui.panel.NativePanelTabFloatingBridge::toggle,
-                                log,
-                                updateService,
-                                keybindingService,
-                                guidePreferences,
-                                updateNotesService,
-                                java.util.Optional.of(home)),
-                        lifecyclePolicy,
-                        lifecycleLane,
-                        retention,
-                        log);
-            } catch (Exception failure) {
-                log.error(
-                        dev.turboism.internal.core.CorePluginManagement.CORE_PLUGIN_ID,
-                        "Shell startup failed after "
-                                + java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - shellStartedAt)
-                                + " ms",
-                        failure);
-                close();
-                throw new IllegalStateException("Runtime-owned shell failed to start", failure);
+        final AutoCloseable deferredUi = contextFactory.deferEditorUiReconciles();
+        boolean handoffToLoader = false;
+        try {
+            if (shellAdmission != null) {
+                final long shellStartedAt = System.nanoTime();
+                try {
+                    coreShell = CoreShellRuntime.start(
+                            contextFactory,
+                            shutdown,
+                            shellAdmission,
+                            new dev.turboism.internal.core.ShellServices(
+                                    runtimeSettings,
+                                    cubismJvmSettings,
+                                    optimizationSettings,
+                                    dev.turboism.ui.settings.ProcessSettingsContributions.forHost(
+                                            contextFactory.hostAccessIdentity()),
+                                    pluginManagement,
+                                    dev.turboism.ui.panel.NativePanelTabFloatingBridge::toggle,
+                                    log,
+                                    updateService,
+                                    keybindingService,
+                                    guidePreferences,
+                                    updateNotesService,
+                                    java.util.Optional.of(home)),
+                            lifecyclePolicy,
+                            lifecycleLane,
+                            retention,
+                            log);
+                } catch (Exception failure) {
+                    log.error(
+                            dev.turboism.internal.core.CorePluginManagement.CORE_PLUGIN_ID,
+                            "Shell startup failed after "
+                                    + java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(
+                                            System.nanoTime() - shellStartedAt)
+                                    + " ms",
+                            failure);
+                    close();
+                    throw new IllegalStateException("Runtime-owned shell failed to start", failure);
+                }
+            } else {
+                log.info("plugins", "Plugin lifecycle: no shell admission wired; running headless");
             }
-        } else {
-            log.info("plugins", "Plugin lifecycle: no shell admission wired; running headless");
+            handoffToLoader = true;
+            final LoadReport report = loadCoordinator.loadDiscovered(discoveryPlan, deferredUi);
+            lastLoadReport = report;
+            return report;
+        } finally {
+            if (!handoffToLoader) {
+                try {
+                    deferredUi.close();
+                } catch (Exception ignored) {
+                    // Shell startup already failed and closed the runtime.
+                }
+            }
         }
-        final LoadReport report = loadCoordinator.loadAll();
-        lastLoadReport = report;
-        return report;
     }
 
     /**
