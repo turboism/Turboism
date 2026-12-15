@@ -23,6 +23,7 @@ public final class McpPlugin extends AbstractTurboismPlugin {
     private UiScheduler uiScheduler;
     private PluginLogger logger;
     private long generation;
+    private McpPluginSettings settings;
     private McpHttpServer server;
     private McpConnectionWindow window;
 
@@ -38,11 +39,17 @@ public final class McpPlugin extends AbstractTurboismPlugin {
     public synchronized void enable() {
         super.enable();
         if (server != null) return;
+        final McpPluginSettings loadedSettings = new McpPluginSettings(context(), this::applyRuntimeSettings);
+        loadedSettings.enable();
         final McpHttpServer started;
         try {
-            started = McpHttpServer.start(context());
+            started = McpHttpServer.start(context(), loadedSettings);
         } catch (IOException e) {
+            loadedSettings.disable();
             throw new IllegalStateException("MCP server startup failed", e);
+        } catch (RuntimeException | Error failure) {
+            loadedSettings.disable();
+            throw failure;
         }
         Registration publication = null;
         Registration action = null;
@@ -60,10 +67,12 @@ public final class McpPlugin extends AbstractTurboismPlugin {
             disposalScope().register(action);
             menu = context().menus().contribute(connectionMenu());
             disposalScope().register(menu);
+            settings = loadedSettings;
             server = started;
         } catch (RuntimeException | Error failure) {
             // @containment-exempt: DisposableScope.close cleans up and rethrows fatal failure with priority
             try (DisposableScope rollback = new DisposableScope()) {
+                rollback.register(loadedSettings::disable);
                 rollback.register(started);
                 rollback.register(super::disable);
                 rollback.register(() -> {
@@ -92,6 +101,21 @@ public final class McpPlugin extends AbstractTurboismPlugin {
 
     synchronized McpHttpServer serverForTests() {
         return server;
+    }
+
+    synchronized McpPluginSettings settingsForTests() {
+        return settings;
+    }
+
+    private synchronized void applyRuntimeSettings() {
+        final McpHttpServer currentServer = server;
+        final McpPluginSettings currentSettings = settings;
+        if (currentServer == null || currentSettings == null) {
+            return;
+        }
+        currentServer.setRequestsPerMinute(currentSettings.requestsPerMinute());
+        currentServer.setSessionIdleTimeoutMinutes(currentSettings.sessionIdleTimeoutMinutes());
+        currentServer.setRequireAuthForRead(currentSettings.requireAuthForRead());
     }
 
     private ActionRegistry.Action connectionAction() {
@@ -172,10 +196,13 @@ public final class McpPlugin extends AbstractTurboismPlugin {
     }
 
     private void stop() throws Exception {
+        final McpPluginSettings currentSettings;
         final McpHttpServer currentServer;
         final McpConnectionWindow currentWindow;
         synchronized (this) {
             generation++;
+            currentSettings = settings;
+            settings = null;
             currentServer = server;
             server = null;
             currentWindow = window;
@@ -184,6 +211,7 @@ public final class McpPlugin extends AbstractTurboismPlugin {
         // Close registrations and server before the window, without holding the EDT's lock.
         try (DisposableScope cleanup = new DisposableScope()) {
             cleanup.register(() -> disposeWindow(currentWindow));
+            if (currentSettings != null) cleanup.register(currentSettings::disable);
             if (currentServer != null) cleanup.register(currentServer);
             cleanup.register(super::disable);
         }

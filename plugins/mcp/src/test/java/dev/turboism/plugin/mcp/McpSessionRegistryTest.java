@@ -43,6 +43,21 @@ final class McpSessionRegistryTest {
         assertEquals(java.util.List.of(first.id(), second.id()), expired);
     }
 
+    @Test
+    void liveIdleTimeoutReductionPrunesStaleSessionsImmediately() {
+        final MutableClock clock = new MutableClock(Instant.parse("2026-08-25T00:00:00Z"));
+        final java.util.ArrayList<String> expired = new java.util.ArrayList<>();
+        final McpSessionRegistry registry = new McpSessionRegistry(Duration.ofMinutes(30), clock, expired::add);
+        final McpSessionRegistry.Session session = registry.create(McpProtocol.VERSION);
+
+        clock.advance(Duration.ofMinutes(10));
+        registry.setIdleTimeout(Duration.ofMinutes(5));
+
+        assertEquals(Duration.ofMinutes(5), registry.idleTimeout());
+        assertEquals(java.util.List.of(session.id()), expired);
+        assertFalse(registry.find(session.id()).isPresent());
+    }
+
     private static final class MutableClock extends Clock {
         private Instant instant;
 

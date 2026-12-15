@@ -588,7 +588,7 @@ final class McpAtlasDomain implements AutoCloseable {
         var old = jobs.get(key);
         if (old != null) return old.fingerprint.equals(fingerprint) ? output(old) : error("OPERATION_ID_CONFLICT");
         if (active != null) return error("ATLAS_BUSY");
-        if (jobs.size() >= 256) return error("RESULT_STORE_FULL");
+        if (McpWriteResults.sessionEntryCount(jobs, Key::session, session) >= 256) return error("RESULT_STORE_FULL");
         try {
             McpAtlasLayout.budget(args);
         } catch (RuntimeException failure) {

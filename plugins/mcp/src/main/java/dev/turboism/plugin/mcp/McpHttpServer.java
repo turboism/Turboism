@@ -31,6 +31,7 @@ import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -54,6 +55,12 @@ final class McpHttpServer implements AutoCloseable {
     private static final List<String> PREFERRED_PROTOCOL_VERSIONS =
             List.of(McpProtocol.VERSION, "2025-06-18", "2025-03-26");
     static final int DEFAULT_PORT = 43123;
+    static final int MIN_PORT = 0;
+    static final int MAX_PORT = 65535;
+    static final String PORT_PROPERTY = "turboism.mcp.port";
+    static final String REQUESTS_PER_MINUTE_PROPERTY = "turboism.mcp.requestsPerMinute";
+    static final String REQUIRE_AUTH_FOR_READ_PROPERTY = "turboism.mcp.requireAuthForRead";
+    static final String SESSION_IDLE_TIMEOUT_MINUTES_PROPERTY = "turboism.mcp.sessionIdleTimeoutMinutes";
     /**
      * Request threads. All requests share this pool, so one thread stays reserved for
      * lifecycle and read requests while {@link #HOST_WORK_SLOTS} threads may wait on a
@@ -81,9 +88,13 @@ final class McpHttpServer implements AutoCloseable {
     /** Methods this endpoint serves; a streamable-HTTP endpoint never streams a bare GET. */
     private static final String ALLOWED_METHODS = METHOD_POST + ", " + METHOD_DELETE;
 
-    private static final int DEFAULT_REQUESTS_PER_MINUTE = 2400;
-    private static final int MIN_REQUESTS_PER_MINUTE = 10;
-    private static final int MAX_REQUESTS_PER_MINUTE = 12000;
+    static final int DEFAULT_REQUESTS_PER_MINUTE = 2400;
+    static final int MIN_REQUESTS_PER_MINUTE = 10;
+    static final int MAX_REQUESTS_PER_MINUTE = 12000;
+    static final int DEFAULT_SESSION_IDLE_TIMEOUT_MINUTES = 30;
+    static final int MIN_SESSION_IDLE_TIMEOUT_MINUTES = 1;
+    static final int MAX_SESSION_IDLE_TIMEOUT_MINUTES = 240;
+    static final boolean DEFAULT_REQUIRE_AUTH_FOR_READ = false;
     private static final long RATE_LIMIT_WINDOW_NANOS = 60_000_000_000L;
     private static final long RATE_LIMIT_WINDOW_SECONDS = RATE_LIMIT_WINDOW_NANOS / 1_000_000_000L;
     /** Lower bound for the advertised wait, so a client never retries inside the same window. */
@@ -114,7 +125,8 @@ final class McpHttpServer implements AutoCloseable {
     private final URI endpoint;
     private final Optional<McpStdioLaunch> stdioLaunch;
     private final WindowRateLimiter rateLimiter;
-    private final boolean requireAuthForRead;
+    private volatile boolean requireAuthForRead;
+    private volatile Duration sessionIdleTimeout;
     private volatile McpSessionRegistry sessions;
     private volatile McpFileGrantDomain fileGrants;
     private volatile McpAtlasDomain atlas;
@@ -162,6 +174,7 @@ final class McpHttpServer implements AutoCloseable {
         this.stdioLaunch = Objects.requireNonNull(stdioLaunch, "stdioLaunch");
         this.rateLimiter = rateLimiter;
         this.requireAuthForRead = requireAuthForRead;
+        this.sessionIdleTimeout = Duration.ofMinutes(DEFAULT_SESSION_IDLE_TIMEOUT_MINUTES);
         this.sessions = Objects.requireNonNull(sessions, "sessions");
         this.fileGrants = Objects.requireNonNull(fileGrants, "fileGrants");
         this.atlas = Objects.requireNonNull(atlas, "atlas");
@@ -187,7 +200,8 @@ final class McpHttpServer implements AutoCloseable {
             final URI endpoint,
             final Optional<McpStdioLaunch> stdioLaunch,
             final WindowRateLimiter rateLimiter,
-            final boolean requireAuthForRead) {
+            final boolean requireAuthForRead,
+            final Duration sessionIdleTimeout) {
         this.server = server;
         this.executor = executor;
         this.logger = logger;
@@ -198,6 +212,7 @@ final class McpHttpServer implements AutoCloseable {
         this.stdioLaunch = Objects.requireNonNull(stdioLaunch, "stdioLaunch");
         this.rateLimiter = rateLimiter;
         this.requireAuthForRead = requireAuthForRead;
+        this.sessionIdleTimeout = Objects.requireNonNull(sessionIdleTimeout, "sessionIdleTimeout");
         this.sessionCleanups = List.of();
         this.hostWork = new McpHostWorkLane(HOST_WORK_SLOTS);
     }
@@ -225,6 +240,7 @@ final class McpHttpServer implements AutoCloseable {
         }
         this.protocol = protocol;
         this.tools = tools;
+        sessions.setIdleTimeout(this.sessionIdleTimeout);
         this.sessions = sessions;
         this.fileGrants = fileGrants;
         this.atlas = atlas;
@@ -260,6 +276,10 @@ final class McpHttpServer implements AutoCloseable {
     }
 
     static McpHttpServer start(final PluginContext context) throws IOException {
+        return start(context, null);
+    }
+
+    static McpHttpServer start(final PluginContext context, final McpPluginSettings settings) throws IOException {
         Objects.requireNonNull(context, "context");
         final StartupStage stage = new StartupStage();
         try {
@@ -299,15 +319,28 @@ final class McpHttpServer implements AutoCloseable {
             stage.enter("context.paths().stateDir()");
             final Path stateDir = context.paths().stateDir();
             stage.enter("port property");
-            final int port = integerProperty("turboism.mcp.port", DEFAULT_PORT, 0, 65535);
+            final int defaultPort = settings != null ? settings.port() : DEFAULT_PORT;
+            final int port = integerProperty(PORT_PROPERTY, defaultPort, MIN_PORT, MAX_PORT);
             stage.enter("requests-per-minute property");
+            final int defaultRequestsPerMinute =
+                    settings != null ? settings.requestsPerMinute() : DEFAULT_REQUESTS_PER_MINUTE;
             final int requestsPerMinute = integerProperty(
-                    "turboism.mcp.requestsPerMinute",
-                    DEFAULT_REQUESTS_PER_MINUTE,
+                    REQUESTS_PER_MINUTE_PROPERTY,
+                    defaultRequestsPerMinute,
                     MIN_REQUESTS_PER_MINUTE,
                     MAX_REQUESTS_PER_MINUTE);
             stage.enter("require-auth-for-read property");
-            final boolean requireAuthForRead = booleanProperty("turboism.mcp.requireAuthForRead", false);
+            final boolean defaultRequireAuth =
+                    settings != null ? settings.requireAuthForRead() : DEFAULT_REQUIRE_AUTH_FOR_READ;
+            final boolean requireAuthForRead = booleanProperty(REQUIRE_AUTH_FOR_READ_PROPERTY, defaultRequireAuth);
+            stage.enter("session-idle-timeout property");
+            final int defaultIdleMinutes =
+                    settings != null ? settings.sessionIdleTimeoutMinutes() : DEFAULT_SESSION_IDLE_TIMEOUT_MINUTES;
+            final int sessionIdleTimeoutMinutes = integerProperty(
+                    SESSION_IDLE_TIMEOUT_MINUTES_PROPERTY,
+                    defaultIdleMinutes,
+                    MIN_SESSION_IDLE_TIMEOUT_MINUTES,
+                    MAX_SESSION_IDLE_TIMEOUT_MINUTES);
             stage.enter("context dependency extraction");
             return start(
                     new Dependencies(
@@ -328,7 +361,8 @@ final class McpHttpServer implements AutoCloseable {
                             port,
                             requestsPerMinute,
                             requireAuthForRead,
-                            userFiles),
+                            userFiles,
+                            sessionIdleTimeoutMinutes),
                     stage);
         } catch (McpStartupFailure failure) {
             throw failure;
@@ -380,7 +414,8 @@ final class McpHttpServer implements AutoCloseable {
                     endpoint,
                     stdioLaunch,
                     new WindowRateLimiter(checked.requestsPerMinute()),
-                    checked.requireAuthForRead());
+                    checked.requireAuthForRead(),
+                    Duration.ofMinutes(checked.sessionIdleTimeoutMinutes()));
             stage.enter("context registration");
             server.createContext("/mcp", transport::handle);
 
@@ -585,8 +620,8 @@ final class McpHttpServer implements AutoCloseable {
                 references::dropSession,
                 documents::dropSession,
                 documentFiles::dropSession);
-        final McpSessionRegistry sessions =
-                new McpSessionRegistry(java.time.Duration.ofMinutes(30), java.time.Clock.systemUTC(), session -> {
+        final McpSessionRegistry sessions = new McpSessionRegistry(
+                Duration.ofMinutes(checked.sessionIdleTimeoutMinutes()), java.time.Clock.systemUTC(), session -> {
                     sessionCleanups.forEach(cleanup -> cleanup.accept(session));
                     history.record(McpConnectionHistory.Event.SESSION_EXPIRED, "", "idle timeout");
                 });
@@ -651,6 +686,48 @@ final class McpHttpServer implements AutoCloseable {
 
     URI endpoint() {
         return endpoint;
+    }
+
+    /** Applies a live rate-limit update without restarting the loopback HTTP server. */
+    void setRequestsPerMinute(final int requestsPerMinute) {
+        if (requestsPerMinute < MIN_REQUESTS_PER_MINUTE || requestsPerMinute > MAX_REQUESTS_PER_MINUTE) {
+            throw new IllegalArgumentException(
+                    "requestsPerMinute must be between " + MIN_REQUESTS_PER_MINUTE + " and " + MAX_REQUESTS_PER_MINUTE);
+        }
+        rateLimiter.setLimit(requestsPerMinute);
+    }
+
+    int requestsPerMinute() {
+        return rateLimiter.limit();
+    }
+
+    /** Applies a live read-authentication policy change without restarting the server. */
+    void setRequireAuthForRead(final boolean requireAuthForRead) {
+        this.requireAuthForRead = requireAuthForRead;
+    }
+
+    boolean requireAuthForRead() {
+        return requireAuthForRead;
+    }
+
+    /** Applies a live session idle timeout update and prunes already-expired sessions. */
+    void setSessionIdleTimeoutMinutes(final int minutes) {
+        if (minutes < MIN_SESSION_IDLE_TIMEOUT_MINUTES || minutes > MAX_SESSION_IDLE_TIMEOUT_MINUTES) {
+            throw new IllegalArgumentException("sessionIdleTimeoutMinutes must be between "
+                    + MIN_SESSION_IDLE_TIMEOUT_MINUTES
+                    + " and "
+                    + MAX_SESSION_IDLE_TIMEOUT_MINUTES);
+        }
+        final Duration updated = Duration.ofMinutes(minutes);
+        this.sessionIdleTimeout = updated;
+        final McpSessionRegistry current = sessions;
+        if (current != null) {
+            current.setIdleTimeout(updated);
+        }
+    }
+
+    int sessionIdleTimeoutMinutes() {
+        return Math.toIntExact(sessionIdleTimeout.toMinutes());
     }
 
     Path connectionFile() {
@@ -1281,7 +1358,49 @@ final class McpHttpServer implements AutoCloseable {
             int port,
             int requestsPerMinute,
             boolean requireAuthForRead,
-            UserFileAccessService userFiles) {
+            UserFileAccessService userFiles,
+            int sessionIdleTimeoutMinutes) {
+        Dependencies(
+                PluginLogger logger,
+                ModelObjectService modelObjects,
+                ModelHierarchyQueryService hierarchyQuery,
+                SelectionQueryService selectionQuery,
+                CubismReadCapabilityService read,
+                CubismClipMaskService clipMasks,
+                CubismFacade cubism,
+                CubismHistory history,
+                WorkspaceService workspace,
+                WorkspaceLayoutService workspaceLayout,
+                DiagnosticReport diagnostics,
+                EditorCommandService editorCommands,
+                UiScheduler uiScheduler,
+                Path stateDir,
+                int port,
+                int requestsPerMinute,
+                boolean requireAuthForRead,
+                UserFileAccessService userFiles) {
+            this(
+                    logger,
+                    modelObjects,
+                    hierarchyQuery,
+                    selectionQuery,
+                    read,
+                    clipMasks,
+                    cubism,
+                    history,
+                    workspace,
+                    workspaceLayout,
+                    diagnostics,
+                    editorCommands,
+                    uiScheduler,
+                    stateDir,
+                    port,
+                    requestsPerMinute,
+                    requireAuthForRead,
+                    userFiles,
+                    DEFAULT_SESSION_IDLE_TIMEOUT_MINUTES);
+        }
+
         Dependencies(
                 PluginLogger logger,
                 ModelObjectService modelObjects,
@@ -1413,11 +1532,19 @@ final class McpHttpServer implements AutoCloseable {
             stateDir = Objects.requireNonNull(stateDir, "stateDir")
                     .toAbsolutePath()
                     .normalize();
-            if (port < 0 || port > 65535) {
-                throw new IllegalArgumentException("port must be between 0 and 65535");
+            if (port < MIN_PORT || port > MAX_PORT) {
+                throw new IllegalArgumentException("port must be between " + MIN_PORT + " and " + MAX_PORT);
             }
-            if (requestsPerMinute < 1 || requestsPerMinute > 6000) {
-                throw new IllegalArgumentException("requestsPerMinute must be between 1 and 6000");
+            if (requestsPerMinute < 1 || requestsPerMinute > MAX_REQUESTS_PER_MINUTE) {
+                throw new IllegalArgumentException(
+                        "requestsPerMinute must be between 1 and " + MAX_REQUESTS_PER_MINUTE);
+            }
+            if (sessionIdleTimeoutMinutes < MIN_SESSION_IDLE_TIMEOUT_MINUTES
+                    || sessionIdleTimeoutMinutes > MAX_SESSION_IDLE_TIMEOUT_MINUTES) {
+                throw new IllegalArgumentException("sessionIdleTimeoutMinutes must be between "
+                        + MIN_SESSION_IDLE_TIMEOUT_MINUTES
+                        + " and "
+                        + MAX_SESSION_IDLE_TIMEOUT_MINUTES);
             }
         }
     }
@@ -1441,12 +1568,20 @@ final class McpHttpServer implements AutoCloseable {
     }
 
     private static final class WindowRateLimiter {
-        private final int limit;
+        private int limit;
         private long windowStart = System.nanoTime();
         private int count;
 
         private WindowRateLimiter(final int limit) {
             this.limit = limit;
+        }
+
+        private synchronized void setLimit(final int limit) {
+            this.limit = limit;
+        }
+
+        private synchronized int limit() {
+            return limit;
         }
 
         /**

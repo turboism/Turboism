@@ -171,7 +171,7 @@ final class McpDocumentFileDomain {
         synchronized (jobs) {
             var old = jobs.get(key);
             if (old != null) return old.fingerprint.equals(fingerprint) ? old : null;
-            if (jobs.size() >= MAX_OPERATIONS) return null;
+            if (McpWriteResults.sessionEntryCount(jobs, Key::session, session) >= MAX_OPERATIONS) return null;
             var snapshot = new LinkedHashMap<String, Object>(args);
             snapshot.put("expectedState", expected(args));
             var job = new Job(key, fingerprint, Map.copyOf(snapshot), null, Set.of());
@@ -194,7 +194,7 @@ final class McpDocumentFileDomain {
         synchronized (jobs) {
             var old = jobs.get(key);
             if (old != null) return old.fingerprint.equals(fingerprint) ? old : null;
-            if (jobs.size() >= MAX_OPERATIONS) return null;
+            if (McpWriteResults.sessionEntryCount(jobs, Key::session, session) >= MAX_OPERATIONS) return null;
             var snapshot = new LinkedHashMap<String, Object>(args);
             if (command == EditorFileCommand.SAVE_AS) snapshot.put("expectedState", expected(args));
             var job = new Job(key, fingerprint, Map.copyOf(snapshot), command, allowedExtensions);

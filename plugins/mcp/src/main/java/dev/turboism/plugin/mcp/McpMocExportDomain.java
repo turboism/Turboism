@@ -204,7 +204,7 @@ final class McpMocExportDomain implements AutoCloseable {
         if (prior != null)
             return fingerprint.equals(prior.fingerprint) ? output(prior) : error("OPERATION_ID_CONFLICT");
         if (active != null) return error("EXPORT_BUSY");
-        if (jobs.size() >= 128) return error("RESULT_STORE_FULL");
+        if (McpWriteResults.sessionEntryCount(jobs, Key::session, session) >= 128) return error("RESULT_STORE_FULL");
         var job = new Job(key, fingerprint, Map.copyOf(args));
         jobs.put(key, job);
         active = job;

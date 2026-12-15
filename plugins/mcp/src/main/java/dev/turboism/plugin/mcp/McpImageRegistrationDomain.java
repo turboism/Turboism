@@ -98,7 +98,8 @@ final class McpImageRegistrationDomain implements AutoCloseable {
         if (previous != null)
             return previous.fingerprint.equals(fingerprint) ? output(previous) : error("OPERATION_ID_CONFLICT");
         if (active != null) return error("REGISTRATION_BUSY");
-        if (jobs.size() >= MAX_JOBS) return error("RESULT_STORE_FULL");
+        if (McpWriteResults.sessionEntryCount(jobs, Key::session, session) >= MAX_JOBS)
+            return error("RESULT_STORE_FULL");
         var job = new Job(key, fingerprint, Map.copyOf(args));
         jobs.put(key, job);
         active = job;

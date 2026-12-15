@@ -20,6 +20,16 @@ plugin.name
 prompt.agent
 section.connection
 section.history
+settings.invalid.port
+settings.invalid.requests-per-minute
+settings.invalid.session-idle-timeout-minutes
+settings.invalid.title
+settings.note
+settings.port
+settings.requests-per-minute
+settings.require-auth-for-read
+settings.session-idle-timeout-minutes
+settings.title
 status.agent-prompt-copied
 status.endpoint-copied
 status.stdio-config-copied

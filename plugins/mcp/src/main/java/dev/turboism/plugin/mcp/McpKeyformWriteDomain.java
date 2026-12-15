@@ -126,7 +126,7 @@ final class McpKeyformWriteDomain {
             // Resolve mandatory transaction admission before reserving the operation. No fallback setters.
             var transactions = cubism.authoringTransactions();
             synchronized (operations) {
-                if (operations.size() >= MAX_OPERATIONS)
+                if (McpWriteResults.sessionEntryCount(operations, OperationKey::session, session) >= MAX_OPERATIONS)
                     return envelope(output(
                             id,
                             "NOT_APPLIED",

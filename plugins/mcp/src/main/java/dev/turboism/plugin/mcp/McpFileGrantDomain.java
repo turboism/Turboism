@@ -99,7 +99,8 @@ final class McpFileGrantDomain implements AutoCloseable {
                 return existing.fingerprint.equals(fingerprint) ? output(existing) : error("OPERATION_ID_CONFLICT");
             if (!files.isAvailable()) return error("UNAVAILABLE");
             if (pendingChooser != null) return error("CHOOSER_BUSY");
-            if (requests.size() >= MAX_REQUESTS) return error("RESULT_STORE_FULL");
+            if (McpWriteResults.sessionEntryCount(requests, Key::session, key.session) >= MAX_REQUESTS)
+                return error("RESULT_STORE_FULL");
             entry = new Entry(key, fingerprint, mode, clock.instant().plus(TTL), extensions);
             requests.put(key, entry);
             pendingChooser = entry;

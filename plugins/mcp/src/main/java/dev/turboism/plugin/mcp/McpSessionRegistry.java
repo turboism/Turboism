@@ -16,7 +16,7 @@ final class McpSessionRegistry {
 
     private final SecureRandom random = new SecureRandom();
     private final Map<String, StoredSession> sessions = new LinkedHashMap<>();
-    private final Duration idleTimeout;
+    private Duration idleTimeout;
     private final Clock clock;
     private final java.util.function.Consumer<String> onExpired;
 
@@ -71,6 +71,20 @@ final class McpSessionRegistry {
     synchronized boolean remove(final String id) {
         pruneExpired();
         return sessions.remove(id) != null;
+    }
+
+    /** Updates the idle expiration threshold and immediately prunes sessions past the new cutoff. */
+    synchronized void setIdleTimeout(final Duration idleTimeout) {
+        final Duration checked = java.util.Objects.requireNonNull(idleTimeout, "idleTimeout");
+        if (checked.isNegative() || checked.isZero()) {
+            throw new IllegalArgumentException("idleTimeout must be positive");
+        }
+        this.idleTimeout = checked;
+        pruneExpired();
+    }
+
+    synchronized Duration idleTimeout() {
+        return idleTimeout;
     }
 
     private void pruneExpired() {
