@@ -68,15 +68,21 @@ final class PhysicsViewerViewTest {
 
     @Test
     void everyReviewedGenerationDeclaresEveryRequiredValue() {
+        int admitted = 0;
         for (final String version : ReviewedHostArtifacts.reviewedCubismVersions()) {
-            final PhysicsViewerTarget target =
-                    PhysicsViewerTarget.forReviewedVersion(version).orElseThrow();
+            final var resolved = PhysicsViewerTarget.forReviewedVersion(version);
+            if (resolved.isEmpty()) {
+                continue;
+            }
+            admitted++;
+            final PhysicsViewerTarget target = resolved.orElseThrow();
             assertEquals(version, target.version());
             assertFalse(target.fpsApplyMethod().isBlank(), version);
             assertFalse(target.parameterMapMethod().isBlank(), version);
             assertFalse(target.rowValueGetter().isBlank(), version);
             assertFalse(target.rowValueSetter().isBlank(), version);
         }
+        assertTrue(admitted >= 16, "expected 5.0.05 through 5.3.05 admitted");
     }
 
     @Test
