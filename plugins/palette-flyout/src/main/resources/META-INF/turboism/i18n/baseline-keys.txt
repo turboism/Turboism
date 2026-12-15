@@ -1,4 +1,10 @@
 palette.flyout.action.format
+palette.flyout.settings.deleteGroup
+palette.flyout.settings.deleteGroup.none
+palette.flyout.settings.deleteGroup.option
+palette.flyout.settings.group.format
+palette.flyout.settings.hidden
+palette.flyout.settings.newGroup
 palette.flyout.settings.note
 palette.flyout.settings.title
 plugin.description

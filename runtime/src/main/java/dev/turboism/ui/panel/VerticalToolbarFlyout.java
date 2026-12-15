@@ -117,18 +117,17 @@ final class VerticalToolbarFlyout {
             Runnable onRelease,
             AtomicBoolean userPositioned) {}
 
+    private record DockedEntry(Object token, JComponent content, Runnable onRelease, RightDockPanel dock) {}
+
     /**
-     * Manages concurrent modeless floating flyouts in collapsed mode and the single docked
-     * occupant in expanded {@link RightDockPanel} mode.
+     * Manages concurrent modeless floating flyouts in collapsed mode and per-group docked
+     * occupants in expanded {@link RightDockPanel} mode.
      */
     static final class SharedHost {
         private final FlyoutBoundsStore boundsStore;
         private final Map<Object, FloatingEntry> floatingEntries = new LinkedHashMap<>();
+        private final Map<String, DockedEntry> dockedByGroup = new LinkedHashMap<>();
         private final Set<RightDockPanel> trackedDocks = new LinkedHashSet<>();
-        private Object dockedToken;
-        private Runnable dockedRelease;
-        private JComponent dockedContent;
-        private RightDockPanel activeDock;
 
         SharedHost() {
             this(FlyoutBoundsStore.defaultStore());
@@ -155,18 +154,17 @@ final class VerticalToolbarFlyout {
                 trackedDocks.add(dock);
                 dock.setModeChangeHandler(expanded -> onDockModeChanged(dock, expanded));
                 dock.setDismissFlyoutsHandler(() -> closeAllFloatingForDock(dock));
+                dock.setGroupTransferHandler((fromGroup, toGroup) -> transferDockedGroup(dock, fromGroup, toGroup));
             }
 
             final Object token = new Object();
             if (dock != null && dock.isExpanded()) {
-                releaseDocked();
-                dockedToken = token;
-                dockedRelease = onRelease;
-                dockedContent = content;
-                activeDock = dock;
+                final String groupId = dock.groupIdForAnchor(button);
+                releaseDockedGroup(groupId);
+                dockedByGroup.put(groupId, new DockedEntry(token, content, onRelease, dock));
                 dock.markActiveAnchor(button);
                 setFlyoutHeaderVisible(content, false);
-                dock.mountContent(content);
+                dock.mountContent(groupId, content);
                 return token;
             }
 
@@ -255,39 +253,51 @@ final class VerticalToolbarFlyout {
                 dock.resetAllAnchorSpacers();
                 dock.layoutIconStripNow();
                 if (!floatingEntries.isEmpty()) {
-                    final List<Map.Entry<Object, FloatingEntry>> entries = new ArrayList<>(floatingEntries.entrySet());
-                    final Map.Entry<Object, FloatingEntry> promoted = entries.get(entries.size() - 1);
-                    floatingEntries.clear();
-
-                    // Close any other floating windows cleanly before promoting the most recent one.
-                    for (int index = 0; index < entries.size() - 1; index++) {
-                        final FloatingEntry other = entries.get(index).getValue();
-                        disposeFloatingWithoutRelease(other);
-                        if (other.onRelease() != null) {
-                            other.onRelease().run();
+                    // Promote the most recent floating window per group into its expanded group pane.
+                    final Map<String, List<Map.Entry<Object, FloatingEntry>>> byGroup = new LinkedHashMap<>();
+                    final List<Object> dockTokens = new ArrayList<>();
+                    for (final Map.Entry<Object, FloatingEntry> pair : floatingEntries.entrySet()) {
+                        final JComponent button = pair.getValue().anchor().component();
+                        if (RightDockPanel.findFor(button).orElse(null) == dock) {
+                            dockTokens.add(pair.getKey());
+                            final String groupId = dock.groupIdForAnchor(button);
+                            byGroup.computeIfAbsent(groupId, ignored -> new ArrayList<>())
+                                    .add(pair);
                         }
-                        dock.triggerTabForAnchor(other.anchor().component());
                     }
+                    for (final Object token : dockTokens) {
+                        floatingEntries.remove(token);
+                    }
+                    for (final Map.Entry<String, List<Map.Entry<Object, FloatingEntry>>> groupPair :
+                            byGroup.entrySet()) {
+                        final String groupId = groupPair.getKey();
+                        final List<Map.Entry<Object, FloatingEntry>> entries = groupPair.getValue();
+                        final Map.Entry<Object, FloatingEntry> promoted = entries.get(entries.size() - 1);
+                        for (int index = 0; index < entries.size() - 1; index++) {
+                            final FloatingEntry other = entries.get(index).getValue();
+                            disposeFloatingWithoutRelease(other);
+                            if (other.onRelease() != null) {
+                                other.onRelease().run();
+                            }
+                            dock.triggerTabForAnchor(other.anchor().component());
+                        }
+                        final FloatingEntry target = promoted.getValue();
+                        target.frameRoot().remove(target.content());
+                        target.window().setVisible(false);
+                        target.window().dispose();
 
-                    final FloatingEntry target = promoted.getValue();
-                    target.frameRoot().remove(target.content());
-                    target.window().setVisible(false);
-                    target.window().dispose();
-
-                    releaseDocked();
-                    dockedToken = promoted.getKey();
-                    dockedRelease = target.onRelease();
-                    dockedContent = target.content();
-                    activeDock = dock;
-                    dock.markActiveAnchor(target.anchor().component());
-                    setFlyoutHeaderVisible(dockedContent, false);
-                    dock.mountContent(dockedContent);
+                        releaseDockedGroup(groupId);
+                        dockedByGroup.put(
+                                groupId,
+                                new DockedEntry(promoted.getKey(), target.content(), target.onRelease(), dock));
+                        dock.markActiveAnchor(target.anchor().component());
+                        setFlyoutHeaderVisible(target.content(), false);
+                        dock.mountContent(groupId, target.content());
+                    }
                 }
                 return;
             }
-            if (activeDock == dock) {
-                releaseDocked();
-            }
+            releaseDockedForDock(dock);
         }
 
         private static void setFlyoutHeaderVisible(final JComponent content, final boolean visible) {
@@ -530,9 +540,11 @@ final class VerticalToolbarFlyout {
         }
 
         void close(final Object token) {
-            if (dockedToken == token) {
-                releaseDocked();
-                return;
+            for (final Map.Entry<String, DockedEntry> pair : new ArrayList<>(dockedByGroup.entrySet())) {
+                if (pair.getValue().token() == token) {
+                    releaseDockedGroup(pair.getKey());
+                    return;
+                }
             }
             final FloatingEntry entry = floatingEntries.remove(token);
             if (entry != null) {
@@ -545,13 +557,13 @@ final class VerticalToolbarFlyout {
         }
 
         void dispose() {
-            final RightDockPanel dock = activeDock;
-            releaseDocked();
-            if (dock != null) {
-                dock.setModeChangeHandler(null);
+            for (final String groupId : new ArrayList<>(dockedByGroup.keySet())) {
+                releaseDockedGroup(groupId);
             }
             for (final RightDockPanel tracked : trackedDocks) {
+                tracked.setModeChangeHandler(null);
                 tracked.setDismissFlyoutsHandler(null);
+                tracked.setGroupTransferHandler(null);
                 tracked.resetAllAnchorSpacers();
                 tracked.layoutIconStripNow();
             }
@@ -567,7 +579,12 @@ final class VerticalToolbarFlyout {
         }
 
         boolean isActive(final Object token) {
-            return dockedToken == token || floatingEntries.containsKey(token);
+            for (final DockedEntry entry : dockedByGroup.values()) {
+                if (entry.token() == token) {
+                    return true;
+                }
+            }
+            return floatingEntries.containsKey(token);
         }
 
         int openFloatingCountForTest() {
@@ -579,18 +596,36 @@ final class VerticalToolbarFlyout {
             return entry == null ? null : entry.window();
         }
 
-        private void releaseDocked() {
-            final Runnable release = dockedRelease;
-            final RightDockPanel dock = activeDock;
-            dockedToken = null;
-            dockedRelease = null;
-            dockedContent = null;
-            activeDock = null;
-            if (dock != null) {
-                dock.clearContent();
+        private void transferDockedGroup(
+                final RightDockPanel dock, final String sourceGroupId, final String targetGroupId) {
+            final DockedEntry moving = dockedByGroup.remove(sourceGroupId);
+            if (moving == null || moving.dock() != dock) {
+                return;
             }
-            if (release != null) {
-                release.run();
+            dock.clearContent(sourceGroupId);
+            releaseDockedGroup(targetGroupId);
+            dockedByGroup.put(targetGroupId, moving);
+            dock.mountContent(targetGroupId, moving.content());
+        }
+
+        private void releaseDockedForDock(final RightDockPanel dock) {
+            for (final Map.Entry<String, DockedEntry> pair : new ArrayList<>(dockedByGroup.entrySet())) {
+                if (pair.getValue().dock() == dock) {
+                    releaseDockedGroup(pair.getKey());
+                }
+            }
+        }
+
+        private void releaseDockedGroup(final String groupId) {
+            final DockedEntry entry = dockedByGroup.remove(groupId);
+            if (entry == null) {
+                return;
+            }
+            if (entry.dock() != null) {
+                entry.dock().clearContent(groupId);
+            }
+            if (entry.onRelease() != null) {
+                entry.onRelease().run();
             }
         }
 

@@ -275,6 +275,51 @@ final class PaletteFlyoutHostTest {
                     assertFalse(rightDock.isExpanded());
                     assertFalse(rightDock.hasMountedContent());
                     assertEquals(1, dismissExpandedReleased.get());
+
+                    // Multi-group expanded mode stacks each group independently so two groups stay open simultaneously.
+                    final String groupTwo = "palette.flyout.group.2";
+                    final JPanel dockedAnchorGroupTwo = new JPanel();
+                    rightDock.stripSlots().add(dockedAnchorGroupTwo);
+                    rightDock.registerTab(new dev.turboism.ui.toolbar.RightDockPanel.TabEntry(
+                            "tab.g2", "Parameter", dockedAnchorGroupTwo, () -> {}, groupTwo));
+                    assertEquals(2, rightDock.groupCount());
+                    rightDock.expand();
+                    final AtomicInteger groupOneReleased = new AtomicInteger();
+                    final AtomicInteger groupTwoReleased = new AtomicInteger();
+                    final Object groupOneToken = dockHost.show(
+                            new FlyoutAnchor(dockedAnchorA, true),
+                            "Deformer",
+                            new JPanel(),
+                            VerticalToolbarFlyout.PALETTE_SIZE,
+                            groupOneReleased::incrementAndGet);
+                    final Object groupTwoToken = dockHost.show(
+                            new FlyoutAnchor(dockedAnchorGroupTwo, true),
+                            "Parameter",
+                            new JPanel(),
+                            VerticalToolbarFlyout.PALETTE_SIZE,
+                            groupTwoReleased::incrementAndGet);
+                    assertTrue(rightDock.hasMountedContent(dev.turboism.ui.toolbar.RightDockPanel.DEFAULT_GROUP_ID));
+                    assertTrue(rightDock.hasMountedContent(groupTwo));
+                    assertTrue(dockHost.isActive(groupOneToken));
+                    assertTrue(dockHost.isActive(groupTwoToken));
+                    assertEquals(0, groupOneReleased.get(), "mounting Group 2 must not release Group 1");
+                    assertEquals(0, groupTwoReleased.get());
+
+                    // Switching within Group 1 replaces only Group 1 and keeps Group 2 mounted.
+                    dockHost.show(
+                            new FlyoutAnchor(dockedAnchorB, true),
+                            "Parts",
+                            new JPanel(),
+                            VerticalToolbarFlyout.PALETTE_SIZE,
+                            null);
+                    assertEquals(1, groupOneReleased.get());
+                    assertEquals(0, groupTwoReleased.get(), "switching Group 1 must not release Group 2");
+                    assertTrue(rightDock.hasMountedContent(groupTwo));
+
+                    rightDock.dismissAndCollapse();
+                    assertFalse(rightDock.isExpanded());
+                    assertFalse(rightDock.hasMountedContent());
+                    assertEquals(1, groupTwoReleased.get());
                 } finally {
                     dockHost.dispose();
                 }
@@ -295,6 +340,31 @@ final class PaletteFlyoutHostTest {
         store.write("palette.deformer", saved);
         assertEquals(java.util.Optional.of(saved), store.read("palette.deformer"));
         assertTrue(store.read("palette.unknown").isEmpty());
+
+        // Verify persisted expanded dock width and group split ratio restore on a fresh RightDockPanel.
+        final java.nio.file.Path dockLayoutFile = tempDir.resolve("right-dock-layout.properties");
+        java.nio.file.Files.writeString(dockLayoutFile, "dock.expandedWidth=460\ndock.split.default=0.3500\n");
+        final dev.turboism.ui.toolbar.RightDockPanel restoredDock =
+                dev.turboism.ui.toolbar.RightDockPanel.forLayoutFileForTest(dockLayoutFile);
+        assertEquals(460, restoredDock.expandedWidth());
+
+        // Verify dragging/moving a tab between groups updates group count, auto-removes empty groups, and persists.
+        final JPanel tabAnchor1 = new JPanel();
+        final JPanel tabAnchor2 = new JPanel();
+        restoredDock.registerTab(
+                new dev.turboism.ui.toolbar.RightDockPanel.TabEntry("strip.tab1", "Deformer", tabAnchor1, () -> {}));
+        restoredDock.registerTab(
+                new dev.turboism.ui.toolbar.RightDockPanel.TabEntry("strip.tab2", "Parameter", tabAnchor2, () -> {}));
+        assertEquals(1, restoredDock.groupCount());
+        restoredDock.moveTabToGroup("strip.tab2", "palette.flyout.group.2");
+        assertEquals(2, restoredDock.groupCount());
+        assertEquals(
+                "palette.flyout.group.2",
+                dev.turboism.ui.toolbar.RightDockPanel.forLayoutFileForTest(dockLayoutFile)
+                        .resolvePersistedGroupId(
+                                "strip.tab2", dev.turboism.ui.toolbar.RightDockPanel.DEFAULT_GROUP_ID));
+        restoredDock.moveTabToGroup("strip.tab2", dev.turboism.ui.toolbar.RightDockPanel.DEFAULT_GROUP_ID);
+        assertEquals(1, restoredDock.groupCount());
 
         Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "requires Swing windowing");
         final JFrame[] ownerHolder = new JFrame[1];

@@ -64,6 +64,11 @@ final class PluginSettingsWindow {
     private static final int MODAL_DIALOG_HEIGHT = 620;
     private static final int LAYOUT_GAP = 8;
     private static final int SCROLL_BORDER_PADDING = 4;
+    private static final String DEFAULT_BUTTON_BG_KEY = "Button.default.background";
+    private static final String DEFAULT_BUTTON_FG_KEY = "Button.default.foreground";
+    private static final String BUTTON_TYPE_PROPERTY = "JButton.buttonType";
+    private static final String BUTTON_TYPE_DEFAULT = "default";
+    private static final java.awt.Color FALLBACK_PRIMARY_BG = new java.awt.Color(22, 119, 232);
 
     private final PluginLocalization i18n;
     private final SettingsContributionStore settingsStore;
@@ -190,7 +195,7 @@ final class PluginSettingsWindow {
         final JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT));
         final JButton okButton = new JButton(i18n.text("common.ok"));
         final JButton cancelButton = new JButton(i18n.text("common.cancel"));
-        final JButton applyButton = new JButton(i18n.text("common.apply"));
+        stylePrimaryConfirmButton(target, okButton);
 
         final BooleanSupplier saveAction = () -> {
             for (BooleanSupplier save : saves) {
@@ -214,12 +219,26 @@ final class PluginSettingsWindow {
             }
         });
         cancelButton.addActionListener(e -> dismiss.run());
-        applyButton.addActionListener(e -> saveAction.getAsBoolean());
 
         buttonPanel.add(okButton);
         buttonPanel.add(cancelButton);
-        buttonPanel.add(applyButton);
         return buttonPanel;
+    }
+
+    private static void stylePrimaryConfirmButton(final JDialog target, final JButton button) {
+        button.putClientProperty(BUTTON_TYPE_PROPERTY, BUTTON_TYPE_DEFAULT);
+        if (target.getRootPane() != null) {
+            target.getRootPane().setDefaultButton(button);
+        }
+        final java.awt.Color defaultBg = javax.swing.UIManager.getColor(DEFAULT_BUTTON_BG_KEY);
+        final java.awt.Color defaultFg = javax.swing.UIManager.getColor(DEFAULT_BUTTON_FG_KEY);
+        if (defaultBg != null) {
+            button.setBackground(defaultBg);
+            button.setForeground(defaultFg != null ? defaultFg : java.awt.Color.WHITE);
+        } else {
+            button.setBackground(FALLBACK_PRIMARY_BG);
+            button.setForeground(java.awt.Color.WHITE);
+        }
     }
 
     void close() {

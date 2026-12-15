@@ -1,23 +1,19 @@
 package dev.turboism.plugin.paletteflyout;
 
 import dev.turboism.sdk.action.ActionRegistry;
+import dev.turboism.sdk.cubism.event.EditorStartupEvent;
+import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
+import dev.turboism.sdk.event.SubscribeEvent;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.plugin.TurboismPlugin;
-import dev.turboism.sdk.task.FixedDelayTaskRequest;
-import dev.turboism.sdk.task.PluginTaskKind;
-import dev.turboism.sdk.task.PluginTaskPriority;
-import dev.turboism.sdk.task.PluginTaskScheduler;
-import dev.turboism.sdk.task.TaskHandle;
-import dev.turboism.sdk.task.TaskId;
-import dev.turboism.sdk.task.TaskSubmission;
+import dev.turboism.sdk.runtime.PluginLifecycleEvent;
 import dev.turboism.sdk.ui.PaletteFlyoutRequest;
 import dev.turboism.sdk.ui.PaletteTabInfo;
 import dev.turboism.sdk.ui.UiHostCapabilityService;
 import dev.turboism.sdk.ui.VerticalToolbarContribution;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -34,23 +30,21 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class PaletteFlyoutPlugin implements TurboismPlugin {
 
     static final String TOOLBAR_ID = "palette.flyout.toolstrip";
+    static final String GROUP_TOOLBAR_ID_PREFIX = "palette.flyout.group.";
     static final String ACTION_ID_PREFIX = "palette.flyout.toggle.";
     static final String ACTION_FORMAT_KEY = "palette.flyout.action.format";
-    private static final String SYNC_TASK_ID = "palette-flyout-sync";
-    private static final Duration SYNC_DELAY = Duration.ofSeconds(2);
 
     private final AtomicBoolean enabled = new AtomicBoolean();
     private final List<Registration> actionRegistrations = new ArrayList<>();
+    private final List<Registration> toolbarRegistrations = new ArrayList<>();
     private final Map<String, Registration> openFlyouts = new LinkedHashMap<>();
     private PluginContext context;
     private PluginLogger logger;
     private PluginLocalization localization;
     private UiHostCapabilityService uiHost;
     private PaletteFlyoutSettings settings;
-    private TaskHandle syncTask;
-    private Registration toolbarRegistration;
     private List<PaletteTabInfo> discoveredTabs = List.of();
-    private List<PaletteTabInfo> contributedTabs = List.of();
+    private Map<Integer, List<PaletteTabInfo>> contributedGroups = Map.of();
 
     @Override
     public void init(final PluginContext context) {
@@ -70,7 +64,6 @@ public final class PaletteFlyoutPlugin implements TurboismPlugin {
         settings.enable();
         enabled.set(true);
         syncTabs();
-        scheduleSync();
         logger.info("PaletteFlyoutPlugin enabled");
     }
 
@@ -79,12 +72,11 @@ public final class PaletteFlyoutPlugin implements TurboismPlugin {
         if (!enabled.compareAndSet(true, false)) {
             return;
         }
-        cancelSyncTask();
         closeAllFlyouts();
         clearToolbarContributions();
         settings.disable();
         discoveredTabs = List.of();
-        contributedTabs = List.of();
+        contributedGroups = Map.of();
         logger.info("PaletteFlyoutPlugin disabled");
     }
 
@@ -106,10 +98,12 @@ public final class PaletteFlyoutPlugin implements TurboismPlugin {
             logger.warn("PaletteFlyoutPlugin tab discovery failed safely: " + failure.getMessage());
             return;
         }
-        if (!discovered.equals(discoveredTabs)) {
-            discoveredTabs = discovered;
+        if (discovered.equals(discoveredTabs)) {
             settings.syncTabControls(uiHost, discoveredTabs, localization);
+            return;
         }
+        discoveredTabs = discovered;
+        settings.syncTabControls(uiHost, discoveredTabs, localization);
         rebuildToolbarForVisibleTabs();
     }
 
@@ -117,62 +111,70 @@ public final class PaletteFlyoutPlugin implements TurboismPlugin {
         if (!enabled.get() || uiHost == null) {
             return;
         }
-        final List<String> hiddenOpenIds = new ArrayList<>();
-        for (final String openId : openFlyouts.keySet()) {
-            if (!settings.isVisible(openId)) {
-                hiddenOpenIds.add(openId);
-            }
-        }
-        for (final String hiddenId : hiddenOpenIds) {
-            closeFlyoutRegistration(openFlyouts.remove(hiddenId));
+        settings.syncTabControls(uiHost, discoveredTabs, localization);
+        final Map<Integer, List<PaletteTabInfo>> nextGroups = settings.groupVisibleTabs(discoveredTabs);
+        if (!nextGroups.equals(contributedGroups)) {
+            closeAllFlyouts();
         }
         rebuildToolbarForVisibleTabs();
     }
 
     private void rebuildToolbarForVisibleTabs() {
-        final List<PaletteTabInfo> visible = new ArrayList<>(discoveredTabs.size());
-        for (final PaletteTabInfo tab : discoveredTabs) {
-            if (settings.isVisible(tab.paletteId())) {
-                visible.add(tab);
-            }
-        }
-        if (visible.equals(contributedTabs)) {
+        final Map<Integer, List<PaletteTabInfo>> grouped = settings.groupVisibleTabs(discoveredTabs);
+        if (grouped.equals(contributedGroups)) {
             return;
         }
-        clearToolbarContributions();
-        contributedTabs = List.copyOf(visible);
-        if (visible.isEmpty()) {
+        final List<Registration> previousToolbars = new ArrayList<>(toolbarRegistrations);
+        toolbarRegistrations.clear();
+        clearActionRegistrations();
+        contributedGroups = grouped;
+        if (grouped.isEmpty()) {
+            closeRegistrations(previousToolbars);
             return;
         }
-        final List<VerticalToolbarContribution.ToolButton> buttons = new ArrayList<>(visible.size());
+        int totalButtons = 0;
         try {
-            for (final PaletteTabInfo tab : visible) {
-                final String buttonId = PaletteIconCatalog.buttonIdFor(tab.paletteId());
-                final String actionId = ACTION_ID_PREFIX + buttonId;
-                final String actionLabel = localization.format(ACTION_FORMAT_KEY, tab.title());
-                final String tooltip = tab.title();
-                final String iconPath = PaletteIconCatalog.iconPathFor(tab);
-                actionRegistrations.add(context.actions()
-                        .register(
-                                actionId,
-                                ActionRegistry.Action.of(
-                                        actionId,
-                                        actionLabel,
-                                        null,
-                                        ignored -> togglePalette(tab.paletteId(), buttonId))));
-                buttons.add(new VerticalToolbarContribution.ToolButton(buttonId, iconPath, tooltip, actionId));
+            for (final Map.Entry<Integer, List<PaletteTabInfo>> groupEntry : grouped.entrySet()) {
+                final String toolbarId = toolbarIdForGroup(groupEntry.getKey());
+                final List<PaletteTabInfo> members = groupEntry.getValue();
+                final List<VerticalToolbarContribution.ToolButton> buttons = new ArrayList<>(members.size());
+                for (final PaletteTabInfo tab : members) {
+                    final String buttonId = PaletteIconCatalog.buttonIdFor(tab.paletteId());
+                    final String actionId = ACTION_ID_PREFIX + buttonId;
+                    final String actionLabel = localization.format(ACTION_FORMAT_KEY, tab.title());
+                    final String tooltip = tab.title();
+                    final String iconPath = PaletteIconCatalog.iconPathFor(tab);
+                    actionRegistrations.add(context.actions()
+                            .register(
+                                    actionId,
+                                    ActionRegistry.Action.of(
+                                            actionId,
+                                            actionLabel,
+                                            null,
+                                            ignored -> togglePalette(tab.paletteId(), toolbarId, buttonId))));
+                    buttons.add(new VerticalToolbarContribution.ToolButton(buttonId, iconPath, tooltip, actionId));
+                }
+                toolbarRegistrations.add(uiHost.contributeVerticalToolbar(new VerticalToolbarContribution(
+                        toolbarId, buttons, VerticalToolbarContribution.VerticalSide.RIGHT)));
+                totalButtons += buttons.size();
             }
-            toolbarRegistration = uiHost.contributeVerticalToolbar(new VerticalToolbarContribution(
-                    TOOLBAR_ID, buttons, VerticalToolbarContribution.VerticalSide.RIGHT));
-            logger.info("PaletteFlyoutPlugin synchronized " + buttons.size() + " palette flyout buttons");
+            // Remove old strips only after new strips are mounted so the shared right dock never empties and collapses.
+            closeRegistrations(previousToolbars);
+            logger.info("PaletteFlyoutPlugin synchronized " + totalButtons + " palette flyout buttons across "
+                    + grouped.size() + " group(s)");
         } catch (RuntimeException failure) {
+            closeRegistrations(previousToolbars);
             clearToolbarContributions();
-            contributedTabs = List.of();
+            contributedGroups = Map.of();
             logger.warn("PaletteFlyoutPlugin toolbar contribution failed safely: " + failure.getMessage());
         }
     }
 
-    private synchronized void togglePalette(final String paletteId, final String buttonId) {
+    static String toolbarIdForGroup(final int groupNumber) {
+        return GROUP_TOOLBAR_ID_PREFIX + groupNumber;
+    }
+
+    private synchronized void togglePalette(final String paletteId, final String toolbarId, final String buttonId) {
         if (!enabled.get() || uiHost == null) {
             return;
         }
@@ -183,7 +185,7 @@ public final class PaletteFlyoutPlugin implements TurboismPlugin {
         }
         try {
             final Registration opened =
-                    uiHost.openPaletteFlyout(new PaletteFlyoutRequest(paletteId, TOOLBAR_ID, buttonId));
+                    uiHost.openPaletteFlyout(new PaletteFlyoutRequest(paletteId, toolbarId, buttonId));
             if (opened != null) {
                 openFlyouts.put(paletteId, opened);
             }
@@ -192,43 +194,34 @@ public final class PaletteFlyoutPlugin implements TurboismPlugin {
         }
     }
 
-    private void scheduleSync() {
-        final PluginTaskScheduler scheduler = context.tasks();
-        if (scheduler == null || !scheduler.isAvailable()) {
-            return;
-        }
-        try {
-            final TaskSubmission submission = scheduler.scheduleWithFixedDelay(new FixedDelayTaskRequest(
-                    new TaskId(SYNC_TASK_ID),
-                    PluginTaskKind.LOW_FREQUENCY_REFRESH,
-                    PluginTaskPriority.LOW,
-                    SYNC_DELAY,
-                    SYNC_DELAY,
-                    ignored -> {
-                        if (enabled.get()) {
-                            syncTabs();
-                        }
-                    }));
-            if (submission.accepted()) {
-                syncTask = submission.handle();
-            } else {
-                logger.warn("PaletteFlyoutPlugin sync task not accepted: "
-                        + submission.rejectionReason().map(Object::toString).orElse("unknown"));
-            }
-        } catch (RuntimeException failure) {
-            logger.warn("PaletteFlyoutPlugin sync task rejected: " + failure.getMessage());
+    /** Reconciles sidebar buttons when another plugin loads or unloads custom panels. */
+    @SubscribeEvent
+    public void onPluginLifecycle(final PluginLifecycleEvent event) {
+        if (event != null
+                && event.outcome() == PluginLifecycleEvent.Outcome.SUCCEEDED
+                && (event.phase() == PluginLifecycleEvent.Phase.LOAD
+                        || event.phase() == PluginLifecycleEvent.Phase.UNLOAD)) {
+            syncTabs();
         }
     }
 
-    private void cancelSyncTask() {
-        final TaskHandle handle = syncTask;
-        syncTask = null;
-        if (handle != null) {
-            try {
-                handle.close();
-            } catch (RuntimeException ignored) {
-                // Best-effort cleanup during disable/shutdown.
-            }
+    /** Reconciles sidebar buttons once Cubism Editor finishes initializing native palettes. */
+    @SubscribeEvent
+    public void onEditorStartup(final EditorStartupEvent.After event) {
+        if (event != null) {
+            syncTabs();
+        }
+    }
+
+    /** Reconciles sidebar buttons when a document opens or becomes active. */
+    @SubscribeEvent
+    public void onDocumentLifecycle(final ProjectDocumentLifecycleEvent.After event) {
+        if (event != null
+                && event.succeeded()
+                && (event.operation() == ProjectDocumentLifecycleEvent.Operation.OPEN
+                        || event.operation() == ProjectDocumentLifecycleEvent.Operation.CREATE
+                        || event.operation() == ProjectDocumentLifecycleEvent.Operation.SWITCH_ACTIVE)) {
+            syncTabs();
         }
     }
 
@@ -252,15 +245,13 @@ public final class PaletteFlyoutPlugin implements TurboismPlugin {
     }
 
     private void clearToolbarContributions() {
-        final Registration toolbar = toolbarRegistration;
-        toolbarRegistration = null;
-        if (toolbar != null) {
-            try {
-                toolbar.close();
-            } catch (RuntimeException failure) {
-                logger.warn("PaletteFlyoutPlugin toolbar close failed safely: " + failure.getMessage());
-            }
-        }
+        final List<Registration> existing = new ArrayList<>(toolbarRegistrations);
+        toolbarRegistrations.clear();
+        closeRegistrations(existing);
+        clearActionRegistrations();
+    }
+
+    private void clearActionRegistrations() {
         for (int index = actionRegistrations.size() - 1; index >= 0; index--) {
             try {
                 actionRegistrations.get(index).close();
@@ -269,5 +260,15 @@ public final class PaletteFlyoutPlugin implements TurboismPlugin {
             }
         }
         actionRegistrations.clear();
+    }
+
+    private void closeRegistrations(final List<Registration> registrations) {
+        for (int index = registrations.size() - 1; index >= 0; index--) {
+            try {
+                registrations.get(index).close();
+            } catch (RuntimeException failure) {
+                logger.warn("PaletteFlyoutPlugin toolbar close failed safely: " + failure.getMessage());
+            }
+        }
     }
 }
