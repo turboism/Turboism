@@ -1985,6 +1985,54 @@ class WarpDeformEditAccelerationTest {
         rew.invokeUpdate(rewDoc, rewView);
         assertAllMeshesRawFloatParity(orig, rew, dragPhase);
 
+        final String setValue = "setValue";
+        final String keyformsGetter = "getKeyforms";
+        final String translatedPhase = "non-default-warp-translation";
+        final float parameterValue = 30.0f;
+        // This translation preserves the position hash of the second key despite moving every control point.
+        final float translationX = 4.0f;
+        final float translationY = 68.0f;
+        final int coordinateCount = 2;
+        final int yOffset = 1;
+        final int activeKey = 1;
+        final int firstCoordinate = 0;
+        final int firstMeshIndex = 0;
+        for (final SyntheticModelHarness fixture : List.of(orig, rew)) {
+            final Object selector = fixture == orig ? origSelector : rewSelector;
+            final Class<?> sourceType = fixture == orig ? acCtrlSrcClsOrig : acCtrlSrcClsRew;
+            selector.getClass().getMethod(clear).invoke(selector);
+            selector.getClass()
+                    .getMethod(select, sourceType, int.class)
+                    .invoke(selector, fixture.rootWarpSrc, selectionIndex);
+            fixture.param.getClass().getMethod(setValue, float.class).invoke(fixture.param, parameterValue);
+            fixture.invokeUpdate(fixture == orig ? origDoc : rewDoc, fixture == orig ? origView : rewView);
+            final List<?> keys = (List<?>)
+                    fixture.rootWarpSrc.getClass().getMethod(keyformsGetter).invoke(fixture.rootWarpSrc);
+            final Object key = keys.get(activeKey);
+            final float[] points =
+                    (float[]) key.getClass().getMethod(positionsGetter).invoke(key);
+            final Object mesh = fixture.subtreeAMeshes.get(firstMeshIndex);
+            final Object before = mesh.getClass().getMethod(calculatedForm).invoke(mesh);
+            final float start =
+                    ((float[]) before.getClass().getMethod(positionsGetter).invoke(before))[firstCoordinate];
+            final int initialHash = java.util.Arrays.hashCode(points);
+            for (int index = firstCoordinate; index < points.length; index += coordinateCount) {
+                points[index] += translationX;
+                points[index + yOffset] += translationY;
+            }
+            assertEquals(initialHash, java.util.Arrays.hashCode(points));
+            fixture.invokeUpdate(fixture == orig ? origDoc : rewDoc, fixture == orig ? origView : rewView);
+            final Object grid =
+                    fixture.rootWarp.getClass().getMethod(calculatedForm).invoke(fixture.rootWarp);
+            assertRawFloatArraysEqual(
+                    points, (float[]) grid.getClass().getMethod(positionsGetter).invoke(grid), translatedPhase);
+            final Object after = mesh.getClass().getMethod(calculatedForm).invoke(mesh);
+            final float end =
+                    ((float[]) after.getClass().getMethod(positionsGetter).invoke(after))[firstCoordinate];
+            assertTrue(end > start, translatedPhase);
+        }
+        assertAllMeshesRawFloatParity(orig, rew, translatedPhase);
+
         verifyOverlayElisionPreservesBezierDragVersion(
                 rew.loader,
                 bridge,

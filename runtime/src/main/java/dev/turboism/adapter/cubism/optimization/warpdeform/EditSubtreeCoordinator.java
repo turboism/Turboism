@@ -482,7 +482,7 @@ final class EditSubtreeCoordinator {
         // Update model timestamp without clearing clean siblings' parameter-outside flags.
         acc.modelSetLastUpdatedTime(model, System.currentTimeMillis());
 
-        // Re-interpolate only dirty root deformers whose source version or keyform edited state changed.
+        // Canvas translations can preserve both keyform versions and position hashes.
         for (int i = 0; i < nDef; i++) {
             if (needsReinterp[i]) {
                 reinterpolateDeformer(
@@ -679,7 +679,7 @@ final class EditSubtreeCoordinator {
                 rootDirty[i] = true;
                 dirtyDef[i] = true;
                 needsReinterp[i] = versionOrKeyformChanged
-                        || (formMutated && !(boolean) h.updaterOptimizeUpdateParam.invokeExact(h.updaterInstance));
+                        || !(boolean) h.updaterOptimizeUpdateParam.invokeExact(h.updaterInstance);
             }
         }
         return true;
