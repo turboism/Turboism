@@ -285,4 +285,111 @@ final class PaletteFlyoutHostTest {
             }
         }
     }
+
+    @Test
+    void floatingFlyoutPersistsPositionAndSizeAcrossCloseAndReopen(
+            @org.junit.jupiter.api.io.TempDir final java.nio.file.Path tempDir) throws Exception {
+        final java.nio.file.Path storeFile = tempDir.resolve("flyout-bounds.properties");
+        final FlyoutBoundsStore store = FlyoutBoundsStore.forFile(storeFile);
+        final java.awt.Rectangle saved = new java.awt.Rectangle(140, 120, 410, 520);
+        store.write("palette.deformer", saved);
+        assertEquals(java.util.Optional.of(saved), store.read("palette.deformer"));
+        assertTrue(store.read("palette.unknown").isEmpty());
+
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "requires Swing windowing");
+        final JFrame[] ownerHolder = new JFrame[1];
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                final JFrame owner = new JFrame("Bounds Test Owner");
+                ownerHolder[0] = owner;
+                owner.setSize(400, 300);
+                final JButton anchor = new JButton("Deformer");
+                anchor.setName("palette.deformer");
+                owner.getContentPane().add(anchor);
+                owner.setVisible(true);
+
+                final VerticalToolbarFlyout.SharedHost host = new VerticalToolbarFlyout.SharedHost(store);
+                try {
+                    final JPanel content = new JPanel(new BorderLayout());
+                    final JPanel header = new JPanel();
+                    header.putClientProperty(VerticalToolbarFlyout.FLYOUT_HEADER_PROPERTY, Boolean.TRUE);
+                    content.add(header, BorderLayout.NORTH);
+
+                    // Opening reads previously persisted bounds before displaying the dialog.
+                    final Object firstToken = host.show(
+                            new FlyoutAnchor(anchor, true),
+                            "Deformer",
+                            content,
+                            VerticalToolbarFlyout.PALETTE_SIZE,
+                            null);
+                    final JDialog firstDialog = host.dialogForTest(firstToken);
+                    assertNotNull(firstDialog);
+                    assertEquals(410, firstDialog.getWidth());
+                    assertEquals(520, firstDialog.getHeight());
+
+                    // Simulate dragging the header and releasing to persist the new location.
+                    final java.awt.Point headerOnScreen = header.getLocationOnScreen();
+                    final long now = System.currentTimeMillis();
+                    header.dispatchEvent(new java.awt.event.MouseEvent(
+                            header,
+                            java.awt.event.MouseEvent.MOUSE_PRESSED,
+                            now,
+                            0,
+                            10,
+                            10,
+                            headerOnScreen.x + 10,
+                            headerOnScreen.y + 10,
+                            1,
+                            false,
+                            java.awt.event.MouseEvent.BUTTON1));
+                    header.dispatchEvent(new java.awt.event.MouseEvent(
+                            header,
+                            java.awt.event.MouseEvent.MOUSE_DRAGGED,
+                            now + 10,
+                            0,
+                            50,
+                            40,
+                            headerOnScreen.x + 50,
+                            headerOnScreen.y + 40,
+                            0,
+                            false,
+                            java.awt.event.MouseEvent.BUTTON1));
+                    header.dispatchEvent(new java.awt.event.MouseEvent(
+                            header,
+                            java.awt.event.MouseEvent.MOUSE_RELEASED,
+                            now + 20,
+                            0,
+                            50,
+                            40,
+                            headerOnScreen.x + 50,
+                            headerOnScreen.y + 40,
+                            1,
+                            false,
+                            java.awt.event.MouseEvent.BUTTON1));
+
+                    final java.awt.Rectangle movedBounds = firstDialog.getBounds();
+                    assertEquals(java.util.Optional.of(movedBounds), store.read("palette.deformer"));
+
+                    // Closing and reopening restores the newly persisted bounds.
+                    host.close(firstToken);
+                    final Object reopenedToken = host.show(
+                            new FlyoutAnchor(anchor, true),
+                            "Deformer",
+                            new JPanel(),
+                            VerticalToolbarFlyout.PALETTE_SIZE,
+                            null);
+                    final JDialog reopenedDialog = host.dialogForTest(reopenedToken);
+                    assertNotNull(reopenedDialog);
+                    assertEquals(movedBounds, reopenedDialog.getBounds());
+                    host.close(reopenedToken);
+                } finally {
+                    host.dispose();
+                }
+            });
+        } finally {
+            if (ownerHolder[0] != null) {
+                SwingUtilities.invokeAndWait(() -> ownerHolder[0].dispose());
+            }
+        }
+    }
 }

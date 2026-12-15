@@ -6,6 +6,7 @@ import dev.turboism.ui.toolbar.VerifiedVerticalToolbarHostOperations.FlyoutAncho
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
+import java.awt.Cursor;
 import java.awt.Dialog.ModalityType;
 import java.awt.Dimension;
 import java.awt.GraphicsConfiguration;
@@ -54,6 +55,12 @@ final class VerticalToolbarFlyout {
     private static final int PLACEMENT_PARTS = 2;
     private static final int ANCHOR_GAP = 4;
     private static final int CONTENT_PADDING = 6;
+    private static final int RESIZE_BORDER_PX = 6;
+    private static final int RESIZE_NONE = 0;
+    private static final int RESIZE_LEFT = 1;
+    private static final int RESIZE_RIGHT = 2;
+    private static final int RESIZE_TOP = 4;
+    private static final int RESIZE_BOTTOM = 8;
     private static final int MIN_STACKED_HEIGHT = 180;
     private static final int STACK_TOP_RESERVE = 32;
     private static final int STACK_BOTTOM_RESERVE = 8;
@@ -105,21 +112,31 @@ final class VerticalToolbarFlyout {
             JPanel frameRoot,
             JComponent content,
             FlyoutAnchor anchor,
+            String flyoutKey,
             Dimension preferredSize,
             Runnable onRelease,
-            AtomicBoolean userDragged) {}
+            AtomicBoolean userPositioned) {}
 
     /**
      * Manages concurrent modeless floating flyouts in collapsed mode and the single docked
      * occupant in expanded {@link RightDockPanel} mode.
      */
     static final class SharedHost {
+        private final FlyoutBoundsStore boundsStore;
         private final Map<Object, FloatingEntry> floatingEntries = new LinkedHashMap<>();
         private final Set<RightDockPanel> trackedDocks = new LinkedHashSet<>();
         private Object dockedToken;
         private Runnable dockedRelease;
         private JComponent dockedContent;
         private RightDockPanel activeDock;
+
+        SharedHost() {
+            this(FlyoutBoundsStore.defaultStore());
+        }
+
+        SharedHost(final FlyoutBoundsStore boundsStore) {
+            this.boundsStore = Objects.requireNonNull(boundsStore, "boundsStore");
+        }
 
         Object show(
                 final FlyoutAnchor anchor,
@@ -159,13 +176,28 @@ final class VerticalToolbarFlyout {
             final JPanel frameRoot = new JPanel(new BorderLayout());
             applyBorder(frameRoot);
             frameRoot.add(content, BorderLayout.CENTER);
+            final String flyoutKey = resolveFlyoutKey(anchor, title);
+            final Optional<Rectangle> savedBounds = boundsStore.read(flyoutKey);
             final FloatingEntry entry = new FloatingEntry(
-                    dialog, frameRoot, content, anchor, new Dimension(preferredSize), onRelease, new AtomicBoolean());
-            installHeaderDrag(content, entry, this::relayoutFloatingWindows);
+                    dialog,
+                    frameRoot,
+                    content,
+                    anchor,
+                    flyoutKey,
+                    new Dimension(preferredSize),
+                    onRelease,
+                    new AtomicBoolean(savedBounds.isPresent()));
+            installHeaderDrag(content, entry, this::relayoutFloatingWindows, () -> persistBounds(entry));
+            installEdgeResize(frameRoot, entry, this::relayoutFloatingWindows, () -> persistBounds(entry));
             dialog.setContentPane(frameRoot);
 
             floatingEntries.put(token, entry);
-            if (dock != null) {
+            if (savedBounds.isPresent()) {
+                dialog.setBounds(FlyoutBoundsStore.clampToVisibleScreen(savedBounds.get(), button));
+                if (dock != null) {
+                    relayoutFloatingWindows();
+                }
+            } else if (dock != null) {
                 relayoutFloatingWindows();
             } else {
                 final Dimension size = clampSize(button, preferredSize);
@@ -177,6 +209,18 @@ final class VerticalToolbarFlyout {
             dialog.setVisible(true);
             dialog.toFront();
             return token;
+        }
+
+        private void persistBounds(final FloatingEntry entry) {
+            boundsStore.write(entry.flyoutKey(), entry.window().getBounds());
+        }
+
+        private static String resolveFlyoutKey(final FlyoutAnchor anchor, final String title) {
+            final String name = anchor.component().getName();
+            if (name != null && !name.isBlank()) {
+                return name;
+            }
+            return title;
         }
 
         private void closeAllFloatingForDock(final RightDockPanel dock) {
@@ -256,19 +300,24 @@ final class VerticalToolbarFlyout {
         }
 
         private static void installHeaderDrag(
-                final JComponent content, final FloatingEntry entry, final Runnable onDetached) {
+                final JComponent content,
+                final FloatingEntry entry,
+                final Runnable onDetached,
+                final Runnable onBoundsCommitted) {
             final JDialog dialog = entry.window();
             for (final Component child : content.getComponents()) {
                 if (child instanceof JComponent swing
                         && Boolean.TRUE.equals(swing.getClientProperty(FLYOUT_HEADER_PROPERTY))) {
                     final MouseAdapter drag = new MouseAdapter() {
                         private Point dragOffset;
+                        private boolean moved;
 
                         @Override
                         public void mousePressed(final MouseEvent event) {
                             final Point screen = event.getLocationOnScreen();
                             final Point location = dialog.getLocation();
                             dragOffset = new Point(screen.x - location.x, screen.y - location.y);
+                            moved = false;
                         }
 
                         @Override
@@ -278,15 +327,141 @@ final class VerticalToolbarFlyout {
                             }
                             final Point screen = event.getLocationOnScreen();
                             dialog.setLocation(screen.x - dragOffset.x, screen.y - dragOffset.y);
-                            if (entry.userDragged().compareAndSet(false, true)) {
+                            moved = true;
+                            if (entry.userPositioned().compareAndSet(false, true)) {
                                 onDetached.run();
                             }
+                        }
+
+                        @Override
+                        public void mouseReleased(final MouseEvent event) {
+                            if (moved) {
+                                moved = false;
+                                onBoundsCommitted.run();
+                            }
+                            dragOffset = null;
                         }
                     };
                     swing.addMouseListener(drag);
                     swing.addMouseMotionListener(drag);
                 }
             }
+        }
+
+        private static void installEdgeResize(
+                final JPanel frameRoot,
+                final FloatingEntry entry,
+                final Runnable onDetached,
+                final Runnable onBoundsCommitted) {
+            final JDialog dialog = entry.window();
+            final MouseAdapter resize = new MouseAdapter() {
+                private int activeEdges = RESIZE_NONE;
+                private Point startScreen;
+                private Rectangle startBounds;
+                private boolean resized;
+
+                @Override
+                public void mouseMoved(final MouseEvent event) {
+                    final int edges = detectResizeEdges(frameRoot, event.getPoint());
+                    frameRoot.setCursor(Cursor.getPredefinedCursor(cursorForEdges(edges)));
+                }
+
+                @Override
+                public void mouseExited(final MouseEvent event) {
+                    if (activeEdges == RESIZE_NONE) {
+                        frameRoot.setCursor(Cursor.getDefaultCursor());
+                    }
+                }
+
+                @Override
+                public void mousePressed(final MouseEvent event) {
+                    activeEdges = detectResizeEdges(frameRoot, event.getPoint());
+                    if (activeEdges == RESIZE_NONE) {
+                        return;
+                    }
+                    startScreen = event.getLocationOnScreen();
+                    startBounds = dialog.getBounds();
+                    resized = false;
+                }
+
+                @Override
+                public void mouseDragged(final MouseEvent event) {
+                    if (activeEdges == RESIZE_NONE || startScreen == null || startBounds == null) {
+                        return;
+                    }
+                    final Point screen = event.getLocationOnScreen();
+                    final int dx = screen.x - startScreen.x;
+                    final int dy = screen.y - startScreen.y;
+                    int x = startBounds.x;
+                    int y = startBounds.y;
+                    int width = startBounds.width;
+                    int height = startBounds.height;
+
+                    if ((activeEdges & RESIZE_LEFT) != 0) {
+                        final int newWidth = Math.max(FlyoutBoundsStore.MIN_WIDTH, startBounds.width - dx);
+                        x = startBounds.x + (startBounds.width - newWidth);
+                        width = newWidth;
+                    } else if ((activeEdges & RESIZE_RIGHT) != 0) {
+                        width = Math.max(FlyoutBoundsStore.MIN_WIDTH, startBounds.width + dx);
+                    }
+                    if ((activeEdges & RESIZE_TOP) != 0) {
+                        final int newHeight = Math.max(FlyoutBoundsStore.MIN_HEIGHT, startBounds.height - dy);
+                        y = startBounds.y + (startBounds.height - newHeight);
+                        height = newHeight;
+                    } else if ((activeEdges & RESIZE_BOTTOM) != 0) {
+                        height = Math.max(FlyoutBoundsStore.MIN_HEIGHT, startBounds.height + dy);
+                    }
+                    dialog.setBounds(x, y, width, height);
+                    dialog.validate();
+                    resized = true;
+                    if (entry.userPositioned().compareAndSet(false, true)) {
+                        onDetached.run();
+                    }
+                }
+
+                @Override
+                public void mouseReleased(final MouseEvent event) {
+                    if (resized) {
+                        resized = false;
+                        onBoundsCommitted.run();
+                    }
+                    activeEdges = RESIZE_NONE;
+                    startScreen = null;
+                    startBounds = null;
+                    frameRoot.setCursor(Cursor.getDefaultCursor());
+                }
+            };
+            frameRoot.addMouseListener(resize);
+            frameRoot.addMouseMotionListener(resize);
+        }
+
+        private static int detectResizeEdges(final JPanel frameRoot, final Point point) {
+            int edges = RESIZE_NONE;
+            if (point.x <= RESIZE_BORDER_PX) {
+                edges |= RESIZE_LEFT;
+            } else if (point.x >= frameRoot.getWidth() - RESIZE_BORDER_PX) {
+                edges |= RESIZE_RIGHT;
+            }
+            if (point.y <= RESIZE_BORDER_PX) {
+                edges |= RESIZE_TOP;
+            } else if (point.y >= frameRoot.getHeight() - RESIZE_BORDER_PX) {
+                edges |= RESIZE_BOTTOM;
+            }
+            return edges;
+        }
+
+        private static int cursorForEdges(final int edges) {
+            return switch (edges) {
+                case RESIZE_LEFT -> Cursor.W_RESIZE_CURSOR;
+                case RESIZE_RIGHT -> Cursor.E_RESIZE_CURSOR;
+                case RESIZE_TOP -> Cursor.N_RESIZE_CURSOR;
+                case RESIZE_BOTTOM -> Cursor.S_RESIZE_CURSOR;
+                case RESIZE_LEFT | RESIZE_TOP -> Cursor.NW_RESIZE_CURSOR;
+                case RESIZE_RIGHT | RESIZE_TOP -> Cursor.NE_RESIZE_CURSOR;
+                case RESIZE_LEFT | RESIZE_BOTTOM -> Cursor.SW_RESIZE_CURSOR;
+                case RESIZE_RIGHT | RESIZE_BOTTOM -> Cursor.SE_RESIZE_CURSOR;
+                default -> Cursor.DEFAULT_CURSOR;
+            };
         }
 
         /** Shifts lower icon-strip buttons below open floating windows so concurrent flyouts never overlap. */
@@ -300,7 +475,7 @@ final class VerticalToolbarFlyout {
 
                 final List<FloatingEntry> dockedEntries = new ArrayList<>();
                 for (final FloatingEntry entry : floatingEntries.values()) {
-                    if (entry.userDragged().get()) {
+                    if (entry.userPositioned().get()) {
                         continue;
                     }
                     final JComponent button = entry.anchor().component();
