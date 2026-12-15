@@ -137,6 +137,7 @@ final class VerticalToolbarFlyout {
             if (dock != null) {
                 trackedDocks.add(dock);
                 dock.setModeChangeHandler(expanded -> onDockModeChanged(dock, expanded));
+                dock.setDismissFlyoutsHandler(() -> closeAllFloatingForDock(dock));
             }
 
             final Object token = new Object();
@@ -176,6 +177,33 @@ final class VerticalToolbarFlyout {
             dialog.setVisible(true);
             dialog.toFront();
             return token;
+        }
+
+        private void closeAllFloatingForDock(final RightDockPanel dock) {
+            final List<Object> tokensToRemove = new ArrayList<>();
+            final List<FloatingEntry> entriesToClose = new ArrayList<>();
+            for (final Map.Entry<Object, FloatingEntry> pair : floatingEntries.entrySet()) {
+                final JComponent button = pair.getValue().anchor().component();
+                if (RightDockPanel.findFor(button).orElse(null) == dock) {
+                    tokensToRemove.add(pair.getKey());
+                    entriesToClose.add(pair.getValue());
+                }
+            }
+            if (entriesToClose.isEmpty()) {
+                return;
+            }
+            for (final Object token : tokensToRemove) {
+                floatingEntries.remove(token);
+            }
+            for (final FloatingEntry entry : entriesToClose) {
+                disposeFloatingWithoutRelease(entry);
+                if (entry.onRelease() != null) {
+                    entry.onRelease().run();
+                }
+                dock.triggerTabForAnchor(entry.anchor().component());
+            }
+            dock.resetAllAnchorSpacers();
+            dock.layoutIconStripNow();
         }
 
         private void onDockModeChanged(final RightDockPanel dock, final boolean expanded) {
@@ -348,6 +376,7 @@ final class VerticalToolbarFlyout {
                 dock.setModeChangeHandler(null);
             }
             for (final RightDockPanel tracked : trackedDocks) {
+                tracked.setDismissFlyoutsHandler(null);
                 tracked.resetAllAnchorSpacers();
                 tracked.layoutIconStripNow();
             }

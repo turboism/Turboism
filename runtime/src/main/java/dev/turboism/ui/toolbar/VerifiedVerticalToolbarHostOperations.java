@@ -73,24 +73,36 @@ public final class VerifiedVerticalToolbarHostOperations implements VerticalTool
     private static final String PANEL_BACKGROUND_KEY = "Panel.background";
     private static final double DARK_LUMA_THRESHOLD = 128.0;
     private static final int REBUILD_WATCH_DELAY_MS = 1_500;
+    private static final String APP_COMPLETE_PACK_METHOD = "getCompletePack";
+    private static final String PACK_ALL_DOCS_METHOD = "getAllDocs";
 
     private final VerifiedMemberResolver resolver;
     private final EditorUiPluginResourceRegistry resources;
     private final BiFunction<UiIconRef, Boolean, Optional<Icon>> nativeIconResolver;
+    private final dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator projectFileLifecycle;
     private final Set<JComponent> installedHosts = ConcurrentHashMap.newKeySet();
 
     public VerifiedVerticalToolbarHostOperations(
             final VerifiedMemberResolver resolver, final EditorUiPluginResourceRegistry resources) {
-        this(resolver, resources, (reference, disabled) -> Optional.empty());
+        this(resolver, resources, (reference, disabled) -> Optional.empty(), null);
     }
 
     public VerifiedVerticalToolbarHostOperations(
             final VerifiedMemberResolver resolver,
             final EditorUiPluginResourceRegistry resources,
             final BiFunction<UiIconRef, Boolean, Optional<Icon>> nativeIconResolver) {
+        this(resolver, resources, nativeIconResolver, null);
+    }
+
+    public VerifiedVerticalToolbarHostOperations(
+            final VerifiedMemberResolver resolver,
+            final EditorUiPluginResourceRegistry resources,
+            final BiFunction<UiIconRef, Boolean, Optional<Icon>> nativeIconResolver,
+            final dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator projectFileLifecycle) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.resources = Objects.requireNonNull(resources, "resources");
         this.nativeIconResolver = Objects.requireNonNull(nativeIconResolver, "nativeIconResolver");
+        this.projectFileLifecycle = projectFileLifecycle;
     }
 
     @Override
@@ -127,6 +139,19 @@ public final class VerifiedVerticalToolbarHostOperations implements VerticalTool
                     }
                 }
             });
+            final Consumer<dev.turboism.sdk.cubism.ProjectFileOperationResult> closeListener = result -> {
+                if (result.succeeded()
+                        && result.request().operation() == dev.turboism.sdk.cubism.ProjectFileOperationType.CLOSE) {
+                    SwingUtilities.invokeLater(() -> {
+                        if (!closed[0] && !installedHosts.isEmpty() && !hasOpenDocuments()) {
+                            dismissAllRightDocks();
+                        }
+                    });
+                }
+            };
+            if (projectFileLifecycle != null) {
+                projectFileLifecycle.registerCompletionListener(closeListener);
+            }
             final java.beans.PropertyChangeListener themeListener = event -> {
                 if ("lookAndFeel".equals(event.getPropertyName())) {
                     SwingUtilities.invokeLater(() -> {
@@ -142,9 +167,42 @@ public final class VerifiedVerticalToolbarHostOperations implements VerticalTool
             return () -> onEdtEventually(() -> {
                 closed[0] = true;
                 timer.stop();
+                if (projectFileLifecycle != null) {
+                    projectFileLifecycle.unregisterCompletionListener(closeListener);
+                }
                 UIManager.removePropertyChangeListener(themeListener);
             });
         });
+    }
+
+    private void dismissAllRightDocks() {
+        for (final JComponent host : installedHosts) {
+            if (host.getClientProperty(SHARED_RIGHT_STRIP_KEY) instanceof RightDockPanel dock) {
+                dock.dismissAndCollapse();
+            }
+        }
+    }
+
+    private boolean hasOpenDocuments() {
+        try {
+            final Object app = resolver.invokeStatic(APP_INSTANCE);
+            if (app == null) {
+                return false;
+            }
+            final Object pack = dev.turboism.core.reflect.MethodHandleCache.method(
+                            app.getClass(), APP_COMPLETE_PACK_METHOD)
+                    .invoke(app);
+            if (pack == null) {
+                return false;
+            }
+            final Object documents = dev.turboism.core.reflect.MethodHandleCache.method(
+                            pack.getClass(), PACK_ALL_DOCS_METHOD)
+                    .invoke(pack);
+            return documents instanceof java.util.List<?> list && !list.isEmpty();
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            // Preserve dock state when document-list reflection is unavailable in non-Cubism hosts.
+            return true;
+        }
     }
 
     private JComponent currentCanvasContainerOrNull() {

@@ -239,6 +239,42 @@ final class PaletteFlyoutHostTest {
                     assertFalse(rightDock.isExpanded());
                     assertFalse(rightDock.hasMountedContent());
                     assertEquals(1, dockReleasedC.get(), "collapsing must release docked panel");
+
+                    // Dismissing when no project is open closes all floating flyouts and collapses expanded dock.
+                    final AtomicInteger dismissReleasedA = new AtomicInteger();
+                    final AtomicInteger dismissReleasedB = new AtomicInteger();
+                    dockHost.show(
+                            new FlyoutAnchor(dockedAnchorA, true),
+                            "Deformer",
+                            new JPanel(),
+                            VerticalToolbarFlyout.PALETTE_SIZE,
+                            dismissReleasedA::incrementAndGet);
+                    dockHost.show(
+                            new FlyoutAnchor(dockedAnchorB, true),
+                            "Parts",
+                            new JPanel(),
+                            VerticalToolbarFlyout.PALETTE_SIZE,
+                            dismissReleasedB::incrementAndGet);
+                    assertEquals(2, dockHost.openFloatingCountForTest());
+                    rightDock.dismissAndCollapse();
+                    assertEquals(0, dockHost.openFloatingCountForTest());
+                    assertEquals(1, dismissReleasedA.get());
+                    assertEquals(1, dismissReleasedB.get());
+
+                    final AtomicInteger dismissExpandedReleased = new AtomicInteger();
+                    rightDock.expand();
+                    dockHost.show(
+                            new FlyoutAnchor(dockedAnchorA, true),
+                            "Deformer",
+                            new JPanel(),
+                            VerticalToolbarFlyout.PALETTE_SIZE,
+                            dismissExpandedReleased::incrementAndGet);
+                    assertTrue(rightDock.isExpanded());
+                    assertTrue(rightDock.hasMountedContent());
+                    rightDock.dismissAndCollapse();
+                    assertFalse(rightDock.isExpanded());
+                    assertFalse(rightDock.hasMountedContent());
+                    assertEquals(1, dismissExpandedReleased.get());
                 } finally {
                     dockHost.dispose();
                 }
