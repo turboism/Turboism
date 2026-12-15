@@ -16,6 +16,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -69,6 +70,10 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
     private volatile Supplier<Optional<String>> cubismVersion = Optional::empty;
     private volatile Supplier<Map<String, String>> loadFailures = Map::of;
     private volatile Supplier<Map<String, String>> loadFailureCodes = Map::of;
+    private final Map<Path, CachedInstalledSummary> installedSummaryCache = new HashMap<>();
+
+    private record CachedInstalledSummary(
+            long lastModifiedMillis, long sizeBytes, Locale locale, Optional<PluginInfo> info) {}
 
     public RuntimePluginManagementService(final Path home, final Supplier<List<PluginInfo>> runtimePlugins) {
         this(
@@ -663,36 +668,67 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
     }
 
     private List<PluginInfo> installed() {
-        if (!Files.isDirectory(pluginsDirectory, LinkOption.NOFOLLOW_LINKS)) return List.of();
+        if (!Files.isDirectory(pluginsDirectory, LinkOption.NOFOLLOW_LINKS)) {
+            installedSummaryCache.clear();
+            return List.of();
+        }
         final List<PluginInfo> result = new ArrayList<>();
+        final Locale locale = metadataLocale.get();
+        final List<Path> jars;
         try (var files = Files.list(pluginsDirectory)) {
-            for (Path path : files.filter(candidate -> Files.isRegularFile(candidate, LinkOption.NOFOLLOW_LINKS))
+            jars = files.filter(candidate -> Files.isRegularFile(candidate, LinkOption.NOFOLLOW_LINKS))
                     .filter(candidate -> candidate.getFileName().toString().endsWith(".jar"))
                     .sorted()
-                    .toList()) {
-                final Optional<PluginArchiveMetadata> metadata =
-                        PluginArchiveMetadata.readSummary(path, metadataLocale.get(), metadataDiagnostics);
-                if (metadata.isPresent()) {
-                    final var value = metadata.orElseThrow();
-                    if (CORE_PLUGIN_ID.equals(value.id())) continue;
-                    result.add(new PluginInfo(
-                            value.id(),
-                            value.name(),
-                            value.version(),
-                            value.description(),
-                            PluginLifecycleState.DISCOVERED.name(),
-                            "ENABLED",
-                            false,
-                            Optional.empty(),
-                            PluginCategoryRegistry.presentation(value.id(), value.category(), metadataDiagnostics),
-                            value.tags(),
-                            value.authors()));
-                }
-            }
+                    .toList();
         } catch (Exception ignored) {
             return List.of();
         }
+        installedSummaryCache.keySet().retainAll(jars);
+        for (Path path : jars) {
+            final Optional<PluginInfo> summary = readCachedInstalledSummary(path, locale);
+            summary.ifPresent(result::add);
+        }
         return result;
+    }
+
+    /**
+     * Reuses parsed plugin archive summaries when file timestamp, byte size, and locale stay
+     * unchanged to avoid reopening every plugin JAR across repeated startup and UI queries.
+     */
+    private Optional<PluginInfo> readCachedInstalledSummary(final Path path, final Locale locale) {
+        final BasicFileAttributes attributes;
+        try {
+            attributes = Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+        } catch (IOException unreadable) {
+            installedSummaryCache.remove(path);
+            return Optional.empty();
+        }
+        final long mtime = attributes.lastModifiedTime().toMillis();
+        final long size = attributes.size();
+        final CachedInstalledSummary cached = installedSummaryCache.get(path);
+        if (cached != null
+                && cached.lastModifiedMillis() == mtime
+                && cached.sizeBytes() == size
+                && Objects.equals(cached.locale(), locale)) {
+            return cached.info();
+        }
+        final Optional<PluginArchiveMetadata> metadata =
+                PluginArchiveMetadata.readSummary(path, locale, metadataDiagnostics);
+        final Optional<PluginInfo> parsed = metadata.filter(value -> !CORE_PLUGIN_ID.equals(value.id()))
+                .map(value -> new PluginInfo(
+                        value.id(),
+                        value.name(),
+                        value.version(),
+                        value.description(),
+                        PluginLifecycleState.DISCOVERED.name(),
+                        "ENABLED",
+                        false,
+                        Optional.empty(),
+                        PluginCategoryRegistry.presentation(value.id(), value.category(), metadataDiagnostics),
+                        value.tags(),
+                        value.authors()));
+        installedSummaryCache.put(path, new CachedInstalledSummary(mtime, size, locale, parsed));
+        return parsed;
     }
 
     private Optional<Path> installedArchive(final String pluginId) {

@@ -24,6 +24,8 @@ public final class ModelingToolCoordinator implements AutoCloseable {
     private static final int LIFETIME_POLL_INTERVAL_MILLIS = 120;
     private static final String LOG_CATEGORY = "modeling-tool";
     private static final String ACTIVATE_PERMISSION_REASON = "modelingTools.activate";
+    private static final String CONNECT_EDT_LABEL = "modeling tool connect";
+    private static final String LIFECYCLE_READY_EDT_LABEL = "modeling tool lifecycleReady";
 
     private final Map<Key, Entry> tools = new HashMap<>();
     private final CopyOnWriteArrayList<Runnable> listeners = new CopyOnWriteArrayList<>();
@@ -40,10 +42,13 @@ public final class ModelingToolCoordinator implements AutoCloseable {
     /** Whether {@link #connect} ever bound host state, so {@link #disconnect} has work to do. */
     private volatile boolean everConnected;
 
-    /** Binds the host generation and a reversible native view-change subscription on the EDT. */
+    /**
+     * Queues host generation binding and native view-change subscription on the EDT without
+     * blocking startup while the host still owns the EDT.
+     */
     public void connect(VerifiedMemberResolver resolver, long hostGeneration) {
         everConnected = true;
-        edt(() -> {
+        EdtDispatch.post(CONNECT_EDT_LABEL, () -> {
             disconnectOnEdt();
             if (closed) return;
             generation = hostGeneration;
@@ -73,12 +78,17 @@ public final class ModelingToolCoordinator implements AutoCloseable {
 
     /** Hook installation is an additional runtime prerequisite, separate from static admission. */
     public void lifecycleReady(long hostGeneration, boolean ready) {
-        edtEventually(() -> {
+        final Runnable update = () -> {
             if (generation != hostGeneration || closed) return;
             lifecycleReady = ready;
             if (!ready) deactivateOnEdt();
             changed();
-        });
+        };
+        if (ready) {
+            EdtDispatch.post(LIFECYCLE_READY_EDT_LABEL, update);
+        } else {
+            edtEventually(update);
+        }
     }
 
     /** Reports static admission plus successful lifecycle-hook installation. */

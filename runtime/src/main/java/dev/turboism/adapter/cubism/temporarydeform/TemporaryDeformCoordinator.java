@@ -70,13 +70,19 @@ public final class TemporaryDeformCoordinator implements AutoCloseable, NativeTe
         this.toolDetailAdapter = Objects.requireNonNull(toolDetailAdapter, "toolDetailAdapter");
     }
 
-    /** Binds the verified host session resolver and generation on the EDT. */
+    private static final String CONNECT_EDT_LABEL = "temporary deform connect";
+    private static final String LIFECYCLE_READY_EDT_LABEL = "temporary deform lifecycleReady";
+
+    /**
+     * Queues host session resolver and generation binding on the EDT without blocking startup
+     * while the host still owns the EDT.
+     */
     public void connect(final VerifiedMemberResolver nextResolver, final long nextHostGeneration) {
         everConnected = true;
-        EdtDispatch.call("temporary deform connect", () -> {
+        EdtDispatch.post(CONNECT_EDT_LABEL, () -> {
             disconnectOnEdt();
             if (closed) {
-                return null;
+                return;
             }
             this.hostGeneration = nextHostGeneration;
             if (nextResolver != null && SelectorAdmission.authorizesModelingSelection(nextResolver)) {
@@ -89,13 +95,12 @@ public final class TemporaryDeformCoordinator implements AutoCloseable, NativeTe
                 }
             }
             reconcileSurfacesOnEdt();
-            return null;
         });
     }
 
     /** Marks the ASM lifecycle hook ready state for the active host generation. */
     public void lifecycleReady(final long targetHostGeneration, final boolean ready) {
-        EdtDispatch.runEventually("temporary deform lifecycleReady", () -> {
+        final Runnable update = () -> {
             if (closed || this.hostGeneration != targetHostGeneration) {
                 return;
             }
@@ -104,7 +109,12 @@ public final class TemporaryDeformCoordinator implements AutoCloseable, NativeTe
                 deactivateOnEdt(true);
             }
             reconcileSurfacesOnEdt();
-        });
+        };
+        if (ready) {
+            EdtDispatch.post(LIFECYCLE_READY_EDT_LABEL, update);
+        } else {
+            EdtDispatch.runEventually(LIFECYCLE_READY_EDT_LABEL, update);
+        }
     }
 
     /** Reports whether temporary deform tool integration is available on the active host. */
