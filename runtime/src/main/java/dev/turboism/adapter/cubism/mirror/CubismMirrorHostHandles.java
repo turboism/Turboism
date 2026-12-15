@@ -146,6 +146,8 @@ final class CubismMirrorHostHandles {
     final MethodHandle controllableGetKeyformMorphTargetSet;
     final MethodHandle controllableGetHandler;
     final MethodHandle controllableDeepCopy;
+    private final MethodHandle formDeepCopy;
+    final MethodHandle morphTargetSetup;
     final MethodHandle controllableSetChildrensDirtyFlags;
 
     final MethodHandle drawableSetId;
@@ -500,6 +502,13 @@ final class CubismMirrorHostHandles {
                 "(" + MirrorHostNames.COPY_PARAMETER_DESCRIPTOR
                         + ")Lcom/live2d/cubism/doc/model/ACParameterControllableSource;",
                 REF_2);
+        formDeepCopy = HostHandles.virtual(
+                formBase,
+                "deepCopy",
+                "(" + MirrorHostNames.COPY_PARAMETER_DESCRIPTOR + ")L" + FORM_BASE_CLASS + ";",
+                REF_2);
+        morphTargetSetup = HostHandles.virtual(
+                morphTarget, "setup", "(L" + CONTROLLABLE_SOURCE_CLASS + ";)V", VOID_2);
         controllableSetChildrensDirtyFlags =
                 HostHandles.virtual(controllableSource, "setChildrensDirtyFlags", "()V", VOID_1);
 
@@ -785,12 +794,20 @@ final class CubismMirrorHostHandles {
 
     /** Executes native {@code CopyParam.doCopy { source.deepCopy(copyParam) }} to preserve full native fidelity. */
     Object deepDuplicate(final Object controllableSource) {
+        return duplicate(controllableSource, controllableDeepCopy);
+    }
+
+    Object duplicateForm(final Object template) {
+        return duplicate(template, formDeepCopy);
+    }
+
+    private Object duplicate(final Object source, final MethodHandle copier) {
         try {
             final Object copyParam = copyParamCtor.newInstance(duplicateCopyMode, Boolean.FALSE);
             final Object fn0 =
                     Proxy.newProxyInstance(hostLoader, new Class<?>[] {function0Class}, (proxy, method, args) -> {
                         if ("invoke".equals(method.getName())) {
-                            return controllableDeepCopy.invokeExact(controllableSource, copyParam);
+                            return copier.invokeExact(source, copyParam);
                         }
                         return null;
                     });
