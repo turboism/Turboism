@@ -11,18 +11,29 @@ import java.awt.EventQueue;
 import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Frame;
+import java.awt.GradientPaint;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.GraphicsConfiguration;
 import java.awt.GraphicsDevice;
 import java.awt.GraphicsEnvironment;
+import java.awt.LinearGradientPaint;
+import java.awt.RadialGradientPaint;
 import java.awt.RenderingHints;
+import java.awt.Shape;
 import java.awt.Toolkit;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.awt.geom.AffineTransform;
+import java.awt.geom.Ellipse2D;
+import java.awt.geom.Point2D;
+import java.awt.geom.RoundRectangle2D;
 import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.URL;
 import java.util.EnumMap;
+import java.util.Enumeration;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Timer;
@@ -30,6 +41,8 @@ import java.util.TimerTask;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.jar.Attributes;
+import java.util.jar.Manifest;
 
 /**
  * Non-modal startup feedback shared by every agent launch path. Uses only AWT:
@@ -38,67 +51,216 @@ import java.util.concurrent.atomic.AtomicBoolean;
  *
  * <p>Every frame is composed into a compatible back buffer and blitted in one
  * operation, and the heavyweight canvas skips AWT's asynchronous background
- * erase. Painting the text and the antialiased spinner directly would let the
- * white erase land before the redraw, which reads as a flicker on each frame.
+ * erase. Painting directly would let the background erase land before the
+ * redraw, which reads as a flicker on each frame.
  */
 final class StartupLoadingWindow implements AutoCloseable {
 
     enum Phase {
-        WAITING,
-        INITIALIZING,
-        PLUGINS,
-        INTERFACE,
-        FAILED,
-        TIMED_OUT
+        WAITING(0.18f),
+        INITIALIZING(0.46f),
+        PLUGINS(0.74f),
+        INTERFACE(0.95f),
+        FAILED(1.0f),
+        TIMED_OUT(1.0f);
+
+        final float progress;
+
+        Phase(final float progress) {
+            this.progress = progress;
+        }
     }
 
-    private static final String TITLE = "Turboism";
+    enum ChannelStyle {
+        STABLE(
+                "STABLE",
+                new Color(0xF1F7FE),
+                new Color(122, 186, 248, 52),
+                new Color(122, 174, 232, 108),
+                new Color(0x2D72D2),
+                new Color(0x70C0FA),
+                new Color(0xD8EEFF),
+                new Color(0x2A6BC4)),
+        BETA(
+                "BETA",
+                new Color(0xF4F3FE),
+                new Color(142, 148, 248, 58),
+                new Color(138, 142, 234, 118),
+                new Color(0x5A62DC),
+                new Color(0x958CF8),
+                new Color(0xE6E2FF),
+                new Color(0x525AD4)),
+        NIGHTLY(
+                "NIGHTLY",
+                new Color(0xF2F6FE),
+                new Color(118, 166, 244, 54),
+                new Color(124, 160, 228, 112),
+                new Color(0x3D6AD6),
+                new Color(0x7DA8F8),
+                new Color(0xDCEBFF),
+                new Color(0x3860C2)),
+        DEV(
+                "DEV",
+                new Color(0xF2F7FD),
+                new Color(130, 178, 238, 48),
+                new Color(134, 172, 222, 104),
+                new Color(0x3C78C8),
+                new Color(0x7EB8F0),
+                new Color(0xDDF0FF),
+                new Color(0x3B70B8));
+
+        final String label;
+        final Color cardTint;
+        final Color mistColor;
+        final Color borderColor;
+        final Color barStart;
+        final Color barEnd;
+        final Color barSheen;
+        final Color channelForeground;
+
+        ChannelStyle(
+                final String label,
+                final Color cardTint,
+                final Color mistColor,
+                final Color borderColor,
+                final Color barStart,
+                final Color barEnd,
+                final Color barSheen,
+                final Color channelForeground) {
+            this.label = label;
+            this.cardTint = cardTint;
+            this.mistColor = mistColor;
+            this.borderColor = borderColor;
+            this.barStart = barStart;
+            this.barEnd = barEnd;
+            this.barSheen = barSheen;
+            this.channelForeground = channelForeground;
+        }
+
+        static ChannelStyle resolve(final String channel, final String version) {
+            final String normalizedChannel =
+                    channel == null ? "" : channel.trim().toLowerCase(Locale.ROOT);
+            final String normalizedVersion =
+                    version == null ? "" : version.trim().toLowerCase(Locale.ROOT);
+            if ("beta".equals(normalizedChannel) || normalizedVersion.contains("-beta")) return BETA;
+            if ("nightly".equals(normalizedChannel) || normalizedVersion.contains("nightly")) return NIGHTLY;
+            if ("local".equals(normalizedChannel)
+                    || "dev".equals(normalizedChannel)
+                    || normalizedVersion.contains("snapshot")) return DEV;
+            return STABLE;
+        }
+    }
+
+    private record BuildIdentity(String version, ChannelStyle channel) {
+        private static final String MANIFEST_PATH = "META-INF/MANIFEST.MF";
+        private static final String VERSION_ATTR = "Turboism-Version";
+        private static final String CHANNEL_ATTR = "Turboism-Channel";
+
+        static BuildIdentity detect() {
+            String version = "";
+            String channel = "";
+            try {
+                final ClassLoader loader = StartupLoadingWindow.class.getClassLoader();
+                final Enumeration<URL> manifests = loader != null
+                        ? loader.getResources(MANIFEST_PATH)
+                        : ClassLoader.getSystemResources(MANIFEST_PATH);
+                while (manifests.hasMoreElements()) {
+                    try (InputStream stream = manifests.nextElement().openStream()) {
+                        final Attributes attrs = new Manifest(stream).getMainAttributes();
+                        final String foundVersion = attrs.getValue(VERSION_ATTR);
+                        if (foundVersion != null && !foundVersion.isBlank()) {
+                            version = foundVersion.trim();
+                            final String foundChannel = attrs.getValue(CHANNEL_ATTR);
+                            channel = foundChannel != null ? foundChannel.trim() : "";
+                            break;
+                        }
+                    } catch (IOException ignored) {
+                        // Skip unreadable manifests on the classpath.
+                    }
+                }
+            } catch (IOException ignored) {
+                // Missing manifest metadata falls back to clean default styling.
+            }
+            return from(version, channel);
+        }
+
+        static BuildIdentity from(final String version, final String channel) {
+            final String cleanVersion = version == null ? "" : version.trim();
+            final String formatted =
+                    cleanVersion.isEmpty() || cleanVersion.startsWith("v") ? cleanVersion : "v" + cleanVersion;
+            return new BuildIdentity(formatted, ChannelStyle.resolve(channel, cleanVersion));
+        }
+    }
+
+    private static final String TITLE = "TURBOISM";
     private static final Color BACKGROUND = Color.WHITE;
-    private static final Color TITLE_COLOR = new Color(35, 39, 47);
-    private static final Color SUBTITLE_COLOR = new Color(105, 110, 119);
-    private static final Color WARNING_COLOR = new Color(176, 95, 30);
-    private static final Color SPINNER_TRACK = new Color(224, 228, 235);
-    private static final Color SPINNER_ACCENT = new Color(65, 112, 210);
-    private static final Font TITLE_FONT = new Font(Font.DIALOG, Font.BOLD, 19);
-    private static final Font SUBTITLE_FONT = new Font(Font.DIALOG, Font.PLAIN, 14);
-    private static final Font WARNING_FONT = new Font(Font.DIALOG, Font.BOLD, 24);
-    private static final int PADDING = 18;
-    private static final int SPINNER_SIZE = 22;
-    private static final int TEXT_GAP = 14;
-    private static final int LINE_GAP = 3;
-    private static final int ARC_DEGREES = 100;
+    private static final Color TITLE_COLOR = new Color(0x16263B);
+    private static final Color VERSION_COLOR = new Color(0x233E5C);
+    private static final Color MOTTO_COLOR = new Color(0x2D4561);
+    private static final Color STATUS_COLOR = new Color(0x69829E);
+    private static final Color ERROR_COLOR = new Color(0xC2414B);
+
+    private static final Font TITLE_FONT = new Font(Font.SERIF, Font.PLAIN, 18);
+    private static final Font CHANNEL_FONT = new Font(Font.SANS_SERIF, Font.BOLD, 10);
+    private static final Font VERSION_FONT = new Font(Font.SANS_SERIF, Font.BOLD, 12);
+    private static final Font MOTTO_FONT = new Font(Font.SERIF, Font.PLAIN, 14);
+    private static final Font STATUS_FONT = new Font(Font.DIALOG, Font.PLAIN, 11);
+
+    private static final int HORIZONTAL_PADDING = 28;
+    private static final int TOP_PADDING = 26;
+    private static final int HEADER_MOTTO_GAP = 10;
+    private static final int MOTTO_STATUS_GAP = 8;
+    private static final int STATUS_BAR_GAP = 12;
+    private static final int BOTTOM_PADDING = 11;
+    private static final int MIN_WINDOW_WIDTH = 424;
+    private static final float CARD_ARC = 18f;
+    private static final float TITLE_TRACKING = 2.8f;
+    private static final float CHANNEL_TRACKING = 1.4f;
+    private static final float CHANNEL_GAP = 11f;
+    private static final int HEADER_RIGHT_GAP = 24;
+    private static final float PROGRESS_BAR_HEIGHT = 2.2f;
+    private static final float PROGRESS_EASING = 0.14f;
+    private static final float SHEEN_HALF_WIDTH = 44f;
+    private static final float TIP_GLOW_RADIUS = 7f;
+    private static final float MIST_RADIUS = 145f;
+    private static final int MIST_RIGHT_INSET = 34;
+    private static final int MIST_TOP_INSET = 18;
+    private static final int TRACK_ALPHA = 38;
+    private static final float MIN_PROGRESS_FRACTION = 0.02f;
     private static final String ELLIPSIS = "…";
     /**
      * Widest subtitle the motto may occupy. A catalog line above this budget is elided, so an
      * edited quote can never stretch the undecorated window across the screen.
      */
     private static final int MAX_SUBTITLE_WIDTH = 420;
-    /** ~60 fps: continuous motion for a 20k pixel blit, cheap enough for the shared EDT. */
+    /** ~60 fps: continuous motion for a small blit, cheap enough for the shared EDT. */
     private static final long FRAME_INTERVAL_MILLIS = 16L;
-    /** One spinner revolution; the angle is derived from the clock, so ticks never stutter. */
-    private static final long SPIN_PERIOD_NANOS = TimeUnit.MILLISECONDS.toNanos(1100L);
+    /** One sheen sweep across the progress thread. */
+    private static final long SWEEP_PERIOD_NANOS = TimeUnit.MILLISECONDS.toNanos(2_400L);
+
+    private static final float SWEEP_SPAN = 1.4f;
+    private static final float SWEEP_ORIGIN = -0.2f;
 
     private static final long FADE_IN_NANOS = TimeUnit.MILLISECONDS.toNanos(140L);
     private static final long STARTUP_TIMEOUT_NANOS = TimeUnit.SECONDS.toNanos(180L);
     private static final long TERMINAL_DISMISS_NANOS = TimeUnit.SECONDS.toNanos(30L);
-    private static final long FULL_CIRCLE_DEGREES = 360L;
     private static final int TERMINAL_FRAME_KEY = -1;
-    private static final int FRAME_KEY_DEGREE_SCALE = 100;
+    private static final int SWEEP_STEPS = 240;
+    private static final int FRAME_KEY_SWEEP_SCALE = 100;
     private static final float FRAME_KEY_ALPHA_STEPS = 98f;
     private static final float MIN_FADE_ALPHA = 0.02f;
     private static final float FULL_ALPHA = 1f;
-    private static final float SPINNER_STROKE_WIDTH = 3f;
-    private static final int WARNING_X_OFFSET = 6;
-    private static final String WARNING_GLYPH = "!";
     private static final String WINDOW_NAME = "turboism-startup-loading";
     private static final String CHINESE_LANGUAGE = "zh";
     private static final String DESKTOP_FONT_HINTS_PROPERTY = "awt.font.desktophints";
+    private static final BuildIdentity DETECTED_IDENTITY = BuildIdentity.detect();
 
     private final AtomicBoolean closed = new AtomicBoolean();
     private final AtomicBoolean repaintPending = new AtomicBoolean();
-    /** Chosen once per launch, so the motto never changes while the spinner runs. */
+    /** Chosen once per launch, so the motto never changes while the window runs. */
     private final String motto;
 
+    private final BuildIdentity identity;
     private final boolean chinese =
             Locale.getDefault(Locale.Category.DISPLAY).getLanguage().equals(CHINESE_LANGUAGE);
     private final long startedAt = System.nanoTime();
@@ -106,30 +268,33 @@ final class StartupLoadingWindow implements AutoCloseable {
     private volatile long terminalAt;
     private volatile long shownAt;
     private volatile int renderedKey = Integer.MIN_VALUE;
-    private volatile int renderedAngle;
+    private volatile float renderedSweep;
     // Dialog, canvas, back buffer and fade state are owned exclusively by the EDT.
-    private final Map<Phase, StartupSubtitleFont.ResolvedText> phaseSubtitles = new EnumMap<>(Phase.class);
+    private final Map<Phase, StartupSubtitleFont.ResolvedText> phaseStatuses = new EnumMap<>(Phase.class);
     private Dialog window;
     private Canvas content;
     private BufferedImage backBuffer;
     private StartupSubtitleFont.ResolvedText mottoSubtitle;
-    private StartupSubtitleFont.ResolvedText displayedSubtitle;
+    private StartupSubtitleFont.ResolvedText displayedStatus;
     private String displayedMessage;
-    private int stableSubtitleWidth;
-    private int stableSubtitleHeight;
-    private int stableSubtitleAscent;
-    private int displayedSubtitleAscent;
+    private int stableContentWidth;
+    private int stableStatusHeight;
+    private int stableStatusAscent;
+    private int displayedStatusAscent;
+    private float animatedProgress = Phase.WAITING.progress;
     private float contentAlpha = MIN_FADE_ALPHA;
     private boolean windowOpacity;
+    private boolean windowShaped;
     private boolean fadeSettled;
     private Timer timer;
 
     private StartupLoadingWindow() {
-        this(StartupMottoCatalog.choose(ThreadLocalRandom.current()));
+        this(StartupMottoCatalog.choose(ThreadLocalRandom.current()), DETECTED_IDENTITY);
     }
 
-    private StartupLoadingWindow(final String motto) {
+    private StartupLoadingWindow(final String motto, final BuildIdentity identity) {
         this.motto = motto;
+        this.identity = identity;
     }
 
     static StartupLoadingWindow open() {
@@ -138,7 +303,12 @@ final class StartupLoadingWindow implements AutoCloseable {
 
     /** Test seam: fixes the motto so the window geometry is reproducible across runs. */
     static StartupLoadingWindow openWithMotto(final String motto) {
-        return open(new StartupLoadingWindow(motto));
+        return open(new StartupLoadingWindow(motto, DETECTED_IDENTITY));
+    }
+
+    /** Test seam: fixes motto, version, and channel so channel styling is reproducible under test. */
+    static StartupLoadingWindow openWith(final String motto, final String version, final String channel) {
+        return open(new StartupLoadingWindow(motto, BuildIdentity.from(version, channel)));
     }
 
     private static StartupLoadingWindow open(final StartupLoadingWindow loading) {
@@ -170,6 +340,11 @@ final class StartupLoadingWindow implements AutoCloseable {
         if (next == Phase.FAILED || next == Phase.TIMED_OUT) terminalAt = System.nanoTime();
     }
 
+    /** Test seam: returns the Y coordinate where the animated progress strip begins. */
+    static int progressStripTop(final int windowHeight) {
+        return windowHeight - BOTTOM_PADDING - (int) Math.ceil(TIP_GLOW_RADIUS);
+    }
+
     private void tick() {
         if (closed.get()) return;
         final long now = System.nanoTime();
@@ -185,7 +360,7 @@ final class StartupLoadingWindow implements AutoCloseable {
         if (key == renderedKey && window != null) return;
         if (!repaintPending.compareAndSet(false, true)) return;
         renderedKey = key;
-        renderedAngle = terminalAt == 0L ? spinnerDegrees(now) : TERMINAL_FRAME_KEY;
+        renderedSweep = terminalAt == 0L ? sweepPosition(now) : 0f;
         try {
             EventQueue.invokeLater(() -> {
                 try {
@@ -207,28 +382,20 @@ final class StartupLoadingWindow implements AutoCloseable {
         }
     }
 
-    /**
-     * Repaint trigger for the next frame. The spinner angle alone would already
-     * change on every tick; folding the fade progress in keeps the appearance
-     * animation continuous for its whole duration.
-     */
     private int frameKey(final long now) {
         if (terminalAt != 0L) return TERMINAL_FRAME_KEY;
-        final int degrees = spinnerDegrees(now);
+        final int step = (int) ((now - startedAt) % SWEEP_PERIOD_NANOS * SWEEP_STEPS / SWEEP_PERIOD_NANOS);
         final float alpha = fadeAlpha(now);
         return alpha >= FULL_ALPHA
-                ? degrees * FRAME_KEY_DEGREE_SCALE
-                : degrees * FRAME_KEY_DEGREE_SCALE + 1 + (int) (alpha * FRAME_KEY_ALPHA_STEPS);
+                ? step * FRAME_KEY_SWEEP_SCALE
+                : step * FRAME_KEY_SWEEP_SCALE + 1 + (int) (alpha * FRAME_KEY_ALPHA_STEPS);
     }
 
-    private int spinnerDegrees(final long now) {
-        return (int) ((now - startedAt) % SPIN_PERIOD_NANOS * FULL_CIRCLE_DEGREES / SPIN_PERIOD_NANOS);
+    private float sweepPosition(final long now) {
+        final float cycle = (float) ((now - startedAt) % SWEEP_PERIOD_NANOS) / SWEEP_PERIOD_NANOS;
+        return SWEEP_ORIGIN + cycle * SWEEP_SPAN;
     }
 
-    /**
-     * Fade-in progress for the first {@link #FADE_IN_NANOS} of the window life.
-     * Terminal states are shown at full opacity so a failure is never dimmed.
-     */
     private float fadeAlpha(final long now) {
         if (terminalAt != 0L) return FULL_ALPHA;
         if (shownAt == 0L) return MIN_FADE_ALPHA;
@@ -238,7 +405,7 @@ final class StartupLoadingWindow implements AutoCloseable {
     }
 
     private void showWindow() {
-        window = new Dialog((Frame) null, TITLE, false);
+        window = new Dialog((Frame) null, "Turboism", false);
         window.setUndecorated(true);
         window.setName(WINDOW_NAME);
         window.setBackground(BACKGROUND);
@@ -270,14 +437,15 @@ final class StartupLoadingWindow implements AutoCloseable {
         content.setBackground(BACKGROUND);
         mottoSubtitle = fitSubtitle(motto);
         for (final Phase candidate : Phase.values()) {
-            phaseSubtitles.put(candidate, StartupSubtitleFont.resolve(SUBTITLE_FONT, message(candidate)));
+            phaseStatuses.put(candidate, StartupSubtitleFont.resolve(STATUS_FONT, message(candidate)));
         }
-        cacheStableSubtitleMetrics();
-        displayedSubtitle = terminalAt == 0L ? mottoSubtitle : phaseSubtitles.get(phase);
-        displayedSubtitleAscent = Math.max(stableSubtitleAscent, measureAscent(displayedSubtitle));
+        cacheStableMetrics();
+        displayedStatus = phaseStatuses.get(phase);
+        displayedStatusAscent = Math.max(stableStatusAscent, measureAscent(displayedStatus, STATUS_FONT));
         displayedMessage = message();
         window.getAccessibleContext().setAccessibleDescription(displayedMessage);
-        content.setPreferredSize(contentSize(displayedSubtitle));
+        final Dimension size = contentSize(displayedStatus);
+        content.setPreferredSize(size);
         window.add(content);
         window.pack();
         window.setLocationRelativeTo(null);
@@ -286,11 +454,26 @@ final class StartupLoadingWindow implements AutoCloseable {
                 && configuration
                         .getDevice()
                         .isWindowTranslucencySupported(GraphicsDevice.WindowTranslucency.TRANSLUCENT);
+        windowShaped = configuration != null
+                && configuration
+                        .getDevice()
+                        .isWindowTranslucencySupported(GraphicsDevice.WindowTranslucency.PERPIXEL_TRANSPARENT);
+        applyRoundedShape(window.getWidth(), window.getHeight());
         final float initialAlpha = fadeAlpha(System.nanoTime());
         contentAlpha = windowOpacity ? FULL_ALPHA : initialAlpha;
         if (windowOpacity) applyWindowOpacity(initialAlpha);
         window.setVisible(true);
         shownAt = System.nanoTime();
+    }
+
+    private void applyRoundedShape(final int width, final int height) {
+        if (!windowShaped || window == null) return;
+        try {
+            window.setShape(new RoundRectangle2D.Float(0f, 0f, width, height, CARD_ARC, CARD_ARC));
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            windowShaped = false;
+        }
     }
 
     private void applyMessage() {
@@ -299,15 +482,20 @@ final class StartupLoadingWindow implements AutoCloseable {
             displayedMessage = message;
             window.getAccessibleContext().setAccessibleDescription(message);
         }
-        final StartupSubtitleFont.ResolvedText subtitle = terminalAt == 0L ? mottoSubtitle : phaseSubtitles.get(phase);
-        if (subtitle.text().equals(displayedSubtitle.text())) return;
-        displayedSubtitle = subtitle;
-        displayedSubtitleAscent = Math.max(stableSubtitleAscent, measureAscent(subtitle));
-        final Dimension size = contentSize(subtitle);
+        final float targetProgress = phase.progress;
+        animatedProgress = terminalAt != 0L
+                ? targetProgress
+                : animatedProgress + (targetProgress - animatedProgress) * PROGRESS_EASING;
+        final StartupSubtitleFont.ResolvedText status = phaseStatuses.get(phase);
+        if (status.text().equals(displayedStatus.text())) return;
+        displayedStatus = status;
+        displayedStatusAscent = Math.max(stableStatusAscent, measureAscent(status, STATUS_FONT));
+        final Dimension size = contentSize(status);
         if (size.equals(content.getPreferredSize())) return;
         content.setPreferredSize(size);
         window.pack();
-        // A taller terminal message must not leave the window off center.
+        applyRoundedShape(window.getWidth(), window.getHeight());
+        // A wider terminal message must not leave the window off center.
         window.setLocationRelativeTo(null);
     }
 
@@ -334,33 +522,52 @@ final class StartupLoadingWindow implements AutoCloseable {
         }
     }
 
-    private Dimension contentSize(final StartupSubtitleFont.ResolvedText subtitle) {
+    private Dimension contentSize(final StartupSubtitleFont.ResolvedText status) {
         final FontMetrics title = content.getFontMetrics(TITLE_FONT);
-        final int textWidth = Math.max(Math.max(title.stringWidth(TITLE), stableSubtitleWidth), measureWidth(subtitle));
-        final int textHeight = title.getHeight() + LINE_GAP + Math.max(stableSubtitleHeight, measureHeight(subtitle));
-        return new Dimension(
-                PADDING * 2 + SPINNER_SIZE + TEXT_GAP + textWidth, PADDING * 2 + Math.max(SPINNER_SIZE, textHeight));
+        final int innerWidth = Math.max(stableContentWidth, measureWidth(status, STATUS_FONT));
+        final int width = HORIZONTAL_PADDING * 2 + innerWidth;
+        final int mottoHeight =
+                Math.max(content.getFontMetrics(MOTTO_FONT).getHeight(), measureHeight(mottoSubtitle, MOTTO_FONT));
+        final int statusHeight = Math.max(stableStatusHeight, measureHeight(status, STATUS_FONT));
+        final int height = TOP_PADDING
+                + title.getHeight()
+                + HEADER_MOTTO_GAP
+                + mottoHeight
+                + MOTTO_STATUS_GAP
+                + statusHeight
+                + STATUS_BAR_GAP
+                + (int) Math.ceil(PROGRESS_BAR_HEIGHT)
+                + BOTTOM_PADDING;
+        return new Dimension(width, height);
     }
 
     /**
-     * Caches the widest and tallest non-terminal subtitle metrics so phase transitions never resize
+     * Caches the widest and tallest non-terminal metrics so phase transitions never resize
      * the window or shift the baseline.
      */
-    private void cacheStableSubtitleMetrics() {
-        final FontMetrics baseBody = content.getFontMetrics(SUBTITLE_FONT);
-        int width = Math.min(measureWidth(mottoSubtitle), MAX_SUBTITLE_WIDTH);
-        int height = Math.max(baseBody.getHeight(), measureHeight(mottoSubtitle));
-        int ascent = Math.max(baseBody.getAscent(), measureAscent(mottoSubtitle));
+    private void cacheStableMetrics() {
+        final FontMetrics baseStatus = content.getFontMetrics(STATUS_FONT);
+        final int headerWidth = (int) Math.ceil(spacedWidth(content.getFontMetrics(TITLE_FONT), TITLE, TITLE_TRACKING)
+                + CHANNEL_GAP
+                + spacedWidth(content.getFontMetrics(CHANNEL_FONT), identity.channel().label, CHANNEL_TRACKING)
+                + (identity.version().isEmpty()
+                        ? 0
+                        : HEADER_RIGHT_GAP
+                                + content.getFontMetrics(VERSION_FONT).stringWidth(identity.version())));
+        int width = Math.max(MIN_WINDOW_WIDTH - HORIZONTAL_PADDING * 2, headerWidth);
+        width = Math.max(width, Math.min(measureWidth(mottoSubtitle, MOTTO_FONT), MAX_SUBTITLE_WIDTH));
+        int height = baseStatus.getHeight();
+        int ascent = baseStatus.getAscent();
         for (final Phase candidate : Phase.values()) {
             if (candidate == Phase.FAILED || candidate == Phase.TIMED_OUT) continue;
-            final StartupSubtitleFont.ResolvedText resolved = phaseSubtitles.get(candidate);
-            width = Math.max(width, measureWidth(resolved));
-            height = Math.max(height, measureHeight(resolved));
-            ascent = Math.max(ascent, measureAscent(resolved));
+            final StartupSubtitleFont.ResolvedText resolved = phaseStatuses.get(candidate);
+            width = Math.max(width, measureWidth(resolved, STATUS_FONT));
+            height = Math.max(height, measureHeight(resolved, STATUS_FONT));
+            ascent = Math.max(ascent, measureAscent(resolved, STATUS_FONT));
         }
-        stableSubtitleWidth = width;
-        stableSubtitleHeight = height;
-        stableSubtitleAscent = ascent;
+        stableContentWidth = width;
+        stableStatusHeight = height;
+        stableStatusAscent = ascent;
     }
 
     /**
@@ -368,8 +575,8 @@ final class StartupLoadingWindow implements AutoCloseable {
      * their full text so operators always see the current state.
      */
     private StartupSubtitleFont.ResolvedText fitSubtitle(final String text) {
-        final StartupSubtitleFont.ResolvedText full = StartupSubtitleFont.resolve(SUBTITLE_FONT, text);
-        if (measureWidth(full) <= MAX_SUBTITLE_WIDTH) return full;
+        final StartupSubtitleFont.ResolvedText full = StartupSubtitleFont.resolve(MOTTO_FONT, text);
+        if (measureWidth(full, MOTTO_FONT) <= MAX_SUBTITLE_WIDTH) return full;
         final Font single = full.singleFont();
         final FontMetrics fastMetrics =
                 single != null && single.canDisplay(ELLIPSIS.codePointAt(0)) ? content.getFontMetrics(single) : null;
@@ -379,27 +586,27 @@ final class StartupLoadingWindow implements AutoCloseable {
             final String candidate = text.substring(0, previous) + ELLIPSIS;
             if (fastMetrics != null) {
                 if (fastMetrics.stringWidth(candidate) <= MAX_SUBTITLE_WIDTH) {
-                    return StartupSubtitleFont.resolve(SUBTITLE_FONT, candidate);
+                    return StartupSubtitleFont.resolve(MOTTO_FONT, candidate);
                 }
             } else {
-                final StartupSubtitleFont.ResolvedText resolved = StartupSubtitleFont.resolve(SUBTITLE_FONT, candidate);
-                if (measureWidth(resolved) <= MAX_SUBTITLE_WIDTH) return resolved;
+                final StartupSubtitleFont.ResolvedText resolved = StartupSubtitleFont.resolve(MOTTO_FONT, candidate);
+                if (measureWidth(resolved, MOTTO_FONT) <= MAX_SUBTITLE_WIDTH) return resolved;
             }
             end = previous;
         }
-        return StartupSubtitleFont.resolve(SUBTITLE_FONT, ELLIPSIS);
+        return StartupSubtitleFont.resolve(MOTTO_FONT, ELLIPSIS);
     }
 
-    private int measureWidth(final StartupSubtitleFont.ResolvedText resolved) {
-        return resolved.width(content, SUBTITLE_FONT);
+    private int measureWidth(final StartupSubtitleFont.ResolvedText resolved, final Font base) {
+        return resolved.width(content, base);
     }
 
-    private int measureHeight(final StartupSubtitleFont.ResolvedText resolved) {
-        return resolved.height(content, SUBTITLE_FONT);
+    private int measureHeight(final StartupSubtitleFont.ResolvedText resolved, final Font base) {
+        return resolved.height(content, base);
     }
 
-    private int measureAscent(final StartupSubtitleFont.ResolvedText resolved) {
-        return resolved.ascent(content, SUBTITLE_FONT);
+    private int measureAscent(final StartupSubtitleFont.ResolvedText resolved, final Font base) {
+        return resolved.ascent(content, base);
     }
 
     private void paintContent(final Graphics2D target) {
@@ -456,13 +663,122 @@ final class StartupLoadingWindow implements AutoCloseable {
     }
 
     private void render(final Graphics2D graphics, final int width, final int height) {
-        graphics.setComposite(AlphaComposite.Src);
-        graphics.setColor(BACKGROUND);
-        graphics.fillRect(0, 0, width, height);
+        final ChannelStyle style = identity.channel();
         graphics.setComposite(
                 contentAlpha >= FULL_ALPHA
                         ? AlphaComposite.SrcOver
                         : AlphaComposite.getInstance(AlphaComposite.SRC_OVER, contentAlpha));
+        applyRenderingHints(graphics);
+
+        // Porcelain white to subtle channel tint backdrop
+        graphics.setPaint(new GradientPaint(0f, 0f, BACKGROUND, width, height, style.cardTint));
+        graphics.fillRect(0, 0, width, height);
+
+        // Soft top-right channel mist
+        final Color mistTransparent =
+                new Color(style.mistColor.getRed(), style.mistColor.getGreen(), style.mistColor.getBlue(), 0);
+        graphics.setPaint(new RadialGradientPaint(
+                new Point2D.Float(width - MIST_RIGHT_INSET, MIST_TOP_INSET),
+                MIST_RADIUS,
+                new float[] {0f, 1f},
+                new Color[] {style.mistColor, mistTransparent}));
+        graphics.fillRect(0, 0, width, height);
+
+        // Header row: spaced TURBOISM + text-only channel label + crisp version number
+        final FontMetrics titleMetrics = graphics.getFontMetrics(TITLE_FONT);
+        final int headerBaseline = TOP_PADDING + titleMetrics.getAscent();
+        final float titleEnd = drawSpacedString(
+                graphics, TITLE, HORIZONTAL_PADDING, headerBaseline, TITLE_FONT, TITLE_COLOR, TITLE_TRACKING);
+        drawSpacedString(
+                graphics,
+                style.label,
+                titleEnd + CHANNEL_GAP,
+                headerBaseline - 1,
+                CHANNEL_FONT,
+                style.channelForeground,
+                CHANNEL_TRACKING);
+        if (!identity.version().isEmpty()) {
+            graphics.setFont(VERSION_FONT);
+            graphics.setColor(VERSION_COLOR);
+            final int versionWidth = graphics.getFontMetrics(VERSION_FONT).stringWidth(identity.version());
+            graphics.drawString(identity.version(), width - HORIZONTAL_PADDING - versionWidth, headerBaseline - 1);
+        }
+
+        // Motto row
+        final int mottoTop = TOP_PADDING + titleMetrics.getHeight() + HEADER_MOTTO_GAP;
+        final int mottoAscent =
+                Math.max(graphics.getFontMetrics(MOTTO_FONT).getAscent(), measureAscent(mottoSubtitle, MOTTO_FONT));
+        final int mottoHeight =
+                Math.max(graphics.getFontMetrics(MOTTO_FONT).getHeight(), measureHeight(mottoSubtitle, MOTTO_FONT));
+        graphics.setColor(MOTTO_COLOR);
+        mottoSubtitle.draw(graphics, HORIZONTAL_PADDING, mottoTop + mottoAscent);
+
+        // Quiet status row
+        final int statusTop = mottoTop + mottoHeight + MOTTO_STATUS_GAP;
+        graphics.setColor(terminalAt != 0L ? ERROR_COLOR : STATUS_COLOR);
+        displayedStatus.draw(graphics, HORIZONTAL_PADDING, statusTop + displayedStatusAscent);
+
+        // Bottom silk progress thread
+        final float barY = height - BOTTOM_PADDING - PROGRESS_BAR_HEIGHT;
+        final int barWidth = Math.max(1, width - HORIZONTAL_PADDING * 2);
+        drawSilkProgress(graphics, HORIZONTAL_PADDING, barY, barWidth, style);
+
+        // Hairline card border matching the rounded window shape (or crisp rectangle fallback)
+        graphics.setStroke(new BasicStroke(1f));
+        graphics.setColor(style.borderColor);
+        if (windowShaped) {
+            graphics.draw(new RoundRectangle2D.Float(0.5f, 0.5f, width - 1f, height - 1f, CARD_ARC, CARD_ARC));
+        } else {
+            graphics.drawRect(0, 0, width - 1, height - 1);
+        }
+    }
+
+    private void drawSilkProgress(
+            final Graphics2D graphics, final float x, final float y, final int width, final ChannelStyle style) {
+        final Color track =
+                new Color(style.barStart.getRed(), style.barStart.getGreen(), style.barStart.getBlue(), TRACK_ALPHA);
+        graphics.setColor(track);
+        graphics.fill(
+                new RoundRectangle2D.Float(x, y, width, PROGRESS_BAR_HEIGHT, PROGRESS_BAR_HEIGHT, PROGRESS_BAR_HEIGHT));
+
+        final float fraction = Math.max(MIN_PROGRESS_FRACTION, Math.min(1f, animatedProgress));
+        final float fillWidth = Math.max(PROGRESS_BAR_HEIGHT * 2f, width * fraction);
+        final RoundRectangle2D fill = new RoundRectangle2D.Float(
+                x, y, fillWidth, PROGRESS_BAR_HEIGHT, PROGRESS_BAR_HEIGHT, PROGRESS_BAR_HEIGHT);
+        if (terminalAt != 0L) {
+            graphics.setColor(ERROR_COLOR);
+            graphics.fill(fill);
+            return;
+        }
+        graphics.setPaint(new GradientPaint(x, y, style.barStart, x + fillWidth, y, style.barEnd));
+        graphics.fill(fill);
+
+        final float sheenCenter = x + fillWidth * renderedSweep;
+        final Shape previousClip = graphics.getClip();
+        graphics.clip(fill);
+        graphics.setPaint(new LinearGradientPaint(
+                sheenCenter - SHEEN_HALF_WIDTH,
+                y,
+                sheenCenter + SHEEN_HALF_WIDTH,
+                y,
+                new float[] {0f, 0.5f, 1f},
+                new Color[] {new Color(255, 255, 255, 0), style.barSheen, new Color(255, 255, 255, 0)}));
+        graphics.fill(fill);
+        graphics.setClip(previousClip);
+
+        final float tipX = x + fillWidth;
+        final float tipY = y + PROGRESS_BAR_HEIGHT / 2f;
+        final Color tipTransparent =
+                new Color(style.barSheen.getRed(), style.barSheen.getGreen(), style.barSheen.getBlue(), 0);
+        graphics.setPaint(new RadialGradientPaint(
+                new Point2D.Float(tipX, tipY), TIP_GLOW_RADIUS, new float[] {0f, 1f}, new Color[] {
+                    style.barSheen, tipTransparent
+                }));
+        graphics.fill(new Ellipse2D.Float(
+                tipX - TIP_GLOW_RADIUS, tipY - TIP_GLOW_RADIUS, TIP_GLOW_RADIUS * 2f, TIP_GLOW_RADIUS * 2f));
+    }
+
+    private static void applyRenderingHints(final Graphics2D graphics) {
         boolean hasTextAntialiasingHint = false;
         try {
             final Object desktopHints = Toolkit.getDefaultToolkit().getDesktopProperty(DESKTOP_FONT_HINTS_PROPERTY);
@@ -478,25 +794,35 @@ final class StartupLoadingWindow implements AutoCloseable {
             graphics.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
         }
         graphics.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
-        final FontMetrics title = graphics.getFontMetrics(TITLE_FONT);
-        final int x = PADDING + SPINNER_SIZE + TEXT_GAP;
-        graphics.setColor(TITLE_COLOR);
-        graphics.setFont(TITLE_FONT);
-        graphics.drawString(TITLE, x, PADDING + title.getAscent());
-        graphics.setColor(SUBTITLE_COLOR);
-        displayedSubtitle.draw(graphics, x, PADDING + title.getHeight() + LINE_GAP + displayedSubtitleAscent);
-        final int spinnerY = (height - SPINNER_SIZE) / 2;
-        if (terminalAt != 0L) {
-            graphics.setColor(WARNING_COLOR);
-            graphics.setFont(WARNING_FONT);
-            graphics.drawString(WARNING_GLYPH, PADDING + WARNING_X_OFFSET, spinnerY + SPINNER_SIZE);
-        } else {
-            graphics.setStroke(new BasicStroke(SPINNER_STROKE_WIDTH, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-            graphics.setColor(SPINNER_TRACK);
-            graphics.drawOval(PADDING, spinnerY, SPINNER_SIZE, SPINNER_SIZE);
-            graphics.setColor(SPINNER_ACCENT);
-            graphics.drawArc(PADDING, spinnerY, SPINNER_SIZE, SPINNER_SIZE, -renderedAngle, ARC_DEGREES);
+    }
+
+    private static float drawSpacedString(
+            final Graphics2D graphics,
+            final String text,
+            final float x,
+            final float y,
+            final Font font,
+            final Color color,
+            final float tracking) {
+        graphics.setFont(font);
+        graphics.setColor(color);
+        final FontMetrics metrics = graphics.getFontMetrics();
+        float cursor = x;
+        for (int i = 0; i < text.length(); i++) {
+            final String ch = text.substring(i, i + 1);
+            graphics.drawString(ch, cursor, y);
+            cursor += metrics.stringWidth(ch) + tracking;
         }
+        return text.isEmpty() ? x : cursor - tracking;
+    }
+
+    private static float spacedWidth(final FontMetrics metrics, final String text, final float tracking) {
+        float width = 0f;
+        for (int i = 0; i < text.length(); i++) {
+            width += metrics.stringWidth(text.substring(i, i + 1));
+            if (i + 1 < text.length()) width += tracking;
+        }
+        return width;
     }
 
     private String message() {

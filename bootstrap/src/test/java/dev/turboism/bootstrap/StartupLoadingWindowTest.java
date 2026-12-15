@@ -180,10 +180,10 @@ class StartupLoadingWindowTest {
                 found.set((Canvas) window.getComponents()[0]);
             });
             final BufferedImage rendered = paint(found.get());
-            final int textColumn = 18 + 22 + 14;
+            final int progressTop = StartupLoadingWindow.progressStripTop(rendered.getHeight());
             int subtitlePixels = 0;
-            for (int y = rendered.getHeight() / 2; y < rendered.getHeight(); y++) {
-                for (int x = textColumn; x < rendered.getWidth(); x++) {
+            for (int y = rendered.getHeight() / 3; y < progressTop; y++) {
+                for (int x = 20; x < rendered.getWidth() - 20; x++) {
                     if (rendered.getRGB(x, y) != Color.WHITE.getRGB()) {
                         subtitlePixels++;
                     }
@@ -205,7 +205,7 @@ class StartupLoadingWindowTest {
     }
 
     @Test
-    void terminalMessageGrowsTheWindowWithoutMovingItsCenter() throws Exception {
+    void terminalMessageKeepsTheWindowCentered() throws Exception {
         try (StartupLoadingWindow loading = StartupLoadingWindow.open()) {
             final Dialog window = awaitWindow();
             // Placement is a request to the window server and may land after the map, so sample the
@@ -213,19 +213,17 @@ class StartupLoadingWindowTest {
             final Rectangle before = awaitCentered(window, INITIAL_PLACEMENT_MINIMUM_WIDTH);
             loading.phase(StartupLoadingWindow.Phase.FAILED);
             awaitDescription(window, "失败", "failed");
-            final Rectangle after = awaitCentered(window, before.width + 1);
+            final Rectangle after = awaitCentered(window, before.width);
             assertEquals(
-                    before.getCenterX(),
-                    after.getCenterX(),
-                    1.0,
-                    "A resized terminal message must keep the window centered");
+                    before.getCenterX(), after.getCenterX(), 1.0, "A terminal message must keep the window centered");
         }
         assertNoWindow();
     }
 
     @Test
-    void animationRepaintsOnlyTheSpinnerAtAFullFrameRate() throws Exception {
-        try (StartupLoadingWindow loading = StartupLoadingWindow.open()) {
+    void animationRepaintsOnlyTheProgressBarAtAFullFrameRate() throws Exception {
+        try (StartupLoadingWindow loading =
+                StartupLoadingWindow.openWith("Until blossoms fill every branch", "0.70.14", "stable")) {
             final Dialog window = awaitWindow();
             // Let the appearance fade settle so both samples render at full opacity.
             Thread.sleep(300L);
@@ -233,32 +231,76 @@ class StartupLoadingWindowTest {
             EventQueue.invokeAndWait(() -> found.set((Canvas) window.getComponents()[0]));
             final Canvas canvas = found.get();
             final int paints = countPaints(canvas, 1000L);
-            assertTrue(paints >= 20, "The spinner must present at least ~20 frames per second, saw " + paints);
+            assertTrue(paints >= 20, "The loading window must present at least ~20 frames per second, saw " + paints);
             final BufferedImage first = paint(canvas);
-            Thread.sleep(120L);
+            Thread.sleep(160L);
             final BufferedImage second = paint(canvas);
             assertTrue(
                     first.getWidth() == second.getWidth() && first.getHeight() == second.getHeight(),
                     "Both samples must cover the same window area");
-            // Every pixel right of the spinner column is text and must stay untouched by
-            // the animation; an unpainted or erased frame would change those pixels too.
-            final int textColumn = 18 + 22 + 14;
-            int spinnerChanges = 0;
+            // Every pixel above the progress strip is header/motto/status text and must stay untouched
+            // by the animation; an unpainted or erased frame would change those pixels too.
+            final int progressTop = StartupLoadingWindow.progressStripTop(first.getHeight());
+            int progressChanges = 0;
             int textChanges = 0;
             for (int y = 0; y < first.getHeight(); y++) {
                 for (int x = 0; x < first.getWidth(); x++) {
                     if (first.getRGB(x, y) == second.getRGB(x, y)) continue;
-                    if (x < textColumn) {
-                        spinnerChanges++;
+                    if (y >= progressTop) {
+                        progressChanges++;
                     } else {
                         textChanges++;
                     }
                 }
             }
-            assertTrue(spinnerChanges > 0, "The spinner must advance between frames");
+            assertTrue(progressChanges > 0, "The silk progress bar must advance between frames");
             assertEquals(0, textChanges, "The animation must not disturb the text or clear the window");
         }
         assertNoWindow();
+    }
+
+    @Test
+    void betaAndStableChannelsResolveDistinctPalettesAndRenderVisibly() throws Exception {
+        assertEquals(
+                StartupLoadingWindow.ChannelStyle.STABLE,
+                StartupLoadingWindow.ChannelStyle.resolve("stable", "0.70.14"));
+        assertEquals(
+                StartupLoadingWindow.ChannelStyle.BETA,
+                StartupLoadingWindow.ChannelStyle.resolve("beta", "0.70.14-beta.1"));
+        assertEquals(
+                StartupLoadingWindow.ChannelStyle.BETA,
+                StartupLoadingWindow.ChannelStyle.resolve("", "0.70.14-beta.2"));
+
+        final BufferedImage stableImage;
+        try (StartupLoadingWindow stable = StartupLoadingWindow.openWith("For you, a bouquet", "0.70.14", "stable")) {
+            final Dialog window = awaitWindow();
+            Thread.sleep(250L);
+            final AtomicReference<Canvas> found = new AtomicReference<>();
+            EventQueue.invokeAndWait(() -> found.set((Canvas) window.getComponents()[0]));
+            stableImage = paint(found.get());
+        }
+        assertNoWindow();
+
+        final BufferedImage betaImage;
+        try (StartupLoadingWindow beta =
+                StartupLoadingWindow.openWith("For you, a bouquet", "0.70.14-beta.1", "beta")) {
+            final Dialog window = awaitWindow();
+            Thread.sleep(250L);
+            final AtomicReference<Canvas> found = new AtomicReference<>();
+            EventQueue.invokeAndWait(() -> found.set((Canvas) window.getComponents()[0]));
+            betaImage = paint(found.get());
+        }
+        assertNoWindow();
+
+        int diffPixels = 0;
+        final int w = Math.min(stableImage.getWidth(), betaImage.getWidth());
+        final int h = Math.min(stableImage.getHeight(), betaImage.getHeight());
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                if (stableImage.getRGB(x, y) != betaImage.getRGB(x, y)) diffPixels++;
+            }
+        }
+        assertTrue(diffPixels > 0, "Stable and Beta windows must render distinct visual palettes and labels");
     }
 
     @Test
@@ -287,20 +329,20 @@ class StartupLoadingWindowTest {
             final BufferedImage image = rendered.get();
             assertEquals(canvas.getWidth() * scale, image.getWidth());
             assertEquals(canvas.getHeight() * scale, image.getHeight());
-            final int splitColumn = (18 + 22 + 14) * scale;
-            int spinnerPixels = 0;
+            final int splitRow = StartupLoadingWindow.progressStripTop(canvas.getHeight()) * scale;
+            int progressPixels = 0;
             int textPixels = 0;
             for (int y = 0; y < image.getHeight(); y++) {
                 for (int x = 0; x < image.getWidth(); x++) {
                     if (image.getRGB(x, y) == Color.WHITE.getRGB()) continue;
-                    if (x < splitColumn) {
-                        spinnerPixels++;
+                    if (y >= splitRow) {
+                        progressPixels++;
                     } else {
                         textPixels++;
                     }
                 }
             }
-            assertTrue(spinnerPixels > 0, "The HiDPI buffer must contain the rendered spinner");
+            assertTrue(progressPixels > 0, "The HiDPI buffer must contain the rendered progress bar");
             assertTrue(textPixels > 0, "The HiDPI buffer must contain the rendered text");
         }
         assertNoWindow();

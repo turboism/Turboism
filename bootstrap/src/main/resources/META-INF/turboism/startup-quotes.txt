@@ -7,7 +7,7 @@
 # Keep every line short: the window is undecorated and centered, so a long line
 # widens it. A line above the loader's character cap is elided, not rejected.
 Wake up, samurai.
-海内存知己，天涯若比邻。
+海内存知己，天涯若比邻
 锟斤拷烫烫烫
 A.T.フィールド、全開！
 직면하라, 그리고 창조하라.
