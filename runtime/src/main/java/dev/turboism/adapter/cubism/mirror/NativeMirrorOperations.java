@@ -19,9 +19,11 @@ import dev.turboism.sdk.cubism.mirror.MirrorSyncResult;
 import dev.turboism.sdk.cubism.mirror.TopologyCheckResult;
 import dev.turboism.sdk.cubism.model.PartId;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -1016,33 +1018,58 @@ final class NativeMirrorOperations {
         }
         @SuppressWarnings("unchecked")
         final List<Object> srcTargets = (List<Object>) handles.morphSetGetTargets.invokeExact(srcMorphSet);
-        if (srcTargets == null || srcTargets.isEmpty()) {
+        if (srcTargets == null) {
             return 0;
         }
+        @SuppressWarnings("unchecked")
+        final List<Object> existing = (List<Object>) handles.morphSetGetTargets.invokeExact(dstMorphSet);
+        final List<Object> previous = List.copyOf(existing);
+        final Set<Object> retained = Collections.newSetFromMap(new IdentityHashMap<>());
+        final Set<String> incomplete = new HashSet<>();
         int updated = 0;
         for (final Object target : srcTargets) {
             final String srcParamGuid = handles.uuidString(handles.morphTargetGetParamGuid.invokeExact(target));
+            final DirectedParamMapping mapping = mappingBySrcGuid.get(srcParamGuid);
+            if (mapping == null || mapping.ignored) {
+                continue;
+            }
             final Float srcKey = (Float) handles.morphTargetGetKeyValue.invokeExact(target);
             final Object srcForm = handles.morphTargetGetKeyform.invokeExact(target);
-            final DirectedParamMapping mapping = mappingBySrcGuid.get(srcParamGuid);
-            if (mapping == null || mapping.ignored || srcKey == null || srcForm == null) {
+            if (srcKey == null || srcForm == null) {
+                incomplete.add(mapping.dstParamGuidStr);
                 continue;
             }
             final float dstKey = mapKey(srcKey, mapping);
-            final Object dstForm =
-                    handles.morphSetFindKeyform.invokeExact(dstMorphSet, mapping.dstParamGuidObj, dstKey);
-            if (dstForm != null) {
-                mirrorSingleForm(
-                        modelSource,
-                        definition,
-                        srcObj,
-                        dstObj,
-                        srcForm,
-                        dstForm,
-                        direction,
-                        basis,
-                        Map.of(srcParamGuid, srcKey),
-                        Map.of(mapping.dstParamGuidStr, dstKey));
+            final Object match = handles.morphSetFindKeyform.invokeExact(dstMorphSet, mapping.dstParamGuidObj, dstKey);
+            final Object dstForm = match != null ? match : handles.duplicateForm(resolveBaseKeyform(dstObj));
+            mirrorSingleForm(
+                    modelSource,
+                    definition,
+                    srcObj,
+                    dstObj,
+                    srcForm,
+                    dstForm,
+                    direction,
+                    basis,
+                    Map.of(srcParamGuid, srcKey),
+                    Map.of(mapping.dstParamGuidStr, dstKey));
+            if (match == null) {
+                final Object created = handles.morphTargetCtor.newInstance(dstForm, mapping.dstParamGuidObj, dstKey);
+                handles.morphTargetSetup.invokeExact(created, dstObj);
+                keyforms(dstObj).add(dstForm);
+                handles.morphSetAdd.invokeExact(dstMorphSet, created);
+            }
+            retained.add(dstForm);
+            updated++;
+        }
+        for (final Object target : previous) {
+            final String guid = handles.uuidString(handles.morphTargetGetParamGuid.invokeExact(target));
+            final Object form = handles.morphTargetGetKeyform.invokeExact(target);
+            if (form != null
+                    && !retained.contains(form)
+                    && !incomplete.contains(guid)
+                    && isManagedDestinationParam(mappingBySrcGuid, guid)) {
+                removeMorphTarget(dstObj, dstMorphSet, target, form);
                 updated++;
             }
         }
@@ -1101,7 +1128,7 @@ final class NativeMirrorOperations {
                 if (grid != null && paramSet != null) {
                     handles.gridRemoveAllKey.invokeExact(grid, paramSet, srcGuidObj);
                 }
-                removeMorphTargetsForParam(morphSet, handles.uuidString(srcGuidObj));
+                removeMorphTargetsForParam(copyB, morphSet, handles.uuidString(srcGuidObj));
                 continue;
             }
             final String dstId = rule.mode() == MirrorParameterMode.SAME_PARAMETER
@@ -1127,7 +1154,22 @@ final class NativeMirrorOperations {
         }
     }
 
-    private void removeMorphTargetsForParam(final Object morphSet, final String paramGuidStr) throws Throwable {
+    @SuppressWarnings("unchecked")
+    private List<Object> keyforms(final Object owner) throws Throwable {
+        return (List<Object>) handles.controllableGetKeyforms.invokeExact(owner);
+    }
+
+    /** Cubism stores the form on its owner and only the form GUID on the morph target. */
+    private void removeMorphTarget(final Object owner, final Object morphSet, final Object target, final Object form)
+            throws Throwable {
+        handles.morphSetRemove.invokeExact(morphSet, target);
+        if (form != null) {
+            keyforms(owner).remove(form);
+        }
+    }
+
+    private void removeMorphTargetsForParam(final Object owner, final Object morphSet, final String paramGuidStr)
+            throws Throwable {
         if (morphSet == null) {
             return;
         }
@@ -1135,7 +1177,7 @@ final class NativeMirrorOperations {
         final List<Object> existing = new ArrayList<>((List<Object>) handles.morphSetGetTargets.invokeExact(morphSet));
         for (final Object target : existing) {
             if (paramGuidStr.equals(handles.uuidString(handles.morphTargetGetParamGuid.invokeExact(target)))) {
-                handles.morphSetRemove.invokeExact(morphSet, target);
+                removeMorphTarget(owner, morphSet, target, handles.morphTargetGetKeyform.invokeExact(target));
             }
         }
     }
