@@ -27,6 +27,7 @@ public final class UnchangedFramePredicate {
         PARAMETERS_CHANGED,
         PARAMETER_VERSION_CHANGED,
         DOCUMENT_MODIFIED,
+        EXTERNAL_MUTATION,
         VIEW_OR_EDIT_MODE_CHANGED,
         APPEARANCE_CHANGED,
         DRAW_SETTINGS_CHANGED,
@@ -99,7 +100,95 @@ public final class UnchangedFramePredicate {
             boolean conflictPolygon,
             Object contextParam,
             boolean argAllowAnimation,
-            boolean argFormAnimation) {}
+            boolean argFormAnimation,
+            long externalMutationVersion) {
+        public Frame(
+                final Object model,
+                final Object modelingView,
+                final Object document,
+                final long documentLastModified,
+                final int parameterSetUpdateVersion,
+                final Object viewMode,
+                final Object editMode,
+                final float appearanceSettingD,
+                final boolean optimizeArtMesh,
+                final boolean optimizeDeformer,
+                final boolean optimizeDrawOrder,
+                final boolean optimizeHierarchy,
+                final boolean maskWarningHint,
+                final boolean blendModeWarningHint,
+                final boolean hideSelectedState,
+                final boolean highLightDeformerChild,
+                final boolean randomPoseAnimation,
+                final boolean externalAppAnimation,
+                final boolean recording,
+                final boolean developSettingH,
+                final boolean developSettingK,
+                final boolean formAnimationGate,
+                final boolean modelEditing,
+                final boolean updaterFlagA,
+                final boolean updaterFlagB,
+                final boolean updateContextPresent,
+                final boolean updateContextA,
+                final boolean updateContextB,
+                final float updateContextC,
+                final boolean updateContextD,
+                final boolean updateContextE,
+                final boolean updateContextF,
+                final Object updateContextView,
+                final Object updateContextEditMode,
+                final java.util.List<Object> updateContextSelection,
+                final Object axRenderHash,
+                final boolean axStacksEmpty,
+                final boolean conflictPolygon,
+                final Object contextParam,
+                final boolean argAllowAnimation,
+                final boolean argFormAnimation) {
+            this(
+                    model,
+                    modelingView,
+                    document,
+                    documentLastModified,
+                    parameterSetUpdateVersion,
+                    viewMode,
+                    editMode,
+                    appearanceSettingD,
+                    optimizeArtMesh,
+                    optimizeDeformer,
+                    optimizeDrawOrder,
+                    optimizeHierarchy,
+                    maskWarningHint,
+                    blendModeWarningHint,
+                    hideSelectedState,
+                    highLightDeformerChild,
+                    randomPoseAnimation,
+                    externalAppAnimation,
+                    recording,
+                    developSettingH,
+                    developSettingK,
+                    formAnimationGate,
+                    modelEditing,
+                    updaterFlagA,
+                    updaterFlagB,
+                    updateContextPresent,
+                    updateContextA,
+                    updateContextB,
+                    updateContextC,
+                    updateContextD,
+                    updateContextE,
+                    updateContextF,
+                    updateContextView,
+                    updateContextEditMode,
+                    updateContextSelection,
+                    axRenderHash,
+                    axStacksEmpty,
+                    conflictPolygon,
+                    contextParam,
+                    argAllowAnimation,
+                    argFormAnimation,
+                    0L);
+        }
+    }
 
     /**
      * The full skip conjunction. {@code previous} is the stored frame of the last
@@ -182,6 +271,9 @@ public final class UnchangedFramePredicate {
         }
         if (current.documentLastModified() != previous.documentLastModified()) {
             return Decision.DOCUMENT_MODIFIED;
+        }
+        if (current.externalMutationVersion() != previous.externalMutationVersion()) {
+            return Decision.EXTERNAL_MUTATION;
         }
         if (current.viewMode() != previous.viewMode() || current.editMode() != previous.editMode()) {
             return Decision.VIEW_OR_EDIT_MODE_CHANGED;

@@ -404,4 +404,76 @@ public class ModelUpdateSkipTransformerTest {
         }
         return result;
     }
+
+    private static byte[] colorChooser(final boolean changed) {
+        final ClassWriter w = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        w.visit(V17, ACC_PUBLIC, ModelUpdateSkipTarget.COLOR_CHOOSER_OWNER, null, "java/lang/Object", null);
+        w.visitField(ACC_PUBLIC | ACC_STATIC, "calls", "I", null, null).visitEnd();
+        MethodVisitor m = w.visitMethod(ACC_PUBLIC, "<init>", "()V", null, null);
+        m.visitCode();
+        m.visitVarInsn(ALOAD, 0);
+        m.visitMethodInsn(INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        m.visitInsn(RETURN);
+        m.visitMaxs(0, 0);
+        m.visitEnd();
+        m = w.visitMethod(
+                ACC_PROTECTED | ACC_FINAL,
+                ModelUpdateSkipTarget.COLOR_CHOOSER_NOTIFY_METHOD,
+                ModelUpdateSkipTarget.COLOR_CHOOSER_NOTIFY_DESCRIPTOR,
+                null,
+                null);
+        m.visitCode();
+        if (changed) m.visitInsn(NOP);
+        m.visitFieldInsn(GETSTATIC, ModelUpdateSkipTarget.COLOR_CHOOSER_OWNER, "calls", "I");
+        m.visitInsn(ICONST_1);
+        m.visitInsn(IADD);
+        m.visitFieldInsn(PUTSTATIC, ModelUpdateSkipTarget.COLOR_CHOOSER_OWNER, "calls", "I");
+        m.visitInsn(RETURN);
+        m.visitMaxs(0, 0);
+        m.visitEnd();
+        w.visitEnd();
+        return w.toByteArray();
+    }
+
+    @Test
+    void colorChooserNotifyIncrementsMutationVersionAndRejectsShapeChange() throws Exception {
+        final Path artifact = Files.createTempFile("host", ".jar");
+        final Loader loader = new Loader(artifact);
+        final byte[] entryRef = target(T5303, false, false);
+        final byte[] chooserRef = colorChooser(false);
+        final var transformer = new ModelUpdateSkipTransformer(loader, artifact, entryRef, chooserRef, T5303);
+
+        assertNull(
+                transformer.transform(
+                        null,
+                        loader,
+                        ModelUpdateSkipTarget.COLOR_CHOOSER_OWNER,
+                        null,
+                        loader.domain,
+                        colorChooser(true)),
+                "changed color chooser shape must be rejected");
+        assertNotNull(transformer.failure());
+
+        final byte[] output = transformer.transform(
+                null, loader, ModelUpdateSkipTarget.COLOR_CHOOSER_OWNER, null, loader.domain, chooserRef);
+        assertNotNull(output, transformer.failure());
+        assertEquals(1, transformer.matches());
+
+        final Class<?> colorType = loader.define("com/live2d/type/CColor", empty("com/live2d/type/CColor"));
+        final Class<?> chooserType = loader.define(ModelUpdateSkipTarget.COLOR_CHOOSER_OWNER, output);
+        final Method notifyMethod = chooserType.getDeclaredMethod(
+                ModelUpdateSkipTarget.COLOR_CHOOSER_NOTIFY_METHOD, colorType, colorType, boolean.class);
+        notifyMethod.setAccessible(true);
+
+        final Object saved = slot(ModelUpdateSkipBridge.MUTATION_VERSION_PROPERTY);
+        final var counter = new java.util.concurrent.atomic.AtomicLong();
+        try {
+            put(ModelUpdateSkipBridge.MUTATION_VERSION_PROPERTY, counter);
+            notifyMethod.invoke(chooserType.getDeclaredConstructor().newInstance(), null, null, true);
+            assertEquals(1, chooserType.getField("calls").getInt(null));
+            assertEquals(1L, counter.get());
+        } finally {
+            put(ModelUpdateSkipBridge.MUTATION_VERSION_PROPERTY, saved);
+        }
+    }
 }

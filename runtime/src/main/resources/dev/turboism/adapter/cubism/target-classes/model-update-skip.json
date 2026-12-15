@@ -20,7 +20,8 @@
     "com/live2d/cubism/view/context/bJ$a",
     "com/live2d/cubism/view/context/bJ$b",
     "com/live2d/graphics/splineCurve/CSplineCurvePoint",
-    "com/live2d/graphics3d/type/GVector2"
+    "com/live2d/graphics3d/type/GVector2",
+    "com/live2d/ui/window/colorChooser/CColorChooser"
   ],
   "overrides": {
     "5.0.00": [
@@ -44,7 +45,8 @@
       "com/live2d/cubism/view/context/bG$a",
       "com/live2d/cubism/view/context/bG$b",
       "com/live2d/graphics/splineCurve/CSplineCurvePoint",
-      "com/live2d/graphics3d/type/GVector2"
+      "com/live2d/graphics3d/type/GVector2",
+      "com/live2d/ui/window/colorChooser/CColorChooser"
     ],
     "5.0.01": [
       "com/live2d/cubism/doc/ACEditMode",
@@ -67,7 +69,8 @@
       "com/live2d/cubism/view/context/bG$a",
       "com/live2d/cubism/view/context/bG$b",
       "com/live2d/graphics/splineCurve/CSplineCurvePoint",
-      "com/live2d/graphics3d/type/GVector2"
+      "com/live2d/graphics3d/type/GVector2",
+      "com/live2d/ui/window/colorChooser/CColorChooser"
     ],
     "5.0.02": [
       "com/live2d/cubism/doc/ACEditMode",
@@ -90,7 +93,8 @@
       "com/live2d/cubism/view/context/bG$a",
       "com/live2d/cubism/view/context/bG$b",
       "com/live2d/graphics/splineCurve/CSplineCurvePoint",
-      "com/live2d/graphics3d/type/GVector2"
+      "com/live2d/graphics3d/type/GVector2",
+      "com/live2d/ui/window/colorChooser/CColorChooser"
     ],
     "5.0.03": [
       "com/live2d/cubism/doc/ACEditMode",
@@ -113,7 +117,8 @@
       "com/live2d/cubism/view/context/bG$a",
       "com/live2d/cubism/view/context/bG$b",
       "com/live2d/graphics/splineCurve/CSplineCurvePoint",
-      "com/live2d/graphics3d/type/GVector2"
+      "com/live2d/graphics3d/type/GVector2",
+      "com/live2d/ui/window/colorChooser/CColorChooser"
     ],
     "5.0.04": [
       "com/live2d/cubism/doc/ACEditMode",
@@ -136,7 +141,8 @@
       "com/live2d/cubism/view/context/bG$a",
       "com/live2d/cubism/view/context/bG$b",
       "com/live2d/graphics/splineCurve/CSplineCurvePoint",
-      "com/live2d/graphics3d/type/GVector2"
+      "com/live2d/graphics3d/type/GVector2",
+      "com/live2d/ui/window/colorChooser/CColorChooser"
     ],
     "5.0.05": [
       "com/live2d/cubism/doc/ACEditMode",
@@ -159,7 +165,8 @@
       "com/live2d/cubism/view/context/bG$a",
       "com/live2d/cubism/view/context/bG$b",
       "com/live2d/graphics/splineCurve/CSplineCurvePoint",
-      "com/live2d/graphics3d/type/GVector2"
+      "com/live2d/graphics3d/type/GVector2",
+      "com/live2d/ui/window/colorChooser/CColorChooser"
     ],
     "5.0.06": [
       "com/live2d/cubism/doc/ACEditMode",
@@ -182,7 +189,8 @@
       "com/live2d/cubism/view/context/bG$a",
       "com/live2d/cubism/view/context/bG$b",
       "com/live2d/graphics/splineCurve/CSplineCurvePoint",
-      "com/live2d/graphics3d/type/GVector2"
+      "com/live2d/graphics3d/type/GVector2",
+      "com/live2d/ui/window/colorChooser/CColorChooser"
     ],
     "5.2.00": [
       "com/live2d/cubism/doc/ACEditMode",
@@ -205,7 +213,8 @@
       "com/live2d/cubism/view/context/bO$a",
       "com/live2d/cubism/view/context/bO$b",
       "com/live2d/graphics/splineCurve/CSplineCurvePoint",
-      "com/live2d/graphics3d/type/GVector2"
+      "com/live2d/graphics3d/type/GVector2",
+      "com/live2d/ui/window/colorChooser/CColorChooser"
     ],
     "5.2.01": [
       "com/live2d/cubism/doc/ACEditMode",
@@ -228,7 +237,8 @@
       "com/live2d/cubism/view/context/bO$a",
       "com/live2d/cubism/view/context/bO$b",
       "com/live2d/graphics/splineCurve/CSplineCurvePoint",
-      "com/live2d/graphics3d/type/GVector2"
+      "com/live2d/graphics3d/type/GVector2",
+      "com/live2d/ui/window/colorChooser/CColorChooser"
     ],
     "5.2.02": [
       "com/live2d/cubism/doc/ACEditMode",
@@ -251,7 +261,8 @@
       "com/live2d/cubism/view/context/bO$a",
       "com/live2d/cubism/view/context/bO$b",
       "com/live2d/graphics/splineCurve/CSplineCurvePoint",
-      "com/live2d/graphics3d/type/GVector2"
+      "com/live2d/graphics3d/type/GVector2",
+      "com/live2d/ui/window/colorChooser/CColorChooser"
     ],
     "5.2.03": [
       "com/live2d/cubism/doc/ACEditMode",
@@ -274,7 +285,8 @@
       "com/live2d/cubism/view/context/bR$a",
       "com/live2d/cubism/view/context/bR$b",
       "com/live2d/graphics/splineCurve/CSplineCurvePoint",
-      "com/live2d/graphics3d/type/GVector2"
+      "com/live2d/graphics3d/type/GVector2",
+      "com/live2d/ui/window/colorChooser/CColorChooser"
     ],
     "5.3.00": [
       "com/live2d/cubism/doc/ACEditMode",
@@ -301,7 +313,8 @@
       "com/live2d/cubism/view/context/bR$a",
       "com/live2d/cubism/view/context/bR$b",
       "com/live2d/graphics/splineCurve/CSplineCurvePoint",
-      "com/live2d/graphics3d/type/GVector2"
+      "com/live2d/graphics3d/type/GVector2",
+      "com/live2d/ui/window/colorChooser/CColorChooser"
     ],
     "5.3.01": [
       "com/live2d/cubism/doc/ACEditMode",
@@ -328,7 +341,8 @@
       "com/live2d/cubism/view/context/bR$a",
       "com/live2d/cubism/view/context/bR$b",
       "com/live2d/graphics/splineCurve/CSplineCurvePoint",
-      "com/live2d/graphics3d/type/GVector2"
+      "com/live2d/graphics3d/type/GVector2",
+      "com/live2d/ui/window/colorChooser/CColorChooser"
     ],
     "5.3.02": [
       "com/live2d/cubism/doc/ACEditMode",
@@ -355,7 +369,8 @@
       "com/live2d/cubism/view/context/bR$a",
       "com/live2d/cubism/view/context/bR$b",
       "com/live2d/graphics/splineCurve/CSplineCurvePoint",
-      "com/live2d/graphics3d/type/GVector2"
+      "com/live2d/graphics3d/type/GVector2",
+      "com/live2d/ui/window/colorChooser/CColorChooser"
     ],
     "5.3.03": [
       "com/live2d/cubism/doc/ACEditMode",
@@ -382,7 +397,8 @@
       "com/live2d/cubism/view/context/bS$a",
       "com/live2d/cubism/view/context/bS$b",
       "com/live2d/graphics/splineCurve/CSplineCurvePoint",
-      "com/live2d/graphics3d/type/GVector2"
+      "com/live2d/graphics3d/type/GVector2",
+      "com/live2d/ui/window/colorChooser/CColorChooser"
     ],
     "5.3.04": [
       "com/live2d/cubism/doc/ACEditMode",
@@ -409,7 +425,8 @@
       "com/live2d/cubism/view/context/bT$a",
       "com/live2d/cubism/view/context/bT$b",
       "com/live2d/graphics/splineCurve/CSplineCurvePoint",
-      "com/live2d/graphics3d/type/GVector2"
+      "com/live2d/graphics3d/type/GVector2",
+      "com/live2d/ui/window/colorChooser/CColorChooser"
     ],
     "5.3.05": [
       "com/live2d/cubism/doc/ACEditMode",
@@ -436,7 +453,8 @@
       "com/live2d/cubism/view/context/bT$a",
       "com/live2d/cubism/view/context/bT$b",
       "com/live2d/graphics/splineCurve/CSplineCurvePoint",
-      "com/live2d/graphics3d/type/GVector2"
+      "com/live2d/graphics3d/type/GVector2",
+      "com/live2d/ui/window/colorChooser/CColorChooser"
     ]
   },
   "values": {

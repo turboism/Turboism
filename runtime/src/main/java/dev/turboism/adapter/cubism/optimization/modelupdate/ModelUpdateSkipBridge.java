@@ -53,6 +53,12 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
      * only set {@code true} on the real skip path (never in probe mode).
      */
     public static final String SKIPPED_FRAME_PROPERTY = "turboism.model-update-skip.frame-skipped";
+    /**
+     * Slot for an {@link java.util.concurrent.atomic.AtomicLong} incremented by host live-preview
+     * hooks (such as {@code CColorChooser}) that mutate model forms without updating the document
+     * modification timestamp.
+     */
+    public static final String MUTATION_VERSION_PROPERTY = "turboism.model-update-skip.mutation-version";
     /** Probe mode: decided skips still run native and diff drawable digests. */
     public static final String PROBE_PROPERTY = "turboism.model-update-skip.probe";
     /** Probe mismatch report path (JSON lines, appended). */
@@ -177,6 +183,7 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
     private volatile byte[] pendingDigest;
     private volatile boolean pendingProbe;
     private final AtomicBoolean skippedFrame = new AtomicBoolean();
+    private final java.util.concurrent.atomic.AtomicLong mutationVersion = new java.util.concurrent.atomic.AtomicLong();
     private Properties installedProperties;
 
     /**
@@ -338,7 +345,8 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
             if (properties.containsKey(CALLBACK_PROPERTY)
                     || properties.containsKey(AFTER_PROPERTY)
                     || properties.containsKey(STATS_PROPERTY)
-                    || properties.containsKey(SKIPPED_FRAME_PROPERTY)) {
+                    || properties.containsKey(SKIPPED_FRAME_PROPERTY)
+                    || properties.containsKey(MUTATION_VERSION_PROPERTY)) {
                 throw new IllegalStateException("model-update skip slots occupied");
             }
             try {
@@ -347,6 +355,7 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
                 properties.put(AFTER_PROPERTY, afterUpdate);
                 properties.put(STATS_PROPERTY, statistics);
                 properties.put(SKIPPED_FRAME_PROPERTY, skippedFrame);
+                properties.put(MUTATION_VERSION_PROPERTY, mutationVersion);
                 installedProperties = properties;
                 active.set(true);
             } catch (RuntimeException | Error failure) {
@@ -354,6 +363,7 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
                 properties.remove(AFTER_PROPERTY, afterUpdate);
                 properties.remove(STATS_PROPERTY, statistics);
                 properties.remove(SKIPPED_FRAME_PROPERTY, skippedFrame);
+                properties.remove(MUTATION_VERSION_PROPERTY, mutationVersion);
                 throw failure;
             }
         }
@@ -376,6 +386,7 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
 
     /** Invalidates all baseline and pending frame state so subsequent frames re-evaluate natively. */
     public synchronized void invalidate() {
+        mutationVersion.incrementAndGet();
         lastFrame = null;
         pendingFrame = null;
         lastSource = null;
@@ -669,7 +680,8 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
                 conflict,
                 contextParam,
                 Boolean.TRUE.equals(args[3]),
-                Boolean.TRUE.equals(args[5]));
+                Boolean.TRUE.equals(args[5]),
+                mutationVersion.get());
     }
 
     @SuppressWarnings("unchecked")
@@ -790,6 +802,7 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
                 properties.remove(AFTER_PROPERTY, afterUpdate);
                 properties.remove(STATS_PROPERTY, statistics);
                 properties.remove(SKIPPED_FRAME_PROPERTY, skippedFrame);
+                properties.remove(MUTATION_VERSION_PROPERTY, mutationVersion);
             }
     }
 

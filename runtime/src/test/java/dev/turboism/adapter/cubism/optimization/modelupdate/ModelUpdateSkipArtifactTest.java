@@ -32,6 +32,15 @@ import org.objectweb.asm.Opcodes;
 class ModelUpdateSkipArtifactTest {
 
     @Test
+    void cubism5000To5103EntryAndDependenciesAreAdmitted() throws Exception {
+        for (final ModelUpdateSkipTarget target : ModelUpdateSkipTarget.all()) {
+            if (target.version().startsWith("5.0.") || target.version().startsWith("5.1.")) {
+                exercise(target, "turboism.test.cubism" + target.version().replace(".", "") + "Jar");
+            }
+        }
+    }
+
+    @Test
     void cubism5200EntryAndDependenciesAreAdmitted() throws Exception {
         exercise(
                 ModelUpdateSkipTarget.of(ReviewedHostArtifacts.CUBISM_5_2_00).orElseThrow(),
@@ -94,6 +103,13 @@ class ModelUpdateSkipArtifactTest {
                 "turboism.test.cubism5304Jar");
     }
 
+    @Test
+    void cubism5305EntryAndDependenciesAreAdmitted() throws Exception {
+        exercise(
+                ModelUpdateSkipTarget.of(ReviewedHostArtifacts.CUBISM_5_3_05).orElseThrow(),
+                "turboism.test.cubism5305Jar");
+    }
+
     private static void exercise(final ModelUpdateSkipTarget target, final String property) throws Exception {
         String configured = System.getProperty(property, "");
         if (configured.isBlank()) {
@@ -122,6 +138,7 @@ class ModelUpdateSkipArtifactTest {
         try (var loader = new URLClassLoader(urls, ModelUpdateSkipArtifactTest.class.getClassLoader());
                 var jar = new JarFile(artifact.toFile())) {
             final byte[] entry = bytes(jar, target.owner());
+            final byte[] colorChooser = bytes(jar, ModelUpdateSkipTarget.COLOR_CHOOSER_OWNER);
             assertNotNull(
                     ReviewedMethodShape.read(
                             entry, target.owner(), ModelUpdateSkipTarget.METHOD, target.methodDescriptor()),
@@ -130,6 +147,13 @@ class ModelUpdateSkipArtifactTest {
                     ReviewedMethodShape.read(
                             entry, target.owner(), ModelUpdateSkipTarget.METHOD, target.directUpdateDescriptor()),
                     "reviewed direct entry shape absent from official bytes");
+            assertNotNull(
+                    ReviewedMethodShape.read(
+                            colorChooser,
+                            ModelUpdateSkipTarget.COLOR_CHOOSER_OWNER,
+                            ModelUpdateSkipTarget.COLOR_CHOOSER_NOTIFY_METHOD,
+                            ModelUpdateSkipTarget.COLOR_CHOOSER_NOTIFY_DESCRIPTOR),
+                    "reviewed color-chooser notify shape absent from official bytes");
 
             int concrete = 0, declaredAbstract = 0;
             for (final Dep dep : target.dependencies()) {
@@ -148,12 +172,15 @@ class ModelUpdateSkipArtifactTest {
             assertEquals(1, declaredAbstract, "exactly ACDrawable.getDeformedForm is an abstract declaration");
             assertTrue(concrete > 40, "dependency surface is concrete getters");
 
-            var transformer = new ModelUpdateSkipTransformer(loader, artifact, entry, target);
+            var transformer = new ModelUpdateSkipTransformer(loader, artifact, entry, colorChooser, target);
             var domain = new ProtectionDomain(
                     new CodeSource(artifact.toUri().toURL(), (java.security.cert.Certificate[]) null), null);
             final byte[] output = transformer.transform(null, loader, target.owner(), null, domain, entry);
             assertNotNull(output, transformer.failure());
-            assertEquals(1, transformer.matches());
+            final byte[] chooserOutput = transformer.transform(
+                    null, loader, ModelUpdateSkipTarget.COLOR_CHOOSER_OWNER, null, domain, colorChooser);
+            assertNotNull(chooserOutput, transformer.failure());
+            assertEquals(2, transformer.matches());
             final List<String[]> methods = new ArrayList<>();
             new ClassReader(entry)
                     .accept(
