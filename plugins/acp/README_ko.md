@@ -70,7 +70,7 @@ OpenCode 1.15.13 はモデル API の認証エラーを `end_turn` とゼロト�
 
 ## 사용 방법
 
-1. メインツールバーの会話／ターミナルアイコン、または Turboism メニューから Agent を開きます。
+1. Open Agent from the main toolbar.
 2. 入力欄で Agent を選ぶと接続します。メニューの **Agent を管理…** から実行ファイル検出、ログイン／ログアウト、カスタムコマンド、再接続を行えます。
 3. 入力欄でモデル、思考の強度、権限、対応するモードを選びます。
 4. **＋** でファイルや画像を選択するか、Ctrl/Cmd+V でクリップボードの画像やファイルを貼り付けます。通常のテキストのコピー、切り取り、貼り付けも維持します。添付は送信前に削除でき、添付だけの送信も可能です。
@@ -103,7 +103,6 @@ OpenCode 1.15.13 はモデル API の認証エラーを `end_turn` とゼロト�
 | 권한 | 범위 | 요청 이유 |
 |---|---|---|
 | `turboism.action.register` | `application` | Agent ウィンドウを開くアクションを登録します。 |
-| `turboism.ui.menu.contribute` | `application` | Turboism メニューに Agent 設定の項目を追加します。 |
 | `turboism.ui.toolbar.main.contribute` | `application` | メインツールバーの Turboism Home の隣に Agent ボタンを追加します。 |
 | `turboism.config.plugin.read` | `application` | 選択エージェント ID、カスタムコマンド、永続セッション ID、初期指示を復元します。 |
 | `turboism.config.plugin.write` | `application` | 上記のプラグイン保有状態を保存します。エージェント認証情報や MCP 認可は保存しません。 |

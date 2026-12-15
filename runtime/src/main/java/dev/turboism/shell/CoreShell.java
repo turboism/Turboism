@@ -100,7 +100,8 @@ public final class CoreShell implements ShellHandle {
                 services.settingsContributions(),
                 plugins,
                 services.keybindings(),
-                this::openGuide);
+                this::openGuide,
+                services.homeDirectory());
         this.pluginWindows = new PluginManagementWindows(
                 windowHost, i18n, services.settingsContributions(), plugins, settingsWindows.controlRenderer());
         logger.info("Turboism core initialized");

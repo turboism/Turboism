@@ -7,7 +7,7 @@ status: preview
 delivery: store-candidate
 category: modeling
 tags: animation, frame-animation, sprite-sheet, parameter
-turboismApi: "[0.70.13,)"
+turboismApi: "[0.70.14,)"
 requiresCubism: true
 interface: swing
 ---
@@ -38,7 +38,7 @@ interface: swing
 
 ## 요구 사항 및 호환성
 
-- **SDK API 範囲:** `[0.70.13,)`.
+- **SDK API 範囲:** `[0.70.14,)`.
 - **Cubism:** 検証済みの全 Editor バージョン `5.0.00` ～ `5.3.04` をサポート。
 - **UI モード:** `swing`.
 - **依存関係:** なし。

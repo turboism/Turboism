@@ -58,6 +58,10 @@ class CoreLogWindowTest {
         assertEquals(new Color(0x5F6368), colorAt(output, "trace message"));
         assertEquals(new Color(0x0057B8), colorAt(output, "debug message"));
         assertEquals(Color.BLACK, colorAt(output, "info message"));
+        assertEquals(new Color(0x6E7781), colorAt(output, "2026-01-01T00:00:02Z"));
+        assertEquals(new Color(0x1A7F37), colorAt(output, "[INFO]"));
+        assertTrue(isBoldAt(output, "[INFO]"));
+        assertEquals(new Color(0x0969DA), colorAt(output, "[probe]"));
         assertEquals(new Color(0x8A5A00), colorAt(output, "warn message"));
         assertEquals(new Color(0xB00020), colorAt(output, "error message"));
         assertEquals(new Color(0xB00020), colorAt(output, "caused by fixture"));
@@ -66,8 +70,19 @@ class CoreLogWindowTest {
         output.setBackground(new Color(0x202124));
         output.setForeground(Color.WHITE);
         CoreLogWindow.render(output, content);
+        assertEquals(new Color(0x3FB950), colorAt(output, "[INFO]"));
         assertEquals(new Color(0xFFD166), colorAt(output, "warn message"));
         assertEquals(new Color(0xFF6B6B), colorAt(output, "error message"));
+    }
+
+    @Test
+    void detectsWhenVerticalScrollbarIsScrolledAwayFromBottom() {
+        final javax.swing.JScrollPane pane = new javax.swing.JScrollPane(new JTextPane());
+        final javax.swing.JScrollBar bar = pane.getVerticalScrollBar();
+        bar.setValues(0, 100, 0, 500);
+        assertFalse(CoreLogWindow.isAtBottom(pane));
+        bar.setValues(400, 100, 0, 500);
+        assertTrue(CoreLogWindow.isAtBottom(pane));
     }
 
     /**
@@ -113,6 +128,12 @@ class CoreLogWindowTest {
     private static Color colorAt(final JTextPane output, final String marker) {
         final int offset = output.getText().indexOf(marker);
         return StyleConstants.getForeground(
+                output.getStyledDocument().getCharacterElement(offset).getAttributes());
+    }
+
+    private static boolean isBoldAt(final JTextPane output, final String marker) {
+        final int offset = output.getText().indexOf(marker);
+        return StyleConstants.isBold(
                 output.getStyledDocument().getCharacterElement(offset).getAttributes());
     }
 }

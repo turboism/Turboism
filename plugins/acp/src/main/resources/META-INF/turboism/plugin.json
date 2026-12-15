@@ -35,11 +35,6 @@
       "reason": "Registers the action that opens the Agent window."
     },
     {
-      "id": "turboism.ui.menu.contribute",
-      "scope": "application",
-      "reason": "Adds a direct Agent Settings entry to the Turboism menu so agent setup is available before an ACP connection."
-    },
-    {
       "id": "turboism.ui.toolbar.main.contribute",
       "scope": "application",
       "reason": "Adds the Agent button immediately beside the Turboism Home toolbar entry."

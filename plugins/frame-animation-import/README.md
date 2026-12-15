@@ -7,7 +7,7 @@ status: preview
 delivery: store-candidate
 category: modeling
 tags: animation, frame-animation, sprite-sheet, parameter
-turboismApi: "[0.70.13,)"
+turboismApi: "[0.70.14,)"
 requiresCubism: true
 interface: swing
 ---
@@ -38,7 +38,7 @@ Imports sequence frame animations from sprite sheets or image lists and automati
 
 ## Requirements and compatibility
 
-- **SDK API range:** `[0.70.13,)`.
+- **SDK API range:** `[0.70.14,)`.
 - **Cubism:** Requires Cubism. Supports all reviewed Editor versions `5.0.00` through `5.3.04`.
 - **Interface mode:** `swing`.
 - **Plugin dependencies:** None declared.
@@ -60,6 +60,7 @@ This official plugin is bundled with Turboism and is available through **Plugin 
 2. Choose either **Sprite Sheet** mode (specify rows, columns, frame limit) or **Image Sequence** mode (add images).
 3. Configure target parameter (name, ID, repeat) and display transition strategy (Step Flipbook vs Crossfade).
 4. Click **Import**. The frames, meshes, parameter, and keyframe opacities are created and bound automatically.
+5. Move the frame parameter to preview the images. Step flipbook holds each frame. Crossfade blends adjacent frames.
 
 ## Capabilities
 
@@ -76,6 +77,8 @@ This official plugin is bundled with Turboism and is available through **Plugin 
 
 | Permission | Scope | Why it is requested |
 |---|---|---|
+| `turboism.config.plugin.read` | `application` | Restore import options at startup. |
+| `turboism.config.plugin.write` | `application` | Save changes to import options. |
 | `turboism.cubism.model.read` | `application` | Read model parts, drawables, and parameter definitions. |
 | `turboism.cubism.model.write` | `application` | Create frame animation parts, art meshes, parameters, and bind keyframe opacities. |
 | `turboism.file.read` | `application` | Read selected frame images and sprite sheet files. |
@@ -92,7 +95,8 @@ Makes no network connections.
 
 ### Local data
 
-Reads user-selected sprite sheets and frame images from disk during the import session. Does not persist private data.
+The plugin remembers import options across models, including parameter names, parameter IDs, and part names.
+Changes persist even if you cancel the import. The preferences exclude images, file paths, and file lists.
 
 ### Telemetry
 

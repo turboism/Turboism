@@ -71,7 +71,7 @@ interface: swing
 
 ## 使用方法
 
-1. 点击主工具栏上的对话／终端图标，或从 Turboism 菜单打开 Agent 窗口。
+1. Open Agent from the main toolbar.
 2. 在输入框中选择 Agent，选择后自动连接。下拉菜单中的 **管理 Agent…** 集中提供可执行文件检测、登录／退出、自定义命令与重新连接。
 3. 在输入框中选择模型和思考程度。点击输入框左上角的按钮切换工程权限。绿色 **读** 会阻止通过 ACP 桥接修改工程，橙色 **写** 允许创建参数、绑定变形器等操作。新会话会沿用上次选择。
 4. 点击 **＋** 选择文件或图片，也可用 Ctrl/Cmd+V 粘贴剪贴板图片与文件。普通文字复制、剪切与粘贴保持原有行为。附件先显示为可移除的草稿标签，也支持不输入文字、直接发送附件。
@@ -111,7 +111,6 @@ OpenCode 1.15.13 在模型接口返回鉴权错误时，可能只返回 `end_tur
 | 权限 | 作用域 | 请求原因 |
 |---|---|---|
 | `turboism.action.register` | `application` | 注册打开 Agent 窗口的动作。 |
-| `turboism.ui.menu.contribute` | `application` | 在 Turboism 菜单中添加 Agent 设置入口。 |
 | `turboism.ui.toolbar.main.contribute` | `application` | 在主工具栏 Turboism Home 旁添加 Agent 按钮。 |
 | `turboism.config.plugin.read` | `application` | 恢复已选 Agent ID、自定义命令、持久会话 ID 与初始指令。 |
 | `turboism.config.plugin.write` | `application` | 持久化上述插件自有状态；不存储 Agent 凭据与 MCP 授权。 |

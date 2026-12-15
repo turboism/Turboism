@@ -69,7 +69,7 @@ Full matrix: [compatibility matrix](../../compatibility/cubism/plugins.md)
 
 ## How to use
 
-1. Open Agent from the main toolbar's conversation/terminal icon or the Turboism menu.
+1. Open Agent from the main toolbar.
 2. Choose an Agent in the composer; choosing one connects it. Use **Manage agents…** in that menu for executable detection, login/logout, custom commands, or reconnecting.
 3. Select the model and reasoning effort in the composer. Use the switch above it to control project access. Green **Read** blocks edits through the ACP bridge. Orange **Write** allows edits such as parameter binding. ACP remembers this choice across sessions.
 4. Use **+** to select files or images, or paste clipboard images/files with Ctrl/Cmd+V. Plain text paste and copy/cut keep their normal behavior. Review or remove attachment chips before sending; attachment-only prompts are supported.
@@ -109,7 +109,6 @@ OpenCode 1.15.13 can hide a provider authentication failure behind `end_turn` an
 | Permission | Scope | Why it is requested |
 |---|---|---|
 | `turboism.action.register` | `application` | Registers the action that opens the Agent window. |
-| `turboism.ui.menu.contribute` | `application` | Adds the Agent Settings entry to the Turboism menu. |
 | `turboism.ui.toolbar.main.contribute` | `application` | Adds the Agent button beside Turboism Home on the main toolbar. |
 | `turboism.config.plugin.read` | `application` | Restores the selected agent id, custom command, durable session id, and initial instructions. |
 | `turboism.config.plugin.write` | `application` | Persists that plugin-owned state; agent credentials and MCP authorization are never stored. |

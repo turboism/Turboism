@@ -90,6 +90,8 @@ final class SettingsWindows {
     private static final String SETTINGS_TAB_STARTUP_KEY = "settings.tab.startup";
     private static final String SETTINGS_TAB_MAINTENANCE_KEY = "settings.tab.maintenance";
     private static final String SETTINGS_CLEAN_EMPTY_DOCKS_KEY = "settings.clean-empty-docks";
+    static final String OPEN_HOME_LABEL_KEY = "settings.open-home";
+    private static final String SETTINGS_OPEN_HOME_FAILED_KEY = "settings.open-home-failed";
     private static final String[] LOG_LEVEL_OPTIONS = {"TRACE", "DEBUG", "INFO", "WARN", "ERROR", "FATAL"};
 
     private final Optional<ScriptEngineInstaller> scriptEngineInstaller = ScriptEngineInstaller.discover();
@@ -99,6 +101,7 @@ final class SettingsWindows {
     private final SettingsContributionSource settingsContributions;
     private final CorePluginManagement plugins;
     private final Runnable openGuide;
+    private final Optional<java.nio.file.Path> homeDirectory;
     private final ShellWindowHost.DialogSlot settingsSlot;
     private final KeybindingsWindow keybindingsWindow;
     private final SettingsControlRenderer controlRenderer;
@@ -111,12 +114,25 @@ final class SettingsWindows {
             final CorePluginManagement plugins,
             final KeybindingService keybindings,
             final Runnable openGuide) {
+        this(windowHost, i18n, settings, settingsContributions, plugins, keybindings, openGuide, Optional.empty());
+    }
+
+    SettingsWindows(
+            final ShellWindowHost windowHost,
+            final PluginLocalization i18n,
+            final RuntimeSettingsService settings,
+            final SettingsContributionSource settingsContributions,
+            final CorePluginManagement plugins,
+            final KeybindingService keybindings,
+            final Runnable openGuide,
+            final Optional<java.nio.file.Path> homeDirectory) {
         this.windowHost = Objects.requireNonNull(windowHost, "windowHost");
         this.i18n = Objects.requireNonNull(i18n, "i18n");
         this.settings = Objects.requireNonNull(settings, "settings");
         this.settingsContributions = Objects.requireNonNull(settingsContributions, "settingsContributions");
         this.plugins = Objects.requireNonNull(plugins, "plugins");
         this.openGuide = Objects.requireNonNull(openGuide, "openGuide");
+        this.homeDirectory = Objects.requireNonNull(homeDirectory, "homeDirectory");
         this.settingsSlot = windowHost.dialogSlot();
         this.keybindingsWindow = new KeybindingsWindow(i18n, Objects.requireNonNull(keybindings, "keybindings"));
         windowHost.onCloseEdt(keybindingsWindow::close);
@@ -232,6 +248,10 @@ final class SettingsWindows {
         final JButton guide = new JButton(text(NEW_USER_GUIDE_LABEL_KEY));
         guide.addActionListener(ignored -> openGuide.run());
         maintenance.add(guide);
+        final JButton openHome = new JButton(text(OPEN_HOME_LABEL_KEY));
+        openHome.addActionListener(ignored -> CoreDialogs.openDirectory(
+                owner, text(COMMON_TURBOISM_KEY), homeDirectory.orElse(null), text(SETTINGS_OPEN_HOME_FAILED_KEY)));
+        maintenance.add(openHome);
         builtins.put(
                 MAINTENANCE_TAB_ID,
                 new BuiltinTab(text(SETTINGS_TAB_MAINTENANCE_KEY), MAINTENANCE_TAB_INDEX, maintenance));
