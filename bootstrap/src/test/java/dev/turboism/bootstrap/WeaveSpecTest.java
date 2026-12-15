@@ -19,8 +19,8 @@ class WeaveSpecTest {
 
     @Test
     void everyMigratedHookKeepsItsExpectedMatchCount() {
-        // Batch A — one target, one transformer, scalar restoration proof.
-        assertEquals(1, VerifiedModelUpdateSkipInstaller.EXPECTED_MATCHES, VerifiedModelUpdateSkipInstaller.HOOK_ID);
+        // Batch A — model-update skip rewrites entry + color chooser; remaining hooks stay single-owner.
+        assertEquals(2, VerifiedModelUpdateSkipInstaller.EXPECTED_MATCHES, VerifiedModelUpdateSkipInstaller.HOOK_ID);
         assertEquals(
                 1,
                 VerifiedWarpPositionProjectionInstaller.EXPECTED_MATCHES,
@@ -114,7 +114,7 @@ class WeaveSpecTest {
 
     @Test
     void everyMigratedHookKeepsItsTouchedOwners() {
-        assertEquals(1, VerifiedModelUpdateSkipInstaller.EXPECTED_OWNERS, VerifiedModelUpdateSkipInstaller.HOOK_ID);
+        assertEquals(2, VerifiedModelUpdateSkipInstaller.EXPECTED_OWNERS, VerifiedModelUpdateSkipInstaller.HOOK_ID);
         assertEquals(
                 1,
                 VerifiedWarpPositionProjectionInstaller.EXPECTED_OWNERS,

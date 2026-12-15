@@ -1064,4 +1064,33 @@ public class ModelUpdateSkipBridgeTest {
             }
         }
     }
+
+    @Test
+    void externalMutationVersionBumpForcesUpdateAndResumesSkip() throws Exception {
+        Loader loader = host();
+        World world = new World(loader);
+        try (ModelUpdateSkipBridge bridge = new ModelUpdateSkipBridge(T5303, loader)) {
+            bridge.install();
+            withProperties(ModelUpdateSkipBridge.ENABLE_PROPERTY, "true");
+            try {
+                assertFalse(predicate().test(world.args()), "initial frame establishes baseline");
+                after().accept(world.model);
+                assertTrue(predicate().test(world.args()), "unchanged frame skips");
+
+                final var mutationSlot = (java.util.concurrent.atomic.AtomicLong)
+                        System.getProperties().get(ModelUpdateSkipBridge.MUTATION_VERSION_PROPERTY);
+                assertNotNull(mutationSlot, "mutation version slot must be published while installed");
+                mutationSlot.incrementAndGet();
+
+                assertFalse(predicate().test(world.args()), "color chooser mutation forces native update");
+                after().accept(world.model);
+                assertTrue(predicate().test(world.args()), "unchanged frame resumes skipping after update");
+            } finally {
+                PropertiesBackup.revert();
+            }
+        }
+        assertNull(
+                System.getProperties().get(ModelUpdateSkipBridge.MUTATION_VERSION_PROPERTY),
+                "close must clear mutation version slot");
+    }
 }

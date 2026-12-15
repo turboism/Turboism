@@ -92,6 +92,57 @@ public class UnchangedFramePredicateTest {
     }
 
     @Test
+    void externalMutationVersionChangePreventsSkip() {
+        final Frame previous = clean();
+        final Frame mutated = new Frame(
+                previous.model(),
+                previous.modelingView(),
+                previous.document(),
+                previous.documentLastModified(),
+                previous.parameterSetUpdateVersion(),
+                previous.viewMode(),
+                previous.editMode(),
+                previous.appearanceSettingD(),
+                previous.optimizeArtMesh(),
+                previous.optimizeDeformer(),
+                previous.optimizeDrawOrder(),
+                previous.optimizeHierarchy(),
+                previous.maskWarningHint(),
+                previous.blendModeWarningHint(),
+                previous.hideSelectedState(),
+                previous.highLightDeformerChild(),
+                previous.randomPoseAnimation(),
+                previous.externalAppAnimation(),
+                previous.recording(),
+                previous.developSettingH(),
+                previous.developSettingK(),
+                previous.formAnimationGate(),
+                previous.modelEditing(),
+                previous.updaterFlagA(),
+                previous.updaterFlagB(),
+                previous.updateContextPresent(),
+                previous.updateContextA(),
+                previous.updateContextB(),
+                previous.updateContextC(),
+                previous.updateContextD(),
+                previous.updateContextE(),
+                previous.updateContextF(),
+                previous.updateContextView(),
+                previous.updateContextEditMode(),
+                previous.updateContextSelection(),
+                previous.axRenderHash(),
+                previous.axStacksEmpty(),
+                previous.conflictPolygon(),
+                previous.contextParam(),
+                previous.argAllowAnimation(),
+                previous.argFormAnimation(),
+                previous.externalMutationVersion() + 1L);
+        assertEquals(
+                Decision.EXTERNAL_MUTATION, UnchangedFramePredicate.check(mutated, previous, params(1f), params(1f)));
+        assertFalse(UnchangedFramePredicate.test(mutated, previous, params(1f), params(1f)));
+    }
+
+    @Test
     void firstFrameNeverSkips() {
         assertFalse(UnchangedFramePredicate.test(clean(), null, params(1f), params(1f)));
     }

@@ -43,6 +43,7 @@ public final class ModelUpdateSkipTransformer implements ClassFileTransformer {
     private final Path artifact;
     private final List<String> shape;
     private final List<String> directShape;
+    private final List<String> colorChooserShape;
     private final List<HintPass> hints;
     private static final String CANVAS_HINTS = OptimizationHostNames.CANVAS_HINTS;
     private static final String CONFLICT_HINTS = OptimizationHostNames.CONFLICT_HINTS;
@@ -52,6 +53,8 @@ public final class ModelUpdateSkipTransformer implements ClassFileTransformer {
     private static final int UPDATE_SLOT = 4;
     private static final String MISSING_HINT_PASS = "Missing native model-update hint pass";
     private static final String HINT_SHAPE_MISMATCH = "Native model-update hint shape mismatch";
+    private static final String MISSING_COLOR_CHOOSER = "Reviewed color-chooser notify method absent";
+    private static final String COLOR_CHOOSER_SHAPE_MISMATCH = "Color-chooser notify method shape mismatch";
 
     private record HintPass(String name, String descriptor, List<String> shape) {}
 
@@ -67,6 +70,23 @@ public final class ModelUpdateSkipTransformer implements ClassFileTransformer {
      */
     public ModelUpdateSkipTransformer(
             final ClassLoader loader, final Path artifact, final byte[] reference, final ModelUpdateSkipTarget target) {
+        this(loader, artifact, reference, null, target);
+    }
+
+    /**
+     * @param loader the host loader this instance is allowed to rewrite
+     * @param artifact official artifact, compared to each candidate's code source
+     * @param reference official reference bytes for the model-update entry owner
+     * @param colorChooserReference official reference bytes for {@code CColorChooser}, or {@code null}
+     * @param target the reviewed target for this artifact
+     * @throws IllegalArgumentException when a reviewed method is absent from its reference
+     */
+    public ModelUpdateSkipTransformer(
+            final ClassLoader loader,
+            final Path artifact,
+            final byte[] reference,
+            final byte[] colorChooserReference,
+            final ModelUpdateSkipTarget target) {
         this.target = Objects.requireNonNull(target, "target");
         this.loader = loader;
         this.artifact = artifact == null ? null : artifact.toAbsolutePath().normalize();
@@ -80,6 +100,18 @@ public final class ModelUpdateSkipTransformer implements ClassFileTransformer {
                 reference, target.owner(), ModelUpdateSkipTarget.METHOD, target.directUpdateDescriptor());
         if (directShape == null) {
             throw new IllegalArgumentException("reviewed direct model-update entry absent");
+        }
+        if (colorChooserReference == null) {
+            colorChooserShape = null;
+        } else {
+            colorChooserShape = ReviewedMethodShape.read(
+                    colorChooserReference,
+                    ModelUpdateSkipTarget.COLOR_CHOOSER_OWNER,
+                    ModelUpdateSkipTarget.COLOR_CHOOSER_NOTIFY_METHOD,
+                    ModelUpdateSkipTarget.COLOR_CHOOSER_NOTIFY_DESCRIPTOR);
+            if (colorChooserShape == null) {
+                throw new IllegalArgumentException(MISSING_COLOR_CHOOSER);
+            }
         }
         final Type[] args = Type.getArgumentTypes(target.methodDescriptor());
         final String hintDescriptor = Type.getMethodDescriptor(
@@ -116,13 +148,52 @@ public final class ModelUpdateSkipTransformer implements ClassFileTransformer {
             final Class<?> type,
             final ProtectionDomain domain,
             final byte[] bytes) {
-        if (actualLoader != loader || name == null || !target.owner().equals(name) || bytes == null) {
+        if (actualLoader != loader || name == null || bytes == null) {
+            return null;
+        }
+        final boolean isEntry = target.owner().equals(name);
+        final boolean isColorChooser =
+                colorChooserShape != null && ModelUpdateSkipTarget.COLOR_CHOOSER_OWNER.equals(name);
+        if (!isEntry && !isColorChooser) {
             return null;
         }
         try {
             if (artifact == null || !HostCodeSource.matchesArtifact(domain, artifact)) {
                 failure = "model-update entry source is not the reviewed artifact";
                 return null;
+            }
+            if (isColorChooser) {
+                if (!colorChooserShape.equals(ReviewedMethodShape.read(
+                        bytes,
+                        ModelUpdateSkipTarget.COLOR_CHOOSER_OWNER,
+                        ModelUpdateSkipTarget.COLOR_CHOOSER_NOTIFY_METHOD,
+                        ModelUpdateSkipTarget.COLOR_CHOOSER_NOTIFY_DESCRIPTOR))) {
+                    failure = COLOR_CHOOSER_SHAPE_MISMATCH;
+                    return null;
+                }
+                final ClassReader reader = new ClassReader(bytes);
+                final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
+                reader.accept(
+                        new ClassVisitor(Opcodes.ASM9, writer) {
+                            @Override
+                            public MethodVisitor visitMethod(
+                                    final int access,
+                                    final String method,
+                                    final String descriptor,
+                                    final String signature,
+                                    final String[] exceptions) {
+                                final MethodVisitor visitor =
+                                        super.visitMethod(access, method, descriptor, signature, exceptions);
+                                if (ModelUpdateSkipTarget.COLOR_CHOOSER_NOTIFY_METHOD.equals(method)
+                                        && ModelUpdateSkipTarget.COLOR_CHOOSER_NOTIFY_DESCRIPTOR.equals(descriptor)) {
+                                    return new ColorChooserNotifyVisitor(visitor);
+                                }
+                                return visitor;
+                            }
+                        },
+                        ClassReader.EXPAND_FRAMES);
+                matches++;
+                return writer.toByteArray();
             }
             if (!shape.equals(ReviewedMethodShape.read(
                             bytes, target.owner(), ModelUpdateSkipTarget.METHOD, target.methodDescriptor()))
@@ -360,6 +431,62 @@ public final class ModelUpdateSkipTransformer implements ClassFileTransformer {
             super.visitLabel(handler);
             super.visitInsn(Opcodes.POP);
             super.visitLabel(nativePath);
+        }
+    }
+
+    /**
+     * Increments the external mutation counter after color-chooser listeners finish updating
+     * model form colors so live-preview drags bypass unchanged-frame skips.
+     */
+    private static final class ColorChooserNotifyVisitor extends MethodVisitor {
+        private static final String ATOMIC_LONG = "java/util/concurrent/atomic/AtomicLong";
+        private static final String INCREMENT_METHOD = "incrementAndGet";
+        private static final String INCREMENT_DESCRIPTOR = "()J";
+        private final List<Handler> handlers = new ArrayList<>();
+
+        ColorChooserNotifyVisitor(final MethodVisitor visitor) {
+            super(Opcodes.ASM9, visitor);
+        }
+
+        @Override
+        public void visitTryCatchBlock(final Label start, final Label end, final Label handler, final String type) {
+            handlers.add(new Handler(start, end, handler, type));
+        }
+
+        @Override
+        public void visitInsn(final int opcode) {
+            if (opcode == Opcodes.RETURN) emitMutationVersionBump();
+            super.visitInsn(opcode);
+        }
+
+        @Override
+        public void visitMaxs(final int stack, final int locals) {
+            for (final Handler handler : handlers) {
+                super.visitTryCatchBlock(handler.start(), handler.end(), handler.target(), handler.type());
+            }
+            super.visitMaxs(stack, locals);
+        }
+
+        private void emitMutationVersionBump() {
+            final Label start = new Label(), end = new Label(), handler = new Label();
+            final Label discard = new Label(), done = new Label();
+            super.visitTryCatchBlock(start, end, handler, "java/lang/Throwable");
+            super.visitLabel(start);
+            SlotBridgeEmitter.emitGetSlot(this, ModelUpdateSkipBridge.MUTATION_VERSION_PROPERTY);
+            this.visitInsn(Opcodes.DUP);
+            this.visitTypeInsn(Opcodes.INSTANCEOF, ATOMIC_LONG);
+            super.visitJumpInsn(Opcodes.IFEQ, discard);
+            super.visitTypeInsn(Opcodes.CHECKCAST, ATOMIC_LONG);
+            super.visitMethodInsn(Opcodes.INVOKEVIRTUAL, ATOMIC_LONG, INCREMENT_METHOD, INCREMENT_DESCRIPTOR, false);
+            super.visitInsn(Opcodes.POP2);
+            super.visitLabel(end);
+            super.visitJumpInsn(Opcodes.GOTO, done);
+            super.visitLabel(discard);
+            super.visitInsn(Opcodes.POP);
+            super.visitJumpInsn(Opcodes.GOTO, done);
+            super.visitLabel(handler);
+            super.visitInsn(Opcodes.POP);
+            super.visitLabel(done);
         }
     }
 

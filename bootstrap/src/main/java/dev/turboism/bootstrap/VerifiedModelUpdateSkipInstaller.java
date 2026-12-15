@@ -31,11 +31,11 @@ final class VerifiedModelUpdateSkipInstaller implements VerifiedHookInstaller {
     /** The admission row this hook froze: policy id, kill-switch semantics and JVM predicate. */
     static final Admission ADMISSION = new Admission(HOOK_ID, PolicyCheck.REQUIRED, JvmCheck.AT_LEAST_17);
 
-    /** The one entry method this hook rewrites; pinned by {@code WeaveSpecTest}. */
-    static final int EXPECTED_MATCHES = 1;
+    /** The entry and color-chooser classes this hook rewrites; pinned by {@code WeaveSpecTest}. */
+    static final int EXPECTED_MATCHES = 2;
 
-    /** The close proof restores the one rewritten class; pinned by {@code WeaveSpecTest}. */
-    static final int EXPECTED_OWNERS = 1;
+    /** The close proof restores both rewritten classes; pinned by {@code WeaveSpecTest}. */
+    static final int EXPECTED_OWNERS = 2;
 
     private static final List<ReviewedHostContract.Candidate<ModelUpdateSkipTarget>> CANDIDATES =
             ReviewedHostContract.candidatesWithMethods(
@@ -48,7 +48,11 @@ final class VerifiedModelUpdateSkipInstaller implements VerifiedHookInstaller {
                                     new ReviewedHostContract.MethodSignatureSpec(
                                             target.owner(),
                                             ModelUpdateSkipTarget.METHOD,
-                                            target.directUpdateDescriptor())))
+                                            target.directUpdateDescriptor()),
+                                    new ReviewedHostContract.MethodSignatureSpec(
+                                            ModelUpdateSkipTarget.COLOR_CHOOSER_OWNER,
+                                            ModelUpdateSkipTarget.COLOR_CHOOSER_NOTIFY_METHOD,
+                                            ModelUpdateSkipTarget.COLOR_CHOOSER_NOTIFY_DESCRIPTOR)))
                             .orElse(List.of()));
 
     static final WeaveSpec<ReviewedHostContract.Bound<ModelUpdateSkipTarget>> SPEC =
@@ -92,8 +96,13 @@ final class VerifiedModelUpdateSkipInstaller implements VerifiedHookInstaller {
             throws Exception {
         final ModelUpdateSkipTarget target = contract.contract();
         final Class<?> entry = source.load(target.owner());
+        final Class<?> colorChooser = source.load(ModelUpdateSkipTarget.COLOR_CHOOSER_OWNER);
         final ModelUpdateSkipTransformer transformer = new ModelUpdateSkipTransformer(
-                source.loader(), source.artifact(), source.referenceBytes(entry), target);
+                source.loader(),
+                source.artifact(),
+                source.referenceBytes(entry),
+                source.referenceBytes(colorChooser),
+                target);
         final Map<Class<?>, byte[]> observed = new HashMap<>();
         final List<Class<?>> dependencyOwners =
                 new java.util.ArrayList<>(target.dependencies().size());
@@ -114,7 +123,9 @@ final class VerifiedModelUpdateSkipInstaller implements VerifiedHookInstaller {
         }
         contract.requireUnchanged(source.artifact());
         return List.of(
-                WeaveTarget.single(entry, transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure));
+                WeaveTarget.single(entry, transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure),
+                WeaveTarget.single(
+                        colorChooser, transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure));
     }
 
     private static void verifyMethod(

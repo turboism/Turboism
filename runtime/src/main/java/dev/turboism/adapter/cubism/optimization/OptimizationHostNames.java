@@ -488,6 +488,11 @@ public final class OptimizationHostNames {
     public static final String MODEL_UPDATE_SKIP_FT2 = TargetClassTable.baselineValue(TABLE, "modelUpdateSkipFt2");
     public static final String CANVAS_HINTS = TargetClassTable.baselineValue(TABLE, "canvasHints");
     public static final String CONFLICT_HINTS = TargetClassTable.baselineValue(TABLE, "conflictHints");
+    public static final String COLOR_CHOOSER_OWNER = TargetClassTable.baselineValue(TABLE, "colorChooserOwner");
+    public static final String COLOR_CHOOSER_NOTIFY_METHOD =
+            TargetClassTable.baselineValue(TABLE, "colorChooserNotifyMethod");
+    public static final String COLOR_CHOOSER_NOTIFY_DESCRIPTOR =
+            TargetClassTable.baselineValue(TABLE, "colorChooserNotifyDescriptor");
     public static final String ROW_INFO_BASE_CLASS = TargetClassTable.baselineValue(TABLE, "rowInfoBaseClass");
     public static final String GET_KEYS_LIST_METHOD = TargetClassTable.baselineValue(TABLE, "getKeysListMethod");
     public static final String ROW_INFO_BASE_OWNER = TargetClassTable.baselineValue(TABLE, "rowInfoBaseOwner");

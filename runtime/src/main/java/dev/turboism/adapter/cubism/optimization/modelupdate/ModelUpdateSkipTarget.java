@@ -60,6 +60,15 @@ public record ModelUpdateSkipTarget(
     /** The reviewed entry method name, identical across versions. */
     public static final String METHOD = OptimizationHostNames.MODEL_UPDATE_SKIP_METHOD;
 
+    /** Reviewed color chooser owner whose live preview mutates keyform colors without bumping document timestamps. */
+    public static final String COLOR_CHOOSER_OWNER = OptimizationHostNames.COLOR_CHOOSER_OWNER;
+
+    /** Reviewed color chooser listener dispatch method name. */
+    public static final String COLOR_CHOOSER_NOTIFY_METHOD = OptimizationHostNames.COLOR_CHOOSER_NOTIFY_METHOD;
+
+    /** Reviewed color chooser listener dispatch descriptor. */
+    public static final String COLOR_CHOOSER_NOTIFY_DESCRIPTOR = OptimizationHostNames.COLOR_CHOOSER_NOTIFY_DESCRIPTOR;
+
     private static final int CONTEXT_PARAM_INDEX = 5;
 
     /**
