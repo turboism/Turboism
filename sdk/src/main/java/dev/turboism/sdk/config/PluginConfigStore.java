@@ -20,7 +20,7 @@ import java.util.function.Consumer;
  *
  * @param <K> option identifiers
  */
-public final class PluginPreferences<K extends Enum<K>> {
+public final class PluginConfigStore<K extends Enum<K>> {
     /** Controls whether each edit reaches storage immediately or waits for an explicit flush. */
     public enum WritePolicy {
         IMMEDIATE,
@@ -40,7 +40,7 @@ public final class PluginPreferences<K extends Enum<K>> {
     private PluginConfigRegistry registry = PluginConfigRegistry.unavailable();
 
     /** Loads options once. Missing permissions leave the in-memory cache available. */
-    public PluginPreferences(
+    public PluginConfigStore(
             Class<K> keys,
             PluginConfigRegistry config,
             DisposableScope scope,

@@ -2,7 +2,9 @@ package dev.turboism.internal.core;
 
 import dev.turboism.sdk.runtime.RuntimeLogReader;
 import dev.turboism.sdk.runtime.RuntimeSettingsService;
+import java.nio.file.Path;
 import java.util.Objects;
+import java.util.Optional;
 
 /** Runtime-owned service bundle handed to the framework shell at construction. */
 public record ShellServices(
@@ -16,7 +18,8 @@ public record ShellServices(
         CoreUpdateService update,
         KeybindingService keybindings,
         GuidePreferences guide,
-        UpdateNotesService updateNotes) {
+        UpdateNotesService updateNotes,
+        Optional<Path> homeDirectory) {
     /** Creates shell services with unavailable defaults for optional runtime capabilities. */
     public ShellServices(final RuntimeSettingsService settings, final CorePluginManagement plugins) {
         this(
@@ -30,7 +33,36 @@ public record ShellServices(
                 CoreUpdateService.unavailable(),
                 KeybindingService.unavailable(),
                 GuidePreferences.unavailable(),
-                UpdateNotesService.unavailable());
+                UpdateNotesService.unavailable(),
+                Optional.empty());
+    }
+
+    /** Creates shell services without an explicit home directory, for callers that omit it. */
+    public ShellServices(
+            final RuntimeSettingsService settings,
+            final CubismJvmSettingsService cubismJvmSettings,
+            final OptimizationSettingsService optimizationSettings,
+            final dev.turboism.sdk.ui.settings.SettingsContributionSource settingsContributions,
+            final CorePluginManagement plugins,
+            final FloatingPanelActions floatingPanelActions,
+            final RuntimeLogReader logs,
+            final CoreUpdateService update,
+            final KeybindingService keybindings,
+            final GuidePreferences guide,
+            final UpdateNotesService updateNotes) {
+        this(
+                settings,
+                cubismJvmSettings,
+                optimizationSettings,
+                settingsContributions,
+                plugins,
+                floatingPanelActions,
+                logs,
+                update,
+                keybindings,
+                guide,
+                updateNotes,
+                Optional.empty());
     }
 
     /** Creates shell services without update-notes tracking, for legacy test callers. */
@@ -56,7 +88,8 @@ public record ShellServices(
                 update,
                 keybindings,
                 guide,
-                UpdateNotesService.unavailable());
+                UpdateNotesService.unavailable(),
+                Optional.empty());
     }
 
     /** Runtime-supplied panel docking actions for the framework shell. */
@@ -90,5 +123,6 @@ public record ShellServices(
         keybindings = Objects.requireNonNull(keybindings, "keybindings");
         guide = Objects.requireNonNull(guide, "guide");
         updateNotes = Objects.requireNonNull(updateNotes, "updateNotes");
+        homeDirectory = Objects.requireNonNull(homeDirectory, "homeDirectory");
     }
 }

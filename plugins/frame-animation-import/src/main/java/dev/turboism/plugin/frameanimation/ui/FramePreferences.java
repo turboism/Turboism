@@ -1,6 +1,6 @@
 package dev.turboism.plugin.frameanimation.ui;
 
-import dev.turboism.sdk.config.PluginPreferences;
+import dev.turboism.sdk.config.PluginConfigStore;
 import dev.turboism.sdk.plugin.PluginContext;
 import java.util.Arrays;
 import javax.swing.JCheckBox;
@@ -35,15 +35,15 @@ public final class FramePreferences {
         FLIP_VERTICAL
     }
 
-    private final PluginPreferences<Key> options;
+    private final PluginConfigStore<Key> options;
 
     public FramePreferences(PluginContext context) {
-        options = new PluginPreferences<>(
+        options = new PluginConfigStore<>(
                 Key.class,
                 context.config(),
                 context.disposableScope(),
                 FILE,
-                PluginPreferences.WritePolicy.IMMEDIATE,
+                PluginConfigStore.WritePolicy.IMMEDIATE,
                 context.logger()::warn);
     }
 

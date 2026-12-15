@@ -3,10 +3,13 @@ package dev.turboism.shell;
 import dev.turboism.mapping.verification.CubismEditorReleaseDetector;
 import dev.turboism.sdk.ui.window.TurboismWindowFactory;
 import dev.turboism.ui.host.EdtDispatch;
+import java.awt.Desktop;
 import java.awt.Frame;
 import java.awt.GraphicsEnvironment;
 import java.awt.Rectangle;
 import java.awt.Window;
+import java.io.IOException;
+import java.nio.file.Path;
 import javax.swing.JDialog;
 import javax.swing.JFrame;
 import javax.swing.JOptionPane;
@@ -95,6 +98,21 @@ final class CoreDialogs {
             return new Rectangle(java.awt.Toolkit.getDefaultToolkit().getScreenSize());
         }
         return usable;
+    }
+
+    /** Opens a directory in the system file manager or reports failure to the user. */
+    static void openDirectory(
+            final Window owner, final String title, final Path directory, final String failureMessage) {
+        try {
+            if (directory == null
+                    || !Desktop.isDesktopSupported()
+                    || !Desktop.getDesktop().isSupported(Desktop.Action.OPEN)) {
+                throw new IOException("desktop unavailable");
+            }
+            Desktop.getDesktop().open(directory.toFile());
+        } catch (IOException | UnsupportedOperationException | IllegalArgumentException failure) {
+            message(owner, title, failureMessage);
+        }
     }
 
     static void message(final Window owner, final String title, final String message) {
