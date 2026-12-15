@@ -25,6 +25,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Fixed upgrade failures and uninstall aborts (`ShortcutCleanupFailure`) after an external tool rewrote the official Cubism BAT.
 - Uninstall now completes even when the state file is damaged: a lenient read recovers installation roots and cleans recognized blocks, and a shortcut that cannot be restored only warns instead of aborting. The README documents a last-resort uninstall and reinstall procedure.
 
+## [0.70.14] - 2026-12-15
+
+### Changed
+
+- Reduced startup latency by loading native icons on demand, removing startup EDT stalls in tool hooks and keybindings, caching plugin summaries, and batching shell UI reconciliation.
+- Redesigned the startup loading window with blue-white styling and clearer release channel labels.
+- Sidebar Panels now lets you choose which panels appear in Plugin Settings, and floating flyout windows remember their position and size.
+- Polished the Frame Animation Import dialog with persistent preferences, added an Open Home button, and improved log viewer scrolling and coloring.
+
+### Fixed
+
+- Collapsed the right dock and closed open flyouts when no document is open.
+- ACP now previews local history and retains Cubism context across turns.
+
 ## [0.70.13] - 2026-12-15
 
 ### Changed
