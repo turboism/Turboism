@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.acp
-version: 0.68.24
+version: 0.68.25
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Opens an Agent conversation window and a Settings window. Drives a user-installe
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.24` |
+| Version | `0.68.25` |
 | Plugin ID | `dev.turboism.plugin.acp` |
 | Category | `integration` |
 | Tags | automation, acp, agent |
@@ -141,6 +141,11 @@ OpenCode 1.15.13 can hide a provider authentication failure behind `end_turn` an
 
 ## Changelog
 
+### 0.68.25
+
+- Show local messages while the agent restores a conversation. Restore the previous view if the switch fails.
+- Keep Cubism modeling context on every turn, including after an agent switch.
+
 ### 0.68.24
 
 - Fade in streamed replies and show session creation progress. Require Turboism 0.70.13 for the progress dialog API.
@@ -251,7 +256,9 @@ Agent icon sources, upstream revisions, modifications, and licenses are document
 
 ### Initial instructions and references
 
-On the first turn of a new session, ACP sends a short guide, the target SDK, and any user-configured initial instructions. The guide points to the MCP resource `turboism://guides/modeling-reference` and the Turboism and Live2D documentation. The agent can read these references when the task calls for them. Later turns carry the user's message and attachments. When the user changes the target SDK during a session, ACP includes the new constraint with the next message.
+ACP identifies the active Live2D Cubism project and Turboism as the default context on every turn, including after session restoration. For general preference requests, ACP asks the agent to use modeling examples from the conversation and Turboism MCP.
+
+On the first turn, ACP also sends the target SDK, user instructions, and a short guide. The guide points to `turboism://guides/modeling-reference` and the Turboism and Live2D documentation. When the user changes the target SDK, ACP includes the new constraint with the next message.
 
 Functional icons use Lucide v0.468.0 consistently; provider marks retain their own branding. Draft images use cropped thumbnail cards. File cards show a middle-truncated filename, a file-type label, and the complete filename in the removal tooltip.
 
