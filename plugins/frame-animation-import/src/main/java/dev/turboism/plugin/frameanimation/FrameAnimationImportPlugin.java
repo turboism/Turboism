@@ -5,6 +5,7 @@ import dev.turboism.plugin.frameanimation.domain.FrameAnimationImportResult;
 import dev.turboism.plugin.frameanimation.service.FrameAnimationImportService;
 import dev.turboism.plugin.frameanimation.service.FrameProgress;
 import dev.turboism.plugin.frameanimation.ui.FrameAnimationDialog;
+import dev.turboism.plugin.frameanimation.ui.FramePreferences;
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.cubism.CubismPlugin;
 import dev.turboism.sdk.cubism.model.CubismModel;
@@ -39,6 +40,7 @@ public final class FrameAnimationImportPlugin implements CubismPlugin {
     private PluginLocalization localization;
     private PluginLogger logger;
     private UiScheduler uiScheduler;
+    private FramePreferences preferences;
     private volatile boolean enabled;
 
     public FrameAnimationImportPlugin() {}
@@ -63,6 +65,7 @@ public final class FrameAnimationImportPlugin implements CubismPlugin {
     public void enable() {
         enabled = true;
         try {
+            preferences = new FramePreferences(context);
             registerAction();
             context.disposableScope().register(contribute(CONTEXT_MENU_PART_ID, ContextMenuRegistry.Location.PART_TAB));
             context.disposableScope().register(contributeTopMenu());
@@ -169,7 +172,7 @@ public final class FrameAnimationImportPlugin implements CubismPlugin {
     }
 
     private void showDialog(final CubismModel model) {
-        final FrameAnimationDialog dialog = new FrameAnimationDialog(null, localization);
+        final FrameAnimationDialog dialog = new FrameAnimationDialog(null, localization, preferences);
         dialog.showDialog((plan, progress) -> executeImport(model, plan, progress));
     }
 

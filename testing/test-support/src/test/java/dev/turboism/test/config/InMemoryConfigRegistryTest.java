@@ -12,11 +12,47 @@ import dev.turboism.sdk.config.ConfigSchema;
 import dev.turboism.sdk.config.ConfigValueSource;
 import dev.turboism.sdk.config.ConfigWriteResult;
 import dev.turboism.sdk.config.PluginConfigException;
+import dev.turboism.sdk.config.PluginPreferences;
+import dev.turboism.sdk.cubism.ProjectContentKind;
+import dev.turboism.sdk.cubism.ProjectContentSnapshot;
+import dev.turboism.sdk.cubism.ProjectFileOperation;
+import dev.turboism.sdk.cubism.ProjectFileOperationResult;
+import dev.turboism.sdk.cubism.ProjectFileOperationType;
+import dev.turboism.sdk.plugin.DisposableScope;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class InMemoryConfigRegistryTest {
+    private enum Option {
+        GRID
+    }
+
+    @Test
+    void deferredProjectEditsSurviveRejectedSavesAndFailedWrites() throws Exception {
+        final String path = PluginPreferences.projectPath("project-a");
+        final String id = "model";
+        final var save = new ProjectFileOperation(
+                ProjectContentKind.MODEL, ProjectFileOperationType.SAVE, Optional.of(id), id, Optional.empty());
+        final var content = new ProjectContentSnapshot(id, id, ProjectContentKind.MODEL, Optional.empty(), List.of());
+        final var success = ProjectFileOperationResult.succeeded(save, content);
+        try (var scope = new DisposableScope()) {
+            final var options = new PluginPreferences<>(
+                    Option.class, registry, scope, path, PluginPreferences.WritePolicy.DEFERRED, message -> {});
+            options.put(Option.GRID, id);
+            assertFalse(options.flushAfterModelSave(id, ProjectFileOperationResult.rejected(save, content)));
+            assertFalse(options.flushAfterModelSave("other", success));
+            assertTrue(registry.scopedStrings.isEmpty());
+            registry.setFailWriteStringKey(Option.GRID.name());
+            assertFalse(options.flushAfterModelSave(id, success));
+            registry.setFailWriteStringKey(null);
+            assertTrue(options.flushAfterModelSave(id, success));
+            assertEquals(Optional.of(id), registry.getString(path, Option.GRID.name()));
+            assertTrue(registry.getString(PluginPreferences.projectPath("project-b"), Option.GRID.name())
+                    .isEmpty());
+        }
+    }
 
     private InMemoryConfigRegistry registry;
 

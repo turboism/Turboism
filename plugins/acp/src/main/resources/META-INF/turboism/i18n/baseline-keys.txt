@@ -86,7 +86,6 @@ label.proxy
 label.proxy-detail
 label.session-options-detail
 label.sessions
-menu.acp-settings
 permission.allow-once
 permission.allow-session
 permission.desc.atlas

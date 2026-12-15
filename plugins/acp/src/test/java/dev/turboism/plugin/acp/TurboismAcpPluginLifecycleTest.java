@@ -151,7 +151,7 @@ final class TurboismAcpPluginLifecycleTest {
         assertEquals(1, config.activeReadScopes());
         assertEquals(1, config.activeWriteScopes());
         assertEquals(2, actions.get());
-        assertEquals(1, menus.get());
+        assertEquals(0, menus.get());
         assertEquals(1, toolbar.get());
 
         plugin.disable();
@@ -175,7 +175,7 @@ final class TurboismAcpPluginLifecycleTest {
         assertEquals(1, config.activeReadScopes());
         assertEquals(1, config.activeWriteScopes());
         assertEquals(2, actions.get());
-        assertEquals(1, menus.get());
+        assertEquals(0, menus.get());
         assertEquals(1, toolbar.get());
 
         plugin.shutdown();
@@ -187,7 +187,7 @@ final class TurboismAcpPluginLifecycleTest {
     }
 
     @Test
-    void toolbarFailureDuringEnableRollsBackActionsAndMenusAndSettings() throws Exception {
+    void toolbarFailureDuringEnableRollsBackActionsAndSettings() throws Exception {
         final ScopeAwareConfig config = new ScopeAwareConfig();
         final DisposableScope runtimeScope = new DisposableScope();
         final AtomicInteger actions = new AtomicInteger();
@@ -198,7 +198,7 @@ final class TurboismAcpPluginLifecycleTest {
 
         assertThrows(IllegalStateException.class, plugin::enable);
         assertEquals(0, actions.get(), "actions must be rolled back on enable failure");
-        assertEquals(0, menus.get(), "menus must be rolled back on enable failure");
+        assertEquals(0, menus.get());
         assertEquals(0, config.activeReadScopes(), "config scopes must be closed on enable failure");
         assertEquals(0, config.activeWriteScopes());
     }
@@ -215,8 +215,7 @@ final class TurboismAcpPluginLifecycleTest {
 
         plugin.disable();
 
-        assertEquals(
-                List.of("close-toolbar", "close-menu", "close-action-settings", "close-action-agent"), closeEvents);
+        assertEquals(List.of("close-toolbar", "close-action-settings", "close-action-agent"), closeEvents);
         plugin.shutdown();
     }
 
@@ -383,12 +382,7 @@ final class TurboismAcpPluginLifecycleTest {
             assertEquals(id, action.id());
             return registration(actions);
         };
-        final MenuRegistry menuRegistry = contribution -> {
-            assertEquals("Turboism/menu.acp-settings", contribution.menuPath());
-            assertEquals(TurboismAcpPlugin.SETTINGS_ACTION_ID, contribution.actionId());
-            assertEquals(42, contribution.order());
-            return registration(menus);
-        };
+        final MenuRegistry menuRegistry = contribution -> registration(menus);
         final MainToolbarRegistry toolbarRegistry = new MainToolbarRegistry() {
             @Override
             public Registration contribute(final MainToolbarContribution contribution) {
@@ -481,12 +475,7 @@ final class TurboismAcpPluginLifecycleTest {
             };
         };
         final MenuRegistry menuRegistry = contribution -> {
-            final AtomicBoolean closed = new AtomicBoolean();
-            return () -> {
-                if (closed.compareAndSet(false, true)) {
-                    closeEvents.add("close-menu");
-                }
-            };
+            throw new AssertionError("Agent settings must stay out of the plugin menu");
         };
         final MainToolbarRegistry toolbarRegistry = new MainToolbarRegistry() {
             @Override

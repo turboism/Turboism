@@ -8,7 +8,7 @@
   "entrypoints": [
     "dev.turboism.plugin.frameanimation.FrameAnimationImportPlugin"
   ],
-  "turboismApi": "[0.70.13,)",
+  "turboismApi": "[0.70.14,)",
   "authors": [
     { "name": "Turboism Contributors" }
   ],
@@ -21,6 +21,16 @@
   },
   "dependencies": [],
   "permissions": [
+    {
+      "id": "turboism.config.plugin.read",
+      "scope": "application",
+      "reason": "Restore frame import options when the plugin starts."
+    },
+    {
+      "id": "turboism.config.plugin.write",
+      "scope": "application",
+      "reason": "Save frame import options when they change."
+    },
     {
       "id": "turboism.cubism.model.read",
       "scope": "application",

@@ -2,7 +2,6 @@ package dev.turboism.plugin.acp;
 
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.i18n.PluginLocalization;
-import dev.turboism.sdk.menu.MenuRegistry;
 import dev.turboism.sdk.plugin.AbstractTurboismPlugin;
 import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.plugin.PluginContext;
@@ -32,7 +31,6 @@ public final class TurboismAcpPlugin extends AbstractTurboismPlugin {
     // AFTER entries share one semantic anchor. Installing after Core's order 10 contribution makes
     // this later insertion land immediately left of Turboism Home while retaining the host divider.
     private static final int TOOLBAR_ORDER = 11;
-    private static final int SETTINGS_MENU_ORDER = 42;
 
     private final Runnable beforeWindowConstruction;
     private PluginLocalization localization;
@@ -76,23 +74,6 @@ public final class TurboismAcpPlugin extends AbstractTurboismPlugin {
             final Registration settingsAction =
                     action(SETTINGS_ACTION_ID, "action.open-settings", this::openSettingsWindow);
             disposalScope().register(settingsAction);
-            final Registration settingsMenu = context().menus().contribute(new MenuRegistry.MenuContribution() {
-                @Override
-                public String menuPath() {
-                    return "Turboism/" + localization.text("menu.acp-settings");
-                }
-
-                @Override
-                public String actionId() {
-                    return SETTINGS_ACTION_ID;
-                }
-
-                @Override
-                public int order() {
-                    return SETTINGS_MENU_ORDER;
-                }
-            });
-            disposalScope().register(settingsMenu);
             final Registration toolbar = context()
                     .services()
                     .require(MainToolbarRegistry.class)

@@ -10,6 +10,7 @@ import dev.turboism.plugin.frameanimation.domain.SpriteSheetConfig;
 import dev.turboism.plugin.frameanimation.service.FrameProgress;
 import dev.turboism.plugin.frameanimation.slice.FrameSequence;
 import dev.turboism.plugin.frameanimation.slice.SpriteSheetSlicer;
+import dev.turboism.plugin.frameanimation.ui.FramePreferences.Key;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.ui.window.TurboismProgressDialog;
 import dev.turboism.sdk.ui.window.TurboismWindowFactory;
@@ -24,13 +25,16 @@ import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.concurrent.ExecutionException;
 import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
+import java.util.function.Function;
 import java.util.function.IntConsumer;
 import javax.imageio.ImageIO;
 import javax.swing.BorderFactory;
+import javax.swing.DefaultListCellRenderer;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
@@ -58,7 +62,28 @@ public final class FrameAnimationDialog extends JDialog {
     private final JSpinner spinRows = new JSpinner(new SpinnerNumberModel(2, 1, 64, 1));
     private final JSpinner spinCols = new JSpinner(new SpinnerNumberModel(4, 1, 64, 1));
     private final JSpinner spinFrameCount = new JSpinner(new SpinnerNumberModel(7, 0, 4096, 1));
-    private final JCheckBox chkColMajor = new JCheckBox();
+
+    private enum ScanOrder {
+        ROW_MAJOR,
+        COLUMN_MAJOR
+    }
+
+    private static final String SCAN_LABEL = "dialog.grid.scanOrder";
+    private static final String SCAN_ROW = "dialog.grid.rowMajor";
+    private static final String SCAN_COLUMN = "dialog.grid.columnMajor";
+    private static final String SCAN_HINT = "dialog.grid.scanHint";
+    private static final String STEP = "dialog.strategy.step";
+    private static final String CROSSFADE = "dialog.strategy.crossfade";
+    private static final String TRANSITION_HINT = "dialog.strategy.transitionHint";
+    private static final String LOCAL = "dialog.strategy.local";
+    private static final String FULL = "dialog.strategy.full";
+    private static final String BINDING_HINT = "dialog.strategy.bindingHint";
+    private static final String FLIP = "dialog.placement.flipVertical";
+    private static final String REPEAT_HINT = "dialog.param.repeatHint";
+    private static final String FLIP_HINT = "dialog.placement.flipHint";
+    private static final String ANCHOR_PREFIX = "dialog.anchor.";
+    private static final String ANCHOR_HINT = "dialog.placement.anchorHint";
+    private final JComboBox<ScanOrder> scanOrder = new JComboBox<>(ScanOrder.values());
     private final SpriteSheetPreviewPanel previewPanel;
     private BufferedImage currentSpriteSheet;
 
@@ -80,15 +105,45 @@ public final class FrameAnimationDialog extends JDialog {
     private BiConsumer<FrameAnimationImportPlan, FrameProgress> importer;
 
     public FrameAnimationDialog(final Frame owner, final PluginLocalization localization) {
+        this(owner, localization, null);
+    }
+
+    public FrameAnimationDialog(
+            final Frame owner, final PluginLocalization localization, FramePreferences preferences) {
         super(owner, localization.text("dialog.title"), true);
         TurboismWindowFactory.style(this);
         this.loc = Objects.requireNonNull(localization, "localization");
         this.previewPanel = new SpriteSheetPreviewPanel(localization);
 
         buildUi();
+        if (preferences != null) bindPreferences(preferences);
         pack();
         setMinimumSize(new Dimension(680, 560));
         setLocationRelativeTo(owner);
+    }
+
+    private void bindPreferences(FramePreferences preferences) {
+        preferences.bind(tabbedPane);
+        preferences.bind(Key.ROWS, spinRows);
+        preferences.bind(Key.COLUMNS, spinCols);
+        preferences.bind(Key.FRAME_COUNT, spinFrameCount);
+        preferences.bind(Key.SCAN_ORDER, scanOrder);
+        preferences.bind(Key.PARAMETER_NAME, txtParamName);
+        preferences.bind(Key.PARAMETER_ID, txtParamId);
+        preferences.bind(Key.REPEAT, chkRepeat);
+        preferences.bind(Key.TRANSITION, comboStrategy);
+        preferences.bind(Key.BINDING, comboBinding);
+        preferences.bind(Key.PART_NAME, txtPartName);
+        preferences.bind(Key.ANCHOR, comboAnchor);
+        preferences.bind(Key.DRAW_ORDER, spinDrawOrder);
+        preferences.bind(Key.FLIP_VERTICAL, chkFlipVertical);
+    }
+
+    private <E> void describe(JComboBox<E> combo, Function<E, String> label, String hint) {
+        final var renderer = new DefaultListCellRenderer();
+        combo.setToolTipText(loc.text(hint));
+        combo.setRenderer((list, value, index, selected, focus) -> renderer.getListCellRendererComponent(
+                list, value == null ? null : loc.text(label.apply(value)), index, selected, focus));
     }
 
     /** Keeps the wizard open until the import transaction ends. */
@@ -168,13 +223,15 @@ public final class FrameAnimationDialog extends JDialog {
         spinFrameCount.addChangeListener(e -> refreshPreview());
         form.add(spinFrameCount, gbc);
 
-        // Column major
         gbc.gridy++;
         gbc.gridx = 0;
-        gbc.gridwidth = 3;
-        chkColMajor.setText(loc.text("dialog.grid.columnMajor"));
-        chkColMajor.addActionListener(e -> refreshPreview());
-        form.add(chkColMajor, gbc);
+        gbc.gridwidth = 1;
+        form.add(new JLabel(loc.text(SCAN_LABEL)), gbc);
+        gbc.gridx++;
+        gbc.gridwidth++;
+        describe(scanOrder, order -> order == ScanOrder.ROW_MAJOR ? SCAN_ROW : SCAN_COLUMN, SCAN_HINT);
+        scanOrder.addActionListener(e -> refreshPreview());
+        form.add(scanOrder, gbc);
 
         tab.add(form, BorderLayout.CENTER);
         tab.add(previewPanel, BorderLayout.EAST);
@@ -200,16 +257,20 @@ public final class FrameAnimationDialog extends JDialog {
         gbc.gridx = 3;
         panel.add(txtParamId, gbc);
 
-        // Row 1: Repeat & Display Strategy
         gbc.gridy = 1;
         gbc.gridx = 0;
-        chkRepeat.setSelected(false);
         chkRepeat.setText(loc.text("dialog.param.repeat"));
+        chkRepeat.setToolTipText(loc.text(REPEAT_HINT));
         panel.add(chkRepeat, gbc);
+        gbc.gridx++;
+        chkFlipVertical.setText(loc.text(FLIP));
+        chkFlipVertical.setToolTipText(loc.text(FLIP_HINT));
+        panel.add(chkFlipVertical, gbc);
 
         gbc.gridx = 2;
         panel.add(new JLabel(loc.text("dialog.strategy.display")), gbc);
         gbc.gridx = 3;
+        describe(comboStrategy, mode -> mode == DisplayStrategy.STEP_FLIPBOOK ? STEP : CROSSFADE, TRANSITION_HINT);
         panel.add(comboStrategy, gbc);
 
         // Row 2: Binding Mode & Part Name
@@ -218,6 +279,7 @@ public final class FrameAnimationDialog extends JDialog {
         panel.add(new JLabel(loc.text("dialog.strategy.bindingMode")), gbc);
         gbc.gridx = 1;
         comboBinding.setSelectedItem(KeyformBindingMode.LOCAL_NEIGHBORHOOD);
+        describe(comboBinding, mode -> mode == KeyformBindingMode.LOCAL_NEIGHBORHOOD ? LOCAL : FULL, BINDING_HINT);
         panel.add(comboBinding, gbc);
 
         gbc.gridx = 2;
@@ -230,21 +292,13 @@ public final class FrameAnimationDialog extends JDialog {
         gbc.gridx = 0;
         panel.add(new JLabel(loc.text("dialog.placement.anchor")), gbc);
         gbc.gridx = 1;
+        describe(comboAnchor, anchor -> ANCHOR_PREFIX + anchor.name().toLowerCase(Locale.ROOT), ANCHOR_HINT);
         panel.add(comboAnchor, gbc);
 
         gbc.gridx = 2;
         panel.add(new JLabel(loc.text("dialog.placement.drawOrder")), gbc);
         gbc.gridx = 3;
         panel.add(spinDrawOrder, gbc);
-
-        // Row 4: Flip vertical
-        gbc.gridy = 4;
-        gbc.gridx = 0;
-        gbc.gridwidth = 2;
-        chkFlipVertical.setSelected(false);
-        chkFlipVertical.setText(loc.text("dialog.placement.flipVertical"));
-        panel.add(chkFlipVertical, gbc);
-        gbc.gridwidth = 1;
 
         return panel;
     }
@@ -288,7 +342,7 @@ public final class FrameAnimationDialog extends JDialog {
         final int rows = ((Number) spinRows.getValue()).intValue();
         final int cols = ((Number) spinCols.getValue()).intValue();
         final int fc = ((Number) spinFrameCount.getValue()).intValue();
-        final boolean colMajor = chkColMajor.isSelected();
+        final boolean colMajor = scanOrder.getSelectedItem() == ScanOrder.COLUMN_MAJOR;
 
         final SpriteSheetConfig cfg = new SpriteSheetConfig(rows, cols, fc, colMajor);
         previewPanel.update(currentSpriteSheet, cfg);
@@ -304,7 +358,7 @@ public final class FrameAnimationDialog extends JDialog {
             final int rows = ((Number) spinRows.getValue()).intValue();
             final int cols = ((Number) spinCols.getValue()).intValue();
             final int fc = ((Number) spinFrameCount.getValue()).intValue();
-            final boolean colMajor = chkColMajor.isSelected();
+            final boolean colMajor = scanOrder.getSelectedItem() == ScanOrder.COLUMN_MAJOR;
             final SpriteSheetConfig cfg = new SpriteSheetConfig(rows, cols, fc, colMajor);
 
             final BufferedImage sheet = currentSpriteSheet;
