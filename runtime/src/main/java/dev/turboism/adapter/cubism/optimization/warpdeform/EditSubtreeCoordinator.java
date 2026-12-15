@@ -497,7 +497,11 @@ final class EditSubtreeCoordinator {
                 dirtyDefCount++;
             }
         }
-        final int[] dirtyDefIndices = collectTrueIndices(dirtyDef);
+        final int[] dirtyDefIndices = collectDirtyIndicesInDagOrder(c.deformerChildren, rootDirty, dirtyDef);
+        if (dirtyDefIndices == null) {
+            // Cached DAG and dirty set disagree; run the native update rather than guess an order.
+            return false;
+        }
         final int[] dirtyMeshIndices = collectTrueIndices(dirtyMesh);
         fastMeshTransformThread.set(Boolean.TRUE);
         try {
@@ -1189,6 +1193,56 @@ final class EditSubtreeCoordinator {
         final Object deformer = c.deformers[defIdx];
         acc.updateDeformerTotals(deformer, parent, c.isRotation[defIdx]);
         acc.transformDeformerIfChild(deformer, parent);
+    }
+
+    /**
+     * Collects dirty deformer indices in DAG order: every parent precedes its children.
+     *
+     * <p>Deformer index order follows the model's palette order, which is draw order, so a child
+     * deformer whose palette row sits above its parent carries a lower index than the parent. The
+     * sequential scheduler runs indices verbatim, and each deformer is transformed through its
+     * parent's deformed form, so raw index order would transform such a child through the parent's
+     * previous grid. After a conversion division change the parent's lattice no longer matches that
+     * stale grid and the child lands far outside the surface until the next native update.</p>
+     *
+     * <p>Breadth-first expansion of the dirty roots over the child edges produces that order and
+     * reuses the returned array as its own queue. A deformer has exactly one parent, so every dirty
+     * deformer is discovered once and {@code tail} reaches {@code count}; any other outcome means
+     * the cached DAG disagrees with the dirty set and {@code null} asks the caller to fall back to
+     * the native update instead of evaluating in a possibly wrong order.</p>
+     */
+    static int[] collectDirtyIndicesInDagOrder(
+            final int[][] deformerChildren, final boolean[] rootDirty, final boolean[] dirtyDef) {
+        int count = 0;
+        for (final boolean flag : dirtyDef) {
+            if (flag) {
+                count++;
+            }
+        }
+        final int[] out = new int[count];
+        int head = 0;
+        int tail = 0;
+        for (int i = 0; i < rootDirty.length && i < dirtyDef.length; i++) {
+            if (rootDirty[i] && dirtyDef[i]) {
+                out[tail++] = i;
+            }
+        }
+        while (head < tail) {
+            final int parent = out[head++];
+            if (parent >= deformerChildren.length) {
+                continue;
+            }
+            final int[] children = deformerChildren[parent];
+            if (children == null) {
+                continue;
+            }
+            for (final int child : children) {
+                if (child >= 0 && child < dirtyDef.length && dirtyDef[child]) {
+                    out[tail++] = child;
+                }
+            }
+        }
+        return tail == count ? out : null;
     }
 
     private static int[] collectTrueIndices(final boolean[] flags) {
