@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "version": "0.70.14",
+  "locales": {
+    "en": "### Changed\n\n- Reduced startup latency by loading native icons on demand, removing startup EDT stalls in tool hooks and keybindings, caching plugin summaries, and batching shell UI reconciliation.\n- Redesigned the startup loading window with blue-white styling and clearer release channel labels.\n- Sidebar Panels now lets you choose which panels appear in Plugin Settings, and floating flyout windows remember their position and size.\n- Polished the Frame Animation Import dialog with persistent preferences, added an Open Home button, and improved log viewer scrolling and coloring.\n\n### Fixed\n\n- Collapsed the right dock and closed open flyouts when no document is open.\n- ACP now previews local history and retains Cubism context across turns.\n",
+    "zh": "### 变更\n\n- 优化启动耗时：按需读取原生图标、解除工具 hook 与快捷键安装器的启动期 EDT 阻塞、缓存插件摘要，并合并 Shell 与插件的 UI 刷新。\n- 重设计启动加载窗口，采用蓝白配色并更清晰地展示通道标签。\n- 侧边栏面板支持在插件设置中勾选可见面板，悬浮面板窗口会记住各自的位置和大小。\n- 优化逐帧导入弹窗并持久化偏好设置，新增打开主目录按钮，改进日志查看器的滚动与着色体验。\n\n### 修复\n\n- 无打开文档时自动收起右侧停靠区并关闭悬浮面板。\n- ACP 支持预览本地历史并在多轮对话中保留 Cubism 上下文。\n",
+    "ja": "### 変更\n\n- ネイティブアイコンのオンデマンド読み込み、ツールフックとキーバインドの起動時 EDT 待機解消、プラグイン概要キャッシュ、シェル UI 更新の一括化により起動時間を短縮しました。\n- 起動時の読み込みウィンドウを青白デザインに刷新し、リリースチャネル表示を分かりやすくしました。\n- サイドバーパネルの設定で表示するパネルを選択できるようになり、フローティングウィンドウの位置とサイズを記憶します。\n- 連番画像インポートのダイアログを改善して設定を保存し、ホームフォルダを開くボタンの追加とログビューアのスクロール・色分けを改善しました。\n\n### 修正\n\n- ドキュメントが開かれていないときに右側ドックを折りたたみ、開いているフライアウトを閉じるようにしました。\n- ACP がローカル履歴をプレビューし、複数ターンにわたって Cubism コンテキストを保持するようにしました。\n",
+    "ko": "### 변경\n\n- 네이티브 아이콘 온디맨드 로딩, 도구 훅 및 단축키의 시작 시 EDT 대기 해소, 플러그인 요약 캐싱, 셸 UI 일괄 갱신으로 시작 시간을 단축했습니다.\n- 시작 로딩 창을 파란색·흰색 스타일로 개편하고 릴리스 채널 표시를 명확히 했습니다.\n- 사이드바 패널의 플러그인 설정에서 표시할 패널을 선택할 수 있으며, 플로팅 창이 위치와 크기를 기억합니다.\n- 프레임 애니메이션 가져오기 대화 상자를 다듬고 설정을 저장하며, 홈 열기 버튼을 추가하고 로그 뷰어의 스크롤과 색상을 개선했습니다.\n\n### 수정\n\n- 열린 문서가 없을 때 오른쪽 도크를 접고 열려 있는 플라이아웃을 닫도록 수정했습니다.\n- ACP가 로컬 기록을 미리 보고 여러 턴에 걸쳐 Cubism 컨텍스트를 유지하도록 수정했습니다.\n"
+  }
+}
