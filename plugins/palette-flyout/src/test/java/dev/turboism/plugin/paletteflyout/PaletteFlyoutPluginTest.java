@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.sdk.action.ActionRegistry;
+import dev.turboism.sdk.config.PluginConfigRegistry;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.plugin.PluginContext;
@@ -17,7 +18,10 @@ import dev.turboism.sdk.ui.PaletteFlyoutRequest;
 import dev.turboism.sdk.ui.PaletteTabInfo;
 import dev.turboism.sdk.ui.UiHostCapabilityService;
 import dev.turboism.sdk.ui.VerticalToolbarContribution;
+import dev.turboism.sdk.ui.settings.SettingsContribution;
+import dev.turboism.sdk.ui.settings.SettingsControl;
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -179,9 +183,92 @@ final class PaletteFlyoutPluginTest {
         assertTrue(actions.isEmpty());
     }
 
+    @Test
+    void visibilitySettingsFilterSidebarButtonsAndCloseHiddenFlyouts() {
+        final List<PaletteTabInfo> tabs = List.of(
+                new PaletteTabInfo("native.deformer", "Deformer", false, PaletteTabInfo.Kind.DEFORMER),
+                new PaletteTabInfo("native.tool", "Tool Details", false, PaletteTabInfo.Kind.TOOL_DETAILS));
+        final AtomicInteger closeCount = new AtomicInteger();
+        final AtomicReference<VerticalToolbarContribution> activeToolbar = new AtomicReference<>();
+        final List<SettingsContribution> contributedSettings = new ArrayList<>();
+        final Map<String, String> storedConfig = new LinkedHashMap<>();
+
+        final UiHostCapabilityService uiHost = (UiHostCapabilityService) Proxy.newProxyInstance(
+                UiHostCapabilityService.class.getClassLoader(),
+                new Class<?>[] {UiHostCapabilityService.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "listPaletteTabs" -> tabs;
+                    case "openPaletteFlyout" -> (Registration) closeCount::incrementAndGet;
+                    case "contributeVerticalToolbar" -> {
+                        activeToolbar.set((VerticalToolbarContribution) args[0]);
+                        yield (Registration) () -> {};
+                    }
+                    case "contributeSettings" -> {
+                        final SettingsContribution contribution = (SettingsContribution) args[0];
+                        contributedSettings.add(contribution);
+                        yield (Registration) () -> contributedSettings.remove(contribution);
+                    }
+                    default -> null;
+                });
+        final Map<String, ActionRegistry.Action> actions = new LinkedHashMap<>();
+        final PluginContext context = stubContext(uiHost, actions, storedConfig);
+
+        final PaletteFlyoutPlugin plugin = new PaletteFlyoutPlugin();
+        plugin.init(context);
+        plugin.enable();
+
+        assertEquals(2, activeToolbar.get().buttons().size());
+        final SettingsControl.Toggle deformerToggle = contributedSettings.stream()
+                .map(SettingsContribution::control)
+                .filter(SettingsControl.Toggle.class::isInstance)
+                .map(SettingsControl.Toggle.class::cast)
+                .filter(toggle -> "Deformer".equals(toggle.label()))
+                .findFirst()
+                .orElseThrow();
+        assertTrue(deformerToggle.binding().read());
+
+        // Open Deformer flyout, then hide Deformer in settings: flyout closes and button disappears.
+        final VerticalToolbarContribution.ToolButton deformerButton =
+                activeToolbar.get().buttons().get(0);
+        actions.get(deformerButton.actionId()).handler().accept(null);
+        deformerToggle.binding().write(false);
+
+        assertFalse(deformerToggle.binding().read());
+        assertEquals(1, closeCount.get());
+        assertEquals(1, activeToolbar.get().buttons().size());
+        assertEquals("Tool Details", activeToolbar.get().buttons().get(0).tooltipKey());
+
+        // Re-enabling Deformer restores the button in sorted order.
+        deformerToggle.binding().write(true);
+        assertEquals(2, activeToolbar.get().buttons().size());
+        assertEquals("Deformer", activeToolbar.get().buttons().get(0).tooltipKey());
+
+        plugin.disable();
+        assertTrue(contributedSettings.isEmpty());
+    }
+
     private static PluginContext stubContext(
             final UiHostCapabilityService uiHost, final Map<String, ActionRegistry.Action> actions) {
+        return stubContext(uiHost, actions, new LinkedHashMap<>());
+    }
+
+    private static PluginContext stubContext(
+            final UiHostCapabilityService uiHost,
+            final Map<String, ActionRegistry.Action> actions,
+            final Map<String, String> storedConfig) {
         final DisposableScope scope = new DisposableScope();
+        final PluginConfigRegistry config = (PluginConfigRegistry) Proxy.newProxyInstance(
+                PluginConfigRegistry.class.getClassLoader(),
+                new Class<?>[] {PluginConfigRegistry.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "readScope", "writeScope" -> (Registration) () -> {};
+                    case "readString" -> Optional.ofNullable(storedConfig.get(args[1]));
+                    case "writeString" -> {
+                        storedConfig.put((String) args[1], (String) args[2]);
+                        yield null;
+                    }
+                    default -> null;
+                });
         final ActionRegistry actionRegistry = (ActionRegistry) Proxy.newProxyInstance(
                 ActionRegistry.class.getClassLoader(), new Class<?>[] {ActionRegistry.class}, (proxy, method, args) -> {
                     if ("register".equals(method.getName())) {
@@ -235,6 +322,7 @@ final class PaletteFlyoutPluginTest {
                 (proxy, method, args) -> switch (method.getName()) {
                     case "services" -> services;
                     case "actions" -> actionRegistry;
+                    case "config" -> config;
                     case "logger" -> logger;
                     case "localization" -> localization;
                     case "tasks" -> tasks;

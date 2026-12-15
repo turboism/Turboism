@@ -3,7 +3,7 @@
   "schemaVersion": 3,
   "id": "dev.turboism.plugin.paletteflyout",
   "name": "Sidebar Panels",
-  "version": "0.68.11",
+  "version": "0.68.12",
   "description": "Adds Photoshop-style vertical-strip flyout toggles for native Cubism palettes and custom Turboism tabs, sharing one reusable flyout window with real-time live content.",
   "entrypoints": [
     "dev.turboism.plugin.paletteflyout.PaletteFlyoutPlugin"
@@ -45,6 +45,21 @@
       "id": "turboism.action.register",
       "scope": "application",
       "reason": "Register per-palette toggle actions for the vertical tool-strip buttons."
+    },
+    {
+      "id": "turboism.config.plugin.read",
+      "scope": "application",
+      "reason": "Reads persisted per-panel visibility preferences for the right sidebar."
+    },
+    {
+      "id": "turboism.config.plugin.write",
+      "scope": "application",
+      "reason": "Saves per-panel visibility preferences for the right sidebar."
+    },
+    {
+      "id": "turboism.ui.settings.contribute",
+      "scope": "application",
+      "reason": "Contributes per-panel visibility toggles in Plugin Settings."
     }
   ],
   "capabilities": [

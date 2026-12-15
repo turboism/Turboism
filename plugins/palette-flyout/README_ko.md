@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.paletteflyout
-version: 0.68.11
+version: 0.68.12
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Cubism 기본 팔레트(프로젝트, 파츠, 디포머, 파라미터, 인스펙
 
 | 항목 | 값 |
 |---|---|
-| 버전 | `0.68.11` |
+| 버전 | `0.68.12` |
 | 플러그인 ID | `dev.turboism.plugin.paletteflyout` |
 | 카테고리 | `workflow` |
 | 태그 | palette, flyout, workflow, floating-window |

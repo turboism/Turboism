@@ -46,8 +46,10 @@ public final class PaletteFlyoutPlugin implements TurboismPlugin {
     private PluginLogger logger;
     private PluginLocalization localization;
     private UiHostCapabilityService uiHost;
+    private PaletteFlyoutSettings settings;
     private TaskHandle syncTask;
     private Registration toolbarRegistration;
+    private List<PaletteTabInfo> discoveredTabs = List.of();
     private List<PaletteTabInfo> contributedTabs = List.of();
 
     @Override
@@ -55,6 +57,7 @@ public final class PaletteFlyoutPlugin implements TurboismPlugin {
         this.context = Objects.requireNonNull(context, "context");
         this.logger = context.logger();
         this.localization = context.localization();
+        this.settings = new PaletteFlyoutSettings(context, this::onVisibilityChanged);
         logger.info("PaletteFlyoutPlugin initialized");
     }
 
@@ -64,6 +67,7 @@ public final class PaletteFlyoutPlugin implements TurboismPlugin {
             return;
         }
         uiHost = context.services().require(UiHostCapabilityService.class);
+        settings.enable();
         enabled.set(true);
         syncTabs();
         scheduleSync();
@@ -78,6 +82,8 @@ public final class PaletteFlyoutPlugin implements TurboismPlugin {
         cancelSyncTask();
         closeAllFlyouts();
         clearToolbarContributions();
+        settings.disable();
+        discoveredTabs = List.of();
         contributedTabs = List.of();
         logger.info("PaletteFlyoutPlugin disabled");
     }
@@ -100,17 +106,47 @@ public final class PaletteFlyoutPlugin implements TurboismPlugin {
             logger.warn("PaletteFlyoutPlugin tab discovery failed safely: " + failure.getMessage());
             return;
         }
-        if (discovered.equals(contributedTabs)) {
+        if (!discovered.equals(discoveredTabs)) {
+            discoveredTabs = discovered;
+            settings.syncTabControls(uiHost, discoveredTabs, localization);
+        }
+        rebuildToolbarForVisibleTabs();
+    }
+
+    private synchronized void onVisibilityChanged() {
+        if (!enabled.get() || uiHost == null) {
+            return;
+        }
+        final List<String> hiddenOpenIds = new ArrayList<>();
+        for (final String openId : openFlyouts.keySet()) {
+            if (!settings.isVisible(openId)) {
+                hiddenOpenIds.add(openId);
+            }
+        }
+        for (final String hiddenId : hiddenOpenIds) {
+            closeFlyoutRegistration(openFlyouts.remove(hiddenId));
+        }
+        rebuildToolbarForVisibleTabs();
+    }
+
+    private void rebuildToolbarForVisibleTabs() {
+        final List<PaletteTabInfo> visible = new ArrayList<>(discoveredTabs.size());
+        for (final PaletteTabInfo tab : discoveredTabs) {
+            if (settings.isVisible(tab.paletteId())) {
+                visible.add(tab);
+            }
+        }
+        if (visible.equals(contributedTabs)) {
             return;
         }
         clearToolbarContributions();
-        contributedTabs = discovered;
-        if (discovered.isEmpty()) {
+        contributedTabs = List.copyOf(visible);
+        if (visible.isEmpty()) {
             return;
         }
-        final List<VerticalToolbarContribution.ToolButton> buttons = new ArrayList<>(discovered.size());
+        final List<VerticalToolbarContribution.ToolButton> buttons = new ArrayList<>(visible.size());
         try {
-            for (final PaletteTabInfo tab : discovered) {
+            for (final PaletteTabInfo tab : visible) {
                 final String buttonId = PaletteIconCatalog.buttonIdFor(tab.paletteId());
                 final String actionId = ACTION_ID_PREFIX + buttonId;
                 final String actionLabel = localization.format(ACTION_FORMAT_KEY, tab.title());

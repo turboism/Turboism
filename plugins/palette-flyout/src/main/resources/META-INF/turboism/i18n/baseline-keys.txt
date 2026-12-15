@@ -1,3 +1,5 @@
 palette.flyout.action.format
+palette.flyout.settings.note
+palette.flyout.settings.title
 plugin.description
 plugin.name
