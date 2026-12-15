@@ -21,6 +21,7 @@ import java.net.URL;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -67,6 +68,8 @@ public final class VerifiedVerticalToolbarHostOperations implements VerticalTool
     private static final int PROJECT_ICON_SIZE = 18;
     private static final String FLYOUT_ANCHOR = "turboism.verticalToolbar.flyoutAnchor";
     private static final String SHARED_RIGHT_STRIP_KEY = "turboism.verticalToolbar.sharedRightStrip";
+    private static final String GROUP_CONTRIBUTION_PREFIX = "palette.flyout.group.";
+    private static final String DEFAULT_GROUP_CONTRIBUTION = "palette.flyout.group.1";
     private static final String NATIVE_ICON_PREFIX = "native:";
     private static final String BUILTIN_TURBOISM_ICON = "builtin:turboism";
     private static final String TURBOISM_WINDOW_ICON_RESOURCE = "dev/turboism/sdk/ui/window/turboism-window-icon.png";
@@ -238,7 +241,10 @@ public final class VerifiedVerticalToolbarHostOperations implements VerticalTool
         }
 
         final RightDockPanel rightDock = right ? getOrCreateSharedRightDock(host) : null;
+        final String groupId = resolveGroupId(descriptor.contributionId());
+        strip.putClientProperty(RightDockPanel.STRIP_GROUP_PROPERTY, groupId);
         final List<RightDockPanel.TabEntry> registeredTabs = new ArrayList<>();
+        final List<Map.Entry<JComponent, String>> relocatedAnchors = new ArrayList<>();
         for (final VerticalToolbarContribution.ToolButton button :
                 descriptor.contribution().buttons()) {
             final String nativeId = stripId + "." + button.id();
@@ -263,8 +269,12 @@ public final class VerifiedVerticalToolbarHostOperations implements VerticalTool
                 strip.add(Box.createHorizontalStrut(RightDockPanel.DEFAULT_BUTTON_GAP));
             }
             if (rightDock != null) {
+                final String effectiveGroupId = rightDock.resolvePersistedGroupId(nativeId, groupId);
+                if (!effectiveGroupId.equals(groupId)) {
+                    relocatedAnchors.add(Map.entry(anchor, effectiveGroupId));
+                }
                 final RightDockPanel.TabEntry entry =
-                        new RightDockPanel.TabEntry(nativeId, button.tooltipKey(), anchor, trigger);
+                        new RightDockPanel.TabEntry(nativeId, button.tooltipKey(), anchor, trigger, effectiveGroupId);
                 rightDock.registerTab(entry);
                 registeredTabs.add(entry);
             }
@@ -272,6 +282,10 @@ public final class VerifiedVerticalToolbarHostOperations implements VerticalTool
 
         if (right) {
             rightDock.stripSlots().add(strip);
+            for (final Map.Entry<JComponent, String> relocated : relocatedAnchors) {
+                rightDock.relocateAnchorStrip(relocated.getKey(), relocated.getValue());
+            }
+            rightDock.refreshStripGroupDividers();
             installedHosts.add(host);
             rightDock.revalidate();
             rightDock.repaint();
@@ -290,6 +304,7 @@ public final class VerifiedVerticalToolbarHostOperations implements VerticalTool
             return () -> onEdtEventually(() -> {
                 rightDock.unregisterTabs(registeredTabs);
                 rightDock.stripSlots().remove(strip);
+                rightDock.refreshStripGroupDividers();
                 if (rightDock.stripSlots().getComponentCount() == 0) {
                     rightDock.collapse();
                     installedHosts.remove(host);
@@ -316,6 +331,15 @@ public final class VerifiedVerticalToolbarHostOperations implements VerticalTool
             host.revalidate();
             host.repaint();
         });
+    }
+
+    private static String resolveGroupId(final String contributionId) {
+        if (contributionId != null
+                && contributionId.startsWith(GROUP_CONTRIBUTION_PREFIX)
+                && !DEFAULT_GROUP_CONTRIBUTION.equals(contributionId)) {
+            return contributionId;
+        }
+        return RightDockPanel.DEFAULT_GROUP_ID;
     }
 
     /** Resolves the live button for a toolbar-owned floating panel. */

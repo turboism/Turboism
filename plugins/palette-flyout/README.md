@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.paletteflyout
-version: 0.68.12
+version: 0.68.13
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Adds Photoshop-style vertical-strip flyout toggles for native Cubism palettes an
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.12` |
+| Version | `0.68.13` |
 | Plugin ID | `dev.turboism.plugin.paletteflyout` |
 | Category | `workflow` |
 | Tags | palette, flyout, workflow, floating-window |
@@ -69,6 +69,9 @@ Full matrix: [compatibility matrix](../../compatibility/cubism/plugins.md)
 - `turboism.config.plugin.read` (`application`): Read persisted per-panel visibility preferences for the right sidebar.
 - `turboism.config.plugin.write` (`application`): Save per-panel visibility preferences for the right sidebar.
 - `turboism.ui.settings.contribute` (`application`): Contribute per-panel visibility toggles in Plugin Settings.
+- `turboism.plugin.lifecycle.observe` (`application`): Reconcile sidebar buttons when other plugins load or unload custom panels.
+- `turboism.cubism.project.read` (`application`): Reconcile sidebar buttons when workspace documents open or switch.
+- `turboism.cubism.model.observe` (`application`): Reconcile sidebar buttons once Cubism Editor finishes startup.
 
 ## Privacy and data
 
@@ -86,6 +89,11 @@ Full matrix: [compatibility matrix](../../compatibility/cubism/plugins.md)
 - Disabling the plugin immediately closes any active flyout and restores the borrowed tab to its original dock box.
 
 ## Changelog
+
+### 0.68.13
+
+- Support organizing sidebar panels into up to 3 user-defined groups in Plugin Settings and via expanded-mode tab drag-and-drop (auto-removing empty groups and syncing bidirectionally).
+- Persist expanded dock width and multi-group splitter height ratios on release, and replace the 2-second tab-sync timer with pure event-driven lifecycle subscriptions.
 
 ### 0.68.12
 

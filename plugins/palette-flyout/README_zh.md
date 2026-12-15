@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.paletteflyout
-version: 0.68.12
+version: 0.68.13
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: embedded
 
 | 项目 | 说明 |
 |---|---|
-| 版本 | `0.68.12` |
+| 版本 | `0.68.13` |
 | 插件 ID | `dev.turboism.plugin.paletteflyout` |
 | 分类 | `workflow` |
 | 标签 | palette, flyout, workflow, floating-window |

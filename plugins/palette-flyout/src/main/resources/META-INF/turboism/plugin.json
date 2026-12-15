@@ -3,7 +3,7 @@
   "schemaVersion": 3,
   "id": "dev.turboism.plugin.paletteflyout",
   "name": "Sidebar Panels",
-  "version": "0.68.12",
+  "version": "0.68.13",
   "description": "Adds Photoshop-style vertical-strip flyout toggles for native Cubism palettes and custom Turboism tabs, sharing one reusable flyout window with real-time live content.",
   "entrypoints": [
     "dev.turboism.plugin.paletteflyout.PaletteFlyoutPlugin"
@@ -60,6 +60,21 @@
       "id": "turboism.ui.settings.contribute",
       "scope": "application",
       "reason": "Contributes per-panel visibility toggles in Plugin Settings."
+    },
+    {
+      "id": "turboism.plugin.lifecycle.observe",
+      "scope": "application",
+      "reason": "Reconciles sidebar buttons immediately when other plugins load or unload custom panels."
+    },
+    {
+      "id": "turboism.cubism.project.read",
+      "scope": "application",
+      "reason": "Reconciles sidebar buttons when workspace documents open or switch."
+    },
+    {
+      "id": "turboism.cubism.model.observe",
+      "scope": "application",
+      "reason": "Reconciles sidebar buttons once Cubism Editor finishes initializing native palettes."
     }
   ],
   "capabilities": [

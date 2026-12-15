@@ -184,12 +184,13 @@ final class PaletteFlyoutPluginTest {
     }
 
     @Test
-    void visibilitySettingsFilterSidebarButtonsAndCloseHiddenFlyouts() {
+    void groupSettingsCreateAssignDeleteHideAndAutoRemoveEmptyGroups() {
         final List<PaletteTabInfo> tabs = List.of(
                 new PaletteTabInfo("native.deformer", "Deformer", false, PaletteTabInfo.Kind.DEFORMER),
+                new PaletteTabInfo("native.param", "Parameter", false, PaletteTabInfo.Kind.PARAMETER),
                 new PaletteTabInfo("native.tool", "Tool Details", false, PaletteTabInfo.Kind.TOOL_DETAILS));
         final AtomicInteger closeCount = new AtomicInteger();
-        final AtomicReference<VerticalToolbarContribution> activeToolbar = new AtomicReference<>();
+        final List<VerticalToolbarContribution> activeToolbars = new ArrayList<>();
         final List<SettingsContribution> contributedSettings = new ArrayList<>();
         final Map<String, String> storedConfig = new LinkedHashMap<>();
 
@@ -200,8 +201,9 @@ final class PaletteFlyoutPluginTest {
                     case "listPaletteTabs" -> tabs;
                     case "openPaletteFlyout" -> (Registration) closeCount::incrementAndGet;
                     case "contributeVerticalToolbar" -> {
-                        activeToolbar.set((VerticalToolbarContribution) args[0]);
-                        yield (Registration) () -> {};
+                        final VerticalToolbarContribution contribution = (VerticalToolbarContribution) args[0];
+                        activeToolbars.add(contribution);
+                        yield (Registration) () -> activeToolbars.remove(contribution);
                     }
                     case "contributeSettings" -> {
                         final SettingsContribution contribution = (SettingsContribution) args[0];
@@ -217,34 +219,72 @@ final class PaletteFlyoutPluginTest {
         plugin.init(context);
         plugin.enable();
 
-        assertEquals(2, activeToolbar.get().buttons().size());
-        final SettingsControl.Toggle deformerToggle = contributedSettings.stream()
+        // Default: all tabs belong to Group 1 (one toolbar contribution, no Delete Group dropdown).
+        assertEquals(1, activeToolbars.size());
+        assertEquals(
+                PaletteFlyoutPlugin.toolbarIdForGroup(1), activeToolbars.get(0).contributionId());
+        assertEquals(3, activeToolbars.get(0).buttons().size());
+
+        final SettingsControl.Choice paramChoice = findChoiceByLabel(contributedSettings, "Parameter");
+        assertEquals("1", paramChoice.binding().read());
+
+        // Assign Parameter to Group 2 explicitly.
+        paramChoice.binding().write("2");
+        assertEquals(2, activeToolbars.size());
+        assertEquals(
+                PaletteFlyoutPlugin.toolbarIdForGroup(1), activeToolbars.get(0).contributionId());
+        assertEquals(2, activeToolbars.get(0).buttons().size());
+        assertEquals(
+                PaletteFlyoutPlugin.toolbarIdForGroup(2), activeToolbars.get(1).contributionId());
+        assertEquals(1, activeToolbars.get(1).buttons().size());
+        assertEquals("Parameter", activeToolbars.get(1).buttons().get(0).tooltipKey());
+
+        // Assigning Tool Details to Group 2 shares Group 2 cleanly with Parameter.
+        findChoiceByLabel(contributedSettings, "Tool Details").binding().write("2");
+        assertEquals(2, activeToolbars.size());
+        assertEquals(2, activeToolbars.get(1).buttons().size());
+
+        // Moving both back to Group 1 empties Group 2, so Group 2 is removed automatically.
+        findChoiceByLabel(contributedSettings, "Parameter").binding().write("1");
+        findChoiceByLabel(contributedSettings, "Tool Details").binding().write("1");
+        assertEquals(1, activeToolbars.size());
+        assertEquals(3, activeToolbars.get(0).buttons().size());
+
+        // Assign Parameter to Group 2, then delete Group 2 via the Delete Group selector.
+        findChoiceByLabel(contributedSettings, "Parameter").binding().write("2");
+        assertEquals(2, activeToolbars.size());
+        final SettingsControl.Choice deleteGroupChoice = contributedSettings.stream()
                 .map(SettingsContribution::control)
-                .filter(SettingsControl.Toggle.class::isInstance)
-                .map(SettingsControl.Toggle.class::cast)
-                .filter(toggle -> "Deformer".equals(toggle.label()))
+                .filter(SettingsControl.Choice.class::isInstance)
+                .map(SettingsControl.Choice.class::cast)
+                .filter(choice -> "palette-flyout.delete-group".equals(choice.id()))
                 .findFirst()
                 .orElseThrow();
-        assertTrue(deformerToggle.binding().read());
+        deleteGroupChoice.binding().write("2");
+        assertEquals(1, activeToolbars.size());
+        assertEquals(3, activeToolbars.get(0).buttons().size());
 
-        // Open Deformer flyout, then hide Deformer in settings: flyout closes and button disappears.
+        // Hiding Deformer closes its open flyout and removes its sidebar button.
         final VerticalToolbarContribution.ToolButton deformerButton =
-                activeToolbar.get().buttons().get(0);
+                activeToolbars.get(0).buttons().get(0);
         actions.get(deformerButton.actionId()).handler().accept(null);
-        deformerToggle.binding().write(false);
-
-        assertFalse(deformerToggle.binding().read());
+        findChoiceByLabel(contributedSettings, "Deformer").binding().write(PaletteFlyoutSettings.HIDDEN_VALUE);
         assertEquals(1, closeCount.get());
-        assertEquals(1, activeToolbar.get().buttons().size());
-        assertEquals("Tool Details", activeToolbar.get().buttons().get(0).tooltipKey());
-
-        // Re-enabling Deformer restores the button in sorted order.
-        deformerToggle.binding().write(true);
-        assertEquals(2, activeToolbar.get().buttons().size());
-        assertEquals("Deformer", activeToolbar.get().buttons().get(0).tooltipKey());
+        assertEquals(2, activeToolbars.get(0).buttons().size());
 
         plugin.disable();
         assertTrue(contributedSettings.isEmpty());
+    }
+
+    private static SettingsControl.Choice findChoiceByLabel(
+            final List<SettingsContribution> contributions, final String label) {
+        return contributions.stream()
+                .map(SettingsContribution::control)
+                .filter(SettingsControl.Choice.class::isInstance)
+                .map(SettingsControl.Choice.class::cast)
+                .filter(choice -> label.equals(choice.label()))
+                .findFirst()
+                .orElseThrow();
     }
 
     private static PluginContext stubContext(
