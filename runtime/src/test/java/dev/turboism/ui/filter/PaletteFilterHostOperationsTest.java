@@ -101,23 +101,31 @@ class PaletteFilterHostOperationsTest {
     }
 
     @Test
-    void frameworkPlacementKeepsFilterLeftAndNativeToolbarRightAndRestoresHostToolbar() {
+    void frameworkPlacementStacksFilterAboveNativeToolbarWithoutOverlapAndRestoresHostToolbar() {
         onEdt(() -> {
             final JPanel parent = new JPanel(new BorderLayout());
             final JPanel nativeToolbar = new JPanel();
-            nativeToolbar.setPreferredSize(new Dimension(120, 26));
+            nativeToolbar.setPreferredSize(new Dimension(220, 26));
             nativeToolbar.add(new JButton("native"));
             parent.add(nativeToolbar, BorderLayout.NORTH);
             final JPanel filter = new JPanel();
-            filter.setPreferredSize(new Dimension(140, 26));
+            filter.setPreferredSize(new Dimension(140, 30));
 
             final ToolbarPlacement placement = PaletteToolbarSupport.attachToolbarContribution(nativeToolbar, filter);
-            parent.setSize(500, 30);
+            // Narrower than filter + nativeToolbar combined widths to verify stacked rows never overlap.
+            parent.setSize(180, 100);
             parent.doLayout();
             nativeToolbar.getParent().doLayout();
 
             assertEquals(0, filter.getX());
-            assertEquals(nativeToolbar.getParent().getWidth(), nativeToolbar.getX() + nativeToolbar.getWidth());
+            assertEquals(0, filter.getY());
+            assertEquals(180, filter.getWidth());
+            assertEquals(30, filter.getHeight());
+            assertEquals(0, nativeToolbar.getX());
+            assertEquals(30, nativeToolbar.getY());
+            assertEquals(180, nativeToolbar.getWidth());
+            assertEquals(26, nativeToolbar.getHeight());
+            assertFalse(filter.getBounds().intersects(nativeToolbar.getBounds()));
 
             placement.detach();
             assertSame(parent, nativeToolbar.getParent());

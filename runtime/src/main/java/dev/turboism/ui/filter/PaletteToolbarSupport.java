@@ -128,13 +128,16 @@ final class PaletteToolbarSupport {
 
     private static final Color PLACEHOLDER_COLOR = new Color(150, 150, 150);
     private static final Color CLEAR_BUTTON_COLOR = new Color(70, 70, 70);
-    private static final int FILTER_PANEL_RIGHT_PADDING = 8;
-    private static final int TOOLBAR_WRAPPER_HGAP = 8;
+    private static final int FILTER_ROW_VERTICAL_PADDING = 2;
+    private static final int FILTER_ROW_HORIZONTAL_PADDING = 4;
+    private static final int FILTER_ROW_HEIGHT = FILTER_PANEL_HEIGHT + FILTER_ROW_VERTICAL_PADDING * 2;
     private static final int LOG_BUTTON_HGAP = 2;
     private static final int CLEAR_BUTTON_RIGHT_MARGIN = 4;
     private static final float CLEAR_BUTTON_FONT_SIZE = 13f;
     private static final int LOG_LEVEL_BUTTON_COUNT = 3;
     private static final Dimension FILTER_PANEL_SIZE = new Dimension(FILTER_PANEL_WIDTH, FILTER_PANEL_HEIGHT);
+    private static final Dimension FILTER_ROW_SIZE = new Dimension(FILTER_PANEL_WIDTH, FILTER_ROW_HEIGHT);
+    private static final Dimension FILTER_ROW_MAX_SIZE = new Dimension(Integer.MAX_VALUE, FILTER_ROW_HEIGHT);
     private static final Dimension CLEAR_BUTTON_SIZE = new Dimension(CLEAR_BUTTON_WIDTH, CLEAR_BUTTON_HEIGHT);
     private static final Insets FILTER_TEXT_MARGIN = new Insets(0, TEXT_LEFT_INSET, 0, TEXT_RIGHT_INSET);
     private static final Insets ZERO_INSETS = new Insets(0, 0, 0, 0);
@@ -153,7 +156,6 @@ final class PaletteToolbarSupport {
         final JPanel filterPanel = new JPanel(new BorderLayout());
         filterPanel.setName(FILTER_PANEL_NAME);
         filterPanel.setOpaque(false);
-        filterPanel.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, FILTER_PANEL_RIGHT_PADDING));
         filterPanel.setPreferredSize(FILTER_PANEL_SIZE);
         filterPanel.setMinimumSize(FILTER_PANEL_SIZE);
         filterPanel.setMaximumSize(FILTER_PANEL_SIZE);
@@ -249,7 +251,7 @@ final class PaletteToolbarSupport {
         return new FilterBox(filterPanel, filterField, clearButton);
     }
 
-    /** Framework-owned placement: contribution left, untouched host toolbar right. */
+    /** Places the contribution in a dedicated row above the host toolbar to prevent icon overlap. */
     static ToolbarPlacement attachToolbarContribution(final Container toolbar, final JComponent contribution) {
         Objects.requireNonNull(toolbar, "toolbar");
         Objects.requireNonNull(contribution, "contribution");
@@ -265,13 +267,13 @@ final class PaletteToolbarSupport {
         final Object constraint =
                 layout instanceof BorderLayout ? ((BorderLayout) layout).getConstraints(toolbar) : null;
         final int index = parent.getComponentZOrder(toolbar);
-        final JPanel wrapper = new JPanel(new BorderLayout(TOOLBAR_WRAPPER_HGAP, 0));
+        final JPanel wrapper = new JPanel(new BorderLayout());
         wrapper.setOpaque(false);
         wrapper.putClientProperty(TOOLBAR_ROW_MARKER_KEY, Boolean.TRUE);
 
         parent.remove(toolbar);
-        wrapper.add(contribution, BorderLayout.WEST);
-        wrapper.add(toolbar, BorderLayout.EAST);
+        wrapper.add(contribution, BorderLayout.NORTH);
+        wrapper.add(toolbar, BorderLayout.CENTER);
         if (constraint != null) {
             parent.add(wrapper, constraint);
         } else {
@@ -295,6 +297,14 @@ final class PaletteToolbarSupport {
             state.filterText = PaletteFilterHostOperations.normalize(text);
             onTextChanged.accept(text);
         });
+        state.filterBox.panel.setBorder(BorderFactory.createEmptyBorder(
+                FILTER_ROW_VERTICAL_PADDING,
+                FILTER_ROW_HORIZONTAL_PADDING,
+                FILTER_ROW_VERTICAL_PADDING,
+                FILTER_ROW_HORIZONTAL_PADDING));
+        state.filterBox.panel.setPreferredSize(FILTER_ROW_SIZE);
+        state.filterBox.panel.setMinimumSize(FILTER_ROW_SIZE);
+        state.filterBox.panel.setMaximumSize(FILTER_ROW_MAX_SIZE);
         state.toolbarPlacement = attachToolbarContribution(toolbar, state.filterBox.panel);
     }
 
