@@ -1040,8 +1040,7 @@ final class NativeMirrorOperations {
                 continue;
             }
             final float dstKey = mapKey(srcKey, mapping);
-            final Object match =
-                    handles.morphSetFindKeyform.invokeExact(dstMorphSet, mapping.dstParamGuidObj, dstKey);
+            final Object match = handles.morphSetFindKeyform.invokeExact(dstMorphSet, mapping.dstParamGuidObj, dstKey);
             final Object dstForm = match != null ? match : handles.duplicateForm(resolveBaseKeyform(dstObj));
             mirrorSingleForm(
                     modelSource,
