@@ -53,6 +53,7 @@ dev.turboism.adapter.cubism.optimization.scenehandler.InputAndRenderWeavesArtifa
 dev.turboism.adapter.cubism.optimization.warpgrid.WarpGridInterpolationArtifactTest.* # requires TURBOISM_CUBISM_REF exact-host evidence.
 dev.turboism.adapter.cubism.optimization.drag.EditDragResponsivenessArtifactTest.* # requires local reviewed Cubism reference JARs; offline runs skip by design.
 dev.turboism.adapter.cubism.optimization.physics.PhysicsAccelerationArtifactTest.* # requires local reviewed Cubism reference JARs; offline runs skip by design.
+dev.turboism.adapter.cubism.optimization.physicsopen.PhysicsOpenArtifactTest.* # requires local reviewed Cubism reference JARs; offline runs skip by design.
 dev.turboism.adapter.cubism.optimization.animation.AnimationAccelerationArtifactTest.* # requires local reviewed Cubism reference JARs; offline runs skip by design.
 dev.turboism.adapter.cubism.optimization.lineupload.LineRendererUploadSplitArtifactTest.* # requires TURBOISM_CUBISM_REF exact-host evidence.
 dev.turboism.adapter.cubism.optimization.paramrow.ParameterRowRepaintArtifactTest.* # requires TURBOISM_CUBISM_REF exact-host evidence.

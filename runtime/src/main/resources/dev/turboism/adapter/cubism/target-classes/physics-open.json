@@ -1,0 +1,15 @@
+{
+  "default": [
+    "com/live2d/cubism/doc/modeling/ui/viewer/m"
+  ],
+  "values": {
+    "default": {
+      "previewHolderOwner": "com/live2d/cubism/doc/modeling/ui/viewer/m",
+      "previewHolderConstructorDescriptor": "(Lcom/live2d/cubism/doc/model/CModelSource;Lcom/live2d/cubism/doc/model/CModel;Ljava/lang/String;)V",
+      "unusedRenderWrapperOwner": "com/live2d/cubism/doc/modeling/ui/viewer/gl_testDraw/ModelDrawWrapper",
+      "unusedRenderWrapperField": "e",
+      "unusedRenderWrapperFieldDescriptor": "Lcom/live2d/cubism/doc/modeling/ui/viewer/gl_testDraw/ModelDrawWrapper;",
+      "unusedRenderWrapperConstructorDescriptor": "(Lcom/live2d/cubism/doc/modeling/ui/viewer/m;)V"
+    }
+  }
+}
