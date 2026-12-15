@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.paletteflyout
-version: 0.68.11
+version: 0.68.12
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Adds Photoshop-style vertical-strip flyout toggles for native Cubism palettes an
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.11` |
+| Version | `0.68.12` |
 | Plugin ID | `dev.turboism.plugin.paletteflyout` |
 | Category | `workflow` |
 | Tags | palette, flyout, workflow, floating-window |
@@ -66,6 +66,9 @@ Full matrix: [compatibility matrix](../../compatibility/cubism/plugins.md)
 - `turboism.ui.panel.contribute` (`application`): Discover live workspace palette tabs and borrow them into the shared vertical-toolbar flyout.
 - `turboism.ui.toolbar.main.contribute` (`application`): Attach palette flyout icon buttons to the vertical tool strip.
 - `turboism.action.register` (`application`): Register per-palette toggle actions for the vertical tool-strip buttons.
+- `turboism.config.plugin.read` (`application`): Read persisted per-panel visibility preferences for the right sidebar.
+- `turboism.config.plugin.write` (`application`): Save per-panel visibility preferences for the right sidebar.
+- `turboism.ui.settings.contribute` (`application`): Contribute per-panel visibility toggles in Plugin Settings.
 
 ## Privacy and data
 
@@ -83,6 +86,10 @@ Full matrix: [compatibility matrix](../../compatibility/cubism/plugins.md)
 - Disabling the plugin immediately closes any active flyout and restores the borrowed tab to its original dock box.
 
 ## Changelog
+
+### 0.68.12
+
+- Add per-panel visibility toggles in Plugin Settings so users can choose which panels appear in the right sidebar strip.
 
 ### 0.68.11
 
