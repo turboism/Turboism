@@ -79,6 +79,7 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
     private final java.util.function.Supplier<Locale> effectiveLocale;
     private final dev.turboism.adapter.cubism.mesh.MeshToolCoordinator meshToolCoordinator;
     private final dev.turboism.adapter.cubism.modeling.ModelingToolCoordinator modelingToolCoordinator;
+    private final dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator projectFileLifecycle;
 
     static CubismModelAccess productionEditorAccess(
             final VerifiedMemberResolver resolver, final String sessionId, final RuntimeCoreModelBackend coreBackend) {
@@ -450,6 +451,46 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
             final java.util.function.Supplier<Locale> effectiveLocale,
             final dev.turboism.adapter.cubism.mesh.MeshToolCoordinator meshToolCoordinator,
             final dev.turboism.adapter.cubism.modeling.ModelingToolCoordinator modelingToolCoordinator) {
+        this(
+                factory,
+                editorResolverFactory,
+                editorAccessFactory,
+                mainToolbarResolverFactory,
+                embeddedPanelResolverFactory,
+                boundingBoxOverlayResolverFactory,
+                editorUiPluginResources,
+                editorUiActionRouter,
+                embeddedPanelActivation,
+                topMenuResolverFactory,
+                dockMaintenance,
+                appearanceProviderFactory,
+                workspaceResolverFactory,
+                coreBackendFactory,
+                effectiveLocale,
+                meshToolCoordinator,
+                modelingToolCoordinator,
+                null);
+    }
+
+    VerifiedHostAdapterConnector(
+            final VerifiedAdapterFactory factory,
+            final EditorResolverFactory editorResolverFactory,
+            final EditorAccessFactory editorAccessFactory,
+            final MainToolbarResolverFactory mainToolbarResolverFactory,
+            final EmbeddedPanelResolverFactory embeddedPanelResolverFactory,
+            final BoundingBoxOverlayResolverFactory boundingBoxOverlayResolverFactory,
+            final EditorUiPluginResourceRegistry editorUiPluginResources,
+            final dev.turboism.ui.action.RuntimeEditorUiActionRouter editorUiActionRouter,
+            final RuntimeEmbeddedPanelActivationCoordinator embeddedPanelActivation,
+            final TopMenuResolverFactory topMenuResolverFactory,
+            final dev.turboism.ui.panel.RuntimeDockMaintenanceCoordinator dockMaintenance,
+            final AppearanceProviderFactory appearanceProviderFactory,
+            final WorkspaceResolverFactory workspaceResolverFactory,
+            final CoreBackendFactory coreBackendFactory,
+            final java.util.function.Supplier<Locale> effectiveLocale,
+            final dev.turboism.adapter.cubism.mesh.MeshToolCoordinator meshToolCoordinator,
+            final dev.turboism.adapter.cubism.modeling.ModelingToolCoordinator modelingToolCoordinator,
+            final dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator projectFileLifecycle) {
         this.factory = Objects.requireNonNull(factory, "factory");
         this.editorResolverFactory = Objects.requireNonNull(editorResolverFactory, "editorResolverFactory");
         this.editorAccessFactory = Objects.requireNonNull(editorAccessFactory, "editorAccessFactory");
@@ -480,6 +521,7 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
         this.effectiveLocale = Objects.requireNonNull(effectiveLocale, "effectiveLocale");
         this.meshToolCoordinator = Objects.requireNonNull(meshToolCoordinator, "meshToolCoordinator");
         this.modelingToolCoordinator = Objects.requireNonNull(modelingToolCoordinator, "modelingToolCoordinator");
+        this.projectFileLifecycle = projectFileLifecycle;
     }
 
     @Override
@@ -1173,7 +1215,8 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                                         editorUiPluginResources,
                                         installedResourceOwner == null
                                                 ? (reference, disabled) -> Optional.empty()
-                                                : installedResourceOwner::resolve),
+                                                : installedResourceOwner::resolve,
+                                        projectFileLifecycle),
                                 editorUiActionRouter));
                         providers.add(new HorizontalToolbarContributionProvider(
                                 EditorUiProviderAdmission.admitted(

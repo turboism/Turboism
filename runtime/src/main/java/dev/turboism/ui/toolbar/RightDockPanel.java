@@ -10,6 +10,7 @@ import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.Insets;
 import java.awt.Point;
+import java.awt.event.HierarchyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.util.ArrayList;
@@ -96,6 +97,7 @@ public final class RightDockPanel extends JPanel {
     private String lastTabId;
     private String activeTabId;
     private Consumer<Boolean> modeChangeHandler;
+    private Runnable dismissFlyoutsHandler;
     private boolean expanded;
     private int expandedWidth = DEFAULT_EXPANDED_WIDTH;
     private int currentWidth = STRIP_WIDTH;
@@ -156,6 +158,12 @@ public final class RightDockPanel extends JPanel {
         add(expandedPane, BorderLayout.CENTER);
         add(iconStrip, BorderLayout.EAST);
         applyWidth(STRIP_WIDTH);
+        addHierarchyListener(event -> {
+            if ((event.getChangeFlags() & (HierarchyEvent.SHOWING_CHANGED | HierarchyEvent.DISPLAYABILITY_CHANGED)) != 0
+                    && !isShowing()) {
+                dismissAndCollapse();
+            }
+        });
     }
 
     /** Finds the enclosing right dock for a vertical-toolbar anchor button, if present. */
@@ -272,6 +280,36 @@ public final class RightDockPanel extends JPanel {
     /** Attaches the flyout host callback notified when switching between collapsed and expanded mode. */
     public void setModeChangeHandler(final Consumer<Boolean> handler) {
         this.modeChangeHandler = handler;
+    }
+
+    /** Attaches the flyout host callback that closes all floating flyouts anchored to this dock. */
+    public void setDismissFlyoutsHandler(final Runnable handler) {
+        this.dismissFlyoutsHandler = handler;
+    }
+
+    /** Immediately collapses the dock and closes all open floating flyouts anchored to it. */
+    public void dismissAndCollapse() {
+        if (expanded) {
+            stopAnimation();
+            expanded = false;
+            final TabEntry activeEntry = findTabById(activeTabId);
+            final boolean hadContent = hasMountedContent();
+            expandedPane.setVisible(false);
+            iconStrip.setVisible(true);
+            activeTabId = null;
+            updateTabStyles();
+            applyWidth(STRIP_WIDTH);
+            if (hadContent && activeEntry != null) {
+                activeEntry.trigger().run();
+            }
+            if (modeChangeHandler != null) {
+                modeChangeHandler.accept(false);
+            }
+            refreshLayout();
+        }
+        if (dismissFlyoutsHandler != null) {
+            dismissFlyoutsHandler.run();
+        }
     }
 
     /** Switches the dock to expanded multi-tab mode, hiding the icon strip with a smooth transition. */

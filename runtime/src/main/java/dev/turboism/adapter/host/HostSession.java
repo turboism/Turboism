@@ -146,7 +146,8 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
                 VerifiedHostAdapterConnector.productionCoreBackendFactory(),
                 checkedLocale,
                 sessionCoordinators.meshToolCoordinator(),
-                sessionCoordinators.modelingToolCoordinator());
+                sessionCoordinators.modelingToolCoordinator(),
+                sessionCoordinators.projectFileLifecycle());
     }
 
     private static java.util.function.Supplier<java.util.Locale> fixedLocale(final java.util.Locale effectiveLocale) {
