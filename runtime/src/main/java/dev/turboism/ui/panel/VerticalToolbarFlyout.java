@@ -1,5 +1,6 @@
 package dev.turboism.ui.panel;
 
+import dev.turboism.mapping.verification.ReviewedResourceTable;
 import dev.turboism.ui.toolbar.RightDockPanel;
 import dev.turboism.ui.toolbar.VerifiedVerticalToolbarHostOperations;
 import dev.turboism.ui.toolbar.VerifiedVerticalToolbarHostOperations.FlyoutAnchor;
@@ -16,6 +17,8 @@ import java.awt.Rectangle;
 import java.awt.Window;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -29,6 +32,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import javax.swing.BorderFactory;
 import javax.swing.JComponent;
 import javax.swing.JDialog;
+import javax.swing.JFrame;
 import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
@@ -65,6 +69,11 @@ final class VerticalToolbarFlyout {
     private static final int STACK_TOP_RESERVE = 32;
     private static final int STACK_BOTTOM_RESERVE = 8;
     private static final String BORDER_COLOR_KEY = "Separator.foreground";
+    private static final String HOST_NAMES_TABLE = "optimization-host-names";
+    private static final String COLOR_CHOOSER_OWNER = "colorChooserOwner";
+    private static final String COLOR_CHOOSER_PREFIX =
+            ReviewedResourceTable.baselineValue(HOST_NAMES_TABLE, COLOR_CHOOSER_OWNER)
+                            .replace('/', '.') + "$";
 
     private final SharedHost host;
     private final Object token;
@@ -640,7 +649,35 @@ final class VerticalToolbarFlyout {
             dialog.setUndecorated(true);
             dialog.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
             dialog.getRootPane().putClientProperty(FLYOUT_WINDOW_PROPERTY, Boolean.TRUE);
+            dialog.addWindowFocusListener(new WindowAdapter() {
+                @Override
+                public void windowLostFocus(final WindowEvent event) {
+                    if (event.getOppositeWindow() instanceof JFrame popup && popup.isUndecorated()) {
+                        SwingUtilities.invokeLater(() -> fitColorChooser(popup));
+                    }
+                }
+            });
             return dialog;
+        }
+
+        /** Cubism can pack the chooser before its color wheel reports its preferred size. */
+        private static void fitColorChooser(final JFrame popup) {
+            if (!popup.isShowing()
+                    || NativeComponentTree.flatten(popup.getContentPane()).stream()
+                            .noneMatch(
+                                    component -> component.getClass().getName().startsWith(COLOR_CHOOSER_PREFIX))) {
+                return;
+            }
+            final Dimension preferred = popup.getPreferredSize();
+            final Rectangle bounds = popup.getBounds();
+            if (bounds.width >= preferred.width && bounds.height >= preferred.height) {
+                return;
+            }
+            bounds.width = Math.max(bounds.width, preferred.width);
+            bounds.height = Math.max(bounds.height, preferred.height);
+            popup.setBounds(FlyoutBoundsStore.clampToVisibleScreen(bounds, popup));
+            popup.validate();
+            popup.repaint();
         }
 
         private static void applyBorder(final JPanel panel) {
