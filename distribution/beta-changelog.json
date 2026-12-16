@@ -1,5 +1,20 @@
 [
   {
+    "version": "0.70.14-beta.4",
+    "date": "2026-12-16",
+    "previousVersion": "0.70.14-beta.3",
+    "sections": {
+      "changed": [
+        {
+          "en": "Fix the Inspector color wheel on first open from a sidebar flyout (#632)"
+        },
+        {
+          "en": "fix(update): serve incremental stable and beta changelogs in the update window and API (#631)"
+        }
+      ]
+    }
+  },
+  {
     "version": "0.70.14-beta.3",
     "date": "2026-12-16",
     "previousVersion": "0.70.14-beta.2",
