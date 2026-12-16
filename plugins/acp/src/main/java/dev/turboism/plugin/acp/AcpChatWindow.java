@@ -1510,7 +1510,7 @@ final class AcpChatWindow implements AcpChatController.View {
         updateAgentDetail();
         updatePermissionModeSelector();
         final AtomicBoolean composing = configurePromptKeys(prompt, this::submitOrComplete);
-        slashCommands.bind(composing);
+        slashCommands.bind(composing, localization, composerTrack);
         bindPromptHistory(KeyEvent.VK_UP, DefaultEditorKit.upAction, composing);
         bindPromptHistory(KeyEvent.VK_DOWN, DefaultEditorKit.downAction, composing);
         configureDisclosures();
