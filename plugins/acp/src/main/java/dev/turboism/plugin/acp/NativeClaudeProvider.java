@@ -34,6 +34,7 @@ final class NativeClaudeProvider extends NativeAgentProvider {
         arguments.addAll(List.of(params.containsKey("sessionId") ? "--resume" : "--session-id", host.sessionId()));
         connection = host.startProcess(this, arguments, Map.of(), this::event);
         final var initialized = await(control(Map.of("subtype", "initialize")));
+        publishCommands(initialized.get(COMMANDS));
         choices.put(
                 "permissions",
                 List.of(
@@ -131,7 +132,10 @@ final class NativeClaudeProvider extends NativeAgentProvider {
         });
     }
 
+    private static final String SLASH_COMMANDS = "slash_commands";
+
     private synchronized void event(final Map<String, Object> message) {
+        if (message.containsKey(SLASH_COMMANDS)) publishCommands(message.get(SLASH_COMMANDS));
         final var future = runningPrompt();
         if (future == null && !"control_request".equals(message.get("type"))) return;
         switch (text(message.get("type"))) {

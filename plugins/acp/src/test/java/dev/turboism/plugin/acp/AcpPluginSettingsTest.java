@@ -29,6 +29,23 @@ import org.junit.jupiter.api.Test;
 final class AcpPluginSettingsTest {
 
     @Test
+    void quickCommandsKeepCustomTextAndExplicitDeletionsAcrossSessions() {
+        final MemoryConfig config = new MemoryConfig();
+        final var custom = new AcpQuickCommands.Command("Review", "Check angles\nCheck \"physics\"");
+        try (var settings = new AcpPluginSettings(config, logger())) {
+            assertEquals(4, settings.quickCommands().size());
+            assertTrue(settings.saveQuickCommands(List.of(custom)));
+        }
+        try (var settings = new AcpPluginSettings(config, logger())) {
+            assertEquals(List.of(custom), settings.quickCommands());
+            assertTrue(settings.saveQuickCommands(List.of()));
+        }
+        try (var settings = new AcpPluginSettings(config, logger())) {
+            assertTrue(settings.quickCommands().isEmpty());
+        }
+    }
+
+    @Test
     void projectAccessPersistsAcrossSessions(@org.junit.jupiter.api.io.TempDir final java.nio.file.Path state)
             throws Exception {
         final AcpProjectAccess access = new AcpProjectAccess(state);

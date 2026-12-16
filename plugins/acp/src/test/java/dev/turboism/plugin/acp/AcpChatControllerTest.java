@@ -444,6 +444,50 @@ final class AcpChatControllerTest {
     }
 
     @Test
+    void advertisedCommandsKeepTheirLeadingSlashAndPreserveInitialInstructions() throws Exception {
+        final Fixture fixture = new Fixture();
+        final CapturingTransport transport = new CapturingTransport();
+        final var received = new java.util.concurrent.CompletableFuture<List<String>>();
+        try (AcpClient client = new AcpClient(transport, new AcpListener() {
+                    @Override
+                    public void availableCommands(AcpClient source, String sessionId, List<String> commands) {
+                        received.complete(commands);
+                    }
+                });
+                AcpChatController controller = fixture.controller()) {
+            set(controller, "client", client);
+            set(controller, "session", configuredSession("sess-1"));
+            writeAgentMessage(
+                    transport,
+                    Map.of(
+                            "jsonrpc",
+                            "2.0",
+                            "method",
+                            "session/update",
+                            "params",
+                            Map.of(
+                                    "sessionId",
+                                    "sess-1",
+                                    "update",
+                                    Map.of(
+                                            "sessionUpdate",
+                                            "available_commands_update",
+                                            "availableCommands",
+                                            List.of(Map.of("name", "review"), Map.of("name", "/review"))))));
+            assertEquals(List.of("/review"), received.get(2, java.util.concurrent.TimeUnit.SECONDS));
+            controller.sendPrompt("/review changes");
+            final var request = transport.request();
+            assertEquals("/review changes", promptText(request));
+            writeAgentMessage(
+                    transport,
+                    Map.of("jsonrpc", "2.0", "id", request.get("id"), "result", Map.of("stopReason", "end_turn")));
+            fixture.view.awaitTimeline("complete:end_turn");
+            controller.sendPrompt("/reviewer");
+            assertTrue(promptText(transport.requestAt(1)).startsWith(AcpChatController.SYSTEM_BOUNDARY));
+        }
+    }
+
+    @Test
     void userInitialPromptAndReferencesAppearOnlyOnTheFirstTurn() throws Exception {
         final Fixture fixture = new Fixture();
         fixture.config.values.put("initialPrompt", "Prefer concise Cubism edits.");

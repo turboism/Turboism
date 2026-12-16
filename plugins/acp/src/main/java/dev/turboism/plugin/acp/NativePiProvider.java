@@ -66,6 +66,7 @@ final class NativePiProvider extends NativeAgentProvider {
                 this::event);
         final var state = await(command("get_state", Map.of()));
         final var commands = await(command("get_commands", Map.of()));
+        publishCommands(commands.get(COMMANDS));
         if (list(commands.get("commands")).stream()
                 .noneMatch(raw -> "turboism-mcp-ready".equals(object(raw).get("name"))))
             throw new IOException("Pi could not load the bundled Turboism MCP extension; check CLI diagnostics");

@@ -14,8 +14,8 @@ import java.awt.Shape;
 import java.awt.Window;
 import java.awt.geom.RoundRectangle2D;
 import javax.swing.BorderFactory;
-import javax.swing.JFrame;
 import javax.swing.JPanel;
+import javax.swing.RootPaneContainer;
 
 /**
  * Wraps an undecorated window body with a thin, subtle drop shadow when per-pixel translucency
@@ -44,16 +44,18 @@ final class AcpWindowShadow extends JPanel {
         add(body, BorderLayout.CENTER);
     }
 
-    /** Installs a thin shadow shell around {@code body} on {@code frame} and wires maximize state. */
-    static AcpWindowShadow install(final JFrame frame, final JPanel body) {
+    /** Keeps frame and dialog edges consistent across display capabilities. */
+    static <W extends Window & RootPaneContainer> AcpWindowShadow install(final W frame, final JPanel body) {
         final boolean supported = supportsPerPixelTranslucency(frame);
         if (supported) {
             frame.setBackground(TRANSPARENT);
             frame.getRootPane().setOpaque(false);
         }
         final AcpWindowShadow shell = new AcpWindowShadow(body, supported);
-        frame.addWindowStateListener(event -> shell.setMaximized(isMaximized(frame)));
-        shell.setMaximized(isMaximized(frame));
+        if (frame instanceof Frame owner) {
+            owner.addWindowStateListener(event -> shell.setMaximized(isMaximized(owner)));
+            shell.setMaximized(isMaximized(owner));
+        }
         return shell;
     }
 
@@ -187,7 +189,7 @@ final class AcpWindowShadow extends JPanel {
         final Graphics2D g = (Graphics2D) graphics.create();
         try {
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            g.setColor(AcpChatTheme.border());
+            g.setColor(AcpChatTheme.inputOutline());
             if (translucent) {
                 g.draw(new RoundRectangle2D.Float(bodyX, bodyY, bodyW - 1F, bodyH - 1F, WINDOW_ARC, WINDOW_ARC));
             } else {

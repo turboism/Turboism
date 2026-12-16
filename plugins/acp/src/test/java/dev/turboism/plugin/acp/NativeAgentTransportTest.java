@@ -41,6 +41,9 @@ final class NativeAgentTransportTest {
             assertEquals("answer", fixture.text.toString());
             assertTrue(fixture.session.durableSessionsAvailable());
             assertFalse(fixture.session.capabilities().listSessions());
+            if (protocol == AgentProtocol.PI) {
+                assertEquals(List.of("/review"), fixture.client.commands(fixture.session.sessionId()));
+            }
         }
     }
 
@@ -100,6 +103,27 @@ final class NativeAgentTransportTest {
                                     .get("behavior"));
                 case PI -> assertEquals(false, decision.get("confirmed"));
                 default -> fail();
+            }
+        }
+    }
+
+    @Test
+    void persistentModeOverridesOnlyTheSelectedCodexEffort() throws Exception {
+        try (Fixture fixture = new Fixture(AgentProtocol.CODEX)) {
+            fixture.connect();
+            final String id = fixture.session.sessionId();
+            for (String state : List.of("on", "off")) {
+                fixture.client
+                        .setConfigOption(id, "codex_persistent", state)
+                        .result()
+                        .get(2, TimeUnit.SECONDS);
+                final var turn = fixture.client.prompt(id, "work");
+                assertEquals(
+                        "on".equals(state) ? "persistent" : "high",
+                        object(fixture.raw.turnStarts.poll(2, TimeUnit.SECONDS).get("params"))
+                                .get("effort"));
+                fixture.raw.finish(false);
+                assertEquals("end_turn", turn.get(2, TimeUnit.SECONDS));
             }
         }
     }
@@ -1376,7 +1400,17 @@ final class NativeAgentTransportTest {
                         result = Map.of("thread", Map.of("id", "thread-1", "turns", resumedTurns), "model", "model-a");
                     }
                     case "model/list" ->
-                        result = Map.of("data", List.of(Map.of("model", "model-a", "displayName", "Model A")));
+                        result = Map.of(
+                                "data",
+                                List.of(Map.of(
+                                        "model",
+                                        "model-a",
+                                        "displayName",
+                                        "Model A",
+                                        "supportedReasoningEfforts",
+                                        List.of(
+                                                Map.of("reasoningEffort", "high"),
+                                                Map.of("reasoningEffort", "persistent")))));
                     case "turn/start" -> {
                         codexTurnId = "turn-" + ++codexTurnSequence;
                         turnStarts.add(request);
@@ -1441,7 +1475,9 @@ final class NativeAgentTransportTest {
                         data = Map.of("levels", piThinkingLevels);
                     }
                     case "set_thinking_level" -> piThinkingLevel = text(request.get("level"));
-                    case "get_commands" -> data = Map.of("commands", List.of(Map.of("name", "turboism-mcp-ready")));
+                    case "get_commands" ->
+                        data = Map.of(
+                                "commands", List.of(Map.of("name", "turboism-mcp-ready"), Map.of("name", "review")));
                     case "get_available_models" -> data = Map.of("models", List.of(piModelMetadata));
                     case "get_messages" -> data = Map.of("messages", piMessages);
                     case "prompt" -> {

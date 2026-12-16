@@ -1246,6 +1246,7 @@ final class AcpChatController implements AutoCloseable, AcpListener {
             sessionGeneration = generationCounter;
             activeConfigUpdate = null;
         }
+        publishCommands(client.get(), created.sessionId());
         if (created.durableSessionsAvailable()) {
             saveSessionIdSafely(created.sessionId());
         } else {
@@ -1288,6 +1289,11 @@ final class AcpChatController implements AutoCloseable, AcpListener {
                 () -> {
                     if (label != null) view.clearTranscript();
                     onComplete.run();
+                    if (activeGeneration(load.source(), load.sessionId(), generation)) {
+                        view.showCommands(
+                                load.source().commands(load.sessionId()),
+                                load.source().nativeCodex());
+                    }
                     if (label != null) view.showHistory(saved, label);
                     for (ReplayEvent event : replay) {
                         if (label != null && !(event instanceof PlanEvent || event instanceof UsageEvent)) continue;
@@ -1405,6 +1411,8 @@ final class AcpChatController implements AutoCloseable, AcpListener {
                         + USER_REQUEST_MARKER;
             }
         }
+        final boolean command = AcpSlashCommands.matches(text, active.commands(current.sessionId()));
+        if (command) prefix = "";
         if (text.length() > MAX_PROMPT_CHARS - prefix.length()) {
             context.logger().warn("ACP text limit exceeded; prompt was not sent");
             ui(() -> view.showSessionFailure("status.prompt-failed"));
@@ -1465,9 +1473,11 @@ final class AcpChatController implements AutoCloseable, AcpListener {
                 ui(() -> view.showSessionFailure("status.prompt-failed", AcpClient.failureDetails(unwrap(failure))));
                 return;
             }
-            initialPromptPending = false;
-            promptedTargetSdk = targetSdk;
-            if ("end_turn".equals(stopReason) && receivedOutput.get() == outputBefore) {
+            if (!command) {
+                initialPromptPending = false;
+                promptedTargetSdk = targetSdk;
+            }
+            if (!command && "end_turn".equals(stopReason) && receivedOutput.get() == outputBefore) {
                 context.logger().warn("ACP agent returned end_turn without text, thought, image, or tool output");
                 ui(() -> view.showSessionFailure("status.prompt-empty-response"));
             } else {
@@ -1612,7 +1622,14 @@ final class AcpChatController implements AutoCloseable, AcpListener {
 
     @Override
     public void availableCommands(final AcpClient source, final String sessionId, final List<String> commands) {
-        // Slash-command metadata is informational only for now.
+        publishCommands(source, sessionId);
+    }
+
+    private void publishCommands(final AcpClient source, final String sessionId) {
+        if (source == null || !activeSession(source, sessionId)) return;
+        ui(() -> {
+            if (activeSession(source, sessionId)) view.showCommands(source.commands(sessionId), source.nativeCodex());
+        });
     }
 
     @Override
@@ -2354,6 +2371,8 @@ final class AcpChatController implements AutoCloseable, AcpListener {
         void showAuthRequired(List<AcpAuthMethod> methods);
 
         void showConfigOptions(List<AcpConfigOption> options);
+
+        default void showCommands(List<String> commands, boolean nativeCodex) {}
 
         default void showConfigUpdating(final String optionId) {}
 

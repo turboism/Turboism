@@ -14,6 +14,16 @@ import java.util.concurrent.CompletableFuture;
 final class NativeCodexProvider extends NativeAgentProvider {
     static final int MAX_PENDING_START_EVENTS = 64;
     private static final String PERMISSIONS = "permissions";
+    static final String PERSISTENT_OPTION = "codex_persistent";
+    static final String ENABLED = "on";
+    static final String DISABLED = "off";
+    private static final String PERSISTENT = "persistent";
+    private static final String EFFORT = "effort";
+    private static final String VALUE = "value";
+    private static final String NAME = "name";
+    private static final String HIDDEN = "hidden";
+    private static final List<Map<String, String>> PERSISTENT_CHOICES =
+            List.of(Map.of(VALUE, DISABLED, NAME, "Off"), Map.of(VALUE, ENABLED, NAME, "On"));
     private static final String APPROVAL_POLICY = "approvalPolicy";
     private static final String THREAD_ARCHIVE_METHOD = "thread/archive";
     private static final String THREAD_ID_KEY = "threadId";
@@ -110,11 +120,20 @@ final class NativeCodexProvider extends NativeAgentProvider {
                 final var entry = object(raw);
                 if (!text(entry.get("model")).equals(activeModel)) continue;
                 final var levels = new ArrayList<Map<String, String>>();
+                boolean persistent = false;
                 for (Object level : list(entry.get("supportedReasoningEfforts"))) {
                     final String value = text(object(level).get("reasoningEffort"));
+                    if (PERSISTENT.equals(value)) {
+                        persistent = true;
+                        continue;
+                    }
                     if (!value.isBlank()) levels.add(Map.of("value", value, "name", value));
                 }
                 if (!levels.isEmpty()) {
+                    if (persistent && !Boolean.TRUE.equals(entry.get(HIDDEN))) {
+                        choices.put(PERSISTENT_OPTION, PERSISTENT_CHOICES);
+                        selected.put(PERSISTENT_OPTION, DISABLED);
+                    }
                     choices.put("effort", levels);
                     final String defaultEffort = text(entry.get("defaultReasoningEffort"));
                     selected.put(
@@ -160,7 +179,8 @@ final class NativeCodexProvider extends NativeAgentProvider {
                 params.put(APPROVAL_POLICY, automaticApproval ? ON_REQUEST : selected.get(PERMISSIONS));
             }
             if (selected.containsKey("model")) params.put("model", selected.get("model"));
-            if (selected.containsKey("effort")) params.put("effort", selected.get("effort"));
+            if (ENABLED.equals(selected.get(PERSISTENT_OPTION))) params.put(EFFORT, PERSISTENT);
+            else if (selected.containsKey(EFFORT)) params.put(EFFORT, selected.get(EFFORT));
         }
         final Turn turn;
         synchronized (this) {
@@ -205,8 +225,10 @@ final class NativeCodexProvider extends NativeAgentProvider {
         super.configure(id, value);
         if (id.equals("model")) {
             synchronized (configLock) {
-                choices.remove("effort");
-                selected.remove("effort");
+                choices.remove(EFFORT);
+                selected.remove(EFFORT);
+                choices.remove(PERSISTENT_OPTION);
+                selected.remove(PERSISTENT_OPTION);
             }
             rebuildEffort(await(rpc("model/list", Map.of("limit", 100L))));
         }

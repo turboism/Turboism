@@ -148,7 +148,18 @@ final class AcpChatWindow implements AcpChatController.View {
     private static final int CONVERSATION_ARC = 40;
     private static final int CONVERSATION_INSET = 9;
     private static final String PROMPT_HINT = "composer.message-hint";
-    private final JPanel conversation = new JPanel(new BorderLayout()) {
+    private final JPanel conversation = paperPanel(new BorderLayout());
+
+    static JPanel paperPanel(final BorderLayout layout) {
+        return new PaperPanel(layout);
+    }
+
+    private static final class PaperPanel extends JPanel {
+        private PaperPanel(final BorderLayout layout) {
+            super(layout);
+            setOpaque(false);
+        }
+
         @Override
         protected void paintComponent(final Graphics graphics) {
             final Graphics2D g = (Graphics2D) graphics.create();
@@ -161,7 +172,8 @@ final class AcpChatWindow implements AcpChatController.View {
                 g.dispose();
             }
         }
-    };
+    }
+
     private static final int SESSION_PADDING = 8;
     private static final int SESSION_WIDTH = 232;
     private static final int SESSION_TITLE_PADDING = 14;
@@ -223,6 +235,24 @@ final class AcpChatWindow implements AcpChatController.View {
     private final JScrollPane transcriptScroll = new JScrollPane(
             transcript, JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED, JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
     private final JTextArea prompt = new AcpComposerPanel.PromptArea();
+    private final AcpSlashCommands slashCommands = new AcpSlashCommands(prompt);
+    private static final String PERSISTENT_LABEL = "composer.persistent";
+    private static final String PERSISTENT_COMMAND = "/persistent";
+    private static final String NEW_COMMAND = "/new";
+    private static final String COMMAND_PREFIX = "/";
+    private static final String EMPTY_COMMAND = "";
+    private static final Map<String, String> CODEX_OPTIONS = Map.of(
+            "model",
+            "/model",
+            "permissions",
+            "/permissions",
+            "effort",
+            "/effort",
+            NativeCodexProvider.PERSISTENT_OPTION,
+            PERSISTENT_COMMAND);
+    private final Map<String, JButton> localCommands = new LinkedHashMap<>();
+    private List<String> agentCommands = List.of();
+    private boolean nativeCodex;
     private final JButton send = new JButton();
     private final JButton waitToSend = new JButton();
     private final JButton sendNow = new JButton();
@@ -237,6 +267,7 @@ final class AcpChatWindow implements AcpChatController.View {
     private final SubmitSlotPanel submitSlot = new SubmitSlotPanel();
     private AcpComposerPanel composerCard;
     private final JButton composerAgent = new AcpComposerPanel.OptionButton("");
+    private JButton quickCommands;
     private final JButton composerPermissionMode = new AcpComposerPanel.OptionButton("");
     private final JButton composerTargetSdk = new AcpComposerPanel.OptionButton("");
     private final JPanel composerOptions = new JPanel(new AcpComposerPanel.WrapLayout());
@@ -569,6 +600,7 @@ final class AcpChatWindow implements AcpChatController.View {
     @Override
     public void showConnecting(final String agentLabel) {
         if (!acceptingEvents.get()) return;
+        showCommands(List.of(), false);
         connected = false;
         connecting = true;
         prompting = false;
@@ -1477,7 +1509,8 @@ final class AcpChatWindow implements AcpChatController.View {
         initialPrompt.setWrapStyleWord(true);
         updateAgentDetail();
         updatePermissionModeSelector();
-        final AtomicBoolean composing = configurePromptKeys(prompt, this::submitPrompt);
+        final AtomicBoolean composing = configurePromptKeys(prompt, this::submitOrComplete);
+        slashCommands.bind(composing);
         bindPromptHistory(KeyEvent.VK_UP, DefaultEditorKit.upAction, composing);
         bindPromptHistory(KeyEvent.VK_DOWN, DefaultEditorKit.downAction, composing);
         configureDisclosures();
@@ -1541,10 +1574,12 @@ final class AcpChatWindow implements AcpChatController.View {
         prompt.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
             public void insertUpdate(final javax.swing.event.DocumentEvent event) {
                 updateSendEnabled();
+                slashCommands.refresh();
             }
 
             public void removeUpdate(final javax.swing.event.DocumentEvent event) {
                 updateSendEnabled();
+                slashCommands.refresh();
             }
 
             public void changedUpdate(final javax.swing.event.DocumentEvent event) {
@@ -1776,7 +1811,6 @@ final class AcpChatWindow implements AcpChatController.View {
         AcpThemeControls.configureScrollPane(sessionScroll, true);
         sessionPanel.add(sessionScroll, BorderLayout.CENTER);
 
-        conversation.setOpaque(false);
         conversation.setBorder(BorderFactory.createEmptyBorder(
                 CONVERSATION_INSET, CONVERSATION_INSET, CONVERSATION_INSET, CONVERSATION_INSET));
         transcriptScroll.setName("turboism-acp.transcript-scroll");
@@ -2088,12 +2122,17 @@ final class AcpChatWindow implements AcpChatController.View {
         composerOptions.removeAll();
         approvalOptions.removeAll();
         composerOptions.add(attach);
+        if (quickCommands != null) composerOptions.add(quickCommands);
         composerOptions.add(composerAgent);
         composerOptionButtons.clear();
         final List<AcpConfigOption> ordered = new ArrayList<>(options);
         ordered.sort(java.util.Comparator.comparingInt(AcpChatWindow::composerOptionOrder));
         boolean hasAgentPermissionOption = false;
         for (AcpConfigOption option : ordered) {
+            if (NativeCodexProvider.PERSISTENT_OPTION.equals(option.id())) {
+                addPersistentToggle(option);
+                continue;
+            }
             final int role = composerOptionOrder(option);
             if (role == 2) hasAgentPermissionOption = true;
             final boolean isAutoPermissionOverride =
@@ -2173,6 +2212,7 @@ final class AcpChatWindow implements AcpChatController.View {
             updateTargetSdkSelector();
             composerOptions.add(composerTargetSdk);
         }
+        refreshCommands();
         composerOptions.revalidate();
         composerOptions.repaint();
     }
@@ -2727,6 +2767,73 @@ final class AcpChatWindow implements AcpChatController.View {
                 Math.max(component.getWidth(), minimum.width), Math.max(component.getHeight(), minimum.height));
     }
 
+    void setQuickCommandSettings(final AcpPluginSettings settings) {
+        quickCommands = new AcpComposerPanel.OptionButton(localization.text(AcpQuickCommands.TITLE));
+        quickCommands.setName(AcpQuickCommands.BUTTON_NAME);
+        configureCompactButton(quickCommands);
+        quickCommands.addActionListener(ignored ->
+                AcpQuickCommands.show(agentFrame, localization, settings, prompt.getFont(), this::runQuickCommand));
+        rebuildComposerOptions(currentConfigOptions);
+    }
+
+    boolean runQuickCommand(final String text) {
+        if (!connected
+                || dispatchingFollowUp
+                || stopIntent != StopIntent.NONE
+                || attachmentLoads > 0
+                || !pendingAttachments.isEmpty()
+                || text.isBlank()) return false;
+        if (prompting) {
+            followUps.addLast(text);
+            refreshTaskStatus();
+        } else {
+            dispatchPrompt(text, false);
+        }
+        return true;
+    }
+
+    @Override
+    public void showCommands(final List<String> commands, final boolean codex) {
+        agentCommands = List.copyOf(commands);
+        nativeCodex = codex;
+        refreshCommands();
+    }
+
+    private void refreshCommands() {
+        localCommands.clear();
+        if (nativeCodex) {
+            localCommands.put(NEW_COMMAND, newSession);
+            composerOptionButtons.forEach((id, button) -> {
+                final String command = CODEX_OPTIONS.get(id);
+                if (command != null) localCommands.put(command, button);
+            });
+        }
+        final List<String> commands = new ArrayList<>(agentCommands);
+        commands.addAll(localCommands.keySet());
+        slashCommands.setCommands(commands);
+    }
+
+    private void addPersistentToggle(final AcpConfigOption option) {
+        final boolean enabled = NativeCodexProvider.ENABLED.equals(option.currentValue());
+        final JButton button = new AcpComposerPanel.OptionButton(localization.text(PERSISTENT_LABEL));
+        configureCompactButton(button);
+        button.putClientProperty(AcpComposerPanel.ACTIVE_MODE_PROPERTY, enabled);
+        button.setSelected(enabled);
+        button.setEnabled(connected && !configUpdating);
+        button.setToolTipText(PERSISTENT_COMMAND);
+        button.addActionListener(event -> {
+            if (!connected || applyingOptions || configUpdating) return;
+            showConfigUpdating(option.id());
+            onConfig.accept(option.id(), enabled ? NativeCodexProvider.DISABLED : NativeCodexProvider.ENABLED);
+        });
+        composerOptionButtons.put(option.id(), button);
+        composerOptions.add(button);
+    }
+
+    private void submitOrComplete() {
+        if (!slashCommands.complete()) submitPrompt();
+    }
+
     private void submitPrompt() {
         submitPrompt(prompting);
     }
@@ -2735,6 +2842,14 @@ final class AcpChatWindow implements AcpChatController.View {
         if (!connected || dispatchingFollowUp || immediate && !prompting) return;
         final String text = prompt.getText().strip();
         if ((text.isEmpty() && pendingAttachments.isEmpty()) || attachmentLoads > 0) return;
+        final JButton local = localCommands.get(text);
+        if (local != null && prompt.getText().startsWith(COMMAND_PREFIX)) {
+            if (local.isEnabled() && pendingAttachments.isEmpty()) {
+                prompt.setText(EMPTY_COMMAND);
+                local.doClick();
+            }
+            return;
+        }
         if (prompting) {
             if (stopIntent != StopIntent.NONE || text.isEmpty() || !pendingAttachments.isEmpty()) return;
             if (immediate) {
@@ -2750,6 +2865,10 @@ final class AcpChatWindow implements AcpChatController.View {
             if (immediate) onCancel.run();
             return;
         }
+        dispatchPrompt(text, true);
+    }
+
+    private void dispatchPrompt(final String text, final boolean fromComposer) {
         final int selected = sessionList.getSelectedIndex();
         if (selected >= 0) {
             final SessionItem current = sessions.get(selected);
@@ -2768,7 +2887,7 @@ final class AcpChatWindow implements AcpChatController.View {
                 applyingSessions = false;
             }
         }
-        submittedPrompt = text;
+        submittedPrompt = fromComposer ? text : null;
         onPrompt.accept(text);
     }
 
@@ -3103,6 +3222,7 @@ final class AcpChatWindow implements AcpChatController.View {
             public void actionPerformed(final ActionEvent event) {
                 if (composing.get()) return;
                 final boolean older = key == KeyEvent.VK_UP;
+                if (slashCommands.move(older)) return;
                 if (atPromptBoundary(older) && recallPrompt(older)) return;
                 final var action = prompt.getActionMap().get(movement);
                 if (action != null) action.actionPerformed(event);
@@ -3195,6 +3315,7 @@ final class AcpChatWindow implements AcpChatController.View {
     }
 
     private void setConversationControls(final boolean connectionReady, final boolean busy) {
+        if (!connectionReady) slashCommands.hide();
         if (!busy) restoreFollowUps();
         updateSendEnabled();
         attach.setEnabled(!busy && attachmentLoads == 0);
@@ -4506,7 +4627,7 @@ final class AcpChatWindow implements AcpChatController.View {
         return AcpChatTheme.workspace();
     }
 
-    private static void tintPanels(final Component component, final Color color) {
+    static void tintPanels(final Component component, final Color color) {
         if (component instanceof JPanel
                 || component instanceof JScrollPane
                 || component instanceof javax.swing.JViewport

@@ -325,6 +325,10 @@ final class NativeAgentTransport implements AcpTransport {
         return path;
     }
 
+    boolean isCodex() {
+        return launch.protocol() == AgentProtocol.CODEX;
+    }
+
     void sessionId(final String id) {
         sessionId = id;
     }

@@ -11,13 +11,16 @@ import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.Point;
 import java.awt.Rectangle;
+import java.awt.Window;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.event.WindowEvent;
 import javax.swing.BorderFactory;
 import javax.swing.Icon;
 import javax.swing.JButton;
+import javax.swing.JDialog;
 import javax.swing.JFrame;
+import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
 
@@ -78,21 +81,42 @@ final class AcpTitleBar extends JPanel {
         frame.addWindowStateListener(event -> {
             final boolean full = maximized(frame);
             maximize.setIcon(full ? Glyph.RESTORE : Glyph.MAXIMIZE);
-            label(maximize, full ? RESTORE : Glyph.MAXIMIZE.key);
+            label(maximize, localization.text(full ? RESTORE : Glyph.MAXIMIZE.key));
             content.setCursor(Cursor.getDefaultCursor());
         });
     }
 
+    static JPanel dialogHeader(final JDialog dialog, final PluginLocalization language) {
+        final JPanel header = new JPanel(new BorderLayout());
+        header.setBorder(BorderFactory.createEmptyBorder(0, CORNER, 0, 0));
+        header.setPreferredSize(new Dimension(0, HEIGHT));
+        final JLabel heading = new JLabel(dialog.getTitle());
+        heading.setFont(heading.getFont().deriveFont(java.awt.Font.BOLD));
+        header.add(heading, BorderLayout.CENTER);
+        final JButton dismiss = control(Glyph.CLOSE, language);
+        dismiss.addActionListener(event -> dialog.dispose());
+        final JPanel actions = new JPanel(new FlowLayout(FlowLayout.TRAILING, 0, (HEIGHT - CONTROL) / 2));
+        actions.add(dismiss);
+        header.add(actions, BorderLayout.EAST);
+        final Move move = new Move(dialog);
+        header.addMouseListener(move);
+        header.addMouseMotionListener(move);
+        return header;
+    }
+
     private JButton control(final Glyph glyph) {
+        return control(glyph, localization);
+    }
+
+    private static JButton control(final Glyph glyph, final PluginLocalization language) {
         final JButton button = new JButton(glyph);
         AcpThemeControls.styleButton(button, AcpThemeControls.ButtonVariant.GHOST);
         button.setPreferredSize(new Dimension(HEIGHT, CONTROL));
-        label(button, glyph.key);
+        label(button, language.text(glyph.key));
         return button;
     }
 
-    private void label(final JButton button, final String key) {
-        final String text = localization.text(key);
+    private static void label(final JButton button, final String text) {
         button.setToolTipText(text);
         button.getAccessibleContext().setAccessibleName(text);
     }
@@ -158,16 +182,18 @@ final class AcpTitleBar extends JPanel {
     }
 
     private static final class Move extends MouseAdapter {
-        private final JFrame frame;
+        private final Window frame;
         private Point offset;
 
-        Move(final JFrame frame) {
+        Move(final Window frame) {
             this.frame = frame;
         }
 
         @Override
         public void mouseClicked(final MouseEvent event) {
-            if (SwingUtilities.isLeftMouseButton(event) && event.getClickCount() == DOUBLE_CLICK) toggle(frame);
+            if (frame instanceof JFrame owner
+                    && SwingUtilities.isLeftMouseButton(event)
+                    && event.getClickCount() == DOUBLE_CLICK) toggle(owner);
         }
 
         @Override
@@ -179,7 +205,7 @@ final class AcpTitleBar extends JPanel {
 
         @Override
         public void mouseDragged(final MouseEvent event) {
-            if (offset == null || maximized(frame)) return;
+            if (offset == null || frame instanceof Frame owner && maximized(owner)) return;
             frame.setLocation(event.getXOnScreen() - offset.x, event.getYOnScreen() - offset.y);
         }
 
