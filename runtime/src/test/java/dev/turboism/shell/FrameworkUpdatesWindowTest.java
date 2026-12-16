@@ -172,25 +172,23 @@ class FrameworkUpdatesWindowTest {
 
     @Test
     void showsReleaseNotesAndDoesNotInterpretEmbeddedHtml() throws Exception {
-        try (Fixture f = new Fixture(target -> List.of())) {
-            f.planned();
-            f.discovery.notes = java.util.Map.of(
-                    "en", "### Fixed\n\n- Plugin updates\n\n<img src=\"https://example.invalid/tracker\">");
-            edt(() -> {
-                f.window.render();
-                return null;
-            });
+        final String markdown = "### Fixed\n\n- Plugin updates\n\n<img src=\"https://example.invalid/tracker\">";
+        final String nextVersion = "0.45.0";
+        try (Fixture f = new Fixture(
+                target -> List.of(),
+                row -> "",
+                (from, to, locale) -> nextVersion.equals(to) ? Optional.empty() : Optional.of(markdown))) {
+            await(() -> f.window.releaseNotesPane().getText().contains("Fixed"));
             final String html = edt(() -> f.window.releaseNotesPane().getText());
             assertTrue(html.contains("Fixed"));
             assertTrue(html.contains("Plugin updates"));
             assertFalse(html.contains("<img"));
-            f.discovery.notes = java.util.Map.of();
-            f.discovery.target = "0.45.0";
+            f.discovery.target = nextVersion;
             edt(() -> {
                 f.window.render();
                 return null;
             });
-            assertTrue(edt(() -> f.window.releaseNotesPane().getText()).contains("updates.install.notes.empty"));
+            await(() -> f.window.releaseNotesPane().getText().contains("notes.failed"));
         }
     }
 
@@ -207,18 +205,21 @@ class FrameworkUpdatesWindowTest {
                 "",
                 List.of(),
                 Optional.empty());
-        try (Fixture f = new Fixture(target -> List.of(current, ROW), row -> "### Demo changes\n\n- Plugin fix")) {
+        try (Fixture f = new Fixture(
+                target -> List.of(current, ROW),
+                row -> "### Demo changes\n\n- Plugin fix",
+                (from, to, locale) -> Optional.of("Framework changes"))) {
             f.planned();
             assertEquals(2, edt(() -> f.window.pluginTable().getRowCount()));
             assertEquals(
                     "updates.list.framework", edt(() -> f.window.pluginTable().getValueAt(0, 1)));
             assertEquals("Demo", edt(() -> f.window.pluginTable().getValueAt(1, 1)));
-            f.discovery.notes = java.util.Map.of("en", "Framework changes");
+            f.discovery.notes = java.util.Map.of("en", "Single version");
             edt(() -> {
                 f.window.render();
                 return null;
             });
-            assertTrue(edt(() -> f.window.releaseNotesPane().getText()).contains("Framework changes"));
+            await(() -> f.window.releaseNotesPane().getText().contains("Framework changes"));
             edt(() -> {
                 f.window.pluginTable().setRowSelectionInterval(1, 1);
                 return null;
@@ -239,16 +240,18 @@ class FrameworkUpdatesWindowTest {
     @Test
     void latePluginNotesCannotReplaceFrameworkSelectionAndDoNotBlockDownload() throws Exception {
         CountDownLatch entered = new CountDownLatch(1), finish = new CountDownLatch(1);
-        try (Fixture f = new Fixture(target -> List.of(ROW), row -> {
-            entered.countDown();
-            try {
-                finish.await(5, TimeUnit.SECONDS);
-            } catch (InterruptedException ignored) {
-            }
-            return "Late plugin notes";
-        })) {
+        try (Fixture f = new Fixture(
+                target -> List.of(ROW),
+                row -> {
+                    entered.countDown();
+                    try {
+                        finish.await(5, TimeUnit.SECONDS);
+                    } catch (InterruptedException ignored) {
+                    }
+                    return "Late plugin notes";
+                },
+                (from, to, locale) -> Optional.of("Framework notes"))) {
             f.planned();
-            f.discovery.notes = java.util.Map.of("en", "Framework notes");
             edt(() -> {
                 f.window.pluginTable().setRowSelectionInterval(1, 1);
                 return null;
@@ -265,7 +268,7 @@ class FrameworkUpdatesWindowTest {
                 f.window.render();
                 return null;
             });
-            assertTrue(edt(() -> f.window.releaseNotesPane().getText()).contains("Framework notes"));
+            await(() -> f.window.releaseNotesPane().getText().contains("Framework notes"));
         } finally {
             finish.countDown();
         }
@@ -1214,6 +1217,19 @@ class FrameworkUpdatesWindowTest {
 
         public OperationResult setEnabled(String id, boolean enabled) {
             return OperationResult.accepted("OK", "");
+        }
+    }
+
+    @Test
+    void missingRangeDoesNotPresentSingleReleaseAsUpgradeHistory() throws Exception {
+        try (Fixture f = new Fixture(target -> List.of())) {
+            f.discovery.notes = java.util.Map.of("en", "Single version");
+            edt(() -> {
+                f.window.render();
+                return null;
+            });
+            await(() -> f.window.releaseNotesPane().getText().contains("notes.failed"));
+            assertFalse(edt(() -> f.window.releaseNotesPane().getText()).contains("Single version"));
         }
     }
 

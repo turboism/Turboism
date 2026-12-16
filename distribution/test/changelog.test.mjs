@@ -7,6 +7,7 @@ test('listVersions exposes structured changelog index in descending order', () =
   const index = listVersions();
   assert.equal(index.format, 'turboism.changelog/v1');
   assert.equal(index.schemaVersion, 1);
+  assert.ok(index.versions.some(item => item.version === '0.70.14-beta.3' && item.channel === 'beta'));
   assert.ok(index.versions.length >= 23);
   assert.equal(index.versions.at(-1).version, '0.42.0');
 });
@@ -95,6 +96,7 @@ test('queryChangelogRange supports beta->beta, beta->stable, and stable->beta tr
   const b2s = queryChangelogRange('1.1.0-beta.4', '1.1.0', { lang: 'zh' }, fixture);
   assert.deepEqual(b2s.includedVersions, ['1.1.0', '1.1.0-beta.5']);
   assert.equal(b2s.toChannel, 'stable');
+  assert.deepEqual(b2s.mergedSections.fixed.map(item => item.text), ['正式版修复。']);
 
   const s2b = queryChangelogRange('1.0.0', '1.1.0-beta.5', { lang: 'zh' }, fixture);
   assert.deepEqual(s2b.includedVersions, ['1.1.0-beta.5', '1.1.0-beta.4']);
@@ -102,4 +104,21 @@ test('queryChangelogRange supports beta->beta, beta->stable, and stable->beta tr
   assert.equal(s2b.toChannel, 'beta');
 
   assert.throws(() => queryChangelogRange('1.1.0', '1.1.0-beta.5', { lang: 'en' }, fixture));
+});
+
+test('the update window and JSON API share tagged beta deltas without stable replay', async () => {
+  const from = '0.70.14-beta.2';
+  const to = '0.70.14-beta.3';
+  const url = `https://api.turboism.dev/v1/changelog?from=${from}&to=${to}&lang=zh&groupBy=category`;
+  const json = await (await worker.fetch(new Request(url), {})).json();
+  const markdown = await (await worker.fetch(new Request(`${url}&format=markdown`), {})).text();
+  assert.equal(markdown, json.markdown);
+  assert.deepEqual(json.includedVersions, [to]);
+  assert.match(markdown, /侧边栏面板/);
+  assert.doesNotMatch(markdown, /选色/);
+
+  const promoted = queryChangelogRange('0.70.14-beta.1', '0.70.14', { lang: 'zh', groupBy: 'version' });
+  assert.equal(promoted.markdown.match(/选色/g)?.length, 1);
+  assert.doesNotMatch(promoted.markdown, /ACP/);
+  assert.deepEqual(queryChangelogRange('0.70.13', from).includedVersions, [from, '0.70.14-beta.1']);
 });
