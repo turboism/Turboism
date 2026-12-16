@@ -88,7 +88,6 @@ dev.turboism.sdk.cubism.event.DrawableLockEvent
 dev.turboism.sdk.cubism.event.DrawableOpacityEvent
 dev.turboism.sdk.cubism.event.DrawableVisibilityEvent
 dev.turboism.sdk.cubism.event.EditorExitEvent
-dev.turboism.sdk.cubism.event.EditorStartupEvent
 dev.turboism.sdk.cubism.event.ModelUpdateEvent
 dev.turboism.sdk.cubism.event.PartNameEvent
 dev.turboism.sdk.cubism.event.PartOpacityEvent
@@ -183,7 +182,6 @@ dev.turboism.sdk.plugin.TaskCanceledException
 dev.turboism.sdk.plugin.WorkBudget
 dev.turboism.sdk.runtime.CubismLogBatchEvent
 dev.turboism.sdk.runtime.CubismLogService
-dev.turboism.sdk.runtime.PluginLifecycleEvent
 dev.turboism.sdk.runtime.RuntimeLogReader
 dev.turboism.sdk.runtime.RuntimeSettings
 dev.turboism.sdk.runtime.RuntimeSettingsService
