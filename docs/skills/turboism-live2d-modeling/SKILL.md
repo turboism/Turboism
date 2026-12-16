@@ -49,7 +49,7 @@ Body_Rot_Z                  (RotationDeformer — pivot at pelvis / lower waist 
 Core structural invariants:
 - **Parts vs. Deformers**: Parts are folders and cannot be children of Deformers. Reparent `ArtMesh` leaves via `reparent_part_meshes`, keeping clipping masks and their clipped targets in compatible motion branches.
 - **Strict Depth Separation**: Never combine `Nose` and `Ears` in `Face_Warp_XY`.
-- **Motion-Parent / Physics-Child & Non-Stretching Arms**: Place `XY` angle deformers above physics-swing child deformers (or layer physics via `Blend Shape`). Keep limb `RotationDeformer` nodes inside `UpperBody_Warp` / `Breath_Warp` so breathing lifts shoulders without stretching arm proportions.
+- **Motion hierarchy**. Place `XY` controls above secondary motion. Under `UpperBody_Warp`, place the chest-only `Breath_Warp` and both arm `RotationDeformer` chains as siblings. Keep shoulder pivots outside the breath warp. Preserve arm length.
 - **Meridian Grid & Padding**: Use `rows: 4, columns: 4` with `quadTransform: true` on `Head_Warp_XY`, `Face_Warp_XY`, and `Features_Warp_XY` so column `c = 2` aligns on the vertical facial meridian (with `16×16`–`24×24` conversion divisions before `project_head_3d`), and pad every `WarpDeformer` **6%–15%** beyond child bounds.
 
 ### 2.2 Coordinate Sign Derivation (`sY`) & Standard Sign Conventions
@@ -135,7 +135,7 @@ When no user reference is supplied, proportions are unusual (chibi, sharp mature
 6. **Optional 120 FPS examples for compatible targets**
    - **Hair & Skirts (`4-node`, `y: 0/10/20/28`, `mobility: 0.87..0.94`, `delay: 0.90..0.93`, `accel: 1.0/1.0/0.8`)** -> 3 outputs (`vertexIndex: 1, 2, 3`).
    - **Jelly Eyes (`3-node`, `y: 0/10/18`, `mobility: 0.95/0.94`, `delay: 0.80`, `accel: 1.5`)** driven by `ParamEyeLOpen/ROpen` (`reverse: true`) -> outputs `vertexIndex: 1, 2`.
-   - **Chest (`4-node` V + `2-node` H, `mobility: 0.95`, `delay: 0.80`, `accel: 1.5`)** driven by `ParamBodyAngleX/Z` + `ParamBreath`.
+   - **Chest inertia** (`4-node` V + `2-node` H, `mobility: 0.95`, `delay: 0.80`, `accel: 1.5`). Use `ParamBodyAngleX/Z` to avoid a second breath cycle.
    - **Damped Follow-Through**: Optionally drive subtle torso counter-twist, ear flutter, hat inertia, or cheek settle from `ParamAngleX/Y/Z` (`Angle` or `Position X`, moderate mobility).
 7. **Simulator & Preset Tooling**: Use `turboism.physics.presets` (preset CRUD + XML), `turboism.physics.simulate` (sweeps, `boost_output`/`reduce_output`/`fit_output`, `.physics3.json`), `turboism.physics.window` (live simulator window, cursor tracking, playlists, scene groups), and `turboism.physics.read` (`includeCursorTracking`, `includeWindowState`, `includePresets`, `includePlaylists`).
 
@@ -195,6 +195,9 @@ Use `turboism.authoring.keyforms.manage` (up to 256 operations per Undo transact
    - Project per anatomical `layer` in one batch (`face`, `features`, `nose`, `ears`, `hair_front`, `hair_side`, `hair_back`, `neck` bound to BOTH `ParamAngleX` & `ParamAngleY`, and optional `head_rotation` on a dedicated `Head_XY_Rot` separate from `Head_Z_Rot`), then stack character polish via `adjust_warp` (`fromDefault: false`, `units: "relative"`, `sculpt`).
 4. **Body & Rotations**: Project `Body_Warp_XY` with `project_head_volume` (`profile.anchorBottom: 0.7..0.9`); author `Head_Rot_Z`, `Neck_Rot_Z`, `Body_Rot_Z` via `adjust_rotation`.
 5. Fit secondary motion to actual attachments and the target simulation rate. Verify breathing and independent inertia separately.
+   - **Chest**. Bind `ParamBreath` directly to chest lift and expansion only. Keep both shoulders still during breathing.
+   - **Arm swing**. Use `ParamBreath` as the physics input for one shared `type: "blend_shape"` output, such as `ParamArmBreath`. Mirror rotations about the shoulder pivots. Both arms swing inward together and outward together. Keep the timing identical and the rotation signs opposite.
+   - **Layer continuity**. Match displacement along shared edges and taper chest motion to zero at fixed boundaries. Preserve overlap beneath sleeves and straps. Sweep `ParamBreath` from `0` to `1` and back with physics off. Only the chest and its covering layers should move. Enable physics and repeat through body turns and reversals. Reject shoulder lift, gaps, exposed edges or abrupt steps at the neckline, armholes and torso seams.
 6. Validate geometry with `turboism.validation.check` (`checks: ["geometry", "warp", "continuity"]`), requiring **`local_fold == 0`** and zero default-form drift.
 
 ### Phase 5: Composite poses and texture review
