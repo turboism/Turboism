@@ -1,6 +1,5 @@
 package dev.turboism.ui.panel;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.ui.toolbar.RightDockPanel;
 import dev.turboism.ui.toolbar.VerifiedVerticalToolbarHostOperations;
 import dev.turboism.ui.toolbar.VerifiedVerticalToolbarHostOperations.FlyoutAnchor;
@@ -69,8 +68,7 @@ final class VerticalToolbarFlyout {
     private static final int STACK_TOP_RESERVE = 32;
     private static final int STACK_BOTTOM_RESERVE = 8;
     private static final String BORDER_COLOR_KEY = "Separator.foreground";
-    private static final String COLOR_CHOOSER_PREFIX =
-            OptimizationHostNames.COLOR_CHOOSER_OWNER.replace('/', '.') + "$";
+    private static final String COLOR_CHOOSER_PREFIX = "com.live2d.ui.window.colorChooser.CColorChooser$";
 
     private final SharedHost host;
     private final Object token;
