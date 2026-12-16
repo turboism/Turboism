@@ -10,10 +10,16 @@ import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.plugin.TurboismPlugin;
 import dev.turboism.sdk.runtime.PluginLifecycleEvent;
+import dev.turboism.sdk.task.FixedDelayTaskRequest;
+import dev.turboism.sdk.task.PluginTaskKind;
+import dev.turboism.sdk.task.PluginTaskPriority;
+import dev.turboism.sdk.task.TaskHandle;
+import dev.turboism.sdk.task.TaskId;
 import dev.turboism.sdk.ui.PaletteFlyoutRequest;
 import dev.turboism.sdk.ui.PaletteTabInfo;
 import dev.turboism.sdk.ui.UiHostCapabilityService;
 import dev.turboism.sdk.ui.VerticalToolbarContribution;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -33,6 +39,15 @@ public final class PaletteFlyoutPlugin implements TurboismPlugin {
     static final String GROUP_TOOLBAR_ID_PREFIX = "palette.flyout.group.";
     static final String ACTION_ID_PREFIX = "palette.flyout.toggle.";
     static final String ACTION_FORMAT_KEY = "palette.flyout.action.format";
+    private static final TaskId MOUNT_RETRY_ID = new TaskId("palette-flyout-mount");
+    private static final Duration MOUNT_RETRY_DELAY = Duration.ofSeconds(2);
+    private static final int MAX_MOUNT_RETRIES = 15;
+    private static final String RETRY_FAILURE = "Cannot schedule sidebar mount: ";
+    private static final String MOUNT_FAILURE = "Cannot mount sidebar: ";
+    private static final String NO_SCHEDULER = "Sidebar mount retries require the task scheduler";
+    private static final String RETRY_STARTED = "Retrying sidebar mount after canvas initialization";
+    private TaskHandle retryTask;
+    private int retriesRemaining;
 
     private final AtomicBoolean enabled = new AtomicBoolean();
     private final List<Registration> actionRegistrations = new ArrayList<>();
@@ -72,6 +87,7 @@ public final class PaletteFlyoutPlugin implements TurboismPlugin {
         if (!enabled.compareAndSet(true, false)) {
             return;
         }
+        stopMountRetries();
         closeAllFlyouts();
         clearToolbarContributions();
         settings.disable();
@@ -98,10 +114,6 @@ public final class PaletteFlyoutPlugin implements TurboismPlugin {
             logger.warn("PaletteFlyoutPlugin tab discovery failed safely: " + failure.getMessage());
             return;
         }
-        if (discovered.equals(discoveredTabs)) {
-            settings.syncTabControls(uiHost, discoveredTabs, localization);
-            return;
-        }
         discoveredTabs = discovered;
         settings.syncTabControls(uiHost, discoveredTabs, localization);
         rebuildToolbarForVisibleTabs();
@@ -121,6 +133,9 @@ public final class PaletteFlyoutPlugin implements TurboismPlugin {
 
     private void rebuildToolbarForVisibleTabs() {
         final Map<Integer, List<PaletteTabInfo>> grouped = settings.groupVisibleTabs(discoveredTabs);
+        if (grouped.isEmpty()) {
+            stopMountRetries();
+        }
         if (grouped.equals(contributedGroups)) {
             return;
         }
@@ -166,7 +181,59 @@ public final class PaletteFlyoutPlugin implements TurboismPlugin {
             closeRegistrations(previousToolbars);
             clearToolbarContributions();
             contributedGroups = Map.of();
-            logger.warn("PaletteFlyoutPlugin toolbar contribution failed safely: " + failure.getMessage());
+            if (retryTask == null || retriesRemaining == 1) {
+                logger.warn(MOUNT_FAILURE + failure.getMessage());
+            }
+            if (retryTask == null) {
+                scheduleMountRetries();
+            }
+            return;
+        }
+        stopMountRetries();
+    }
+
+    /** Cubism can create the canvas after the last startup event. */
+    private void scheduleMountRetries() {
+        try {
+            final var scheduler = context.tasks();
+            if (scheduler == null || !scheduler.isAvailable()) {
+                logger.warn(NO_SCHEDULER);
+                return;
+            }
+            final var submission = scheduler.scheduleWithFixedDelay(new FixedDelayTaskRequest(
+                    MOUNT_RETRY_ID,
+                    PluginTaskKind.LOW_FREQUENCY_REFRESH,
+                    PluginTaskPriority.LOW,
+                    MOUNT_RETRY_DELAY,
+                    MOUNT_RETRY_DELAY,
+                    ignored -> retryMount()));
+            if (submission.accepted()) {
+                retriesRemaining = MAX_MOUNT_RETRIES;
+                retryTask = submission.handle();
+                logger.info(RETRY_STARTED);
+            } else {
+                logger.warn(RETRY_FAILURE + submission.status());
+            }
+        } catch (RuntimeException failure) {
+            logger.warn(RETRY_FAILURE + failure.getMessage());
+        }
+    }
+
+    private synchronized void retryMount() {
+        if (retryTask == null || !enabled.get()) {
+            return;
+        }
+        syncTabs();
+        if (--retriesRemaining == 0) {
+            stopMountRetries();
+        }
+    }
+
+    private void stopMountRetries() {
+        if (retryTask != null) {
+            final TaskHandle handle = retryTask;
+            retryTask = null;
+            handle.close();
         }
     }
 

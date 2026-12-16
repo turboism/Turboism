@@ -386,8 +386,8 @@ public final class VerifiedVerticalToolbarHostOperations implements VerticalTool
     public record FlyoutAnchor(JComponent component, boolean opensLeft) {}
 
     static JComponent canvasContainer(final JComponent root) {
-        final JComponent showing = findCanvasContainer(root, 0, true);
-        return showing != null ? showing : findCanvasContainer(root, 0, false);
+        final JComponent showing = findCanvasContainer(root, true);
+        return showing != null ? showing : findCanvasContainer(root, false);
     }
 
     static JComponent canvasParent(final JComponent root) {
@@ -398,11 +398,8 @@ public final class VerifiedVerticalToolbarHostOperations implements VerticalTool
         return canvas.getParent() instanceof JComponent parent ? parent : null;
     }
 
-    private static JComponent findCanvasContainer(
-            final JComponent component, final int depth, final boolean requireShowing) {
-        if (depth > 16) {
-            return null;
-        }
+    /** Cubism adds nested containers for dock layouts. The Swing tree bounds the search. */
+    private static JComponent findCanvasContainer(final JComponent component, final boolean requireShowing) {
         for (final Component child : component.getComponents()) {
             if (!(child instanceof JComponent swing)) {
                 continue;
@@ -415,7 +412,7 @@ public final class VerifiedVerticalToolbarHostOperations implements VerticalTool
             if (containsGlCanvas(swing)) {
                 return swing;
             }
-            final JComponent found = findCanvasContainer(swing, depth + 1, requireShowing);
+            final JComponent found = findCanvasContainer(swing, requireShowing);
             if (found != null) {
                 return found;
             }

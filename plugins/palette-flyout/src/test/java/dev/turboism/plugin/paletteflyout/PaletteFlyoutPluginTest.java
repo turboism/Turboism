@@ -113,6 +113,35 @@ final class PaletteFlyoutPluginTest {
     }
 
     @Test
+    void retriesUnchangedTabsAfterCanvasBecomesAvailable() {
+        final AtomicBoolean ready = new AtomicBoolean();
+        final AtomicInteger mounts = new AtomicInteger();
+        final UiHostCapabilityService host = (UiHostCapabilityService) Proxy.newProxyInstance(
+                UiHostCapabilityService.class.getClassLoader(),
+                new Class<?>[] {UiHostCapabilityService.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "listPaletteTabs" ->
+                        List.of(new PaletteTabInfo("native.deformer", "Deformer", false, PaletteTabInfo.Kind.DEFORMER));
+                    case "contributeVerticalToolbar" -> {
+                        if (!ready.get()) {
+                            throw new IllegalStateException("Canvas unavailable");
+                        }
+                        mounts.incrementAndGet();
+                        yield (Registration) () -> {};
+                    }
+                    default -> null;
+                });
+        final PaletteFlyoutPlugin plugin = new PaletteFlyoutPlugin();
+        plugin.init(stubContext(host, new LinkedHashMap<>()));
+        plugin.enable();
+        ready.set(true);
+        plugin.syncTabs();
+        plugin.syncTabs();
+        assertEquals(1, mounts.get());
+        plugin.disable();
+    }
+
+    @Test
     void pluginContributesButtonsTogglesConcurrentFlyoutsAndCleansUpOnDisable() {
         final List<PaletteTabInfo> tabs = List.of(
                 new PaletteTabInfo("native.deformer", "Deformer", false, PaletteTabInfo.Kind.DEFORMER),
