@@ -36,6 +36,10 @@ final class AcpComposerPanel extends JPanel {
     private static final int TAB_RADIUS = 14;
     private static final int TAB_SLOPE = 18;
     private static final int TAB_BASE_GAP = 5;
+    private static final int FLUSH = 0;
+    private static final int REVERSE = -1;
+    private int completionStart;
+    private int completionDepth;
     private Component accessTab;
     private static final int SUBMIT_ICON_SIZE = 36;
     private static final int SUBMIT_DISC_DIAMETER = 34;
@@ -59,15 +63,48 @@ final class AcpComposerPanel extends JPanel {
         });
     }
 
+    private int tabDepth() {
+        return getInsets().top + accessTab.getHeight() + TAB_BASE_GAP;
+    }
+
+    /** Mirrors the access tab only when both labels fit without overlap. */
+    int fitCompletionTab(
+            final AcpComposerPanel composer, final int width, final javax.swing.JLabel label, final int gap) {
+        completionDepth = FLUSH;
+        final var metrics = label.getFontMetrics(label.getFont());
+        int indent = FLUSH;
+        if (composer != null && composer.accessTab != null && composer.accessTab.getWidth() > FLUSH) {
+            final int start = composer.getInsets().left + composer.accessTab.getWidth() + gap;
+            if (start + TAB_SLOPE + metrics.stringWidth(label.getText()) + TAB_RADIUS + TAB_RADIUS <= width
+                    && composer.tabDepth() >= metrics.getHeight() + gap) {
+                completionStart = start;
+                completionDepth = composer.tabDepth();
+                indent = start + TAB_SLOPE;
+            }
+        }
+        label.setBorder(javax.swing.BorderFactory.createEmptyBorder(FLUSH, indent, FLUSH, FLUSH));
+        final int height = completionDepth == FLUSH ? metrics.getHeight() + gap + gap : completionDepth;
+        label.setPreferredSize(new Dimension(width, height));
+        return completionDepth;
+    }
+
+    @Override
+    public boolean contains(final int x, final int y) {
+        return completionDepth == FLUSH ? super.contains(x, y) : outline().contains(x, y);
+    }
+
     private java.awt.Shape outline() {
         final int right = getWidth() - 1;
         final int bottom = getHeight() - 1;
         final int radius = CARD_CORNER_ARC / 2;
-        if (accessTab == null || accessTab.getWidth() <= 0) {
+        final boolean completion = completionDepth > FLUSH;
+        if (!completion && (accessTab == null || accessTab.getWidth() <= 0)) {
             return new java.awt.geom.RoundRectangle2D.Double(0, 0, right, bottom, CARD_CORNER_ARC, CARD_CORNER_ARC);
         }
-        final int base = getInsets().top + accessTab.getHeight() + TAB_BASE_GAP;
-        final int end = Math.min(right - radius - TAB_SLOPE, getInsets().left + accessTab.getWidth());
+        final int base = completion ? completionDepth : tabDepth();
+        final int end = completion
+                ? right - completionStart - TAB_SLOPE
+                : Math.min(right - radius - TAB_SLOPE, getInsets().left + accessTab.getWidth());
         final var path = new java.awt.geom.Path2D.Double();
         path.moveTo(0, TAB_RADIUS);
         path.quadTo(0, 0, TAB_RADIUS, 0);
@@ -80,6 +117,8 @@ final class AcpComposerPanel extends JPanel {
         path.lineTo(radius, bottom);
         path.quadTo(0, bottom, 0, bottom - radius);
         path.closePath();
+        if (completion)
+            path.transform(new java.awt.geom.AffineTransform(REVERSE, FLUSH, FLUSH, REVERSE, right, bottom));
         return path;
     }
 
