@@ -59,6 +59,60 @@ import org.junit.jupiter.params.provider.ValueSource;
 public class VerifiedEmbeddedPanelHostOperationsTest {
 
     @Test
+    void paletteDragRecoversWhenAnotherComponentReceivesRelease() throws Exception {
+        final PaletteDragGuard guard = new PaletteDragGuard();
+        final javax.swing.JLayeredPane pane = new javax.swing.JLayeredPane();
+        final JPanel preview = new JPanel();
+        final JPanel unrelated = new JPanel();
+        final class Manager {
+            void drag() {
+                pane.add(preview, javax.swing.JLayeredPane.DRAG_LAYER);
+            }
+        }
+        final Manager manager = new Manager();
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                guard.attach(pane, Manager.class);
+                pane.add(unrelated, javax.swing.JLayeredPane.DRAG_LAYER);
+                manager.drag();
+                final java.awt.event.MouseEvent release = new java.awt.event.MouseEvent(
+                        unrelated,
+                        java.awt.event.MouseEvent.MOUSE_RELEASED,
+                        System.currentTimeMillis(),
+                        0,
+                        0,
+                        0,
+                        1,
+                        false,
+                        java.awt.event.MouseEvent.BUTTON1);
+                unrelated.dispatchEvent(release);
+                assertSame(pane, preview.getParent());
+                pane.remove(preview);
+                manager.drag();
+            });
+            SwingUtilities.invokeAndWait(() -> {
+                assertSame(pane, preview.getParent());
+                unrelated.dispatchEvent(new java.awt.event.MouseEvent(
+                        unrelated,
+                        java.awt.event.MouseEvent.MOUSE_RELEASED,
+                        System.currentTimeMillis(),
+                        0,
+                        0,
+                        0,
+                        1,
+                        false,
+                        java.awt.event.MouseEvent.BUTTON1));
+            });
+            SwingUtilities.invokeAndWait(() -> {
+                assertNull(preview.getParent());
+                assertSame(pane, unrelated.getParent());
+            });
+        } finally {
+            SwingUtilities.invokeAndWait(guard::detach);
+        }
+    }
+
+    @Test
     void historyViewportFollowsNewEntriesAndPreservesScrollDuringUndo() throws Exception {
         final PanelView original = historyRows("first", "second", true);
         final EmbeddedPanelContributionDescriptor descriptor = new EmbeddedPanelContributionDescriptor(

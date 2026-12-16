@@ -65,6 +65,7 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
     // synchronized; every read/iteration must hold its monitor.
     private final Map<Object, Long> lastFloatMillis = java.util.Collections.synchronizedMap(new IdentityHashMap<>());
     private final FloatingFrameLifecycle floatingFrameLifecycle = new FloatingFrameLifecycle();
+    private final PaletteDragGuard paletteDragGuard = new PaletteDragGuard();
     private final VerticalToolbarFlyout.SharedHost sharedFlyoutHost = new VerticalToolbarFlyout.SharedHost();
     private volatile long hostGeneration = Long.MIN_VALUE;
     private final java.util.function.Supplier<java.util.Locale> locale;
@@ -147,6 +148,7 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
         SwingUtilities.invokeLater(() -> {
             observedNativePaletteIds.clear();
             sharedFlyoutHost.dispose();
+            paletteDragGuard.detach();
         });
     }
 
@@ -1552,6 +1554,11 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
                 })
                 .findFirst()
                 .orElseThrow(() -> new IllegalStateException("Cubism Window menu is unavailable"));
+        final Object menuPeer = resolver.invoke(UiEmbeddedPanelAliases.MENU_SWING, windowMenu);
+        if (menuPeer instanceof JMenu menu && menu.getRootPane() != null) {
+            paletteDragGuard.attach(
+                    menu.getRootPane().getLayeredPane(), dock.paletteManager().getClass());
+        }
         final Object rawItems = resolver.invoke(UiEmbeddedPanelAliases.MENU_ITEMS, windowMenu);
         if (!(rawItems instanceof List<?> items)) {
             throw new IllegalStateException("Cubism Window-menu items are unavailable");
@@ -1568,7 +1575,6 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
                 items.remove(stale);
                 final Object stalePeer = resolver.invoke(UiEmbeddedPanelAliases.MENU_ITEM_SWING, stale);
                 if (stalePeer instanceof JMenuItem staleItem) {
-                    final Object menuPeer = resolver.invoke(UiEmbeddedPanelAliases.MENU_SWING, windowMenu);
                     if (menuPeer instanceof JMenu menu) {
                         menu.remove(staleItem);
                     }
