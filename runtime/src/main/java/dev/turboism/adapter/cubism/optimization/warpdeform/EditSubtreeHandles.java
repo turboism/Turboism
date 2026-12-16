@@ -394,6 +394,8 @@ final class EditSubtreeHandles {
     final MethodHandle glueGetInterpolatedForm;
     final MethodHandle glueGetCachedEditVersion;
     final MethodHandle glueSourceGetEditVersion;
+    final MethodHandle glueSourceGetWeights;
+    final MethodHandle glueSourceGetBindVertexUids;
     final MethodHandle glueSourceGetMeshAGuid;
     final MethodHandle glueSourceGetMeshBGuid;
     final MethodHandle glueFormGetIntensity;
@@ -1101,6 +1103,10 @@ final class EditSubtreeHandles {
         glueGetCachedEditVersion = HostHandles.virtual(
                 HostHandles.load(loader, AC_AFFECTER_OWNER), "getCached_editVersion", "()I", intUnary);
         glueSourceGetEditVersion = HostHandles.virtual(glueSourceClass, "getEditVersion$cubism", "()I", intUnary);
+        glueSourceGetWeights = HostHandles.virtual(
+                glueSourceClass, "getWeights", "()[F", MethodType.methodType(float[].class, Object.class));
+        glueSourceGetBindVertexUids = HostHandles.virtual(
+                glueSourceClass, "getBindVertexUids", "()[J", MethodType.methodType(long[].class, Object.class));
         glueSourceGetMeshAGuid = HostHandles.virtual(
                 glueSourceClass, "getTargetArtMeshA_guid", "()L" + DRAWABLE_GUID_OWNER + ";", objUnary);
         glueSourceGetMeshBGuid = HostHandles.virtual(

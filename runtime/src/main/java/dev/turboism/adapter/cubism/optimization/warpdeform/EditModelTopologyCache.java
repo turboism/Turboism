@@ -116,6 +116,9 @@ final class EditModelTopologyCache {
     int[] lastGlueCachedVer;
     int[] lastGlueSourceVer;
     int[] lastGlueIntensityBits;
+    float[][] lastGlueWeights;
+    long[][] lastGlueBindUids;
+    int[][] lastGlueKeyformIntensityBits;
 
     // Per-deformer geometry epochs shared with overlay elision (identity-indexed).
     final IdentityHashMap<Object, Long> deformerEpochs = new IdentityHashMap<>();
@@ -840,6 +843,9 @@ final class EditModelTopologyCache {
         lastGlueCachedVer = new int[aCount];
         lastGlueSourceVer = new int[aCount];
         lastGlueIntensityBits = new int[aCount];
+        lastGlueWeights = new float[aCount][];
+        lastGlueBindUids = new long[aCount][];
+        lastGlueKeyformIntensityBits = new int[aCount][];
         for (int i = 0; i < aCount; i++) {
             recordGlueSnapshot(i, h);
         }
@@ -856,6 +862,98 @@ final class EditModelTopologyCache {
         lastGlueSourceVer[i] = acc.glueSourceGetEditVersion(src);
         final Object form = acc.glueGetInterpolatedForm(aff);
         lastGlueIntensityBits[i] = form == null ? 0 : Float.floatToRawIntBits(acc.glueFormGetIntensity(form));
+        lastGlueWeights[i] = copyFloatsInto(acc.glueSourceGetWeights(src), lastGlueWeights[i]);
+        lastGlueBindUids[i] = copyLongsInto(acc.glueSourceGetBindVertexUids(src), lastGlueBindUids[i]);
+        lastGlueKeyformIntensityBits[i] =
+                captureGlueKeyformIntensities(acc.sourceGetKeyforms(src), lastGlueKeyformIntensityBits[i], acc);
+    }
+
+    /** Detects versioned and unversioned in-place glue weight, bind-UID, and keyform intensity edits. */
+    boolean isGlueDirty(final int i, final EditSubtreeHandles h) {
+        final EditSubtreeCompiledAccessors.HostOps acc = h.acc;
+        final Object aff = affecters[i];
+        final Object src = acc.glueGetSource(aff);
+        final Object form = acc.glueGetInterpolatedForm(aff);
+        if (acc.glueGetCachedEditVersion(aff) != lastGlueCachedVer[i]
+                || acc.glueSourceGetEditVersion(src) != lastGlueSourceVer[i]) {
+            return true;
+        }
+        if (form != null && Float.floatToRawIntBits(acc.glueFormGetIntensity(form)) != lastGlueIntensityBits[i]) {
+            return true;
+        }
+        if (!floatArraysRawEqual(acc.glueSourceGetWeights(src), lastGlueWeights[i])) {
+            return true;
+        }
+        if (!Arrays.equals(acc.glueSourceGetBindVertexUids(src), lastGlueBindUids[i])) {
+            return true;
+        }
+        return !glueKeyformIntensitiesEqual(acc.sourceGetKeyforms(src), lastGlueKeyformIntensityBits[i], acc);
+    }
+
+    private static float[] copyFloatsInto(final float[] source, final float[] target) {
+        if (source == null) {
+            return null;
+        }
+        final float[] out = target != null && target.length == source.length ? target : new float[source.length];
+        System.arraycopy(source, 0, out, 0, source.length);
+        return out;
+    }
+
+    private static long[] copyLongsInto(final long[] source, final long[] target) {
+        if (source == null) {
+            return null;
+        }
+        final long[] out = target != null && target.length == source.length ? target : new long[source.length];
+        System.arraycopy(source, 0, out, 0, source.length);
+        return out;
+    }
+
+    private static boolean floatArraysRawEqual(final float[] first, final float[] second) {
+        if (first == second) {
+            return true;
+        }
+        if (first == null || second == null || first.length != second.length) {
+            return false;
+        }
+        for (int i = 0; i < first.length; i++) {
+            if (Float.floatToRawIntBits(first[i]) != Float.floatToRawIntBits(second[i])) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static int[] captureGlueKeyformIntensities(
+            final List<?> keyforms, final int[] target, final EditSubtreeCompiledAccessors.HostOps acc) {
+        if (keyforms == null) {
+            return null;
+        }
+        final int size = keyforms.size();
+        final int[] out = target != null && target.length == size ? target : new int[size];
+        for (int i = 0; i < size; i++) {
+            final Object kf = keyforms.get(i);
+            out[i] = kf == null ? 0 : Float.floatToRawIntBits(acc.glueFormGetIntensity(kf));
+        }
+        return out;
+    }
+
+    private static boolean glueKeyformIntensitiesEqual(
+            final List<?> keyforms, final int[] baseline, final EditSubtreeCompiledAccessors.HostOps acc) {
+        if (keyforms == null) {
+            return baseline == null;
+        }
+        final int size = keyforms.size();
+        if (baseline == null || baseline.length != size) {
+            return false;
+        }
+        for (int i = 0; i < size; i++) {
+            final Object kf = keyforms.get(i);
+            final int bits = kf == null ? 0 : Float.floatToRawIntBits(acc.glueFormGetIntensity(kf));
+            if (bits != baseline[i]) {
+                return false;
+            }
+        }
+        return true;
     }
 
     void captureParameters(final Object paramSet, final EditSubtreeHandles h) throws Throwable {

@@ -2033,6 +2033,9 @@ class WarpDeformEditAccelerationTest {
         }
         assertAllMeshesRawFloatParity(orig, rew, translatedPhase);
 
+        verifyInPlaceGlueWeightAndIntensityParity(
+                orig, rew, origDoc, origView, origSelector, rewDoc, rewView, rewSelector, bridge);
+
         verifyOverlayElisionPreservesBezierDragVersion(
                 rew.loader,
                 bridge,
@@ -2043,6 +2046,111 @@ class WarpDeformEditAccelerationTest {
                 rotModeAuto,
                 rewPackAction,
                 falsePred);
+    }
+
+    /** Verifies live glue weight brush and keyform intensity edits refresh glued meshes without parameter changes. */
+    private static void verifyInPlaceGlueWeightAndIntensityParity(
+            final SyntheticModelHarness orig,
+            final SyntheticModelHarness rew,
+            final Object origDoc,
+            final Object origView,
+            final Object origSelector,
+            final Object rewDoc,
+            final Object rewView,
+            final Object rewSelector,
+            final WarpDeformEditBridge bridge)
+            throws Exception {
+        final String allAffectersMethod = "getAllAffecters";
+        final String sourceMethod = "getSource";
+        final String weightsMethod = "getWeights";
+        final String keyformsMethod = "getKeyforms";
+        final String positionsMethod = "getPositions";
+        final String calculatedFormMethod = "getCalculatedForm";
+        final String setIntensityMethod = "setIntensity";
+        final String setValueMethod = "setValue";
+        final String clearMethod = "clearSelection";
+        final String addSelectedMethod = "addSelected";
+        final String controllableSourceName = "com.live2d.cubism.doc.model.ACParameterControllableSource";
+        final String weightPhase = "glue-weight-brush-in-place";
+        final String intensityPhase = "glue-intensity-in-place";
+        final int gluedMeshAIndex = 0;
+        final int gluedMeshBIndex = 2;
+        final int firstIndex = 0;
+        final int secondIndex = 1;
+        final float baselineParamValue = 15.0f;
+        final float separationOffset = 20.0f;
+        final float brushedWeightA = 0.9f;
+        final float brushedWeightB = 0.1f;
+        final float reducedIntensity = 0.25f;
+
+        for (final SyntheticModelHarness fixture : List.of(orig, rew)) {
+            final Object selector = fixture == orig ? origSelector : rewSelector;
+            final Class<?> controllableSourceType = Class.forName(controllableSourceName, false, fixture.loader);
+            final List<?> affecters = (List<?>)
+                    fixture.model.getClass().getMethod(allAffectersMethod).invoke(fixture.model);
+            final Object glueSource =
+                    affecters.get(firstIndex).getClass().getMethod(sourceMethod).invoke(affecters.get(firstIndex));
+            selector.getClass().getMethod(clearMethod).invoke(selector);
+            selector.getClass()
+                    .getMethod(addSelectedMethod, controllableSourceType, int.class)
+                    .invoke(selector, glueSource, firstIndex);
+            final Object meshB = fixture.subtreeAMeshes.get(gluedMeshBIndex);
+            final Object meshBSource = meshB.getClass().getMethod(sourceMethod).invoke(meshB);
+            final List<?> meshBKeys =
+                    (List<?>) meshBSource.getClass().getMethod(keyformsMethod).invoke(meshBSource);
+            final Object meshBKey = meshBKeys.get(firstIndex);
+            final float[] meshBPoints =
+                    (float[]) meshBKey.getClass().getMethod(positionsMethod).invoke(meshBKey);
+            meshBPoints[firstIndex] += separationOffset;
+            fixture.param.getClass().getMethod(setValueMethod, float.class).invoke(fixture.param, baselineParamValue);
+            fixture.invokeUpdate(fixture == orig ? origDoc : rewDoc, fixture == orig ? origView : rewView);
+        }
+        assertAllMeshesRawFloatParity(orig, rew, "glue-separation-baseline");
+
+        final Map<String, Long> beforeWeightStats = bridge.snapshot();
+        final Object rewMeshA = rew.subtreeAMeshes.get(gluedMeshAIndex);
+        final float beforeWeightX = readFirstPositionX(rewMeshA, calculatedFormMethod, positionsMethod, firstIndex);
+        for (final SyntheticModelHarness fixture : List.of(orig, rew)) {
+            final List<?> affecters = (List<?>)
+                    fixture.model.getClass().getMethod(allAffectersMethod).invoke(fixture.model);
+            final Object glue = affecters.get(firstIndex);
+            final Object glueSource = glue.getClass().getMethod(sourceMethod).invoke(glue);
+            final float[] weights =
+                    (float[]) glueSource.getClass().getMethod(weightsMethod).invoke(glueSource);
+            weights[firstIndex] = brushedWeightA;
+            weights[secondIndex] = brushedWeightB;
+            fixture.invokeUpdate(fixture == orig ? origDoc : rewDoc, fixture == orig ? origView : rewView);
+        }
+        final Map<String, Long> afterWeightStats = bridge.snapshot();
+        assertEquals(
+                beforeWeightStats.get("fastModelUpdates") + 1L,
+                afterWeightStats.get("fastModelUpdates"),
+                () -> "before=" + beforeWeightStats + " after=" + afterWeightStats);
+        assertAllMeshesRawFloatParity(orig, rew, weightPhase);
+        final float afterWeightX = readFirstPositionX(rewMeshA, calculatedFormMethod, positionsMethod, firstIndex);
+        assertTrue(Float.floatToRawIntBits(afterWeightX) != Float.floatToRawIntBits(beforeWeightX), weightPhase);
+
+        for (final SyntheticModelHarness fixture : List.of(orig, rew)) {
+            final List<?> affecters = (List<?>)
+                    fixture.model.getClass().getMethod(allAffectersMethod).invoke(fixture.model);
+            final Object glue = affecters.get(firstIndex);
+            final Object glueSource = glue.getClass().getMethod(sourceMethod).invoke(glue);
+            final List<?> glueKeys =
+                    (List<?>) glueSource.getClass().getMethod(keyformsMethod).invoke(glueSource);
+            final Object glueKey = glueKeys.get(firstIndex);
+            glueKey.getClass().getMethod(setIntensityMethod, float.class).invoke(glueKey, reducedIntensity);
+            fixture.invokeUpdate(fixture == orig ? origDoc : rewDoc, fixture == orig ? origView : rewView);
+        }
+        assertAllMeshesRawFloatParity(orig, rew, intensityPhase);
+        final float afterIntensityX = readFirstPositionX(rewMeshA, calculatedFormMethod, positionsMethod, firstIndex);
+        assertTrue(Float.floatToRawIntBits(afterIntensityX) != Float.floatToRawIntBits(afterWeightX), intensityPhase);
+    }
+
+    private static float readFirstPositionX(
+            final Object mesh, final String calculatedFormMethod, final String positionsMethod, final int index)
+            throws Exception {
+        final Object form = mesh.getClass().getMethod(calculatedFormMethod).invoke(mesh);
+        return ((float[]) form.getClass().getMethod(positionsMethod).invoke(form))[index];
     }
 
     private static void verifyOverlayElisionPreservesBezierDragVersion(
