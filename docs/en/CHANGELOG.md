@@ -38,6 +38,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - Collapsed the right dock and closed open flyouts when no document is open.
 - ACP now previews local history and retains Cubism context across turns.
+- The color picker now previews changes immediately. Docked panel filters leave toolbar icons visible.
+- Mirror partners now share BlendShape bindings. The Parts panel keeps its original font when you hide mirror relations.
+- Moving the bounding box preserves deformation at nondefault parameter values. Changing divisions keeps child deformers in place regardless of layer order.
 
 ## [0.70.13] - 2026-12-15
 

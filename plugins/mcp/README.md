@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.20
+version: 0.68.21
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.20` |
+| Version | `0.68.21` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
 | Public catalog | 83 tools · 16 resources · 2 templates · 9 prompts |
 | Requires Cubism | Yes |
@@ -436,6 +436,9 @@ Prompts accept no arguments. The two diagnostic prompts explicitly prohibit muta
 | `turboism.process.run` | `application` | Allows the typed external-application settings command. |
 | `turboism.mcp.connection.publish` | `application` | Publishes the active token-gated loopback endpoint to permission-approved automation plugins through the process-local runtime exchange. |
 | `turboism.action.register` | `application` | Registers the local MCP Connection window action. |
+| `turboism.config.plugin.read` | `application` | Reads the MCP server preferences. |
+| `turboism.config.plugin.write` | `application` | Saves changes to the MCP server preferences. |
+| `turboism.ui.settings.contribute` | `application` | Adds MCP server controls to Plugin Settings. |
 | `turboism.ui.menu.contribute` | `application` | Adds **MCP Connection** to the Turboism menu. |
 | `turboism.ui.appearance.modify` | `application` | Applies optional palette label text color overrides through the Cubism UI palette API. |
 
@@ -478,6 +481,10 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 | Resource returns permission denied | Check the plugin descriptor grant and the specific runtime permission named above. |
 
 ## Changelog
+
+### 0.68.21
+
+- Configure server limits in Plugin Settings. Each session now keeps its own results.
 
 ### 0.68.20
 
