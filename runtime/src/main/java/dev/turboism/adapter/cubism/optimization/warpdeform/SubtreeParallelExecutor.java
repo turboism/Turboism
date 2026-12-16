@@ -154,8 +154,14 @@ final class SubtreeParallelExecutor implements AutoCloseable {
     }
 
     /**
-     * Executes active deformer DAG nodes in topological parent-child order followed immediately by
-     * all dirty ArtMeshes under a single join barrier.
+     * Executes active deformer DAG nodes followed immediately by all dirty ArtMeshes under a single
+     * join barrier.
+     *
+     * <p>The parallel branch seeds parent-free roots and drains children after their parents, so
+     * any input order is safe. Both sequential branches run {@code dirtyDefIndices} verbatim, so
+     * callers must pass deformer indices in dependency order (parents before children); palette
+     * order is draw order and a child deformer listed above its parent would otherwise be
+     * transformed through the parent's previous deformed grid.</p>
      */
     void executeDagAndMeshes(
             final int[] dirtyDefIndices,
