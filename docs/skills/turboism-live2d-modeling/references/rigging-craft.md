@@ -41,7 +41,7 @@ Construct the complete deformer tree before authoring any keyforms:
   `Nose_Warp_XY` (front-most apex) -> `Hair_Front_XY` -> `Features_Warp_XY` (`Eyes_Warp_XY`, `Mouth_Warp_XY`) -> `Hair_Side_XY` -> `Face_Warp_XY` -> `Ears_Warp_XY` (behind jaw pivot) -> `Hair_Back_XY` (rear-most).
   - Never merge `Nose` and `Ears` into `Face_Warp_XY`; opposite turn parallax destroys 2.5D head depth.
 - **Motion-Parent / Physics-Child Nesting**: Place angle-tracking (`XY`) deformers above secondary swing (`Physics`) deformers—or apply physics on the same object via `Blend Shape` parameters. Putting physics above XY drags child ArtMeshes outside the XY control cage.
-- **Non-Stretching Arm Breathing (`Warp + Rotation`)**: Keep arm `RotationDeformer` chains as children of `UpperBody_Warp` / `Breath_Warp`. When a parent `WarpDeformer` lifts the shoulder control points on `ParamBreath`, child `RotationDeformer` arms translate and tilt slightly **without stretching or squashing arm proportions**.
+- **Breath and arm hierarchy**. Under `UpperBody_Warp`, place the chest-only `Breath_Warp` and both arm `RotationDeformer` chains as siblings. Keep shoulder pivots outside the breath warp. Preserve arm length.
 - **Bounding-Box Padding**: Pad every parent `WarpDeformer` **6%–15%** beyond its children (`paddingRatio: 0.08..0.15`) so no vertex protrudes outside the Bezier hull.
 
 ---
@@ -136,7 +136,9 @@ Do not leave teeth and tongue as flat static stickers inside the cavity; articul
 - **Horizontal yaw**. Use the calibration table in `turboism://guides/modeling-reference`. Measure both eyes independently. Test cheek clearance and nose travel at ±15 and ±30.
 - **Profile Line Fading**: Place front-only chin tip lines or nostril accents on separate micro-layers and fade their `Opacity` down as `|ParamAngleX| -> 30` while fading in profile bridge highlights.
 - **Pitch and diagonals**. Preserve the original chin contour and skull volume. Check the facial centerline, hair roots and collar at each corner.
-- **Body XYZ & Breathing (`ParamBreath`)**: Hold the pelvis and compress the far shoulder on turns; start with 3–6 degrees of waist roll at Z endpoints. For `ParamBreath`, deform the chest slightly upward while lifting shoulders and arms slightly (keep arm `RotationDeformer`s inside the upper-body/breath warp so arms never stretch), and scale chest-lift amplitude according to character gender and chest volume.
+- **Body XYZ and breathing**. Hold the pelvis and compress the far shoulder on turns. Start with 3–6 degrees of waist roll at Z endpoints. Bind `ParamBreath` directly to chest lift and expansion only. Keep both shoulders still during breathing.
+- **Arm swing**. Use `ParamBreath` as the physics input for one shared `type: "blend_shape"` output, such as `ParamArmBreath`. Mirror rotations about the shoulder pivots. Both arms swing inward together and outward together. Keep the timing identical and the rotation signs opposite.
+- **Layer continuity**. Match displacement along shared edges and taper chest motion to zero at fixed boundaries. Preserve overlap beneath sleeves and straps. Sweep `ParamBreath` from `0` to `1` and back with physics off. Only the chest and its covering layers should move. Enable physics and repeat through body turns and reversals. Reject shoulder lift, gaps, exposed edges or abrupt steps at the neckline, armholes and torso seams.
 
 ### 6.2 Multi-Stage Physics, Chest/Garment Blend Shapes & Toggles
 - **Physics**. Query `turboism.physics.presets` first. Choose the target frame rate. Tune each positive-length segment to actual movement and clearance.

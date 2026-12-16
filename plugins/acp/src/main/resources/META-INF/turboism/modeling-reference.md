@@ -23,7 +23,7 @@ Body_Rot_Z (RotationDeformer, pivot at pelvis/waist center)
 ```
 
 - **Strict Depth Separation**: Never merge `Nose` and `Ears` into `Face_Warp_XY`; opposite parallax directions destroy 2.5D head turns.
-- **Motion-Parent / Physics-Child & Padding**: Keep angle-tracking (`XY`) deformers above secondary physics deformers (or layer physics via `Blend Shape`). Keep limb `RotationDeformer` chains inside `UpperBody_Warp` / `Breath_Warp` so breathing lifts shoulders without stretching arm proportions. Pad every `WarpDeformer` `6%–15%` beyond its children (`paddingRatio: 0.08..0.15`).
+- **Motion hierarchy**. Place angle controls above secondary motion. Under `UpperBody_Warp`, place the chest-only `Breath_Warp` and both arm `RotationDeformer` chains as siblings. Keep shoulder pivots outside the breath warp. Preserve arm length. Pad each `WarpDeformer` `6%–15%` beyond its children (`paddingRatio: 0.08..0.15`).
 
 ## 2. Coordinate Signs & Standard Parameters
 Cubism native canvas coordinates are **Y-down** (`+X` right, `+Y` down; head near smaller `Y`, feet near larger `Y`):
@@ -36,7 +36,7 @@ Cubism native canvas coordinates are **Y-down** (`+X` right, `+Y` down; head nea
 - `ParamEyeLOpen` / `ParamEyeROpen` (0..1, default 1): 0 = closed, 1 = open (optional `1.2..1.5` wide open).
 - `ParamEyeLSmile` / `ParamEyeRSmile` (0..1, default 0): 1 = smiling upward crescent.
 - `ParamMouthOpenY` (0..1, default 0) and `ParamMouthForm` (-1..1, default 0 or 1): mouth opening and smile/frown width.
-- `ParamBreath` (0..1, default 0): subtle chest/shoulder rise and breathing expansion.
+- `ParamBreath` (`0..1`, default `0`) controls chest expansion only. Keep shoulders stationary throughout breathing.
 
 ## 3. Mandatory Display Naming Standard
 Use one hyphen-delimited naming pattern for all created or renamed display `name` fields (never leave defaults such as `Param1` or `WarpDeformer1`):
@@ -205,15 +205,17 @@ Use columns for `ParamMouthForm` and rows for `ParamMouthOpenY`. Measure the inn
 | Body X ±10 | Sternum travels 3–7% S laterally | Hold pelvis. Shorten the far shoulder and carry collar, arms and neck. |
 | Body Y ±10 | Collar travels 2–5% T vertically | Compress the torso on the downward pose. Keep the waist seam closed. |
 | Body Z ±10 | Roll 3–6 degrees | Pivot at the waist. Check opposite head roll and sleeve clearance. |
-| Breath 0 to 1 | Deform chest slightly upward (`0.5–1.5% T`, width `0.5–2% S`); lift shoulders and arms slightly | Keep hips fixed. Scale chest lift amplitude to character gender and chest volume (subtler on flat chests, stronger on fuller chests). Carry seams, straps, and arms without stretching arm proportions. |
+| Breath 0 to 1 | Lift and expand only the chest (`0.5–1.5% T` lift, `0.5–2% S` width). | Adjust travel to the artwork. Keep the shoulders, neck and hips fixed. |
+| Arm swing during breathing | Use `ParamBreath` as the physics input for one shared `type: "blend_shape"` output, such as `ParamArmBreath`. Mirror rotations about the shoulder pivots. Both arms swing inward together and outward together. Keep the timing identical and the rotation signs opposite. | Keep the shoulder pivots fixed relative to the torso. |
 | Female chest physics (`Blend Shape`) | Split into **H** (1 stage: left/right horizontal sway) and **V** (2 stages: Stage 1 up/down bounce; Stage 2 inward gathering / outward spread) | Separate inertia from breath. Preserve smooth visual continuity across cleavage, neckline, collar, and torso seams with zero tearing or kinks. |
 | Garment physics (`Blend Shape`) | Use `Blend Shape` physics: **3-stage** for light, thin, or long garments (skirts, capes, flowing sleeves, long ribbons); **1-stage** for short or compact garments (short hems, collars, small bows) | Pin roots/seams. Delay tips more than midpoints. Skip rigid regions. |
 | Fringe, side locks and back hair | Start with tip travel of 3–8%, 5–12% and 8–18% of each free length | Pin roots. Delay tips more than midpoints. Check both reversals. |
 
 Check units at the final pose. Avoid adding a second breath cycle through physics.
+Match displacement along shared edges and taper chest motion to zero at fixed boundaries. Preserve overlap beneath sleeves and straps. Sweep `ParamBreath` from `0` to `1` and back with physics off. Only the chest and its covering layers should move. Enable physics and repeat through body turns and reversals. Reject shoulder lift, gaps, exposed edges or abrupt steps at the neckline, armholes and torso seams.
 Use head X/Z for lateral hair motion and Y for vertical response. Add torso inputs only where they improve follow-through.
-Use body X/Z for lateral garment inertia and Y for vertical response. Keep breath input subtle.
-Inspect the target simulation rate. A 60 FPS setup and a 120 FPS setup require separate playback checks.
+Use body X/Z for lateral garment inertia and Y for vertical response.
+Inspect the target simulation rate. Check playback separately at 60 FPS and 120 FPS.
 Run rest, slow sweep, fast reversal, stop and return. Reject clipping, persistent oscillation, root drift and visible discontinuities.
 
 #### Artwork-specific bindings
