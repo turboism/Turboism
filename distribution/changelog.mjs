@@ -1,4 +1,4 @@
-import changelogData from './changelog.json' with { type: 'json' };
+import { changelogData, rangeReleases } from './release-history.mjs';
 import { compareVersions, jsonResponse, versionParts } from './protocol.mjs';
 
 const LOCALES = ['en', 'zh', 'ja', 'ko'];
@@ -162,11 +162,9 @@ export function queryChangelogRange(
     if (Object.keys(data.unreleased?.sections ?? {}).length > 0) {
       included.push({ version: UNRELEASED, channel: null, date: null, sections: data.unreleased.sections });
     }
-    included.push(...data.releases.filter((release) => compareVersions(start, release.version) < 0));
+    included.push(...rangeReleases(data.releases, start));
   } else {
-    included = data.releases.filter(
-      (release) => compareVersions(start, release.version) < 0 && compareVersions(release.version, end) <= 0,
-    );
+    included = rangeReleases(data.releases, start, end);
     const repo = data.repository ?? DEFAULT_REPOSITORY;
     compareUrl = `${repo}/compare/v${start}...v${end}`;
     toChannel = channelForVersion(end);

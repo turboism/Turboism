@@ -745,19 +745,15 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
                 lookup -> CompletableFuture.supplyAsync(
                         () -> frameworkNotesLoader.load(lookup.fromVersion(), lookup.toVersion(), locale),
                         notesWorker));
-        if (future.isDone()) {
-            final String resolved = future.getNow(Optional.empty())
-                    .filter(text -> !text.isBlank())
-                    .orElse(fallback);
-            showNotes(resolved);
-            return;
+        if (!future.isDone()) {
+            showNotes(text("updates.install.notes.loading"));
         }
-        showNotes(fallback.isBlank() ? text("updates.install.notes.loading") : fallback);
+        final String unavailable = text("updates.install.notes.failed");
         future.whenComplete((notes, failure) -> CoreDialogs.onEdt(() -> {
             if (closed || generation != notesGeneration) return;
             final String resolved = (failure == null && notes != null)
-                    ? notes.filter(text -> !text.isBlank()).orElse(fallback)
-                    : fallback;
+                    ? notes.filter(text -> !text.isBlank()).orElse(unavailable)
+                    : unavailable;
             showNotes(resolved);
         }));
     }

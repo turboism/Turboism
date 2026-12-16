@@ -1,0 +1,4072 @@
+[
+  {
+    "version": "0.70.14-beta.3",
+    "date": "2026-12-16",
+    "previousVersion": "0.70.14-beta.2",
+    "sections": {
+      "fixed": [
+        {
+          "en": "Restored event subscriptions and toolbar mounting in Sidebar Panels 0.68.14.",
+          "zh": "修复侧边栏面板 0.68.14 的事件订阅和工具栏挂载问题。",
+          "ja": "サイドバーパネル 0.68.14 のイベント購読とツールバーの組み込みを修正しました。",
+          "ko": "사이드바 패널 0.68.14의 이벤트 구독 및 도구 모음 연결 문제를 수정했습니다."
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.70.14-beta.2",
+    "date": "2026-12-16",
+    "previousVersion": "0.70.14-beta.1",
+    "sections": {
+      "fixed": [
+        {
+          "en": "The color picker now previews changes immediately. Docked panel filters leave toolbar icons visible.",
+          "zh": "选色时实时预览颜色，停靠面板的筛选框不再遮挡工具栏图标。",
+          "ja": "色の変更をすぐにプレビューできます。ドッキングしたパレットのフィルターがツールバーのアイコンを隠さなくなりました。",
+          "ko": "색상 변경을 즉시 미리 볼 수 있습니다. 도킹한 패널의 필터가 도구 모음 아이콘을 가리지 않습니다."
+        },
+        {
+          "en": "Mirror partners now share BlendShape bindings. The Parts panel keeps its original font when you hide mirror relations.",
+          "zh": "镜像两侧同步绑定融合变形参数，隐藏镜像关系时部件面板保留原有字体。",
+          "ja": "ミラー間でブレンドシェイプの関連付けを同期します。ミラー関係を非表示にしてもパーツのフォントを維持します。",
+          "ko": "미러 양쪽의 블렌드 셰이프 연결을 동기화합니다. 미러 관계를 숨겨도 파츠 패널의 글꼴을 유지합니다."
+        },
+        {
+          "en": "Moving the bounding box preserves deformation at nondefault parameter values. Changing divisions keeps child deformers in place regardless of layer order.",
+          "zh": "参数处于非默认值时移动红框不再导致形变回退。更改分裂数时，即使子变形器排在父级上方也不会跳位。",
+          "ja": "パラメータが初期値以外でも、赤枠を移動したときに変形を維持します。分割数を変更してもレイヤー順に関係なく子デフォーマがずれません。",
+          "ko": "파라미터가 기본값이 아닐 때 빨간 테두리를 이동해도 변형을 유지합니다. 분할 수를 변경해도 레이어 순서와 관계없이 자식 디포머가 제자리를 유지합니다."
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.70.14-beta.1",
+    "date": "2026-12-15",
+    "previousVersion": "0.70.13-beta.1",
+    "sections": {
+      "changed": [
+        {
+          "en": "Reduced startup latency by loading native icons on demand, removing startup EDT stalls in tool hooks and keybindings, caching plugin summaries, and batching shell UI reconciliation.",
+          "zh": "优化启动耗时：按需读取原生图标、解除工具 hook 与快捷键安装器的启动期 EDT 阻塞、缓存插件摘要，并合并 Shell 与插件的 UI 刷新。",
+          "ja": "ネイティブアイコンのオンデマンド読み込み、ツールフックとキーバインドの起動時 EDT 待機解消、プラグイン概要キャッシュ、シェル UI 更新の一括化により起動時間を短縮しました。",
+          "ko": "네이티브 아이콘 온디맨드 로딩, 도구 훅 및 단축키의 시작 시 EDT 대기 해소, 플러그인 요약 캐싱, 셸 UI 일괄 갱신으로 시작 시간을 단축했습니다."
+        },
+        {
+          "en": "Redesigned the startup loading window with blue-white styling and clearer release channel labels.",
+          "zh": "重设计启动加载窗口，采用蓝白配色并更清晰地展示通道标签。",
+          "ja": "起動時の読み込みウィンドウを青白デザインに刷新し、リリースチャネル表示を分かりやすくしました。",
+          "ko": "시작 로딩 창을 파란색·흰색 스타일로 개편하고 릴리스 채널 표시를 명확히 했습니다."
+        },
+        {
+          "en": "Sidebar Panels now lets you choose which panels appear in Plugin Settings, and floating flyout windows remember their position and size.",
+          "zh": "侧边栏面板支持在插件设置中勾选可见面板，悬浮面板窗口会记住各自的位置和大小。",
+          "ja": "サイドバーパネルの設定で表示するパネルを選択できるようになり、フローティングウィンドウの位置とサイズを記憶します。",
+          "ko": "사이드바 패널의 플러그인 설정에서 표시할 패널을 선택할 수 있으며, 플로팅 창이 위치와 크기를 기억합니다."
+        },
+        {
+          "en": "Polished the Frame Animation Import dialog with persistent preferences, added an Open Home button, and improved log viewer scrolling and coloring.",
+          "zh": "优化逐帧导入弹窗并持久化偏好设置，新增打开主目录按钮，改进日志查看器的滚动与着色体验。",
+          "ja": "連番画像インポートのダイアログを改善して設定を保存し、ホームフォルダを開くボタンの追加とログビューアのスクロール・色分けを改善しました。",
+          "ko": "프레임 애니메이션 가져오기 대화 상자를 다듬고 설정을 저장하며, 홈 열기 버튼을 추가하고 로그 뷰어의 스크롤과 색상을 개선했습니다."
+        }
+      ],
+      "fixed": [
+        {
+          "en": "Collapsed the right dock and closed open flyouts when no document is open.",
+          "zh": "无打开文档时自动收起右侧停靠区并关闭悬浮面板。",
+          "ja": "ドキュメントが開かれていないときに右側ドックを折りたたみ、開いているフライアウトを閉じるようにしました。",
+          "ko": "열린 문서가 없을 때 오른쪽 도크를 접고 열려 있는 플라이아웃을 닫도록 수정했습니다."
+        },
+        {
+          "en": "ACP now previews local history and retains Cubism context across turns.",
+          "zh": "ACP 支持预览本地历史并在多轮对话中保留 Cubism 上下文。",
+          "ja": "ACP がローカル履歴をプレビューし、複数ターンにわたって Cubism コンテキストを保持するようにしました。",
+          "ko": "ACP가 로컬 기록을 미리 보고 여러 턴에 걸쳐 Cubism 컨텍스트를 유지하도록 수정했습니다."
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.70.13-beta.1",
+    "date": "2026-12-14",
+    "previousVersion": "0.70.12-beta.3",
+    "sections": {
+      "changed": [
+        {
+          "en": "Frame Animation Import prepares PNGs in parallel and keeps each frame as a separate image in the project group.",
+          "zh": "逐帧导入并行处理 PNG，每帧在项目组内保留为独立图像。",
+          "ja": "連番画像の読み込み時に PNG を並列処理し、各フレームをプロジェクトのグループ内に個別の画像として保持します。",
+          "ko": "프레임 가져오기에서 PNG를 병렬로 처리하고 프로젝트 그룹에 각 프레임을 개별 이미지로 유지합니다."
+        },
+        {
+          "en": "Mirror Relation remembers the axis preference and uses the midpoint between objects when the preferred axis is unavailable.",
+          "zh": "镜像关系会记住对称轴偏好。上次的轴不可用时，优先使用两个对象之间的中线。",
+          "ja": "ミラー関係は前回の対称軸を記憶します。使用できない場合は、2 つのオブジェクトの中間にある軸を優先します。",
+          "ko": "미러 관계가 이전 대칭축을 기억합니다. 사용할 수 없으면 두 개체 사이의 중심축을 우선합니다."
+        },
+        {
+          "en": "You can open multiple sidebar panels side by side. ACP fades in replies as they arrive.",
+          "zh": "侧边栏支持同时展开多个互不遮挡的面板。ACP 回复会逐字淡入。",
+          "ja": "サイドバーの複数のパネルを並べて開けます。ACP の返信は文字ごとにフェードインします。",
+          "ko": "사이드바 패널을 여러 개 나란히 열 수 있습니다. ACP 답변은 글자별로 서서히 나타납니다."
+        }
+      ],
+      "fixed": [
+        {
+          "en": "Prevented a parts tree repaint loop that could slow down other windows, including the physics editor.",
+          "zh": "修复部件树反复重绘导致物理编辑器等窗口卡顿的问题。",
+          "ja": "パーツツリーの再描画が繰り返され、物理演算などのウィンドウが重くなる問題を修正しました。",
+          "ko": "파츠 트리가 반복해서 다시 그려지면서 물리 연산 편집기 등 다른 창이 느려지는 문제를 해결했습니다."
+        },
+        {
+          "en": "Fixed duplicate mirror relations and reduced drag delays in models with many mirror relations.",
+          "zh": "修复重复创建镜像关系的问题，减少大量镜像关系下的拖动延迟。",
+          "ja": "ミラー関係の重複を防ぎ、関係が多いモデルでのドラッグの遅延を軽減しました。",
+          "ko": "미러 관계 중복을 방지하고 관계가 많은 모델에서 드래그 지연을 줄였습니다."
+        },
+        {
+          "en": "Fixed plugin update and removal conflicts. Disabled plugins now stay disabled after updates.",
+          "zh": "修复插件更新和卸载冲突，已禁用的插件更新后保持禁用。",
+          "ja": "プラグインの更新と削除の競合を修正しました。無効なプラグインは更新後も無効のままです。",
+          "ko": "플러그인 업데이트와 제거 충돌을 해결했습니다. 비활성화한 플러그인은 업데이트 후에도 비활성 상태를 유지합니다."
+        },
+        {
+          "en": "Fixed Windows configuration access failures after switching between administrator and standard launches.",
+          "zh": "修复 Windows 下切换管理员和普通权限启动后无法访问配置的问题。",
+          "ja": "Windows で管理者権限と通常権限を切り替えて起動した際に設定にアクセスできない問題を修正しました。",
+          "ko": "Windows에서 관리자 권한과 일반 권한으로 번갈아 실행하면 설정에 접근할 수 없던 문제를 해결했습니다."
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.70.12-beta.3",
+    "date": "2026-12-14",
+    "previousVersion": "0.70.12-beta.2",
+    "sections": {
+      "changed": [
+        {
+          "en": "fix(release): run FrameworkUpdateHelper from retained agent copy during self-update gate (#589)"
+        },
+        {
+          "en": "fix(release): load signed bootstrap manifest from clean install in verify-release-candidate.ps1 (#588)"
+        },
+        {
+          "en": "fix(runtime,mirror-relation): isolate model identities across copied projects and persist mirror relations on save (#586)"
+        },
+        {
+          "en": "feat(ui): add Photoshop-style expanded multi-tab dock mode with smooth transition (#587)"
+        },
+        {
+          "en": "fix(warpdeform): disable selection-draw elision when immediate-mode handles draw (#585)"
+        },
+        {
+          "en": "fix(lifecycle,ci): publish first document switch after empty startup and fix release gate channel check (#584)"
+        },
+        {
+          "en": "ci(release): add Windows E2E clean install, upgrade, and self-update gate (#583)"
+        },
+        {
+          "en": "fix(updates,installer): 2m catalog deadline, NSIS Unicode decode, and running-Cubism prompt (#582)"
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.70.12-beta.2",
+    "date": "2026-12-14",
+    "previousVersion": "0.70.12-beta.1",
+    "sections": {
+      "changed": [
+        {
+          "en": "fix(updates): use independent update frame, concise messages, and ETag revalidation (#581)"
+        },
+        {
+          "en": "fix(acp): interrupt active turn on Enter by default and ensure Shift/Ctrl+Enter newline (0.68.23) (#580)"
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.70.12-beta.1",
+    "date": "2026-12-14",
+    "previousVersion": "0.70.11-beta.5",
+    "sections": {
+      "changed": [
+        {
+          "en": "**Sidebar Panels** keeps all known native Cubism palettes (including Scene and Timeline) and active custom tabs accessible on the vertical strip even when their docked tabs are closed, and adds dedicated native icons for Parameter Inspector, Resource, and Library.",
+          "zh": "**侧边栏面板**在原生面板（含场景、时间轴等）或自定义标签页关闭后仍保留右侧工具栏按钮，并为参数检视、资源和库接入专属原生图标。",
+          "ja": "**サイドバーパネル**は、ドックタブを閉じた後もシーンやタイムラインを含む既知の Cubism 標準パレットとカスタムタブを縦型ツールバーに保持し、パラメーターインスペクタ・リソース・ライブラリ用の専用ネイティブアイコンを追加しました。",
+          "ko": "**사이드바 패널**은 도킹 탭을 닫아도 씬·타임라인 등 알려진 모든 Cubism 기본 팔레트와 사용자 지정 탭 버튼을 세로 도구 모음에 유지하며, 파라미터 인스펙터·리소스·라이브러리 전용 네이티브 아이콘을 추가했습니다."
+        }
+      ],
+      "fixed": [
+        {
+          "en": "Inspector uses Cubism's native dark/light themed icon without a white square background in dark mode.",
+          "zh": "检视面板改用 Cubism 原生浅色/深色透明底图标，修复深色主题下的白色底块问题。",
+          "ja": "インスペクタに Cubism 標準のライト／ダーク対応透過アイコンを使用し、ダークテーマでの白い背景を修正しました。",
+          "ko": "인스펙터에 Cubism 기본 라이트/다크 투명 배경 아이콘을 적용해 다크 모드에서 흰 사각형 배경이 보이던 문제를 수정했습니다."
+        },
+        {
+          "en": "Update checks honor OS system proxies by default and report catalog network failures clearly instead of falling back silently to stale cache.",
+          "zh": "默认继承系统代理设置，并在检查更新拉取插件目录失败时明确报错，不再静默回退到旧缓存。",
+          "ja": "システムプロキシ設定を既定で引き継ぎ、更新確認時のカタログ取得エラーを古いキャッシュで隠さず明示するようにしました。",
+          "ko": "OS 시스템 프록시 설정을 기본으로 따르며, 업데이트 확인 시 카탈로그 네트워크 오류를 오래된 캐시로 숨기지 않고 명확히 표시합니다."
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.70.11-beta.5",
+    "date": "2026-12-14",
+    "previousVersion": "0.70.11-beta.4",
+    "sections": {
+      "changed": [
+        {
+          "en": "fix(external-psd-edit): sync i18n baseline-keys and messages_en (#575)"
+        },
+        {
+          "en": "fix(psd,mirror,warpdeform): fix external PSD launch, event-driven mirror loading, and drag glue updates (#574)"
+        },
+        {
+          "en": "fix(mirror,ui): fix cold-restart restore, dual-project toolbar, param-bind conflict, label repaint, and remembered mirror axis (#573)"
+        },
+        {
+          "en": "feat(acp): add swipe-left and context menu session deletion (0.68.22) (#572)"
+        },
+        {
+          "en": "docs(acp,mcp,skill): expand Live2D facial, breathing, and Blend Shape physics guides (acp 0.68.21, mcp 0.68.19) (#571)"
+        },
+        {
+          "en": "chore(acp): bump plugin version to 0.68.20 for #569 (#570)"
+        },
+        {
+          "en": "fix(acp): support optional proxy setting, OS proxy inheritance, and Windows user PATH (#569)"
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.70.11-beta.4",
+    "date": "2026-12-13",
+    "previousVersion": "0.70.11-beta.3",
+    "sections": {
+      "changed": [
+        {
+          "en": "fix(update): enable system proxies by default and fail loudly on forced catalog refresh (#568)"
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.70.11-beta.3",
+    "date": "2026-12-13",
+    "previousVersion": "0.70.11-beta.2",
+    "sections": {
+      "changed": [
+        {
+          "en": "feat(artmesh-mirror): mirror Deform Path drag writes across active axis (#567)"
+        },
+        {
+          "en": "fix(palette-flyout): classify com.live2d palette IDs and add perf-stats icon (#566)"
+        },
+        {
+          "en": "fix(shell): prevent wrapped plugin market filter buttons from clipping (#564)"
+        },
+        {
+          "en": "ci(distribution): auto-sync plugin R2 mirror on full-package and market releases (#565)"
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.70.11-beta.2",
+    "date": "2026-12-13",
+    "previousVersion": "0.70.11-beta.1",
+    "sections": {
+      "changed": [
+        {
+          "en": "fix(mirror): evaluate parent deformer transforms at source and destination poses (#563)"
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.70.11-beta.1",
+    "date": "2026-12-13",
+    "previousVersion": "0.70.10-beta.2",
+    "sections": {
+      "changed": [
+        {
+          "en": "**Sidebar Panels** opens Cubism palettes and custom tabs from the vertical toolbar in one shared window.",
+          "zh": "新增**侧边栏面板**插件，可从竖向工具栏打开 Cubism 原生面板和自定义标签页，共用一个浮窗。",
+          "ja": "**サイドバーパネル**では、縦型ツールバーから Cubism のパレットとカスタムタブを共通のウィンドウに開けます。",
+          "ko": "**사이드바 패널**을 통해 세로 도구 모음에서 Cubism 팔레트와 사용자 지정 탭을 하나의 창에 열 수 있습니다."
+        },
+        {
+          "en": "**ACP** supports conversation handoff and interruptions. Antigravity can access more tools.",
+          "zh": "**ACP** 支持会话交接和中断，改进了 Antigravity 的工具访问。",
+          "ja": "**ACP** が会話の引き継ぎと中断に対応しました。Antigravity からのツール利用も改善しました。",
+          "ko": "**ACP**에서 대화 인계와 중단을 지원합니다. Antigravity의 도구 접근도 개선했습니다."
+        }
+      ],
+      "fixed": [
+        {
+          "en": "Mirror relations now return when you reopen a model. You can edit both endpoints together without changing their shape.",
+          "zh": "重新打开模型时可恢复镜像关系。同时选中镜像双方时，可进行不涉及变形的编辑。",
+          "ja": "モデルを開き直すとミラー関係が復元されます。両側を同時に選択しても変形以外の編集ができます。",
+          "ko": "모델을 다시 열면 미러 관계를 복원합니다. 양쪽을 동시에 선택해도 변형 이외의 편집이 가능합니다."
+        },
+        {
+          "en": "Warp grids retain their theme colors during accelerated drawing.",
+          "zh": "修复加速绘制时弯曲变形器网格未应用主题颜色的问题。",
+          "ja": "高速描画時もワープデフォーマのグリッドにテーマ色が反映されます。",
+          "ko": "가속 렌더링 시 워프 디포머 격자에 테마 색상을 적용합니다."
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.70.10-beta.2",
+    "date": "2026-12-13",
+    "previousVersion": "0.70.10-beta.1",
+    "sections": {
+      "changed": [
+        {
+          "en": "The update window shows progress beside the channel only during downloads and verification. The title shows the current status.",
+          "zh": "更新窗口仅在下载和验证时显示进度条，与更新频道同排。标题栏显示当前状态。",
+          "ja": "更新ウィンドウではダウンロードと検証の間だけ、チャンネルの横に進捗バーが表示されます。タイトルバーで状態を確認できます。",
+          "ko": "업데이트 창은 다운로드 및 검증 중에만 채널 옆에 진행률을 표시합니다. 제목 표시줄에서 현재 상태를 확인할 수 있습니다."
+        },
+        {
+          "en": "**ACP** remembers the read or write mode for each project. **MCP** can inspect native rig interpolation.",
+          "zh": "**ACP** 会记住每个项目的读写模式。**MCP** 支持查看原生绑定的插值信息。",
+          "ja": "**ACP** はプロジェクトごとに読み書きモードを記憶します。**MCP** でリグの補間情報を確認できます。",
+          "ko": "**ACP**가 프로젝트별 읽기 및 쓰기 모드를 기억합니다. **MCP**에서 리그 보간 정보를 확인할 수 있습니다."
+        }
+      ],
+      "fixed": [
+        {
+          "en": "Bitmask and Dalsoo atlas layouts now preserve model image contours.",
+          "zh": "修复 Bitmask 和 Dalsoo 图集排版时丢失模型图像轮廓的问题。",
+          "ja": "Bitmask と Dalsoo のアトラス配置でモデル画像の輪郭が失われる問題を修正しました。",
+          "ko": "Bitmask 및 Dalsoo 아틀라스 배치에서 모델 이미지 윤곽이 사라지는 문제를 수정했습니다."
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.70.10-beta.1",
+    "date": "2026-12-12",
+    "previousVersion": "0.70.9-beta.1",
+    "sections": {
+      "changed": [
+        {
+          "en": "**MCP** previews PSD masks. Cubism and MCP can import clipping masks from multiple PSD files.",
+          "zh": "**MCP** 支持预览 PSD 蒙版。Cubism 和 MCP 均可从多个 PSD 文件导入剪贴蒙版。",
+          "ja": "**MCP** で PSD マスクをプレビューできます。Cubism と MCP で複数の PSD からクリッピングマスクを読み込めます。",
+          "ko": "**MCP**에서 PSD 마스크를 미리 볼 수 있습니다. Cubism과 MCP에서 여러 PSD 파일의 클리핑 마스크를 가져올 수 있습니다."
+        },
+        {
+          "en": "**UI Theme** previews deformer colors and opacity as you edit. **ACP** lets you jump between messages and reuse prompts.",
+          "zh": "**界面主题**支持实时预览变形器颜色和不透明度。**ACP** 支持在用户消息间跳转和复用提示词。",
+          "ja": "**UI テーマ**でデフォーマの色と不透明度をリアルタイムに確認できます。**ACP** でユーザーメッセージ間の移動とプロンプトの再利用ができます。",
+          "ko": "**UI 테마**에서 디포머 색상과 불투명도를 실시간으로 확인할 수 있습니다. **ACP**에서 사용자 메시지 간 이동과 프롬프트 재사용을 지원합니다."
+        }
+      ],
+      "fixed": [
+        {
+          "en": "Mirroring preserves editable ArtMesh data and matches overlapping copies. MCP now reads dependencies and applies ArtMesh blending correctly.",
+          "zh": "镜像操作会保留可编辑的 ArtMesh 数据，并正确匹配重叠副本。修复了 MCP 读取依赖和设置 ArtMesh 混合模式的问题。",
+          "ja": "ミラー操作で編集可能なアートメッシュのデータを保持し、重なるコピーを正しく識別します。MCP の依存関係の読み取りとアートメッシュのブレンド設定を修正しました。",
+          "ko": "미러 작업에서 편집 가능한 아트메시 데이터를 유지하고 겹치는 복사본을 정확히 구분합니다. MCP의 종속성 읽기와 아트메시 블렌드 설정을 수정했습니다."
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.70.9-beta.1",
+    "date": "2026-12-12",
+    "previousVersion": "0.70.8-beta.3",
+    "sections": {
+      "changed": [
+        {
+          "en": "**MCP** can switch model tabs, protect reference models and transfer parameters and deformers. It also edits Warp and Rotation Inspector properties. **ACP** guides agents through PSD import.",
+          "zh": "**MCP** 支持切换模型工程、保护参考模型、迁移参数和变形器，并可编辑弯曲与旋转变形器的检查器属性。**ACP** 新增参考模型与 PSD 导入指引。",
+          "ja": "**MCP** でモデルタブの切り替え、参照モデルの保護、パラメータとデフォーマの転送、ワープと回転デフォーマのインスペクタ編集ができます。**ACP** に PSD 読み込み手順を追加しました。",
+          "ko": "**MCP**에서 모델 탭 전환, 참조 모델 보호, 파라미터와 디포머 전송, 워프 및 회전 디포머 인스펙터 편집을 지원합니다. **ACP**에 PSD 가져오기 안내를 추가했습니다."
+        }
+      ],
+      "fixed": [
+        {
+          "en": "Canvas hints stay visible when Cubism skips frames. Mesh mirror handles now align with the mirror axis.",
+          "zh": "跳帧时画布提示仍然可见，网格镜像手柄与镜像轴对齐。",
+          "ja": "フレームをスキップしてもキャンバスのヒントが残り、メッシュのミラーハンドルが反転軸に揃います。",
+          "ko": "프레임을 건너뛸 때도 캔버스 힌트가 유지되며 메시 미러 핸들이 대칭축에 맞게 표시됩니다."
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.70.8-beta.3",
+    "date": "2026-12-12",
+    "previousVersion": "0.70.8-beta.2",
+    "sections": {
+      "changed": [
+        {
+          "en": "**ACP** now sends modeling guidance once per session. **MCP** explains how to find model resources. The updater shows the channel beside the version.",
+          "zh": "**ACP** 每个会话仅发送一次建模指引，**MCP** 补充模型资源查找说明。更新窗口在版本号旁显示更新通道。",
+          "ja": "**ACP** はセッションごとに一度だけモデリングガイドを送信します。**MCP** にモデルリソースの検索手順を追加し、更新画面ではバージョンの横にチャンネルを表示します。",
+          "ko": "**ACP**는 세션마다 한 번만 모델링 안내를 보냅니다. **MCP**에 모델 리소스 검색 방법을 추가하고 업데이트 창에서 버전 옆에 채널을 표시합니다."
+        }
+      ],
+      "fixed": [
+        {
+          "en": "Polygon packing now respects the layout target. The Parts palette refreshes visibility and lock icons after external changes.",
+          "zh": "多边形排布遵循贴图集布局目标。其他面板更改可见性或锁定状态后，部件面板会同步刷新图标。",
+          "ja": "ポリゴン配置でレイアウト対象を反映し、他のパレットで表示やロックを変更するとパーツパレットのアイコンも更新します。",
+          "ko": "폴리곤 배치가 레이아웃 대상을 따릅니다. 다른 팔레트에서 표시 또는 잠금 상태를 바꾸면 파츠 팔레트의 아이콘도 갱신합니다."
+        },
+        {
+          "en": "Cubism selects its settings directory before optimization callbacks read settings. PNG and MOTION3 exports remember their directories. **Recent Project Board** clears deleted thumbnails immediately.",
+          "zh": "优化模块等待 Cubism 选定设置目录后再读取配置。PNG 和 MOTION3 导出会记住目录。**最近项目看板** 在删除缩略图后立即清空预览。",
+          "ja": "最適化処理は Cubism が設定先を決めてから設定を読み込みます。PNG と MOTION3 の出力先を記憶し、**Recent Project Board** は削除したサムネイルをすぐに消去します。",
+          "ko": "Cubism이 설정 폴더를 선택한 뒤 최적화 모듈이 설정을 읽습니다. PNG와 MOTION3 내보내기 폴더를 기억하고 **Recent Project Board**에서 삭제한 썸네일을 즉시 지웁니다."
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.70.8-beta.2",
+    "date": "2026-12-11",
+    "previousVersion": "0.70.8-beta.1",
+    "sections": {
+      "changed": [
+        {
+          "en": "Updated **History Panel** to show object names first, removed history flyout window chrome, and added recognition for warp deformer translations.",
+          "zh": "优化 **历史记录面板** 条目优先显示对象名称、移除弹出面板多余窗框装饰，并支持识别弯曲变形器平移操作。",
+          "ja": "**History Panel** でオブジェクト名を先頭に表示し、履歴フライアウトのウィンドウ装飾を削除して、ワープデフォーマの移動操作を認識するように改善しました。",
+          "ko": "**History Panel**에서 오브젝트 이름을 먼저 표시하고 플라이아웃 창 장식을 제거했으며 워프 디포머 이동 작업을 인식하도록 개선했습니다."
+        }
+      ],
+      "fixed": [
+        {
+          "en": "Fixed **Recent Project Board** to display all recent entries instead of only the first eight, and updated the framework updater to show retry state and confirmed download totals.",
+          "zh": "修复 **最近项目看板** 仅显示前 8 条最近记录而非全部条目的问题，并修复框架更新器以准确展示重试状态与已确认的下载总大小。",
+          "ja": "**Recent Project Board** が最初の 8 件ではなくすべての最近の項目を表示するように修正し、フレームワークアップデーターでリトライ状態と確定済みダウンロード総量を表示するように修正しました。",
+          "ko": "**Recent Project Board**가 처음 8개만 표시하던 문제를 수정해 모든 최근 항목을 표시하도록 하고, 프레임워크 업데이터에서 재시도 상태와 확인된 총 다운로드 용량을 표시하도록 수정했습니다."
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.70.8-beta.1",
+    "date": "2026-12-11",
+    "previousVersion": "0.70.7-beta.7",
+    "sections": {
+      "changed": [
+        {
+          "en": "Enhanced **MCP** and SDK/runtime texture atlas window control, occupancy metrics, and 16384px texture support, and improved **Turbo Mesh** texture-region seam placement across color transitions and shaded surfaces.",
+          "zh": "增强 **MCP** 及 SDK/运行时的贴图集窗口控制、占用率指标与 16384px 贴图支持，并优化 **Turbo Mesh** 在色彩过渡与阴影表面的区域接缝布线。",
+          "ja": "**MCP** および SDK/ランタイムのテクスチャアトラスウィンドウ制御・占有率メトリクス・16384px テクスチャ対応を強化し、**Turbo Mesh** の色遷移および陰影面における領域シーム配置を改善しました。",
+          "ko": "**MCP** 및 SDK/런타임의 텍스처 아틀라스 창 제어, 점유율 지표, 16384px 텍스처 지원을 강화하고, 색상 전환 및 음영 표면에서 **Turbo Mesh**의 텍스처 영역 심 배치를 개선했습니다."
+        }
+      ],
+      "fixed": [
+        {
+          "en": "Fixed **Recent Project Board** repeated recent entries and full-path thumbnail hover tooltips, kept the editor responsive during **History Panel** jumps, and ignored hierarchy-only lock state in bounding-box warp mirror.",
+          "zh": "修复 **最近项目看板** 重复最近条目被过滤的问题并在缩略图悬停时显示完整路径；保持 **历史记录面板** 跳转期间编辑器响应流畅；修复包围盒弯曲镜像误受层级锁定状态影响的问题。",
+          "ja": "**Recent Project Board** で重複する最近の項目を保持してサムネイルホバー時にフルパスを表示するように修正し、**History Panel** の履歴ジャンプ中のエディター応答性を維持し、バウンディングボックスワープミラーで階層のみのロック状態を無視するように修正しました。",
+          "ko": "**Recent Project Board**에서 중복된 최근 항목을 유지하고 썸네일 호버 시 전체 경로를 표시하도록 수정했으며, **History Panel** 기록 이동 중 에디터 응답성을 유지하고, 바운딩 박스 워프 미러에서 계층 전용 잠금 상태를 무시하도록 수정했습니다."
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.70.7-beta.7",
+    "date": "2026-12-10",
+    "previousVersion": "0.70.7-beta.6",
+    "sections": {
+      "fixed": [
+        {
+          "en": "Fixed clip mask picker checkbox hit bounds and added toggle-to-close popup behavior when clicking the trigger again.",
+          "zh": "修复剪辑蒙版选择器复选框点击命中区域，并支持再次点击触发按钮时切换关闭弹窗。",
+          "ja": "クリッピングマスクピッカーのチェックボックスのクリック判定領域を保持し、トリガーの再クリックでポップアップを閉じられるように修正しました。",
+          "ko": "클리핑 마스크 피커 체크박스의 클릭 판정 영역을 유지하고 트리거를 다시 클릭하면 팝업이 토글되어 닫히도록 수정했습니다."
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.70.7-beta.6",
+    "date": "2026-12-10",
+    "previousVersion": "0.70.7-beta.5",
+    "sections": {
+      "fixed": [
+        {
+          "en": "Fixed mesh-edit mirror toggle and mirror-panel buttons taking keyboard focus so Spacebar canvas panning no longer toggles mirror editing.",
+          "zh": "修复网格编辑中的镜像开关与镜像面板按钮获取键盘焦点导致按住空格键拖动画布时误切换镜像编辑的问题。",
+          "ja": "メッシュ編集のミラー切替チェックボックスおよびミラーパネル内のボタンがキーボードフォーカスを取得し、スペースキーでのキャンバス移動時にミラー編集が意図せず切り替わる問題を修正しました。",
+          "ko": "메시 편집의 미러 전환 체크박스와 미러 패널 버튼이 키보드 포커스를 받아 스페이스바로 캔버스를 이동할 때 미러 편집이 의도치 않게 전환되는 문제를 수정했습니다."
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.70.7-beta.5",
+    "date": "2026-12-10",
+    "previousVersion": "0.70.7-beta.4",
+    "sections": {
+      "added": [
+        {
+          "en": "Added native-style similar parameter auto-replace confirmation, multi-object selection, owner scope filtering, and progress feedback to **Parameter Batch Transfer**.",
+          "zh": "**参数批量转移（Parameter Batch Transfer）** 新增原生风格的相似参数自动替换确认、多对象选择、归属范围筛选与进度反馈。",
+          "ja": "**Parameter Batch Transfer** にネイティブ風の類似パラメータ自動置換確認、複数オブジェクト選択、所有範囲フィルタリング、進行状況フィードバックを追加しました。",
+          "ko": "**Parameter Batch Transfer**에 네이티브 스타일의 유사 파라미터 자동 치환 확인, 다중 오브젝트 선택, 소유 범위 필터링 및 진행률 피드백을 추가했습니다."
+        }
+      ],
+      "fixed": [
+        {
+          "en": "Fixed pre-5.3 deformer and parts selection sync on palette reuse, Cubism 5.2 highlight toggle and Parts palette drag-and-drop, and composed `DerivedCacheSerializationPatch` with `StreamingXmlArchivePatcher`.",
+          "zh": "修复 Cubism 5.3 之前版本复用面板时变形器与部件选择不同步、Cubism 5.2 高亮切换与部件面板拖拽异常，并组合 `DerivedCacheSerializationPatch` 与 `StreamingXmlArchivePatcher`。",
+          "ja": "5.3 未満の環境でパレット再利用時にデフォーマとパーツの選択同期が外れる問題、および Cubism 5.2 のハイライト切替とパーツパレットのドラッグ＆ドロップ不具合を修正し、`DerivedCacheSerializationPatch` と `StreamingXmlArchivePatcher` を合成しました。",
+          "ko": "5.3 미만 환경에서 팔레트 재사용 시 디포머 및 파츠 선택 동기화 오류와 Cubism 5.2 하이라이트 전환 및 파츠 팔레트 드래그 앤 드롭 문제를 수정하고 `DerivedCacheSerializationPatch`와 `StreamingXmlArchivePatcher`를 조합했습니다."
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.70.7-beta.4",
+    "date": "2026-12-10",
+    "previousVersion": "0.70.7-beta.3",
+    "sections": {
+      "added": [
+        {
+          "en": "Added ArtMesh texture inspection and constrained edge/ring meshing, ArtMesh/texture-atlas/deformer visual inspection with Inspector name/ID editing, and complete project save, runtime export bundling, and texture atlas editing/algorithm controls in **MCP**.",
+          "zh": "在 **MCP** 中新增 ArtMesh 贴图检测与约束边/环形布线、ArtMesh/贴图集/变形器可视化检查及检查器名称/ID 编辑，以及完整的工程保存、运行时导出打包与贴图集编辑/排版算法控制。",
+          "ja": "**MCP** に ArtMesh テクスチャ検査と制約エッジ/リングメッシング、ArtMesh・テクスチャアトラス・デフォーマのビジュアル検査およびインスペクター名/ID 編集、さらにプロジェクト保存、ランタイムエクスポート一括出力、テクスチャアトラス編集/アルゴリズム制御を追加しました。",
+          "ko": "**MCP**에 ArtMesh 텍스처 검사 및 제약 엣지/링 메싱, ArtMesh·텍스처 아틀라스·디포머 시각 검사 및 인스펙터 이름/ID 편집, 그리고 프로젝트 저장, 런타임 내보내기 번들링, 텍스처 아틀라스 편집/알고리즘 제어를 추가했습니다."
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.70.7-beta.3",
+    "date": "2026-12-09",
+    "previousVersion": "0.70.7-beta.2",
+    "sections": {
+      "added": [
+        {
+          "en": "Added zero-compatibility-loss `.moc3` runtime hardening, hybrid deformer default with localized veto guidance, opt-in dual-channel invisible forensic watermarking with payload templates, local ledger lookup, and offline `.moc3`/`.png`/`.zip` inspection from the **Turboism** menu, opt-in visible texture-gutter watermarking, collapsible grouped settings, and an inline settings button in Cubism's Export Settings dialog to **Protected Export**.",
+          "zh": "**受保护导出（Protected Export）** 新增零兼容性损失的 `.moc3` 运行时加固、默认混合变形器保护与本地化失败引导、可选双通道不可见取证水印（支持载荷模板、本地台账查询及从 **Turboism** 顶部菜单离线检测 `.moc3`/`.png`/`.zip`）、可选显式贴图空隙水印、按控件类型折叠分组的设置界面，以及 Cubism 导出设置对话框内的快捷设置按钮。",
+          "ja": "**Protected Export** に互換性損失ゼロの `.moc3` ランタイム強化、ハイブリッドデフォーマ既定と多言語の拒否案内、オプトインのデュアルチャネル不可視透かし（ペイロードテンプレート、ローカル台帳検索、**Turboism** メニューからの `.moc3`/`.png`/`.zip` オフライン検査）、オプトインの可視テクスチャ余白透かし、折りたたみ可能なグループ設定、および Cubism エクスポート設定ダイアログ内のインライン設定ボタンを追加しました。",
+          "ko": "**Protected Export**에 호환성 손실 없는 `.moc3` 런타임 강화, 하이브리드 디포머 기본값 및 다국어 거부 안내, 옵트인 이중 채널 비가시 포렌식 워터마킹(페이로드 템플릿, 로컬 원장 조회, **Turboism** 메뉴의 `.moc3`/`.png`/`.zip` 오프라인 검사 포함), 옵트인 가시 텍스처 여백 워터마킹, 접기 가능한 그룹 설정, 그리고 Cubism 내보내기 설정 대화상자의 인라인 설정 버튼을 추가했습니다."
+        }
+      ],
+      "fixed": [
+        {
+          "en": "Fixed Windows installer `Get-FileHash` failures under polluted `PSModulePath`, added silent-mode fallback `/SD IDOK`, and honored `/D=` custom installation paths.",
+          "zh": "修复 Windows 安装器在 `PSModulePath` 被污染时 `Get-FileHash` 失败的问题，补充静默模式 `/SD IDOK` 回退并正确遵循 `/D=` 自定义安装路径。",
+          "ja": "`PSModulePath` が汚染された環境で Windows インストーラーの `Get-FileHash` が失敗する問題を修正し、サイレントモード用の `/SD IDOK` フォールバックを追加して `/D=` カスタムインストール先を尊重するようにしました。",
+          "ko": "오염된 `PSModulePath` 환경에서 Windows 설치 프로그램의 `Get-FileHash` 실패를 수정하고, 자동 설치 폴백 `/SD IDOK`를 추가하며 `/D=` 사용자 지정 설치 경로를 따르도록 수정했습니다."
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.70.7-beta.2",
+    "date": "2026-12-09",
+    "previousVersion": "0.70.7-beta.1",
+    "sections": {
+      "changed": [
+        {
+          "en": "fix(windows-installer): avoid PSModulePath Get-FileHash break, add /SD IDOK, and honor /D= (#493)"
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.70.7-beta.1",
+    "date": "2026-12-09",
+    "previousVersion": "0.70.6-beta.1",
+    "sections": {
+      "added": [
+        {
+          "en": "Added bidirectional **Mirror Relations** plugin and SDK/runtime APIs (`ObjectMirrorRelationService`), plus Parts tree custom object support (`PartsTreeCustomObjectRegistry`).",
+          "zh": "新增双向 **镜像关系（Mirror Relations）** 插件及 SDK/运行时 API（`ObjectMirrorRelationService`），并支持部件树自定义对象（`PartsTreeCustomObjectRegistry`）。",
+          "ja": "双方向 **Mirror Relations** プラグインおよび SDK/ランタイム API（`ObjectMirrorRelationService`）、さらにパーツツリーカスタムオブジェクト対応（`PartsTreeCustomObjectRegistry`）を追加しました。",
+          "ko": "양방향 **Mirror Relations** 플러그인 및 SDK/런타임 API(`ObjectMirrorRelationService`)와 파츠 트리 커스텀 오브젝트 지원(`PartsTreeCustomObjectRegistry`)을 추가했습니다."
+        },
+        {
+          "en": "Added reusable SDK card window (`TurboismCardWindow`), a three-page **ACP** onboarding guide, expanded Live2D rigging/VBridger/eye-blink/preference-extractor skills, and the MCP modeling reference resource.",
+          "zh": "新增可复用 SDK 卡片窗口（`TurboismCardWindow`）、三页式 **ACP** 引导指南、扩展的 Live2D 绑定/VBridger/眨眼/偏好提取技能，以及 MCP 建模参考资源。",
+          "ja": "再利用可能な SDK カードウィンドウ（`TurboismCardWindow`）、3 ページの **ACP** オンボーディングガイド、拡張された Live2D リギング/VBridger/まばたき/設定抽出スキル、および MCP モデリングリファレンスを追加しました。",
+          "ko": "재사용 가능한 SDK 카드 창(`TurboismCardWindow`), 3페이지 **ACP** 온보딩 가이드, 확장된 Live2D 리깅/VBridger/눈 깜빡임/환경설정 추출 스킬, 그리고 MCP 모델링 레퍼런스를 추가했습니다."
+        },
+        {
+          "en": "Added zero-compatibility-loss `.moc3` runtime hardening, dual-channel invisible forensic watermarking, watermark payload templates, local ledger lookup, and an opt-in export prompt to **Protected Export**.",
+          "zh": "**受保护导出（Protected Export）** 新增零兼容性损失的 `.moc3` 运行时加固、双通道不可见取证水印、水印载荷模板、本地台账查询与可选导出提示。",
+          "ja": "**Protected Export** に互換性損失ゼロの `.moc3` ランタイム強化、デュアルチャネル不可視透かし、透かしペイロードテンプレート、ローカル台帳検索、オプトインのエクスポート確認を追加しました。",
+          "ko": "**Protected Export**에 호환성 손실 없는 `.moc3` 런타임 강화, 이중 채널 비가시 포렌식 워터마킹, 워터마크 페이로드 템플릿, 로컬 원장 조회 및 옵트인 내보내기 프롬프트를 추가했습니다."
+        },
+        {
+          "en": "Exposed Cubism native Model Template management/application, full Physics Simulator API with preset CRUD and output calibration, 3D anime head 9-axis reference solver, `pose_grid` visual overlay, 2.5D sculpt transforms, nested warp compensation, lossless warp subdivision, cohesive 3D hair dome kinematics, and native `labelColor`/palette `labelTextColor` in **MCP**.",
+          "zh": "在 **MCP** 中开放 Cubism 原生模型模板管理与应用、完整物理模拟器 API（含预设增删改查与输出校准）、3D 动漫头部九轴参考求解器、`pose_grid` 叠加预览、2.5D 雕刻变换、嵌套弯曲补偿、无损弯曲细分、整体 3D 头发穹顶运动学，以及原生 `labelColor` 与面板 `labelTextColor` 样式。",
+          "ja": "**MCP** に Cubism ネイティブのモデルテンプレート管理・適用、プリセット CRUD と出力キャリブレーションを備えた物理シミュレーター完全 API、3D アニメ頭部 9 軸リファレンスソルバー、`pose_grid` オーバーレイ、2.5D スカルプト変換、ネストワープ補正、可逆ワープ細分割、3D ヘアードーム連動運動学、およびネイティブ `labelColor` / パレット `labelTextColor` を公開しました。",
+          "ko": "**MCP**에 Cubism 네이티브 모델 템플릿 관리·적용, 프리셋 CRUD 및 출력 보정을 포함한 전체 물리 시뮬레이터 API, 3D 애니메이션 두상 9축 참조 솔버, `pose_grid` 오버레이, 2.5D 스컬프트 변환, 중첩 워프 보정, 무손실 워프 세분화, 3D 헤어 돔 운동학, 그리고 네이티브 `labelColor`/팔레트 `labelTextColor`를 공개했습니다."
+        },
+        {
+          "en": "Added native-style similar parameter auto-replace confirmation to **Parameter Batch Transfer**.",
+          "zh": "**参数批量转移（Parameter Batch Transfer）** 新增原生风格的相似参数自动替换确认。",
+          "ja": "**Parameter Batch Transfer** にネイティブ風の類似パラメータ自動置換確認を追加しました。",
+          "ko": "**Parameter Batch Transfer**에 네이티브 스타일의 유사 파라미터 자동 치환 확인을 추가했습니다."
+        },
+        {
+          "en": "Added automatic integration for newly installed Cubism versions, a launcher UI, and non-elevated installation when Cubism BAT paths are writable in the Windows installer.",
+          "zh": "Windows 安装器新增自动集成新安装 Cubism 版本、启动器界面，以及 Cubism BAT 路径可写时的免 UAC 提权安装。",
+          "ja": "Windows インストーラーに新規 Cubism インストール自動統合、ランチャー UI、および Cubism BAT パスが書き込み可能な場合の非昇格インストールを追加しました。",
+          "ko": "Windows 설치 프로그램에 새로 설치된 Cubism 버전 자동 통합, 런처 UI, 그리고 Cubism BAT 경로에 쓰기 권한이 있을 때의 무권한 설치를 추가했습니다."
+        }
+      ],
+      "changed": [
+        {
+          "en": "Streamlined the MCP and ACP modeling surfaces, unified mesh triangulation and refinement into `dev.turboism.sdk.geometry`, and expanded `0.70.7` SDK physics, blend-shape, mirror-relation, and card-window APIs.",
+          "zh": "精简 MCP 与 ACP 建模接口，将网格三角化与细化统一至 `dev.turboism.sdk.geometry`，并扩展 `0.70.7` 的 SDK 物理、混合变形、镜像关系与卡片窗口 API。",
+          "ja": "MCP および ACP のモデリングインターフェースを整理し、メッシュ三角形分割・細分化を `dev.turboism.sdk.geometry` に統合、`0.70.7` 向けの SDK 物理・ブレンドシェイプ・ミラー関係・カードウィンドウ API を拡張しました。",
+          "ko": "MCP 및 ACP 모델링 인터페이스를 간소화하고 메시 삼각분할·세분화를 `dev.turboism.sdk.geometry`로 통합했으며, `0.70.7`용 SDK 물리·블렌드 셰이프·미러 관계·카드 창 API를 확장했습니다."
+        },
+        {
+          "en": "Removed card borders in **Recent Project Board** and added animation project support with native icons to **Recent Project Board** and **Recent Preview**.",
+          "zh": "移除 **最近项目看板（Recent Project Board）** 的卡片边框，并为 **最近项目看板** 与 **最近预览（Recent Preview）** 新增动画项目与原生图标支持。",
+          "ja": "**Recent Project Board** のカード枠を削除し、**Recent Project Board** と **Recent Preview** にアニメーションプロジェクトおよびネイティブアイコン対応を追加しました。",
+          "ko": "**Recent Project Board**의 카드 테두리를 제거하고 **Recent Project Board**와 **Recent Preview**에 애니메이션 프로젝트 및 네이티브 아이콘 지원을 추가했습니다."
+        }
+      ],
+      "fixed": [
+        {
+          "en": "Fixed pre-5.3 deformer and parts selection sync on palette reuse, and composed `DerivedCacheSerializationPatch` with `StreamingXmlArchivePatcher`.",
+          "zh": "修复 Cubism 5.3 之前版本复用面板时变形器与部件选择不同步的问题，并组合 `DerivedCacheSerializationPatch` 与 `StreamingXmlArchivePatcher`。",
+          "ja": "5.3 未満の環境でパレット再利用時にデフォーマとパーツの選択同期が外れる問題を修正し、`DerivedCacheSerializationPatch` と `StreamingXmlArchivePatcher` を合成しました。",
+          "ko": "5.3 미만 환경에서 팔레트 재사용 시 디포머 및 파츠 선택 동기화 오류를 수정하고 `DerivedCacheSerializationPatch`와 `StreamingXmlArchivePatcher`를 조합했습니다."
+        },
+        {
+          "en": "Fixed **Parameter Batch Transfer** dialog alignment, duplicate-name pairing guards, and single-transaction batch transfer coalescing.",
+          "zh": "修复 **参数批量转移** 的对话框对齐、重名配对保护，并将批量转移合并为单一撤销事务。",
+          "ja": "**Parameter Batch Transfer** のダイアログ整列、同名ペアリング保護、および単一アンドゥトランザクションへの統合を修正しました。",
+          "ko": "**Parameter Batch Transfer** 대화상자 정렬, 중복 이름 페어링 가드 및 단일 실행 취소 트랜잭션 병합을 수정했습니다."
+        },
+        {
+          "en": "Fixed Windows installer aborts (`BundledPluginIds contains an invalid plugin id`) caused by NSIS's 1024-byte string limit by passing bundled and disabled plugin ID lists through temporary files.",
+          "zh": "修复 Windows 安装器因 NSIS 1024 字节字符串上限截断插件 ID 列表导致安装中止（`BundledPluginIds contains an invalid plugin id`）的问题，改为通过临时文件传递插件 ID 列表。",
+          "ja": "NSIS の 1024 バイト文字列上限によりプラグイン ID リストが切り詰められて Windows インストーラーが中断する問題（`BundledPluginIds contains an invalid plugin id`）を、一時ファイル経由での受け渡しにより修正しました。",
+          "ko": "NSIS의 1024바이트 문자열 제한으로 플러그인 ID 목록이 잘려 Windows 설치 프로그램이 중단되는 문제(`BundledPluginIds contains an invalid plugin id`)를 임시 파일 전달 방식으로 수정했습니다."
+        },
+        {
+          "en": "Fixed Windows UAC split-token owner mismatches when initializing or verifying private state, receipt, and cache paths under an `Administrators`-owned installation root.",
+          "zh": "修复 Windows UAC 拆分令牌下，管理员拥有的安装根目录与普通用户新建的 `state`、收据及缓存路径所有者不一致导致初始化或校验失败的问题。",
+          "ja": "Windows の UAC 分割トークン環境で、`Administrators` 所有のインストールルート配下に作成された `state`、レシート、キャッシュパスの所有者不一致により初期化や検証が失敗する問題を修正しました。",
+          "ko": "Windows UAC 분할 토큰 환경에서 `Administrators` 소유의 설치 루트 아래 생성된 `state`, 영수증 및 캐시 경로의 소유자 불일치로 초기화 또는 검증이 실패하는 문제를 수정했습니다."
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.70.6-beta.1",
+    "date": "2026-12-08",
+    "previousVersion": "0.70.5-beta.2",
+    "sections": {
+      "added": [
+        {
+          "en": "ACP allows changing model, thinking level, and permissions while an agent turn is in progress.",
+          "zh": "ACP 支持在 Agent 运行过程中动态切换模型、思考等级与权限模式。",
+          "ja": "ACP でエージェント実行中でもモデル、思考レベル、権限設定を変更できるようになりました。",
+          "ko": "ACP에서 에이전트 작업 중에도 모델, 사고 수준 및 권한 설정을 변경할 수 있습니다."
+        }
+      ],
+      "changed": [
+        {
+          "en": "MCP auto-mesh now uses native ArtMesh topology write, supports single-sided parameter axes and partial keyform writes, adds 503 grace waiting, and raises its SDK API floor to `[0.70.6,)`.",
+          "zh": "MCP 自动网格改用原生 ArtMesh 拓扑写入，修复拓扑同步，支持单侧参数轴与部分关键帧写入、503 缓冲等待，并将 SDK API 下限提升至 `[0.70.6,)`。",
+          "ja": "MCP のオートメッシュでネイティブ ArtMesh トポロジ書き込みを使用するようにし、トポロジ同期修正、片側パラメータ軸・部分キーフォーム書き込み、503 猶予待機を追加し、SDK API 下限を `[0.70.6,)` に引き上げました。",
+          "ko": "MCP 자동 메시가 네이티브 ArtMesh 토폴로지 쓰기를 사용하도록 변경하고 토폴로지 동기화 수정, 단측 파라미터 축 및 부분 키폼 쓰기, 503 유예 대기를 추가했으며 SDK API 하한을 `[0.70.6,)`로 상향했습니다."
+        }
+      ],
+      "fixed": [
+        {
+          "en": "Self-update startup preparation now reaps expired dead `LAUNCHING` leases after proving no live Cubism JVM uses the installation, and the Windows launcher displays an interactive error dialog when launch fails.",
+          "zh": "自更新启动准备在确认无存活 Cubism JVM 占用安装目录后会自动回收超过保护窗口的残留 `LAUNCHING` 租约，且 Windows 启动器在启动失败时会弹出错误提示框。",
+          "ja": "自己更新の起動準備で、稼働中の Cubism JVM がないことを確認した後に保護期間を超過した残留 `LAUNCHING` リースを自動回収するようになり、Windows ランチャーの起動失敗時にエラーダイアログを表示します。",
+          "ko": "자가 업데이트 시작 준비 시 실행 중인 Cubism JVM이 없음을 확인한 후 보호 기간이 지난 잔류 `LAUNCHING` 임대를 자동 회수하며, Windows 런처 시작 실패 시 오류 대화 상자를 표시합니다."
+        },
+        {
+          "en": "Warp deformer bilinear quad inversion now matches Cubism's exact-zero and `1e-6f` tolerances.",
+          "zh": "修复弯曲变形器双线性四边形求逆容差，与 Cubism 原生精确零值及 `1e-6f` 容差保持一致。",
+          "ja": "ワープデフォーマの双線形四角形逆変換の許容誤差を Cubism の厳密ゼロおよび `1e-6f` に合わせました。",
+          "ko": "워프 디포머 쌍선형 사각형 역변환 허용 오차를 Cubism의 정확한 0 및 `1e-6f` 기준으로 맞췄습니다."
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.70.5-beta.2",
+    "date": "2026-12-07",
+    "previousVersion": "0.70.5-beta.1",
+    "sections": {
+      "changed": [
+        {
+          "en": "`launcher.zgc` now defaults to off; when enabled, launcher ZGC tuning keeps uncapped maximum heap while applying a physical-RAM-derived `SoftMaxHeapSize` (20% of RAM clamped to 512m–4096m when explicit heap flags are absent), `ZCollectionInterval=30`, and `ZUncommitDelay=15`.",
+          "zh": "`launcher.zgc` 现默认关闭；手动启用时，启动器 ZGC 调优在保持最大堆不封顶的同时，在未显式指定堆参数时按物理内存的 20%（限制在 512m–4096m）设置 `SoftMaxHeapSize`，并启用 `ZCollectionInterval=30` 与 `ZUncommitDelay=15`。",
+          "ja": "`launcher.zgc` の既定値をオフに変更しました。有効時は最大ヒープの上限を設けず、明示的なヒープフラグがない場合に物理メモリ比 20%（512m–4096m に制限）の `SoftMaxHeapSize`、`ZCollectionInterval=30`、`ZUncommitDelay=15` を適用します。",
+          "ko": "`launcher.zgc` 기본값을 꺼짐으로 변경했습니다. 활성화 시 최대 힙 상한을 유지하지 않으면서 명시적 힙 플래그가 없을 때 물리 메모리 20%(512m–4096m 범위로 제한) 기준 `SoftMaxHeapSize`, `ZCollectionInterval=30`, `ZUncommitDelay=15`를 적용합니다."
+        },
+        {
+          "en": "The Updates window aligns the version selector to the right edge and centers the version transition arrow.",
+          "zh": "更新窗口将版本选择下拉框右对齐，并将版本切换箭头居中显示。",
+          "ja": "更新ウィンドウでバージョン選択ドロップダウンを右端に配置し、矢印を中央に配置しました。",
+          "ko": "업데이트 창에서 버전 선택 드롭다운을 오른쪽 끝에 배치하고 화살표를 가운데 정렬했습니다."
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.70.5-beta.1",
+    "date": "2026-12-07",
+    "previousVersion": "0.70.4-beta.9",
+    "sections": {
+      "added": [
+        {
+          "en": "SDK and MCP support for reading and writing canvas-space evaluated Warp deformer control points.",
+          "zh": "SDK 与 MCP 新增对画布空间求值后弯曲变形器控制点的读取与写入支持。",
+          "ja": "キャンバス空間で評価されたワープデフォーマの制御点を読み書きするための SDK および MCP サポートを追加しました。",
+          "ko": "캔버스 공간에서 평가된 워프 디포머 제어점을 읽고 쓰기 위한 SDK 및 MCP 지원을 추가했습니다."
+        }
+      ],
+      "changed": [
+        {
+          "en": "Launcher ZGC tuning keeps uncapped maximum heap while applying a physical-RAM-derived `SoftMaxHeapSize` (20% of RAM clamped to 512m–4096m when explicit heap flags are absent), `ZCollectionInterval=30`, and `ZUncommitDelay=15`.",
+          "zh": "启动器 ZGC 调优在保持最大堆不封顶的同时，在未显式指定堆参数时按物理内存的 20%（限制在 512m–4096m）设置 `SoftMaxHeapSize`，并启用 `ZCollectionInterval=30` 与 `ZUncommitDelay=15`。",
+          "ja": "ランチャーの ZGC 調整では最大ヒープの上限を設けず、明示的なヒープフラグがない場合に物理メモリ比 20%（512m–4096m に制限）の `SoftMaxHeapSize`、`ZCollectionInterval=30`、`ZUncommitDelay=15` を適用します。",
+          "ko": "런처 ZGC 튜닝은 최대 힙 상한을 유지하지 않으면서 명시적 힙 플래그가 없을 때 물리 메모리 20%(512m–4096m 범위로 제한) 기준 `SoftMaxHeapSize`, `ZCollectionInterval=30`, `ZUncommitDelay=15`를 적용합니다."
+        },
+        {
+          "en": "The MCP plugin raises its SDK API floor to `[0.70.5,)` for the new evaluated Warp deformer SDK surface.",
+          "zh": "MCP 插件因引用新增的弯曲变形器求值 SDK 接口，将 SDK API 下限提升至 `[0.70.5,)`。",
+          "ja": "新しいワープデフォーマ評価 SDK に合わせて、MCP プラグインの SDK API 下限を `[0.70.5,)` に引き上げました。",
+          "ko": "새로운 평가 워프 디포머 SDK 표면에 맞춰 MCP 플러그인의 SDK API 하한을 `[0.70.5,)`로 상향했습니다."
+        }
+      ],
+      "fixed": [
+        {
+          "en": "Windows private state ACLs now retain the active interactive user alongside `BUILTIN\\Administrators` on admin-owned directories and files, preventing access lockouts under UAC split tokens.",
+          "zh": "修复 Windows 管理员拥有的私有状态目录与文件 ACL 仅保留 `BUILTIN\\Administrators` 导致 UAC 拆分令牌下当前活跃用户被锁定的问题。",
+          "ja": "Windows で管理者所有のプライベート状態ディレクトリおよびファイルの ACL に `BUILTIN\\Administrators` と併せて現在の対話ユーザーを保持し、UAC 分割トークン環境でのアクセス遮断を防止しました。",
+          "ko": "Windows에서 관리자 소유의 비공개 상태 디렉터리 및 파일 ACL에 `BUILTIN\\Administrators`와 함께 현재 활성 사용자를 유지하여 UAC 분할 토큰 환경에서의 접근 차단을 방지했습니다."
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.70.4-beta.9",
+    "date": "2026-12-07",
+    "previousVersion": "0.70.4-beta.8",
+    "sections": {
+      "changed": [
+        {
+          "en": "chore(acp): bump plugin version to 0.68.12 for #440 (#441)"
+        },
+        {
+          "en": "feat(acp): unify settings and agent management with coordinated connection controls (#440)"
+        },
+        {
+          "en": "fix(bootstrap): defer post-weave hook logging until deferred weaves complete (#439)"
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.70.4-beta.8",
+    "date": "2026-12-07",
+    "previousVersion": "0.70.4-beta.7",
+    "sections": {
+      "changed": [
+        {
+          "en": "fix(scene-table,model-open): restore single-click scene switch with stable selection and complete OS drag-drop immediately (#438)"
+        },
+        {
+          "en": "fix(optimization): stop mutating warp source updateVersion during overlay elision (#437)"
+        },
+        {
+          "en": "perf(optimization,update): accelerate native Auto-Mesh, event/transformer dispatch, and self-update pipeline (#436)"
+        },
+        {
+          "en": "fix(optimization): preserve warp deformer baselines and real-time highlight toggle (#435)"
+        },
+        {
+          "en": "feat(turbo-mesh,automesh): reduce lag and expose native-like bleed and spacing parameters (#434)"
+        },
+        {
+          "en": "perf(optimization): accelerate native Cubism mesh subdivision (4-way)/contour and Turboism events/records/bootstrap (#433)"
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.70.4-beta.7",
+    "date": "2026-12-05",
+    "previousVersion": "0.70.4-beta.6",
+    "sections": {
+      "changed": [
+        {
+          "en": "perf(optimization): accelerate native Cubism thinning/PSD/verify and Turboism startup/resolver/events (#432)"
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.70.4-beta.6",
+    "date": "2026-12-05",
+    "previousVersion": "0.70.4-beta.5",
+    "sections": {
+      "changed": [
+        {
+          "en": "style(clip-mask-picker): apply Spotless formatting (#431)"
+        },
+        {
+          "en": "chore: remove stray merged.txt from repository root (#430)"
+        },
+        {
+          "en": "perf(optimization): accelerate Clipping Mask object-picker tree popup (#429)"
+        },
+        {
+          "en": "fix(update): use home cache on Windows and display self-update unavailability reason (#428)"
+        },
+        {
+          "en": "fix(optimization): clear skipped-frame flag on direct model updates (#427)"
+        },
+        {
+          "en": "fix(protected-export): admit export-settings hook and orchestrator on compatible hosts (#426)"
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.70.4-beta.5",
+    "date": "2026-12-05",
+    "previousVersion": "0.70.4-beta.4",
+    "sections": {
+      "changed": [
+        {
+          "en": "fix(update): keep Windows self-update cache outside default install root (#425)"
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.70.4-beta.4",
+    "date": "2026-12-04",
+    "previousVersion": "0.70.4-beta.2",
+    "sections": {
+      "fixed": [
+        {
+          "en": "The native log keeps the host theme colours. Startup notices no longer paint the log magenta before the host look-and-feel loads.",
+          "zh": "原生日志保持宿主主题配色。启动提示不再在宿主外观加载完成前把日志刷成品红色。",
+          "ja": "ネイティブログはホストのテーマ色を保ちます。ホストのルックアンドフィールが読み込まれる前に、起動通知がログをマゼンタで塗りつぶさなくなりました。",
+          "ko": "네이티브 로그가 호스트 테마 색상을 유지합니다. 호스트 룩앤필이 로드되기 전에 시작 알림이 로그를 자홍색으로 칠하지 않습니다."
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.70.4-beta.2",
+    "date": "2026-12-03",
+    "previousVersion": "0.70.4-beta.1",
+    "sections": {
+      "added": [
+        {
+          "en": "The New User Guide and update release notes cards include a link to support the author.",
+          "zh": "新手引导与更新说明卡片新增支持作者入口。",
+          "ja": "初めての方向けガイドと更新リリースノートカードに作者支援リンクを追加しました。",
+          "ko": "처음 사용 안내 및 업데이트 릴리스 노트 카드에 제작자 후원 링크를 추가했습니다."
+        },
+        {
+          "en": "The About window links to the Turboism sponsor page.",
+          "zh": "「关于」窗口新增 Turboism 赞助页面链接。",
+          "ja": "「バージョン情報」ウィンドウに Turboism のスポンサー支援ページへのリンクを追加しました。",
+          "ko": "정보 창에 Turboism 후원 페이지 링크를 추가했습니다."
+        },
+        {
+          "en": "The SDK lets plugins register custom temporary deformation tools.",
+          "zh": "SDK 支持插件注册自定义临时变形工具。",
+          "ja": "SDK でプラグインが独自の一時変形ツールを登録できます。",
+          "ko": "SDK에서 플러그인이 사용자 지정 임시 변형 도구를 등록할 수 있습니다."
+        },
+        {
+          "en": "Turboism bundles Warp Row/Column Deform to move entire rows or columns of Warp Deformer control points. Install it from the Plugin Market if your compatible installation lacks it.",
+          "zh": "Turboism 随包提供弯曲行列整体变形插件，可整行或整列移动弯曲变形器的控制点。兼容版本缺少该插件时，可从插件市场补装。",
+          "ja": "ワープデフォーマの制御点を行単位または列単位で移動できるワープ行・列変形プラグインを同梱しました。対応する環境にない場合は、プラグインマーケットからインストールできます。",
+          "ko": "워프 디포머의 제어점을 행 또는 열 단위로 움직이는 워프 행/열 변형 플러그인을 기본 패키지에 포함했습니다. 호환 설치에 이 플러그인이 없으면 플러그인 마켓에서 설치할 수 있습니다."
+        },
+        {
+          "en": "The canvas shows handles for moving mirror axes. ArtMesh Mirror adds axis lock and reset controls and uses a hollow circle for the pivot.",
+          "zh": "画布可通过手柄移动镜像轴。ArtMesh Mirror 增加轴锁定和重置控件，并用空心圆显示枢轴。",
+          "ja": "キャンバス上のハンドルでミラー軸を移動できます。ArtMesh Mirror に軸のロックとリセットを追加し、ピボットを中空の円で表示します。",
+          "ko": "캔버스 핸들로 대칭 축을 옮길 수 있습니다. ArtMesh Mirror에 축 잠금과 초기화를 추가하고 피벗을 속이 빈 원으로 표시합니다."
+        },
+        {
+          "en": "After an update, Turboism shows the release notes in the selected language.",
+          "zh": "更新完成后，Turboism 会以所选语言显示发布说明。",
+          "ja": "更新後、選択した言語でリリースノートを表示します。",
+          "ko": "업데이트 후 선택한 언어로 릴리스 노트를 표시합니다."
+        },
+        {
+          "en": "ACP recognizes the agy CLI.",
+          "zh": "ACP 支持识别 agy CLI。",
+          "ja": "ACP が agy CLI を認識します。",
+          "ko": "ACP가 agy CLI를 인식합니다."
+        },
+        {
+          "en": "Settings -> Performance adds toggles for warp deformer and brush editing acceleration, interactive mesh editing acceleration, texture atlas canvas interaction acceleration, and Cubism memory and OpenGL resource leak mitigation. The Windows installer configuration merge accepts the four new fields, and the optimized preset enables all of them.",
+          "zh": "设置 -> 性能新增「曲面变形器与笔刷编辑加速」「交互式网格编辑加速」「纹理图集画布交互加速」与「Cubism 内存与 OpenGL 资源泄漏缓解」四个开关。Windows 安装器配置合并接受这四个新字段，优化预设会同时启用它们。",
+          "ja": "設定 -> パフォーマンスに「ワープデフォーマーとブラシ編集の高速化」「対話的なメッシュ編集の高速化」「テクスチャアトラスキャンバス操作の高速化」「Cubism のメモリと OpenGL リソースリーク緩和」の 4 項目を追加しました。Windows インストーラーの設定マージはこの 4 フィールドを受け入れ、最適化プリセットはすべてを有効にします。",
+          "ko": "설정 -> 성능에 '워프 디포머 및 브러시 편집 가속', '대화형 메시 편집 가속', '텍스처 아틀라스 캔버스 상호작용 가속', 'Cubism 메모리 및 OpenGL 리소스 누수 완화' 네 가지 항목을 추가했습니다. Windows 설치 프로그램 설정 병합이 이 네 필드를 받아들이고, 최적화 프리셋이 모두 활성화합니다."
+        }
+      ],
+      "changed": [
+        {
+          "en": "Model opening and canvas texture loading run faster through hybrid streaming XML deserialization with zero-JDOM custom value fast paths, bounded archive prefetch and buffered ZIP reading, garbage-collection elision across both deserialization and modeling document open controllers, mode-aware active-texture PNG predecoding with background RGBA pre-packing and direct GL3 texture upload, amortized O(1) image cache-list tracking, parallel RGBA texture packing, and extended interpolation precompute optimization.",
+          "zh": "模型打开与画布纹理载入进一步提速：引入混合流式 XML 反序列化与高频值类型零 JDOM 直解、有界归档预取与缓冲 ZIP 读取、反序列化与建模文档打开控制器 GC 省略、模式感知的活跃画布纹理 PNG 预解码与后台 RGBA 预打包及 GL3 直通上传、均摊 O(1) 图像缓存列表维护、并行 RGBA 纹理打包以及扩展插值并行预计算优化。",
+          "ja": "高頻度値型のゼロ JDOM 高速経路を含むハイブリッドストリーミング XML デシリアライズ、有界アーカイブ先読みとバッファ付き ZIP 読み込み、デシリアライズとモデリング文書オープン制御の GC 省略、モード対応のアクティブ描画テクスチャ向け PNG 事前デコード・バックグラウンド RGBA 事前パッキング・GL3 直接転送、償却 O(1) の画像キャッシュリスト管理、並列 RGBA テクスチャパッキング、拡張補間の並列事前計算最適化により、モデル読み込みとキャンバステクスチャ読み込みをさらに高速化しました。",
+          "ko": "고빈도 값 타입 제로 JDOM 고속 경로를 포함한 하이브리드 스트리밍 XML 역직렬화, 제한된 아카이브 프리페치 및 버퍼링된 ZIP 읽기, 역직렬화 및 모델링 문서 열기 컨트롤러의 GC 생략, 모드 인식 기반 활성 렌더 텍스처 PNG 사전 디코딩·백그라운드 RGBA 사전 패킹·GL3 직접 업로드, 분할 상환 O(1) 이미지 캐시 목록 관리, 병렬 RGBA 텍스처 패킹, 확장 보간 병렬 사전 계산 최적화를 통해 모델 열기와 캔버스 텍스처 로딩 속도를 더욱 높였습니다."
+        },
+        {
+          "en": "Project save and auto-backup (`.cmo3` and `.can3`), large-model opening, `8192×8192` OpenGL texture upload, PSD import and re-import, multi-page texture atlas rebuilds, animation timeline and Graph Editor redraws, and physics simulation run faster with lower memory allocation and no UI-thread stalls during atlas reuse checks.",
+          "zh": "工程保存与自动备份（`.cmo3` 与 `.can3`）、大型模型打开、`8192×8192` OpenGL 纹理上传、PSD 导入与重导、多页纹理图集重建、动画时间线与曲线编辑器重绘以及物理模拟运行更快，显著降低内存分配，并消除图集缓存复用检查造成的界面线程停顿。",
+          "ja": "プロジェクト保存と自動バックアップ（`.cmo3`・`.can3`）、大規模モデル読み込み、`8192×8192` OpenGL テクスチャ転送、PSD 読み込み・再読み込み、複数ページのアトラス再構築、アニメーションタイムラインとグラフエディタの再描画、物理演算の内部処理を高速化し、メモリ割り当てとアトラス再利用確認による UI スレッド停止を解消しました。",
+          "ko": "프로젝트 저장 및 자동 백업(`.cmo3`·`.can3`), 대형 모델 열기, `8192×8192` OpenGL 텍스처 업로드, PSD 가져오기·다시 가져오기, 다중 페이지 아틀라스 재구성, 애니메이션 타임라인과 그래프 편집기 다시 그리기, 물리 연산 내부 루프 속도를 높이고 메모리 할당과 아틀라스 재사용 검사 중 UI 스레드 멈춤을 줄였습니다."
+        },
+        {
+          "en": "Settings -> Performance unifies all Cubism optimization modules cleanly and updates the File I/O & Open acceleration description to cover project save and PSD import alongside model opening and export.",
+          "zh": "设置 -> 性能 将全部 Cubism 性能优化模块统一收敛管理，并更新文件读取与保存加速说明，涵盖工程保存、PSD 导入、模型打开与导出。",
+          "ja": "設定 -> パフォーマンス 内のすべての Cubism 最適化モジュールを統一整理し、ファイル入出力・読み込み高速化の説明をモデル読み込み・書き出しに加えてプロジェクト保存と PSD 読み込みも案内するよう更新しました。",
+          "ko": "설정 -> 성능의 모든 Cubism 최적화 모듈을 하나로 통합하고, 파일 입출력·열기 가속 설명에 모델 열기 및 내보내기뿐 아니라 프로젝트 저장과 PSD 가져오기도 포함하도록 다듬었습니다."
+        },
+        {
+          "en": "The New User Guide entry moves into Settings -> Maintenance, and update checks support channel-aware release-note range queries.",
+          "zh": "新手引导入口迁入 设置 -> 维护，同时更新检查支持按通道与版本区间查询发布说明。",
+          "ja": "初めての方向けガイドの項目を 設定 -> メンテナンス に移動し、更新確認で更新チャンネル別のリリースノート範囲取得に対応しました。",
+          "ko": "처음 사용 안내 항목을 설정 -> 유지 관리로 옮기고, 업데이트 확인이 채널별 릴리스 노트 범위 조회를 지원하도록 개선했습니다."
+        },
+        {
+          "en": "Modeling drag, Bezier warp evaluation, parts traversal, and parameter panel repaints run faster with zero-allocation indexed parts traversal, cached morph-target keys, O(1) untouched-mesh epoch skipping, primitive Cubism 5.3+ Bezier acceleration, compiled sorting accessors, and cached shader material parameter pairs.",
+          "zh": "通过零分配索引部位遍历、变形目标键缓存、O(1) 未修改网格纪元跳过、Cubism 5.3+ 原生类型贝塞尔加速、编译期排序访问器及着色器材质参数对缓存，进一步提升建模拖动、贝塞尔曲面变形求值、部位遍历与参数面板重绘性能。",
+          "ja": "ゼロアロケーションのインデックス付きパーツ走査、モーフターゲットキーキャッシュ、O(1) の未変更メッシュエポックスキップ、Cubism 5.3+ プリミティブベジェ高速化、コンパイル済みソートアクセサ、シェーダーマテリアルパラメータペアのキャッシュにより、モデリングドラッグ、ベジェワープ評価、パーツ走査、パラメーターパネル再描画をさらに高速化しました。",
+          "ko": "무할당 인덱스 파츠 순회, 모프 타깃 키 캐시, O(1) 미변경 메시 에폭 건너뛰기, Cubism 5.3+ 원시 타입 베지어 가속, 컴파일된 정렬 접근자, 셰이더 머티리얼 파라미터 쌍 캐시를 통해 모델링 드래그, 베지어 워프 평가, 파츠 순회, 파라미터 패널 다시 그리기 성능을 더욱 높였습니다."
+        },
+        {
+          "en": "Settings -> Performance is consolidated into five clearer sections with 11 bundled tri-state switches, a collapsed Legacy & Experimental section for off-by-default or conflicting options, and plain-language tooltips across all six locales; upgrading from 0.70.3 beta.3 (defaults version 1 to 2) automatically enables deferred end-of-frame GL error checks while preserving explicit opt-outs and OFF presets.",
+          "zh": "设置 -> 性能精简为 5 个清晰分区：32 项默认开启的优化合并为 11 个三态复选框，默认关闭或冲突的 11 项收纳到默认折叠的「过时与实验性选项」分区，并重写全部 6 种语言的通俗说明；从 0.70.3 beta.3 升级（优化默认版本 v1 -> v2）时会自动启用帧末延迟 GL 错误检查，同时保留其他显式关闭项与全部关闭预设。",
+          "ja": "設定 -> パフォーマンスを 5 つの分かりやすいセクションに整理し、既定で有効な最適化を 11 個の 3 状態チェックボックスへ統合、既定無効や競合する 11 項目を折りたたみ済みの「レガシーと実験的オプション」セクションへ格納し、全 6 言語のツールチップを平易な表現に刷新しました。0.70.3 beta.3 からのアップグレード（既定値バージョン v1 -> v2）では、明示的な無効設定や OFF プリセットを保持したままフレーム末の遅延 GL エラーチェックを自動で有効化します。",
+          "ko": "설정 -> 성능을 5개의 명확한 섹션으로 통합하여 기본 활성 최적화를 11개의 3상태 체크박스로 묶고, 기본 비활성 또는 충돌 항목 11개를 접힌 '레거시 및 실험적 옵션' 섹션으로 옮겼으며, 6개 언어 툴팁을 알기 쉬운 표현으로 개편했습니다. 0.70.3 beta.3에서 업그레이드할 때(기본값 버전 v1 -> v2) 명시적 해제 설정과 OFF 프리셋은 그대로 유지하면서 프레임 끝 지연 GL 오류 검사를 자동으로 활성화합니다."
+        },
+        {
+          "en": "Rendering, deformer editing, and interactive mesh editing run faster with zero-allocation render matrix and material passes, reused morph buffers, elided inactive selection overlays, primitive bezier grid and keyform lookup fast paths, lock-free mesh setup tracking, and ConstantDynamic optimization slot dispatch.",
+          "zh": "通过零分配渲染矩阵与材质通道、变形缓冲复用、跳过未激活选区叠加层、原始类型贝塞尔网格与关键帧查找快速路径、无锁网格准备跟踪以及 ConstantDynamic 优化槽位分发，进一步提升渲染、变形器编辑与交互式网格编辑性能。",
+          "ja": "ゼロアロケーションのレンダー行列・マテリアル処理、モーフバッファの再利用、非アクティブ選択オーバーレイの省略、プリミティブなベジェグリッド・キーフォーム検索の高速経路、ロックフリーのメッシュ準備追跡、ConstantDynamic による最適化スロットディスパッチにより、描画・デフォーマー編集・対話的メッシュ編集をさらに高速化しました。",
+          "ko": "무할당 렌더 행렬·재질 패스, 모프 버퍼 재사용, 비활성 선택 오버레이 생략, 원시 타입 베지어 그리드·키폼 조회 고속 경로, 무잠금 메시 준비 추적, ConstantDynamic 최적화 슬롯 디스패치로 렌더링, 디포머 편집, 대화형 메시 편집 속도를 더욱 높였습니다."
+        },
+        {
+          "en": "Drag input runs with less latency. The editor defers OpenGL driver work, schedules independent deformation tasks together, and skips redundant palette updates.",
+          "zh": "降低拖动输入延迟。编辑器延后执行 OpenGL 驱动操作，并行调度独立变形任务，并跳过重复的面板更新。",
+          "ja": "ドラッグ入力の遅延を減らしました。OpenGL ドライバー処理を遅延し、独立した変形処理を並行して実行します。不要なパレット更新を省略します。",
+          "ko": "드래그 입력 지연을 줄였습니다. OpenGL 드라이버 작업을 미루고 독립적인 변형 작업을 병렬로 실행합니다. 중복 팔레트 갱신을 건너뜁니다."
+        },
+        {
+          "en": "The canvas context menu groups plugin actions.",
+          "zh": "画布右键菜单对插件操作进行分组。",
+          "ja": "キャンバスのコンテキストメニューでプラグインの操作をグループ化しました。",
+          "ko": "캔버스 컨텍스트 메뉴에서 플러그인 동작을 그룹화합니다."
+        },
+        {
+          "en": "Heavy deformer dragging runs faster by updating only affected subtrees, combining queued drag events, and deferring inspector rebuilds.",
+          "zh": "拖动复杂变形器时，仅更新受影响的子树，合并排队的拖动事件，并延后重建检查器。",
+          "ja": "複雑なデフォーマーをドラッグする際は、影響するサブツリーだけを更新します。ドラッグイベントをまとめ、インスペクターの再構築を遅らせます。",
+          "ko": "복잡한 디포머를 드래그할 때는 영향을 받는 하위 트리만 갱신합니다. 대기 중인 드래그 이벤트를 합치고 인스펙터 재구성을 미룹니다."
+        },
+        {
+          "en": "Performance groups have a checkbox that controls the entire group. The Balanced preset follows verified defaults. Warp position projection starts disabled.",
+          "zh": "性能设置可用复选框控制整组优化。均衡预设采用经过验证的默认值，曲面位置投影默认关闭。",
+          "ja": "パフォーマンスの各グループをチェックボックスで一括操作できます。バランス設定は検証済みの既定値を使用します。ワープ位置投影は既定で無効です。",
+          "ko": "성능 그룹 전체를 체크박스로 제어할 수 있습니다. 균형 프리셋은 검증된 기본값을 따릅니다. 워프 위치 투영은 기본적으로 꺼집니다."
+        },
+        {
+          "en": "Startup settings clarify the update channel and startup options, and the dialog has fewer actions.",
+          "zh": "启动设置明确说明更新通道和各个启动选项，并简化了对话框操作。",
+          "ja": "起動設定で更新チャンネルと起動オプションを明確にし、ダイアログの操作を簡素化しました。",
+          "ko": "시작 설정에 업데이트 채널과 시작 옵션을 명확히 표시하고 대화 상자 동작을 간소화했습니다."
+        },
+        {
+          "en": "Edit-mode warp deformation, deform brushes, Bezier grid evaluation, and overlay uploads run faster through reinitialization buffer reuse, inverse-quadratic and Bezier fast paths, overlay dirty-gating, and fused float loops.",
+          "zh": "编辑模式的曲面变形、变形笔刷、贝塞尔网格求值与叠加层上传显著加快：复用重初始化缓冲、引入反二次与贝塞尔快速路径、按脏标记跳过叠加层上传、合并浮点循环。",
+          "ja": "編集モードのワープ変形、変形ブラシ、ベジェグリッド評価、オーバーレイ転送を高速化しました。再初期化バッファの再利用、逆二次・ベジェの高速経路、オーバーレイのダーティ判定、浮動小数ループの融合によります。",
+          "ko": "편집 모드의 워프 변형, 변형 브러시, 베지어 그리드 평가, 오버레이 업로드가 빨라졌습니다. 재초기화 버퍼 재사용, 역이차 및 베지어 고속 경로, 오버레이 변경 감지, 부동 소수점 루프 통합을 사용합니다."
+        },
+        {
+          "en": "Interactive mesh editing runs faster through point-in-triangle acceleration, cached overlay sprites, viewport clipping, coalesced drag updates, and non-Delaunay auto-connect topology checks that skip unchanged arrays.",
+          "zh": "交互式网格编辑显著加快：引入点在三角形内判定加速、叠加层精灵缓存、视口裁剪、拖动界面更新合并，并让非 Delaunay 自动连接只处理发生变化的数组。",
+          "ja": "対話的なメッシュ編集を高速化しました。三角形内外判定の高速化、オーバーレイスプライトのキャッシュ、ビューポートクリッピング、ドラッグ UI 更新の統合、非 Delaunay 自動接続での未変更配列のスキップによります。",
+          "ko": "대화형 메시 편집이 빨라졌습니다. 삼각형 내부 판정 가속, 오버레이 스프라이트 캐시, 뷰포트 클리핑, 드래그 UI 갱신 통합, 비 Delaunay 자동 연결에서 변경되지 않은 배열 건너뛰기를 사용합니다."
+        },
+        {
+          "en": "Texture Atlas zoom, pan, and tile dragging avoid per-frame vector rasterization and redundant drag user-interface synchronization.",
+          "zh": "纹理图集的缩放、平移与图块拖动不再逐帧光栅化矢量，也不再重复同步拖动界面。",
+          "ja": "テクスチャアトラスのズーム、パン、タイルドラッグでフレームごとのベクター再描画と重複したドラッグ UI 同期を排除しました。",
+          "ko": "텍스처 아틀라스의 확대, 이동, 타일 드래그에서 프레임마다 발생하던 벡터 재래스터화와 중복 드래그 UI 동기화를 제거했습니다."
+        },
+        {
+          "en": "Framework updates report real network download progress separately from verified bytes, and a staged or apply-pending update shows complete progress instead of an indeterminate bar.",
+          "zh": "框架更新把真实网络下载进度与已校验字节分开上报；已暂存或等待应用的更新显示为已完成进度，而不是不确定进度条。",
+          "ja": "フレームワーク更新は実際のネットワーク転送量と検証済みバイト数を分けて報告し、ステージ済みまたは適用待ちの更新は不確定バーではなく完了した進捗を表示します。",
+          "ko": "프레임워크 업데이트가 실제 네트워크 다운로드 진행률과 검증된 바이트를 따로 보고하며, 스테이징되었거나 적용 대기 중인 업데이트는 불확정 진행 막대 대신 완료된 진행률을 표시합니다."
+        },
+        {
+          "en": "Framework updates reuse an unchanged installed file that the target manifest renames, so a version bump that only moves paths no longer downloads those bytes again.",
+          "zh": "框架更新会复用被目标清单重命名的未变文件，仅改变路径的版本升级不再重复下载这些字节。",
+          "ja": "フレームワーク更新は対象マニフェストで名前が変わった未変更ファイルを再利用するため、パスの移動だけのバージョン更新で同じバイトを再取得しません。",
+          "ko": "프레임워크 업데이트가 대상 매니페스트에서 이름이 바뀐 변경되지 않은 파일을 재사용하므로, 경로만 이동하는 버전 업그레이드에서 같은 바이트를 다시 받지 않습니다."
+        },
+        {
+          "en": "Framework JAR assembly fetches unchanged ZIP entry spans from the verified local archive and downloads only changed entries through HTTP ranges, with a full download whenever the archive format, range semantics, or savings threshold does not qualify.",
+          "zh": "框架 JAR 组装从已校验的本地归档复用未变的 ZIP 条目区间，只通过 HTTP 范围请求下载发生变化的条目；当归档格式、范围语义或节省阈值不满足条件时回退到完整下载。",
+          "ja": "フレームワーク JAR の組み立ては、検証済みローカルアーカイブから未変更の ZIP エントリ区間を再利用し、変更されたエントリだけを HTTP レンジで取得します。書庫形式、レンジ仕様、削減しきい値が条件を満たさない場合は全体ダウンロードに戻ります。",
+          "ko": "프레임워크 JAR 조립이 검증된 로컬 아카이브에서 변경되지 않은 ZIP 항목 구간을 재사용하고, 변경된 항목만 HTTP 범위 요청으로 내려받습니다. 아카이브 형식, 범위 규약, 절감 기준을 충족하지 않으면 전체 다운로드로 돌아갑니다."
+        },
+        {
+          "en": "Several previously opt-in optimizations now start enabled from their platform default: mesh interpolation, shader uniform lookup, matrix scratch reuse, model instance coalescing, extended interpolation sibling elision, warp grid interpolation, warp normal point elision, camera matrix cache, render pass traversal, mesh hit test, scene handler cache, cursor validation elision, warp deformer edit acceleration, and parameter row repaint. Explicit user choices in `config.json` still win, and every switch can be turned off in Settings -> Performance.",
+          "zh": "若干原本需要手动开启的优化改为跟随平台默认值开启：网格插值、着色器 uniform 查找、矩阵暂存复用、模型实例合并、扩展插值同源省略、曲面网格插值、曲面法线点省略、相机矩阵缓存、渲染通道遍历、网格拾取、场景处理器缓存、光标校验省略、曲面变形器编辑加速与参数行重绘。`config.json` 中的显式用户选择仍然优先，且每个开关都可以在 设置 -> 性能 中关闭。",
+          "ja": "これまで手動で有効化していた複数の最適化がプラットフォーム既定で有効になりました。メッシュ補間、シェーダー uniform 検索、行列スクラッチ再利用、モデルインスタンス統合、拡張補間の同源省略、ワープグリッド補間、ワープ法線点省略、カメラ行列キャッシュ、レンダーパス走査、メッシュヒットテスト、シーンハンドラキャッシュ、カーソル検証省略、ワープデフォーマー編集高速化、パラメーター行再描画です。`config.json` の明示的なユーザー選択は引き続き優先され、各スイッチは 設定 -> パフォーマンス で無効にできます。",
+          "ko": "이전에 직접 켜야 했던 여러 최적화가 플랫폼 기본값으로 켜집니다. 메시 보간, 셰이더 uniform 조회, 행렬 스크래치 재사용, 모델 인스턴스 통합, 확장 보간 동일 출처 생략, 워프 그리드 보간, 워프 법선 점 생략, 카메라 행렬 캐시, 렌더 패스 순회, 메시 히트 테스트, 씬 핸들러 캐시, 커서 검증 생략, 워프 디포머 편집 가속, 매개변수 행 다시 그리기입니다. `config.json`의 명시적인 사용자 선택이 여전히 우선하며, 모든 스위치는 설정 -> 성능에서 끌 수 있습니다."
+        },
+        {
+          "en": "Warp position projection now admits any Java 17 or newer runtime instead of exactly Java 17.",
+          "zh": "曲面位置投影的准入条件从「恰好 Java 17」放宽为「Java 17 或更高」。",
+          "ja": "ワープ位置投影の適用条件を「Java 17 ちょうど」から「Java 17 以上」に緩和しました。",
+          "ko": "워프 위치 투영의 허용 조건이 '정확히 Java 17'에서 'Java 17 이상'으로 완화되었습니다."
+        },
+        {
+          "en": "Cursor validation elision recognizes the JDK 25 `MouseInfo.getPointerInfo` call shape, so the elision stays correct after `SecurityManager` removal.",
+          "zh": "光标校验省略识别 JDK 25 的 `MouseInfo.getPointerInfo` 调用形态，在 `SecurityManager` 被移除后依然正确。",
+          "ja": "カーソル検証省略は JDK 25 の `MouseInfo.getPointerInfo` 呼び出し形式を認識し、`SecurityManager` 削除後も正しく動作します。",
+          "ko": "커서 검증 생략이 JDK 25의 `MouseInfo.getPointerInfo` 호출 형태를 인식하므로 `SecurityManager` 제거 후에도 정확하게 동작합니다."
+        },
+        {
+          "en": "Native shader uniform lookup uses method handles instead of reflective invocation, so a rejected lookup still falls back to the official query with the original exception.",
+          "zh": "原生着色器 uniform 查找改用方法句柄而非反射调用；被拒绝的查找仍回退到官方查询并保留原始异常。",
+          "ja": "ネイティブシェーダー uniform 検索はリフレクション呼び出しではなくメソッドハンドルを使用します。拒否された検索は公式クエリにフォールバックし、元の例外を保持します。",
+          "ko": "네이티브 셰이더 uniform 조회가 리플렉션 호출 대신 메서드 핸들을 사용합니다. 거부된 조회는 공식 질의로 대체되며 원래 예외를 유지합니다."
+        }
+      ],
+      "fixed": [
+        {
+          "en": "Multi-page texture atlas cache reuse commits all reused pages properly, and Texture Atlas overlay rendering prevents translucent stroke alpha accumulation.",
+          "zh": "修复多页纹理图集缓存复用时未正确提交所有复用页面的问题，并防止纹理图集叠加层渲染时半透明描边透明通道累积加深。",
+          "ja": "複数ページのアトラスキャッシュ再利用ですべての再利用ページを正しくコミットするよう修正し、テクスチャアトラスのオーバーレイ描画で半透明線のアルファ値が累積する問題を防止しました。",
+          "ko": "다중 페이지 텍스처 아틀라스 캐시 재사용 시 재사용된 모든 페이지를 정상 커밋하도록 수정하고, 아틀라스 오버레이 렌더링에서 반투명 선의 알파 값이 누적되는 문제를 방지했습니다."
+        },
+        {
+          "en": "Parameter Lock and Parameter Sync skip redundant parameter-row repainting, clear pending write-suppression echoes cleanly, bound background task execution, and recover gracefully from load failures.",
+          "zh": "Parameter Lock 与 Parameter Sync 避免参数行冗余重绘、清理已处理的程序写入抑制残留、为后台任务设置执行边界，并在读取失败时妥善恢复。",
+          "ja": "Parameter Lock と Parameter Sync で重複するパラメーター行再描画を抑え、書き込み抑制の残存状態を適切に解除し、バックグラウンド実行の上限設定と読み込み失敗時の回復処理を改善しました。",
+          "ko": "Parameter Lock과 Parameter Sync에서 불필요한 매개변수 행 다시 그리기를 줄이고, 대기 중인 쓰기 억제 상태를 깔끔하게 정리하며, 백그라운드 작업 경계와 로드 실패 복구 처리를 보완했습니다."
+        },
+        {
+          "en": "External harnesses such as DeepSeek attach reliably via explicit object-root MCP tool schemas, and Turbo Mesh and AutoMesh preserve generated texture coordinates and edge bleed beyond texture boundaries.",
+          "zh": "为 MCP 工具模式显式声明对象根类型，使 DeepSeek 等外部客户端可正常接入；同时修复 Turbo Mesh 与自动网格超出纹理边界时裁剪扩展色边及丢失生成纹理坐标的问题。",
+          "ja": "MCP ツールスキーマのルート型を明示して DeepSeek などの外部ハーネスが正しく接続できるようにし、Turbo Mesh と自動メッシュでテクスチャ端を越えた境界色拡張と生成済みテクスチャ座標が維持されるよう修正しました。",
+          "ko": "MCP 도구 스키마에 객체 루트 유형을 명시해 DeepSeek 등 외부 하네스가 정상 연결되도록 하고, Turbo Mesh와 자동 메시에서 텍스처 경계 밖 색 번짐과 생성된 텍스처 좌표를 유지하도록 수정했습니다."
+        },
+        {
+          "en": "Settings saves the custom GraalVM path before it validates the Cubism JVM selection.",
+          "zh": "设置在验证 Cubism JVM 选项前先保存自定义 GraalVM 路径。",
+          "ja": "設定は Cubism JVM の選択を検証する前に、カスタム GraalVM パスを保存します。",
+          "ko": "설정에서 Cubism JVM 선택을 검증하기 전에 사용자 지정 GraalVM 경로를 저장합니다."
+        },
+        {
+          "en": "Mesh toolbar restores registered mesh tools and the radius slider by resolving the radius label during toolbar host verification.",
+          "zh": "修复网格工具栏主程序校验缺少半径标签解析的问题，恢复已注册的网格工具按钮与半径滑块。",
+          "ja": "メッシュツールバーのホスト検証で半径ラベルを解決するようにし、登録済みのメッシュツールボタンと半径スライダーを復元しました。",
+          "ko": "메시 도구 모음 호스트 검증에서 반경 레이블을 해석하도록 수정해 등록된 메시 도구 버튼과 반경 슬라이더를 복원했습니다."
+        },
+        {
+          "en": "Cubism OpenGL cleanup drains pending VBOs across shared contexts on canvas reinitialization and panel disposal without GL errors, ArtMesh Mirror persists per-mesh axis lock, angle, and pivot with centered handles, 3D model preset imports ask for confirmation before replacing a scene, and Geometric Mesh Layout connects concentric rings independently of center spokes.",
+          "zh": "修复 Cubism 在画布重建与面板销毁时跨共享 OpenGL 上下文回收待清理 VBO 而不产生 GL 错误，ArtMesh 镜像为每个网格持久化轴锁定、角度与枢轴位置并居中显示手柄，3D 模型预设导入在替换场景前新增确认提示，几何网格布点支持独立于中心辐条连接同心圆环。",
+          "ja": "キャンバス再初期化やパネル破棄時に共有 OpenGL コンテキスト間で待機中の VBO を GL エラーなしで排出し、ArtMesh ミラーがメッシュごとに軸ロック・角度・ピボットを保持してハンドルを中央表示し、3D モデルプリセットのインポート時にシーン置換の確認を求めるようになり、幾何メッシュ配置の同心リングを中心スポークと独立して接続できるようになりました。",
+          "ko": "캔버스 재초기화 및 패널 폐기 시 공유 OpenGL 컨텍스트 전반의 대기 중인 VBO를 GL 오류 없이 정리하고, ArtMesh 미러가 메시별로 축 잠금·각도·피벗을 저장하며 핸들을 중앙에 표시하고, 3D 모델 프리셋 가져오기 시 장면을 대체하기 전에 확인을 요청하며, 기하학 메시 배치에서 동심 링을 중심 살과 독립적으로 연결하도록 수정했습니다."
+        },
+        {
+          "en": "Mesh layout preserves geometry and toolbar selection. AutoMesh keeps the selected preset, and Turbo Mesh improves transparent bleed, region separation, and adaptive vertex placement.",
+          "zh": "网格布局保留几何形状和工具栏选择。自动网格保留所选预设，Turbo Mesh 改进透明出血、纹理区域分离和自适应顶点布置。",
+          "ja": "メッシュ配置で形状とツールバーの選択を維持します。自動メッシュは選択したプリセットを保持します。Turbo Mesh の透明な余白、領域分離、頂点の適応配置を改善しました。",
+          "ko": "메시 배치 중 형상과 도구 모음 선택을 유지합니다. 자동 메시는 선택한 프리셋을 유지합니다. Turbo Mesh의 투명 여백, 영역 분리 및 적응형 정점 배치를 개선했습니다."
+        },
+        {
+          "en": "ACP finds Antigravity more reliably and handles DeepSeek model selection.",
+          "zh": "ACP 改进 Antigravity 发现和 DeepSeek 模型选择。",
+          "ja": "ACP の Antigravity 検出と DeepSeek モデル選択を改善しました。",
+          "ko": "ACP의 Antigravity 검색과 DeepSeek 모델 선택을 개선했습니다."
+        },
+        {
+          "en": "Automatic mesh generation resolves the correct ArtMesh update bridge on Cubism 5.3.",
+          "zh": "修复 Cubism 5.3 自动生成网格时无法找到正确 ArtMesh 更新桥接的问题。",
+          "ja": "Cubism 5.3 の自動メッシュ生成で正しい ArtMesh 更新ブリッジを使用します。",
+          "ko": "Cubism 5.3에서 자동 메시를 생성할 때 올바른 ArtMesh 업데이트 브리지를 사용합니다."
+        },
+        {
+          "en": "ACP renders Markdown tables, improves code block contrast, shows transcript errors, and displays the context hint once.",
+          "zh": "ACP 可显示 Markdown 表格，改善代码块对比度，显示会话记录错误，并避免重复显示上下文提示。",
+          "ja": "ACP は Markdown の表を表示し、コードブロックのコントラストを改善します。会話履歴のエラーを表示し、コンテキストのヒントを一度だけ表示します。",
+          "ko": "ACP가 Markdown 표를 렌더링하고 코드 블록 대비를 개선합니다. 대화 기록 오류를 표시하고 컨텍스트 힌트를 한 번만 표시합니다."
+        },
+        {
+          "en": "The Cubism Parts panel initializes again after a document closes, and native and core logs stay in sync.",
+          "zh": "Cubism 部件面板可在关闭文档后重新初始化，原生日志与核心日志保持同步。",
+          "ja": "Cubism のパーツパネルが文書を閉じた後に再初期化され、ネイティブログとコアログが同期します。",
+          "ko": "Cubism의 파츠 패널이 문서를 닫은 뒤 다시 초기화되며 네이티브 로그와 코어 로그가 동기화됩니다."
+        },
+        {
+          "en": "The update window aligns the channel controls to the left.",
+          "zh": "更新窗口的通道控件改为左对齐。",
+          "ja": "更新ウィンドウのチャンネル操作を左揃えにしました。",
+          "ko": "업데이트 창의 채널 컨트롤을 왼쪽으로 정렬합니다."
+        },
+        {
+          "en": "Verified memory and OpenGL mitigation releases disposed VBOs and textures, bounds the undo history, and clears closed document and inspector references so long editing sessions stop growing without limit.",
+          "zh": "已验证的内存与 OpenGL 缓解措施会释放已销毁的 VBO 与纹理、限制撤销历史长度、清理已关闭文档与检视器引用，长时间编辑不再无限增长。",
+          "ja": "検証済みのメモリと OpenGL の緩和は、破棄済み VBO とテクスチャを解放し、Undo 履歴を制限し、閉じたドキュメントとインスペクターの参照を解放するため、長時間の編集で無制限に増加しません。",
+          "ko": "검증된 메모리 및 OpenGL 완화가 폐기된 VBO와 텍스처를 해제하고, 실행 취소 기록을 제한하며, 닫힌 문서와 검사기 참조를 정리하므로 장시간 편집에서도 무한히 증가하지 않습니다."
+        },
+        {
+          "en": "Parts palette keeps a single key listener and skips redundant tree rebuilds, so the palette no longer accumulates listeners while a model stays open across document switches.",
+          "zh": "部位面板只保留一个键盘监听器并跳过重复的树重建，模型长期打开并切换文档时不再累积监听器。",
+          "ja": "パーツパレットはキーリスナーを 1 つだけ保持し、重複するツリー再構築を省略するため、モデルを開いたままドキュメントを切り替えてもリスナーが蓄積しません。",
+          "ko": "파트 팔레트가 키 리스너를 하나만 유지하고 중복 트리 재구성을 건너뛰므로, 모델을 열어 둔 채 문서를 전환해도 리스너가 쌓이지 않습니다."
+        },
+        {
+          "en": "The build applies the pinned Palantir Java Format style to the hook sources that the earlier main commit left unformatted, so the release formatting gate passes again.",
+          "zh": "构建对上一次主分支提交遗留的未格式化钩子源码应用固定的 Palantir Java Format 风格，发布格式门禁恢复通过。",
+          "ja": "ビルドは直前のメインブランチのコミットが未整形のまま残したフックソースに、固定の Palantir Java Format スタイルを適用するため、リリースの書式ゲートが再び通過します。",
+          "ko": "빌드가 직전 메인 브랜치 커밋이 서식 없이 남긴 훅 소스에 고정된 Palantir Java Format 스타일을 적용하므로 릴리스 서식 게이트가 다시 통과합니다."
+        },
+        {
+          "en": "Turboism starts again after the update. Host binding connected the texture-atlas provider before the session event broker existed, and bootstrap stopped with a null-broker error.",
+          "zh": "更新后 Turboism 可正常启动。宿主绑定在会话事件 broker 建立之前连接纹理图集提供器，导致引导阶段以 broker 空指针错误终止。",
+          "ja": "更新後も Turboism は正常に起動します。ホストバインディングがセッションイベントブローカーの作成前にテクスチャアトラスのプロバイダーを接続し、ブートストラップがブローカーの null エラーで停止していました。",
+          "ko": "업데이트 후 Turboism이 정상적으로 시작됩니다. 호스트 바인딩이 세션 이벤트 브로커보다 먼저 텍스처 아틀라스 공급자를 연결해 부트스트랩이 broker null 오류로 중단되었습니다."
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.70.4-beta.1",
+    "date": "2026-12-03",
+    "previousVersion": "0.70.3-beta.20",
+    "sections": {
+      "added": [
+        {
+          "en": "The Plugin Market reports a plugin that failed to load, shows the failure reason, and keeps the uninstall and enable/disable actions available.",
+          "zh": "插件市场会显示加载失败的插件与失败原因，并保留卸载与启用/禁用操作。",
+          "ja": "プラグインマーケットは読み込みに失敗したプラグインと失敗理由を表示し、アンインストールと有効化/無効化の操作を維持します。",
+          "ko": "플러그인 마켓이 로드에 실패한 플러그인과 실패 이유를 표시하고, 제거 및 활성화/비활성화 작업을 유지합니다."
+        }
+      ],
+      "changed": [
+        {
+          "en": "The public SDK surface is frozen for a published base version. Adding an SDK type or member now requires a new patch version, so a plugin API floor separates framework bases.",
+          "zh": "已发布 base 版本的公共 SDK 表面冻结。新增 SDK 类型或成员必须提升补丁版本，插件 API 下限因此可以区分框架 base。",
+          "ja": "公開 SDK の表面は公開済みベースバージョンで凍結されます。SDK の型やメンバーの追加には新しいパッチバージョンが必要となり、プラグイン API の下限がベースを区別できます。",
+          "ko": "공개 SDK 표면은 공개된 베이스 버전에서 고정됩니다. SDK 형식이나 멤버를 추가하려면 새 패치 버전이 필요하며, 플러그인 API 하한이 베이스를 구분할 수 있습니다."
+        }
+      ],
+      "fixed": [
+        {
+          "en": "A plugin that links SDK types the installed framework lacks is rejected as incompatible instead of loading and failing without a visible error.",
+          "zh": "引用了当前框架缺失的 SDK 类型的插件会被判定为不兼容，而不是加载后无提示失效。",
+          "ja": "インストール済みフレームワークにない SDK 型を参照するプラグインは、読み込み後に無効化されるのではなく、非互換として拒否されます。",
+          "ko": "설치된 프레임워크에 없는 SDK 형식을 참조하는 플러그인은 로드 후 조용히 비활성화되는 대신 호환되지 않음으로 거부됩니다."
+        },
+        {
+          "en": "Recent Preview, History Panel, Texture Atlas Statistics, WebDAV Backup and MCP load again after the update.",
+          "zh": "最近预览、历史记录面板、纹理图集统计、WebDAV 备份与 MCP 在更新后可正常加载。",
+          "ja": "最近のプレビュー、履歴パネル、テクスチャアトラス統計、WebDAV バックアップ、MCP は更新後に再び読み込まれます。",
+          "ko": "최근 미리보기, 기록 패널, 텍스처 아틀라스 통계, WebDAV 백업, MCP가 업데이트 후 다시 로드됩니다."
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.70.3-beta.20",
+    "date": "2026-12-03",
+    "previousVersion": "0.70.3-beta.19",
+    "sections": {
+      "changed": [
+        {
+          "en": "fix(release): settle startup placement checks and version frame imports (#400)"
+        },
+        {
+          "en": "fix(release): unblock Turboism 0.70.3 beta.20 (#399)"
+        },
+        {
+          "en": "feat(mcp,acp,runtime): autonomous Live2D modeling workflow, PSD/clip-mask/auto-mesh/blend-shape/skinning tools, and ACP target SDK (#396)"
+        },
+        {
+          "en": "fix(meshedit): hash all vertices and edges in render and topology digests (#398)"
+        },
+        {
+          "en": "fix(export): resolve int-array clone tokens in model-open deserializer bridge (#397)"
+        },
+        {
+          "en": "feat(framework): complete lifecycle event phases, externalize host tables, and consolidate boilerplate (#395)"
+        },
+        {
+          "en": "perf(startup): eliminate redundant host digesting, JAR opens, and locator polling (#394)"
+        },
+        {
+          "en": "fix(installer): keep bundled Java the default for every fresh layout (#392)"
+        },
+        {
+          "en": "refactor(adapter): externalize remaining host obfuscation tables and guard against version branches (#393)"
+        },
+        {
+          "en": "Use Cubism bundled Java for fresh Windows installs (#390)"
+        },
+        {
+          "en": "feat(acp): add continuous desktop transitions to ACP window (#391)"
+        },
+        {
+          "en": "refactor(adapter): eliminate version prefix checks and add World-B compatible fallbacks (#389)"
+        },
+        {
+          "en": "fix(acp): discover custom DeepSeek installations on Windows (#388)"
+        },
+        {
+          "en": "feat(psd): add Pass Through folder blend fix optimization (#387)"
+        },
+        {
+          "en": "refactor(adapter): consolidate multi-version Cubism compatibility into adapters and data tables (#386)"
+        },
+        {
+          "en": "fix(interpolation): guard incremental setup against binding and enablement drift (#384)"
+        },
+        {
+          "en": "fix(warp): refresh Bezier anchors and re-solve mirror residual (#383)"
+        },
+        {
+          "en": "fix(preview): keep the control strip when its window loses focus (#385)"
+        },
+        {
+          "en": "fix(recent-preview): eliminate post-save EDT stalls in preview capture (#382)"
+        },
+        {
+          "en": "fix(interpolation): keep forced sibling rebuilds in extended interpolation (#380)"
+        },
+        {
+          "en": "fix(acp): paint menu and detection marks instead of typing them into names (#381)"
+        },
+        {
+          "en": "feat(acp): merge tool rows, flash on attention, expose thinking levels, align tables (#379)"
+        },
+        {
+          "en": "feat(packaging): make GraalJS an optional download (#378)"
+        },
+        {
+          "en": "fix(release): treat a not yet visible publisher run as pending (#377)"
+        },
+        {
+          "en": "feat(release): publish staged plugin candidates with the framework release (#376)"
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.70.3-beta.19",
+    "date": "2026-12-01",
+    "previousVersion": "0.70.3-beta.18",
+    "sections": {
+      "changed": [
+        {
+          "en": "fix(warp): mirror deform brush motion (#375)"
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.70.3-beta.18",
+    "date": "2026-12-01",
+    "previousVersion": "0.70.3-beta.14",
+    "sections": {
+      "changed": [
+        {
+          "en": "chore(release): bump recent-preview to 0.68.6 for the changed capture flow (#374)"
+        },
+        {
+          "en": "test(distribution): pin the ABA baseline mtime for deterministic detection (#373)"
+        },
+        {
+          "en": "fix(atlas-cache): keep the first page failure when siblings are cancelled (#372)"
+        },
+        {
+          "en": "fix(preview): best-effort niri socket discovery and spotless formatting (#371)"
+        },
+        {
+          "en": "style(recent-preview): apply spotless import-and-wrap formatting (#370)"
+        },
+        {
+          "en": "feat(recent-preview): capture previews before save on the EDT and idle-gate hook captures (#369)"
+        },
+        {
+          "en": "fix(warp-mirror): preserve nested Warp geometry under morph offsets (#368)"
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.70.3-beta.14",
+    "date": "2026-11-30",
+    "previousVersion": "0.70.3-beta.13",
+    "sections": {
+      "changed": [
+        {
+          "en": "perf(export): accelerate MOC3 binary writes, 8K PNG encoding, clone tokens, and motion3/physics3 JSON export (#367)"
+        },
+        {
+          "en": "fix(warp-mirror): preserve glued ArtMesh geometry (#366)"
+        },
+        {
+          "en": "fix(mirror): share mesh edit lock badge with ArtMesh (#365)"
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.70.3-beta.13",
+    "date": "2026-11-30",
+    "previousVersion": "0.70.3-beta.12",
+    "sections": {
+      "changed": [
+        {
+          "en": "Model opening and canvas texture loading run faster through hybrid streaming XML deserialization with zero-JDOM custom value fast paths, bounded archive prefetch and buffered ZIP reading, garbage-collection elision across both deserialization and modeling document open controllers, mode-aware active-texture PNG predecoding with background RGBA pre-packing and direct GL3 texture upload, amortized O(1) image cache-list tracking, parallel RGBA texture packing, and extended interpolation precompute optimization.",
+          "zh": "模型打开与画布纹理载入进一步提速：引入混合流式 XML 反序列化与高频值类型零 JDOM 直解、有界归档预取与缓冲 ZIP 读取、反序列化与建模文档打开控制器 GC 省略、模式感知的活跃画布纹理 PNG 预解码与后台 RGBA 预打包及 GL3 直通上传、均摊 O(1) 图像缓存列表维护、并行 RGBA 纹理打包以及扩展插值并行预计算优化。",
+          "ja": "高頻度値型のゼロ JDOM 高速経路を含むハイブリッドストリーミング XML デシリアライズ、有界アーカイブ先読みとバッファ付き ZIP 読み込み、デシリアライズとモデリング文書オープン制御の GC 省略、モード対応のアクティブ描画テクスチャ向け PNG 事前デコード・バックグラウンド RGBA 事前パッキング・GL3 直接転送、償却 O(1) の画像キャッシュリスト管理、並列 RGBA テクスチャパッキング、拡張補間の並列事前計算最適化により、モデル読み込みとキャンバステクスチャ読み込みをさらに高速化しました。",
+          "ko": "고빈도 값 타입 제로 JDOM 고속 경로를 포함한 하이브리드 스트리밍 XML 역직렬화, 제한된 아카이브 프리페치 및 버퍼링된 ZIP 읽기, 역직렬화 및 모델링 문서 열기 컨트롤러의 GC 생략, 모드 인식 기반 활성 렌더 텍스처 PNG 사전 디코딩·백그라운드 RGBA 사전 패킹·GL3 직접 업로드, 분할 상환 O(1) 이미지 캐시 목록 관리, 병렬 RGBA 텍스처 패킹, 확장 보간 병렬 사전 계산 최적화를 통해 모델 열기와 캔버스 텍스처 로딩 속도를 더욱 높였습니다."
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.70.3-beta.12",
+    "date": "2026-11-29",
+    "previousVersion": "0.70.3-beta.11",
+    "sections": {
+      "changed": [
+        {
+          "en": "Model opening runs faster through hybrid streaming XML deserialization, bounded archive prefetch and buffered ZIP reading, garbage-collection elision with MethodHandle reflection deserialization, priority-ordered PNG predecoding that yields to active OpenGL texture uploads, amortized O(1) image cache-list tracking, parallel RGBA texture packing, and extended interpolation precompute optimization.",
+          "zh": "模型打开进一步提速：引入混合流式 XML 反序列化、有界归档预取与缓冲 ZIP 读取、GC 省略与 MethodHandle 反射反序列化加速、主动让出 OpenGL 纹理上传的分级优先 PNG 预解码、均摊 O(1) 图像缓存列表维护、并行 RGBA 纹理打包以及扩展插值并行预计算优化。",
+          "ja": "ハイブリッドストリーミング XML デシリアライズ、有界アーカイブ先読みとバッファ付き ZIP 読み込み、GC 省略と MethodHandle リフレクション高速化、アクティブな OpenGL テクスチャ転送を優先させる優先度順 PNG 事前デコード、償却 O(1) の画像キャッシュリスト管理、並列 RGBA テクスチャパッキング、拡張補間の並列事前計算最適化により、モデル読み込みをさらに高速化しました。",
+          "ko": "하이브리드 스트리밍 XML 역직렬화, 제한된 아카이브 프리페치 및 버퍼링된 ZIP 읽기, GC 생략 및 MethodHandle 리플렉션 역직렬화 가속, 활성 OpenGL 텍스처 업로드에 양보하는 우선순위 기반 PNG 사전 디코딩, 분할 상환 O(1) 이미지 캐시 목록 관리, 병렬 RGBA 텍스처 패킹, 확장 보간 병렬 사전 계산 최적화를 통해 모델 열기 속도를 더욱 높였습니다."
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.70.3-beta.11",
+    "date": "2026-11-28",
+    "previousVersion": "0.70.3-beta.10",
+    "sections": {
+      "changed": [
+        {
+          "en": "fix(interpolation): guard LambdaMetafactory against cross-classloader host types (#361)"
+        },
+        {
+          "en": "chore(release): default promotion framework_publish to admit (#360)"
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.70.3-beta.10",
+    "date": "2026-11-28",
+    "previousVersion": "0.70.3-beta.9",
+    "sections": {
+      "added": [
+        {
+          "en": "The New User Guide and update release notes cards include a link to support the author.",
+          "zh": "新手引导与更新说明卡片新增支持作者入口。",
+          "ja": "初めての方向けガイドと更新リリースノートカードに作者支援リンクを追加しました。",
+          "ko": "처음 사용 안내 및 업데이트 릴리스 노트 카드에 제작자 후원 링크를 추가했습니다."
+        }
+      ],
+      "changed": [
+        {
+          "en": "Model opening runs faster through hybrid streaming XML deserialization, bounded archive prefetch and buffered ZIP reading, garbage-collection elision with MethodHandle reflection deserialization, inline PNG predecoding, parallel RGBA texture packing, and extended interpolation precompute optimization.",
+          "zh": "模型打开进一步提速：引入混合流式 XML 反序列化、有界归档预取与缓冲 ZIP 读取、GC 省略与 MethodHandle 反射反序列化加速、内联 PNG 预解码、并行 RGBA 纹理打包以及扩展插值并行预计算优化。",
+          "ja": "ハイブリッドストリーミング XML デシリアライズ、有界アーカイブ先読みとバッファ付き ZIP 読み込み、GC 省略と MethodHandle リフレクション高速化、インライン PNG 事前デコード、並列 RGBA テクスチャパッキング、拡張補間の並列事前計算最適化により、モデル読み込みをさらに高速化しました。",
+          "ko": "하이브리드 스트리밍 XML 역직렬화, 제한된 아카이브 프리페치 및 버퍼링된 ZIP 읽기, GC 생략 및 MethodHandle 리플렉션 역직렬화 가속, 인라인 PNG 사전 디코딩, 병렬 RGBA 텍스처 패킹, 확장 보간 병렬 사전 계산 최적화를 통해 모델 열기 속도를 더욱 높였습니다."
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.70.3-beta.9",
+    "date": "2026-11-28",
+    "previousVersion": "0.70.3-beta.8",
+    "sections": {
+      "changed": [
+        {
+          "en": "Project save and auto-backup (`.cmo3` and `.can3`), large-model opening, `8192×8192` OpenGL texture upload, PSD import and re-import, multi-page texture atlas rebuilds, animation timeline and Graph Editor redraws, and physics simulation run faster with lower memory allocation and no UI-thread stalls during atlas reuse checks.",
+          "zh": "工程保存与自动备份（`.cmo3` 与 `.can3`）、大型模型打开、`8192×8192` OpenGL 纹理上传、PSD 导入与重导、多页纹理图集重建、动画时间线与曲线编辑器重绘以及物理模拟运行更快，显著降低内存分配，并消除图集缓存复用检查造成的界面线程停顿。",
+          "ja": "プロジェクト保存と自動バックアップ（`.cmo3`・`.can3`）、大規模モデル読み込み、`8192×8192` OpenGL テクスチャ転送、PSD 読み込み・再読み込み、複数ページのアトラス再構築、アニメーションタイムラインとグラフエディタの再描画、物理演算の内部処理を高速化し、メモリ割り当てとアトラス再利用確認による UI スレッド停止を解消しました。",
+          "ko": "프로젝트 저장 및 자동 백업(`.cmo3`·`.can3`), 대형 모델 열기, `8192×8192` OpenGL 텍스처 업로드, PSD 가져오기·다시 가져오기, 다중 페이지 아틀라스 재구성, 애니메이션 타임라인과 그래프 편집기 다시 그리기, 물리 연산 내부 루프 속도를 높이고 메모리 할당과 아틀라스 재사용 검사 중 UI 스레드 멈춤을 줄였습니다."
+        },
+        {
+          "en": "Settings -> Performance unifies all Cubism optimization modules cleanly and updates the File I/O & Open acceleration description to cover project save and PSD import alongside model opening and export.",
+          "zh": "设置 -> 性能 将全部 Cubism 性能优化模块统一收敛管理，并更新文件读取与保存加速说明，涵盖工程保存、PSD 导入、模型打开与导出。",
+          "ja": "設定 -> パフォーマンス 内のすべての Cubism 最適化モジュールを統一整理し、ファイル入出力・読み込み高速化の説明をモデル読み込み・書き出しに加えてプロジェクト保存と PSD 読み込みも案内するよう更新しました。",
+          "ko": "설정 -> 성능의 모든 Cubism 최적화 모듈을 하나로 통합하고, 파일 입출력·열기 가속 설명에 모델 열기 및 내보내기뿐 아니라 프로젝트 저장과 PSD 가져오기도 포함하도록 다듬었습니다."
+        },
+        {
+          "en": "The New User Guide entry moves into Settings -> Maintenance, and update checks support channel-aware release-note range queries.",
+          "zh": "新手引导入口迁入 设置 -> 维护，同时更新检查支持按通道与版本区间查询发布说明。",
+          "ja": "初めての方向けガイドの項目を 設定 -> メンテナンス に移動し、更新確認で更新チャンネル別のリリースノート範囲取得に対応しました。",
+          "ko": "처음 사용 안내 항목을 설정 -> 유지 관리로 옮기고, 업데이트 확인이 채널별 릴리스 노트 범위 조회를 지원하도록 개선했습니다."
+        }
+      ],
+      "fixed": [
+        {
+          "en": "Multi-page texture atlas cache reuse commits all reused pages properly, and Texture Atlas overlay rendering prevents translucent stroke alpha accumulation.",
+          "zh": "修复多页纹理图集缓存复用时未正确提交所有复用页面的问题，并防止纹理图集叠加层渲染时半透明描边透明通道累积加深。",
+          "ja": "複数ページのアトラスキャッシュ再利用ですべての再利用ページを正しくコミットするよう修正し、テクスチャアトラスのオーバーレイ描画で半透明線のアルファ値が累積する問題を防止しました。",
+          "ko": "다중 페이지 텍스처 아틀라스 캐시 재사용 시 재사용된 모든 페이지를 정상 커밋하도록 수정하고, 아틀라스 오버레이 렌더링에서 반투명 선의 알파 값이 누적되는 문제를 방지했습니다."
+        },
+        {
+          "en": "Parameter Lock and Parameter Sync skip redundant parameter-row repainting, clear pending write-suppression echoes cleanly, bound background task execution, and recover gracefully from load failures.",
+          "zh": "Parameter Lock 与 Parameter Sync 避免参数行冗余重绘、清理已处理的程序写入抑制残留、为后台任务设置执行边界，并在读取失败时妥善恢复。",
+          "ja": "Parameter Lock と Parameter Sync で重複するパラメーター行再描画を抑え、書き込み抑制の残存状態を適切に解除し、バックグラウンド実行の上限設定と読み込み失敗時の回復処理を改善しました。",
+          "ko": "Parameter Lock과 Parameter Sync에서 불필요한 매개변수 행 다시 그리기를 줄이고, 대기 중인 쓰기 억제 상태를 깔끔하게 정리하며, 백그라운드 작업 경계와 로드 실패 복구 처리를 보완했습니다."
+        },
+        {
+          "en": "External harnesses such as DeepSeek attach reliably via explicit object-root MCP tool schemas, and Turbo Mesh and AutoMesh preserve generated texture coordinates and edge bleed beyond texture boundaries.",
+          "zh": "为 MCP 工具模式显式声明对象根类型，使 DeepSeek 等外部客户端可正常接入；同时修复 Turbo Mesh 与自动网格超出纹理边界时裁剪扩展色边及丢失生成纹理坐标的问题。",
+          "ja": "MCP ツールスキーマのルート型を明示して DeepSeek などの外部ハーネスが正しく接続できるようにし、Turbo Mesh と自動メッシュでテクスチャ端を越えた境界色拡張と生成済みテクスチャ座標が維持されるよう修正しました。",
+          "ko": "MCP 도구 스키마에 객체 루트 유형을 명시해 DeepSeek 등 외부 하네스가 정상 연결되도록 하고, Turbo Mesh와 자동 메시에서 텍스처 경계 밖 색 번짐과 생성된 텍스처 좌표를 유지하도록 수정했습니다."
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.70.3-beta.8",
+    "date": "2026-11-27",
+    "previousVersion": "0.70.3-beta.7",
+    "sections": {
+      "added": [
+        {
+          "en": "The About window links to the Turboism sponsor page.",
+          "zh": "「关于」窗口新增 Turboism 赞助页面链接。",
+          "ja": "「バージョン情報」ウィンドウに Turboism のスポンサー支援ページへのリンクを追加しました。",
+          "ko": "정보 창에 Turboism 후원 페이지 링크를 추가했습니다."
+        }
+      ],
+      "fixed": [
+        {
+          "en": "Settings saves the custom GraalVM path before it validates the Cubism JVM selection.",
+          "zh": "设置在验证 Cubism JVM 选项前先保存自定义 GraalVM 路径。",
+          "ja": "設定は Cubism JVM の選択を検証する前に、カスタム GraalVM パスを保存します。",
+          "ko": "설정에서 Cubism JVM 선택을 검증하기 전에 사용자 지정 GraalVM 경로를 저장합니다."
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.70.3-beta.7",
+    "date": "2026-11-27",
+    "previousVersion": "0.70.3-beta.6",
+    "sections": {
+      "fixed": [
+        {
+          "en": "Mesh toolbar restores registered mesh tools and the radius slider by resolving the radius label during toolbar host verification.",
+          "zh": "修复网格工具栏主程序校验缺少半径标签解析的问题，恢复已注册的网格工具按钮与半径滑块。",
+          "ja": "メッシュツールバーのホスト検証で半径ラベルを解決するようにし、登録済みのメッシュツールボタンと半径スライダーを復元しました。",
+          "ko": "메시 도구 모음 호스트 검증에서 반경 레이블을 해석하도록 수정해 등록된 메시 도구 버튼과 반경 슬라이더를 복원했습니다."
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.70.3-beta.6",
+    "date": "2026-11-26",
+    "previousVersion": "0.70.3-beta.5",
+    "sections": {
+      "changed": [
+        {
+          "en": "Modeling drag, Bezier warp evaluation, parts traversal, and parameter panel repaints run faster with zero-allocation indexed parts traversal, cached morph-target keys, O(1) untouched-mesh epoch skipping, primitive Cubism 5.3+ Bezier acceleration, compiled sorting accessors, and cached shader material parameter pairs.",
+          "zh": "通过零分配索引部位遍历、变形目标键缓存、O(1) 未修改网格纪元跳过、Cubism 5.3+ 原生类型贝塞尔加速、编译期排序访问器及着色器材质参数对缓存，进一步提升建模拖动、贝塞尔曲面变形求值、部位遍历与参数面板重绘性能。",
+          "ja": "ゼロアロケーションのインデックス付きパーツ走査、モーフターゲットキーキャッシュ、O(1) の未変更メッシュエポックスキップ、Cubism 5.3+ プリミティブベジェ高速化、コンパイル済みソートアクセサ、シェーダーマテリアルパラメータペアのキャッシュにより、モデリングドラッグ、ベジェワープ評価、パーツ走査、パラメーターパネル再描画をさらに高速化しました。",
+          "ko": "무할당 인덱스 파츠 순회, 모프 타깃 키 캐시, O(1) 미변경 메시 에폭 건너뛰기, Cubism 5.3+ 원시 타입 베지어 가속, 컴파일된 정렬 접근자, 셰이더 머티리얼 파라미터 쌍 캐시를 통해 모델링 드래그, 베지어 워프 평가, 파츠 순회, 파라미터 패널 다시 그리기 성능을 더욱 높였습니다."
+        },
+        {
+          "en": "Settings -> Performance is consolidated into five clearer sections with 11 bundled tri-state switches, a collapsed Legacy & Experimental section for off-by-default or conflicting options, and plain-language tooltips across all six locales; upgrading from 0.70.3 beta.3 (defaults version 1 to 2) automatically enables deferred end-of-frame GL error checks while preserving explicit opt-outs and OFF presets.",
+          "zh": "设置 -> 性能精简为 5 个清晰分区：32 项默认开启的优化合并为 11 个三态复选框，默认关闭或冲突的 11 项收纳到默认折叠的「过时与实验性选项」分区，并重写全部 6 种语言的通俗说明；从 0.70.3 beta.3 升级（优化默认版本 v1 -> v2）时会自动启用帧末延迟 GL 错误检查，同时保留其他显式关闭项与全部关闭预设。",
+          "ja": "設定 -> パフォーマンスを 5 つの分かりやすいセクションに整理し、既定で有効な最適化を 11 個の 3 状態チェックボックスへ統合、既定無効や競合する 11 項目を折りたたみ済みの「レガシーと実験的オプション」セクションへ格納し、全 6 言語のツールチップを平易な表現に刷新しました。0.70.3 beta.3 からのアップグレード（既定値バージョン v1 -> v2）では、明示的な無効設定や OFF プリセットを保持したままフレーム末の遅延 GL エラーチェックを自動で有効化します。",
+          "ko": "설정 -> 성능을 5개의 명확한 섹션으로 통합하여 기본 활성 최적화를 11개의 3상태 체크박스로 묶고, 기본 비활성 또는 충돌 항목 11개를 접힌 '레거시 및 실험적 옵션' 섹션으로 옮겼으며, 6개 언어 툴팁을 알기 쉬운 표현으로 개편했습니다. 0.70.3 beta.3에서 업그레이드할 때(기본값 버전 v1 -> v2) 명시적 해제 설정과 OFF 프리셋은 그대로 유지하면서 프레임 끝 지연 GL 오류 검사를 자동으로 활성화합니다."
+        }
+      ],
+      "fixed": [
+        {
+          "en": "Cubism OpenGL cleanup drains pending VBOs across shared contexts on canvas reinitialization and panel disposal without GL errors, ArtMesh Mirror persists per-mesh axis lock, angle, and pivot with centered handles, 3D model preset imports ask for confirmation before replacing a scene, and Geometric Mesh Layout connects concentric rings independently of center spokes.",
+          "zh": "修复 Cubism 在画布重建与面板销毁时跨共享 OpenGL 上下文回收待清理 VBO 而不产生 GL 错误，ArtMesh 镜像为每个网格持久化轴锁定、角度与枢轴位置并居中显示手柄，3D 模型预设导入在替换场景前新增确认提示，几何网格布点支持独立于中心辐条连接同心圆环。",
+          "ja": "キャンバス再初期化やパネル破棄時に共有 OpenGL コンテキスト間で待機中の VBO を GL エラーなしで排出し、ArtMesh ミラーがメッシュごとに軸ロック・角度・ピボットを保持してハンドルを中央表示し、3D モデルプリセットのインポート時にシーン置換の確認を求めるようになり、幾何メッシュ配置の同心リングを中心スポークと独立して接続できるようになりました。",
+          "ko": "캔버스 재초기화 및 패널 폐기 시 공유 OpenGL 컨텍스트 전반의 대기 중인 VBO를 GL 오류 없이 정리하고, ArtMesh 미러가 메시별로 축 잠금·각도·피벗을 저장하며 핸들을 중앙에 표시하고, 3D 모델 프리셋 가져오기 시 장면을 대체하기 전에 확인을 요청하며, 기하학 메시 배치에서 동심 링을 중심 살과 독립적으로 연결하도록 수정했습니다."
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.70.3-beta.5",
+    "date": "2026-11-25",
+    "previousVersion": "0.70.3-beta.4",
+    "sections": {
+      "changed": [
+        {
+          "en": "Rendering, deformer editing, and interactive mesh editing run faster with zero-allocation render matrix and material passes, reused morph buffers, elided inactive selection overlays, primitive bezier grid and keyform lookup fast paths, lock-free mesh setup tracking, and ConstantDynamic optimization slot dispatch.",
+          "zh": "通过零分配渲染矩阵与材质通道、变形缓冲复用、跳过未激活选区叠加层、原始类型贝塞尔网格与关键帧查找快速路径、无锁网格准备跟踪以及 ConstantDynamic 优化槽位分发，进一步提升渲染、变形器编辑与交互式网格编辑性能。",
+          "ja": "ゼロアロケーションのレンダー行列・マテリアル処理、モーフバッファの再利用、非アクティブ選択オーバーレイの省略、プリミティブなベジェグリッド・キーフォーム検索の高速経路、ロックフリーのメッシュ準備追跡、ConstantDynamic による最適化スロットディスパッチにより、描画・デフォーマー編集・対話的メッシュ編集をさらに高速化しました。",
+          "ko": "무할당 렌더 행렬·재질 패스, 모프 버퍼 재사용, 비활성 선택 오버레이 생략, 원시 타입 베지어 그리드·키폼 조회 고속 경로, 무잠금 메시 준비 추적, ConstantDynamic 최적화 슬롯 디스패치로 렌더링, 디포머 편집, 대화형 메시 편집 속도를 더욱 높였습니다."
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.70.3-beta.4",
+    "date": "2026-11-25",
+    "previousVersion": "0.70.3-beta.3",
+    "sections": {
+      "added": [
+        {
+          "en": "The SDK lets plugins register custom temporary deformation tools.",
+          "zh": "SDK 支持插件注册自定义临时变形工具。",
+          "ja": "SDK でプラグインが独自の一時変形ツールを登録できます。",
+          "ko": "SDK에서 플러그인이 사용자 지정 임시 변형 도구를 등록할 수 있습니다."
+        },
+        {
+          "en": "Turboism bundles Warp Row/Column Deform to move entire rows or columns of Warp Deformer control points. Install it from the Plugin Market if your compatible installation lacks it.",
+          "zh": "Turboism 随包提供弯曲行列整体变形插件，可整行或整列移动弯曲变形器的控制点。兼容版本缺少该插件时，可从插件市场补装。",
+          "ja": "ワープデフォーマの制御点を行単位または列単位で移動できるワープ行・列変形プラグインを同梱しました。対応する環境にない場合は、プラグインマーケットからインストールできます。",
+          "ko": "워프 디포머의 제어점을 행 또는 열 단위로 움직이는 워프 행/열 변형 플러그인을 기본 패키지에 포함했습니다. 호환 설치에 이 플러그인이 없으면 플러그인 마켓에서 설치할 수 있습니다."
+        },
+        {
+          "en": "The canvas shows handles for moving mirror axes. ArtMesh Mirror adds axis lock and reset controls and uses a hollow circle for the pivot.",
+          "zh": "画布可通过手柄移动镜像轴。ArtMesh Mirror 增加轴锁定和重置控件，并用空心圆显示枢轴。",
+          "ja": "キャンバス上のハンドルでミラー軸を移動できます。ArtMesh Mirror に軸のロックとリセットを追加し、ピボットを中空の円で表示します。",
+          "ko": "캔버스 핸들로 대칭 축을 옮길 수 있습니다. ArtMesh Mirror에 축 잠금과 초기화를 추가하고 피벗을 속이 빈 원으로 표시합니다."
+        },
+        {
+          "en": "After an update, Turboism shows the release notes in the selected language.",
+          "zh": "更新完成后，Turboism 会以所选语言显示发布说明。",
+          "ja": "更新後、選択した言語でリリースノートを表示します。",
+          "ko": "업데이트 후 선택한 언어로 릴리스 노트를 표시합니다."
+        }
+      ],
+      "changed": [
+        {
+          "en": "Drag input runs with less latency. The editor defers OpenGL driver work, schedules independent deformation tasks together, and skips redundant palette updates.",
+          "zh": "降低拖动输入延迟。编辑器延后执行 OpenGL 驱动操作，并行调度独立变形任务，并跳过重复的面板更新。",
+          "ja": "ドラッグ入力の遅延を減らしました。OpenGL ドライバー処理を遅延し、独立した変形処理を並行して実行します。不要なパレット更新を省略します。",
+          "ko": "드래그 입력 지연을 줄였습니다. OpenGL 드라이버 작업을 미루고 독립적인 변형 작업을 병렬로 실행합니다. 중복 팔레트 갱신을 건너뜁니다."
+        },
+        {
+          "en": "The canvas context menu groups plugin actions.",
+          "zh": "画布右键菜单对插件操作进行分组。",
+          "ja": "キャンバスのコンテキストメニューでプラグインの操作をグループ化しました。",
+          "ko": "캔버스 컨텍스트 메뉴에서 플러그인 동작을 그룹화합니다."
+        }
+      ],
+      "fixed": [
+        {
+          "en": "Mesh layout preserves geometry and toolbar selection. AutoMesh keeps the selected preset, and Turbo Mesh improves transparent bleed, region separation, and adaptive vertex placement.",
+          "zh": "网格布局保留几何形状和工具栏选择。自动网格保留所选预设，Turbo Mesh 改进透明出血、纹理区域分离和自适应顶点布置。",
+          "ja": "メッシュ配置で形状とツールバーの選択を維持します。自動メッシュは選択したプリセットを保持します。Turbo Mesh の透明な余白、領域分離、頂点の適応配置を改善しました。",
+          "ko": "메시 배치 중 형상과 도구 모음 선택을 유지합니다. 자동 메시는 선택한 프리셋을 유지합니다. Turbo Mesh의 투명 여백, 영역 분리 및 적응형 정점 배치를 개선했습니다."
+        },
+        {
+          "en": "ACP finds Antigravity more reliably and handles DeepSeek model selection.",
+          "zh": "ACP 改进 Antigravity 发现和 DeepSeek 模型选择。",
+          "ja": "ACP の Antigravity 検出と DeepSeek モデル選択を改善しました。",
+          "ko": "ACP의 Antigravity 검색과 DeepSeek 모델 선택을 개선했습니다."
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.70.3-beta.3",
+    "date": "2026-11-23",
+    "previousVersion": "0.70.3-beta.2",
+    "sections": {
+      "changed": [
+        {
+          "en": "Heavy deformer dragging runs faster by updating only affected subtrees, combining queued drag events, and deferring inspector rebuilds.",
+          "zh": "拖动复杂变形器时，仅更新受影响的子树，合并排队的拖动事件，并延后重建检查器。",
+          "ja": "複雑なデフォーマーをドラッグする際は、影響するサブツリーだけを更新します。ドラッグイベントをまとめ、インスペクターの再構築を遅らせます。",
+          "ko": "복잡한 디포머를 드래그할 때는 영향을 받는 하위 트리만 갱신합니다. 대기 중인 드래그 이벤트를 합치고 인스펙터 재구성을 미룹니다."
+        },
+        {
+          "en": "Performance groups have a checkbox that controls the entire group. The Balanced preset follows verified defaults. Warp position projection starts disabled.",
+          "zh": "性能设置可用复选框控制整组优化。均衡预设采用经过验证的默认值，曲面位置投影默认关闭。",
+          "ja": "パフォーマンスの各グループをチェックボックスで一括操作できます。バランス設定は検証済みの既定値を使用します。ワープ位置投影は既定で無効です。",
+          "ko": "성능 그룹 전체를 체크박스로 제어할 수 있습니다. 균형 프리셋은 검증된 기본값을 따릅니다. 워프 위치 투영은 기본적으로 꺼집니다."
+        },
+        {
+          "en": "Startup settings clarify the update channel and startup options, and the dialog has fewer actions.",
+          "zh": "启动设置明确说明更新通道和各个启动选项，并简化了对话框操作。",
+          "ja": "起動設定で更新チャンネルと起動オプションを明確にし、ダイアログの操作を簡素化しました。",
+          "ko": "시작 설정에 업데이트 채널과 시작 옵션을 명확히 표시하고 대화 상자 동작을 간소화했습니다."
+        },
+        {
+          "en": "Several previously opt-in optimizations now start enabled from their platform default: mesh interpolation, shader uniform lookup, matrix scratch reuse, model instance coalescing, extended interpolation sibling elision, warp grid interpolation, warp normal point elision, camera matrix cache, render pass traversal, mesh hit test, scene handler cache, cursor validation elision, warp deformer edit acceleration, and parameter row repaint. Explicit user choices in `config.json` still win, and every switch can be turned off in Settings -> Performance.",
+          "zh": "若干原本需要手动开启的优化改为跟随平台默认值开启：网格插值、着色器 uniform 查找、矩阵暂存复用、模型实例合并、扩展插值同源省略、曲面网格插值、曲面法线点省略、相机矩阵缓存、渲染通道遍历、网格拾取、场景处理器缓存、光标校验省略、曲面变形器编辑加速与参数行重绘。`config.json` 中的显式用户选择仍然优先，且每个开关都可以在 设置 -> 性能 中关闭。",
+          "ja": "これまで手動で有効化していた複数の最適化がプラットフォーム既定で有効になりました。メッシュ補間、シェーダー uniform 検索、行列スクラッチ再利用、モデルインスタンス統合、拡張補間の同源省略、ワープグリッド補間、ワープ法線点省略、カメラ行列キャッシュ、レンダーパス走査、メッシュヒットテスト、シーンハンドラキャッシュ、カーソル検証省略、ワープデフォーマー編集高速化、パラメーター行再描画です。`config.json` の明示的なユーザー選択は引き続き優先され、各スイッチは 設定 -> パフォーマンス で無効にできます。",
+          "ko": "이전에 직접 켜야 했던 여러 최적화가 플랫폼 기본값으로 켜집니다. 메시 보간, 셰이더 uniform 조회, 행렬 스크래치 재사용, 모델 인스턴스 통합, 확장 보간 동일 출처 생략, 워프 그리드 보간, 워프 법선 점 생략, 카메라 행렬 캐시, 렌더 패스 순회, 메시 히트 테스트, 씬 핸들러 캐시, 커서 검증 생략, 워프 디포머 편집 가속, 매개변수 행 다시 그리기입니다. `config.json`의 명시적인 사용자 선택이 여전히 우선하며, 모든 스위치는 설정 -> 성능에서 끌 수 있습니다."
+        }
+      ],
+      "fixed": [
+        {
+          "en": "Automatic mesh generation resolves the correct ArtMesh update bridge on Cubism 5.3.",
+          "zh": "修复 Cubism 5.3 自动生成网格时无法找到正确 ArtMesh 更新桥接的问题。",
+          "ja": "Cubism 5.3 の自動メッシュ生成で正しい ArtMesh 更新ブリッジを使用します。",
+          "ko": "Cubism 5.3에서 자동 메시를 생성할 때 올바른 ArtMesh 업데이트 브리지를 사용합니다."
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.70.3-beta.2",
+    "date": "2026-11-23",
+    "previousVersion": "0.70.3-beta.1",
+    "sections": {
+      "added": [
+        {
+          "en": "ACP recognizes the agy CLI.",
+          "zh": "ACP 支持识别 agy CLI。",
+          "ja": "ACP が agy CLI を認識します。",
+          "ko": "ACP가 agy CLI를 인식합니다."
+        }
+      ],
+      "fixed": [
+        {
+          "en": "ACP renders Markdown tables, improves code block contrast, shows transcript errors, and displays the context hint once.",
+          "zh": "ACP 可显示 Markdown 表格，改善代码块对比度，显示会话记录错误，并避免重复显示上下文提示。",
+          "ja": "ACP は Markdown の表を表示し、コードブロックのコントラストを改善します。会話履歴のエラーを表示し、コンテキストのヒントを一度だけ表示します。",
+          "ko": "ACP가 Markdown 표를 렌더링하고 코드 블록 대비를 개선합니다. 대화 기록 오류를 표시하고 컨텍스트 힌트를 한 번만 표시합니다."
+        },
+        {
+          "en": "The Cubism Parts panel initializes again after a document closes, and native and core logs stay in sync.",
+          "zh": "Cubism 部件面板可在关闭文档后重新初始化，原生日志与核心日志保持同步。",
+          "ja": "Cubism のパーツパネルが文書を閉じた後に再初期化され、ネイティブログとコアログが同期します。",
+          "ko": "Cubism의 파츠 패널이 문서를 닫은 뒤 다시 초기화되며 네이티브 로그와 코어 로그가 동기화됩니다."
+        },
+        {
+          "en": "The update window aligns the channel controls to the left.",
+          "zh": "更新窗口的通道控件改为左对齐。",
+          "ja": "更新ウィンドウのチャンネル操作を左揃えにしました。",
+          "ko": "업데이트 창의 채널 컨트롤을 왼쪽으로 정렬합니다."
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.70.3-beta.1",
+    "date": "2026-11-23",
+    "previousVersion": "0.70.2",
+    "sections": {
+      "added": [
+        {
+          "en": "Settings -> Performance adds toggles for warp deformer and brush editing acceleration, interactive mesh editing acceleration, texture atlas canvas interaction acceleration, and Cubism memory and OpenGL resource leak mitigation. The Windows installer configuration merge accepts the four new fields, and the optimized preset enables all of them.",
+          "zh": "设置 -> 性能新增「曲面变形器与笔刷编辑加速」「交互式网格编辑加速」「纹理图集画布交互加速」与「Cubism 内存与 OpenGL 资源泄漏缓解」四个开关。Windows 安装器配置合并接受这四个新字段，优化预设会同时启用它们。",
+          "ja": "設定 -> パフォーマンスに「ワープデフォーマーとブラシ編集の高速化」「対話的なメッシュ編集の高速化」「テクスチャアトラスキャンバス操作の高速化」「Cubism のメモリと OpenGL リソースリーク緩和」の 4 項目を追加しました。Windows インストーラーの設定マージはこの 4 フィールドを受け入れ、最適化プリセットはすべてを有効にします。",
+          "ko": "설정 -> 성능에 '워프 디포머 및 브러시 편집 가속', '대화형 메시 편집 가속', '텍스처 아틀라스 캔버스 상호작용 가속', 'Cubism 메모리 및 OpenGL 리소스 누수 완화' 네 가지 항목을 추가했습니다. Windows 설치 프로그램 설정 병합이 이 네 필드를 받아들이고, 최적화 프리셋이 모두 활성화합니다."
+        }
+      ],
+      "changed": [
+        {
+          "en": "Edit-mode warp deformation, deform brushes, Bezier grid evaluation, and overlay uploads run faster through reinitialization buffer reuse, inverse-quadratic and Bezier fast paths, overlay dirty-gating, and fused float loops.",
+          "zh": "编辑模式的曲面变形、变形笔刷、贝塞尔网格求值与叠加层上传显著加快：复用重初始化缓冲、引入反二次与贝塞尔快速路径、按脏标记跳过叠加层上传、合并浮点循环。",
+          "ja": "編集モードのワープ変形、変形ブラシ、ベジェグリッド評価、オーバーレイ転送を高速化しました。再初期化バッファの再利用、逆二次・ベジェの高速経路、オーバーレイのダーティ判定、浮動小数ループの融合によります。",
+          "ko": "편집 모드의 워프 변형, 변형 브러시, 베지어 그리드 평가, 오버레이 업로드가 빨라졌습니다. 재초기화 버퍼 재사용, 역이차 및 베지어 고속 경로, 오버레이 변경 감지, 부동 소수점 루프 통합을 사용합니다."
+        },
+        {
+          "en": "Interactive mesh editing runs faster through point-in-triangle acceleration, cached overlay sprites, viewport clipping, coalesced drag updates, and non-Delaunay auto-connect topology checks that skip unchanged arrays.",
+          "zh": "交互式网格编辑显著加快：引入点在三角形内判定加速、叠加层精灵缓存、视口裁剪、拖动界面更新合并，并让非 Delaunay 自动连接只处理发生变化的数组。",
+          "ja": "対話的なメッシュ編集を高速化しました。三角形内外判定の高速化、オーバーレイスプライトのキャッシュ、ビューポートクリッピング、ドラッグ UI 更新の統合、非 Delaunay 自動接続での未変更配列のスキップによります。",
+          "ko": "대화형 메시 편집이 빨라졌습니다. 삼각형 내부 판정 가속, 오버레이 스프라이트 캐시, 뷰포트 클리핑, 드래그 UI 갱신 통합, 비 Delaunay 자동 연결에서 변경되지 않은 배열 건너뛰기를 사용합니다."
+        },
+        {
+          "en": "Texture Atlas zoom, pan, and tile dragging avoid per-frame vector rasterization and redundant drag user-interface synchronization.",
+          "zh": "纹理图集的缩放、平移与图块拖动不再逐帧光栅化矢量，也不再重复同步拖动界面。",
+          "ja": "テクスチャアトラスのズーム、パン、タイルドラッグでフレームごとのベクター再描画と重複したドラッグ UI 同期を排除しました。",
+          "ko": "텍스처 아틀라스의 확대, 이동, 타일 드래그에서 프레임마다 발생하던 벡터 재래스터화와 중복 드래그 UI 동기화를 제거했습니다."
+        },
+        {
+          "en": "Framework updates report real network download progress separately from verified bytes, and a staged or apply-pending update shows complete progress instead of an indeterminate bar.",
+          "zh": "框架更新把真实网络下载进度与已校验字节分开上报；已暂存或等待应用的更新显示为已完成进度，而不是不确定进度条。",
+          "ja": "フレームワーク更新は実際のネットワーク転送量と検証済みバイト数を分けて報告し、ステージ済みまたは適用待ちの更新は不確定バーではなく完了した進捗を表示します。",
+          "ko": "프레임워크 업데이트가 실제 네트워크 다운로드 진행률과 검증된 바이트를 따로 보고하며, 스테이징되었거나 적용 대기 중인 업데이트는 불확정 진행 막대 대신 완료된 진행률을 표시합니다."
+        },
+        {
+          "en": "Framework updates reuse an unchanged installed file that the target manifest renames, so a version bump that only moves paths no longer downloads those bytes again.",
+          "zh": "框架更新会复用被目标清单重命名的未变文件，仅改变路径的版本升级不再重复下载这些字节。",
+          "ja": "フレームワーク更新は対象マニフェストで名前が変わった未変更ファイルを再利用するため、パスの移動だけのバージョン更新で同じバイトを再取得しません。",
+          "ko": "프레임워크 업데이트가 대상 매니페스트에서 이름이 바뀐 변경되지 않은 파일을 재사용하므로, 경로만 이동하는 버전 업그레이드에서 같은 바이트를 다시 받지 않습니다."
+        },
+        {
+          "en": "Framework JAR assembly fetches unchanged ZIP entry spans from the verified local archive and downloads only changed entries through HTTP ranges, with a full download whenever the archive format, range semantics, or savings threshold does not qualify.",
+          "zh": "框架 JAR 组装从已校验的本地归档复用未变的 ZIP 条目区间，只通过 HTTP 范围请求下载发生变化的条目；当归档格式、范围语义或节省阈值不满足条件时回退到完整下载。",
+          "ja": "フレームワーク JAR の組み立ては、検証済みローカルアーカイブから未変更の ZIP エントリ区間を再利用し、変更されたエントリだけを HTTP レンジで取得します。書庫形式、レンジ仕様、削減しきい値が条件を満たさない場合は全体ダウンロードに戻ります。",
+          "ko": "프레임워크 JAR 조립이 검증된 로컬 아카이브에서 변경되지 않은 ZIP 항목 구간을 재사용하고, 변경된 항목만 HTTP 범위 요청으로 내려받습니다. 아카이브 형식, 범위 규약, 절감 기준을 충족하지 않으면 전체 다운로드로 돌아갑니다."
+        },
+        {
+          "en": "Several previously opt-in optimizations now start enabled from their platform default: mesh interpolation, shader uniform lookup, matrix scratch reuse, warp position projection, model instance coalescing, extended interpolation sibling elision, warp grid interpolation, warp normal point elision, camera matrix cache, render pass traversal, mesh hit test, scene handler cache, cursor validation elision, warp deformer edit acceleration, and parameter row repaint. Explicit user choices in `config.json` still win, and every switch can be turned off in Settings -> Performance.",
+          "zh": "若干原本需要手动开启的优化改为跟随平台默认值开启：网格插值、着色器 uniform 查找、矩阵暂存复用、曲面位置投影、模型实例合并、扩展插值同源省略、曲面网格插值、曲面法线点省略、相机矩阵缓存、渲染通道遍历、网格拾取、场景处理器缓存、光标校验省略、曲面变形器编辑加速与参数行重绘。`config.json` 中的显式用户选择仍然优先，且每个开关都可以在 设置 -> 性能 中关闭。",
+          "ja": "これまで手動で有効化していた複数の最適化がプラットフォーム既定で有効になりました。メッシュ補間、シェーダー uniform 検索、行列スクラッチ再利用、ワープ位置投影、モデルインスタンス統合、拡張補間の同源省略、ワープグリッド補間、ワープ法線点省略、カメラ行列キャッシュ、レンダーパス走査、メッシュヒットテスト、シーンハンドラキャッシュ、カーソル検証省略、ワープデフォーマー編集高速化、パラメーター行再描画です。`config.json` の明示的なユーザー選択は引き続き優先され、各スイッチは 設定 -> パフォーマンス で無効にできます。",
+          "ko": "이전에 직접 켜야 했던 여러 최적화가 플랫폼 기본값으로 켜집니다. 메시 보간, 셰이더 uniform 조회, 행렬 스크래치 재사용, 워프 위치 투영, 모델 인스턴스 통합, 확장 보간 동일 출처 생략, 워프 그리드 보간, 워프 법선 점 생략, 카메라 행렬 캐시, 렌더 패스 순회, 메시 히트 테스트, 씬 핸들러 캐시, 커서 검증 생략, 워프 디포머 편집 가속, 매개변수 행 다시 그리기입니다. `config.json`의 명시적인 사용자 선택이 여전히 우선하며, 모든 스위치는 설정 -> 성능에서 끌 수 있습니다."
+        },
+        {
+          "en": "Warp position projection now admits any Java 17 or newer runtime instead of exactly Java 17.",
+          "zh": "曲面位置投影的准入条件从「恰好 Java 17」放宽为「Java 17 或更高」。",
+          "ja": "ワープ位置投影の適用条件を「Java 17 ちょうど」から「Java 17 以上」に緩和しました。",
+          "ko": "워프 위치 투영의 허용 조건이 '정확히 Java 17'에서 'Java 17 이상'으로 완화되었습니다."
+        },
+        {
+          "en": "Cursor validation elision recognizes the JDK 25 `MouseInfo.getPointerInfo` call shape, so the elision stays correct after `SecurityManager` removal.",
+          "zh": "光标校验省略识别 JDK 25 的 `MouseInfo.getPointerInfo` 调用形态，在 `SecurityManager` 被移除后依然正确。",
+          "ja": "カーソル検証省略は JDK 25 の `MouseInfo.getPointerInfo` 呼び出し形式を認識し、`SecurityManager` 削除後も正しく動作します。",
+          "ko": "커서 검증 생략이 JDK 25의 `MouseInfo.getPointerInfo` 호출 형태를 인식하므로 `SecurityManager` 제거 후에도 정확하게 동작합니다."
+        },
+        {
+          "en": "Native shader uniform lookup uses method handles instead of reflective invocation, so a rejected lookup still falls back to the official query with the original exception.",
+          "zh": "原生着色器 uniform 查找改用方法句柄而非反射调用；被拒绝的查找仍回退到官方查询并保留原始异常。",
+          "ja": "ネイティブシェーダー uniform 検索はリフレクション呼び出しではなくメソッドハンドルを使用します。拒否された検索は公式クエリにフォールバックし、元の例外を保持します。",
+          "ko": "네이티브 셰이더 uniform 조회가 리플렉션 호출 대신 메서드 핸들을 사용합니다. 거부된 조회는 공식 질의로 대체되며 원래 예외를 유지합니다."
+        }
+      ],
+      "fixed": [
+        {
+          "en": "Verified memory and OpenGL mitigation releases disposed VBOs and textures, bounds the undo history, and clears closed document and inspector references so long editing sessions stop growing without limit.",
+          "zh": "已验证的内存与 OpenGL 缓解措施会释放已销毁的 VBO 与纹理、限制撤销历史长度、清理已关闭文档与检视器引用，长时间编辑不再无限增长。",
+          "ja": "検証済みのメモリと OpenGL の緩和は、破棄済み VBO とテクスチャを解放し、Undo 履歴を制限し、閉じたドキュメントとインスペクターの参照を解放するため、長時間の編集で無制限に増加しません。",
+          "ko": "검증된 메모리 및 OpenGL 완화가 폐기된 VBO와 텍스처를 해제하고, 실행 취소 기록을 제한하며, 닫힌 문서와 검사기 참조를 정리하므로 장시간 편집에서도 무한히 증가하지 않습니다."
+        },
+        {
+          "en": "Parts palette keeps a single key listener and skips redundant tree rebuilds, so the palette no longer accumulates listeners while a model stays open across document switches.",
+          "zh": "部位面板只保留一个键盘监听器并跳过重复的树重建，模型长期打开并切换文档时不再累积监听器。",
+          "ja": "パーツパレットはキーリスナーを 1 つだけ保持し、重複するツリー再構築を省略するため、モデルを開いたままドキュメントを切り替えてもリスナーが蓄積しません。",
+          "ko": "파트 팔레트가 키 리스너를 하나만 유지하고 중복 트리 재구성을 건너뛰므로, 모델을 열어 둔 채 문서를 전환해도 리스너가 쌓이지 않습니다."
+        },
+        {
+          "en": "The build applies the pinned Palantir Java Format style to the hook sources that the earlier main commit left unformatted, so the release formatting gate passes again.",
+          "zh": "构建对上一次主分支提交遗留的未格式化钩子源码应用固定的 Palantir Java Format 风格，发布格式门禁恢复通过。",
+          "ja": "ビルドは直前のメインブランチのコミットが未整形のまま残したフックソースに、固定の Palantir Java Format スタイルを適用するため、リリースの書式ゲートが再び通過します。",
+          "ko": "빌드가 직전 메인 브랜치 커밋이 서식 없이 남긴 훅 소스에 고정된 Palantir Java Format 스타일을 적용하므로 릴리스 서식 게이트가 다시 통과합니다."
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.70.2-beta.4",
+    "date": "2026-11-20",
+    "previousVersion": "0.70.2-beta.3",
+    "sections": {
+      "changed": [
+        {
+          "en": "Texture Atlas loads large models faster and uses spatial indexing to speed up mesh triangulation.",
+          "zh": "纹理图集加快大型模型加载，并通过空间索引加速网格三角剖分。",
+          "ja": "テクスチャアトラスは大規模モデルを高速に読み込み、空間インデックスでメッシュの三角形分割を高速化します。",
+          "ko": "텍스처 아틀라스가 대형 모델을 더 빠르게 불러오고 공간 인덱스로 메시 삼각 분할을 가속합니다."
+        },
+        {
+          "en": "The MCP connection window uses a plain agent prompt label and shows the full prompt in a three-row field.",
+          "zh": "MCP 连接窗口的提示词标签改为“给智能体的提示词”，提示词区域按三行显示完整内容。",
+          "ja": "MCP 接続ウィンドウのプロンプト表記を「エージェント向けプロンプト」に変更し、プロンプト領域に全文を 3 行で表示します。",
+          "ko": "MCP 연결 창의 프롬프트 표기를 '에이전트용 프롬프트'로 변경하고, 프롬프트 영역에 전체 내용을 3줄로 표시합니다."
+        }
+      ],
+      "fixed": [
+        {
+          "en": "Texture Atlas saves image scale locks when users save the model and discards unsaved lock edits when the document closes.",
+          "zh": "纹理图集在保存模型时保存图像缩放锁定设置，关闭文档时丢弃未保存的锁定修改。",
+          "ja": "モデルの保存時に画像の拡大率ロックを保存し、文書を閉じると未保存のロック変更を破棄します。",
+          "ko": "모델을 저장할 때 이미지 배율 잠금을 저장하고 문서를 닫을 때 저장하지 않은 잠금 변경을 버립니다."
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.70.2-beta.3",
+    "date": "2026-11-20",
+    "previousVersion": "0.70.2-beta.2",
+    "sections": {
+      "changed": [
+        {
+          "en": "fix(release): share committed first-party plugin versions (#295)"
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.70.2-beta.2",
+    "date": "2026-11-20",
+    "previousVersion": "0.70.1",
+    "sections": {
+      "added": [
+        {
+          "en": "Turboism supports the reviewed Cubism Editor 5.3.05 release.",
+          "zh": "支持经过兼容性审查的 Cubism Editor 5.3.05。",
+          "ja": "互換性を確認した Cubism Editor 5.3.05 に対応します。",
+          "ko": "호환성을 검토한 Cubism Editor 5.3.05를 지원합니다."
+        },
+        {
+          "en": "Users can export ArtMesh display information and lock texture atlas scale for individual model images.",
+          "zh": "支持导出 ArtMesh 显示信息，以及在纹理图集中锁定单张模型图像的缩放比例。",
+          "ja": "ArtMesh の表示情報をエクスポートできます。テクスチャアトラスではモデル画像ごとに拡大率を固定できます。",
+          "ko": "ArtMesh 표시 정보를 내보낼 수 있습니다. 텍스처 아틀라스에서 모델 이미지별로 배율을 고정할 수 있습니다."
+        }
+      ],
+      "changed": [
+        {
+          "en": "Texture Atlas shows loading progress and enables parallel mesh triangulation by default. Users can turn off the loading optimization.",
+          "zh": "纹理图集显示加载进度，默认并行执行网格三角剖分。用户可以关闭加载优化。",
+          "ja": "テクスチャアトラスは読み込みの進捗を表示し、既定でメッシュの三角形分割を並列化します。読み込みの最適化は無効にできます。",
+          "ko": "텍스처 아틀라스에 로딩 진행률을 표시하고 기본적으로 메시를 병렬로 삼각 분할합니다. 로딩 최적화는 끌 수 있습니다."
+        }
+      ],
+      "fixed": [
+        {
+          "en": "Cubism restores workspace controls on reviewed hosts and keeps supported features available when optional adapters are unavailable.",
+          "zh": "恢复已审查版本的工作区控制。可选适配器不可用时，已支持的功能仍可使用。",
+          "ja": "互換性を確認したホストでワークスペース操作を復旧します。オプションのアダプターが使えない場合も、対応する機能は利用できます。",
+          "ko": "호환성을 검토한 호스트에서 작업 공간 제어를 복구합니다. 선택적 어댑터를 사용할 수 없어도 지원되는 기능은 계속 작동합니다."
+        },
+        {
+          "en": "Warp deformer mirroring follows native control-point drags. Recent Project Board preserves row height when users cycle layouts.",
+          "zh": "曲面变形器镜像跟随原生控制点拖动。最近工程看板切换布局时保留行高。",
+          "ja": "ワープデフォーマーのミラー操作がネイティブの制御点ドラッグに追従します。最近のプロジェクトボードはレイアウト切り替え時に行の高さを維持します。",
+          "ko": "워프 디포머의 대칭 편집이 기본 제어점 드래그를 따릅니다. 최근 프로젝트 보드는 레이아웃을 바꿀 때 행 높이를 유지합니다."
+        },
+        {
+          "en": "The updater preserves the selected channel. Windows launchers handle Unicode paths and Cubism BAT backup conflicts.",
+          "zh": "更新器保留所选通道。Windows 启动器兼容 Unicode 路径并处理 Cubism BAT 备份冲突。",
+          "ja": "更新機能は選択したチャンネルを保持します。Windows ランチャーは Unicode パスと Cubism BAT のバックアップ競合に対応します。",
+          "ko": "업데이트 도구가 선택한 채널을 유지합니다. Windows 실행기가 Unicode 경로와 Cubism BAT 백업 충돌을 처리합니다."
+        },
+        {
+          "en": "The Windows installer lets the UAC prompt appear during final configuration and clears stale framework update state on reinstall.",
+          "zh": "Windows 安装器在最终配置时正常显示 UAC 提示，重装时清理残留的框架更新状态。",
+          "ja": "Windows インストーラーは最終設定時に UAC の確認を表示し、再インストール時に古いフレームワーク更新状態を消去します。",
+          "ko": "Windows 설치 프로그램이 최종 구성 중 UAC 프롬프트를 표시하고, 재설치 시 이전 프레임워크 업데이트 상태를 지웁니다."
+        },
+        {
+          "en": "Unsigned installers skip receipt refresh. The Windows uninstaller places the keep-configuration option below the installation path.",
+          "zh": "未签名安装器跳过安装凭据刷新。Windows 卸载器将保留配置选项放在安装路径下方。",
+          "ja": "署名のないインストーラーはインストール証明の更新を省略します。アンインストーラーの設定保持オプションをインストール先の下に表示します。",
+          "ko": "서명 없는 설치 프로그램은 설치 영수증 갱신을 건너뜁니다. 제거 프로그램은 설치 경로 아래에 구성 유지 옵션을 표시합니다."
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.70.1-beta.1",
+    "date": "2026-11-18",
+    "previousVersion": "0.70.0-beta.5",
+    "sections": {
+      "added": [
+        {
+          "en": "Signed framework updates download changed files, verify signatures, and apply on the next managed launch with startup recovery.",
+          "zh": "框架签名更新支持下载变更文件、校验签名，并在下次托管启动时安装，支持启动恢复。",
+          "ja": "署名付きフレームワーク更新で変更ファイルを取得し、署名を検証します。次の管理対象起動で適用し、起動時の復旧に対応します。",
+          "ko": "서명된 프레임워크 업데이트가 변경 파일을 내려받고 서명을 검증합니다. 다음 관리 실행에서 적용하며 시작 복구를 지원합니다."
+        },
+        {
+          "en": "The update window combines framework and plugin updates, localized release notes, download progress, and compatible plugin selection.",
+          "zh": "统一更新窗口集中显示框架与插件更新、本地化说明、下载进度和兼容插件选择。",
+          "ja": "更新ウィンドウにフレームワークとプラグインの更新、翻訳済み説明、進捗、互換プラグインの選択をまとめました。",
+          "ko": "업데이트 창에서 프레임워크와 플러그인 업데이트, 번역된 설명, 진행 상황, 호환 플러그인 선택을 함께 제공합니다."
+        },
+        {
+          "en": "The Windows installer adds localized plugin previews and individual plugin selection. The Plugin Market adds installation counters and filters.",
+          "zh": "Windows 安装器增加插件独立选择和多语言预览；插件市场增加安装数量和筛选功能。",
+          "ja": "Windows インストーラーにプラグイン選択と多言語プレビューを追加しました。マーケットに件数とフィルターを追加しました。",
+          "ko": "Windows 설치 프로그램에 플러그인 개별 선택과 다국어 미리보기를 추가했습니다. 마켓에 설치 개수와 필터를 추가했습니다."
+        },
+        {
+          "en": "Recent Project Board adds cached thumbnails, layout controls, thumbnail deletion, and native model and animation creation commands.",
+          "zh": "最近工程看板支持缓存缩略图、布局切换、缩略图删除，以及调用原生菜单新建模型和动画工程。",
+          "ja": "最近のプロジェクトボードにキャッシュ画像、レイアウト切替、画像削除、モデルとアニメーションのネイティブ作成操作を追加しました。",
+          "ko": "최근 프로젝트 보드에 캐시 미리보기, 레이아웃 전환, 이미지 삭제, 기본 모델 및 애니메이션 생성 명령을 추가했습니다."
+        },
+        {
+          "en": "Project Work Time tracks foreground editing sessions. A startup loading window and a product guide improve first launch.",
+          "zh": "工程工时插件统计前台编辑时长；启动加载窗口和产品引导改善首次使用体验。",
+          "ja": "作業時間プラグインが前面での編集時間を記録します。起動中の表示と製品ガイドを追加しました。",
+          "ko": "프로젝트 작업 시간이 전경 편집 시간을 기록합니다. 시작 로딩 창과 제품 안내를 추가했습니다."
+        },
+        {
+          "en": "Physics Settings records previews as GIF or animated PNG. Parameter Sync, Geometric Mesh Layout, and Deformer Batch Rename expand editing tools.",
+          "zh": "物理设置支持录制 GIF 和动态 PNG；新增参数同步、几何网格布局和变形器批量重命名工具。",
+          "ja": "物理設定で GIF とアニメーション PNG を録画できます。パラメータ同期、幾何メッシュ配置、デフォーマ一括改名を追加しました。",
+          "ko": "물리 설정에서 GIF와 애니메이션 PNG를 녹화합니다. 파라미터 동기화, 기하 메시 배치, 디포머 일괄 이름 변경을 추가했습니다."
+        },
+        {
+          "en": "Parameter Batch Transfer can invert bindings in place. The 3D import dialog combines file selection and live preview.",
+          "zh": "参数批量转移支持原地反转绑定；3D 导入窗口整合文件选择和实时预览。",
+          "ja": "パラメータ一括転送でバインドをその場で反転できます。3D インポートにファイル選択とライブプレビューを統合しました。",
+          "ko": "파라미터 일괄 전송에서 바인딩을 제자리에서 반전합니다. 3D 가져오기에 파일 선택과 실시간 미리보기를 통합했습니다."
+        },
+        {
+          "en": "ACP adds interactive questions, task progress, speed indicators, collapsible tools, persistent connections, session approvals, and DeepSeek Harness support.",
+          "zh": "ACP 增加交互问答、任务进度、速度显示、工具折叠、持久连接、会话授权及 DeepSeek Harness 支持。",
+          "ja": "ACP に対話式質問、進捗、速度表示、ツール折り畳み、永続接続、セッション承認、DeepSeek Harness 対応を追加しました。",
+          "ko": "ACP에 대화형 질문, 작업 진행, 속도 표시, 도구 접기, 영구 연결, 세션 승인, DeepSeek Harness 지원을 추가했습니다."
+        },
+        {
+          "en": "Nine additional optimization hooks cover interpolation, warp grids, camera matrices, render traversal, mesh selection, scene handlers, cursors, and parameter repainting.",
+          "zh": "新增九项优化，覆盖插值、曲面网格、相机矩阵、渲染遍历、网格选择、场景处理、光标和参数重绘。",
+          "ja": "補間、ワープグリッド、カメラ行列、描画走査、メッシュ選択、シーン処理、カーソル、パラメータ再描画を対象とする九つの最適化を追加しました。",
+          "ko": "보간, 워프 그리드, 카메라 행렬, 렌더 순회, 메시 선택, 장면 처리, 커서, 파라미터 다시 그리기에 아홉 가지 최적화를 추가했습니다."
+        },
+        {
+          "en": "Optimization presets synchronize the available controls. Reviewed compatibility covers Cubism 5.0.00 through 5.3.04.",
+          "zh": "优化预设同步各项开关；已审查兼容范围覆盖 Cubism 5.0.00 至 5.3.04。",
+          "ja": "最適化プリセットが各設定を同期します。確認済み互換範囲は Cubism 5.0.00 から 5.3.04 です。",
+          "ko": "최적화 프리셋이 설정을 동기화합니다. 검토한 호환 범위는 Cubism 5.0.00부터 5.3.04까지입니다."
+        },
+        {
+          "en": "The SDK adds preview capture, host panels, mesh editing contributions, selection dialogs, foreground activity, recent-file access, and bounded UI teardown.",
+          "zh": "SDK 增加预览捕获、宿主面板、网格编辑扩展、选择对话框、前台状态、最近文件访问和有时限的界面清理。",
+          "ja": "SDK にプレビュー取得、ホストパネル、メッシュ編集拡張、選択ダイアログ、前面状態、最近のファイル、時間制限付き UI 終了処理を追加しました。",
+          "ko": "SDK에 미리보기 캡처, 호스트 패널, 메시 편집 확장, 선택 대화상자, 전경 상태, 최근 파일, 시간 제한 UI 정리를 추가했습니다."
+        }
+      ],
+      "changed": [
+        {
+          "en": "Stable and Beta allow updates in either direction only when the target Build number strictly exceeds the installed Build number.",
+          "zh": "Stable 与 Beta 允许双向更新，但目标 Build 必须严格大于当前 Build。",
+          "ja": "Stable と Beta は双方向に更新できます。対象の Build 番号は現在より大きい必要があります。",
+          "ko": "Stable과 Beta 사이에서 양방향 업데이트를 허용합니다. 대상 Build 번호는 현재 번호보다 커야 합니다."
+        },
+        {
+          "en": "Framework API version advances to 0.70.1. Recent Preview and Recent Project Board require this API for cached-thumbnail replay.",
+          "zh": "框架 API 提升至 0.70.1；最近预览和最近工程看板通过此 API 重放缓存缩略图。",
+          "ja": "フレームワーク API を 0.70.1 にしました。最近のプレビューとボードは画像キャッシュの再送にこの API を使用します。",
+          "ko": "프레임워크 API를 0.70.1로 올렸습니다. 최근 미리보기와 프로젝트 보드는 캐시 재전송에 이 API를 사용합니다."
+        },
+        {
+          "en": "Plugin discovery and updates share channel and dependency checks. Plugin Market publication operates independently from installer bundling.",
+          "zh": "插件发现与更新共用通道和依赖检查；插件市场发布与安装器捆绑分离。",
+          "ja": "プラグインの検出と更新がチャンネルと依存関係の検証を共有します。マーケット公開とインストーラー同梱を分離しました。",
+          "ko": "플러그인 검색과 업데이트가 채널 및 의존성 검사를 공유합니다. 마켓 배포와 설치 프로그램 번들을 분리했습니다."
+        },
+        {
+          "en": "All official plugins use open-ended minimum API ranges. The plugin template now lives in its own repository.",
+          "zh": "官方插件统一采用无上限的最低 API 范围；插件模板迁入独立仓库。",
+          "ja": "公式プラグインの最低 API 範囲に上限を設けません。プラグインテンプレートを独立リポジトリに移しました。",
+          "ko": "공식 플러그인 최소 API 범위의 상한을 없앴습니다. 플러그인 템플릿을 별도 저장소로 옮겼습니다."
+        },
+        {
+          "en": "Plugin management simplifies selection actions. Performance Monitor combines heap and non-heap memory charts and removes FPS and GC pause charts.",
+          "zh": "简化插件管理操作；性能监视器合并堆与非堆内存曲线，移除 FPS 和 GC 暂停图表。",
+          "ja": "プラグイン管理を簡素化しました。性能モニターのヒープと非ヒープを統合し、FPS と GC 停止グラフを削除しました。",
+          "ko": "플러그인 관리를 단순화했습니다. 성능 모니터의 힙과 비힙 차트를 합치고 FPS 및 GC 중단 차트를 제거했습니다."
+        },
+        {
+          "en": "Catalog verification and staging run outside the UI thread. Bounded logging and session rotation limit logging overhead.",
+          "zh": "目录校验和暂存操作移出界面线程；日志采用有界写入和会话轮转。",
+          "ja": "カタログ検証と配置準備を UI スレッド外へ移しました。ログの書き込み量を制限し、セッションごとに切り替えます。",
+          "ko": "카탈로그 검증과 준비 작업을 UI 스레드 밖으로 옮겼습니다. 로그 쓰기와 세션 순환을 제한합니다."
+        },
+        {
+          "en": "Removed obsolete SDK surfaces, redundant internal hashes, and unused permission aliases. Deprecated GIF commands now use the preview capture API.",
+          "zh": "移除过时 SDK 接口、冗余内部哈希及无用权限别名；弃用的 GIF 命令改用预览捕获 API。",
+          "ja": "古い SDK、重複した内部ハッシュ、不要な権限別名を削除しました。非推奨の GIF コマンドをプレビュー取得 API に置き換えました。",
+          "ko": "오래된 SDK, 중복 내부 해시, 불필요한 권한 별칭을 제거했습니다. 폐기 예정 GIF 명령은 미리보기 캡처 API로 대체합니다."
+        }
+      ],
+      "fixed": [
+        {
+          "en": "Recent previews capture the canvas again. Newly enabled boards receive cached thumbnails without an editor restart.",
+          "zh": "恢复最近预览的画布捕获；新启用的看板无需重启即可获取缓存缩略图。",
+          "ja": "最近のプレビューのキャンバス取得を復旧しました。ボードは再起動せずにキャッシュ画像を取得できます。",
+          "ko": "최근 미리보기의 캔버스 캡처를 복구했습니다. 보드는 재시작 없이 캐시 이미지를 받습니다."
+        },
+        {
+          "en": "Parameter Lock name clicks preserve native row selection. Lock clicks preserve the existing selection.",
+          "zh": "参数锁名称点击保留原生行选择行为；点击锁图标不会改变既有选择。",
+          "ja": "パラメータロックの名前クリックでネイティブ行選択を維持します。ロック操作は既存の選択を維持します。",
+          "ko": "파라미터 잠금 이름 클릭이 기본 행 선택을 유지합니다. 잠금 클릭은 기존 선택을 유지합니다."
+        },
+        {
+          "en": "Framework updates recognize complete installations and accept valid catalog explanations. Refused GitHub promotion withdraws its newly admitted update feed entry.",
+          "zh": "框架更新正确识别完整安装并接受合法目录说明；GitHub 发布被拒绝时撤回刚准入的更新条目。",
+          "ja": "更新が完全インストールと有効なカタログ説明を正しく認識します。GitHub 公開を拒否した場合、新規の更新フィード登録を撤回します。",
+          "ko": "업데이트가 전체 설치와 유효한 카탈로그 설명을 인식합니다. GitHub 배포 거부 시 새 업데이트 피드 등록을 철회합니다."
+        },
+        {
+          "en": "Startup settlement, theme initialization, palette icons, canvas scrollbars, menus, and native dark controls behave consistently across reviewed hosts.",
+          "zh": "修复启动结算、主题初始化、面板图标、画布滚动条、菜单和原生深色控件的一致性。",
+          "ja": "起動処理、テーマ初期化、アイコン、スクロールバー、メニュー、ネイティブの暗色コントロールを修正しました。",
+          "ko": "시작 처리, 테마 초기화, 아이콘, 스크롤바, 메뉴, 기본 어두운 컨트롤을 수정했습니다."
+        },
+        {
+          "en": "Incremental callbacks, geometry invalidation, mirrored dragging, parameter synchronization, and plugin lifecycle cleanup preserve their state boundaries.",
+          "zh": "修复增量回调、几何失效、镜像拖动、参数同步和插件生命周期清理的状态边界。",
+          "ja": "増分コールバック、形状無効化、ミラー操作、パラメータ同期、プラグイン終了処理の状態管理を修正しました。",
+          "ko": "증분 콜백, 형상 무효화, 대칭 드래그, 파라미터 동기화, 플러그인 종료의 상태 관리를 수정했습니다."
+        },
+        {
+          "en": "Windows installation handles UAC cancellation, stale launchers, plugin checkbox state, and retained file arguments.",
+          "zh": "Windows 安装正确处理 UAC 取消、旧启动器、插件复选框状态和文件参数。",
+          "ja": "Windows インストールの UAC キャンセル、古いランチャー、選択チェック、ファイル引数を修正しました。",
+          "ko": "Windows 설치의 UAC 취소, 오래된 실행기, 선택 체크박스, 파일 인수를 수정했습니다."
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.70.0-beta.5",
+    "date": "2026-11-17",
+    "previousVersion": "0.70.0-beta.4",
+    "sections": {
+      "changed": [
+        {
+          "en": "fix(release): resolve the staged plugin JAR under libs only (#270)"
+        },
+        {
+          "en": "chore(release): fold the board create controls into the 0.70.0 base (#269)"
+        },
+        {
+          "en": "ci(release): stop pinning the Plugin Directory revision (#268)"
+        },
+        {
+          "en": "feat(recent-project-board): add header create controls for new model and animation (#267)"
+        },
+        {
+          "en": "fix(test): scan the whole chart height in the memory-curve test (#266)"
+        },
+        {
+          "en": "chore(release): fold the Unreleased notes into the 0.70.0 base (#265)"
+        },
+        {
+          "en": "fix(runtime): reformat the sources left unformatted by the English rewrite (#264)"
+        },
+        {
+          "en": "fix(release): restore the release gates on main (#263)"
+        },
+        {
+          "en": "docs: write the repository documentation and comments in English (#262)"
+        },
+        {
+          "en": "refactor(runtime): remove redundant hash pins and layer host weaving (#261)"
+        },
+        {
+          "en": "fix(release): withdraw feed admission when GitHub promotion is refused (#260)"
+        },
+        {
+          "en": "feat(update): add user-selectable Stable/Beta update channel (#258)"
+        },
+        {
+          "en": "fix(board,perf): 按需重放缓存预览并合并 JVM 内存图表 (#259)"
+        },
+        {
+          "en": "perf(release): speed up candidate builds, verification gates, and R2 publishing (#257)"
+        },
+        {
+          "en": "fix(installer,update): parent UAC elevation to foreground HWND, refresh installer receipts, and improve self-update diagnostics (#256)"
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.70.0-beta.4",
+    "date": "2026-11-16",
+    "previousVersion": "0.70.0-beta.3",
+    "sections": {
+      "changed": [
+        {
+          "en": "fix(acp,release): relocate Pi MCP extension out of native/ and enforce contamination checks (#255)"
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.70.0-beta.3",
+    "date": "2026-11-16",
+    "previousVersion": "0.70.0-beta.2",
+    "sections": {
+      "changed": [
+        {
+          "en": "chore(release): prepare 0.70.0-beta.3 notes and re-pin PLUGIN_DIRECTORY_REVISION to 6505f0ff (#254)"
+        },
+        {
+          "en": "feat(perf): add 9 JFR-verified hot-path weaves, optimization presets, and persisted UI toggles (#253)"
+        },
+        {
+          "en": "fix(release): include GitHub API error message in promotion failures (#252)"
+        },
+        {
+          "en": "chore(release): re-pin PLUGIN_DIRECTORY_REVISION to e9f05b61 (#251)"
+        },
+        {
+          "en": "chore(release): re-pin PLUGIN_DIRECTORY_REVISION to 4b727cd7 (#250)"
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.70.0-beta.2",
+    "date": "2026-11-15",
+    "previousVersion": "0.70.0-beta.1",
+    "sections": {
+      "changed": [
+        {
+          "en": "fix(acp,release): drop removed context resource root and update 0.70.0 notes (#249)"
+        },
+        {
+          "en": "feat(acp): collapse tool details, integrate Q&A dialog, fix Todo theme, and add DeepSeek Harness (#248)"
+        },
+        {
+          "en": "fix(ui): keep recent preview popup height fitted to content (#247)"
+        },
+        {
+          "en": "fix(settings): restore hidden startup checkboxes and move export directory toggle to Runtime (#246)"
+        },
+        {
+          "en": "fix(installer): install LICENSE.txt to match signed bootstrap receipt manifest (#245)"
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.70.0-beta.1",
+    "date": "2026-11-15",
+    "previousVersion": "0.68.1-beta.11",
+    "sections": {
+      "changed": [
+        {
+          "en": "chore(release): prepare 0.70.0-beta.1 notes, directory pin, and range test (#244)"
+        },
+        {
+          "en": "perf(runtime): eliminate ArtMesh mirror drag-tick reflection and allocation churn (#243)"
+        },
+        {
+          "en": "refactor: harden 1.0 SDK contracts, version scalability, runtime hotpaths, and build gates (#242)"
+        },
+        {
+          "en": "refactor(template): extract plugin-template to standalone repository (#241)"
+        },
+        {
+          "en": "fix(acp): pre-cache Swing UIs for board launch, hide tool image caption, and add image context menu (#240)"
+        },
+        {
+          "en": "fix(bootstrap): resolve fallback fonts for startup subtitles (#239)"
+        },
+        {
+          "en": "docs: polish READMEs and update stale architecture/roadmap/release docs (#235)"
+        },
+        {
+          "en": "test(installer): accept cached HostArtifactDigest in CF5 check (#238)"
+        },
+        {
+          "en": "fix(runtime,artmesh-mirror): fix strip remount, icon aspect, native preview, and board row layout (#237)"
+        },
+        {
+          "en": "fix(runtime): keep ASM types out of public production API (#236)"
+        },
+        {
+          "en": "refactor(runtime,bootstrap,plugins,tests): improve code reuse, cache bytecode probes, and trim redundant tests (#234)"
+        },
+        {
+          "en": "fix(clipmask,artmesh-mirror): fix mask GL scissor error, axis drag lag, and add T badge (#233)"
+        },
+        {
+          "en": "fix(boundingbox-warp-mirror): hide mirror overlay button for ArtMesh selections (#232)"
+        },
+        {
+          "en": "fix(acp,board,runtime): keep composer interactive, replay session history, and clean up board/plugins UI (#231)"
+        },
+        {
+          "en": "ci: streamline pull-request workflows and preserve runtime classpath cache (#230)"
+        },
+        {
+          "en": "fix(ui,model-import-3d): fix preset import snapshot check, object i18n, board delete, and combo box UI (#229)"
+        },
+        {
+          "en": "fix(acp): fix model popup mouse/keyboard selection and show channel subtitles (#228)"
+        },
+        {
+          "en": "fix(board): pin the header, center the placeholder, add preview deletion, and capture real thumbnails (#224)"
+        },
+        {
+          "en": "fix(update): accept non-redirecting Wine mount boundaries in ancestor checks (#225)"
+        },
+        {
+          "en": "feat(deformer-batch-rename): add read progress dialog, single-pass naming index, and batch rename (#227)"
+        },
+        {
+          "en": "fix(settings): keep the JVM section rows visible and drop the recommendation suffix (#223)"
+        },
+        {
+          "en": "feat(acp): polish chat UI, turn pills, approvals, and host wiring (#226)"
+        },
+        {
+          "en": "feat(model-import-3d): show real import progress and cut redundant model rescans (#222)"
+        },
+        {
+          "en": "fix(appearance): select the native palette icon variant from the display scale (#221)"
+        },
+        {
+          "en": "fix(installer,plugins): clean EULA next-page copy and unify plugin RE… (#220)"
+        },
+        {
+          "en": "fix(acp): drop the detection check mark from the composer agent button (#219)"
+        },
+        {
+          "en": "refactor(runtime): enforce core package boundaries, break descriptor/schema cycle, and split HostSession & RuntimeEventBroker (#192) (#218)"
+        },
+        {
+          "en": "fix(validation): make exact-host validation contributor-usable on bot… (#213)"
+        },
+        {
+          "en": "feat(bootstrap): randomize the startup loading motto from a bundled catalog (#216)"
+        },
+        {
+          "en": "feat(shell): add the one-time product guide window (#217)"
+        },
+        {
+          "en": "refactor: retire over-defensive internal SHA-256 checks; keep only external trust boundaries (#193) (#215)"
+        },
+        {
+          "en": "fix(automesh): native editable-mesh write for plugin layouts, themed tool details, ACP on the host JRE (#214)"
+        },
+        {
+          "en": "chore(native): remove the W2 Windows receipt validation experiment (#212)"
+        },
+        {
+          "en": "docs: consolidate scattered root documentation and tool configs (#209)"
+        },
+        {
+          "en": "Architecture audit follow-up: mapping baselines, declarative hooks, runtime factories, permission vocabulary and version model (#187, #189-#191, #193) (#205)"
+        },
+        {
+          "en": "fix(ui): recolour the plated icons of the themed tool-details host (#207)"
+        },
+        {
+          "en": "fix(ui): theme the ArtMesh tool-details host and sharpen the mesh-toolbar icons (#202)"
+        },
+        {
+          "en": "docs: localize EULA under docs and switch root EULA to English (#208)"
+        },
+        {
+          "en": "Update custom funding link in FUNDING.yml (#204)"
+        },
+        {
+          "en": "Revise README with copyright and installation details (#199)"
+        },
+        {
+          "en": "fix(automesh,installer): live placement, dialog sizing, and acp default (#198)"
+        },
+        {
+          "en": "Architecture audit follow-up: prune, consolidate and retire (#182-#186, #188, #195) (#197)"
+        },
+        {
+          "en": "docs: move localized README/CHANGELOG files under docs/<lang> (#196)"
+        },
+        {
+          "en": "feat(acp): show a random localized example in the composer placeholder (#180)"
+        },
+        {
+          "en": "feat(automesh): add native auto-mesh algorithm framework, preset persistence, and Tinfour texture-region placement (#181)"
+        },
+        {
+          "en": "docs(acceptance): record the 0.70.0 merge and the gates it surfaced (#194)"
+        },
+        {
+          "en": "0.70.0 acceptance: host-verified fixes for runtime, board, rename, GIF export and 3D import (#179)"
+        },
+        {
+          "en": "feat(market): gate catalog releases on channel, platform and dependencies (#177)"
+        },
+        {
+          "en": "fix(market): truncate long catalog reasons with localized README links (#176)"
+        },
+        {
+          "en": "fix(release-api): refresh snapshots every six hours (#175)"
+        },
+        {
+          "en": "refactor(arch): harden runtime boundaries, persistence contracts, and God-class decompositions (#174)"
+        },
+        {
+          "en": "fix(release-api): expose channel sync failures in health (#173)"
+        },
+        {
+          "en": "加速大图纹理预处理并接入性能页顶部分区 (#172)"
+        },
+        {
+          "en": "fix(installer): freeze the recent-project-board release roster entry (#171)"
+        },
+        {
+          "en": "Add HiDPI thumbnails and recent project board plugin (#169)"
+        },
+        {
+          "en": "feat(project-work-time): add shared work-time tracker and status-bar … (#163)"
+        },
+        {
+          "en": "refactor: consolidate root directory layout into core/, testing/, and distribution/ (#168)"
+        },
+        {
+          "en": "refactor(mapping): multi-prefix alias vocabularies; migrate small families (C9 S2.1/S2.2) (#167)"
+        },
+        {
+          "en": "test(editor): per-test host instance in EditorTestFixtures (C9 S3.2) (#166)"
+        },
+        {
+          "en": "docs(readme): spell out per-version Cubism support status (#161)"
+        },
+        {
+          "en": "Add custom sponsorship URL to FUNDING.yml (#162)"
+        },
+        {
+          "en": "test: resolve the elision owner per version; guard the legacy evidence lane (#165)"
+        },
+        {
+          "en": "refactor(editor): fold parameter-interpolation write into EditorAuthoringWrite (C2 S6) (#164)"
+        },
+        {
+          "en": "Merge pull request #160 from turboism/refactor/editor-write-refusal-binding"
+        },
+        {
+          "en": "Merge pull request #159 from turboism/chore/alias-escapes-kernel-report"
+        },
+        {
+          "en": "Merge pull request #158 from turboism/fix/texture-atlas-ambient-refusal"
+        },
+        {
+          "en": "Merge pull request #157 from turboism/refactor/geometric-mesh-layout-to-plugin"
+        },
+        {
+          "en": "Merge pull request #156 from turboism/refactor/physics-gif-to-plugin"
+        },
+        {
+          "en": "Merge pull request #155 from turboism/refactor/collapse-mesh-edit-services"
+        },
+        {
+          "en": "Merge pull request #152 from turboism/dispatch-3-parallel-codex-agents"
+        },
+        {
+          "en": "Merge pull request #154 from turboism/refactor/host-view-panel"
+        },
+        {
+          "en": "Merge pull request #153 from turboism/refactor/editor-write-complete"
+        },
+        {
+          "en": "Merge pull request #151 from turboism/refactor/generated-host-aliases"
+        },
+        {
+          "en": "Merge pull request #150 from turboism/refactor/editor-model-generation"
+        },
+        {
+          "en": "Merge pull request #147 from turboism/refactor/protected-export-single-planner"
+        },
+        {
+          "en": "Merge pull request #149 from turboism/refactor/verified-install-final"
+        },
+        {
+          "en": "Merge pull request #148 from turboism/refactor/editor-write-param-part"
+        },
+        {
+          "en": "Merge pull request #146 from turboism/refactor/verified-install-batches"
+        },
+        {
+          "en": "Merge pull request #136 from turboism/feat/persistence-corpus-closure-69"
+        },
+        {
+          "en": "Merge pull request #145 from turboism/refactor/host-handles-bridges"
+        },
+        {
+          "en": "Merge pull request #144 from turboism/refactor/recording-host-snapshot-source"
+        },
+        {
+          "en": "Merge pull request #143 from turboism/refactor/optimization-plan"
+        },
+        {
+          "en": "Merge pull request #141 from turboism/refactor/single-pass-descriptor-parser"
+        },
+        {
+          "en": "Merge pull request #142 from turboism/refactor/durable-file-rest"
+        },
+        {
+          "en": "Merge pull request #140 from turboism/refactor/boundary-scanners-buildsrc"
+        },
+        {
+          "en": "Merge pull request #139 from turboism/refactor/capability-admission"
+        },
+        {
+          "en": "Merge pull request #137 from turboism/refactor/verified-hook-install"
+        },
+        {
+          "en": "Merge pull request #138 from turboism/refactor/durable-file-s23"
+        },
+        {
+          "en": "Merge pull request #135 from turboism/refactor/host-alias-vocabulary-check"
+        },
+        {
+          "en": "Merge pull request #131 from turboism/refactor/optimization-settings-ui"
+        },
+        {
+          "en": "Merge pull request #134 from turboism/refactor/host-handles-resolver"
+        },
+        {
+          "en": "Merge pull request #132 from turboism/refactor/gate-manifest"
+        },
+        {
+          "en": "Merge pull request #130 from turboism/refactor/service-gate-installer"
+        },
+        {
+          "en": "Merge pull request #129 from turboism/refactor/admitted-generation-shell"
+        },
+        {
+          "en": "Merge pull request #127 from turboism/refactor/durable-file-s1"
+        },
+        {
+          "en": "Merge pull request #128 from turboism/refactor/descriptor-sidecar-hotreload"
+        },
+        {
+          "en": "Merge pull request #126 from turboism/refactor/admitted-generation"
+        },
+        {
+          "en": "Merge pull request #125 from turboism/refactor/optimization-catalog"
+        },
+        {
+          "en": "Merge pull request #124 from turboism/refactor/editor-authoring-write"
+        },
+        {
+          "en": "Merge pull request #123 from turboism/refactor/remove-zero-consumer-code"
+        },
+        {
+          "en": "Merge pull request #122 from turboism/fix/architecture-review-defects"
+        },
+        {
+          "en": "Merge pull request #121 from turboism/refactor/extract-compatibility-policy-113"
+        },
+        {
+          "en": "Merge pull request #120 from turboism/refactor/slim-non-core-ci"
+        },
+        {
+          "en": "Merge pull request #119 from turboism/test/audit-nontyped-persistence-journals-receipts-111"
+        },
+        {
+          "en": "Merge pull request #118 from turboism/test/persistence-release-golden-corpus-110"
+        },
+        {
+          "en": "Merge pull request #117 from turboism/docs/persistence-format-inventory-109"
+        },
+        {
+          "en": "Merge pull request #116 from turboism/refactor/extract-persistence-core-112"
+        },
+        {
+          "en": "Merge pull request #115 from turboism/dispatch-3-parallel-codex-agents"
+        },
+        {
+          "en": "Merge pull request #114 from turboism/continue-paseo-self-update-validation"
+        },
+        {
+          "en": "Merge pull request #108 from turboism/perf/windows-cornflower-optimization-matrix"
+        },
+        {
+          "en": "Merge pull request #106 from turboism/rename-dev-turboism-preview-package"
+        },
+        {
+          "en": "Merge pull request #107 from turboism/feat/physics-gif-recording"
+        },
+        {
+          "en": "Merge pull request #105 from turboism/compat/deferred-gl-hotspot-evidence"
+        },
+        {
+          "en": "Merge pull request #103 from turboism/fix/shell-startup-edt-contention"
+        },
+        {
+          "en": "Merge pull request #102 from turboism/fix/release-tag-receipt-source-drift-20261104"
+        },
+        {
+          "en": "Merge pull request #101 from turboism/fix/startup-loading-resolution"
+        },
+        {
+          "en": "Merge pull request #100 from turboism/audit/excessive-defensive-code"
+        },
+        {
+          "en": "Merge pull request #99 from turboism/remove-remote-legacy-comparison-zh"
+        },
+        {
+          "en": "Merge pull request #98 from turboism/perf/turboism-render-backend-optimization"
+        },
+        {
+          "en": "Merge pull request #97 from turboism/compat/deferred-gl-hotspot-evidence"
+        },
+        {
+          "en": "Merge pull request #95 from turboism/compat/turboism-render-backend-optimization-v20"
+        },
+        {
+          "en": "Merge pull request #91 from turboism/fix/plugin-button-position-load-order"
+        },
+        {
+          "en": "Merge pull request #94 from turboism/review-current-architecture"
+        },
+        {
+          "en": "refactor(runtime): break the last runtime package cycle (#93)"
+        },
+        {
+          "en": "refactor(runtime): break the editor/transaction cycle with a host package and a port (#90)"
+        },
+        {
+          "en": "test(settings): pin the tab layout once and assert relations elsewhere (#89)"
+        },
+        {
+          "en": "Merge pull request #88 from turboism/merge/perf-render-backend-optimization"
+        },
+        {
+          "en": "fix(config): keep tolerantly-read values across an unrelated update (#87)"
+        },
+        {
+          "en": "docs(governance): record the enforced main ruleset and its emergency path (#86)"
+        },
+        {
+          "en": "feat(runtime): capture a recovery point before destructive config migrations (#69) (#84)"
+        },
+        {
+          "en": "refactor(runtime): make hostread a port and lift the read permission gate (#83)"
+        },
+        {
+          "en": "refactor(runtime): move the scheduler/executor contracts below both (#82)"
+        },
+        {
+          "en": "fix(settings): update the GraalVM path row index after the Performance grouping (#80)"
+        },
+        {
+          "en": "test(bootstrap,runtime): remove two wall-clock races in timing tests (#79)"
+        },
+        {
+          "en": "feat(settings): group performance options into collapsible sections"
+        },
+        {
+          "en": "refactor(runtime): move the Cubism log adapter below core (#77)"
+        },
+        {
+          "en": "docs(settings): shorten the recommendation row label"
+        },
+        {
+          "en": "feat(settings): combine the performance warning and recommendation row"
+        },
+        {
+          "en": "fix(settings): break recommendation combinations into lines and enlarge notes"
+        },
+        {
+          "en": "refactor(runtime): break the two smallest package cycles (#76)"
+        },
+        {
+          "en": "docs(settings): simplify recommendation copy and glue label"
+        },
+        {
+          "en": "feat(architecture): record the module graph and runtime package-cycle baseline (#75)"
+        },
+        {
+          "en": "test(governance): add ast-grep guardrails and persistence golden snapshots (#72)"
+        },
+        {
+          "en": "fix(settings): keep the recommended note hoverable for its tooltip"
+        },
+        {
+          "en": "feat(settings): surface the measured recommended performance profile"
+        },
+        {
+          "en": "Merge branch 'main' into review-runtime-submodules-tests-scripts"
+        },
+        {
+          "en": "test(editor): extract parameterized history-entry and float-color selectors (wave 4B)"
+        },
+        {
+          "en": "test(verification): consolidate exact-evidence contract test boilerplate (wave 4A)"
+        },
+        {
+          "en": "test: parameterize repetitive fail/reject test cases into data-driven tests (wave 3B)"
+        },
+        {
+          "en": "test(editor): catalog and deduplicate mock selectors via EditorSelectorCatalog (wave 3A)"
+        },
+        {
+          "en": "test: share SDK CubismModel/Parameter/Drawable test doubles via test-support"
+        },
+        {
+          "en": "test: share duplicated inline stubs via test-support Stubs and RuntimeTestKit"
+        },
+        {
+          "en": "chore(validation): archive finished one-off experiments and lint validation/ probes"
+        },
+        {
+          "en": "feat(logging): respect configured log level and demote bootstrap unadmitted noise to debug"
+        },
+        {
+          "en": "Merge pull request #66 from turboism/feat/plugin-jar-mirror-server-20261101"
+        },
+        {
+          "en": "feat(cubism): admit same-line hooks by reviewed method shape"
+        },
+        {
+          "en": "perf(verification): share canonical editor model version sets"
+        },
+        {
+          "en": "fix(windows): pass UTF-8 encoding to runtime fixture compiler"
+        },
+        {
+          "en": "test(verification): align opt-in host checks with reviewed records"
+        },
+        {
+          "en": "fix(windows): detect replaced host artifacts and resolve .exe JDK tools"
+        },
+        {
+          "en": "perf(runtime): lazily clone SDK proxy arguments"
+        },
+        {
+          "en": "fix(plugins): route more first-party UI dispatch through UiScheduler"
+        },
+        {
+          "en": "test(runtime): tolerate retained plugin jars in Windows temp cleanup"
+        },
+        {
+          "en": "perf(runtime): fast-path SDK proxy result wrapping"
+        },
+        {
+          "en": "perf(verification): invoke verified members through MethodHandle"
+        },
+        {
+          "en": "perf(cubism): sparse single-object liveness checks"
+        },
+        {
+          "en": "refactor(bootstrap): extract verified hook installer support"
+        },
+        {
+          "en": "fix(plugins): route first-party UI dispatch through UiScheduler"
+        },
+        {
+          "en": "refactor(appearance): wake early theme L&F wait on UIManager events"
+        },
+        {
+          "en": "Merge branch 'fix/066-rework-integration'"
+        },
+        {
+          "en": "Merge pull request #68 from turboism/perf/cubism-deformer-lag"
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.68.1-beta.11",
+    "date": "2026-11-01",
+    "previousVersion": "0.68.1-beta.10",
+    "sections": {
+      "changed": [
+        {
+          "en": "Merge pull request #65 from turboism/test/issue-50-windows-validation-fixes"
+        },
+        {
+          "en": "Merge branch 'fix/turboism-launch-window-flicker'"
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.68.1-beta.10",
+    "date": "2026-11-01",
+    "previousVersion": "0.68.1-beta.9",
+    "sections": {
+      "changed": [
+        {
+          "en": "Merge pull request #64 from turboism/test/issue-50-windows-validation-fixes"
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.68.1-beta.9",
+    "date": "2026-11-01",
+    "previousVersion": "0.68.1-beta.7",
+    "sections": {
+      "changed": [
+        {
+          "en": "Merge pull request #63 from turboism/test/issue-50-windows-validation-fixes"
+        },
+        {
+          "en": "Merge pull request #62 from turboism/test/issue-50-windows-validation-fixes"
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.68.1-beta.7",
+    "date": "2026-11-01",
+    "previousVersion": "0.68.1-beta.5",
+    "sections": {
+      "changed": [
+        {
+          "en": "Merge pull request #61 from turboism/test/issue-50-windows-validation-fixes"
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.68.1-beta.5",
+    "date": "2026-11-01",
+    "previousVersion": "0.68.1-beta.1",
+    "sections": {
+      "changed": [
+        {
+          "en": "Merge pull request #60 from turboism/test/issue-50-windows-validation-fixes"
+        },
+        {
+          "en": "Merge pull request #59 from turboism/test/issue-50-windows-validation-fixes"
+        },
+        {
+          "en": "Merge pull request #58 from turboism/validation/issues-54-55-real-host"
+        },
+        {
+          "en": "Merge pull request #56 from turboism/fix/plugin-readme-content-stability"
+        },
+        {
+          "en": "Merge pull request #53 from turboism/refactor/decouple-plugin-version"
+        },
+        {
+          "en": "Merge pull request #52 from turboism/test-plugin-hot-reload"
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.68.1-beta.1",
+    "date": "2026-10-30",
+    "previousVersion": "0.68.0-beta.2",
+    "sections": {
+      "changed": [
+        {
+          "en": "chore(installer): sync plugin-sections.nsh to 0.68.1"
+        },
+        {
+          "en": "chore(release): fold 0.68.0 beta changes into the 0.68.1 notes"
+        },
+        {
+          "en": "fix(mapping): keep slice catalog in declaration order instead of Map.copyOf iteration order"
+        },
+        {
+          "en": "fix(compat): emit POSIX source paths in the compatibility matrix and regenerate"
+        },
+        {
+          "en": "chore(release): prepare 0.68.1 with UI teardown SDK and localized notes"
+        },
+        {
+          "en": "Merge branch 'feat/sdk-ui-teardown'"
+        },
+        {
+          "en": "Merge branch 'fix/lifecycle-test-races'"
+        },
+        {
+          "en": "Merge branch 'fix/release-plugin-list-single-source'"
+        },
+        {
+          "en": "feat(settings): unify performance settings layout, naming, and tooltips"
+        },
+        {
+          "en": "feat(mesh): add geometric-mesh-layout official plugin with preset, concentric rings, and radial spokes"
+        },
+        {
+          "en": "perf(ci): preserve test and verification cache across version and build-number changes"
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.68.0-beta.2",
+    "date": "2026-10-29",
+    "previousVersion": "0.68.0-beta.1",
+    "sections": {
+      "changed": [
+        {
+          "en": "fix(test): synchronize close-order list and worker-exit wait; prioritize unified release cache"
+        },
+        {
+          "en": "perf(ci): cache verification stamps and historical SDK reference JARs across release workflows"
+        },
+        {
+          "en": "test(runtime): initialize gesture movement and pairing in WarpAltMirrorReviewedArtifactsTest"
+        },
+        {
+          "en": "feat(bootstrap): support context-menu host profiles across Cubism 5.0.00-5.3.04"
+        },
+        {
+          "en": "fix(runtime): support Cubism 5.0.00-5.3.04 view context menu compatibility"
+        },
+        {
+          "en": "fix(installer): mask and compare decimal LVIS_STATEIMAGEMASK in SyncPluginSelectionFromListView"
+        },
+        {
+          "en": "chore(release): re-pin PLUGIN_DIRECTORY_REVISION to 8545f9d1d5b3"
+        },
+        {
+          "en": "chore(release): re-pin PLUGIN_DIRECTORY_REVISION to eec14bd6ba46"
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.68.0-beta.1",
+    "date": "2026-10-29",
+    "previousVersion": "0.67.4",
+    "sections": {
+      "changed": [
+        {
+          "en": "chore(installer): sync plugin-sections.nsh to 0.68.0"
+        },
+        {
+          "en": "chore(release): anchor reviewed v24 SDK baseline for 0.68.0"
+        },
+        {
+          "en": "test(distribution): verified actual-byte mirror throughput benchmark"
+        },
+        {
+          "en": "feat(distribution): enable optional counted CDN download starts"
+        },
+        {
+          "en": "fix(acp): widen MCP plugin dependency range to [0.1.0,1.0.0) for 0.68.0 release"
+        },
+        {
+          "en": "fix(download-edge): enable Workers Cache and tagged purge"
+        },
+        {
+          "en": "feat(distribution): gated isolated cacheable download edge"
+        },
+        {
+          "en": "fix(runtime): harden generation fencing, fatal error propagation, and build/validation gates"
+        },
+        {
+          "en": "fix(parameter-lock): forward row label mouse events to ancestor row layout"
+        },
+        {
+          "en": "fix(compat): align bootstrap hook gates and SDK version annotations across reviewed releases"
+        },
+        {
+          "en": "chore(release): prepare 0.68.0 with localized notes and version bump"
+        },
+        {
+          "en": "fix(ci): provide an isolated display for release gate tests"
+        },
+        {
+          "en": "test: stabilize asynchronous fixtures and standalone CLI imports"
+        },
+        {
+          "en": "fix(ci): expose reviewed-release suites to coverage guard"
+        },
+        {
+          "en": "docs(toolbar): describe icon loading and variant helpers"
+        },
+        {
+          "en": "Merge latest main before framework acceptance"
+        },
+        {
+          "en": "docs(validation): clarify local acceptance and performance evidence"
+        },
+        {
+          "en": "fix(validation): allow explicit native FREE-only startup"
+        },
+        {
+          "en": "perf(logging): bound asynchronous writes and rotate session logs"
+        },
+        {
+          "en": "fix(market): bound queued work and settle lifecycle futures"
+        },
+        {
+          "en": "fix(runtime): guard resolved services and bulk-copy primitive arrays"
+        },
+        {
+          "en": "Merge branch 'main' of github.com:turboism/Turboism into fix/plugin-market-disk-io-20261028"
+        },
+        {
+          "en": "fix(market): preserve staged installs and move disk work off UI"
+        },
+        {
+          "en": "fix(cubism): preserve selection and mirrored drag ownership"
+        },
+        {
+          "en": "style: format recent-preview capture fixes"
+        },
+        {
+          "en": "Merge remote-tracking branch 'origin/main' into feat/turboism-loading-indicator"
+        },
+        {
+          "en": "fix(bootstrap): remove startup loading title bar"
+        },
+        {
+          "en": "feat(bootstrap): add compact startup loading window"
+        },
+        {
+          "en": "Merge rendering safety fixes and opt-in performance defaults"
+        },
+        {
+          "en": "Merge guarded MCP modeling and ACP validation"
+        },
+        {
+          "en": "Merge mirror button dark-mode support"
+        },
+        {
+          "en": "Merge batch transfer self-inversion support"
+        },
+        {
+          "en": "Merge mesh toolbar formatting fix"
+        },
+        {
+          "en": "Merge centered 3D import confirmation layout"
+        },
+        {
+          "en": "Merge branch 'cruel-deer'"
+        },
+        {
+          "en": "Merge commit 'd04fd2e86'"
+        },
+        {
+          "en": "Merge commit 'f60013a41~0'"
+        },
+        {
+          "en": "Merge branch 'fix/turboism-installer-unresponsive'"
+        },
+        {
+          "en": "Merge branch 'main' into romantic-hyena"
+        },
+        {
+          "en": "fix(model-import-3d): repair upgrades and refresh import UI"
+        },
+        {
+          "en": "Merge branch 'fix/marketplace-plugin-detail-render'"
+        },
+        {
+          "en": "Merge branch 'main' into cruel-liger"
+        },
+        {
+          "en": "fix(parameter-lock): restore native parameter row context menu and drop selection actions"
+        },
+        {
+          "en": "chore(release): include deformer batch rename in official plugin roster"
+        },
+        {
+          "en": "refactor(deformer-batch-rename): align plugin identity and document batch workflow"
+        },
+        {
+          "en": "feat(deformer-rename): preview batch names with native Cubism icons"
+        },
+        {
+          "en": "build(installer): synchronize approved plugin inventory after main integration"
+        },
+        {
+          "en": "Merge branch 'main' into rude-zebra"
+        },
+        {
+          "en": "build(artmesh-mirror): enroll plugin in official release manifests"
+        },
+        {
+          "en": "feat(artmesh-mirror): add independent mirror editing with movable axis"
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.67.0-beta.7",
+    "date": "2026-10-19",
+    "previousVersion": "0.67.0-beta.6",
+    "sections": {
+      "changed": [
+        {
+          "en": "test(task): synchronize fixed-delay cancellation with completed iteration"
+        },
+        {
+          "en": "fix(release): put scripts/ on sys.path for path-loaded release scripts"
+        },
+        {
+          "en": "fix(installer): read the Graal catalog version without tomllib"
+        },
+        {
+          "en": "feat(sdk): freeze v21 exact API baseline for plugin lifecycle base and Json.sanitize"
+        },
+        {
+          "en": "build(release): admit the pinned SDK history cache build to the repository policy"
+        },
+        {
+          "en": "Merge branch main into fix/update-turboism-api-preview-labels"
+        },
+        {
+          "en": "fix(release): pre-warm historical SDK plugin cache for offline reconstruction"
+        },
+        {
+          "en": "docs(changelog): fold Unreleased API and installer notes into 0.67.0"
+        },
+        {
+          "en": "feat(plugins): align Turboism API version with framework version"
+        },
+        {
+          "en": "Merge branch 'refactor/maintainability-and-reuse'"
+        },
+        {
+          "en": "Merge branch 'fix/plugin-icon-and-chat-ui'"
+        },
+        {
+          "en": "Merge branch 'style/distinguish-non-native-icons'"
+        },
+        {
+          "en": "Merge branch 'fix/window-icons'"
+        },
+        {
+          "en": "fix(installer): admit 5.0.00-5.3.04 managed shortcut paths and update documentation"
+        },
+        {
+          "en": "fix(command-palette): avoid full-list HTML layout while typing (#39)"
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.67.0-beta.6",
+    "date": "2026-10-17",
+    "previousVersion": "0.67.0-beta.5",
+    "sections": {
+      "changed": [
+        {
+          "en": "fix(test): await continuation quiescence in fixedDelay timer rejection test"
+        },
+        {
+          "en": "fix(screenshot): allow painting any Container to offscreen image"
+        },
+        {
+          "en": "chore(sdk): register the v20 exact API anchor and review record"
+        },
+        {
+          "en": "Merge remote-tracking branch 'origin/main' into refactor/prune-test-code"
+        },
+        {
+          "en": "fix(test): harden async gates and restore probe close route version switches"
+        },
+        {
+          "en": "fix(verification): pin parameter-lock aliases and cite 5.3.03 in readme"
+        },
+        {
+          "en": "fix(mapping): correct draft-pack review pins and counts after parameter-lock merge"
+        },
+        {
+          "en": "Merge branch 'main' into refactor/prune-test-code"
+        },
+        {
+          "en": "style: spotless-apply probe family and drop unused import; full static gate sweep"
+        },
+        {
+          "en": "chore(compatibility): regenerate matrix artifacts for frame-animation-import menu launcher"
+        },
+        {
+          "en": "style(test): spotless-apply runtime test sources"
+        },
+        {
+          "en": "merge: consolidate editor mock/fixture engines onto shared EditorTestFixtures (Phase 2, task G)"
+        },
+        {
+          "en": "merge: retire unreferenced pluginPackageContractTest lane + fix stale python assertions (Phase 2, task H)"
+        },
+        {
+          "en": "fix(probe-packaging): ship WindowsProbeHarness in every probe bundle that calls it"
+        },
+        {
+          "en": "merge: extract shared WindowsProbeHarness from probe family (wave 1, task A)"
+        },
+        {
+          "en": "ci(release): wire incremental remote-hygiene boundary cache into release workflows"
+        },
+        {
+          "en": "merge: optional incremental boundary mode for remote hygiene scan (CI speed P2)"
+        },
+        {
+          "en": "merge: fix nightly preflight rejection of historical asset sets + transient GET retries (CI speed P5)"
+        },
+        {
+          "en": "ci(gradle): enable parallel builds and task-output caching; optional runtime test forks"
+        },
+        {
+          "en": "merge: plugins test parameterization + fixtures (wave 1, task D)"
+        },
+        {
+          "en": "merge: runtime test parameterization (wave 1, task B)"
+        },
+        {
+          "en": "feat(frame-animation-import): add top-level Turboism menu launcher and localize preview placeholder"
+        },
+        {
+          "en": "fix(frame-animation-import): align source geometry and center meshes on canvas"
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.67.0-beta.5",
+    "date": "2026-10-17",
+    "previousVersion": "0.67.0-beta.4",
+    "sections": {
+      "changed": [
+        {
+          "en": "chore(installer): sync plugin-sections.nsh with updated model-import-3d description"
+        },
+        {
+          "en": "test(runtime): extend host session concurrency test timeout to withstand full-suite saturation"
+        },
+        {
+          "en": "chore(sdk): register the v19 exact API anchor and MCP coverage ledger"
+        },
+        {
+          "en": "Merge remote-tracking branch 'origin/main' into main"
+        },
+        {
+          "en": "fix(model-import-3d): center placement pivots and localize imported controls"
+        },
+        {
+          "en": "fix(model-import-3d): adapt imports to canvas dimensions and verify resize"
+        },
+        {
+          "en": "fix(model-import-3d): accept unrigged full-circle solids and record native gates"
+        },
+        {
+          "en": "Merge branch 'main' into feature/humanoid-viewer"
+        },
+        {
+          "en": "fix(model-import-3d): compile full-circle primitive visibility with bounded patches"
+        },
+        {
+          "en": "test(model-import-3d): attribute import hotspots and gate culling experiments"
+        },
+        {
+          "en": "perf(model-import-3d): write rotation form values in one contribution"
+        },
+        {
+          "en": "perf(model-import-3d): rebuild interpolation cache once for both axes"
+        },
+        {
+          "en": "perf(model-import-3d): publish source meshes in bounded batches"
+        },
+        {
+          "en": "perf(model-import-3d): publish patch parts in one native batch"
+        },
+        {
+          "en": "perf(model-import-3d): create warp parents in final state"
+        },
+        {
+          "en": "perf(model-import-3d): remove duplicate reads and document import costs"
+        },
+        {
+          "en": "perf(model-import-3d): reduce native import rebuilds"
+        },
+        {
+          "en": "fix(model-import-3d): batch rotation writes and align partition interpolation"
+        },
+        {
+          "en": "perf(model-import-3d): reduce measured planning and authoring overhead"
+        },
+        {
+          "en": "docs(model-import-3d): record full-control import timeout timings"
+        },
+        {
+          "en": "fix(model-import-3d): scope imported parameters and coalesce morph refresh"
+        },
+        {
+          "en": "docs(model-import-3d): record manual character reopen and remaining import latency"
+        },
+        {
+          "en": "fix(model-import-3d): initialize interpolation after source control authoring"
+        },
+        {
+          "en": "test(model-import-3d): keep imported character open for manual inspection"
+        },
+        {
+          "en": "fix(model-import-3d): expand control coordinate budget and batch refinement"
+        },
+        {
+          "en": "fix(model-import-3d): preserve nested opacity controls and failed-root recovery"
+        },
+        {
+          "en": "feat(model-import-3d): import source shapes and structural parts"
+        },
+        {
+          "en": "feat(model-import-3d): author native character with anatomical warp parents"
+        },
+        {
+          "en": "feat(model-import-3d): propagate mesh visibility, fit camera to visible bounds, and set ArtMesh visibility"
+        },
+        {
+          "en": "test(model-import-3d): require explicit env or properties for fixture tests with clean assumption skips"
+        },
+        {
+          "en": "fix(model-import-3d): refine camera framing, cache budgeting, image mapping and culling"
+        },
+        {
+          "en": "fix(model-import-3d): address NativeMaterialPlan review feedback on cache, alpha cutoff, budget preflight, and exact UV checks"
+        },
+        {
+          "en": "feat(model-import-3d): implement NativeCharacterPlan and NativeCharacterAuthoring"
+        },
+        {
+          "en": "feat(model-import-3d): implement NativeMaterialPlan for Cubism model image preparation"
+        },
+        {
+          "en": "fix(model-import-3d): dedicate atlas pages to full-size textures"
+        },
+        {
+          "en": "feat(sdk): authorize bounded large model image content"
+        },
+        {
+          "en": "feat(model-import-3d): integrate verified interactive character viewer"
+        },
+        {
+          "en": "feat(model-import-3d): add GEOMETRY shading inspection mode to SoftwareModelRenderer"
+        },
+        {
+          "en": "feat(sdk,runtime): add readBytesBounded supporting up to 128MiB user file reads"
+        },
+        {
+          "en": "fix(model-import-3d): enhance boundary budgets, stream image header validation and strict header checks"
+        },
+        {
+          "en": "feat(model-import-3d): implement GlbViewerLoader for humanoid 3D scene decoding"
+        },
+        {
+          "en": "feat(model-import-3d): implement pure JDK CPU SoftwareModelRenderer for humanoid viewer"
+        },
+        {
+          "en": "feat(model-import-3d): define shared humanoid viewer scene contract"
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.67.0-beta.4",
+    "date": "2026-10-16",
+    "previousVersion": "0.67.0-beta.3",
+    "sections": {
+      "changed": [
+        {
+          "en": "chore(installer): enroll frame-animation-import into Windows installer sections and regression tests"
+        },
+        {
+          "en": "chore(sdk): register the v18 texture-atlas-append exact API anchor"
+        },
+        {
+          "en": "test(release): update plugin directory revision pin in release tooling tests"
+        },
+        {
+          "en": "test(mcp): record append-texture-atlas SDK methods in coverage ledger"
+        },
+        {
+          "en": "fix(release): resolve code quality, plugin permission audit and throwable containment gates"
+        },
+        {
+          "en": "fix(i18n): standardize official Cubism terminology and polish translations"
+        },
+        {
+          "en": "chore(release): enroll frame-animation-import into marketplace and release manifests"
+        },
+        {
+          "en": "feat(plugin): add frame-animation-import plugin with full version coverage and i18n"
+        },
+        {
+          "en": "docs: record passing Cubism 5.3.04 native atlas and integration verification"
+        },
+        {
+          "en": "test: terminate only explicitly opted-in queue-owned probe JVMs"
+        },
+        {
+          "en": "test: sample atlas grid interiors and verify heterogeneous page dimensions"
+        },
+        {
+          "en": "test: capture mesh identity before undo invalidates its reference"
+        },
+        {
+          "en": "test: exclude directory entries from probe contract validation"
+        },
+        {
+          "en": "test: package atlas probe catalog and add production contract preflight"
+        },
+        {
+          "en": "test: complete atlas probe metadata and allow assisted host startup"
+        },
+        {
+          "en": "style: format append-atlas API and runtime implementation"
+        },
+        {
+          "en": "test: isolate auto-atlas probe document and clarify pending host verification"
+        },
+        {
+          "en": "fix(texture-atlas): simplify standalone rollback, prevent double undo, and add regression tests"
+        },
+        {
+          "en": "feat(model-import-3d): implement native texture atlas planning and append-only authoring"
+        },
+        {
+          "en": "test(auto-atlas): add standalone regression tests and host validation probe for append-only atlas"
+        },
+        {
+          "en": "feat(cubism-model): add append-only texture atlas pages API with ambient transaction integration"
+        },
+        {
+          "en": "fix(model-import-3d): carry structured i18n keys on import exceptions and localize underlying failure display"
+        },
+        {
+          "en": "fix(acp): isolate rejected command shims during discovery"
+        },
+        {
+          "en": "fix(ui): resolve beta.3 market header, menu grouping, clipping mask merge, and 3D import i18n"
+        },
+        {
+          "en": "fix(acp): protect in-progress UI selection from late detection overwrite"
+        },
+        {
+          "en": "fix(acp): remove probe from getter, sequence first connect after serial detection, and enforce exit 0"
+        },
+        {
+          "en": "fix(acp): auto-detect available agents and add platform-aware probing"
+        },
+        {
+          "en": "ci(release): pin reviewed post-migration directory gates"
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.67.0-beta.3",
+    "date": "2026-10-14",
+    "previousVersion": "0.67.0-beta.2",
+    "sections": {
+      "changed": [
+        {
+          "en": "fix(release): validate final plugin dependency versions before publication"
+        },
+        {
+          "en": "build(sdk): configure UTF-8 encoding for javadoc generation"
+        },
+        {
+          "en": "test(host): increase latch and join timeouts to 30s for loaded CI environments"
+        },
+        {
+          "en": "docs(changelog): note the plugin market, Turboism menu and Full/Thin variants in 0.67.0"
+        },
+        {
+          "en": "ci(release): pin the plugin directory revision with the combined-release migration"
+        },
+        {
+          "en": "test(i18n): treat the untranslated Turboism menu brand as a reviewed equal value"
+        },
+        {
+          "en": "Merge branch 'full-thin-packages'"
+        },
+        {
+          "en": "fix(market): emit hotReload as descriptor.lifecycle in the market sidecar"
+        },
+        {
+          "en": "Merge branch 'in-app-plugin-market'"
+        },
+        {
+          "en": "ci(release): pin the plugin directory revision with combined releases and READMEs"
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.67.0-beta.2",
+    "date": "2026-10-13",
+    "previousVersion": "0.67.0-beta.1",
+    "sections": {
+      "changed": [
+        {
+          "en": "ci(release): pin the plugin directory revision that uploads to the approved host"
+        },
+        {
+          "en": "ci(release): pin the plugin directory revision that downloads via signed redirects"
+        },
+        {
+          "en": "ci(release): retry the plugin directory request after a failed attempt"
+        },
+        {
+          "en": "ci(release): pin the plugin directory revision that accepts artifact storage redirects"
+        },
+        {
+          "en": "test(release): assert the guarded main-branch plugin directory dispatch"
+        },
+        {
+          "en": "ci(release): dispatch the plugin directory publisher on main"
+        },
+        {
+          "en": "Merge branch 'plugin-auto-update-client'"
+        },
+        {
+          "en": "ci(release): pin the plugin directory revision that accepts release.yml market bundles"
+        },
+        {
+          "en": "chore(market): list all 24 bundled plugins in the market manifest"
+        },
+        {
+          "en": "Merge branch 'plugin-market-pipeline'"
+        },
+        {
+          "en": "feat(packaging): bundle acp, boundingbox-warp-mirror, command-palette, external-psd-edit, model-import-3d, and warp-deformer-alt-symmetry"
+        },
+        {
+          "en": "chore(plugins): make new bundled plugins release-ready with localized metadata and READMEs"
+        },
+        {
+          "en": "test(acp): await settings rollback before closing the controller"
+        },
+        {
+          "en": "docs(changelog): note release compatibility metadata and the standalone plugin template in 0.67.0"
+        },
+        {
+          "en": "fix(plugin-template): never sync an older or pre-scaffold template"
+        },
+        {
+          "en": "Merge branch 'plugin-template-scaffold'"
+        },
+        {
+          "en": "fix(distribution): subtract only attributable internal pulls for 0.67.0-beta.1"
+        },
+        {
+          "en": "fix(distribution): subtract internal baseline from GitHub download counts"
+        },
+        {
+          "en": "feat(distribution): parse compatibility markers and add pre-marker overrides"
+        },
+        {
+          "en": "feat(release): emit turboism-compatibility-v1 marker across all release channels"
+        }
+      ]
+    }
+  },
+  {
+    "version": "0.67.0-beta.1",
+    "date": "2026-10-12",
+    "previousVersion": "0.44.0",
+    "sections": {
+      "changed": [
+        {
+          "en": "ci(release): install the pinned ruff before the release verification gate"
+        },
+        {
+          "en": "test(acp,palette-label-style): wait for asynchronous continuations before asserting"
+        },
+        {
+          "en": "test(preview): keep the context-services fixture deterministic on a display"
+        },
+        {
+          "en": "docs(changelog): condense 0.67.0 notes under the release publication budget"
+        },
+        {
+          "en": "test(runtime): skip real-jar mesh tests when Cubism evidence is absent"
+        },
+        {
+          "en": "docs(changelog): cover SDK v15–v17 baselines and the dedicated test corpus in 0.67.0"
+        },
+        {
+          "en": "Merge branch 'main' into release-0.67.0"
+        },
+        {
+          "en": "docs: update changelog and release notes for widened probe and plugin versions"
+        },
+        {
+          "en": "chore(release): add localized 0.67.0 release notes and render changelogs"
+        },
+        {
+          "en": "docs: finalize 0.67.0 release notes in CHANGELOG.md"
+        },
+        {
+          "en": "build(release): bump baseline version to 0.67.0"
+        },
+        {
+          "en": "fix(validation): declare shell dialect for sourced model-import-3d selfcheck helper"
+        },
+        {
+          "en": "Merge branch 'widen-runner-versions'"
+        },
+        {
+          "en": "test(model-import-3d): stage small cube and plane GLB fixtures in test-assets"
+        },
+        {
+          "en": "Merge branch 'gate-import3d-fixtures'"
+        },
+        {
+          "en": "Merge branch 'host-refresh-r2'"
+        },
+        {
+          "en": "Merge branch 'release-check-run'"
+        },
+        {
+          "en": "verification(editor-model): admit texture.register-bind on 5.0.x-5.1.x"
+        },
+        {
+          "en": "verification(editor-model): admit render.read on 5.0.x-5.1.x"
+        },
+        {
+          "en": "verification(editor-model): admit parameter-interpolation.write on 5.0.x-5.1.x"
+        },
+        {
+          "en": "chore(sdk): freeze the v16 exact API baseline for the merged surface"
+        },
+        {
+          "en": "chore(sdk): register the v16 merged-surface exact API anchor"
+        },
+        {
+          "en": "fix(mcp): pass requireAuthForRead through the legacy-startup integration test"
+        },
+        {
+          "en": "fix(merge): adapt origin/main round-2 fixes to local gates"
+        },
+        {
+          "en": "Merge remote-tracking branch 'origin/main' into sync-origin-main"
+        },
+        {
+          "en": "Merge branch 'adapt-main-authoring-reads' into mundane-stingray"
+        },
+        {
+          "en": "Merge branch 'adapt-main-export-interp' into mundane-stingray"
+        },
+        {
+          "en": "chore(compatibility): sync compatibility matrix with campaign ledger"
+        },
+        {
+          "en": "ledger: record shaderfix real-host validation outcomes"
+        },
+        {
+          "en": "fix(shader-uniform): admit composed query shape in uniform cache and adapt to 5.2.00-5.3.04"
+        },
+        {
+          "en": "Merge branch 'official-feature-timeline' into mundane-stingray"
+        },
+        {
+          "en": "Merge branch 'gap5051-model-surfaces' into mundane-stingray"
+        },
+        {
+          "en": "Merge branch 'warp-drag-refresh-multiversion' into mundane-stingray"
+        },
+        {
+          "en": "Merge branch 'gap5051-mesh-geometry' into mundane-stingray"
+        },
+        {
+          "en": "Merge branch 'sync-main-into-stingray' into mundane-stingray"
+        },
+        {
+          "en": "validation: centralize 5.0.x JavaFX announcement stage dismissal in NativeFreeStartup"
+        },
+        {
+          "en": "Merge branch 'fix-mcp-awaitui' into mundane-stingray"
+        },
+        {
+          "en": "validation: close edit-protocol toggle, 5.0.x selection-lag input, and psd-export triage gaps"
+        },
+        {
+          "en": "campaign: refresh-r1 stale-cell rerun — 16 PASS flips, 4 systemic mcp timeouts, boundary/probe-gap attribution"
+        },
+        {
+          "en": "fix(tests): sync project-workspace adapter test fixtures with view-context aliases and cover dev.turboism.adapter.* in admissionUnitTests"
+        },
+        {
+          "en": "runtime(context): treat bare @CubismEditor declarations as unconstrained"
+        },
+        {
+          "en": "sdk: use bare @CubismEditor for all-version types instead of from=5.0.00"
+        },
+        {
+          "en": "Merge branch 'annot-history-core' into mundane-stingray"
+        },
+        {
+          "en": "Merge branch 'fix-recent-preview-current-doc' into mundane-stingray"
+        },
+        {
+          "en": "Merge branch 'annot-event-root' into mundane-stingray"
+        },
+        {
+          "en": "Merge branch 'annot-mesh-atlas' into mundane-stingray"
+        },
+        {
+          "en": "Merge branch 'annot-model' into mundane-stingray"
+        },
+        {
+          "en": "test: repin project-workspace record digests after view-context selector propagation"
+        },
+        {
+          "en": "Merge branch 'policy-version-adaptation' into mundane-stingray"
+        },
+        {
+          "en": "Merge branch 'fix-unit-test-gate' into mundane-stingray"
+        },
+        {
+          "en": "compat-matrix: regenerate after gapsmall-r1 host confirmations"
+        },
+        {
+          "en": "ledger: record gapsmall-r1 real-machine outcomes"
+        },
+        {
+          "en": "recent-preview: avoid frame-chrome focus clicks in popup activation"
+        },
+        {
+          "en": "Merge branch 'fix-recent-preview-scratch-save' into mundane-stingray"
+        },
+        {
+          "en": "compat-matrix: regenerate after optimization pin coverage"
+        },
+        {
+          "en": "Merge branch 'gap-optimization-pins' into mundane-stingray"
+        },
+        {
+          "en": "Resync draft pack metadata and regenerate compatibility matrix after 5.2 admission merges"
+        },
+        {
+          "en": "Merge branch 'gap-mesh-modeling' into mundane-stingray"
+        },
+        {
+          "en": "compat-matrix: regenerate after 5.2/5.3 small admission gap fixes"
+        },
+        {
+          "en": "Merge branch 'gap-small-admissions' into mundane-stingray"
+        },
+        {
+          "en": "compat-matrix: mark gaps boundary only with explicit evidence"
+        },
+        {
+          "en": "compat-matrix: triage-aware host column and gap-nature labels"
+        },
+        {
+          "en": "Merge branch 'docs-compat-matrix' into mundane-stingray"
+        },
+        {
+          "en": "Merge branch 'gap-monotonic-versions' into mundane-stingray"
+        },
+        {
+          "en": "recent-preview: declare model.observe for lifecycle callbacks"
+        },
+        {
+          "en": "campaign: record the drift-r1 repair round and refresh stale step triage"
+        },
+        {
+          "en": "recent-preview probe: observe permission, contentId save matching, submenu traversal"
+        },
+        {
+          "en": "validation: match the 5.0.00 trial-welcome wording and classify the transactions gap"
+        },
+        {
+          "en": "validation: apply spotless formatting to the drift fixes"
+        },
+        {
+          "en": "validation: open the File menu through the model when real clicks toggle it closed"
+        },
+        {
+          "en": "validation: traverse File-menu popup contents and grant the recent-preview probe model access"
+        },
+        {
+          "en": "validation: dirty the task document before the recent-preview save and log the popup rows on a miss"
+        },
+        {
+          "en": "validation: classify workspace layout-provider and session psd-export steps as capability boundaries"
+        },
+        {
+          "en": "runtime: wait for host event queue readiness before starting the shell lifecycle deadline"
+        },
+        {
+          "en": "validation: locate the recent-preview Save item by accelerator or label"
+        },
+        {
+          "en": "validation: reopen the atlas layout dialog when the algorithm registry is not yet populated"
+        },
+        {
+          "en": "validation: locate the protected-export confirm button structurally"
+        },
+        {
+          "en": "validation: route mcp host specs to the glue-bearing clipmask fixture"
+        },
+        {
+          "en": "campaign: record pro-r1 default-assisted rerun — 19 flips, 8 fixture-gap, 5 probe-drift, 4 boundary, 1 systemic"
+        },
+        {
+          "en": "validation: forward runner assistance options through the atlas wrapper"
+        },
+        {
+          "en": "validation: require a positive day count in the active-trial welcome match"
+        },
+        {
+          "en": "validation: route every spec to its startup-assistance variant by default"
+        },
+        {
+          "en": "campaign: record trial2 unified startup responder evidence"
+        },
+        {
+          "en": "code-quality: reject forked native prompt responders outside NativeFreeStartup"
+        },
+        {
+          "en": "validation: exempt the Home news window from close-path blocking; record PRO-trial markers in triage"
+        },
+        {
+          "en": "validation: route probe startup/warning answers through NativeFreeStartup"
+        },
+        {
+          "en": "validation: make the shared startup responder cover the full trial/newer-file chain"
+        },
+        {
+          "en": "style: spotless format WindowsMeshEditValidationProbe (selection-brush calibration)"
+        },
+        {
+          "en": "Merge branch 'adapt-probe-whitelists' into mundane-stingray"
+        },
+        {
+          "en": "validation: survive transient WAL lock outcomes in the queue supervisor"
+        },
+        {
+          "en": "campaign: record stall-r1 root-cause confirmation and fix evidence"
+        },
+        {
+          "en": "validation: close the unassisted-startup and pre-Java evidence holes seen in rep-r1"
+        },
+        {
+          "en": "campaign: record rep-r1/rep-r2 representative-version confirmation round"
+        },
+        {
+          "en": "Merge branch 'adapt-record-write-2' into mundane-stingray"
+        },
+        {
+          "en": "session-standard: prefer the mask-bearing fixture override for the shared launch"
+        },
+        {
+          "en": "mcp-host-probe: acknowledge audited FREE save-restriction dialogs on every standalone variant"
+        },
+        {
+          "en": "test: escape properties colons in session triage/ledger fixtures (ruff W605)"
+        },
+        {
+          "en": "Merge branch 'mundane-stingray' into adapt-runner-gates"
+        },
+        {
+          "en": "feat(optimization): admit deferred GL error check on every seam-reviewed generation"
+        },
+        {
+          "en": "fix(validation): session runner defers to variant-declared mesa/glthread pins"
+        },
+        {
+          "en": "Merge branch 'adapt-symbol-map' into mundane-stingray"
+        },
+        {
+          "en": "confirm-r1 ledger: startup-suppression/mcp/session host confirmation"
+        },
+        {
+          "en": "Merge branch 'queue-cross-boot-release' into mundane-stingray"
+        },
+        {
+          "en": "Merge branch 'adapt-mcp-startup' into mundane-stingray"
+        },
+        {
+          "en": "Merge branch 'adapt-startup-legacy' into mundane-stingray"
+        },
+        {
+          "en": "Merge branch 'adapt-probe-session' into mundane-stingray"
+        },
+        {
+          "en": "Restore reviewed version boundaries for animation-timeline and psd-export-observation"
+        },
+        {
+          "en": "feat(verification): propagate verified records across the full Cubism matrix"
+        },
+        {
+          "en": "Merge branch 'adapt-admission-preflight' into mundane-stingray"
+        },
+        {
+          "en": "Merge branch 'adapt-record-propagation' into mundane-stingray"
+        },
+        {
+          "en": "Triage: NO_EVIDENCE split, backup artifact-absence rule, unittest -m import fix"
+        },
+        {
+          "en": "Add read-only host-validation failure triage + ledger sync tooling"
+        },
+        {
+          "en": "cov3 retry2/retry3 ledger sync"
+        },
+        {
+          "en": "Extend ui-main-toolbar records with verified mesh-toolbar selectors (6 versions)"
+        },
+        {
+          "en": "cov3 ledger sync: 159 terminal entries across 18 task families"
+        },
+        {
+          "en": "cov3 ledger sync: backup/fps terminal outcomes"
+        },
+        {
+          "en": "License-model erratum + cov3 ledger sync (12 terminal entries)"
+        },
+        {
+          "en": "Admission-gate backup: probe dirties via Parameter.setValue (observed IllegalStateException on 5.1.x)"
+        },
+        {
+          "en": "Demote license gate to non-blocking: FREE param limit is acknowledged, not a load refusal"
+        },
+        {
+          "en": "feat(validation): license gate by fixture digest; ledger sync for cov-r2/cov-r3"
+        },
+        {
+          "en": "feat(validation): assisted variants for all fixture-loading tasks + parameter write gate"
+        },
+        {
+          "en": "feat(validation): prepare-time L0 static gates and L1 cluster coverage annotations"
+        },
+        {
+          "en": "feat(dev): per-family reachable-bytecode version clustering tool"
+        },
+        {
+          "en": "test(validation): retarget no-variant assertion to edit task"
+        },
+        {
+          "en": "feat(validation): add assisted variants for clipmask-viewer and psd-clip-mask"
+        },
+        {
+          "en": "docs(validation): register cov-r2 batch (edit/psd-clip-mask/clipmask-viewer/warp-mirror)"
+        },
+        {
+          "en": "docs(validation): record cov-r1 batch; PBT/timeline/workspace boundaries"
+        },
+        {
+          "en": "fix(validation): clear PBT morph fixture gap; unwrap merged proxy layers"
+        },
+        {
+          "en": "docs(validation): record terminal batch results and PBT probe correction in campaign"
+        },
+        {
+          "en": "fix(validation): correct PBT probe mapPoints to documented remap semantics"
+        },
+        {
+          "en": "Merge branch 'main' into mundane-stingray"
+        },
+        {
+          "en": "docs(validation): finalize terminal results for 35-job validation batch"
+        },
+        {
+          "en": "fix(compatibility): admit legacy Inspector and continue full capability validation"
+        },
+        {
+          "en": "fix(compatibility): preserve complete Core admission and expand capability validation"
+        },
+        {
+          "en": "test(validation): pin old FREE fixture and index scoped SDK scenarios"
+        },
+        {
+          "en": "fix(validation): prepare FREE screen colors and retain scoped live evidence"
+        },
+        {
+          "en": "docs(validation): record legacy Core results and index SDK coverage"
+        },
+        {
+          "en": "fix(validation): budget all parameter families and diagnose native saves"
+        },
+        {
+          "en": "test(validation): report binding families before FREE fixture rejection"
+        },
+        {
+          "en": "test(validation): prepare FREE task fixtures through guarded SDK edits"
+        },
+        {
+          "en": "fix(core): admit legacy owned-MOC through production host startup"
+        },
+        {
+          "en": "feat(core): admit legacy owned-MOC basic reads with explicit structure limits"
+        },
+        {
+          "en": "test(core): record six owned-MOC host validations and assisted preflight"
+        },
+        {
+          "en": "docs(validation): record Core 6.0.513 owned MOC host acceptance"
+        },
+        {
+          "en": "fix(validation): wait for the full fixture startup deadline"
+        },
+        {
+          "en": "fix(validation): disable Mesa glthread for standalone Core probes"
+        },
+        {
+          "en": "feat(compatibility): admit legacy texture writes and isolate owned MOC validation"
+        },
+        {
+          "en": "docs(validation): record MCP version-gate and FREE save limitations"
+        },
+        {
+          "en": "fix(core): release owned models before closing their MOC parent"
+        },
+        {
+          "en": "fix(core): expose guarded owned MOC loading through the plugin facade"
+        },
+        {
+          "en": "fix(validation): keep modal assistance responsive during MCP persistence probes"
+        },
+        {
+          "en": "test(validation): record FREE fixture limits and Core class-loading diagnostics"
+        },
+        {
+          "en": "test(validation): extend MCP version coverage and handle native startup prompts"
+        },
+        {
+          "en": "test(compat): inventory full validation scope and probe all Core versions"
+        },
+        {
+          "en": "test(validation): verify new Core with explicit FREE startup"
+        },
+        {
+          "en": "feat(core): admit exact Cubism 5.3.04 Core profile"
+        },
+        {
+          "en": "fix(validation): finalize version matrix runs and bind admitted Core profiles"
+        },
+        {
+          "en": "feat(mapping): extend reviewed texture and PSD version coverage"
+        },
+        {
+          "en": "fix(dev): preserve CodeGraph lock ownership during teardown"
+        },
+        {
+          "en": "merge: integrate main cleanup snapshot"
+        },
+        {
+          "en": "merge: integrate main snapshot with Cubism version matrix"
+        },
+        {
+          "en": "wip(cubism): checkpoint multi-version support and host validation"
+        },
+        {
+          "en": "fix(plugins): remove plugin items from canvas object context menu"
+        },
+        {
+          "en": "Merge branch 'absurd-frog'"
+        },
+        {
+          "en": "feat(cubism): resolve declared releases with verified capability contracts"
+        },
+        {
+          "en": "docs(perf): record approval to merge with pan tail limitation"
+        },
+        {
+          "en": "docs(perf): record final campaign and pan tail acceptance deviation"
+        },
+        {
+          "en": "test(perf): bind wheel captures to native viewport and camera state"
+        },
+        {
+          "en": "test(perf052): retain native wheel pixels for parity diagnosis"
+        },
+        {
+          "en": "fix(validation): reject Mesa runs without active deferred checks"
+        },
+        {
+          "en": "perf052: M-B 登记 T27 结果 + T28 修复后冒烟四腿提交"
+        },
+        {
+          "en": "perf052: M-B 登记 T26 结果 + T27 修复后冒烟四腿提交"
+        },
+        {
+          "en": "perf052: M-B 登记 T25 验收结果 + T26 默认冒烟四腿提交"
+        },
+        {
+          "en": "docs(perf052): align validation notes with reviewed semantics"
+        },
+        {
+          "en": "Merge branch 'main' into integration/perf-052"
+        },
+        {
+          "en": "test(upload-elision): make capped growth regression deterministic"
+        },
+        {
+          "en": "fix(validation): await task window focus and preserve failure diagnostics"
+        },
+        {
+          "en": "fix(validation): confirm cold uniform frames before parity capture"
+        },
+        {
+          "en": "Merge main into integration/perf-052"
+        },
+        {
+          "en": "fix(glthread): resolve deferred prerequisites before launch and report inactive hooks"
+        },
+        {
+          "en": "fix(installer): preserve runtime memory profiles across upgrades"
+        },
+        {
+          "en": "fix(launcher): identify Wine from filesystem facts and preserve opt-outs"
+        },
+        {
+          "en": "test(bootstrap): prove upload opt-out avoids host admission"
+        },
+        {
+          "en": "fix(input): forward focus requests until the canvas window is active"
+        },
+        {
+          "en": "fix(bootstrap): roll back each partially installed elision hook"
+        },
+        {
+          "en": "fix(uniform): confirm deferred results only at clean frame boundaries"
+        },
+        {
+          "en": "fix(gl): preserve native error query failures without retrying"
+        },
+        {
+          "en": "fix(upload): release host references when clearing baselines"
+        },
+        {
+          "en": "fix(upload): compare floating payloads by raw bits"
+        },
+        {
+          "en": "merge: perf/052-measure ledger/docs into integration/perf-052 (M-A/M-B records)"
+        },
+        {
+          "en": "feat(perf): add opt-in launcher memory profile setting"
+        },
+        {
+          "en": "fix(core): cancel a pending idle release when a transition completes"
+        },
+        {
+          "en": "merge: perf/052-gl-attribution into integration/perf-052 (platform-aware optimization defaults + deferred GL check productization)"
+        },
+        {
+          "en": "Merge snappy-walrus: trim About dialog to identity, version and project links"
+        },
+        {
+          "en": "chore(verification): prune unused warp-grid aliases, backfill all-parameters"
+        },
+        {
+          "en": "fix(i18n): link localized EULAs and add Korean translation"
+        },
+        {
+          "en": "Merge main into AGPL license migration"
+        },
+        {
+          "en": "docs(legal): shorten runtime disclaimer and translations"
+        },
+        {
+          "en": "chore(license): migrate project to AGPL-3.0-only"
+        },
+        {
+          "en": "fix(distribution): serve uncached live download statistics (#11)"
+        }
+      ]
+    }
+  }
+]
