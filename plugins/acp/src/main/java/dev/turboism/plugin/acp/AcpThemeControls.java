@@ -119,6 +119,7 @@ final class AcpThemeControls {
     enum ButtonVariant {
         PRIMARY,
         TINTED,
+        ACCENT,
         SECONDARY,
         GHOST
     }
@@ -234,6 +235,10 @@ final class AcpThemeControls {
             }
         }
         if (component instanceof AbstractButton button) {
+            if (button.getClientProperty(VARIANT_PROPERTY) instanceof ButtonVariant variant
+                    && !(button.getUI() instanceof ThemedButtonUI)) {
+                styleButton(button, variant);
+            }
             button.setForeground(AcpChatTheme.foreground());
             button.setBackground(AcpChatTheme.surface());
             final JPopupMenu popup = attachedPopup(button);
@@ -1487,6 +1492,13 @@ final class AcpThemeControls {
                 final boolean rollover = enabled && button.getModel().isRollover();
                 final Color textColor;
                 switch (variant) {
+                    case ACCENT -> {
+                        final Color base = AcpChatTheme.selectedSession();
+                        g.setColor(pressed ? base.darker() : rollover ? base.brighter() : base);
+                        g.fillRoundRect(
+                                0, 0, button.getWidth(), button.getHeight(), TINTED_BUTTON_ARC, TINTED_BUTTON_ARC);
+                        textColor = Color.WHITE;
+                    }
                     case TINTED -> {
                         final Color fill =
                                 rollover || pressed ? AcpChatTheme.inputOutline() : AcpChatTheme.messageSurface();

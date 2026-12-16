@@ -71,6 +71,8 @@ final class AcpClient implements AutoCloseable {
     private static final Duration DEFAULT_TIMEOUT = Duration.ofSeconds(15);
 
     private final AcpTransport transport;
+    private static final int COMMAND_SESSION_LIMIT = 32;
+    private final java.util.Map<String, List<String>> commandCatalogs = new java.util.LinkedHashMap<>();
     private final AcpListener listener;
     private final BufferedWriter writer;
     private final Object writeLock = new Object();
@@ -581,7 +583,14 @@ final class AcpClient implements AutoCloseable {
         } else if ("config_option_update".equals(kind)) {
             listener.configOptions(this, sessionId, configOptions(update.get("configOptions")));
         } else if ("available_commands_update".equals(kind)) {
-            listener.availableCommands(this, sessionId, commandNames(update.get("availableCommands")));
+            final List<String> commands = AcpSlashCommands.normalize(commandNames(update.get("availableCommands")));
+            synchronized (commandCatalogs) {
+                commandCatalogs.put(sessionId, commands);
+                if (commandCatalogs.size() > COMMAND_SESSION_LIMIT) {
+                    commandCatalogs.remove(commandCatalogs.keySet().iterator().next());
+                }
+            }
+            listener.availableCommands(this, sessionId, commands);
         } else if ("plan".equals(kind)) {
             listener.plan(this, sessionId, AcpPlanTracker.parseRawEntries(update.get("entries")));
         } else if ("usage_update".equals(kind)) {
@@ -1003,6 +1012,16 @@ final class AcpClient implements AutoCloseable {
                     env));
         }
         return List.copyOf(methods);
+    }
+
+    List<String> commands(final String sessionId) {
+        synchronized (commandCatalogs) {
+            return commandCatalogs.getOrDefault(sessionId, List.of());
+        }
+    }
+
+    boolean nativeCodex() {
+        return transport instanceof NativeAgentTransport nativeAgent && nativeAgent.isCodex();
     }
 
     private static List<String> commandNames(final Object value) {

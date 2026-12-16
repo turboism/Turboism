@@ -37,6 +37,7 @@ composer.message-hint
 composer.model
 composer.option-unavailable
 composer.permissions
+composer.persistent
 composer.placeholder
 composer.suggestion.folder-colors
 composer.suggestion.mask-import

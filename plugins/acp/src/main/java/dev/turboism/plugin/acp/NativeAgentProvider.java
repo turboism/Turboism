@@ -75,6 +75,25 @@ abstract class NativeAgentProvider implements AutoCloseable {
         if (activePrompt != null) activePrompt.completeExceptionally(failure);
     }
 
+    private static final String COMMAND_NAME = "name";
+    private static final String AVAILABLE_COMMANDS = "availableCommands";
+    private static final String SESSION_UPDATE = "sessionUpdate";
+    private static final String COMMANDS_UPDATE = "available_commands_update";
+    static final String COMMANDS = "commands";
+    private static final String INTERNAL_READY = "turboism-mcp-ready";
+
+    final void publishCommands(final Object catalog) {
+        if (!(catalog instanceof List<?> entries)) return;
+        final var commands = entries.stream()
+                .filter(item -> item instanceof String || item instanceof Map<?, ?>)
+                .map(item ->
+                        item instanceof String name ? name : text(object(item).get(COMMAND_NAME)))
+                .filter(name -> !name.isBlank() && !INTERNAL_READY.equals(name))
+                .map(name -> Map.of(COMMAND_NAME, name))
+                .toList();
+        host.update(Map.of(SESSION_UPDATE, COMMANDS_UPDATE, AVAILABLE_COMMANDS, commands));
+    }
+
     final List<Map<String, Object>> configOptions() {
         final List<Map<String, Object>> options = new ArrayList<>();
         synchronized (configLock) {
@@ -84,7 +103,11 @@ abstract class NativeAgentProvider implements AutoCloseable {
                             "id",
                             id,
                             "name",
-                            id.equals("model") ? "Model" : id.equals("permissions") ? "Permissions" : "Thinking",
+                            id.equals(NativeCodexProvider.PERSISTENT_OPTION)
+                                    ? "Persistent"
+                                    : id.equals("model")
+                                            ? "Model"
+                                            : id.equals("permissions") ? "Permissions" : "Thinking",
                             "type",
                             "select",
                             "category",

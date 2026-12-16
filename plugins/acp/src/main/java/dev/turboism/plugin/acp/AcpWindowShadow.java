@@ -189,7 +189,7 @@ final class AcpWindowShadow extends JPanel {
         final Graphics2D g = (Graphics2D) graphics.create();
         try {
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            g.setColor(AcpChatTheme.border());
+            g.setColor(AcpChatTheme.inputOutline());
             if (translucent) {
                 g.draw(new RoundRectangle2D.Float(bodyX, bodyY, bodyW - 1F, bodyH - 1F, WINDOW_ARC, WINDOW_ARC));
             } else {

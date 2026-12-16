@@ -173,7 +173,7 @@ final class AcpQuickCommands {
             final JLabel title = new JLabel();
             title.putClientProperty(DISABLE_HTML, true);
             title.setText(command.label(language));
-            title.setFont(title.getFont().deriveFont(Font.BOLD));
+            title.setFont(messageFont.deriveFont(Font.BOLD));
             title.setToolTipText(command.label(language));
             final JPanel header = new JPanel(new BorderLayout());
             header.setOpaque(false);
@@ -291,7 +291,13 @@ final class AcpQuickCommands {
     private JButton button(final String key, final boolean primary) {
         final JButton button = new JButton(language.text(key));
         AcpThemeControls.styleButton(
-                button, primary ? AcpThemeControls.ButtonVariant.TINTED : AcpThemeControls.ButtonVariant.GHOST);
+                button,
+                !primary
+                        ? AcpThemeControls.ButtonVariant.GHOST
+                        : SEND.equals(key)
+                                ? AcpThemeControls.ButtonVariant.TINTED
+                                : AcpThemeControls.ButtonVariant.ACCENT);
+        if (ADD.equals(key)) button.setIcon(AcpIcons.compactIcon(AcpIcons.Kind.ATTACH));
         return button;
     }
 
