@@ -98,10 +98,6 @@ public final class PaletteFlyoutPlugin implements TurboismPlugin {
             logger.warn("PaletteFlyoutPlugin tab discovery failed safely: " + failure.getMessage());
             return;
         }
-        if (discovered.equals(discoveredTabs)) {
-            settings.syncTabControls(uiHost, discoveredTabs, localization);
-            return;
-        }
         discoveredTabs = discovered;
         settings.syncTabControls(uiHost, discoveredTabs, localization);
         rebuildToolbarForVisibleTabs();

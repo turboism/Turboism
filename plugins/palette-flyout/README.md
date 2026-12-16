@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.paletteflyout
-version: 0.68.13
+version: 0.68.14
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Adds Photoshop-style vertical-strip flyout toggles for native Cubism palettes an
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.13` |
+| Version | `0.68.14` |
 | Plugin ID | `dev.turboism.plugin.paletteflyout` |
 | Category | `workflow` |
 | Tags | palette, flyout, workflow, floating-window |
@@ -69,6 +69,7 @@ Full matrix: [compatibility matrix](../../compatibility/cubism/plugins.md)
 - `turboism.config.plugin.read` (`application`): Read persisted per-panel visibility preferences for the right sidebar.
 - `turboism.config.plugin.write` (`application`): Save per-panel visibility preferences for the right sidebar.
 - `turboism.ui.settings.contribute` (`application`): Contribute per-panel visibility toggles in Plugin Settings.
+- `turboism.event.subscribe` (`application`): Subscribe to editor startup, plugin changes, and document changes.
 - `turboism.plugin.lifecycle.observe` (`application`): Reconcile sidebar buttons when other plugins load or unload custom panels.
 - `turboism.cubism.project.read` (`application`): Reconcile sidebar buttons when workspace documents open or switch.
 - `turboism.cubism.model.observe` (`application`): Reconcile sidebar buttons once Cubism Editor finishes startup.
@@ -85,10 +86,14 @@ Full matrix: [compatibility matrix](../../compatibility/cubism/plugins.md)
 
 ## Troubleshooting
 
-- If an icon does not appear immediately after loading another custom-tab plugin, wait up to two seconds for the automatic low-frequency workspace sync.
+- Sidebar Panels refreshes icons when plugins load or unload and when you open or switch documents.
 - Disabling the plugin immediately closes any active flyout and restores the borrowed tab to its original dock box.
 
 ## Changelog
+
+### 0.68.14
+
+- Declare the event subscription permission so the loader can register sidebar updates.
 
 ### 0.68.13
 
