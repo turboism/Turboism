@@ -27,6 +27,7 @@ final class AcpPluginSettings implements AutoCloseable {
     private static final String PROXY_ADDRESS = "proxyAddress";
     private static final String TARGET_SDK = "targetSdk";
     private static final String GUIDE_SHOWN = "guideShown";
+    private static final String QUICK_COMMANDS = "quickCommands";
     private static final int MAX_STORED_CHARS = 8192;
     private static final int MAX_INITIAL_PROMPT_CHARS = 64 * 1024;
 
@@ -283,6 +284,19 @@ final class AcpPluginSettings implements AutoCloseable {
         } catch (Exception e) {
             if (e instanceof RuntimeException runtime) throw runtime;
             throw new IllegalStateException("Turboism ACP settings close failed", e);
+        }
+    }
+
+    synchronized List<AcpQuickCommands.Command> quickCommands() {
+        return AcpQuickCommands.decode(read(QUICK_COMMANDS, null));
+    }
+
+    synchronized boolean saveQuickCommands(final List<AcpQuickCommands.Command> commands) {
+        try {
+            write(QUICK_COMMANDS, AcpQuickCommands.encode(commands));
+            return true;
+        } catch (PluginConfigException failure) {
+            return false;
         }
     }
 

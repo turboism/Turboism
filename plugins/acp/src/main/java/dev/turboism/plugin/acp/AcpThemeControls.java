@@ -91,6 +91,7 @@ final class AcpThemeControls {
     private static final float SECONDARY_FONT_DELTA = 0.5F;
     private static final int MENU_CORNER_ARC = 8;
     private static final int BUTTON_CORNER_ARC = 8;
+    private static final int TINTED_BUTTON_ARC = 16;
     private static final int SCROLLBAR_WIDTH = 8;
     private static final int COMPACT_SCROLLBAR_WIDTH = 6;
     private static final int SCROLLBAR_MIN_THUMB = 24;
@@ -117,6 +118,7 @@ final class AcpThemeControls {
 
     enum ButtonVariant {
         PRIMARY,
+        TINTED,
         SECONDARY,
         GHOST
     }
@@ -1485,6 +1487,16 @@ final class AcpThemeControls {
                 final boolean rollover = enabled && button.getModel().isRollover();
                 final Color textColor;
                 switch (variant) {
+                    case TINTED -> {
+                        final Color fill =
+                                rollover || pressed ? AcpChatTheme.inputOutline() : AcpChatTheme.messageSurface();
+                        g.setColor(enabled ? fill : AcpChatTheme.surface());
+                        g.fillRoundRect(
+                                0, 0, button.getWidth(), button.getHeight(), TINTED_BUTTON_ARC, TINTED_BUTTON_ARC);
+                        textColor = !enabled
+                                ? AcpChatTheme.muted()
+                                : pressed ? AcpChatTheme.ink() : AcpChatTheme.highlight();
+                    }
                     case PRIMARY -> {
                         final Color base = enabled ? AcpChatTheme.accent() : AcpChatTheme.surface();
                         g.setColor(pressed ? base.darker() : rollover ? base.brighter() : base);

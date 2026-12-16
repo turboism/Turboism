@@ -209,6 +209,7 @@ public final class TurboismAcpPlugin extends AbstractTurboismPlugin {
                         currentSettings.customCommand(),
                         currentSettings.initialPrompt().orElse(""),
                         currentSettings.proxyAddress());
+                created.setQuickCommandSettings(currentSettings);
                 created.setAttachmentBaseDirectory(context().paths().stateDir());
                 final AcpChatController next = new AcpChatController(context(), currentSettings, created);
                 created.bind(

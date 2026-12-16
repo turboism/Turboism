@@ -148,7 +148,18 @@ final class AcpChatWindow implements AcpChatController.View {
     private static final int CONVERSATION_ARC = 40;
     private static final int CONVERSATION_INSET = 9;
     private static final String PROMPT_HINT = "composer.message-hint";
-    private final JPanel conversation = new JPanel(new BorderLayout()) {
+    private final JPanel conversation = paperPanel(new BorderLayout());
+
+    static JPanel paperPanel(final BorderLayout layout) {
+        return new PaperPanel(layout);
+    }
+
+    private static final class PaperPanel extends JPanel {
+        private PaperPanel(final BorderLayout layout) {
+            super(layout);
+            setOpaque(false);
+        }
+
         @Override
         protected void paintComponent(final Graphics graphics) {
             final Graphics2D g = (Graphics2D) graphics.create();
@@ -161,7 +172,8 @@ final class AcpChatWindow implements AcpChatController.View {
                 g.dispose();
             }
         }
-    };
+    }
+
     private static final int SESSION_PADDING = 8;
     private static final int SESSION_WIDTH = 232;
     private static final int SESSION_TITLE_PADDING = 14;
@@ -237,6 +249,7 @@ final class AcpChatWindow implements AcpChatController.View {
     private final SubmitSlotPanel submitSlot = new SubmitSlotPanel();
     private AcpComposerPanel composerCard;
     private final JButton composerAgent = new AcpComposerPanel.OptionButton("");
+    private JButton quickCommands;
     private final JButton composerPermissionMode = new AcpComposerPanel.OptionButton("");
     private final JButton composerTargetSdk = new AcpComposerPanel.OptionButton("");
     private final JPanel composerOptions = new JPanel(new AcpComposerPanel.WrapLayout());
@@ -1776,7 +1789,6 @@ final class AcpChatWindow implements AcpChatController.View {
         AcpThemeControls.configureScrollPane(sessionScroll, true);
         sessionPanel.add(sessionScroll, BorderLayout.CENTER);
 
-        conversation.setOpaque(false);
         conversation.setBorder(BorderFactory.createEmptyBorder(
                 CONVERSATION_INSET, CONVERSATION_INSET, CONVERSATION_INSET, CONVERSATION_INSET));
         transcriptScroll.setName("turboism-acp.transcript-scroll");
@@ -2088,6 +2100,7 @@ final class AcpChatWindow implements AcpChatController.View {
         composerOptions.removeAll();
         approvalOptions.removeAll();
         composerOptions.add(attach);
+        if (quickCommands != null) composerOptions.add(quickCommands);
         composerOptions.add(composerAgent);
         composerOptionButtons.clear();
         final List<AcpConfigOption> ordered = new ArrayList<>(options);
@@ -2727,6 +2740,31 @@ final class AcpChatWindow implements AcpChatController.View {
                 Math.max(component.getWidth(), minimum.width), Math.max(component.getHeight(), minimum.height));
     }
 
+    void setQuickCommandSettings(final AcpPluginSettings settings) {
+        quickCommands = new AcpComposerPanel.OptionButton(localization.text(AcpQuickCommands.TITLE));
+        quickCommands.setName(AcpQuickCommands.BUTTON_NAME);
+        configureCompactButton(quickCommands);
+        quickCommands.addActionListener(ignored ->
+                AcpQuickCommands.show(agentFrame, localization, settings, prompt.getFont(), this::runQuickCommand));
+        rebuildComposerOptions(currentConfigOptions);
+    }
+
+    boolean runQuickCommand(final String text) {
+        if (!connected
+                || dispatchingFollowUp
+                || stopIntent != StopIntent.NONE
+                || attachmentLoads > 0
+                || !pendingAttachments.isEmpty()
+                || text.isBlank()) return false;
+        if (prompting) {
+            followUps.addLast(text);
+            refreshTaskStatus();
+        } else {
+            dispatchPrompt(text, false);
+        }
+        return true;
+    }
+
     private void submitPrompt() {
         submitPrompt(prompting);
     }
@@ -2750,6 +2788,10 @@ final class AcpChatWindow implements AcpChatController.View {
             if (immediate) onCancel.run();
             return;
         }
+        dispatchPrompt(text, true);
+    }
+
+    private void dispatchPrompt(final String text, final boolean fromComposer) {
         final int selected = sessionList.getSelectedIndex();
         if (selected >= 0) {
             final SessionItem current = sessions.get(selected);
@@ -2768,7 +2810,7 @@ final class AcpChatWindow implements AcpChatController.View {
                 applyingSessions = false;
             }
         }
-        submittedPrompt = text;
+        submittedPrompt = fromComposer ? text : null;
         onPrompt.accept(text);
     }
 
@@ -4506,7 +4548,7 @@ final class AcpChatWindow implements AcpChatController.View {
         return AcpChatTheme.workspace();
     }
 
-    private static void tintPanels(final Component component, final Color color) {
+    static void tintPanels(final Component component, final Color color) {
         if (component instanceof JPanel
                 || component instanceof JScrollPane
                 || component instanceof javax.swing.JViewport

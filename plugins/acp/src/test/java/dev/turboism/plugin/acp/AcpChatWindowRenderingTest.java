@@ -905,6 +905,16 @@ final class AcpChatWindowRenderingTest {
                 assertTrue(send.isVisible());
                 assertFalse(stop.isVisible());
                 assertFalse(send.isEnabled());
+                final JTextArea composer = component(window, "prompt", JTextArea.class);
+                composer.setText("draft");
+                assertTrue(window.runQuickCommand("inspect"));
+                assertTrue(window.runQuickCommand("organize"));
+                assertEquals("inspect", sent.get());
+                window.showPromptComplete("end_turn");
+                assertEquals("organize", sent.get());
+                assertEquals("draft", composer.getText());
+                assertEquals(0, stopped.get());
+                window.showPromptComplete("end_turn");
                 component(window, "prompt", JTextArea.class).setText("检查模型");
                 window.showAgentAndFront();
                 final java.awt.Rectangle bounds = send.getBounds();
