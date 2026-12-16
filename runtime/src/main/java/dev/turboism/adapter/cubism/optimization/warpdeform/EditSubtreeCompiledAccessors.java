@@ -94,6 +94,7 @@ public final class EditSubtreeCompiledAccessors {
     private static final String DESC_OBJ_TO_BOOL = "(Ljava/lang/Object;)Z";
     private static final String DESC_OBJ_TO_FLOATS = "(Ljava/lang/Object;)[F";
     private static final String DESC_OBJ_TO_INTS = "(Ljava/lang/Object;)[I";
+    private static final String DESC_OBJ_TO_LONGS = "(Ljava/lang/Object;)[J";
     private static final String DESC_OBJ_VOID = "(Ljava/lang/Object;)V";
     private static final String DESC_OBJ_OBJ_VOID = "(Ljava/lang/Object;Ljava/lang/Object;)V";
     private static final String DESC_OBJ_INT_VOID = "(Ljava/lang/Object;I)V";
@@ -740,6 +741,8 @@ public final class EditSubtreeCompiledAccessors {
                 Opcodes.IRETURN);
         emitUnaryVirtual(
                 cw, "glueFormGetIntensity", DESC_OBJ_TO_FLOAT, CGLUE_FORM, "getIntensity", "()F", Opcodes.FRETURN);
+        emitUnaryVirtual(cw, "glueSourceGetWeights", DESC_OBJ_TO_FLOATS, CGLUE_SRC, "getWeights", "()[F");
+        emitUnaryVirtual(cw, "glueSourceGetBindVertexUids", DESC_OBJ_TO_LONGS, CGLUE_SRC, "getBindVertexUids", "()[J");
         emitUnaryVirtual(
                 cw,
                 "glueSourceGetMeshAGuid",
@@ -1625,6 +1628,12 @@ public final class EditSubtreeCompiledAccessors {
 
         /** Reads glue intensity from {@code form}. */
         float glueFormGetIntensity(Object form);
+
+        /** Returns the live vertex weight array owned by {@code glueSource}. */
+        float[] glueSourceGetWeights(Object glueSource);
+
+        /** Returns the bound vertex UID array owned by {@code glueSource}. */
+        long[] glueSourceGetBindVertexUids(Object glueSource);
 
         /** Returns the first ArtMesh GUID linked by {@code glueSource}. */
         Object glueSourceGetMeshAGuid(Object glueSource);
@@ -2880,6 +2889,26 @@ public final class EditSubtreeCompiledAccessors {
         public float glueFormGetIntensity(final Object form) {
             try {
                 return (float) h.glueFormGetIntensity.invokeExact(form);
+            } catch (final Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                throw propagate(failure);
+            }
+        }
+
+        @Override
+        public float[] glueSourceGetWeights(final Object glueSource) {
+            try {
+                return (float[]) h.glueSourceGetWeights.invokeExact(glueSource);
+            } catch (final Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                throw propagate(failure);
+            }
+        }
+
+        @Override
+        public long[] glueSourceGetBindVertexUids(final Object glueSource) {
+            try {
+                return (long[]) h.glueSourceGetBindVertexUids.invokeExact(glueSource);
             } catch (final Throwable failure) {
                 FatalErrors.rethrowIfFatal(failure);
                 throw propagate(failure);

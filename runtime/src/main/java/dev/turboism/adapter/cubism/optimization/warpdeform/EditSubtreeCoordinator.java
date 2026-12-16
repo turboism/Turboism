@@ -855,14 +855,7 @@ final class EditSubtreeCoordinator {
         boolean any = false;
         final ArrayDeque<Integer> meshQueue = new ArrayDeque<>();
         for (int g = 0; g < c.affecters.length; g++) {
-            final Object aff = c.affecters[g];
-            final Object src = (Object) h.glueGetSource.invokeExact(aff);
-            final Object form = (Object) h.glueGetInterpolatedForm.invokeExact(aff);
-            final boolean ownDirty = (int) h.glueGetCachedEditVersion.invokeExact(aff) != c.lastGlueCachedVer[g]
-                    || (int) h.glueSourceGetEditVersion.invokeExact(src) != c.lastGlueSourceVer[g]
-                    || (form != null
-                            && Float.floatToRawIntBits((float) h.glueFormGetIntensity.invokeExact(form))
-                                    != c.lastGlueIntensityBits[g]);
+            final boolean ownDirty = c.isGlueDirty(g, h);
             final int a = c.glueMeshAVisibleIdx[g];
             final int b = c.glueMeshBVisibleIdx[g];
             if (ownDirty || (a >= 0 && dirtyMesh[a]) || (b >= 0 && dirtyMesh[b])) {
