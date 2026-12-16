@@ -94,6 +94,8 @@ Full matrix: [compatibility matrix](../../compatibility/cubism/plugins.md)
 ### 0.68.14
 
 - Declare the event subscription permission so the loader can register sidebar updates.
+- Retry a failed toolbar mount every two seconds for up to 15 attempts. Stop when the toolbar appears or the plugin stops.
+- Use a framework with deep canvas lookup support for complex dock layouts.
 
 ### 0.68.13
 
