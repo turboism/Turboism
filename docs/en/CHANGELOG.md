@@ -33,6 +33,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Redesigned the startup loading window with blue-white styling and clearer release channel labels.
 - Sidebar Panels now lets you choose which panels appear in Plugin Settings, and floating flyout windows remember their position and size.
 - Polished the Frame Animation Import dialog with persistent preferences, added an Open Home button, and improved log viewer scrolling and coloring.
+- ACP adds editable quick-command presets, keyboard completion for slash commands in a popup beside the access tab, and Persistent mode for compatible Codex models.
+- The bundled Live2D rigging guides explain blink and smile shapes more clearly and keep chest breathing separate from synchronized arm physics.
 
 ### Fixed
 
@@ -41,6 +43,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - The color picker now previews changes immediately. Docked panel filters leave toolbar icons visible.
 - Mirror partners now share BlendShape bindings. The Parts panel keeps its original font when you hide mirror relations.
 - Moving the bounding box preserves deformation at nondefault parameter values. Changing divisions keeps child deformers in place regardless of layer order.
+- Stale Cubism palette previews no longer stay on screen when a panel drag ends over another window.
+- Glued meshes refresh immediately when you edit Warp Deformer weights or intensities in place.
 
 ## [0.70.13] - 2026-12-15
 
