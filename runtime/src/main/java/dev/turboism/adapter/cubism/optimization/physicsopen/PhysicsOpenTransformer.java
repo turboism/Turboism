@@ -64,7 +64,8 @@ public final class PhysicsOpenTransformer implements ClassFileTransformer {
     public PhysicsOpenTransformer(
             final ClassLoader loader, final Path artifact, final byte[] reference, final PhysicsOpenTarget target) {
         this.loader = Objects.requireNonNull(loader, "loader");
-        this.artifact = Objects.requireNonNull(artifact, "artifact").toAbsolutePath().normalize();
+        this.artifact =
+                Objects.requireNonNull(artifact, "artifact").toAbsolutePath().normalize();
         this.target = Objects.requireNonNull(target, "target");
         this.holderOwner = target.previewHolderOwner();
         this.wrapperOwner = target.unusedRenderWrapperOwner();
@@ -112,12 +113,20 @@ public final class PhysicsOpenTransformer implements ClassFileTransformer {
                 failure = "open-path seam source is not the reviewed artifact: " + name;
                 return null;
             }
-            if (!reviewedShape.equals(ReviewedMethodShape.read(bytes, holderOwner, CONSTRUCTOR, holderConstructorDescriptor))) {
+            if (!reviewedShape.equals(
+                    ReviewedMethodShape.read(bytes, holderOwner, CONSTRUCTOR, holderConstructorDescriptor))) {
                 failure = "open-path constructor shape mismatch: " + name;
                 return null;
             }
-            final byte[] rewritten = rewrite(bytes, loader, holderOwner, wrapperOwner, wrapperField, wrapperFieldDescriptor,
-                    holderConstructorDescriptor, wrapperConstructorDescriptor);
+            final byte[] rewritten = rewrite(
+                    bytes,
+                    loader,
+                    holderOwner,
+                    wrapperOwner,
+                    wrapperField,
+                    wrapperFieldDescriptor,
+                    holderConstructorDescriptor,
+                    wrapperConstructorDescriptor);
             if (rewritten == null) {
                 failure = "open-path render wrapper is reachable: " + name;
                 return null;
@@ -157,8 +166,7 @@ public final class PhysicsOpenTransformer implements ClassFileTransformer {
             final String wrapperConstructorDescriptor) {
         Objects.requireNonNull(reference, "reference");
         Objects.requireNonNull(loader, "loader");
-        if (!isUnreachable(
-                reference, holderOwner, wrapperOwner, wrapperField, holderConstructorDescriptor)) {
+        if (!isUnreachable(reference, holderOwner, wrapperOwner, wrapperField, holderConstructorDescriptor)) {
             return null;
         }
         final ClassReader reader = new ClassReader(reference);
@@ -175,7 +183,8 @@ public final class PhysicsOpenTransformer implements ClassFileTransformer {
                             final String descriptor,
                             final String signature,
                             final String[] exceptions) {
-                        final MethodVisitor visitor = super.visitMethod(access, name, descriptor, signature, exceptions);
+                        final MethodVisitor visitor =
+                                super.visitMethod(access, name, descriptor, signature, exceptions);
                         if (!CONSTRUCTOR.equals(name) || !holderConstructorDescriptor.equals(descriptor)) {
                             return visitor;
                         }
@@ -239,7 +248,10 @@ public final class PhysicsOpenTransformer implements ClassFileTransformer {
 
                             @Override
                             public void visitFieldInsn(
-                                    final int opcode, final String owner, final String field, final String fieldDescriptor) {
+                                    final int opcode,
+                                    final String owner,
+                                    final String field,
+                                    final String fieldDescriptor) {
                                 if (opcode == FIELD_READ && holderOwner.equals(owner) && wrapperField.equals(field)) {
                                     reads[0]++;
                                 }
@@ -356,8 +368,7 @@ public final class PhysicsOpenTransformer implements ClassFileTransformer {
         }
 
         @Override
-        public void visitFieldInsn(
-                final int opcode, final String owner, final String name, final String descriptor) {
+        public void visitFieldInsn(final int opcode, final String owner, final String name, final String descriptor) {
             if (state == State.AWAIT_STORE) {
                 if (opcode != Opcodes.PUTFIELD
                         || !holderOwner.equals(owner)

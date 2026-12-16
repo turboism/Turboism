@@ -8,8 +8,8 @@ import dev.turboism.mapping.verification.CubismVersionAdapter.VersionFacts;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Reviewed host contract for Physics Simulator window open-path acceleration.
@@ -138,8 +138,8 @@ public record PhysicsOpenTarget(
         final String holderOwner = facts.value(PREVIEW_HOLDER_OWNER);
         final List<String> declared = facts.classes();
         if (!declared.equals(List.of(holderOwner))) {
-            throw new IllegalStateException("physics-open table scopes " + declared + " for version "
-                    + facts.version() + " but names " + holderOwner);
+            throw new IllegalStateException("physics-open table scopes " + declared + " for version " + facts.version()
+                    + " but names " + holderOwner);
         }
         return new PhysicsOpenTarget(
                 facts.version(),

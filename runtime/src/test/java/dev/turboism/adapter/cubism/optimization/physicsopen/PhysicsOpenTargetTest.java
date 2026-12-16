@@ -45,11 +45,8 @@ class PhysicsOpenTargetTest {
             assertEquals(version, target.version());
             assertEquals(List.of(target.previewHolderOwner()), target.targetClasses());
             assertNotEquals(target.previewHolderOwner(), target.unusedRenderWrapperOwner());
-            assertEquals(
-                    "L" + target.unusedRenderWrapperOwner() + ";", target.unusedRenderWrapperFieldDescriptor());
-            assertEquals(
-                    "(L" + target.previewHolderOwner() + ";)V",
-                    target.unusedRenderWrapperConstructorDescriptor());
+            assertEquals("L" + target.unusedRenderWrapperOwner() + ";", target.unusedRenderWrapperFieldDescriptor());
+            assertEquals("(L" + target.previewHolderOwner() + ";)V", target.unusedRenderWrapperConstructorDescriptor());
             assertTrue(target.previewHolderConstructorDescriptor().startsWith("("));
             assertTrue(target.previewHolderConstructorDescriptor().endsWith(")V"));
             assertTrue(target.previewHolderConstructorDescriptor().contains(";"));

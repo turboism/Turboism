@@ -127,8 +127,7 @@ final class PhysicsViewerEmitters {
 
         final Label mapNotEmpty = new Label();
         visitor.visitVarInsn(Opcodes.ALOAD, PARAMETER_MAP_SLOT);
-        visitor.visitMethodInsn(
-                Opcodes.INVOKEINTERFACE, MAP_OWNER, MAP_IS_EMPTY_METHOD, MAP_IS_EMPTY_DESCRIPTOR, true);
+        visitor.visitMethodInsn(Opcodes.INVOKEINTERFACE, MAP_OWNER, MAP_IS_EMPTY_METHOD, MAP_IS_EMPTY_DESCRIPTOR, true);
         visitor.visitJumpInsn(Opcodes.IFEQ, mapNotEmpty);
         visitor.visitInsn(Opcodes.RETURN);
         visitor.visitLabel(mapNotEmpty);
