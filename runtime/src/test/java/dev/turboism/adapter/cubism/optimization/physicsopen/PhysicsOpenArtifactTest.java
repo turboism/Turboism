@@ -52,10 +52,10 @@ class PhysicsOpenArtifactTest {
         final PhysicsOpenTarget target = reviewedTarget();
         for (final Path jar : jars) {
             final byte[] reference = entryBytes(jar, target.previewHolderOwner() + CLASS_EXTENSION);
-            final URLClassLoader loader = new URLClassLoader(new URL[] {jar.toUri().toURL()}, null);
+            final URLClassLoader loader =
+                    new URLClassLoader(new URL[] {jar.toUri().toURL()}, null);
             try {
-                final PhysicsOpenTransformer transformer =
-                        new PhysicsOpenTransformer(loader, jar, reference, target);
+                final PhysicsOpenTransformer transformer = new PhysicsOpenTransformer(loader, jar, reference, target);
                 final byte[] rewritten = PhysicsOpenTransformer.rewrite(
                         reference,
                         loader,
@@ -85,7 +85,8 @@ class PhysicsOpenArtifactTest {
         assumeTrue(!jars.isEmpty(), "no Cubism jar available; set -D" + REF_DIR_PROPERTY);
         for (final Path jar : jars) {
             final HostArtifactDigest digest = HostArtifactDigest.cached(jar);
-            final Optional<String> version = dev.turboism.mapping.verification.ReviewedHostArtifacts.cubismVersionOf(digest);
+            final Optional<String> version =
+                    dev.turboism.mapping.verification.ReviewedHostArtifacts.cubismVersionOf(digest);
             if (version.isEmpty()) {
                 continue;
             }
@@ -139,89 +140,107 @@ class PhysicsOpenArtifactTest {
 
     private static int constructions(final byte[] bytes, final String wrapperOwner) {
         final int[] found = {0};
-        new ClassReader(bytes).accept(new ClassVisitor(Opcodes.ASM9) {
-            @Override
-            public MethodVisitor visitMethod(
-                    final int access,
-                    final String name,
-                    final String descriptor,
-                    final String signature,
-                    final String[] exceptions) {
-                return new MethodVisitor(Opcodes.ASM9) {
-                    @Override
-                    public void visitTypeInsn(final int opcode, final String type) {
-                        if (opcode == Opcodes.NEW && wrapperOwner.equals(type)) {
-                            found[0]++;
-                        }
-                    }
-                };
-            }
-        }, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+        new ClassReader(bytes)
+                .accept(
+                        new ClassVisitor(Opcodes.ASM9) {
+                            @Override
+                            public MethodVisitor visitMethod(
+                                    final int access,
+                                    final String name,
+                                    final String descriptor,
+                                    final String signature,
+                                    final String[] exceptions) {
+                                return new MethodVisitor(Opcodes.ASM9) {
+                                    @Override
+                                    public void visitTypeInsn(final int opcode, final String type) {
+                                        if (opcode == Opcodes.NEW && wrapperOwner.equals(type)) {
+                                            found[0]++;
+                                        }
+                                    }
+                                };
+                            }
+                        },
+                        ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
         return found[0];
     }
 
     private static int stores(final byte[] bytes, final PhysicsOpenTarget target) {
         final int[] found = {0};
-        new ClassReader(bytes).accept(new ClassVisitor(Opcodes.ASM9) {
-            @Override
-            public MethodVisitor visitMethod(
-                    final int access,
-                    final String name,
-                    final String descriptor,
-                    final String signature,
-                    final String[] exceptions) {
-                return new MethodVisitor(Opcodes.ASM9) {
-                    @Override
-                    public void visitFieldInsn(
-                            final int opcode, final String owner, final String field, final String fieldDescriptor) {
-                        if (opcode == Opcodes.PUTFIELD
-                                && target.previewHolderOwner().equals(owner)
-                                && target.unusedRenderWrapperField().equals(field)
-                                && target.unusedRenderWrapperFieldDescriptor().equals(fieldDescriptor)) {
-                            found[0]++;
-                        }
-                    }
-                };
-            }
-        }, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+        new ClassReader(bytes)
+                .accept(
+                        new ClassVisitor(Opcodes.ASM9) {
+                            @Override
+                            public MethodVisitor visitMethod(
+                                    final int access,
+                                    final String name,
+                                    final String descriptor,
+                                    final String signature,
+                                    final String[] exceptions) {
+                                return new MethodVisitor(Opcodes.ASM9) {
+                                    @Override
+                                    public void visitFieldInsn(
+                                            final int opcode,
+                                            final String owner,
+                                            final String field,
+                                            final String fieldDescriptor) {
+                                        if (opcode == Opcodes.PUTFIELD
+                                                && target.previewHolderOwner().equals(owner)
+                                                && target.unusedRenderWrapperField()
+                                                        .equals(field)
+                                                && target.unusedRenderWrapperFieldDescriptor()
+                                                        .equals(fieldDescriptor)) {
+                                            found[0]++;
+                                        }
+                                    }
+                                };
+                            }
+                        },
+                        ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
         return found[0];
     }
 
     private static boolean declaresWrapperField(final byte[] bytes, final PhysicsOpenTarget target) {
         final boolean[] declared = {false};
-        new ClassReader(bytes).accept(new ClassVisitor(Opcodes.ASM9) {
-            @Override
-            public FieldVisitor visitField(
-                    final int access,
-                    final String name,
-                    final String descriptor,
-                    final String signature,
-                    final Object value) {
-                if (target.unusedRenderWrapperField().equals(name)
-                        && target.unusedRenderWrapperFieldDescriptor().equals(descriptor)
-                        && (access & Opcodes.ACC_FINAL) != 0) {
-                    declared[0] = true;
-                }
-                return null;
-            }
-        }, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+        new ClassReader(bytes)
+                .accept(
+                        new ClassVisitor(Opcodes.ASM9) {
+                            @Override
+                            public FieldVisitor visitField(
+                                    final int access,
+                                    final String name,
+                                    final String descriptor,
+                                    final String signature,
+                                    final Object value) {
+                                if (target.unusedRenderWrapperField().equals(name)
+                                        && target.unusedRenderWrapperFieldDescriptor()
+                                                .equals(descriptor)
+                                        && (access & Opcodes.ACC_FINAL) != 0) {
+                                    declared[0] = true;
+                                }
+                                return null;
+                            }
+                        },
+                        ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
         return declared[0];
     }
 
     private static List<String> methodSurface(final byte[] bytes) {
         final List<String> surface = new ArrayList<>();
-        new ClassReader(bytes).accept(new ClassVisitor(Opcodes.ASM9) {
-            @Override
-            public MethodVisitor visitMethod(
-                    final int access,
-                    final String name,
-                    final String descriptor,
-                    final String signature,
-                    final String[] exceptions) {
-                surface.add(name + descriptor);
-                return null;
-            }
-        }, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+        new ClassReader(bytes)
+                .accept(
+                        new ClassVisitor(Opcodes.ASM9) {
+                            @Override
+                            public MethodVisitor visitMethod(
+                                    final int access,
+                                    final String name,
+                                    final String descriptor,
+                                    final String signature,
+                                    final String[] exceptions) {
+                                surface.add(name + descriptor);
+                                return null;
+                            }
+                        },
+                        ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
         return surface;
     }
 
