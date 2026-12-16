@@ -119,6 +119,7 @@ test('the update window and JSON API share tagged beta deltas without stable rep
 
   const promoted = queryChangelogRange('0.70.14-beta.1', '0.70.14', { lang: 'zh', groupBy: 'version' });
   assert.equal(promoted.markdown.match(/选色/g)?.length, 1);
-  assert.doesNotMatch(promoted.markdown, /ACP/);
+  // A stable item no beta has shipped yet still reaches beta.1 users, once.
+  assert.equal(promoted.markdown.match(/快捷指令/g)?.length, 1);
   assert.deepEqual(queryChangelogRange('0.70.13', from).includedVersions, [from, '0.70.14-beta.1']);
 });
