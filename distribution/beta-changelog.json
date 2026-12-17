@@ -1,5 +1,20 @@
 [
   {
+    "version": "0.70.15-beta.3",
+    "date": "2026-12-17",
+    "previousVersion": "0.70.15-beta.2",
+    "sections": {
+      "fixed": [
+        {
+          "en": "**Parameter Batch Transfer** now orders transfer rows and target parameters by the model parameter order, matching the parameter palette.",
+          "zh": "**参数批量转移（Parameter Batch Transfer）** 现在按模型参数顺序排列传输行和目标参数，与参数面板顺序一致。",
+          "ja": "**Parameter Batch Transfer** の転送行と対象パラメーターがモデルのパラメーター順に並び、パラメーターパレットと一致するようになりました。",
+          "ko": "**Parameter Batch Transfer**의 전송 행과 대상 파라미터가 모델 파라미터 순서를 따르며 파라미터 팔레트와 일치합니다."
+        }
+      ]
+    }
+  },
+  {
     "version": "0.70.15-beta.2",
     "date": "2026-12-17",
     "previousVersion": "0.70.15-beta.1",
