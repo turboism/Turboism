@@ -1,5 +1,15 @@
 # Live2D Cubism Modeling Reference (Turboism MCP)
 
+## 0. Highest Principle — Connected Layers Stay Connected
+
+Before editing any keyform, list every layer that visually touches the piece you are about to deform: shared seams, overlapping strokes, clipped interiors, glued pairs and mask dependencies.
+After the edit, those layers must still meet exactly as the artwork meets at neutral. A gap between them is a defect, even when each layer looks correct on its own.
+- **Deform the whole connection**: Move every touching layer inside the same keyform pass, or stretch the bridging layer so it absorbs the travel. Never move one side alone and let a seam open.
+- **Bind real seams with Glue**: Use `turboism.glues.write` on lash-to-sclera, lip line-to-lip skin, neck-to-collar, split sleeves and other true seams, with matching vertex topology on both sides. Always unbind Glue before adding or deleting vertices (`turboism.glues.read` first) and rebind after the mesh change.
+- **Stretch rather than detach**: When a stroke must follow a widening or bending surface, lengthen and bend the stroke itself instead of leaving it at its neutral length. Preserve stroke thickness while its arc length changes.
+- **Split or bridge when one piece cannot follow**: If a single layer cannot cover the movement without breaking its silhouette, add a bridging layer or split the stroke. Never hide the failure behind a gap or an exposed edge.
+- **Verify everywhere**: Check the connection at neutral, at endpoints, at mid keys and on diagonal poses. A seam that holds at rest but separates mid-swing still fails.
+
 ## 1. Anatomical Deformer Hierarchy & Depth Parallax
 Use this example for a layered human figure. Omit absent features and adapt pivots to the actual skeleton.
 Let the body carry the head. Separate foreground features from rear planes to preserve depth.
@@ -37,6 +47,7 @@ Cubism native canvas coordinates are **Y-down** (`+X` right, `+Y` down; head nea
 - `ParamEyeLSmile` / `ParamEyeRSmile` (0..1, default 0): 1 = smiling upward crescent.
 - `ParamMouthOpenY` (0..1, default 0) and `ParamMouthForm` (-1..1, default 0 or 1): mouth opening and smile/frown width.
 - `ParamBreath` (`0..1`, default `0`) controls chest expansion only. Keep shoulders stationary throughout breathing.
+- **VB set on every model**: Author the VBridger default set unless the user explicitly waives it: `JawOpen`, `MouthFunnel`, `MouthShrug`, `CheekPuff`, `TongueOut` (`0..1`) and `MouthPressLipOpen`, `MouthPuckerWiden`, `MouthX` (`-1..1`), layered over the standard `ParamMouthOpenY` × `ParamMouthForm` base grid. Keep the exact case-sensitive ASCII IDs, drive `JawOpen` and `MouthFunnel` on the mouth grid, and put the additive channels on `type: "blend_shape"`.
 
 ## 3. Mandatory Display Naming Standard
 Use one hyphen-delimited naming pattern for all created or renamed display `name` fields (never leave defaults such as `Param1` or `WarpDeformer1`):
@@ -46,6 +57,8 @@ Use one hyphen-delimited naming pattern for all created or renamed display `name
   - Keep canonical Live2D SDK ASCII parameter IDs (`ParamAngleX`, `ParamEyeLOpen`, `ParamMouthOpenY`, `ParamBodyAngleX`, `ParamBreath`) intact; apply this standard to display `name` fields and use clean ASCII IDs for custom parameters.
 - **Parameter group (folder) display name**: `<Object>[-Physics]-<Action>`
   - Stores related parameters under their shared prefix without the trailing index (for example `Skirt-Physics-HorizontalSway`, `FrontHair-Physics-HorizontalSway`, `Head-Rotation`, `Eyes-Expression`).
+- **Grouping is mandatory**: Every parameter sits inside a named group, and each group holds only IDs sharing its prefix. Move stray parameters with `move_to_group` instead of leaving them at the root, and split a group when it mixes unrelated objects.
+- **Gradient label colors**: Give each group a `labelColor` from one ordered hue ramp so the folder tree reads as a smooth gradient (for example `#697CE4` head, `#8A6BE0` eyes, `#C367C7` mouth, `#E27BA6` brows, `#3FA9A0` body, `#69C46F` physics). Keep saturation and lightness even, order groups by body region, reuse one color per group, and set `labelTextColor` so the text stays readable on the fill. Adjust later with `set_group_label_color`.
 - **Deformer display name (`WarpDeformer` and `RotationDeformer`)**: `<Object>[-Physics]-<Action>[-<Index>]`
   - Omit `-Physics` on structural deformers and omit `-<Index>` on single deformers (for example `Skirt-HorizontalSway`, `Face-TurnXY`, `Head-RollZ`, `Body-TurnXY`, `BackHair-Physics-HorizontalSway-1`).
 - **Locale consistency**: Match `<Object>`, the physics tag, and `<Action>` to the user's language and the active Cubism Editor UI locale (inspect built-in parameter display names in `turboism.parameters.structure.read` or built-in presets in `turboism.physics.presets`) while keeping the single hyphen (`-`) separator.
@@ -142,10 +155,25 @@ Convert that residual into the child's local coordinates before editing.
 - Test each half-turn at ±15. Start near half the endpoint travel. Correct abrupt compression and direction reversals.
 - Author all nine XY combinations. Correct corners independently after projection. Check both roll signs at diagonal poses.
 
+#### Hair coverage and side volume
+
+Head turns and tilts expose hidden skin first. After every XY, Z and diagonal key, inspect the skull top, the forehead, the near temple and the far hairline.
+- **Cover with hair, never with skin**: Do not stretch, repaint or duplicate face or scalp skin to close a gap. Deform the covering pieces instead (`Hair_Front_Warp_XY` bangs over the forehead, `Hair_Side_Warp_XY` locks at the temple, `Hair_Back_Warp_XY` crown cap) while preserving stroke thickness and the drawn silhouette.
+- **Forehead and crown margin**: Keep the crown row pinned to the skull and let the lower hair rows follow with a slight lag. At `ParamAngleY -30` (crown exposed) and at `ParamAngleX ±30`, require a visible bangs overlap across the forehead and reject any skin band between the hair root and the scalp line.
+- **Compress the hidden side forehead**: The left and right forehead panels that stay behind the bangs or outside the silhouette are never visible, so compress them at the head XY keyframes instead of preserving their shape. Keep the compression inside the covered or off-silhouette region, keep the center forehead, the brow line and any visible skin edge untouched, and free the saved travel for the visible face. Reject keyframes where a compressed panel reappears at `±15` or `±30`, or where the squeeze reaches the temple highlight.
+- **Duplicated strands for left-right volume**: To fake hair thickness in profile, duplicate a side lock or inner strand, keep the copy behind the original, and reveal it only on the side pose.
+  - Drive the copy with a dedicated `type: "blend_shape"` parameter carrying `opacity` plus a small lateral `transform`, keyed against `ParamAngleX`.
+  - Keep the copy fully transparent at `ParamAngleX = 0` so the front view keeps one clean edge; reveal it beyond roughly `±10` degrees with a smaller, slower offset than the visible outer lock.
+  - Keep the duplicate in the same deformer branch and mesh topology as its source, then check the overlap seam: no doubled outline, no halo band at intermediate opacity, no hard step when it appears.
+  - Skip the duplicate when physics or existing layers already provide the volume at that pose.
+
 #### Eyes, brows and mouth
 
 **Eye modeling guide (Open × Smile, sclera clipping mask, and lash articulation):**
 - **Never flatten the whole eye**: Do not wrap the entire eye (lashes, sclera, iris, pupil, catchlights) in one deformer and squash it vertically (`scaleY -> 0`) to close the eye. Keep the iris, pupil, and highlights unflattened in volume so the lids occlude them naturally.
+- **Lash anatomy**: Keep upper lashes, corner (side) lashes and lower lashes as separate ArtMeshes. Upper lashes follow the top sclera edge, corner lashes sit on the outer sclera edge, and lower lashes follow the bottom edge.
+- **Closure contract**: At `Open = 0`, translate each corner lash inward along the closing arc until the upper lash covers it, then squeeze the sclera (the mask surface only, not the iris) into a single curved line that follows the upper-lash seam and hide it behind that lash. Never leave a corner lash outside the closed seam or a sclera edge protruding past the stroke.
+- **Tight lash adjacency**: Throughout the sweep, keep the sclera boundary against the lash inner edge with no more than about `1% G` of clearance. Reject skin gaps between lash and sclera, sclera leaking above the upper lash or below the lower lash, and lashes that detach from the sclera edge at intermediate openings. Recheck at `Open = 1`, `0.7`, `0.3` and `0` for both Smile endpoints.
 - **Core bindings**: Bind `ParamEyeLOpen` / `ParamEyeROpen` (`0..1`, default `1`) and `ParamEyeLSmile` / `ParamEyeRSmile` (`0..1`, default `0`) as a coupled `2×2` grid per eye. Bind `ParamEyeBallX` / `ParamEyeBallY` (`-1..1`, default `0`) on a separate eyeball/iris deformer so gaze stays independent of lid closure.
 - **Sclera mask**. Clip the iris, pupil, iris shadows and all eye highlights to the sclera ArtMesh (`turboism.authoring.masks.write`). Deform the entire sclera with both lashes throughout Open × Smile. Move both edges and interior vertices together from corner to corner. Add a mid-blink key near Open `0.3` for both Smile endpoints. At zero Open, tuck the entire mask behind the lash seam for every Smile value. Show no sclera or eyeball detail during full closure. Preserve iris volume and lash thickness.
 - **Bend, reverse-bend, and translate lashes**: Move and reshape upper lashes, lower lashes, and eyelid creases through **translation, bending, and reverse-bending** while preserving stroke thickness:
@@ -171,11 +199,13 @@ Convert that residual into the child's local coordinates before editing.
 
 **Mouth modeling guide (layering, clipping, `3×3` / `5×5` grids, anti-bleed occlusion, and oral perspective):**
 - **Layer order and clipping relationships (front to back)**:
-  1. **Upper & lower lip lines**: Front-most contour strokes; bend cleanly along the mouth aperture while preserving stroke thickness.
+  1. **Upper & lower lip lines**: Front-most contour strokes; bend and stretch along the mouth aperture while preserving stroke thickness, bonded to the cavity rim (see Section 0).
   2. **Lip gloss / lip tint / lip highlights**: Track the upper and lower lip curves (clip to the matching lip-cover skin or bind alongside the lip lines) so gloss never detaches or floats over the open cavity.
   3. **Upper & lower lip cover skin**: Sit **in front of** the oral cavity to occlude interior layers; anchor their outer perimeter to the cheek and chin (`dual-track anchoring`) while their inner edge tracks the lip lines.
   4. **Upper teeth, lower teeth, tongue, and cavity shadow**: **Clip all of these strictly to the oral cavity background ArtMesh** (`turboism.authoring.masks.write` / `import_psd`) so interior layers never render outside the cavity mask.
   5. **Oral cavity background (mouth interior)**: Sits behind the upper and lower lip cover skin and serves as the clipping mask for teeth, tongue, and throat shadow.
+- **Mouth form curvature**: `ParamMouthForm = -1` is the displeased arc, convex upward (`∩`): lift the seam center above the corner line and draw both corners down. `ParamMouthForm = +1` is the smile arc, concave (`∪`): drop the seam center below the corner line and lift both corners. Never invert these signs, and keep the curvature continuous through the intermediate keys.
+- **Lip-line wrap and stretch**: Bond both lip lines to the oral cavity rim so each stroke hugs the aperture edge. As `ParamMouthOpenY` rises, the lines must deform and lengthen with the opening: the upper line rides the upper rim, the lower line rides the lower rim, stroke thickness stays constant while the arc stretches to the new aperture. Never leave a neutral-length line floating across the cavity, and never let the cavity edge separate from the lip stroke.
 - **Prevent interior bleed (zero clipping through lip skin)**: Never let the oral cavity background, teeth, or tongue extend beyond the upper/lower lip cover skin onto the cheek or chin. On closed (`ParamMouthOpenY = 0`) and near-closure (`0.01..0.10`) poses, collapse the oral cavity background and tuck teeth and tongue strictly behind the sealed lip seam, and re-verify under `ParamAngleX/Y = ±30`.
 - **Keyform grids (`3×3` standard and `5×5` high-precision)**: Couple `ParamMouthForm` (`-1..1`) with `ParamMouthOpenY` (`0..1`) across lip lines, lip cover skin, lip gloss, oral cavity background, upper/lower teeth, and tongue:
   - **`3×3` grid** (`Form ∈ {-1, 0, +1}` × `OpenY ∈ {0.0, 0.5, 1.0}`): Baseline standard for broad compatibility; insert a near-closure key (`0.01..0.10`) if teeth flash or the lip seam pops.
@@ -185,7 +215,7 @@ Use columns for `ParamMouthForm` and rows for `ParamMouthOpenY`. Measure the inn
 
 | Open | -1 frown | 0 relaxed | +1 smile |
 |---|---|---|---|
-| 0 | Seal lips, corners down; hide cavity behind lip skin | Seal the neutral seam; collapse cavity | Seal lips, corners up; hide cavity behind lip skin |
+| 0 | Seal lips, corners down, arc convex up (`∩`); hide cavity behind lip skin | Seal the neutral seam; collapse cavity | Seal lips, corners up, arc concave (`∪`); hide cavity behind lip skin |
 | 0.5 | Narrow arch | Rounded opening (`U`) | Widen corners, expose upper teeth (`I`/`E`) |
 | 1 | Deep narrow opening | Drop the jaw, preserve upper anchor (`O`) | Broad opening, retain cheek lift (`A`) |
 
@@ -238,13 +268,16 @@ Preserve an existing consistent naming scheme. For new pages use `Atlas-<Region>
 Examples include `Atlas-Face-01`, `Atlas-Hair-01`, `Atlas-Body-01`, `Atlas-Outfit-02` and `Atlas-Extras-01`.
 Use `Atlas-Mixed-01` when grouping by region wastes a page. Keep export filenames and runtime references consistent.
 
+Pack by mesh: every ArtMesh is one indivisible item with its own model image and placement. Never merge several meshes into one tile, split one mesh across pages, or scale a mesh's image independently of the mesh. Count items by ArtMesh and confirm every mesh still maps to exactly one page after repacking.
+Default to the registered bitmask nesting algorithm (`turboism.atlas.plan` with `policy: "ALGORITHM"` and `algorithmId: "bitmask-nesting"`). It nests concave contours, so narrow pieces can fill gaps between separate regions. Use `SHELF_HEIGHT_DESCENDING` only when the host exposes no polygon layout service or the bitmask run fails, and `EDIT` only for explicit manual placements.
+
 1. Read current placements, target texture limits and the pixel budget. Estimate base RGBA memory as four bytes per pixel.
 2. Compare 2048 and 4096 pages first. Consider 8192 only when the target supports its memory and dimensions.
 3. Prioritize eyes, mouth, facial lines and thin details. Keep paired features at equal density.
 4. Group related assets by region and costume. Place large pieces first. Fill remaining spaces with smaller compatible items.
 5. Start with four pixels of item padding and edge margin at final resolution. Increase clearance for mipmap bleed.
 6. Compare page count, occupied area, texture switches and detail at delivery zoom. Reject overlap, clipping or missing variants.
-7. Use `turboism.atlas.plan` with `EDIT` for explicit `pageNames`, `pageSizes` and `placementUpdates` where available.
+7. Use `turboism.atlas.plan` with `ALGORITHM` + `algorithmId: "bitmask-nesting"` for the default pass. Fall back to `SHELF_HEIGHT_DESCENDING`, or to `EDIT` when explicit `pageNames`, `pageSizes` and `placementUpdates` are required.
 8. Check supported transforms before repacking. Preserve unsupported rotations or scales through native editing.
 9. Verify the plan before applying it. Read back the result and inspect fine lines at full and reduced resolution.
 
@@ -286,6 +319,7 @@ Use separate physics simulation and playback for inertia. Static interpolation d
 
 Report each feature as verified, partial, absent or blocked. Record neutral measurements, chosen ranges and actual endpoint travel.
 Include head and body XY grids, separate Z sweeps, eye and brow extremes, all mouth cells and combined stress poses.
+Add skull-top and forehead coverage, corner-lash tuck and sclera-to-lash adjacency at every opening step, and each duplicated-strand reveal.
 Verify opposite head and body turns, a smiling blink, open mouth on diagonals, breath peaks and optional toggles.
 Check geometry, neutral restoration, physics settling and atlas coverage. Mark visual checks pending when renders are unavailable.
 
@@ -358,20 +392,25 @@ A reference snapshot does not track manual edits. MCP write protection ends when
    - Inspect each receipt before retrying. A runtime failure can leave earlier writes in place.
    - Use `rename_group`, `delete_group`, `move_to_group`, `set_group_label_color`, `set_parameter_label_text_color`, `combine`, and `uncombine` for further edits.
    - Label colors accept `"default"`/`"none"`, presets (`"red"`, `"orange"`, `"yellow"`, `"green"`, `"blue"`, `"purple"`, `"gray"`), `#RRGGBB[#AA]`, or `{type, preset|hex|red,green,blue,alpha?}`. Batch static appearance (`visible`, `locked`, `culling`, `opacity`, `drawOrder`, `invertedMask`, `colorComposition`, `multiplyColor`, `screenColor`), native `labelColor`, and optional `labelTextColor` via `turboism.authoring.properties.read` / `write`.
+   - Create the group in the same batch as its parameters (`create_group` first, then `create` / `create_many` with `groupId`), and confirm with `turboism.parameters.structure.read` that no parameter sits at the root.
+   - Author the default VB set (Section 2) inside a `Mouth-VBridger` group, with `JawOpen` / `MouthFunnel` on the mouth grid and the additive channels as `blend_shape`.
+   - Assign the gradient `labelColor` per group and check that the folder list reads as one continuous ramp; correct with `set_group_label_color` and `set_parameter_label_text_color`.
 5. **Fine Facial Rigging & Secondary Blink Polish (Before Head XYZ)**:
    - **Per-eye blink**. Couple `ParamEyeLOpen/ROpen` with `ParamEyeLSmile/RSmile` on each side (`0..1`). Keep gaze separate. Never flatten the whole eye.
       - **Sclera mask**. Clip the iris, pupil, iris shadows and all eye highlights to the sclera ArtMesh (`turboism.authoring.masks.write`). Deform the entire sclera with both lashes throughout Open × Smile. Move both edges and interior vertices together from corner to corner. Add a mid-blink key near Open `0.3` for both Smile endpoints. At zero Open, tuck the entire mask behind the lash seam for every Smile value. Show no sclera or eyeball detail during full closure. Preserve iris volume and lash thickness.
       - At zero Open, place the lash midpoint below the line between eye corners for Smile `0` (∪). Raise it above that line for Smile `1` (∩). Keep both lashes together throughout the transition.
+      - **Corner lashes and sclera line**. Keep upper, corner (side) and lower lashes as separate ArtMeshes. At zero Open, tuck each corner lash behind the upper lash and squeeze the sclera (mask surface only) into one curved line along the lash seam. Through the sweep, hold the sclera boundary against the lash inner edge with no skin gap and no white leak.
       - Drive a subtle same-side brow drop with EyeOpen on a separate parent warp. Restore the original offset on reopening. Preserve independent brow controls and keep the opposite brow still.
    - **Optional eye physics (Blend Shape)**: Choose or combine two 2-stage physics-driven `Blend Shape` methods—**catchlight physics** (left/right and up/down highlight shift) and **jelly eyes** (horizontal/vertical pupil/iris squeeze and concave/convex wobble). Recheck full closure.
    - **Eyebrows**: Bind `ParamBrowLY/RY` + `LX/RX` on the brow's parent deformer for pure translation, and bind `ParamBrowLAngle/RAngle` + `LForm/RForm` directly on the eyebrow ArtMesh to rotate and curve (concave/convex) the elongated brow strip.
-   - **Mouths**: Clip upper teeth, lower teeth, tongue, and cavity shadow strictly to the oral cavity background, and keep the cavity strictly behind upper/lower lip cover skin so interior layers never bleed onto cheek or chin skin. Author coupled `ParamMouthForm × ParamMouthOpenY` keyforms (`3×3` standard or `5×5` high-precision), track lip gloss with the lip contours, and author recessed 3D oral perspective (teeth/tongue translation and curvature under jaw drop and Head XY). Add near-closure keys (`0.01..0.10`) where teeth flash or seams pop.
+   - **Mouths**: Clip upper teeth, lower teeth, tongue, and cavity shadow strictly to the oral cavity background, and keep the cavity strictly behind upper/lower lip cover skin so interior layers never bleed onto cheek or chin skin. Author coupled `ParamMouthForm × ParamMouthOpenY` keyforms (`3×3` standard or `5×5` high-precision), track lip gloss with the lip contours, and author recessed 3D oral perspective (teeth/tongue translation and curvature under jaw drop and Head XY). Add near-closure keys (`0.01..0.10`) where teeth flash or seams pop. Keep `ParamMouthForm = -1` convex upward (`∩`) and `+1` concave (`∪`), and bond both lip lines to the cavity rim so they stretch with the opening instead of keeping their neutral length.
 6. **Head & Body 9-Axis Keyforms (`keyforms.manage`)**:
    - Batch up to 256 operations in one Undo transaction via `turboism.authoring.keyforms.manage` (`create_points`, lossless `subdivide_warp` to `16×16`–`24×24`, `project_head_3d`, `project_head_volume`, `adjust_warp`, `adjust_mesh`, `adjust_rotation`):
      - **`project_head_3d` (PREFERRED for 9-axis Head XY/XYZ)**: Supply `headReference: {preset: "anime_standard"|"anime_chibi"|"anime_sharp" | referenceId, landmarks: {centerX, faceHalfWidth, eyeY, chinY, neckBaseY?}, yawDeg?: 34, pitchDeg?: 26, rollDeg?: 14}` (load external `.glb`/`.obj` via `files.request_grant` + `turboism.authoring.head3d.load`). Neutralize unused parent `Head_Warp_XY` (`layer: "head_macro", strength: 0`) first. Project each anatomical `layer` (`face`, `features`, `nose`, `ears`, `hair_front`, `hair_side`, `hair_back`, `neck` bound to BOTH `ParamAngleX` & `ParamAngleY`, and `head_rotation` on a dedicated `Head_XY_Rot` separate from `Head_Z_Rot`).
      - **`project_head_volume`**: Ellipsoidal dome fallback for `Body_Warp_XY` (`profile.anchorBottom: 0.7..0.9`) or standalone props.
      - **`adjust_warp` / `adjust_mesh` / `adjust_rotation`**: Default `fromDefault: true` replaces from default; set `fromDefault: false` to stack refinements after `project_head_3d`. Use `units: "relative"` on `WARP_NORMALIZED` children. `taper` takes positive multipliers centered at `1.0` (never deltas around `0`); `sculpt` uses raised-cosine brushes in `[0..1]` bbox space (`u` left..right, `v` top..bottom); `perspective` takes `[-0.75, 0.75]`.
    - Run `turboism.validation.check` (`checks: ["geometry", "warp", "continuity"]`) and require `local_fold == 0`.
+   - After the head XY pass, re-inspect skull-top and forehead coverage with hair visible. Cover exposed skin by deforming the `hair_front` / `hair_side` pieces and by revealing duplicated side locks through their `ParamAngleX`-keyed Blend Shapes. Compress the hidden left/right forehead panels at the keyframes instead of stretching them. Never stretch or duplicate visible skin to close the gap.
 7. **Blend Shapes and target-rate physics (`blend_shapes.apply`, `physics.*`)**
    - Author physics outputs and detachable garment/accessory show-hide toggles (jackets, hairbands, bows) via `turboism.authoring.blend_shapes.apply` (`type: "blend_shape"`, `transform.wave`, `sculpt`, `opacity`, `weightLimits`):
      - **Garments**: Use **3-stage** Blend Shape physics for light/thin/long garments and **1-stage** for short/compact garments.
@@ -381,11 +420,13 @@ A reference snapshot does not track manual edits. MCP write protection ends when
    - Set `length > 0` on each moving node. Measure tip travel with `turboism.physics.simulate`. Adjust scale only after checking reversal and settling.
    - Treat `settingFps: 120` as an optional profile. Preserve the target rate and verify playback with `turboism.physics.window`.
 8. **Composite Pose-Grid Visual QA & Export**:
-   - Render verification grids via `turboism.render.pose_grid` (`crop` in output pixels `[0..width-1]`, keep `width * height * poses.length <= 4,194,304`, optional `headReference` overlay). Always inspect tight bilateral eye crops plus composite stress poses (**half-blink `ParamEyeLOpen/ROpen = 0.3`** and **diagonal wide-open mouth `ParamAngleX/Y = ±30` + `ParamMouthOpenY = 1.0`**).
+   - Render verification grids via `turboism.render.pose_grid` (`crop` in output pixels `[0..width-1]`, keep `width * height * poses.length <= 4,194,304`, optional `headReference` overlay). Always inspect tight bilateral eye crops plus composite stress poses (**half-blink `ParamEyeLOpen/ROpen = 0.3`** and **diagonal wide-open mouth `ParamAngleX/Y = ±30` + `ParamMouthOpenY = 1.0`**). Add skull-top and forehead coverage crops at `ParamAngleY = ±30` and `ParamAngleX = ±30`, with each duplicated-strand reveal included.
    - Pack Texture Atlases via `turboism.atlas.read` -> `plan` -> `apply` -> `result`; save via `turboism.editor_commands.execute({kind: "direct", commandId: "save"})` or `turboism.documents.save_as`. Continue executing tool calls until the requested milestone is verified.
 
 ## 5. Production Guardrails
 - **Double-Row Sandwich Line Meshing**: Place two parallel vertex rows hugging both sides of thin dark strokes (eyelashes, lip lines, jawlines); avoid single-row centerlines and sliver triangles.
 - **Dual-Track Lip Anchoring**: Lock outer lip-cover skin with a stationary boundary anchor when bending lip lines, and align hidden closed lower-lip arcs to the upper lip.
+- **Hair-Covered Skull Rule**: Cover skin exposed by head XY, Z or pitch with deformed hair pieces, never with stretched or duplicated skin. Compress the hidden left/right forehead panels at keyframes while keeping the compression under hair or outside the silhouette. Keep duplicated side locks hidden at neutral and reveal them only through a `ParamAngleX`-keyed Blend Shape.
+- **Grouped Parameters & Gradient Labels**: Every parameter lives in a named group and adjacent groups follow one hue ramp. No root-level parameters, no group mixing unrelated prefixes, and no repeated label color inside one branch.
 - **Rigid Rotation & Glue Safety**: Use `RotationDeformer` for rigid arcs (keep Extended Interpolation `< 10` points, spacing `>= 0.03`). Always unbind **Glue** before adding or deleting mesh vertices. Keep unique mask combinations `<= 36` (Web/Native) and avoid full-body mask textures.
 - **Profile Line Fading & `.exp3.json` Blink Rule**: Fade front chin/nostril lines via `Opacity` as `|ParamAngleX| -> 30`. In `.exp3.json`, always use **`Multiply`** (never positive `Add`) on `ParamEyeLOpen/ROpen` so tracked blinks close completely, and keep `ParamMouthOpenY` and `ParamEyeBallX/Y` at `0`.

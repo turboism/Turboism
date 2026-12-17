@@ -1,6 +1,6 @@
 # VBridger (VB) Parameter Reference
 
-Consult this reference **only when the user requests VBridger / VB facial-capture parameters**. For standard models without VB requirements, use the standard `3×3` / `3×4` mouth chart (`ParamMouthForm × ParamMouthOpenY`) or Cubism 5 `Blend Shape` vowels in [rigging-craft.md](rigging-craft.md).
+The `turboism://guides/modeling-reference` guide builds the VB set by default; use this manual for the exact IDs, ranges and layering rules. Skip VB only when the user explicitly waives it, and fall back to the standard `3×3` / `3×4` mouth chart (`ParamMouthForm × ParamMouthOpenY`) or Cubism 5 `Blend Shape` vowels in [rigging-craft.md](rigging-craft.md).
 
 ## Official VBridger Resources
 - [VBridger Official Steam Page & Bundled Manual (`VBridger_Manual`)](https://store.steampowered.com/app/1898830/VBridger/)
