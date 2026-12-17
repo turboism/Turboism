@@ -35,6 +35,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - The active document resource exposes Cubism canvas hint warnings, and `turboism://active/canvas/hints` lists them.
 - Codex agents can ask interactive questions: the turn waits for your answer, the question carries its title, and free-form text is accepted.
 - The bundled Live2D modeling reference now covers connected layers, hair, lash, mouth, parameter and atlas rules.
+- Settings now offers a garbage collector selector for the next Editor launch: G1 (default), ZGC, or Shenandoah. Existing `launcher.zgc` settings migrate to `launcher.gc`, and the installer configuration keeps the selected collector.
+- The ArtMesh Mirror axis opens locked, and each lock toggle persists across restarts. Reset returns the axis to the locked default.
 
 ## [0.70.14] - 2026-12-15
 
