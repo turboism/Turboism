@@ -91,6 +91,12 @@ public final class NativeArtMeshSymmetryBridge {
     private static final float HANDLE_HIT_RADIUS_PX = 12.0f;
     private static final float CENTER_HIT_RADIUS_PX = 11.0f;
     private static final float LINE_HIT_DISTANCE_PX = 5.0f;
+    /**
+     * The axis opens locked so a stray canvas drag can never move the reflection line. Only an
+     * explicit unlock, persisted per ArtMesh, makes the handles movable.
+     */
+    private static final boolean DEFAULT_LOCKED = true;
+
     private static final float LOCK_BUTTON_OFFSET_PX = 64.0f;
     private static final float RESET_BUTTON_OFFSET_PX = 96.0f;
     private static final float BUTTON_HIT_RADIUS_PX = 12.0f;
@@ -160,7 +166,7 @@ public final class NativeArtMeshSymmetryBridge {
         synchronized (STATES) {
             for (State state : STATES.values()) {
                 clearPersistedMeshAxis(state);
-                state.locked = false;
+                state.locked = DEFAULT_LOCKED;
                 state.axis = null;
                 state.drag = 0;
                 state.vertexGesture = false;
@@ -198,7 +204,7 @@ public final class NativeArtMeshSymmetryBridge {
                 new MirrorAxisLockBadge(LOCK_BUTTON_ENTITY_NAME, UNLOCK_BUTTON_ENTITY_NAME);
         MirrorAxisImage resetEnabledButtonWidget;
         MirrorAxisImage resetDisabledButtonWidget;
-        boolean locked;
+        boolean locked = DEFAULT_LOCKED;
         int drag;
         boolean vertexGesture;
         /**
@@ -377,6 +383,8 @@ public final class NativeArtMeshSymmetryBridge {
                 ArtMeshMirrorAxis.Point screen = project(handles, camera, point);
                 ProjectedAxis projection = projectAxis(handles, camera, state.axis);
                 if (distance(screen, lockButtonPosition(projection)) <= BUTTON_HIT_RADIUS_PX) {
+                    // Toggling writes straight through to the axis store so the next session
+                    // opens in the chosen lock state, not only after an axis drag.
                     state.locked = !state.locked;
                     persistCurrentMeshAxis(state);
                     state.vertexGesture = false;
@@ -512,7 +520,7 @@ public final class NativeArtMeshSymmetryBridge {
             persistCurrentMeshAxis(state);
         }
         state.selectedMeshes = nextSelection;
-        state.locked = false;
+        state.locked = DEFAULT_LOCKED;
         state.axis = null;
         state.drag = 0;
         state.vertexGesture = false;
@@ -525,7 +533,7 @@ public final class NativeArtMeshSymmetryBridge {
 
     private static void resetAxisState(Object view, State state) throws Throwable {
         clearPersistedMeshAxis(state);
-        state.locked = false;
+        state.locked = DEFAULT_LOCKED;
         state.axis = null;
         state.pairs.clear();
         initialize(view, state);
@@ -551,7 +559,7 @@ public final class NativeArtMeshSymmetryBridge {
             if (mesh != null) forms.add(handles.getCalculatedForm.invokeExact(mesh));
         }
         ArtMeshMirrorAxis defaultAxis = axisForCalculatedForms(forms, mode);
-        state.locked = false;
+        state.locked = DEFAULT_LOCKED;
         if (defaultAxis != null) {
             String meshGuid = singleSelectedMeshGuid(state);
             if (meshGuid != null) {
@@ -599,7 +607,9 @@ public final class NativeArtMeshSymmetryBridge {
         if (meshGuid == null) {
             return;
         }
-        if (state.axis.isAtInitialState() && !state.locked) {
+        // Only the untouched default (unmoved axis, still locked) leaves no stored entry; an
+        // explicit unlock has to survive the next startup even when the axis was never moved.
+        if (state.axis.isAtInitialState() && state.locked == DEFAULT_LOCKED) {
             clearPersistedMeshAxis(state);
             return;
         }

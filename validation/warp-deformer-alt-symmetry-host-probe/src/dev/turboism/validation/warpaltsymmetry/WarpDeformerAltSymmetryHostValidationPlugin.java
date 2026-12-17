@@ -799,17 +799,14 @@ public final class WarpDeformerAltSymmetryHostValidationPlugin implements Cubism
         float initialPivotY = ((Number) yMethod.invoke(initialPivot)).floatValue();
         double initialAngle = ((Number) angleMethod.invoke(axis)).doubleValue();
 
-        captureScreen(report, "artmesh-axis-unlocked.png", "artmesh.screenshotUnlocked");
+        captureScreen(report, "artmesh-axis-locked.png", "artmesh.screenshotLocked");
 
         float[] centerAndDir = projectAxisCenterAndDirection(
                 handles, bridge, axis, initialPivotX, initialPivotY, xMethod, yMethod, vector);
         int lockScreenX = origin.x + Math.round(centerAndDir[0] - centerAndDir[2] * ARTMESH_LOCK_OFFSET_PX);
         int lockScreenY = origin.y + Math.round(centerAndDir[1] - centerAndDir[3] * ARTMESH_LOCK_OFFSET_PX);
 
-        dispatchGesture(handles.viewport(), origin, lockScreenX, lockScreenY, 0, 0);
-        sleep(ARTMESH_UI_SETTLE_MILLIS);
-        captureScreen(report, "artmesh-axis-locked.png", "artmesh.screenshotLocked");
-
+        // The axis opens locked: a canvas drag on its centre must not move it.
         dispatchGesture(
                 handles.viewport(),
                 origin,
@@ -822,11 +819,14 @@ public final class WarpDeformerAltSymmetryHostValidationPlugin implements Cubism
         float lockedPivotX = ((Number) xMethod.invoke(lockedPivot)).floatValue();
         float lockedPivotY = ((Number) yMethod.invoke(lockedPivot)).floatValue();
         if (Math.hypot(lockedPivotX - initialPivotX, lockedPivotY - initialPivotY) >= ARTMESH_AXIS_TOLERANCE) {
-            throw new IllegalStateException("Locked axis moved during drag: " + lockedPivotX + "," + lockedPivotY);
+            throw new IllegalStateException("Axis did not open locked: " + lockedPivotX + "," + lockedPivotY);
         }
 
+        // Clicking the lock badge unlocks it, and the same centre drag now translates the axis.
         dispatchGesture(handles.viewport(), origin, lockScreenX, lockScreenY, 0, 0);
         sleep(ARTMESH_UI_SETTLE_MILLIS);
+        captureScreen(report, "artmesh-axis-unlocked.png", "artmesh.screenshotUnlocked");
+
         dispatchGesture(
                 handles.viewport(),
                 origin,
@@ -860,6 +860,26 @@ public final class WarpDeformerAltSymmetryHostValidationPlugin implements Cubism
                 || Math.abs(resetAngle - initialAngle) >= ARTMESH_ANGLE_TOLERANCE) {
             throw new IllegalStateException("Reset button did not restore axis: pivot="
                     + resetPivotX + "," + resetPivotY + " angle=" + resetAngle);
+        }
+
+        // Reset returns the axis to its locked default, so the next centre drag must not move it.
+        float[] resetCenterAndDir = projectAxisCenterAndDirection(
+                handles, bridge, resetAxis, resetPivotX, resetPivotY, xMethod, yMethod, vector);
+        dispatchGesture(
+                handles.viewport(),
+                origin,
+                origin.x + Math.round(resetCenterAndDir[0]),
+                origin.y + Math.round(resetCenterAndDir[1]),
+                ARTMESH_LOCK_DRAG_TEST_DX,
+                ARTMESH_LOCK_DRAG_TEST_DY);
+        sleep(ARTMESH_UI_SETTLE_MILLIS);
+        Object afterResetPivot = pivotMethod.invoke(axisField.get(state));
+        float afterResetPivotX = ((Number) xMethod.invoke(afterResetPivot)).floatValue();
+        float afterResetPivotY = ((Number) yMethod.invoke(afterResetPivot)).floatValue();
+        if (Math.hypot(afterResetPivotX - resetPivotX, afterResetPivotY - resetPivotY)
+                >= ARTMESH_AXIS_TOLERANCE) {
+            throw new IllegalStateException("Reset did not restore the locked default: "
+                    + afterResetPivotX + "," + afterResetPivotY);
         }
         logger.info("ARTMESH_NATIVE_LOCK_AND_RESET_PASS");
     }

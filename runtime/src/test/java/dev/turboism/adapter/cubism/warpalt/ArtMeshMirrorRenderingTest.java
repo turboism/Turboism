@@ -181,6 +181,11 @@ final class ArtMeshMirrorRenderingTest {
             NativeWarpAltMirrorBridge.install(true);
             try (var participation = NativeArtMeshSymmetryBridge.service().participate()) {
                 NativeArtMeshSymmetryBridge.service().setEnabled(true);
+                // The axis opens locked; unlock before the reset gesture can reach the handles.
+                assertTrue(NativeArtMeshSymmetryBridge.input(
+                        view, event(loader, mouse(loader, MouseEvent.MOUSE_PRESSED, 500, 336, 1))));
+                assertTrue(NativeArtMeshSymmetryBridge.input(
+                        view, event(loader, mouse(loader, MouseEvent.MOUSE_RELEASED, 500, 336, 1))));
                 // The fixture axis pivot (10000010, 10000010) projects to the component centre.
                 Object centre = mouse(loader, MouseEvent.MOUSE_PRESSED, 500, 400, 2);
                 assertTrue(
@@ -190,11 +195,11 @@ final class ArtMeshMirrorRenderingTest {
                 assertTrue(
                         NativeArtMeshSymmetryBridge.input(view, event(loader, release)),
                         "the release of the reset gesture must be consumed, not passed to the host");
-                // The axis is rebuilt on the next press, so the bridge keeps owning the gesture.
-                Object press = mouse(loader, MouseEvent.MOUSE_PRESSED, 500, 400, 1);
+                // The rebuilt axis opens locked again, so its lock button owns the next press.
+                Object press = mouse(loader, MouseEvent.MOUSE_PRESSED, 500, 336, 1);
                 assertTrue(
                         NativeArtMeshSymmetryBridge.input(view, event(loader, press)),
-                        "the axis must still own the next press after a reset");
+                        "the rebuilt axis must still own the next press after a reset");
             }
         }
     }
@@ -222,6 +227,11 @@ final class ArtMeshMirrorRenderingTest {
                 assertEquals(0, camera.getClass().getField("unprojects").getInt(camera));
 
                 // Translating the axis moves the label without re-uploading its texture.
+                // The axis opens locked, so unlock it before the centre drag reaches the handles.
+                assertTrue(NativeArtMeshSymmetryBridge.input(
+                        view, event(loader, mouse(loader, MouseEvent.MOUSE_PRESSED, 500, 336, 1))));
+                assertTrue(NativeArtMeshSymmetryBridge.input(
+                        view, event(loader, mouse(loader, MouseEvent.MOUSE_RELEASED, 500, 336, 1))));
                 assertTrue(NativeArtMeshSymmetryBridge.input(
                         view, event(loader, mouse(loader, MouseEvent.MOUSE_PRESSED, 500, 400, 1))));
                 assertTrue(NativeArtMeshSymmetryBridge.input(
@@ -250,23 +260,7 @@ final class ArtMeshMirrorRenderingTest {
                 NativeArtMeshSymmetryBridge.service().setEnabled(true);
                 NativeArtMeshSymmetryBridge.draw(view);
                 assertEquals(1, textureClass.getField("reinitCalls").getInt(null));
-                assertTrue(isEntityEnabled(entitiesByName.get("ArtMeshMirrorCenterHandle")));
-                assertTrue(isEntityEnabled(entitiesByName.get("ArtMeshMirrorUnlockButton")));
-                assertFalse(isEntityEnabled(entitiesByName.get("ArtMeshMirrorCenterHandleLocked")));
-                assertFalse(isEntityEnabled(entitiesByName.get("ArtMeshMirrorLockButton")));
-                assertFalse(isEntityEnabled(entitiesByName.get("ArtMeshMirrorResetButton")));
-                assertFalse(isEntityEnabled(entitiesByName.get("ArtMeshMirrorResetDisabledButton")));
-
-                // Lock button sits at center (500, 400) - (0, 1) * 64 = (500, 336).
-                assertTrue(NativeArtMeshSymmetryBridge.input(
-                        view, event(loader, mouse(loader, MouseEvent.MOUSE_PRESSED, 500, 336, 1))));
-                assertTrue(NativeArtMeshSymmetryBridge.input(
-                        view, event(loader, mouse(loader, MouseEvent.MOUSE_DRAGGED, 502, 337, 1))));
-                assertTrue(NativeArtMeshSymmetryBridge.input(
-                        view, event(loader, mouse(loader, MouseEvent.MOUSE_RELEASED, 502, 337, 1))));
-
-                NativeArtMeshSymmetryBridge.draw(view);
-                assertEquals(1, textureClass.getField("reinitCalls").getInt(null));
+                // The axis opens locked, so the locked handle and lock badge replace the draggable pair.
                 assertTrue(isEntityEnabled(entitiesByName.get("ArtMeshMirrorCenterHandleLocked")));
                 assertTrue(isEntityEnabled(entitiesByName.get("ArtMeshMirrorLockButton")));
                 assertFalse(isEntityEnabled(entitiesByName.get("ArtMeshMirrorCenterHandle")));
@@ -308,11 +302,17 @@ final class ArtMeshMirrorRenderingTest {
                 assertEquals(initialPivot, axis.pivot());
                 assertEquals(initialAngle, axis.angle(), 1e-6);
 
-                // Clicking the lock button again unlocks and restores axis translation.
+                // Lock button sits at center (500, 400) - (0, 1) * 64 = (500, 336); clicking it unlocks.
                 assertTrue(NativeArtMeshSymmetryBridge.input(
                         view, event(loader, mouse(loader, MouseEvent.MOUSE_PRESSED, 500, 336, 1))));
                 assertTrue(NativeArtMeshSymmetryBridge.input(
                         view, event(loader, mouse(loader, MouseEvent.MOUSE_RELEASED, 500, 336, 1))));
+                NativeArtMeshSymmetryBridge.draw(view);
+                assertEquals(1, textureClass.getField("reinitCalls").getInt(null));
+                assertFalse(isEntityEnabled(entitiesByName.get("ArtMeshMirrorCenterHandleLocked")));
+                assertFalse(isEntityEnabled(entitiesByName.get("ArtMeshMirrorLockButton")));
+                assertTrue(isEntityEnabled(entitiesByName.get("ArtMeshMirrorCenterHandle")));
+                assertTrue(isEntityEnabled(entitiesByName.get("ArtMeshMirrorUnlockButton")));
                 assertTrue(NativeArtMeshSymmetryBridge.input(
                         view, event(loader, mouse(loader, MouseEvent.MOUSE_PRESSED, 500, 400, 1))));
                 assertTrue(NativeArtMeshSymmetryBridge.input(
@@ -379,12 +379,7 @@ final class ArtMeshMirrorRenderingTest {
             NativeWarpAltMirrorBridge.install(true);
             try (var participation = NativeArtMeshSymmetryBridge.service().participate()) {
                 NativeArtMeshSymmetryBridge.service().setEnabled(true);
-                // Lock button sits at (500, 336) when pivot (0, 0) projects to (500, 400).
-                assertTrue(NativeArtMeshSymmetryBridge.input(
-                        view, event(loader, mouse(loader, MouseEvent.MOUSE_PRESSED, 500, 336, 1))));
-                assertTrue(NativeArtMeshSymmetryBridge.input(
-                        view, event(loader, mouse(loader, MouseEvent.MOUSE_RELEASED, 500, 336, 1))));
-
+                // The axis opens locked: pivot (0, 0) projects to (500, 400) with the lock badge above it.
                 // Pressing right on the axis center passes through while still arming vertex mirroring.
                 assertFalse(NativeArtMeshSymmetryBridge.input(
                         view, event(loader, mouse(loader, MouseEvent.MOUSE_PRESSED, 500, 400, 1))));
@@ -441,6 +436,11 @@ final class ArtMeshMirrorRenderingTest {
             NativeWarpAltMirrorBridge.install(true);
             try (var participation = NativeArtMeshSymmetryBridge.service().participate()) {
                 NativeArtMeshSymmetryBridge.service().setEnabled(true);
+                // The axis opens locked; unlock it before the handle drags below.
+                assertTrue(NativeArtMeshSymmetryBridge.input(
+                        view, event(loader, mouse(loader, MouseEvent.MOUSE_PRESSED, 500, 336, 1))));
+                assertTrue(NativeArtMeshSymmetryBridge.input(
+                        view, event(loader, mouse(loader, MouseEvent.MOUSE_RELEASED, 500, 336, 1))));
                 // Translate center from (500, 400) to (540, 430).
                 assertTrue(NativeArtMeshSymmetryBridge.input(
                         view, event(loader, mouse(loader, MouseEvent.MOUSE_PRESSED, 500, 400, 1))));
@@ -479,6 +479,9 @@ final class ArtMeshMirrorRenderingTest {
                 NativeArtMeshSymmetryBridge.draw(view);
                 assertFalse(isEntityEnabled(entitiesByName.get("ArtMeshMirrorResetButton")));
                 assertFalse(isEntityEnabled(entitiesByName.get("ArtMeshMirrorResetDisabledButton")));
+                // Reset drops the stored axis and returns to the locked default.
+                assertTrue(isEntityEnabled(entitiesByName.get("ArtMeshMirrorLockButton")));
+                assertFalse(isEntityEnabled(entitiesByName.get("ArtMeshMirrorUnlockButton")));
             }
         }
     }
@@ -502,7 +505,17 @@ final class ArtMeshMirrorRenderingTest {
                 NativeArtMeshSymmetryBridge.service().setEnabled(true);
                 NativeArtMeshSymmetryBridge.draw(view);
 
-                // Modify mesh "one": translate to (530, 415), rotate to 0.0, and lock.
+                // A fresh ArtMesh opens locked, so its centre passes the gesture through untouched.
+                assertFalse(NativeArtMeshSymmetryBridge.input(
+                        view, event(loader, mouse(loader, MouseEvent.MOUSE_PRESSED, 500, 400, 1))));
+                assertFalse(NativeArtMeshSymmetryBridge.input(
+                        view, event(loader, mouse(loader, MouseEvent.MOUSE_RELEASED, 500, 400, 1))));
+
+                // Modify mesh "one": unlock, translate to (530, 415), rotate to 0.0, and lock.
+                assertTrue(NativeArtMeshSymmetryBridge.input(
+                        view, event(loader, mouse(loader, MouseEvent.MOUSE_PRESSED, 500, 336, 1))));
+                assertTrue(NativeArtMeshSymmetryBridge.input(
+                        view, event(loader, mouse(loader, MouseEvent.MOUSE_RELEASED, 500, 336, 1))));
                 assertTrue(NativeArtMeshSymmetryBridge.input(
                         view, event(loader, mouse(loader, MouseEvent.MOUSE_PRESSED, 500, 400, 1))));
                 assertTrue(NativeArtMeshSymmetryBridge.input(
@@ -524,15 +537,23 @@ final class ArtMeshMirrorRenderingTest {
                         currentAxis().pivot());
                 assertEquals(0.0, currentAxis().angle(), 1e-6);
 
-                // Switch to mesh "two": must open unlocked at its own default center & angle.
+                // Switch to mesh "two": must open locked at its own default center & angle.
                 selector.getClass().getField("second").setBoolean(selector, true);
                 NativeArtMeshSymmetryBridge.draw(view);
                 assertEquals(
                         new ArtMeshMirrorAxis.Point(10000030, 10000030),
                         currentAxis().pivot());
                 assertEquals(Math.PI / 2, currentAxis().angle(), 1e-6);
+                assertFalse(NativeArtMeshSymmetryBridge.input(
+                        view, event(loader, mouse(loader, MouseEvent.MOUSE_PRESSED, 520, 420, 1))));
+                assertFalse(NativeArtMeshSymmetryBridge.input(
+                        view, event(loader, mouse(loader, MouseEvent.MOUSE_RELEASED, 520, 420, 1))));
 
-                // Translate mesh "two" from (520, 420) to (505, 435), leaving it unlocked.
+                // Unlock mesh "two", then translate it from (520, 420) to (505, 435).
+                assertTrue(NativeArtMeshSymmetryBridge.input(
+                        view, event(loader, mouse(loader, MouseEvent.MOUSE_PRESSED, 520, 356, 1))));
+                assertTrue(NativeArtMeshSymmetryBridge.input(
+                        view, event(loader, mouse(loader, MouseEvent.MOUSE_RELEASED, 520, 356, 1))));
                 assertTrue(NativeArtMeshSymmetryBridge.input(
                         view, event(loader, mouse(loader, MouseEvent.MOUSE_PRESSED, 520, 420, 1))));
                 assertTrue(NativeArtMeshSymmetryBridge.input(
@@ -582,6 +603,7 @@ final class ArtMeshMirrorRenderingTest {
                         new ArtMeshMirrorAxis.Point(10000015, 10000045),
                         currentAxis().pivot());
                 assertEquals(Math.PI / 2, currentAxis().angle(), 1e-6);
+                // Mesh "two" was unlocked before the restart, so its toggle was persisted too.
                 assertTrue(NativeArtMeshSymmetryBridge.input(
                         view2, event(loader, mouse(loader, MouseEvent.MOUSE_PRESSED, 505, 435, 1))));
                 assertTrue(NativeArtMeshSymmetryBridge.input(
@@ -602,6 +624,11 @@ final class ArtMeshMirrorRenderingTest {
                         new ArtMeshMirrorAxis.Point(10000010, 10000010),
                         currentAxis().pivot());
                 assertEquals(Math.PI / 2, currentAxis().angle(), 1e-6);
+                // Reset also restores the locked default, so the centre passes through again.
+                assertFalse(NativeArtMeshSymmetryBridge.input(
+                        view2, event(loader, mouse(loader, MouseEvent.MOUSE_PRESSED, 500, 400, 1))));
+                assertFalse(NativeArtMeshSymmetryBridge.input(
+                        view2, event(loader, mouse(loader, MouseEvent.MOUSE_RELEASED, 500, 400, 1))));
             }
 
             NativeWarpAltMirrorBridge.uninstall();
@@ -621,6 +648,11 @@ final class ArtMeshMirrorRenderingTest {
                         new ArtMeshMirrorAxis.Point(10000010, 10000010),
                         currentAxis().pivot());
                 assertEquals(Math.PI / 2, currentAxis().angle(), 1e-6);
+                // The reset left no stored entry, so mesh "one" opens locked again.
+                assertFalse(NativeArtMeshSymmetryBridge.input(
+                        view3, event(loader, mouse(loader, MouseEvent.MOUSE_PRESSED, 500, 400, 1))));
+                assertFalse(NativeArtMeshSymmetryBridge.input(
+                        view3, event(loader, mouse(loader, MouseEvent.MOUSE_RELEASED, 500, 400, 1))));
 
                 selector3.getClass().getField("second").setBoolean(selector3, true);
                 NativeArtMeshSymmetryBridge.draw(view3);
@@ -628,6 +660,11 @@ final class ArtMeshMirrorRenderingTest {
                         new ArtMeshMirrorAxis.Point(10000015, 10000045),
                         currentAxis().pivot());
                 assertEquals(Math.PI / 2, currentAxis().angle(), 1e-6);
+                // Mesh "two" was left unlocked, so its toggle survives the restart as well.
+                assertTrue(NativeArtMeshSymmetryBridge.input(
+                        view3, event(loader, mouse(loader, MouseEvent.MOUSE_PRESSED, 505, 435, 1))));
+                assertTrue(NativeArtMeshSymmetryBridge.input(
+                        view3, event(loader, mouse(loader, MouseEvent.MOUSE_RELEASED, 505, 435, 1))));
             }
         }
     }
