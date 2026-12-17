@@ -35,6 +35,12 @@ Turboism 的所有重要变更都记录在本文件中。
 - 优化逐帧导入弹窗并持久化偏好设置，新增打开主目录按钮，改进日志查看器的滚动与着色体验。
 - ACP 新增可编辑的快捷指令预设、斜杠命令的键盘补全（补全浮层停靠在权限标签旁），并为兼容的 Codex 模型提供持续模式。
 - 内附的 Live2D 绑定指南更清晰地说明眨眼与微笑的形状，并把胸部呼吸与同步的手臂物理分开讲解。
+- MCP 批量调用的 `operations` 改为标准数组 schema，并补充可选字段与嵌套子字段说明，客户端不再丢失属性结构。
+- MCP schema 校验一次返回全部问题，并接受 `translate.x`/`translate.y`、`scale.x`/`scale.y` 与 `bounds` 别名。
+- MCP 新增 `turboism.authoring.deform_paths.inspect` 与 `turboism.authoring.deform_paths.apply`，可创建、删除并变形原生 Cubism 形变路径。
+- 活动文档资源新增 Cubism 画布提示告警，`turboism://active/canvas/hints` 单独列出这些提示。
+- Codex 智能体现在可以提出交互式问题：回合会等待你的回复，问题带标题，并且默认接受自由文本。
+- 内附的 Live2D 建模参考补充了图层连接、头发、睫毛、嘴部、参数与图集规则。
 
 ### 修复
 
