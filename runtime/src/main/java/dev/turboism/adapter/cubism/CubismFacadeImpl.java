@@ -106,6 +106,44 @@ public final class CubismFacadeImpl implements CubismFacade {
     }
 
     @Override
+    public dev.turboism.sdk.cubism.deformpath.DeformPathService deformPaths() {
+        requireActiveScope();
+        return new dev.turboism.sdk.cubism.deformpath.DeformPathService() {
+            private static final String INSPECT_OP = "deformPaths.inspect";
+            private static final String CREATE_OP = "deformPaths.create";
+            private static final String REMOVE_OP = "deformPaths.remove";
+
+            @Override
+            public Inspection inspect(final java.util.Optional<String> artMeshId) {
+                requireModelRead(INSPECT_OP);
+                if (!source.isHostPresent()) {
+                    return dev.turboism.sdk.cubism.deformpath.DeformPathService.unavailable()
+                            .inspect(artMeshId);
+                }
+                return dev.turboism.adapter.cubism.editor.NativeDeformPathBridge.inspect(artMeshId);
+            }
+
+            @Override
+            public CreatedCurve create(final CreateRequest request) {
+                requireModelRead(CREATE_OP);
+                requireModelWrite(CREATE_OP);
+                permissionGate.require(EDIT_PERMISSION, CREATE_OP);
+                if (!source.isHostPresent()) throw new UnsupportedOperationException(CREATE_OP);
+                return dev.turboism.adapter.cubism.editor.NativeDeformPathBridge.create(request);
+            }
+
+            @Override
+            public RemoveResult remove(final String artMeshId, final java.util.Optional<String> curveId) {
+                requireModelRead(REMOVE_OP);
+                requireModelWrite(REMOVE_OP);
+                permissionGate.require(EDIT_PERMISSION, REMOVE_OP);
+                if (!source.isHostPresent()) throw new UnsupportedOperationException(REMOVE_OP);
+                return dev.turboism.adapter.cubism.editor.NativeDeformPathBridge.remove(artMeshId, curveId);
+            }
+        };
+    }
+
+    @Override
     public dev.turboism.sdk.cubism.template.ModelTemplateService templates() {
         requireActiveScope();
         return new dev.turboism.sdk.cubism.template.ModelTemplateService() {
@@ -1395,6 +1433,13 @@ public final class CubismFacadeImpl implements CubismFacade {
         permissionGate.require(MODEL_READ_PERMISSION, operation);
         permissionGate.require(MODEL_WRITE_PERMISSION, operation);
         return source.controlModelTab(expectedId, targetId, action);
+    }
+
+    @Override
+    public List<dev.turboism.sdk.cubism.CanvasHintSnapshot> activeCanvasHints() {
+        requireActiveScope();
+        permissionGate.require(MODEL_READ_PERMISSION, "activeCanvasHints");
+        return source.activeCanvasHints();
     }
 
     @Override

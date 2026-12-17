@@ -138,7 +138,8 @@ final class AcpQuestion {
         for (Object raw : list) {
             if (items.size() >= MAX_ITEMS) break;
             if (!(raw instanceof Map<?, ?> map)) continue;
-            final String questionText = text(map.get(KEY_QUESTION));
+            final String rawQuestion = text(map.get(KEY_QUESTION));
+            final String questionText = rawQuestion.isBlank() ? text(map.get(KEY_TITLE)) : rawQuestion;
             if (questionText.isBlank()) continue;
             final String id = text(map.get(KEY_ID));
             final String header = text(map.get(KEY_HEADER));

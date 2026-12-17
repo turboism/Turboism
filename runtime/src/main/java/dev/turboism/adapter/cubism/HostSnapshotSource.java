@@ -55,6 +55,11 @@ public interface HostSnapshotSource {
         return false;
     }
 
+    /** Returns active canvas overlay hints for the focused document. */
+    default List<dev.turboism.sdk.cubism.CanvasHintSnapshot> activeCanvasHints() {
+        return List.of();
+    }
+
     /**
      * Returns whether the Cubism process currently owns the active desktop window.
      *

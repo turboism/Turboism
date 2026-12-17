@@ -44,6 +44,11 @@ public interface CubismReadCapabilityService {
     @Deprecated
     Optional<DocumentSnapshot> activeDocument();
 
+    /** Returns active canvas overlay hints for the focused document. */
+    default List<dev.turboism.sdk.cubism.CanvasHintSnapshot> activeCanvasHints() {
+        return List.of();
+    }
+
     /**
      * Model owned by the active MODEL document only.
      *
