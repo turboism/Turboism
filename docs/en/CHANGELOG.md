@@ -25,6 +25,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Fixed upgrade failures and uninstall aborts (`ShortcutCleanupFailure`) after an external tool rewrote the official Cubism BAT.
 - Uninstall now completes even when the state file is damaged: a lenient read recovers installation roots and cleans recognized blocks, and a shortcut that cannot be restored only warns instead of aborting. The README documents a last-resort uninstall and reinstall procedure.
 
+## [0.70.15] - 2026-12-17
+
+### Changed
+
+- MCP batch calls advertise `operations` as a standard array schema and document optional nested fields, so clients keep the full property schema.
+- MCP schema validation reports every issue in one reply and accepts `translate.x`/`translate.y`, `scale.x`/`scale.y` and `bounds` aliases.
+- MCP adds the `turboism.authoring.deform_paths.inspect` and `turboism.authoring.deform_paths.apply` tools to create, remove and deform native Cubism deform paths, together with the new SDK deform-path service.
+- The active document resource exposes Cubism canvas hint warnings, and `turboism://active/canvas/hints` lists them.
+- Codex agents can ask interactive questions: the turn waits for your answer, the question carries its title, and free-form text is accepted.
+- The bundled Live2D modeling reference now covers connected layers, hair, lash, mouth, parameter and atlas rules.
+
 ## [0.70.14] - 2026-12-15
 
 ### Changed
@@ -35,12 +46,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Polished the Frame Animation Import dialog with persistent preferences, added an Open Home button, and improved log viewer scrolling and coloring.
 - ACP adds editable quick-command presets, keyboard completion for slash commands in a popup beside the access tab, and Persistent mode for compatible Codex models.
 - The bundled Live2D rigging guides explain blink and smile shapes more clearly and keep chest breathing separate from synchronized arm physics.
-- MCP batch calls advertise `operations` as a standard array schema and document optional nested fields, so clients keep the full property schema.
-- MCP schema validation reports every issue in one reply and accepts `translate.x`/`translate.y`, `scale.x`/`scale.y` and `bounds` aliases.
-- MCP adds the `turboism.authoring.deform_paths.inspect` and `turboism.authoring.deform_paths.apply` tools to create, remove and deform native Cubism deform paths.
-- The active document resource exposes Cubism canvas hint warnings, and `turboism://active/canvas/hints` lists them.
-- Codex agents can ask interactive questions: the turn waits for your answer, the question carries its title, and free-form text is accepted.
-- The bundled Live2D modeling reference now covers connected layers, hair, lash, mouth, parameter and atlas rules.
 
 ### Fixed
 
