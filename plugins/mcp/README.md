@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.22
+version: 0.68.23
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.22` |
+| Version | `0.68.23` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
 | Public catalog | 83 tools · 16 resources · 2 templates · 9 prompts |
 | Requires Cubism | Yes |
@@ -481,6 +481,14 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 | Resource returns permission denied | Check the plugin descriptor grant and the specific runtime permission named above. |
 
 ## Changelog
+
+### 0.68.23
+
+- Advertise batch `operations` as a standard array schema and document optional nested fields, so MCP clients keep nested property schemas.
+- Report every schema issue in one reply and accept `translate.x`/`translate.y`, `scale.x`/`scale.y` and `bounds` aliases without conflicting duplicates.
+- Add `turboism.authoring.deform_paths.inspect` and `turboism.authoring.deform_paths.apply` for native Cubism deform paths.
+- Expose active canvas hint warnings through `turboism://active/canvas/hints` and the active document resource.
+- Extend the bundled Live2D modeling reference with connectivity, hair, lash, mouth, parameter and atlas rules.
 
 ### 0.68.22
 
