@@ -88,7 +88,9 @@ final class OfficialPluginCatalogCompleteness {
             "command.esc",
             "transcript.agent",
             "transcript.system",
-            "transcript.tool");
+            "transcript.tool",
+            "settings.cubism-jvm.gc.zgc",
+            "settings.cubism-jvm.gc.shenandoah");
 
     private OfficialPluginCatalogCompleteness() {}
 

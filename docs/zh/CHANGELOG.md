@@ -27,7 +27,7 @@ Turboism 的所有重要变更都记录在本文件中。
 
 ## [0.70.15] - 2026-12-17
 
-### Changed
+### 变更
 
 - MCP 批量调用的 `operations` 改为标准数组 schema，并补充可选字段与嵌套子字段说明，客户端不再丢失属性结构。
 - MCP schema 校验一次返回全部问题，并接受 `translate.x`/`translate.y`、`scale.x`/`scale.y` 与 `bounds` 别名。
@@ -35,6 +35,8 @@ Turboism 的所有重要变更都记录在本文件中。
 - 活动文档资源新增 Cubism 画布提示告警，`turboism://active/canvas/hints` 单独列出这些提示。
 - Codex 智能体现在可以提出交互式问题：回合会等待你的回复，问题带标题，并且默认接受自由文本。
 - 内附的 Live2D 建模参考补充了图层连接、头发、睫毛、嘴部、参数与图集规则。
+- 设置中的 ZGC 开关改为垃圾回收器选择，供下次启动编辑器时选择 G1（默认）、ZGC 或 Shenandoah。现有 `launcher.zgc` 设置会迁移为 `launcher.gc`，安装器配置也会保留所选回收器。
+- ArtMesh Mirror 的镜像轴现在以锁定状态打开，每次锁定切换都会保存并在重启后恢复。重置后轴回到锁定的默认状态。
 
 ## [0.70.14] - 2026-12-15
 
