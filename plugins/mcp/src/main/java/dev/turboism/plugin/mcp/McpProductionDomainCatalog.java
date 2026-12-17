@@ -22,6 +22,7 @@ final class McpProductionDomainCatalog {
 
     static final String APPLY = "turboism.model_objects.apply";
     static final String ACTIVE_DOCUMENT = "turboism://active/document";
+    static final String CANVAS_HINTS = "turboism://active/canvas/hints";
     static final String MODEL_OVERVIEW = "turboism://active/model/overview";
     static final String MODEL_HIERARCHY = "turboism://active/model/hierarchy";
     static final String CLIP_MASKS = "turboism://active/model/clip-masks";
@@ -60,7 +61,11 @@ final class McpProductionDomainCatalog {
                 resource(
                         ACTIVE_DOCUMENT,
                         "Active document",
-                        "Active identity and selection. Append ?view=full for the full snapshot."),
+                        "Active identity, selection, and active canvas hints. Append ?view=full for the full snapshot."),
+                resource(
+                        CANVAS_HINTS,
+                        "Active canvas hints",
+                        "Active bottom-right Cubism canvas overlay warnings and hints."),
                 resource(MODEL_OVERVIEW, "Active model overview", "Model objects and selection. " + McpListQuery.HELP),
                 resource(MODEL_HIERARCHY, "Active model hierarchy", "The active model object hierarchy."),
                 resource(
@@ -73,6 +78,7 @@ final class McpProductionDomainCatalog {
         final Map<String, Object> content =
                 switch (uri) {
                     case ACTIVE_DOCUMENT -> legacyTools.activeDocumentSummary();
+                    case CANVAS_HINTS -> legacyTools.canvasHintsRead();
                     case FULL_DOCUMENT -> invoke(McpTools.MODEL_SNAPSHOT_GET, Map.of());
                     case MODEL_HIERARCHY -> invoke(McpTools.MODEL_HIERARCHY_GET, Map.of());
                     default ->
@@ -169,6 +175,9 @@ final class McpProductionDomainCatalog {
         return copy;
     }
 
+    private static final String BOUNDS_KEY = "bounds";
+    private static final List<String> FLAT_BOUNDS_KEYS = List.of("originX", "originY", "width", "height");
+
     private Map<String, Object> execute(final String operation, final Map<String, Object> values) {
         final String legacyName =
                 switch (operation) {
@@ -185,7 +194,29 @@ final class McpProductionDomainCatalog {
         }
         final LinkedHashMap<String, Object> arguments = new LinkedHashMap<>(values);
         arguments.remove("operation");
+        final Map<String, Object> boundsFailure = normalizeWarpBounds(arguments);
+        if (boundsFailure != null) {
+            return withWriteOutcome(operation, boundsFailure);
+        }
         return withWriteOutcome(operation, invoke(legacyName, arguments));
+    }
+
+    /** Translates {@code bounds} into flat warp coordinates while rejecting ambiguous duplicates. */
+    private static Map<String, Object> normalizeWarpBounds(final Map<String, Object> arguments) {
+        if (!arguments.containsKey(BOUNDS_KEY)) {
+            return null;
+        }
+        for (String flatKey : FLAT_BOUNDS_KEYS) {
+            if (arguments.containsKey(flatKey)) {
+                return failure("INVALID_ARGUMENT", "warp_deformer create must not combine bounds with " + flatKey);
+            }
+        }
+        final Map<String, Object> bounds = object(arguments.remove(BOUNDS_KEY), BOUNDS_KEY);
+        arguments.put("originX", bounds.get("x"));
+        arguments.put("originY", bounds.get("y"));
+        arguments.put("width", bounds.get("width"));
+        arguments.put("height", bounds.get("height"));
+        return null;
     }
 
     private static Map<String, Object> withWriteOutcome(final String operation, final Map<String, Object> result) {
@@ -371,6 +402,15 @@ final class McpProductionDomainCatalog {
                         entry("originY", Map.of("type", "number")),
                         entry("width", Map.of("type", "number", "exclusiveMinimum", 0)),
                         entry("height", Map.of("type", "number", "exclusiveMinimum", 0)),
+                        entry(
+                                BOUNDS_KEY,
+                                McpSchemas.object(
+                                        linked(
+                                                entry("x", Map.of("type", "number")),
+                                                entry("y", Map.of("type", "number")),
+                                                entry("width", Map.of("type", "number", "exclusiveMinimum", 0)),
+                                                entry("height", Map.of("type", "number", "exclusiveMinimum", 0))),
+                                        List.of("x", "y", "width", "height"))),
                         entry("fitPartIds", nonEmptyBoundedArray(stringSchema(), 128)),
                         entry("includeDescendantParts", booleanSchema()),
                         entry("paddingRatio", Map.of("type", "number", "minimum", 0, "maximum", 2))),

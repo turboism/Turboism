@@ -478,12 +478,34 @@ final class McpTools {
             final var selected = selection(read.selection());
             selected.values().removeIf(value -> value == null || value instanceof List<?> list && list.isEmpty());
             if (!selected.isEmpty()) result.put("selection", selected);
+            final var hints = canvasHintsPayload(read.activeCanvasHints());
+            if (!hints.isEmpty()) result.put("canvasHints", hints);
             read.workspace()
                     .ifPresent(w -> result.put(
                             "workspace",
                             linked(entry("workspaceId", w.workspaceId()), entry("displayName", w.displayName()))));
             return result;
         });
+    }
+
+    Map<String, Object> canvasHintsRead() {
+        return readService(() -> {
+            final List<Map<String, Object>> hints = canvasHintsPayload(read.activeCanvasHints());
+            return linked(entry("ok", true), entry("count", hints.size()), entry("hints", hints));
+        });
+    }
+
+    private static List<Map<String, Object>> canvasHintsPayload(
+            final List<dev.turboism.sdk.cubism.CanvasHintSnapshot> hints) {
+        if (hints == null || hints.isEmpty()) return List.of();
+        final List<Map<String, Object>> out = new ArrayList<>(hints.size());
+        for (dev.turboism.sdk.cubism.CanvasHintSnapshot hint : hints) {
+            final LinkedHashMap<String, Object> item =
+                    linked(entry("message", hint.message()), entry("clickable", hint.clickable()));
+            hint.key().ifPresent(key -> item.put("key", key));
+            out.add(item);
+        }
+        return List.copyOf(out);
     }
 
     private static Map<String, Object> documentIdentity(final DocumentSnapshot value) {

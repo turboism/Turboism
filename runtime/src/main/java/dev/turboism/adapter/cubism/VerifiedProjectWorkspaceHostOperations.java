@@ -205,6 +205,15 @@ public final class VerifiedProjectWorkspaceHostOperations implements ProjectWork
     }
 
     @Override
+    public List<dev.turboism.sdk.cubism.CanvasHintSnapshot> activeCanvasHints() {
+        try {
+            return CanvasHintReader.read(resolver);
+        } catch (RuntimeException ignored) {
+            return List.of();
+        }
+    }
+
+    @Override
     public ProjectWorkspaceAdapter.ActiveProjectDocument activeProjectAndDocument() {
         final Object appController;
         final Object currentDocument;

@@ -1174,6 +1174,62 @@ final class NativeAgentTransportTest {
             fixture.raw.finish(false);
         }
 
+        // Codex: non-blocking requestUserInput holds turn/completed until answered and allows custom text.
+        try (Fixture fixture = new Fixture(AgentProtocol.CODEX)) {
+            fixture.connect();
+            final var allowAnswer = new java.util.concurrent.CountDownLatch(1);
+            fixture.questionResponder = req -> {
+                assertTrue(req.items().get(0).allowOther());
+                try {
+                    assertTrue(allowAnswer.await(2, TimeUnit.SECONDS));
+                } catch (InterruptedException ignored) {
+                    Thread.currentThread().interrupt();
+                }
+                return new AcpQuestion.Response(
+                        false,
+                        List.of(new AcpQuestion.Answer("q_style", "Style", "Motion style?", List.of("Natural"), "")));
+            };
+            final var promptFuture = fixture.client.prompt(fixture.session.sessionId(), "ask-async");
+            assertNotNull(fixture.raw.turnStarts.poll(2, TimeUnit.SECONDS));
+            fixture.raw.emit(Map.of(
+                    "id",
+                    "codex-ask-async",
+                    "method",
+                    "item/tool/requestUserInput",
+                    "params",
+                    Map.of(
+                            "threadId",
+                            "thread-1",
+                            "turnId",
+                            fixture.raw.codexTurnId,
+                            "itemId",
+                            "item-ask-async",
+                            "isBlocking",
+                            false,
+                            "questions",
+                            List.of(Map.of(
+                                    "id",
+                                    "q_style",
+                                    "header",
+                                    "Style",
+                                    "question",
+                                    "Motion style?",
+                                    "isOther",
+                                    false,
+                                    "options",
+                                    List.of(Map.of("label", "Natural", "description", "Balanced")))))));
+            assertNotNull(fixture.questionRequests.poll(2, TimeUnit.SECONDS));
+            // Turn completes on the wire before the user responds; dialog must stay alive.
+            fixture.raw.finish(false);
+            assertFalse(promptFuture.isDone());
+            allowAnswer.countDown();
+            var reply = fixture.raw.responses.poll(2, TimeUnit.SECONDS);
+            assertNotNull(reply);
+            var answers = object(object(reply.get("result")).get("answers"));
+            assertEquals(List.of("Natural"), list(object(answers.get("q_style")).get("answers")));
+            assertEquals("end_turn", promptFuture.get(2, TimeUnit.SECONDS));
+        }
+
         // Pi: ask_user_question intercepts sequential select/input dialogs and supports standalone input.
         try (Fixture fixture = new Fixture(AgentProtocol.PI)) {
             fixture.connect();

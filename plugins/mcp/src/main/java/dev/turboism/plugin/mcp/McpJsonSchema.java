@@ -41,6 +41,11 @@ final class McpJsonSchema {
     private static final Set<String> ANNOTATION_KEYWORDS =
             Set.of("$ref", "$defs", "$schema", "$id", "title", "description", "default", "examples");
 
+    /** Bound on validation diagnostics returned by one {@link #explain} call. */
+    private static final int MAX_EXPLAIN_ISSUES = 8;
+
+    private static final String ISSUE_SEPARATOR = "; ";
+
     private static final ConcurrentHashMap<String, Pattern> PATTERNS = new ConcurrentHashMap<>();
 
     private McpJsonSchema() {}
@@ -51,11 +56,13 @@ final class McpJsonSchema {
         return validates(value, schema, definitions instanceof Map<?, ?> raw ? asSchema(raw) : null, 0);
     }
 
-    /** Returns a human-readable validation failure with JSON path, or {@code null} when valid. */
+    /** Returns human-readable validation failures with JSON paths, or {@code null} when valid. */
     static String explain(final Object value, final Map<String, Object> schema) {
         Objects.requireNonNull(schema, "schema");
         final Object definitions = schema.get("$defs");
-        return explain(value, schema, definitions instanceof Map<?, ?> raw ? asSchema(raw) : null, "$", 0);
+        final List<String> issues = new ArrayList<>();
+        explain(value, schema, definitions instanceof Map<?, ?> raw ? asSchema(raw) : null, "$", 0, issues);
+        return issues.isEmpty() ? null : String.join(ISSUE_SEPARATOR, issues);
     }
 
     private static final List<String> DISCRIMINATORS = List.of("operation", "action", "kind");
@@ -76,21 +83,41 @@ final class McpJsonSchema {
         return score;
     }
 
-    private static String explain(
+    private static void addIssue(final List<String> issues, final String message) {
+        if (issues.size() < MAX_EXPLAIN_ISSUES) {
+            issues.add(message);
+        }
+    }
+
+    private static void explain(
             final Object value,
             final Map<String, Object> schema,
             final Map<String, Object> definitions,
             final String path,
-            final int depth) {
-        if (depth > MAX_DEPTH) return path + " exceeds maximum schema nesting depth";
-        if (!jsonRepresentable(value)) return path + " is not JSON-representable";
-        if (schema.isEmpty()) return isJsonValue(value, depth) ? null : path + " is not a valid JSON value";
+            final int depth,
+            final List<String> issues) {
+        if (issues.size() >= MAX_EXPLAIN_ISSUES) return;
+        if (depth > MAX_DEPTH) {
+            addIssue(issues, path + " exceeds maximum schema nesting depth");
+            return;
+        }
+        if (!jsonRepresentable(value)) {
+            addIssue(issues, path + " is not JSON-representable");
+            return;
+        }
+        if (schema.isEmpty()) {
+            if (!isJsonValue(value, depth)) addIssue(issues, path + " is not a valid JSON value");
+            return;
+        }
         final Map<String, Object> resolved = resolve(schema, definitions);
-        if (resolved == null) return path + " references an unknown schema definition";
+        if (resolved == null) {
+            addIssue(issues, path + " references an unknown schema definition");
+            return;
+        }
 
         if (resolved.get("oneOf") instanceof List<?> alternatives) {
             int matches = 0;
-            String bestHint = null;
+            Map<String, Object> bestCandidate = null;
             int bestScore = -1;
             for (Object alternative : alternatives) {
                 if (alternative instanceof Map<?, ?> candidate) {
@@ -99,60 +126,75 @@ final class McpJsonSchema {
                         matches++;
                     } else if (relevance(value, candidateSchema) > bestScore) {
                         bestScore = relevance(value, candidateSchema);
-                        bestHint = explain(value, candidateSchema, definitions, path, depth + 1);
+                        bestCandidate = candidateSchema;
                     }
                 }
             }
             if (matches == 0) {
-                return bestHint != null ? bestHint : path + " matches none of the allowed oneOf variants";
+                if (bestCandidate != null) {
+                    explain(value, bestCandidate, definitions, path, depth + 1, issues);
+                } else {
+                    addIssue(issues, path + " matches none of the allowed oneOf variants");
+                }
+                return;
             }
             if (matches > 1) {
-                return path + " matches " + matches + " oneOf variants (expected exactly 1)";
+                addIssue(issues, path + " matches " + matches + " oneOf variants (expected exactly 1)");
+                return;
             }
         }
 
         if (resolved.containsKey("const") && !jsonEquals(value, resolved.get("const"))) {
-            return path + " must equal " + resolved.get("const");
+            addIssue(issues, path + " must equal " + resolved.get("const"));
+            return;
         }
         if (resolved.get("enum") instanceof List<?> values
                 && values.stream().noneMatch(candidate -> jsonEquals(value, candidate))) {
-            return path + " must be one of " + values + " (got " + value + ")";
+            addIssue(issues, path + " must be one of " + values + " (got " + value + ")");
+            return;
         }
         if (!admittedType(value, resolved)) {
-            return path + " has wrong type '" + jsonType(value) + "' (expected " + declaredTypes(resolved) + ")";
+            addIssue(
+                    issues,
+                    path + " has wrong type '" + jsonType(value) + "' (expected " + declaredTypes(resolved) + ")");
+            return;
         }
-        if (value == null) return null;
+        if (value == null) return;
 
         if (value instanceof String text) {
             final int length = text.codePointCount(0, text.length());
             if (!integerConstraint(length, resolved.get("minLength"), true)) {
-                return path + " length " + length + " is below minLength " + resolved.get("minLength");
+                addIssue(issues, path + " length " + length + " is below minLength " + resolved.get("minLength"));
+                return;
             }
             if (!integerConstraint(length, resolved.get("maxLength"), false)) {
-                return path + " length " + length + " exceeds maxLength " + resolved.get("maxLength");
+                addIssue(issues, path + " length " + length + " exceeds maxLength " + resolved.get("maxLength"));
+                return;
             }
             if (resolved.get("pattern") instanceof String expression) {
                 final Pattern pattern = compiled(expression);
                 if (pattern == null || !pattern.matcher(text).find()) {
-                    return path + " does not match pattern '" + expression + "'";
+                    addIssue(issues, path + " does not match pattern '" + expression + "'");
                 }
             }
         }
         if (value instanceof Number number && !withinBounds(number, resolved)) {
-            return path + " value " + number + " violates numeric bounds" + describeNumericBounds(resolved);
+            addIssue(issues, path + " value " + number + " violates numeric bounds" + describeNumericBounds(resolved));
+            return;
         }
         if (value instanceof List<?> values) {
             if (!integerConstraint(values.size(), resolved.get("minItems"), true)) {
-                return path + " has " + values.size() + " items (minItems " + resolved.get("minItems") + ")";
+                addIssue(issues, path + " has " + values.size() + " items (minItems " + resolved.get("minItems") + ")");
+                return;
             }
             if (!integerConstraint(values.size(), resolved.get("maxItems"), false)) {
-                return path + " has " + values.size() + " items (maxItems " + resolved.get("maxItems") + ")";
+                addIssue(issues, path + " has " + values.size() + " items (maxItems " + resolved.get("maxItems") + ")");
+                return;
             }
             if (resolved.get("items") instanceof Map<?, ?> itemSchema) {
                 final Map<String, Object> item = asSchema(itemSchema);
-                for (int i = 0; i < values.size(); i++) {
-                    final String detail = explain(values.get(i), item, definitions, path + "[" + i + "]", depth + 1);
-                    if (detail != null) return detail;
+                for (int i = 0; i < values.size() && issues.size() < MAX_EXPLAIN_ISSUES; i++) {
+                    explain(values.get(i), item, definitions, path + "[" + i + "]", depth + 1, issues);
                 }
             }
         }
@@ -161,37 +203,38 @@ final class McpJsonSchema {
             try {
                 object = asSchema(values);
             } catch (IllegalArgumentException invalidObject) {
-                return path + " contains a non-string key";
+                addIssue(issues, path + " contains a non-string key");
+                return;
             }
             final Map<String, Object> properties = objectMap(resolved.get("properties"));
             if (resolved.get("required") instanceof List<?> required) {
                 for (Object field : required) {
                     if (field instanceof String name && !object.containsKey(name)) {
-                        return path + " is missing required field '" + name + "'";
+                        addIssue(issues, path + " is missing required field '" + name + "'");
                     }
                 }
             }
             final Object additional = resolved.get("additionalProperties");
             for (Map.Entry<String, Object> entry : object.entrySet()) {
+                if (issues.size() >= MAX_EXPLAIN_ISSUES) break;
                 final String childPath = path + "." + entry.getKey();
                 final Object declared = properties == null ? null : properties.get(entry.getKey());
                 if (declared instanceof Map<?, ?> property) {
-                    final String detail =
-                            explain(entry.getValue(), asSchema(property), definitions, childPath, depth + 1);
-                    if (detail != null) return detail;
+                    explain(entry.getValue(), asSchema(property), definitions, childPath, depth + 1, issues);
                     continue;
                 }
                 if (Boolean.FALSE.equals(additional)) {
                     final Set<String> allowed = properties == null ? Set.of() : properties.keySet();
-                    return path + " contains unknown field '" + entry.getKey() + "' (allowed: " + allowed + ")";
+                    addIssue(
+                            issues,
+                            path + " contains unknown field '" + entry.getKey() + "' (allowed: " + allowed + ")");
+                    continue;
                 }
                 if (additional instanceof Map<?, ?> extra) {
-                    final String detail = explain(entry.getValue(), asSchema(extra), definitions, childPath, depth + 1);
-                    if (detail != null) return detail;
+                    explain(entry.getValue(), asSchema(extra), definitions, childPath, depth + 1, issues);
                 }
             }
         }
-        return null;
     }
 
     static boolean compatible(final List<Map<String, Object>> sources, final List<Map<String, Object>> destinations) {

@@ -65,6 +65,34 @@ final class McpGeometryTransformsTest {
         var extra = McpJsonSchema.explain(Map.of("count", 1, "name", "ok", "typo", true), schema);
         assertNotNull(extra);
         assertTrue(extra.contains("typo"), extra);
+
+        var multi = McpJsonSchema.explain(
+                Map.of("translate", Map.of("bad", 1), "bend", Map.of("test", 1)), McpGeometryTransforms.schema());
+        assertNotNull(multi);
+        assertTrue(multi.contains("$.translate") && multi.contains("$.bend"), multi);
+    }
+
+    @Test
+    void applyAcceptsTranslateAndScaleXyAliasesAndRejectsConflicts() {
+        var square = List.of(new Point2(0, 0), new Point2(10, 0), new Point2(0, 10), new Point2(10, 10));
+        var aliased = McpGeometryTransforms.apply(
+                square,
+                Map.of(
+                        "translate", Map.of("x", 5.0, "y", -3.0),
+                        "scale", Map.of("x", 2.0, "y", 1.0)));
+        assertEquals(0.0F, aliased.get(0).x(), 1e-4F);
+        assertEquals(20.0F, aliased.get(1).x(), 1e-4F);
+        assertEquals(-3.0F, aliased.get(0).y(), 1e-4F);
+
+        assertNull(McpJsonSchema.explain(
+                Map.of("translate", Map.of("x", 1, "y", 2), "scale", Map.of("x", 1.5, "y", 0.5)),
+                McpGeometryTransforms.schema()));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> McpGeometryTransforms.apply(square, Map.of("translate", Map.of("dx", 1.0, "x", 2.0))));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> McpGeometryTransforms.apply(square, Map.of("scale", Map.of("sx", 1.0, "x", 2.0))));
     }
 
     @Test

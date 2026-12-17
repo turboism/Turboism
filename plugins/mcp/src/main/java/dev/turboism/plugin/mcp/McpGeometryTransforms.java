@@ -99,8 +99,8 @@ final class McpGeometryTransforms {
         double dx = 0.0;
         double dy = 0.0;
         if (spec.get("translate") instanceof Map<?, ?> t) {
-            dx = optionalDouble(t, "dx", 0.0) * (relative ? width : ONE);
-            dy = optionalDouble(t, "dy", 0.0) * (relative ? height : ONE);
+            dx = aliasedDouble(t, "dx", "x", 0.0, "translate") * (relative ? width : ONE);
+            dy = aliasedDouble(t, "dy", "y", 0.0, "translate") * (relative ? height : ONE);
         }
 
         double sx = ONE;
@@ -108,8 +108,8 @@ final class McpGeometryTransforms {
         double scalePx = defaultPivotX;
         double scalePy = defaultPivotY;
         if (spec.get("scale") instanceof Map<?, ?> s) {
-            sx = optionalDouble(s, "sx", ONE);
-            sy = optionalDouble(s, "sy", ONE);
+            sx = aliasedDouble(s, "sx", "x", ONE, "scale");
+            sy = aliasedDouble(s, "sy", "y", ONE, "scale");
             scalePx = resolvePivot(s, "pivotX", minX, width, defaultPivotX, relative);
             scalePy = resolvePivot(s, "pivotY", minY, height, defaultPivotY, relative);
         }
@@ -360,7 +360,11 @@ final class McpGeometryTransforms {
                         McpSchemas.entry(
                                 "translate",
                                 McpSchemas.object(
-                                        McpSchemas.properties(McpSchemas.entry("dx", num), McpSchemas.entry("dy", num)),
+                                        McpSchemas.properties(
+                                                McpSchemas.entry("dx", num),
+                                                McpSchemas.entry("dy", num),
+                                                McpSchemas.entry("x", num),
+                                                McpSchemas.entry("y", num)),
                                         List.of())),
                         McpSchemas.entry(
                                 "scale",
@@ -368,6 +372,8 @@ final class McpGeometryTransforms {
                                         McpSchemas.properties(
                                                 McpSchemas.entry("sx", num),
                                                 McpSchemas.entry("sy", num),
+                                                McpSchemas.entry("x", num),
+                                                McpSchemas.entry("y", num),
                                                 McpSchemas.entry("pivotX", num),
                                                 McpSchemas.entry("pivotY", num)),
                                         List.of())),
@@ -579,6 +585,21 @@ final class McpGeometryTransforms {
         }
         final double raw = optionalDouble(map, key, fallback);
         return relative ? min + raw * span : raw;
+    }
+
+    private static double aliasedDouble(
+            final Map<?, ?> map,
+            final String canonicalKey,
+            final String aliasKey,
+            final double fallback,
+            final String container) {
+        final boolean hasCanonical = map.containsKey(canonicalKey) && map.get(canonicalKey) != null;
+        final boolean hasAlias = map.containsKey(aliasKey) && map.get(aliasKey) != null;
+        if (hasCanonical && hasAlias) {
+            throw new IllegalArgumentException(
+                    container + " must not specify both '" + canonicalKey + "' and '" + aliasKey + "'");
+        }
+        return optionalDouble(map, hasCanonical ? canonicalKey : aliasKey, fallback);
     }
 
     private static double optionalDouble(final Map<?, ?> map, final String key, final double fallback) {
