@@ -18,7 +18,7 @@ final class McpGuideResources {
     private static final String MODELING_REFERENCE_NAME = "modeling-reference";
     private static final String MODELING_REFERENCE_TITLE = "Live2D Modeling Reference";
     private static final String MODELING_REFERENCE_DESCRIPTION =
-            "Live2D rigging guide for proportion-based head and body motion, facial grids, optional bindings, physics and texture atlases.";
+            "Live2D rigging guide for connected-layer deformation, proportion-based head and body motion, hair coverage, blink lash grids, optional bindings, physics and texture atlas packing.";
     private static final String MIME_TYPE_MARKDOWN = "text/markdown";
 
     private static final String KEY_URI = "uri";
