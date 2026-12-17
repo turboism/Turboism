@@ -87,22 +87,36 @@ public interface CubismJvmSettingsService {
     }
 
     /**
-     * Launcher preference: when true, the next managed Cubism launch adds
+     * Launcher preference: the garbage collector applied to the next managed
+     * Cubism launch. {@link GcMode#G1} is the default and emits no extra GC
+     * flag so HotSpot uses its default G1GC. {@link GcMode#ZGC} appends
      * {@code -XX:+UseZGC} with {@code -XX:ZUncommitDelay=15},
      * {@code -XX:ZCollectionInterval=30}, and (under {@link MemoryProfile#SYSTEM})
-     * a physical-RAM-derived {@code -XX:SoftMaxHeapSize} while leaving
-     * {@code MaxHeapSize} uncapped.
-     * Launch-time flag — takes effect on the next launch only.
-     * Off by default; users enable it explicitly when pause latency matters more
-     * than default collector behavior.
+     * a physical-RAM-derived {@code -XX:SoftMaxHeapSize}. {@link GcMode#SHENANDOAH}
+     * appends {@code -XX:+UseShenandoahGC} and the same soft heap bound under
+     * {@link MemoryProfile#SYSTEM}. Launch-time setting — takes effect on the
+     * next launch only.
+     */
+    default GcMode gcMode() {
+        return zgc() ? GcMode.ZGC : GcMode.G1;
+    }
+
+    /** Persists the garbage collector launcher preference. */
+    default GcMode saveGcMode(final GcMode value) {
+        throw new IllegalStateException("Cubism JVM settings are unavailable");
+    }
+
+    /**
+     * Legacy compatibility accessor: returns {@code true} when {@link #gcMode()}
+     * is {@link GcMode#ZGC}.
      */
     default boolean zgc() {
         return false;
     }
 
-    /** Persists the ZGC launcher preference. */
+    /** Legacy compatibility mutator: persists {@link GcMode#ZGC} when true or {@link GcMode#G1} when false. */
     default boolean saveZgc(final boolean value) {
-        throw new IllegalStateException("Cubism JVM settings are unavailable");
+        return saveGcMode(value ? GcMode.ZGC : GcMode.G1) == GcMode.ZGC;
     }
 
     /**
@@ -273,6 +287,57 @@ public interface CubismJvmSettingsService {
                 if (candidate.configValue.equals(normalized)) return candidate;
             }
             throw new IllegalArgumentException("unsupported Cubism JVM: " + value);
+        }
+    }
+
+    /**
+     * Which garbage collector the managed launcher configures for the next
+     * Cubism start. {@link #G1} emits no collector flag and relies on HotSpot's
+     * default G1GC. {@link #ZGC} enables ZGC with prompt heap uncommit and soft
+     * heap bounds. {@link #SHENANDOAH} enables Shenandoah GC with the same soft
+     * heap bound under {@link MemoryProfile#SYSTEM}.
+     */
+    enum GcMode {
+        G1("g1"),
+        ZGC("zgc"),
+        SHENANDOAH("shenandoah");
+
+        private final String configValue;
+
+        GcMode(final String configValue) {
+            this.configValue = configValue;
+        }
+
+        /** @return the normalized persisted configuration value */
+        public String configValue() {
+            return configValue;
+        }
+
+        /**
+         * Resolves a GC mode from persisted configuration.
+         *
+         * @param value persisted value
+         * @return the matching GC mode
+         * @throws IllegalArgumentException when the value is unsupported
+         */
+        public static GcMode fromConfig(final String value) {
+            final String normalized = value == null ? "" : value.trim().toLowerCase(Locale.ROOT);
+            for (GcMode candidate : values()) {
+                if (candidate.configValue.equals(normalized)) return candidate;
+            }
+            throw new IllegalArgumentException("unsupported GC mode: " + value);
+        }
+
+        /**
+         * Fail-closed resolution for reads: an absent, blank, or unrecognized
+         * persisted value yields {@link #G1}.
+         */
+        public static GcMode fromConfigOrG1(final String value) {
+            try {
+                return fromConfig(value);
+            } catch (IllegalArgumentException unsupported) {
+                return G1;
+            }
         }
     }
 

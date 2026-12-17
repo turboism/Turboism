@@ -874,7 +874,7 @@ final class ConfigMerge {
             "skipUpdateCheck", "skipSplash", "skipInformation", "separateExportSaveDirectory");
     private static final Set<String> GUIDE_FIELDS = Set.of("showOnStartup");
     private static final Set<String> LAUNCHER_FIELDS = Set.of(
-            "cubismJvm", "graalVmPath", "zgc", "memoryProfile",
+            "cubismJvm", "graalVmPath", "gc", "zgc", "memoryProfile",
             "modelUpdateSkip", "incrementalUpdate", "incrementalUpdateAffecters", "uniformLocationCache", "uploadElision", "meshSetupElision",
             "inputPathElision", "mesaGlThread", "asyncReadback", "meshInterpolation", "shaderUniform", "matrixScratch",
             "imageArchiveReuse", "floatArrayParseCache", "textureUploadPreparation", "warpPositionProjection", "reinitPairElision",
@@ -892,6 +892,7 @@ final class ConfigMerge {
             "clipMaskDeduplication", "clipMaskScissorClear", "extendedInterpolationIncrementalSetup", "modelInstanceCoalesce", "inspectorPropertyBypass",
             "extendedInterpolationSiblingElision", "warpGridInterpolation", "warpNormalPointElision", "cameraMatrixCache",
             "renderPassTraversal", "meshHitTest", "sceneHandlerCache", "cursorValidationElision", "parameterRowRepaint", "warpDeformEditAcceleration");
+    private static final Set<String> GC_MODES = Set.of("g1", "zgc", "shenandoah");
     private static final Set<String> MEMORY_PROFILES =
             Set.of("system", "balanced4g", "balanced4gFastSoft");
     private static final Set<String> CUBISM_JVMS = Set.of("graalvm", "bundled");
@@ -1029,6 +1030,13 @@ final class ConfigMerge {
                 if (!(cubismJvm instanceof String) || !CUBISM_JVMS.contains(cubismJvm)) {
                     throw new ConfigException(
                             "existing config.json launcher.cubismJvm is invalid: " + cubismJvm);
+                }
+            }
+            if (launcher.containsKey("gc")) {
+                final Object gc = launcher.get("gc");
+                if (!(gc instanceof String) || !GC_MODES.contains(gc)) {
+                    throw new ConfigException(
+                            "existing config.json launcher.gc is invalid: " + gc);
                 }
             }
             if (launcher.containsKey("memoryProfile")) {
@@ -1282,6 +1290,10 @@ final class ConfigMerge {
             final Object graalVmPath = sourceLauncher.get("graalVmPath");
             if (graalVmPath instanceof String && validGraalVmPath((String) graalVmPath)) {
                 launcher.put("graalVmPath", graalVmPath);
+            }
+            final Object gc = sourceLauncher.get("gc");
+            if (gc instanceof String && GC_MODES.contains(gc)) {
+                launcher.put("gc", gc);
             }
             final Object profile = sourceLauncher.get("memoryProfile");
             if (profile instanceof String && MEMORY_PROFILES.contains(profile)) {

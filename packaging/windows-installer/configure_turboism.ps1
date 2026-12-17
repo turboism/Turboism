@@ -370,12 +370,17 @@ function Assert-RuntimeConfigV1 {
     if ($null -ne $launcherProperty) {
         $launcher = $launcherProperty.Value
         Assert-RuntimeAllowedProperties $launcher @(
-            "cubismJvm", "graalVmPath", "zgc", "memoryProfile", "modelUpdateSkip", "incrementalUpdate", "incrementalUpdateAffecters", "uniformLocationCache", "uploadElision", "meshSetupElision", "inputPathElision", "mesaGlThread", "asyncReadback", "meshInterpolation", "shaderUniform", "matrixScratch", "imageArchiveReuse", "floatArrayParseCache", "textureUploadPreparation", "warpPositionProjection", "reinitPairElision", "clipMaskDeduplication", "clipMaskScissorClear", "extendedInterpolationIncrementalSetup", "modelInstanceCoalesce", "inspectorPropertyBypass", "extendedInterpolationSiblingElision", "warpGridInterpolation", "warpNormalPointElision", "cameraMatrixCache", "renderPassTraversal", "meshHitTest", "sceneHandlerCache", "cursorValidationElision", "parameterRowRepaint", "warpDeformEditAcceleration"
+            "cubismJvm", "graalVmPath", "gc", "zgc", "memoryProfile", "modelUpdateSkip", "incrementalUpdate", "incrementalUpdateAffecters", "uniformLocationCache", "uploadElision", "meshSetupElision", "inputPathElision", "mesaGlThread", "asyncReadback", "meshInterpolation", "shaderUniform", "matrixScratch", "imageArchiveReuse", "floatArrayParseCache", "textureUploadPreparation", "warpPositionProjection", "reinitPairElision", "clipMaskDeduplication", "clipMaskScissorClear", "extendedInterpolationIncrementalSetup", "modelInstanceCoalesce", "inspectorPropertyBypass", "extendedInterpolationSiblingElision", "warpGridInterpolation", "warpNormalPointElision", "cameraMatrixCache", "renderPassTraversal", "meshHitTest", "sceneHandlerCache", "cursorValidationElision", "parameterRowRepaint", "warpDeformEditAcceleration"
         ) "launcher"
         $cubismJvm = $launcher.PSObject.Properties["cubismJvm"]
         if ($null -ne $cubismJvm -and ($cubismJvm.Value -isnot [string] `
             -or @("graalvm", "bundled") -cnotcontains $cubismJvm.Value)) {
             throw "launcher.cubismJvm is invalid"
+        }
+        $gc = $launcher.PSObject.Properties["gc"]
+        if ($null -ne $gc -and ($gc.Value -isnot [string] `
+            -or @("g1", "zgc", "shenandoah") -cnotcontains $gc.Value)) {
+            throw "launcher.gc is invalid"
         }
         $memoryProfile = $launcher.PSObject.Properties["memoryProfile"]
         if ($null -ne $memoryProfile -and ($memoryProfile.Value -isnot [string] `
@@ -662,6 +667,15 @@ function Convert-RuntimeConfigToV1 {
             }
             else { [void]$dropped.Add("launcher.graalVmPath") }
         }
+        $gc = $source.PSObject.Properties["gc"]
+        if ($null -ne $gc) {
+            if ($gc.Value -is [string] -and @(
+                "g1", "zgc", "shenandoah"
+            ) -ccontains $gc.Value) {
+                $launcher["gc"] = $gc.Value
+            }
+            else { [void]$dropped.Add("launcher.gc") }
+        }
         $memoryProfile = $source.PSObject.Properties["memoryProfile"]
         if ($null -ne $memoryProfile) {
             if ($memoryProfile.Value -is [string] -and @(
@@ -680,7 +694,7 @@ function Convert-RuntimeConfigToV1 {
             }
         }
         foreach ($property in $source.PSObject.Properties) {
-            if (@("cubismJvm", "graalVmPath", "zgc", "memoryProfile",
+            if (@("cubismJvm", "graalVmPath", "gc", "zgc", "memoryProfile",
                 "modelUpdateSkip", "incrementalUpdate", "incrementalUpdateAffecters", "uniformLocationCache",
                 "uploadElision", "meshSetupElision", "inputPathElision", "mesaGlThread", "asyncReadback", "meshInterpolation", "shaderUniform", "matrixScratch", "imageArchiveReuse", "floatArrayParseCache", "textureUploadPreparation", "warpPositionProjection", "reinitPairElision", "clipMaskDeduplication", "clipMaskScissorClear", "extendedInterpolationIncrementalSetup", "modelInstanceCoalesce", "inspectorPropertyBypass", "extendedInterpolationSiblingElision", "warpGridInterpolation", "warpNormalPointElision", "cameraMatrixCache", "renderPassTraversal", "meshHitTest", "sceneHandlerCache", "cursorValidationElision", "parameterRowRepaint", "warpDeformEditAcceleration") -cnotcontains $property.Name) {
                 [void]$dropped.Add("launcher." + $property.Name)

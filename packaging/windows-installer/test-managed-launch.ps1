@@ -143,6 +143,20 @@ if ($JdkParserOnly) {
         $rootInvalid = $false
         try { Get-CubismManagedJdkOptionTokens -TurboismHome $zgcHome } catch { $rootInvalid = $true }
         Assert-ManagedLaunch $rootInvalid "a non-object config cannot silently enable edge ownership"
+        [System.IO.File]::WriteAllText((Join-Path $zgcHome "config.json"), '{"launcher":{"gc":"g1"}}')
+        $g1Tokens = Get-CubismManagedJdkOptionTokens -TurboismHome $zgcHome
+        Assert-ManagedLaunch ($g1Tokens -notcontains '-XX:+UseZGC' -and $g1Tokens -notcontains '-XX:+UseShenandoahGC') "launcher.gc=g1 emits no alternate GC flags"
+        Assert-ManagedLaunch (@($g1Tokens | Where-Object { $_ -like '-XX:SoftMaxHeapSize=*' }).Count -eq 0) "launcher.gc=g1 omits SoftMaxHeapSize"
+        [System.IO.File]::WriteAllText((Join-Path $zgcHome "config.json"), '{"launcher":{"gc":"zgc"}}')
+        $gcZgcTokens = Get-CubismManagedJdkOptionTokens -TurboismHome $zgcHome
+        Assert-ManagedLaunch ($gcZgcTokens -contains '-XX:+UseZGC' -and $gcZgcTokens -contains '-XX:ZUncommitDelay=15' -and $gcZgcTokens -contains '-XX:ZCollectionInterval=30') "launcher.gc=zgc emits ZGC and tuning flags"
+        [System.IO.File]::WriteAllText((Join-Path $zgcHome "config.json"), '{"launcher":{"gc":"shenandoah"}}')
+        $shenandoahTokens = Get-CubismManagedJdkOptionTokens -TurboismHome $zgcHome
+        Assert-ManagedLaunch ($shenandoahTokens -contains '-XX:+UseShenandoahGC') "launcher.gc=shenandoah emits -XX:+UseShenandoahGC"
+        Assert-ManagedLaunch ($shenandoahTokens -notcontains '-XX:+UseZGC' -and $shenandoahTokens -notcontains '-XX:ZUncommitDelay=15' -and $shenandoahTokens -notcontains '-XX:ZCollectionInterval=30') "launcher.gc=shenandoah omits ZGC-only flags"
+        [System.IO.File]::WriteAllText((Join-Path $zgcHome "config.json"), '{"launcher":{"gc":"serial"}}')
+        $badGcTokens = Get-CubismManagedJdkOptionTokens -TurboismHome $zgcHome 3>$null
+        Assert-ManagedLaunch ($badGcTokens -notcontains '-XX:+UseZGC' -and $badGcTokens -notcontains '-XX:+UseShenandoahGC') "malformed launcher.gc falls back to g1"
         [System.IO.File]::WriteAllText((Join-Path $zgcHome "config.json"), '{"launcher":{"zgc":true}}')
         $zgcTokens = Get-CubismManagedJdkOptionTokens -TurboismHome $zgcHome
         Assert-ManagedLaunch ($zgcTokens -contains '-XX:+UseZGC') "managed options append -XX:+UseZGC when launcher.zgc is true"

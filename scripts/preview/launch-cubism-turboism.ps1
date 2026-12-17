@@ -311,11 +311,11 @@ if ($ProbeAgent) {
 
 function Read-PreviewZgcPreference {
     param([string]$TurboismHome)
-    # Matches the managed launcher's default-off semantics: absent
-    # config/field means disabled; only an explicit true opts in.
+    # Matches the managed launcher's default-g1 semantics: absent config/field
+    # resolves to "g1"; legacy launcher.zgc=true resolves to "zgc".
     $config = Join-Path $TurboismHome "config.json"
     if (-not (Test-Path -LiteralPath $config -PathType Leaf)) {
-        return $false
+        return "g1"
     }
     if ((Get-Item -LiteralPath $config).Length -gt 65536) {
         throw "Turboism config exceeds 64 KiB: $config"
@@ -328,16 +328,27 @@ function Read-PreviewZgcPreference {
     }
     $launcherProperty = $document.PSObject.Properties["launcher"]
     if ($null -eq $launcherProperty -or $null -eq $launcherProperty.Value) {
-        return $false
+        return "g1"
+    }
+    $gcProperty = $launcherProperty.Value.PSObject.Properties["gc"]
+    if ($null -ne $gcProperty -and $null -ne $gcProperty.Value) {
+        $value = $gcProperty.Value
+        if ($value -isnot [string] -or
+            @("g1", "zgc", "shenandoah") -cnotcontains [string]$value) {
+            Write-Warning "Turboism launcher.gc setting is invalid; falling back to g1"
+            return "g1"
+        }
+        return [string]$value
     }
     $zgcProperty = $launcherProperty.Value.PSObject.Properties["zgc"]
     if ($null -eq $zgcProperty -or $null -eq $zgcProperty.Value) {
-        return $false
+        return "g1"
     }
     if ($zgcProperty.Value -isnot [bool]) {
         throw "Turboism launcher.zgc setting is invalid"
     }
-    return [bool]$zgcProperty.Value
+    if ([bool]$zgcProperty.Value) { return "zgc" }
+    return "g1"
 }
 
 function Read-PreviewMemoryProfile {
@@ -418,12 +429,18 @@ switch ($previewMemoryProfile) {
     }
     default { $javaArgs += "-XX:MaxRAMPercentage=100" }
 }
-if (Read-PreviewZgcPreference -TurboismHome $previewRoot) {
-    $javaArgs += "-XX:+UseZGC"
-    # Mirror the managed launcher: return freed heap promptly and bound burst
-    # growth softly while keeping MaxHeapSize uncapped under the system profile.
-    $javaArgs += "-XX:ZUncommitDelay=15"
-    $javaArgs += "-XX:ZCollectionInterval=30"
+$previewGcMode = Read-PreviewZgcPreference -TurboismHome $previewRoot
+if ($previewGcMode -eq "zgc" -or $previewGcMode -eq "shenandoah") {
+    if ($previewGcMode -eq "zgc") {
+        $javaArgs += "-XX:+UseZGC"
+        # Mirror the managed launcher: return freed heap promptly and bound burst
+        # growth softly while keeping MaxHeapSize uncapped under the system profile.
+        $javaArgs += "-XX:ZUncommitDelay=15"
+        $javaArgs += "-XX:ZCollectionInterval=30"
+    }
+    else {
+        $javaArgs += "-XX:+UseShenandoahGC"
+    }
     if ($previewMemoryProfile -eq "system" -and -not $externalHeapLimit) {
         $totalRamBytes = [int64]0
         try {

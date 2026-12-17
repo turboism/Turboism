@@ -178,7 +178,7 @@ public final class CoreShell implements ShellHandle {
         context.disposableScope()
                 .register(context.services()
                         .require(UiHostCapabilityService.class)
-                        .contributeSettings(CubismJvmSettingsContribution.createZgcToggle(
+                        .contributeSettings(CubismJvmSettingsContribution.createGcMode(
                                 localization(context), services.cubismJvmSettings())));
         context.disposableScope()
                 .register(context.services()

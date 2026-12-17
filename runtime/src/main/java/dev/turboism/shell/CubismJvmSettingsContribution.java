@@ -49,7 +49,7 @@ final class CubismJvmSettingsContribution {
         return java.util.Optional.ofNullable(
                 switch (contributionId) {
                     case "cubism-disable-auto-backup" -> "settings.cubism-jvm.disable-auto-backup.tooltip";
-                    case "cubism-zgc" -> "settings.cubism-jvm.zgc.tooltip";
+                    case "cubism-gc" -> "settings.cubism-jvm.gc.tooltip";
                     case CONTRIBUTION_ID -> "settings.cubism-jvm.tooltip";
                     case "cubism-memory-profile" -> "settings.cubism-jvm.memory-profile.tooltip";
                     case OptimizationSettingsContribution.PRESET_CONTRIBUTION_ID ->
@@ -141,7 +141,7 @@ final class CubismJvmSettingsContribution {
         return new SettingsContribution(
                 "cubism-disable-auto-backup",
                 new SettingsTab("performance", i18n.text("settings.tab.performance"), OptionalInt.of(200)),
-                OptionalInt.of(112),
+                OptionalInt.of(111),
                 new SettingsControl.Toggle(
                         "cubism-disable-auto-backup",
                         i18n.text("settings.cubism-jvm.disable-auto-backup"),
@@ -151,24 +151,33 @@ final class CubismJvmSettingsContribution {
     }
 
     /**
-     * Launch-time preference: appends {@code -XX:+UseZGC} with
-     * {@code -XX:ZUncommitDelay=15}, {@code -XX:ZCollectionInterval=30}, and
-     * (under the {@code system} memory profile) a physical-RAM-derived
-     * {@code -XX:SoftMaxHeapSize} while leaving {@code MaxHeapSize} uncapped.
+     * Launch-time preference: selects the garbage collector for the next
+     * managed Cubism start ({@code g1}, {@code zgc}, or {@code shenandoah}).
      * No live apply — the current JVM cannot change collectors mid-process.
      */
-    static SettingsContribution createZgcToggle(
-            final PluginLocalization i18n, final CubismJvmSettingsService settings) {
+    static SettingsContribution createGcMode(final PluginLocalization i18n, final CubismJvmSettingsService settings) {
         Objects.requireNonNull(i18n, "i18n");
         Objects.requireNonNull(settings, "settings");
         return new SettingsContribution(
-                "cubism-zgc",
+                "cubism-gc",
                 new SettingsTab("performance", i18n.text("settings.tab.performance"), OptionalInt.of(200)),
-                OptionalInt.of(111),
-                new SettingsControl.Toggle(
-                        "cubism-zgc",
-                        i18n.text("settings.cubism-jvm.zgc"),
-                        SettingsBinding.of(settings::zgc, settings::saveZgc)));
+                OptionalInt.of(112),
+                new SettingsControl.Choice(
+                        "cubism-gc",
+                        i18n.text("settings.cubism-jvm.gc"),
+                        List.of(
+                                new SettingsControl.Option(
+                                        CubismJvmSettingsService.GcMode.G1.configValue(),
+                                        i18n.text("settings.cubism-jvm.gc.g1")),
+                                new SettingsControl.Option(
+                                        CubismJvmSettingsService.GcMode.ZGC.configValue(),
+                                        i18n.text("settings.cubism-jvm.gc.zgc")),
+                                new SettingsControl.Option(
+                                        CubismJvmSettingsService.GcMode.SHENANDOAH.configValue(),
+                                        i18n.text("settings.cubism-jvm.gc.shenandoah"))),
+                        SettingsBinding.of(
+                                () -> settings.gcMode().configValue(),
+                                value -> settings.saveGcMode(CubismJvmSettingsService.GcMode.fromConfig(value)))));
     }
 
     /**

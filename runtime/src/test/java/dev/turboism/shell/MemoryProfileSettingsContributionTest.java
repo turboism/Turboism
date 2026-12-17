@@ -3,6 +3,7 @@ package dev.turboism.shell;
 import static org.junit.jupiter.api.Assertions.*;
 
 import dev.turboism.internal.core.CubismJvmSettingsService;
+import dev.turboism.internal.core.CubismJvmSettingsService.GcMode;
 import dev.turboism.internal.core.CubismJvmSettingsService.MemoryProfile;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.ui.settings.SettingsControl;
@@ -15,6 +16,7 @@ class MemoryProfileSettingsContributionTest {
 
     private static class Settings implements CubismJvmSettingsService {
         final AtomicReference<MemoryProfile> stored = new AtomicReference<>(MemoryProfile.SYSTEM);
+        final AtomicReference<GcMode> storedGc = new AtomicReference<>(GcMode.G1);
 
         @Override
         public CubismJvm read() {
@@ -23,6 +25,17 @@ class MemoryProfileSettingsContributionTest {
 
         @Override
         public CubismJvm save(CubismJvm value) {
+            return value;
+        }
+
+        @Override
+        public GcMode gcMode() {
+            return storedGc.get();
+        }
+
+        @Override
+        public GcMode saveGcMode(GcMode value) {
+            storedGc.set(value);
             return value;
         }
 
@@ -69,6 +82,23 @@ class MemoryProfileSettingsContributionTest {
         assertEquals("performance", contribution.tab().id());
         var note = assertInstanceOf(SettingsControl.Note.class, contribution.control());
         assertEquals("settings.cubism-jvm.memory-profile-note", note.label());
+    }
+
+    @Test
+    void gcChoiceDefaultsToG1AndExposesZgcAndShenandoah() {
+        Settings settings = new Settings();
+        var contribution = CubismJvmSettingsContribution.createGcMode(i18n(), settings);
+        assertEquals("cubism-gc", contribution.id());
+        assertEquals("performance", contribution.tab().id());
+        var choice = assertInstanceOf(SettingsControl.Choice.class, contribution.control());
+        assertEquals(
+                java.util.List.of("g1", "zgc", "shenandoah"),
+                choice.options().stream().map(SettingsControl.Option::value).toList());
+        assertEquals("g1", choice.binding().read());
+        choice.binding().write("shenandoah");
+        assertEquals(GcMode.SHENANDOAH, settings.storedGc.get());
+        choice.binding().write("zgc");
+        assertEquals(GcMode.ZGC, settings.storedGc.get());
     }
 
     private static PluginLocalization i18n() {

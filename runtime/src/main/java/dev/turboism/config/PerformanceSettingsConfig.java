@@ -65,7 +65,7 @@ public final class PerformanceSettingsConfig {
         CUBISM_JVM("cubismJvm", true, "bundled"),
         GRAAL_VM_PATH("graalVmPath", true, ""),
         REDUCE_AUTO_BACKUP("reduceAutoBackup", false, "false"),
-        ZGC("zgc", true, "false"),
+        GC("gc", true, "g1"),
         MEMORY_PROFILE("memoryProfile", true, "system");
 
         private final String key;
@@ -93,13 +93,13 @@ public final class PerformanceSettingsConfig {
         /** Whether this is one of the native optimization switches. */
         public boolean nativeOptimization() {
             return switch (this) {
-                case CUBISM_JVM, GRAAL_VM_PATH, REDUCE_AUTO_BACKUP, ZGC, MEMORY_PROFILE -> false;
+                case CUBISM_JVM, GRAAL_VM_PATH, REDUCE_AUTO_BACKUP, GC, MEMORY_PROFILE -> false;
                 default -> true;
             };
         }
         /** Whether this field stores a boolean. */
         public boolean booleanValue() {
-            return nativeOptimization() || this == REDUCE_AUTO_BACKUP || this == ZGC;
+            return nativeOptimization() || this == REDUCE_AUTO_BACKUP;
         }
         /** Platform default used only when the user has not made an explicit choice. */
         public String defaultValue(boolean proton) {
@@ -166,6 +166,9 @@ public final class PerformanceSettingsConfig {
         Map<Field, Value> values = new EnumMap<>(Field.class);
         for (Field field : Field.values()) {
             JsonNode node = (field.launcher ? root.path(LAUNCHER_FIELD) : root).get(field.key);
+            if (node == null && field == Field.GC) {
+                node = root.path(LAUNCHER_FIELD).get(RuntimeConfigKeys.ZGC);
+            }
             String value = saved(root, field, proton);
             String source = node == null ? "platform-default" : "global-config";
             final String overridden = jvmOverride(field);
@@ -199,6 +202,12 @@ public final class PerformanceSettingsConfig {
             }
             if (shouldPromoteOnRead(optimizationDefaultsVersion(rootObject), field) && isExplicitFalse(node)) {
                 return Boolean.TRUE.toString();
+            }
+        }
+        if (field == Field.GC && (node == null || node.isNull())) {
+            final JsonNode legacyZgc = root.path(LAUNCHER_FIELD).get(RuntimeConfigKeys.ZGC);
+            if (legacyZgc != null && legacyZgc.isBoolean() && legacyZgc.booleanValue()) {
+                return dev.turboism.internal.core.CubismJvmSettingsService.GcMode.ZGC.configValue();
             }
         }
         return node == null || node.isNull() ? field.defaultValue(proton) : node.asText();
@@ -378,8 +387,11 @@ public final class PerformanceSettingsConfig {
                 parent.put(field.key, Boolean.parseBoolean(value));
             } else {
                 parent.put(field.key, value);
+                if (field == Field.GC) {
+                    parent.remove(RuntimeConfigKeys.ZGC);
+                }
             }
-            if (field.nativeOptimization() || field == Field.ZGC) {
+            if (field.nativeOptimization() || field == Field.GC) {
                 root.put(OPTIMIZATION_DEFAULTS_VERSION_FIELD, CURRENT_OPTIMIZATION_DEFAULTS_VERSION);
             }
             return root;

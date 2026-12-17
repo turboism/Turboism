@@ -71,26 +71,55 @@ class CubismJvmSettingsFileServiceTest {
     }
 
     @Test
-    void zgcDefaultsToFalse() throws Exception {
+    void gcModeDefaultsToG1() throws Exception {
         try (CubismJvmSettingsFileService service = service(Map.of())) {
+            assertEquals(CubismJvmSettingsService.GcMode.G1, service.gcMode());
             assertFalse(service.zgc());
         }
     }
 
     @Test
-    void zgcRoundTripsThroughLauncherConfig() throws Exception {
+    void gcModeRoundTripsThroughLauncherConfig() throws Exception {
         try (CubismJvmSettingsFileService service = service(Map.of())) {
-            service.saveZgc(false);
+            service.saveGcMode(CubismJvmSettingsService.GcMode.SHENANDOAH);
+            assertEquals(CubismJvmSettingsService.GcMode.SHENANDOAH, service.gcMode());
             assertFalse(service.zgc());
-            assertTrue(Files.readString(home.resolve("config.json")).contains("\"zgc\" : false"));
-            service.saveZgc(true);
+            assertTrue(Files.readString(home.resolve("config.json")).contains("\"gc\" : \"shenandoah\""));
+            service.saveGcMode(CubismJvmSettingsService.GcMode.ZGC);
+            assertEquals(CubismJvmSettingsService.GcMode.ZGC, service.gcMode());
             assertTrue(service.zgc());
-            assertTrue(Files.readString(home.resolve("config.json")).contains("\"zgc\" : true"));
+            assertTrue(Files.readString(home.resolve("config.json")).contains("\"gc\" : \"zgc\""));
+            service.saveGcMode(CubismJvmSettingsService.GcMode.G1);
+            assertEquals(CubismJvmSettingsService.GcMode.G1, service.gcMode());
+            assertFalse(service.zgc());
+            assertTrue(Files.readString(home.resolve("config.json")).contains("\"gc\" : \"g1\""));
         }
     }
 
     @Test
-    void zgcSurvivesBesideOtherLauncherFields() throws Exception {
+    void legacyZgcTrueReadsAsZgcAndSaveGcRemovesLegacyKey() throws Exception {
+        Files.writeString(home.resolve("config.json"), """
+                {
+                  "format": "turboism.runtime.config",
+                  "schemaVersion": 1,
+                  "worktreeId": "turboism-runtime",
+                  "launcher": {"zgc": true}
+                }
+                """);
+        try (CubismJvmSettingsFileService service =
+                new CubismJvmSettingsFileService(new RuntimeConfigRepository(home, ignored -> {}), home, Map.of())) {
+            assertEquals(CubismJvmSettingsService.GcMode.ZGC, service.gcMode());
+            assertTrue(service.zgc());
+            service.saveGcMode(CubismJvmSettingsService.GcMode.SHENANDOAH);
+            assertEquals(CubismJvmSettingsService.GcMode.SHENANDOAH, service.gcMode());
+            final String saved = Files.readString(home.resolve("config.json"));
+            assertTrue(saved.contains("\"gc\" : \"shenandoah\""));
+            assertFalse(saved.contains("\"zgc\""));
+        }
+    }
+
+    @Test
+    void gcModeSurvivesBesideOtherLauncherFields() throws Exception {
         try (CubismJvmSettingsFileService service = service(Map.of())) {
             service.save(CubismJvmSettingsService.CubismJvm.GRAALVM);
             service.saveZgc(false);
@@ -99,7 +128,7 @@ class CubismJvmSettingsFileServiceTest {
             assertTrue(service.zgc());
             final String saved = Files.readString(home.resolve("config.json"));
             assertTrue(saved.contains("cubismJvm"));
-            assertTrue(saved.contains("\"zgc\" : true"));
+            assertTrue(saved.contains("\"gc\" : \"zgc\""));
         }
     }
 

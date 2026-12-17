@@ -66,7 +66,7 @@ class PerformanceSettingsConfigTest {
                             field.key());
                 }
             }
-            assertEquals("false", Field.ZGC.defaultValue(proton));
+            assertEquals("g1", Field.GC.defaultValue(proton));
             assertEquals("bundled", Field.CUBISM_JVM.defaultValue(proton));
         }
     }
@@ -103,6 +103,7 @@ class PerformanceSettingsConfigTest {
                     : switch (field) {
                         case CUBISM_JVM -> "bundled";
                         case GRAAL_VM_PATH -> "D:/GraalVM";
+                        case GC -> "shenandoah";
                         case MEMORY_PROFILE -> "balanced4g";
                         default -> throw new AssertionError(field);
                     };
@@ -152,7 +153,8 @@ class PerformanceSettingsConfigTest {
             assertEquals("not-observed", statuses.get("reduceAutoBackup").actual());
             assertEquals(
                     System.getProperty("java.home"), statuses.get("graalVmPath").actual());
-            assertTrue(repository.read().path("launcher").path("zgc").booleanValue());
+            assertEquals("zgc", repository.read().path("launcher").path("gc").textValue());
+            assertTrue(repository.read().path("launcher").path("zgc").isMissingNode());
             assertEquals(
                     "system",
                     repository.read().path("launcher").path("memoryProfile").textValue());

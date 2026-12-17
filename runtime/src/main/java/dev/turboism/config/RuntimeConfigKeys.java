@@ -51,6 +51,7 @@ public final class RuntimeConfigKeys {
     // launcher children.
     public static final String CUBISM_JVM = "cubismJvm";
     public static final String GRAAL_VM_PATH = "graalVmPath";
+    public static final String GC = "gc";
     public static final String ZGC = "zgc";
     public static final String MEMORY_PROFILE = "memoryProfile";
 
@@ -66,6 +67,7 @@ public final class RuntimeConfigKeys {
     public static final String GUIDE_SHOW_ON_STARTUP_PATH = GUIDE + "." + SHOW_ON_STARTUP;
     public static final String LAUNCHER_CUBISM_JVM_PATH = LAUNCHER + "." + CUBISM_JVM;
     public static final String LAUNCHER_GRAAL_VM_PATH = LAUNCHER + "." + GRAAL_VM_PATH;
+    public static final String LAUNCHER_GC_PATH = LAUNCHER + "." + GC;
     public static final String LAUNCHER_ZGC_PATH = LAUNCHER + "." + ZGC;
     public static final String LAUNCHER_MEMORY_PROFILE_PATH = LAUNCHER + "." + MEMORY_PROFILE;
     public static final String TEXTURE_ATLAS_ALGORITHM_ID_PATH = TEXTURE_ATLAS + "." + ALGORITHM_ID;
