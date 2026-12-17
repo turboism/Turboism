@@ -1,0 +1,15 @@
+action.pasteInPlace.label
+menu.pasteInPlace
+plugin.description
+plugin.name
+status.copyFailed
+status.done
+status.failed
+status.mismatch
+status.nested
+status.noCopies
+status.noModel
+status.noSelection
+status.pasteFailed
+status.unsupported
+transaction.label
