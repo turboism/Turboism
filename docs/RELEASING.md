@@ -171,6 +171,18 @@ release fail closed. Candidate artifacts expire after seven days; expiry is not
 permission to skip verification. Failures before publication may reuse the same
 intended product version; once a public tag exists it is bound to its candidate.
 
+### Release API Worker pin travels with the release
+
+`https://api.turboism.dev/v1/...` is served by the Worker in `distribution/`, deployed
+from `deploy-release-api.yml` in `turboism/turboism-learn`, which pins one exact product
+revision in `RELEASE_API_SOURCE`. Every release changes `distribution/changelog.json` and
+`distribution/beta-changelog.json`, so the same release must move that pin to its own
+`main` tip. A published release with an unmoved pin advertises the new version through
+`releases/<channel>.json` while `/v1/changelog` still serves the previous bundle. The pin
+is a root: bump it by committed edit only, to a commit whose
+`node --test distribution/test/*.test.mjs` passes, and let merging the pinned file on that
+repository's `main` dispatch the deployment.
+
 ### Runtime and update client contract
 
 `META-INF/turboism/framework-version.properties` embeds `version`, `channel`,
