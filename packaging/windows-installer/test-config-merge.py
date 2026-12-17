@@ -118,7 +118,7 @@ STARTUP_FIELDS = {
     "separateExportSaveDirectory",
 }
 GUIDE_FIELDS = {"showOnStartup"}
-LAUNCHER_FIELDS = {"cubismJvm", "graalVmPath", "zgc", "memoryProfile", "modelUpdateSkip", "incrementalUpdate", "incrementalUpdateAffecters", "uniformLocationCache", "uploadElision", "meshSetupElision", "inputPathElision", "mesaGlThread", "asyncReadback", "meshInterpolation", "shaderUniform", "matrixScratch", "imageArchiveReuse", "floatArrayParseCache", "textureUploadPreparation", "warpPositionProjection", "reinitPairElision", "clipMaskDeduplication", "clipMaskScissorClear", "extendedInterpolationIncrementalSetup", "modelInstanceCoalesce", "inspectorPropertyBypass", "extendedInterpolationSiblingElision", "warpGridInterpolation", "warpNormalPointElision", "cameraMatrixCache", "renderPassTraversal", "meshHitTest", "sceneHandlerCache", "cursorValidationElision", "parameterRowRepaint", "warpDeformEditAcceleration"}
+LAUNCHER_FIELDS = {"cubismJvm", "graalVmPath", "gc", "zgc", "memoryProfile", "modelUpdateSkip", "incrementalUpdate", "incrementalUpdateAffecters", "uniformLocationCache", "uploadElision", "meshSetupElision", "inputPathElision", "mesaGlThread", "asyncReadback", "meshInterpolation", "shaderUniform", "matrixScratch", "imageArchiveReuse", "floatArrayParseCache", "textureUploadPreparation", "warpPositionProjection", "reinitPairElision", "clipMaskDeduplication", "clipMaskScissorClear", "extendedInterpolationIncrementalSetup", "modelInstanceCoalesce", "inspectorPropertyBypass", "extendedInterpolationSiblingElision", "warpGridInterpolation", "warpNormalPointElision", "cameraMatrixCache", "renderPassTraversal", "meshHitTest", "sceneHandlerCache", "cursorValidationElision", "parameterRowRepaint", "warpDeformEditAcceleration"}
 TEXTURE_ATLAS_FIELDS = {"algorithmId", "parallel"}
 LEGACY_ROOT_LAUNCHER_FIELDS = {"cubismJvm", "graalVmPath"}
 BOOLEAN_LAUNCHER_FIELDS = {"zgc", "modelUpdateSkip", "incrementalUpdate", "incrementalUpdateAffecters", "uniformLocationCache", "uploadElision", "meshSetupElision", "inputPathElision", "mesaGlThread", "asyncReadback", "meshInterpolation", "shaderUniform", "matrixScratch", "imageArchiveReuse", "floatArrayParseCache", "textureUploadPreparation", "warpPositionProjection", "reinitPairElision", "clipMaskDeduplication", "clipMaskScissorClear", "extendedInterpolationIncrementalSetup", "modelInstanceCoalesce", "inspectorPropertyBypass", "extendedInterpolationSiblingElision", "warpGridInterpolation", "warpNormalPointElision", "cameraMatrixCache", "renderPassTraversal", "meshHitTest", "sceneHandlerCache", "cursorValidationElision", "parameterRowRepaint", "warpDeformEditAcceleration"}
@@ -128,6 +128,7 @@ BOOLEAN_V1_FIELDS = {
     "modelOpenAcceleration", "runtimeExportAcceleration", "meshEditAcceleration", "memoryLeakMitigation", "psdPassThroughBlend", "clipMaskPicker",
 }
 CUBISM_JVMS = {"graalvm", "bundled"}
+GC_MODES = {"g1", "zgc", "shenandoah"}
 MEMORY_PROFILES = {"system", "balanced4g", "balanced4gFastSoft"}
 
 
@@ -197,6 +198,9 @@ def validate_v1(doc):
         if "cubismJvm" in launcher:
             if not isinstance(launcher["cubismJvm"], str) or launcher["cubismJvm"] not in CUBISM_JVMS:
                 raise ValueError("launcher.cubismJvm is invalid")
+        if "gc" in launcher:
+            if not isinstance(launcher["gc"], str) or launcher["gc"] not in GC_MODES:
+                raise ValueError("launcher.gc is invalid")
         if "memoryProfile" in launcher:
             if (not isinstance(launcher["memoryProfile"], str)
                     or launcher["memoryProfile"] not in MEMORY_PROFILES):
@@ -318,6 +322,9 @@ def normalize_v1(doc):
             launcher["cubismJvm"] = cubism_jvm
         if _valid_graal_path(source_launcher.get("graalVmPath")):
             launcher["graalVmPath"] = source_launcher["graalVmPath"]
+        gc_mode = source_launcher.get("gc")
+        if isinstance(gc_mode, str) and gc_mode in GC_MODES:
+            launcher["gc"] = gc_mode
         profile = source_launcher.get("memoryProfile")
         if isinstance(profile, str) and profile in MEMORY_PROFILES:
             launcher["memoryProfile"] = profile

@@ -140,6 +140,24 @@ class RuntimeConfigValidatorTest {
     }
 
     @Test
+    void validatesGcLauncherChoice() {
+        for (final String gc : new String[] {"g1", "zgc", "shenandoah"}) {
+            assertAccepted(root -> root.withObject(RuntimeConfigKeys.LAUNCHER).put(RuntimeConfigKeys.GC, gc));
+        }
+        assertRejected(
+                root -> root.withObject(RuntimeConfigKeys.LAUNCHER).put(RuntimeConfigKeys.GC, "serial"),
+                "RUNTIME_CONFIG_BAD_GC");
+        assertRejected(
+                root -> root.withObject(RuntimeConfigKeys.LAUNCHER).put(RuntimeConfigKeys.GC, 42),
+                "RUNTIME_CONFIG_BAD_GC");
+        for (final Object gc : new Object[] {"serial", 42}) {
+            final ObjectNode root = document(
+                    candidate -> putScalar(candidate.withObject(RuntimeConfigKeys.LAUNCHER), RuntimeConfigKeys.GC, gc));
+            assertTrue(validator.validateForRead(root, SOURCE).isEmpty(), String.valueOf(gc));
+        }
+    }
+
+    @Test
     void acceptsEverySupportedMemoryProfile() {
         for (final String profile : new String[] {"system", "balanced4g", "balanced4gFastSoft"}) {
             final ObjectNode root = document(candidate ->

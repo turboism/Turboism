@@ -204,7 +204,7 @@ class CoreWindowsTest {
                     "the catalogue declares the tooltip of " + optimization.contributionId());
         }
         for (final String id :
-                java.util.List.of("cubism-disable-auto-backup", "cubism-zgc", "cubism-jvm", "cubism-memory-profile")) {
+                java.util.List.of("cubism-disable-auto-backup", "cubism-gc", "cubism-jvm", "cubism-memory-profile")) {
             assertTrue(CubismJvmSettingsContribution.tooltipKey(id).isPresent(), "Missing tooltip key for " + id);
         }
     }

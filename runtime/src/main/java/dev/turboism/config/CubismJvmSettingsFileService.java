@@ -140,14 +140,28 @@ public final class CubismJvmSettingsFileService implements CubismJvmSettingsServ
     }
 
     @Override
+    public GcMode gcMode() {
+        // The repository already drops an unsupported persisted value on read
+        // (RUNTIME_CONFIG_BAD_GC diagnostic); the lenient parse is the second
+        // fail-closed layer for non-validating config sources.
+        return GcMode.fromConfigOrG1(savedPerformance(PerformanceSettingsConfig.Field.GC));
+    }
+
+    @Override
+    public GcMode saveGcMode(final GcMode value) {
+        final GcMode requested = Objects.requireNonNull(value, "value");
+        PerformanceSettingsConfig.save(config, PerformanceSettingsConfig.Field.GC, requested.configValue());
+        return requested;
+    }
+
+    @Override
     public boolean zgc() {
-        return Boolean.parseBoolean(savedPerformance(PerformanceSettingsConfig.Field.ZGC));
+        return gcMode() == GcMode.ZGC;
     }
 
     @Override
     public boolean saveZgc(final boolean value) {
-        PerformanceSettingsConfig.save(config, PerformanceSettingsConfig.Field.ZGC, Boolean.toString(value));
-        return value;
+        return saveGcMode(value ? GcMode.ZGC : GcMode.G1) == GcMode.ZGC;
     }
 
     @Override
@@ -193,7 +207,7 @@ public final class CubismJvmSettingsFileService implements CubismJvmSettingsServ
                 actual = switch (field) {
                     case CUBISM_JVM -> System.getProperty("java.vm.name") + " / " + System.getProperty("java.vendor");
                     case GRAAL_VM_PATH -> System.getProperty("java.home");
-                    case ZGC -> zgcActual();
+                    case GC -> gcActual();
                     case MEMORY_PROFILE ->
                         "maxHeapBytes=" + Runtime.getRuntime().maxMemory() + "; JVM="
                                 + java.lang.management.ManagementFactory.getRuntimeMXBean().getInputArguments().stream()
@@ -217,18 +231,21 @@ public final class CubismJvmSettingsFileService implements CubismJvmSettingsServ
     }
 
     /**
-     * Reports the active collectors plus the ZGC tuning flags passed by the managed launcher.
+     * Reports the active collectors plus the GC tuning flags passed by the managed launcher.
      */
-    private static String zgcActual() {
+    private static String gcActual() {
         final String collectors = java.lang.management.ManagementFactory.getGarbageCollectorMXBeans().stream()
                 .map(java.lang.management.GarbageCollectorMXBean::getName)
                 .collect(java.util.stream.Collectors.joining(", "));
-        final String zgcFlags = java.lang.management.ManagementFactory.getRuntimeMXBean().getInputArguments().stream()
-                .filter(argument -> argument.startsWith("-XX:ZUncommitDelay=")
+        final String gcFlags = java.lang.management.ManagementFactory.getRuntimeMXBean().getInputArguments().stream()
+                .filter(argument -> argument.equals("-XX:+UseG1GC")
+                        || argument.equals("-XX:+UseZGC")
+                        || argument.equals("-XX:+UseShenandoahGC")
+                        || argument.startsWith("-XX:ZUncommitDelay=")
                         || argument.startsWith("-XX:ZCollectionInterval=")
                         || argument.startsWith("-XX:SoftMaxHeapSize="))
                 .collect(java.util.stream.Collectors.joining(" "));
-        return zgcFlags.isEmpty() ? collectors : collectors + "; " + zgcFlags;
+        return gcFlags.isEmpty() ? collectors : collectors + "; " + gcFlags;
     }
 
     private String savedPerformance(PerformanceSettingsConfig.Field field) {

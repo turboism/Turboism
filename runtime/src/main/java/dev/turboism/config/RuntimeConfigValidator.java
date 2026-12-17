@@ -78,12 +78,19 @@ public final class RuntimeConfigValidator extends AbstractJsonValidator {
     private static final Set<String> NON_OPTIMIZATION_LAUNCHER_FIELDS = Set.of(
             RuntimeConfigKeys.CUBISM_JVM,
             RuntimeConfigKeys.GRAAL_VM_PATH,
+            RuntimeConfigKeys.GC,
             RuntimeConfigKeys.ZGC,
             RuntimeConfigKeys.MEMORY_PROFILE);
 
     private static final Set<String> ALLOWED_LAUNCHER_FIELDS = allowedLauncherFields();
     private static final Set<String> ALLOWED_CUBISM_JVMS = Set.of("graalvm", "bundled");
+    private static final Set<String> ALLOWED_GCS = Set.of("g1", "zgc", "shenandoah");
     private static final Set<String> ALLOWED_MEMORY_PROFILES = Set.of("system", "balanced4g", "balanced4gFastSoft");
+
+    /** True when the value is one of the accepted persisted GC choices. */
+    public static boolean isAllowedGc(final String value) {
+        return ALLOWED_GCS.contains(value);
+    }
 
     /** True when the value is one of the accepted persisted memory-profile choices. */
     public static boolean isAllowedMemoryProfile(final String value) {
@@ -358,6 +365,17 @@ public final class RuntimeConfigValidator extends AbstractJsonValidator {
                     "RUNTIME_CONFIG_BAD_CUBISM_JVM",
                     RuntimeConfigKeys.LAUNCHER_CUBISM_JVM_PATH + " must be one of " + ALLOWED_CUBISM_JVMS,
                     RuntimeConfigKeys.LAUNCHER_CUBISM_JVM_PATH,
+                    source));
+        }
+        if (launcher.has(RuntimeConfigKeys.GC)
+                && !tolerateUnsupportedChoices
+                && (!launcher.get(RuntimeConfigKeys.GC).isTextual()
+                        || !ALLOWED_GCS.contains(
+                                launcher.get(RuntimeConfigKeys.GC).asText()))) {
+            errors.add(error(
+                    "RUNTIME_CONFIG_BAD_GC",
+                    RuntimeConfigKeys.LAUNCHER_GC_PATH + " must be one of " + ALLOWED_GCS,
+                    RuntimeConfigKeys.LAUNCHER_GC_PATH,
                     source));
         }
         if (launcher.has(RuntimeConfigKeys.ZGC)

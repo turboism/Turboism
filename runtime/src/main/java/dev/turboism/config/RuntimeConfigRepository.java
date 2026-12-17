@@ -165,6 +165,11 @@ public final class RuntimeConfigRepository {
         if (tolerated.locale != null && !updated.has(RuntimeConfigKeys.LOCALE)) {
             updated.set(RuntimeConfigKeys.LOCALE, tolerated.locale);
         }
+        if (tolerated.launcherGc != null
+                && updated.path(RuntimeConfigKeys.LAUNCHER) instanceof ObjectNode launcher
+                && !launcher.has(RuntimeConfigKeys.GC)) {
+            launcher.set(RuntimeConfigKeys.GC, tolerated.launcherGc);
+        }
         if (tolerated.launcherMemoryProfile != null
                 && updated.path(RuntimeConfigKeys.LAUNCHER) instanceof ObjectNode launcher
                 && !launcher.has(RuntimeConfigKeys.MEMORY_PROFILE)) {
@@ -181,6 +186,11 @@ public final class RuntimeConfigRepository {
         final ObjectNode strict = updated.deepCopy();
         if (tolerated.locale != null && tolerated.locale.equals(strict.get(RuntimeConfigKeys.LOCALE))) {
             strict.remove(RuntimeConfigKeys.LOCALE);
+        }
+        if (tolerated.launcherGc != null
+                && strict.path(RuntimeConfigKeys.LAUNCHER) instanceof ObjectNode launcher
+                && tolerated.launcherGc.equals(launcher.get(RuntimeConfigKeys.GC))) {
+            launcher.remove(RuntimeConfigKeys.GC);
         }
         if (tolerated.launcherMemoryProfile != null
                 && strict.path(RuntimeConfigKeys.LAUNCHER) instanceof ObjectNode launcher
@@ -221,6 +231,19 @@ public final class RuntimeConfigRepository {
                     tolerated.locale = object.get(RuntimeConfigKeys.LOCALE);
                 }
                 object.remove(RuntimeConfigKeys.LOCALE);
+            }
+            // Same read-mode tolerance for the launcher GC mode: an unsupported persisted
+            // choice reads as absent (fail-closed to g1) with a structured diagnostic and
+            // stays on disk unless an update replaces or removes it.
+            if (object.path(RuntimeConfigKeys.LAUNCHER) instanceof ObjectNode launcher
+                    && launcher.has(RuntimeConfigKeys.GC)
+                    && !RuntimeConfigValidator.isAllowedGc(
+                            launcher.path(RuntimeConfigKeys.GC).asText(""))) {
+                report("RUNTIME_CONFIG_BAD_GC");
+                if (tolerated != null) {
+                    tolerated.launcherGc = launcher.get(RuntimeConfigKeys.GC);
+                }
+                launcher.remove(RuntimeConfigKeys.GC);
             }
             // Same read-mode tolerance for the launcher memory profile: an unsupported persisted
             // tier reads as absent (fail-closed to the system default) with a structured
@@ -265,6 +288,7 @@ public final class RuntimeConfigRepository {
      */
     private static final class ToleratedValues {
         private JsonNode locale;
+        private JsonNode launcherGc;
         private JsonNode launcherMemoryProfile;
     }
 

@@ -727,6 +727,16 @@ public final class ConfigMergeRegression {
         ConfigMerge.validateCurrent(withZgc);
         check("launcher.zgc boolean passes installer validation", true);
 
+        Map<String, Object> badLauncherGc = validRuntimeConfig();
+        badLauncherGc.put("launcher", Map.of("cubismJvm", "bundled", "gc", "serial"));
+        invalid.add(badLauncherGc);
+        for (final String gc : List.of("g1", "zgc", "shenandoah")) {
+            Map<String, Object> withGc = validRuntimeConfig();
+            withGc.put("launcher", Map.of("cubismJvm", "bundled", "gc", gc));
+            ConfigMerge.validateCurrent(withGc);
+            check("launcher.gc " + gc + " passes installer validation", true);
+        }
+
         Map<String, Object> withMeshInterpolation = validRuntimeConfig();
         withMeshInterpolation.put("launcher", Map.of("cubismJvm", "bundled", "meshInterpolation", Boolean.TRUE));
         ConfigMerge.validateCurrent(withMeshInterpolation);

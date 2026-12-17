@@ -2594,18 +2594,29 @@ function Get-CubismManagedJdkOptionTokens {
     # CLDR replaces the locale data removed with the legacy COMPAT provider.
     # Keep SPI available for Cubism or plugin service-provider extensions.
     $tokens = @("-Djava.locale.providers=CLDR,SPI")
-    $zgcEnabled = Read-CubismZgcPreference -TurboismHome $TurboismHome
+    $gcMode = Read-CubismGcPreference -TurboismHome $TurboismHome
     $memoryProfile = Read-CubismMemoryProfile -TurboismHome $TurboismHome
-    if ($zgcEnabled) {
-        $tokens += "-XX:+UseZGC"
-        # Return freed pages promptly after allocation bursts (such as physics baking)
-        # and run periodic concurrent collections when idle so closed documents release RAM.
-        $tokens += ("-XX:ZUncommitDelay=" + $script:CubismZgcUncommitDelaySeconds)
-        $tokens += ("-XX:ZCollectionInterval=" + $script:CubismZgcCollectionIntervalSeconds)
-        if ($memoryProfile -eq "system" -and -not (Test-CubismEnvExplicitHeapLimit)) {
-            $softMaxOption = Get-CubismZgcSoftMaxHeapOption
-            if (-not [string]::IsNullOrWhiteSpace($softMaxOption)) {
-                $tokens += $softMaxOption
+    switch ($gcMode) {
+        "zgc" {
+            $tokens += "-XX:+UseZGC"
+            # Return freed pages promptly after allocation bursts (such as physics baking)
+            # and run periodic concurrent collections when idle so closed documents release RAM.
+            $tokens += ("-XX:ZUncommitDelay=" + $script:CubismZgcUncommitDelaySeconds)
+            $tokens += ("-XX:ZCollectionInterval=" + $script:CubismZgcCollectionIntervalSeconds)
+            if ($memoryProfile -eq "system" -and -not (Test-CubismEnvExplicitHeapLimit)) {
+                $softMaxOption = Get-CubismZgcSoftMaxHeapOption
+                if (-not [string]::IsNullOrWhiteSpace($softMaxOption)) {
+                    $tokens += $softMaxOption
+                }
+            }
+        }
+        "shenandoah" {
+            $tokens += "-XX:+UseShenandoahGC"
+            if ($memoryProfile -eq "system" -and -not (Test-CubismEnvExplicitHeapLimit)) {
+                $softMaxOption = Get-CubismZgcSoftMaxHeapOption
+                if (-not [string]::IsNullOrWhiteSpace($softMaxOption)) {
+                    $tokens += $softMaxOption
+                }
             }
         }
     }
@@ -2834,22 +2845,39 @@ function Read-CubismExplicitFalse {
     return (-not [bool]$setting.Value)
 }
 
-function Read-CubismZgcPreference {
+function Read-CubismGcPreference {
     param([string]$TurboismHome)
-    # ZGC is off by default; only an explicit `"zgc": true` enables it. An
-    # absent home/config/field therefore resolves disabled.
-    if ([string]::IsNullOrWhiteSpace($TurboismHome)) { return $false }
+    # "g1" is the default: the managed option block emits no GC flag so HotSpot
+    # uses its default G1GC. When launcher.gc is absent, legacy launcher.zgc=true
+    # resolves to "zgc". A malformed launcher.gc warns and falls back to "g1".
+    if ([string]::IsNullOrWhiteSpace($TurboismHome)) { return "g1" }
     $path = Join-Path $TurboismHome "config.json"
-    if (-not (Test-Path -LiteralPath $path)) { return $false }
+    if (-not (Test-Path -LiteralPath $path)) { return "g1" }
     if (-not (Test-CubismNormalFile $path)) { throw "Turboism config is not a normal file" }
     try { $document = Read-CubismStateBytes $path | ConvertFrom-Json -ErrorAction Stop }
     catch { throw "Turboism config is invalid or exceeds bound" }
     $launcherProperty = $document.PSObject.Properties["launcher"]
-    if ($null -eq $launcherProperty -or $null -eq $launcherProperty.Value) { return $false }
+    if ($null -eq $launcherProperty -or $null -eq $launcherProperty.Value) { return "g1" }
+    $gcProperty = $launcherProperty.Value.PSObject.Properties["gc"]
+    if ($null -ne $gcProperty -and $null -ne $gcProperty.Value) {
+        $value = $gcProperty.Value
+        if ($value -isnot [string] -or
+            @("g1", "zgc", "shenandoah") -cnotcontains [string]$value) {
+            Write-Warning "Turboism launcher.gc setting is invalid; falling back to g1"
+            return "g1"
+        }
+        return [string]$value
+    }
     $zgcProperty = $launcherProperty.Value.PSObject.Properties["zgc"]
-    if ($null -eq $zgcProperty -or $null -eq $zgcProperty.Value) { return $false }
+    if ($null -eq $zgcProperty -or $null -eq $zgcProperty.Value) { return "g1" }
     if ($zgcProperty.Value -isnot [bool]) { throw "Turboism launcher.zgc setting is invalid" }
-    return [bool]$zgcProperty.Value
+    if ([bool]$zgcProperty.Value) { return "zgc" }
+    return "g1"
+}
+
+function Read-CubismZgcPreference {
+    param([string]$TurboismHome)
+    return ((Read-CubismGcPreference -TurboismHome $TurboismHome) -eq "zgc")
 }
 
 function Read-CubismMemoryProfile {

@@ -37,7 +37,7 @@ class PackagingOptimizationDeclarationTest {
 
     /** Launcher fields the catalogue does not own: each has its own value shape and diagnostics. */
     private static final Set<String> NON_OPTIMIZATION_LAUNCHER_FIELDS =
-            Set.of("cubismJvm", "graalVmPath", "zgc", "memoryProfile");
+            Set.of("cubismJvm", "graalVmPath", "gc", "zgc", "memoryProfile");
 
     private static final List<String> LAUNCHER_FIELDS = OptimizationCatalog.launcherFieldNames();
 

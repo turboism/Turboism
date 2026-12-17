@@ -1452,6 +1452,17 @@ class DeclarativeSettingsRendererTest {
             }
 
             @Override
+            public GcMode gcMode() {
+                return zgc[0] ? GcMode.ZGC : GcMode.G1;
+            }
+
+            @Override
+            public GcMode saveGcMode(final GcMode value) {
+                zgc[0] = value == GcMode.ZGC;
+                return value;
+            }
+
+            @Override
             public boolean zgc() {
                 return zgc[0];
             }
@@ -1472,6 +1483,7 @@ class DeclarativeSettingsRendererTest {
             }
         };
         final SettingsTab tab = new SettingsTab("performance", "Performance", OptionalInt.of(200));
+        final boolean[] extraToggle = {true};
         final List<SettingsSnapshot.Entry> entries = List.of(
                 new SettingsSnapshot.Entry(
                         "turboism.core",
@@ -1495,7 +1507,17 @@ class DeclarativeSettingsRendererTest {
                                 OptionalInt.of(110),
                                 new SettingsControl.Note("performance.section.jvm", "JVM and memory"))),
                 new SettingsSnapshot.Entry(
-                        "turboism.core", CubismJvmSettingsContribution.createZgcToggle(localization(), jvmService)),
+                        "turboism.core", CubismJvmSettingsContribution.createGcMode(localization(), jvmService)),
+                new SettingsSnapshot.Entry(
+                        "turboism.core",
+                        new SettingsContribution(
+                                "cubism-extra-toggle",
+                                tab,
+                                OptionalInt.of(111),
+                                new SettingsControl.Toggle(
+                                        "cubism-extra-toggle",
+                                        "Extra JVM toggle",
+                                        SettingsBinding.of(() -> extraToggle[0], value -> extraToggle[0] = value)))),
                 new SettingsSnapshot.Entry(
                         "turboism.core", CubismJvmSettingsContribution.createBackupDisable(localization(), jvmService)),
                 new SettingsSnapshot.Entry(
@@ -1536,11 +1558,11 @@ class DeclarativeSettingsRendererTest {
                 assertTrue(headerBox.getY() + headerBox.getHeight() <= jvmSection.getInsets().top);
                 assertGroupCheckBoxState(headerBox, false, true);
 
-                final JCheckBox zgcBox = findCheckBoxByName(checkboxes(jvmSection), "cubism-zgc");
+                final JCheckBox zgcBox = findCheckBoxByName(checkboxes(jvmSection), "cubism-extra-toggle");
                 final JCheckBox backupBox = findCheckBoxByName(checkboxes(jvmSection), "cubism-disable-auto-backup");
-                final JComboBox<?> jvmCombo = findComboBox(jvmSection);
-                assertTrue(jvmCombo != null);
-                assertEquals("bundled", ((SettingsControl.Option) jvmCombo.getSelectedItem()).value());
+                final JComboBox<?> gcCombo = findComboBox(jvmSection);
+                assertTrue(gcCombo != null);
+                assertEquals("zgc", ((SettingsControl.Option) gcCombo.getSelectedItem()).value());
 
                 final JPanel content = (JPanel) jvmSection.getComponent(0);
                 assertTrue(content.isVisible());
@@ -1551,7 +1573,7 @@ class DeclarativeSettingsRendererTest {
                 assertTrue(backupBox.isSelected());
                 assertGroupCheckBoxState(headerBox, true, false);
                 assertTrue(content.isVisible(), "clicking group checkbox must not collapse section");
-                assertEquals("bundled", ((SettingsControl.Option) jvmCombo.getSelectedItem()).value());
+                assertEquals("zgc", ((SettingsControl.Option) gcCombo.getSelectedItem()).value());
 
                 // All ON -> click turns all boolean toggles OFF.
                 headerBox.doClick();

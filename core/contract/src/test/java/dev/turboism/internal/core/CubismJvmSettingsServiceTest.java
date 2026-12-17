@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.internal.core.CubismJvmSettingsService.CubismJvm;
+import dev.turboism.internal.core.CubismJvmSettingsService.GcMode;
 import dev.turboism.internal.core.CubismJvmSettingsService.ManagedRuntimeState;
 import dev.turboism.internal.core.CubismJvmSettingsService.ManagedRuntimeStatus;
 import dev.turboism.internal.core.CubismJvmSettingsService.MemoryProfile;
@@ -24,6 +25,7 @@ class CubismJvmSettingsServiceTest {
         assertEquals(Optional.empty(), service.graalVmJava());
         assertFalse(service.graalVmAvailable());
         assertEquals(MemoryProfile.SYSTEM, service.memoryProfile());
+        assertEquals(GcMode.G1, service.gcMode());
         assertFalse(service.zgc());
         assertFalse(service.reduceAutoBackup());
     }
@@ -34,6 +36,7 @@ class CubismJvmSettingsServiceTest {
         assertThrows(IllegalStateException.class, () -> service.saveGraalVmPath("x"));
         assertThrows(IllegalStateException.class, () -> service.saveReduceAutoBackup(true));
         assertThrows(IllegalStateException.class, () -> service.saveZgc(true));
+        assertThrows(IllegalStateException.class, () -> service.saveGcMode(GcMode.ZGC));
         assertThrows(IllegalStateException.class, () -> service.saveMemoryProfile(MemoryProfile.SYSTEM));
         assertThrows(IllegalStateException.class, service::installManagedRuntime);
         assertThrows(IllegalStateException.class, service::removeManagedRuntime);
@@ -95,5 +98,17 @@ class CubismJvmSettingsServiceTest {
         assertEquals(MemoryProfile.SYSTEM, MemoryProfile.fromConfigOrSystem("nonsense"));
         assertEquals(MemoryProfile.SYSTEM, MemoryProfile.fromConfigOrSystem(null));
         assertEquals(MemoryProfile.BALANCED_4G_FAST_SOFT, MemoryProfile.fromConfigOrSystem("balanced4gFastSoft"));
+    }
+
+    @Test
+    void gcModeParsingIsCaseInsensitiveWithLenientFallback() {
+        for (GcMode mode : GcMode.values()) {
+            assertEquals(mode, GcMode.fromConfig(mode.configValue()));
+        }
+        assertEquals(GcMode.SHENANDOAH, GcMode.fromConfig(" Shenandoah "));
+        assertThrows(IllegalArgumentException.class, () -> GcMode.fromConfig("serial"));
+        assertEquals(GcMode.G1, GcMode.fromConfigOrG1("serial"));
+        assertEquals(GcMode.G1, GcMode.fromConfigOrG1(null));
+        assertEquals(GcMode.ZGC, GcMode.fromConfigOrG1("zgc"));
     }
 }
