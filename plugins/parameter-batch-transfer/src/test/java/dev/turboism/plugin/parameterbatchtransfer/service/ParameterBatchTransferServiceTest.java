@@ -111,6 +111,27 @@ class ParameterBatchTransferServiceTest {
     }
 
     @Test
+    void sessionForOrdersBoundRowsByModelParameterOrder() {
+        final FakeModel model = new FakeModel();
+        model.parameters.add(new FakeParameter("p1", "One", ParameterType.NORMAL, false));
+        model.parameters.add(new FakeParameter("p2", "Two", ParameterType.NORMAL, false));
+        model.parameters.add(new FakeParameter("p3", "Three", ParameterType.NORMAL, false));
+        model.drawable.bindings.add(binding(new ParameterId("p3"), false));
+        model.drawable.bindings.add(binding(new ParameterId("orphan"), false));
+        model.drawable.bindings.add(binding(new ParameterId("p1"), false));
+
+        final ParameterBatchTransferService.Session session =
+                service.sessionFor(model, ParameterBindingTarget.artMesh(new ArtMeshId("mesh-1")));
+
+        // Binding order p3, orphan, p1 becomes model order p1, p3 with the unlisted id last.
+        assertEquals(
+                List.of("p1", "p3", "orphan"),
+                session.bound().stream()
+                        .map(snapshot -> snapshot.parameterId().value())
+                        .toList());
+    }
+
+    @Test
     void sessionForDeformerResolvesBindingsByIdAcrossFamilies() {
         final FakeModel model = new FakeModel();
         model.parameters.add(new FakeParameter("p1", "One", ParameterType.NORMAL, false));
@@ -152,10 +173,10 @@ class ParameterBatchTransferServiceTest {
         final List<BoundParameterSnapshot> candidates = service.targetCandidates(session, source);
 
         // morph source: only morph targets (combined or not), bound-other excluded,
-        // source kept, sorted by lowercase label
+        // source kept, model parameter order preserved
         assertTrue(candidates.stream().allMatch(BoundParameterSnapshot::morph));
         assertEquals(
-                List.of("alpha", "Combined", "Source", "Zulu"),
+                List.of("Zulu", "Source", "alpha", "Combined"),
                 candidates.stream().map(BoundParameterSnapshot::label).toList());
     }
 
@@ -175,7 +196,7 @@ class ParameterBatchTransferServiceTest {
         // non-morph source (normal or combined): every non-morph target, morph excluded
         assertTrue(candidates.stream().noneMatch(BoundParameterSnapshot::morph));
         assertEquals(
-                List.of("Combined", "Normal", "Source"),
+                List.of("Source", "Normal", "Combined"),
                 candidates.stream().map(BoundParameterSnapshot::label).toList());
     }
 
@@ -686,9 +707,10 @@ class ParameterBatchTransferServiceTest {
         model.deformers.add(deformer2);
 
         final ParameterBatchTransferService.Session session = service.sessionFor(model, List.of(owner1, owner2));
+        // Rows follow model parameter order (p1, p2, shared), not binding order.
         final BoundParameterSnapshot p1 = session.bound().get(0);
-        final BoundParameterSnapshot shared = session.bound().get(1);
-        final BoundParameterSnapshot p2 = session.bound().get(2);
+        final BoundParameterSnapshot p2 = session.bound().get(1);
+        final BoundParameterSnapshot shared = session.bound().get(2);
 
         // p1 (owner1) is not blocked by p2 (owner2), but is blocked by shared (owner1 & owner2).
         final List<ParameterId> p1Candidates = service.targetCandidates(session, p1).stream()
@@ -721,11 +743,11 @@ class ParameterBatchTransferServiceTest {
         assertEquals(2, collisionOutcome.failed());
         assertTrue(model.batch.clampedPlans.isEmpty());
 
-        // Scoping the session to owner2 narrows bound rows and applies shared transfers only to owner2.
+        // Scoping the session to owner2 narrows bound rows and applies scoped transfers only to owner2.
         final ParameterBatchTransferService.Session owner2Session = session.forOwner(owner2);
         assertEquals(List.of(owner2), owner2Session.owners());
         assertEquals(
-                List.of("shared", "p2"),
+                List.of("p2", "shared"),
                 owner2Session.bound().stream()
                         .map(snapshot -> snapshot.parameterId().value())
                         .toList());
