@@ -48,7 +48,7 @@ Bundled with the official Turboism distribution. Enable or disable it in Plugin 
 
 ## How to use
 
-Use the dedicated canvas button to toggle mirroring. Drag the hollow diamond or axis line to move the axis; drag the hollow square to rotate it. Double-click an axis control to reset it. The larger angle label has an outline and no background. Handle positions follow canvas zoom while their screen size stays easy to click. Warp Deformer mirroring has its own independent button. No keyboard shortcuts are registered.
+Use the dedicated canvas button to toggle mirroring. The axis opens locked: click the lock badge to unlock it, and the lock state is remembered per ArtMesh across restarts. Drag the hollow diamond or axis line to move the axis; drag the hollow square to rotate it. Double-click an axis control to reset it. The larger angle label has an outline and no background. Handle positions follow canvas zoom while their screen size stays easy to click. Warp Deformer mirroring has its own independent button. No keyboard shortcuts are registered.
 
 ## Capabilities
 
