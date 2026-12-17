@@ -29,6 +29,9 @@ final class NativeCodexProvider extends NativeAgentProvider {
     private static final String THREAD_ID_KEY = "threadId";
     private static final String ON_REQUEST = "on-request";
     private static final String NEVER = "never";
+    private static final String CAPABILITIES = "capabilities";
+    private static final String EXPERIMENTAL_API = "experimentalApi";
+    private static final String MESSAGE_SEPARATOR = "\n\n";
     static final int MAX_PENDING_START_BYTES = 1024 * 1024;
     private String threadId;
     private Turn activeTurn;
@@ -39,7 +42,10 @@ final class NativeCodexProvider extends NativeAgentProvider {
         final Set<String> streamed = new java.util.HashSet<>();
         final List<Map<String, Object>> pending = new ArrayList<>();
         String id;
+        String lastAgentMessageId;
         long pendingBytes;
+        int pendingQuestions;
+        String deferredCompletionReason;
         boolean cancelRequested;
         boolean interruptSent;
 
@@ -63,7 +69,11 @@ final class NativeCodexProvider extends NativeAgentProvider {
         connection = host.startProcess(this, List.of("app-server"), Map.of(), this::event);
         await(rpc(
                 "initialize",
-                Map.of("clientInfo", Map.of("name", "turboism", "title", "Turboism", "version", "0.1.0"))));
+                Map.of(
+                        "clientInfo",
+                        Map.of("name", "turboism", "title", "Turboism", "version", "0.1.0"),
+                        CAPABILITIES,
+                        Map.of(EXPERIMENTAL_API, true))));
         connection.send(Map.of("method", "initialized"));
         final var threadParams = new LinkedHashMap<String, Object>();
         threadParams.put("cwd", params.get("cwd"));
@@ -320,7 +330,12 @@ final class NativeCodexProvider extends NativeAgentProvider {
         }
         switch (method) {
             case "item/agentMessage/delta" -> {
-                turn.streamed.add(text(params.get("itemId")));
+                final String itemId = text(params.get("itemId"));
+                if (!itemId.isEmpty() && turn.lastAgentMessageId != null && !turn.lastAgentMessageId.equals(itemId)) {
+                    host.text("agent_message_chunk", MESSAGE_SEPARATOR);
+                }
+                if (!itemId.isEmpty()) turn.lastAgentMessageId = itemId;
+                turn.streamed.add(itemId);
                 host.text("agent_message_chunk", text(params.get("delta")));
             }
             case "item/reasoning/summaryTextDelta", "item/reasoning/textDelta" ->
@@ -344,10 +359,17 @@ final class NativeCodexProvider extends NativeAgentProvider {
                 if ("failed".equals(status) || result.get("error") != null)
                     turn.future.completeExceptionally(
                             new IOException(text(object(result.get("error")).get("message"))));
-                else if ("completed".equals(status) || "interrupted".equals(status))
-                    turn.future.complete(
-                            "interrupted".equals(status) || turn.cancelRequested ? "cancelled" : "end_turn");
-                else poison(turn, "Codex returned an unknown terminal status; reconnect and reconcile host operations");
+                else if ("completed".equals(status) || "interrupted".equals(status)) {
+                    final String reason =
+                            "interrupted".equals(status) || turn.cancelRequested ? "cancelled" : "end_turn";
+                    if (turn.pendingQuestions > 0 && !turn.cancelRequested) {
+                        // Hold completion so non-blocking requestUserInput dialogs are not cancelled early.
+                        turn.deferredCompletionReason = reason;
+                    } else {
+                        turn.future.complete(reason);
+                    }
+                } else
+                    poison(turn, "Codex returned an unknown terminal status; reconnect and reconcile host operations");
             }
             case "error" -> {
                 if (!Boolean.TRUE.equals(params.get("willRetry")))
@@ -364,7 +386,13 @@ final class NativeCodexProvider extends NativeAgentProvider {
         final String type = text(item.get("type"));
         final String id = text(item.get("id"));
         if (type.equals("agentMessage")) {
-            if (completed && !turn.streamed.contains(id)) host.text("agent_message_chunk", text(item.get("text")));
+            if (completed && !turn.streamed.contains(id)) {
+                if (!id.isEmpty() && turn.lastAgentMessageId != null && !turn.lastAgentMessageId.equals(id)) {
+                    host.text("agent_message_chunk", MESSAGE_SEPARATOR);
+                }
+                if (!id.isEmpty()) turn.lastAgentMessageId = id;
+                host.text("agent_message_chunk", text(item.get("text")));
+            }
         } else if (Set.of("commandExecution", "fileChange", "mcpToolCall", "dynamicToolCall", "webSearch")
                 .contains(type)) {
             final String title = text(item.get("tool")).isBlank() ? type : text(item.get("tool"));
@@ -415,11 +443,12 @@ final class NativeCodexProvider extends NativeAgentProvider {
         } else if (method.equals("mcpServer/elicitation/request")) {
             send(Map.of("id", id, "result", Map.of("action", "cancel")));
         } else if (method.equals("item/tool/requestUserInput") || method.equals("tool/requestUserInput")) {
-            final List<AcpQuestion.Item> questions = AcpQuestion.parseRawQuestions(params.get("questions"), false);
+            final List<AcpQuestion.Item> questions = AcpQuestion.parseRawQuestions(params.get("questions"), true);
             if (questions.isEmpty()) {
                 send(Map.of("id", id, "result", Map.of("answers", Map.of())));
                 return;
             }
+            turn.pendingQuestions++;
             host.question(turn.future, "Question", questions, response -> {
                 synchronized (this) {
                     final var answers = new LinkedHashMap<String, Object>();
@@ -435,6 +464,13 @@ final class NativeCodexProvider extends NativeAgentProvider {
                         }
                     }
                     send(Map.of("id", id, "result", Map.of("answers", answers)));
+                    if (turn.pendingQuestions > 0) turn.pendingQuestions--;
+                    if (turn.pendingQuestions == 0
+                            && turn.deferredCompletionReason != null
+                            && activeTurn == turn
+                            && !turn.future.isDone()) {
+                        turn.future.complete(turn.cancelRequested ? "cancelled" : turn.deferredCompletionReason);
+                    }
                 }
             });
         } else send(Map.of("id", id, "error", Map.of("code", -32601L, "message", "Unsupported native agent request")));

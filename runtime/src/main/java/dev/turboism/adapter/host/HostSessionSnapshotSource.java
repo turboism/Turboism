@@ -102,6 +102,11 @@ public final class HostSessionSnapshotSource implements HostSnapshotSource {
     }
 
     @Override
+    public java.util.List<dev.turboism.sdk.cubism.CanvasHintSnapshot> activeCanvasHints() {
+        return projectWorkspace.activeCanvasHints();
+    }
+
+    @Override
     public boolean isForeground() {
         return foregroundReader.getAsBoolean();
     }

@@ -15,6 +15,11 @@ public interface CubismFacade {
         return dev.turboism.sdk.cubism.skinning.SkinningService.unavailable();
     }
 
+    /** Returns the optional native Deform Path service. */
+    default dev.turboism.sdk.cubism.deformpath.DeformPathService deformPaths() {
+        return dev.turboism.sdk.cubism.deformpath.DeformPathService.unavailable();
+    }
+
     /** Returns the optional native Model Template service. */
     default dev.turboism.sdk.cubism.template.ModelTemplateService templates() {
         return dev.turboism.sdk.cubism.template.ModelTemplateService.unavailable();
@@ -33,6 +38,11 @@ public interface CubismFacade {
 
     /** Returns the focused document, or empty when none is focused. */
     Optional<DocumentSnapshot> activeDocument();
+
+    /** Returns active canvas overlay hints for the focused document. */
+    default java.util.List<CanvasHintSnapshot> activeCanvasHints() {
+        return java.util.List.of();
+    }
 
     /** Identifies tab commands that preserve unsaved work. */
     enum ModelTabAction {

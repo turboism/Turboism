@@ -22,9 +22,11 @@ final class McpBatchHelp {
     private static final String OK = "ok";
     private static final String ITEMS = "items";
     private static final String ENUM = "enum";
+    private static final String OPTIONAL = "optional";
+    private static final int MAX_FIELD_SUMMARY_DEPTH = 3;
     private static final List<String> SELECTORS = List.of(OP, "action", "kind");
     private static final List<?> REQUEST = List.of(Map.of(OP, HELP));
-    private static final Map<String, Object> HELP_ARRAY = array(object(Map.of(OP, enumSchema(List.of(HELP)))), 1, 1);
+    private static final Map<String, Object> HELP_ITEM = object(Map.of(OP, enumSchema(List.of(HELP))));
     static final Map<String, Object> RESPONSE = object(Map.of(
             OK,
             constant(true),
@@ -105,7 +107,7 @@ final class McpBatchHelp {
         if (batch.isEmpty()) return tool;
         final var result = new LinkedHashMap<>(tool);
         result.put(DESCRIPTION, tool.get(DESCRIPTION) + GUIDE);
-        fields.put(OPERATIONS, oneOf(batch, HELP_ARRAY));
+        fields.put(OPERATIONS, advertiseBatchArray(batch));
         input.put(PROPERTIES, Map.copyOf(fields));
         result.put(INPUT, Map.copyOf(input));
         final var output = child(tool, OUTPUT);
@@ -131,7 +133,13 @@ final class McpBatchHelp {
                     signature.append(selector).append('=').append(values).append(' ');
                 }
             }
-            signatures.add(signature + "required=" + schema.get(REQUIRED));
+            final List<String> required = requiredNames(schema);
+            final List<String> optional = optionalSummaries(properties, required);
+            signature.append(REQUIRED).append('=').append(required);
+            if (!optional.isEmpty()) {
+                signature.append(' ').append(OPTIONAL).append('=').append(optional);
+            }
+            signatures.add(signature.toString());
         }
         return McpDomainSupport.envelope(Map.of(
                 OK,
@@ -144,6 +152,81 @@ final class McpBatchHelp {
                         signatures,
                         EXAMPLE,
                         Map.of(OPERATIONS, List.of(SAMPLES.get(name))))));
+    }
+
+    /** Preserves {@code operations} as an array schema so MCP clients retain item property schemas. */
+    private static Map<String, Object> advertiseBatchArray(final Map<String, Object> batch) {
+        final var advertised = new LinkedHashMap<>(batch);
+        final var items = child(batch, ITEMS);
+        if (items.isEmpty()) {
+            return Map.copyOf(advertised);
+        }
+        final List<Map<String, Object>> variants = new ArrayList<>();
+        if (items.get(ONE_OF) instanceof List<?> existing) {
+            for (Object entry : existing) {
+                if (entry instanceof Map<?, ?> map) {
+                    variants.add(asStringMap(map));
+                }
+            }
+        } else {
+            variants.add(Map.copyOf(items));
+        }
+        variants.add(HELP_ITEM);
+        advertised.put(ITEMS, Map.of(ONE_OF, List.copyOf(variants)));
+        return Map.copyOf(advertised);
+    }
+
+    private static List<String> requiredNames(final Map<?, ?> schema) {
+        if (!(schema.get(REQUIRED) instanceof List<?> raw)) {
+            return List.of();
+        }
+        final List<String> names = new ArrayList<>(raw.size());
+        for (Object entry : raw) {
+            if (entry instanceof String text) {
+                names.add(text);
+            }
+        }
+        return List.copyOf(names);
+    }
+
+    private static List<String> optionalSummaries(final Map<String, Object> properties, final List<String> required) {
+        final List<String> summaries = new ArrayList<>();
+        for (Map.Entry<String, Object> entry : properties.entrySet()) {
+            if (required.contains(entry.getKey())) continue;
+            summaries.add(summarizeField(entry.getKey(), entry.getValue(), 0));
+        }
+        return List.copyOf(summaries);
+    }
+
+    /** Formats a field name with compact nested object keys so callers see subfields without probing. */
+    private static String summarizeField(final String name, final Object rawSchema, final int depth) {
+        if (!(rawSchema instanceof Map<?, ?> schema) || depth >= MAX_FIELD_SUMMARY_DEPTH) {
+            return name;
+        }
+        final var nestedProps = child(schema, PROPERTIES);
+        if (!nestedProps.isEmpty()) {
+            return name + '{' + joinNestedFields(nestedProps, depth + 1) + '}';
+        }
+        final var itemSchema = child(schema, ITEMS);
+        final var itemProps = child(itemSchema, PROPERTIES);
+        if (!itemProps.isEmpty()) {
+            return name + "[{" + joinNestedFields(itemProps, depth + 1) + "}]";
+        }
+        return name;
+    }
+
+    private static String joinNestedFields(final Map<String, Object> properties, final int depth) {
+        final List<String> parts = new ArrayList<>(properties.size());
+        for (Map.Entry<String, Object> entry : properties.entrySet()) {
+            parts.add(summarizeField(entry.getKey(), entry.getValue(), depth));
+        }
+        return String.join(", ", parts);
+    }
+
+    private static Map<String, Object> asStringMap(final Map<?, ?> raw) {
+        final Map<String, Object> result = new LinkedHashMap<>();
+        raw.forEach((key, value) -> result.put((String) key, value));
+        return Map.copyOf(result);
     }
 
     private static Map<String, Object> child(final Map<?, ?> parent, final String field) {

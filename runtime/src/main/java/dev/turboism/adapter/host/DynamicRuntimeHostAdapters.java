@@ -138,6 +138,11 @@ final class DynamicRuntimeHostAdapters {
                     }
 
                     @Override
+                    public java.util.List<dev.turboism.sdk.cubism.CanvasHintSnapshot> activeCanvasHints() {
+                        return call(adapters -> adapters.projectWorkspace().activeCanvasHints());
+                    }
+
+                    @Override
                     public AdapterResult<java.util.Optional<dev.turboism.sdk.cubism.WorkspaceSnapshot>> workspace() {
                         return call(adapters -> adapters.projectWorkspace().workspace());
                     }

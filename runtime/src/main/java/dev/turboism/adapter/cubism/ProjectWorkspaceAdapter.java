@@ -39,6 +39,11 @@ public interface ProjectWorkspaceAdapter {
         return false;
     }
 
+    /** Returns active canvas overlay hints for the focused document. */
+    default java.util.List<dev.turboism.sdk.cubism.CanvasHintSnapshot> activeCanvasHints() {
+        return java.util.List.of();
+    }
+
     /**
      * Returns the active project identity without building a full project snapshot.
      *
@@ -133,6 +138,11 @@ public interface ProjectWorkspaceAdapter {
         default boolean controlModelTab(
                 String expectedId, String targetId, dev.turboism.sdk.cubism.CubismFacade.ModelTabAction action) {
             return false;
+        }
+
+        /** Returns active canvas overlay hints for the focused document. */
+        default java.util.List<dev.turboism.sdk.cubism.CanvasHintSnapshot> activeCanvasHints() {
+            return java.util.List.of();
         }
 
         /**
@@ -279,6 +289,13 @@ public interface ProjectWorkspaceAdapter {
             return host.filter(HostOperations::supportsProjectWorkspaceRead)
                     .map(ops -> ops.controlModelTab(expectedId, targetId, action))
                     .orElse(false);
+        }
+
+        @Override
+        public java.util.List<dev.turboism.sdk.cubism.CanvasHintSnapshot> activeCanvasHints() {
+            return host.filter(HostOperations::supportsProjectWorkspaceRead)
+                    .map(HostOperations::activeCanvasHints)
+                    .orElseGet(java.util.List::of);
         }
 
         @Override

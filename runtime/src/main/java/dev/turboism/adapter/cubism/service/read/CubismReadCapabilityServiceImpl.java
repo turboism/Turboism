@@ -116,6 +116,11 @@ public final class CubismReadCapabilityServiceImpl implements CubismReadCapabili
     }
 
     @Override
+    public List<dev.turboism.sdk.cubism.CanvasHintSnapshot> activeCanvasHints() {
+        return facade.activeCanvasHints();
+    }
+
+    @Override
     public Optional<ModelSnapshot> activeModel() {
         return facade.activeModel();
     }

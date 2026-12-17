@@ -219,7 +219,7 @@ final class McpHttpServerIntegrationTest {
             assertEquals(200, tools.statusCode());
             final List<Object> toolDefinitions =
                     new ArrayList<>(array(result(tools).get("tools")));
-            assertEquals(81, toolDefinitions.size());
+            assertEquals(83, toolDefinitions.size());
             Object toolCursor = result(tools).get("nextCursor");
             assertNull(toolCursor, "the full catalog must fit one tools/list page");
             while (toolCursor != null) {
@@ -242,7 +242,7 @@ final class McpHttpServerIntegrationTest {
                 toolDefinitions.addAll(array(result(page).get("tools")));
                 toolCursor = result(page).get("nextCursor");
             }
-            assertEquals(81, toolDefinitions.size());
+            assertEquals(83, toolDefinitions.size());
             assertEquals(
                     McpProductionDomainCatalog.APPLY,
                     object(toolDefinitions.get(0)).get("name"));
@@ -302,6 +302,8 @@ final class McpHttpServerIntegrationTest {
                     McpBlendShapeDomain.APPLY,
                     McpSkinningDomain.INSPECT,
                     McpSkinningDomain.APPLY,
+                    McpDeformPathDomain.INSPECT,
+                    McpDeformPathDomain.APPLY,
                     McpModelTemplateDomain.LIST,
                     McpModelTemplateDomain.CREATE,
                     McpModelTemplateDomain.IMPORT,
@@ -345,11 +347,27 @@ final class McpHttpServerIntegrationTest {
                         .findFirst()
                         .orElseThrow();
                 final var schema = object(tool.get("inputSchema"));
+                final var operationsSchema =
+                        object(object(schema.get("properties")).get("operations"));
+                assertEquals("array", operationsSchema.get("type"), name);
+                assertNull(operationsSchema.get("oneOf"), name);
                 assertTrue(McpJsonSchema.validates(discovery, schema), name);
                 final var reply = structuredResult(toolCall(server.endpoint(), helpId++, name, discovery));
                 assertTrue(McpJsonSchema.validates(reply, object(tool.get("outputSchema"))), name);
                 final var help = object(reply.get("help"));
-                assertFalse(array(help.get("operations")).isEmpty());
+                final var signatures = array(help.get("operations"));
+                assertFalse(signatures.isEmpty());
+                final String joinedSignatures = String.join(
+                        "\n", signatures.stream().map(Object::toString).toList());
+                if (McpProductionDomainCatalog.APPLY.equals(name)) {
+                    assertTrue(joinedSignatures.contains("bounds{x, y, width, height}"), joinedSignatures);
+                    assertTrue(joinedSignatures.contains("originX"), joinedSignatures);
+                }
+                if (McpKeyformWriteDomain.MANAGE.equals(name)) {
+                    assertTrue(joinedSignatures.contains("translate{dx, dy, x, y}"), joinedSignatures);
+                    assertTrue(joinedSignatures.contains("scale{sx, sy, x, y, pivotX, pivotY}"), joinedSignatures);
+                    assertTrue(joinedSignatures.contains("bend{archY, bendX}"), joinedSignatures);
+                }
                 assertTrue(McpJsonSchema.validates(help.get("example"), schema), name);
             }
 
@@ -399,6 +417,33 @@ final class McpHttpServerIntegrationTest {
             assertEquals(4, warp.grid().columns());
             assertEquals(20, warp.grid().controlPoints().size());
 
+            final Map<String, Object> warpWithBounds = structuredResult(toolCall(
+                    server.endpoint(),
+                    helpId++,
+                    McpProductionDomainCatalog.APPLY,
+                    Map.of(
+                            "operations",
+                            List.of(Map.of(
+                                    "operation", "create",
+                                    "kind", "warp_deformer",
+                                    "name", "Body XY",
+                                    "bounds", Map.of("x", 0, "y", 0, "width", 10, "height", 20))))));
+            assertEquals(true, warpWithBounds.get("ok"));
+            final Map<String, Object> warpConflict = object(result(toolCall(
+                            server.endpoint(),
+                            helpId++,
+                            McpProductionDomainCatalog.APPLY,
+                            Map.of(
+                                    "operations",
+                                    List.of(Map.of(
+                                            "operation", "create",
+                                            "kind", "warp_deformer",
+                                            "name", "Body XY Conflict",
+                                            "originX", 0,
+                                            "bounds", Map.of("x", 0, "y", 0, "width", 10, "height", 20))))))
+                    .get("structuredContent"));
+            assertEquals(false, warpConflict.get("ok"));
+
             final HttpResponse<byte[]> resources = request(
                     server.endpoint(),
                     bearer(),
@@ -406,7 +451,7 @@ final class McpHttpServerIntegrationTest {
                     true,
                     sessionId,
                     Map.of("jsonrpc", "2.0", "id", 4, "method", "resources/list"));
-            assertEquals(16, array(result(resources).get("resources")).size());
+            assertEquals(17, array(result(resources).get("resources")).size());
             final HttpResponse<byte[]> guide = request(
                     server.endpoint(),
                     bearer(),
@@ -544,8 +589,10 @@ final class McpHttpServerIntegrationTest {
             final Map<String, Object> body = object(Json.parseObject(response.body()));
             assertEquals(expectedErrorCode, integer(object(body.get("error")).get("code")));
             if ("malformed_tail".equals(caseKind)) {
-                final String message = object(body.get("error")).get("message").toString();
+                final Map<String, Object> errorObj = object(body.get("error"));
+                final String message = errorObj.get("message").toString();
                 assertTrue(message.contains("operations[1]") && message.contains("help"), message);
+                assertNull(errorObj.get("data"));
             }
             assertEquals("Head", objects.find(ModelObjectKind.PART, "PartHead").name());
         }
@@ -1400,7 +1447,7 @@ final class McpHttpServerIntegrationTest {
                     true,
                     sessionId,
                     Map.of("jsonrpc", "2.0", "id", 10, "method", "resources/list"));
-            assertEquals(16, array(result(listed).get("resources")).size());
+            assertEquals(17, array(result(listed).get("resources")).size());
 
             final Map<String, Object> workspaceResource =
                     readResourceJson(server, sessionId, 100, McpDiagnosticsDomain.WORKSPACE);
@@ -1441,6 +1488,12 @@ final class McpHttpServerIntegrationTest {
                     readResourceJson(server, sessionId, 111, McpProductionDomainCatalog.ACTIVE_DOCUMENT + "?view=full");
             assertTrue(full.containsKey("clipMasks"));
             assertTrue(McpDomainSupport.bytes(documentResource) < McpDomainSupport.bytes(full));
+
+            final Map<String, Object> canvasHints =
+                    readResourceJson(server, sessionId, 112, McpProductionDomainCatalog.CANVAS_HINTS);
+            assertEquals(Boolean.TRUE, canvasHints.get("ok"));
+            assertEquals(0L, integer(canvasHints.get("count")));
+            assertEquals(List.of(), canvasHints.get("hints"));
 
             final Map<String, Object> hierarchyResource =
                     readResourceJson(server, sessionId, 12, McpProductionDomainCatalog.MODEL_HIERARCHY);
