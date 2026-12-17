@@ -25,7 +25,6 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -153,6 +152,10 @@ public final class ParameterBatchTransferService {
     /**
      * Builds the transfer session for one or more selected owner objects, unioning
      * their bound parameters while tracking which owners hold each binding.
+     *
+     * <p>Bound rows follow stable model parameter order so the dialog matches the
+     * parameter palette; parameters missing from the model list keep binding order
+     * at the end.</p>
      */
     public Session sessionFor(final CubismModel model, final List<ParameterBindingTarget> owners) {
         Objects.requireNonNull(model, "model");
@@ -160,8 +163,11 @@ public final class ParameterBatchTransferService {
         final List<ParameterBindingTarget> uniqueOwners = List.copyOf(new LinkedHashSet<>(owners));
         final List<Parameter> allParameters = model.parameters().all();
         final Map<ParameterId, Parameter> parametersById = new HashMap<>(allParameters.size());
-        for (final Parameter parameter : allParameters) {
+        final Map<ParameterId, Integer> modelOrder = new HashMap<>(allParameters.size());
+        for (int index = 0; index < allParameters.size(); index++) {
+            final Parameter parameter = allParameters.get(index);
             parametersById.putIfAbsent(parameter.id(), parameter);
+            modelOrder.putIfAbsent(parameter.id(), index);
         }
         final Map<ArtMeshId, Drawable> drawablesById = indexDrawablesIfNeeded(model, uniqueOwners);
         final Map<DeformerId, Deformer> deformersById = indexDeformersIfNeeded(model, uniqueOwners);
@@ -184,27 +190,35 @@ public final class ParameterBatchTransferService {
         final Map<ParameterId, List<ParameterBindingTarget>> immutableOwnersByParameter = new LinkedHashMap<>();
         ownersByParameter.forEach(
                 (parameterId, targets) -> immutableOwnersByParameter.put(parameterId, List.copyOf(targets)));
+        final List<BoundParameterSnapshot> bound = boundById.values().stream()
+                .sorted(Comparator.comparingInt(
+                        snapshot -> modelOrder.getOrDefault(snapshot.parameterId(), Integer.MAX_VALUE)))
+                .toList();
         final List<BoundParameterSnapshot> candidates = allParameters.stream()
                 .map(parameter -> BoundParameterSnapshot.of(parameter, null))
                 .toList();
-        return new Session(
-                List.copyOf(boundById.values()), candidates, uniqueOwners, immutableOwnersByParameter, ownerLabels);
+        return new Session(bound, candidates, uniqueOwners, immutableOwnersByParameter, ownerLabels);
     }
 
     /**
      * Per-row target candidates: a morph source is offered only morph targets; a
      * non-morph source (normal or combined) is offered every non-morph parameter,
      * excluding parameters already bound to any owner of the source (other than the
-     * source itself), sorted by lowercase label.
+     * source itself), in stable model order so the list follows the parameter palette.
      */
     public List<BoundParameterSnapshot> targetCandidates(final Session session, final BoundParameterSnapshot source) {
         Objects.requireNonNull(session, "session");
         Objects.requireNonNull(source, "source");
+        return compatibleCandidates(session, source);
+    }
+
+    /** Candidates sharing the source's morph parity and not bound on any owner of the source. */
+    private static List<BoundParameterSnapshot> compatibleCandidates(
+            final Session session, final BoundParameterSnapshot source) {
         final Set<ParameterId> boundElsewhere = boundElsewhereFor(session, source);
         return session.candidates().stream()
                 .filter(candidate -> source.morph() == candidate.morph())
                 .filter(candidate -> !boundElsewhere.contains(candidate.parameterId()))
-                .sorted(Comparator.comparing(candidate -> candidate.label().toLowerCase(Locale.ROOT)))
                 .toList();
     }
 
@@ -286,11 +300,8 @@ public final class ParameterBatchTransferService {
             final StringDiff idDiff,
             final boolean preserveTrailingDigits,
             final Set<ParameterId> reserved) {
-        final Set<ParameterId> boundElsewhere = boundElsewhereFor(session, source);
-        // Preserve model parameter order instead of alphabetical label order for deterministic pairing.
-        final List<BoundParameterSnapshot> available = session.candidates().stream()
-                .filter(candidate -> source.morph() == candidate.morph())
-                .filter(candidate -> !boundElsewhere.contains(candidate.parameterId()))
+        // Preserve model parameter order for deterministic pairing.
+        final List<BoundParameterSnapshot> available = compatibleCandidates(session, source).stream()
                 .filter(candidate -> !candidate.parameterId().equals(source.parameterId()))
                 .filter(candidate -> !reserved.contains(candidate.parameterId()))
                 .toList();
