@@ -2,6 +2,11 @@ package dev.turboism.plugin.pasteinplace;
 
 import dev.turboism.sdk.cubism.edit.EditObjectKind;
 import dev.turboism.sdk.cubism.edit.EditObjectNode;
+import dev.turboism.sdk.cubism.model.CubismModel;
+import dev.turboism.sdk.cubism.model.Deformer;
+import dev.turboism.sdk.cubism.model.Drawable;
+import dev.turboism.sdk.cubism.model.Part;
+import dev.turboism.sdk.cubism.model.PartId;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -13,12 +18,14 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * Immutable palette-order snapshot of one model document, captured from {@code GetPartStructure}.
+ * Immutable palette-order snapshot of one model document.
  *
  * <p>Ids are the editor-assigned object ids. Children keep the palette order the host reported, so
  * a child's position in {@link #childrenOf(String)} is the index the native palette uses.
  */
 final class PaletteTree {
+
+    static final String SYNTHETIC_ROOT_ID = "__turboism_model_root__";
 
     /** One palette object. */
     record Node(String id, String name, EditObjectKind kind, String parentId, int index) {
@@ -49,6 +56,105 @@ final class PaletteTree {
         final Map<String, List<String>> children = new LinkedHashMap<>();
         final Node root = visit(structureRoot, "", 0, nodes, children);
         return new PaletteTree(root, nodes, children);
+    }
+
+    /**
+     * Captures a read-only palette tree directly from {@code model} without opening an EditSession.
+     *
+     * <p>Avoids {@code ExternalAPI.EditBegin} and {@code CUndoManager.revert()}, which mutate
+     * Cubism selection and Undo history when invoked during native Copy/Paste.
+     */
+    static PaletteTree fromModel(final CubismModel model) {
+        Objects.requireNonNull(model, "model");
+        final Map<String, Node> nodes = new LinkedHashMap<>();
+        final Map<String, List<String>> children = new LinkedHashMap<>();
+        final Node root = new Node(SYNTHETIC_ROOT_ID, "", EditObjectKind.PART, "", 0);
+        nodes.put(SYNTHETIC_ROOT_ID, root);
+        children.put(SYNTHETIC_ROOT_ID, new ArrayList<>());
+
+        final List<Part> parts = model.parts().all();
+        for (final Part part : parts) {
+            final String id = part.id().value();
+            children.putIfAbsent(id, new ArrayList<>());
+        }
+        for (final Part part : parts) {
+            final String id = part.id().value();
+            final String parentId = part.parentId()
+                    .map(PartId::value)
+                    .filter(children::containsKey)
+                    .orElse(SYNTHETIC_ROOT_ID);
+            final List<String> siblings = children.get(parentId);
+            final int index = siblings.size();
+            siblings.add(id);
+            nodes.put(id, new Node(id, part.name(), EditObjectKind.PART, parentId, index));
+        }
+        for (final Deformer deformer : model.warpDeformers().all()) {
+            addLeafNode(
+                    deformer.id().value(),
+                    deformer.name(),
+                    EditObjectKind.WARP_DEFORMER,
+                    deformer.parentPartId().map(PartId::value).orElse(SYNTHETIC_ROOT_ID),
+                    nodes,
+                    children);
+        }
+        for (final Deformer deformer : model.rotationDeformers().all()) {
+            addLeafNode(
+                    deformer.id().value(),
+                    deformer.name(),
+                    EditObjectKind.ROTATION_DEFORMER,
+                    deformer.parentPartId().map(PartId::value).orElse(SYNTHETIC_ROOT_ID),
+                    nodes,
+                    children);
+        }
+        for (final Drawable drawable : model.drawables().all()) {
+            addLeafNode(
+                    drawable.id().value(),
+                    drawable.name(),
+                    EditObjectKind.ART_MESH,
+                    drawable.parentPartId().map(PartId::value).orElse(SYNTHETIC_ROOT_ID),
+                    nodes,
+                    children);
+        }
+        for (final Part part : parts) {
+            final String partId = part.id().value();
+            final List<String> paletteOrder = part.paletteChildIds();
+            final List<String> currentChildren = children.get(partId);
+            if (paletteOrder.isEmpty() || currentChildren == null || currentChildren.size() <= 1) {
+                continue;
+            }
+            final Set<String> remaining = new LinkedHashSet<>(currentChildren);
+            final List<String> reordered = new ArrayList<>(currentChildren.size());
+            for (final String childId : paletteOrder) {
+                if (remaining.remove(childId)) {
+                    reordered.add(childId);
+                }
+            }
+            reordered.addAll(remaining);
+            children.put(partId, reordered);
+            for (int index = 0; index < reordered.size(); index++) {
+                final String childId = reordered.get(index);
+                final Node existing = nodes.get(childId);
+                if (existing != null) {
+                    nodes.put(childId, new Node(existing.id(), existing.name(), existing.kind(), partId, index));
+                }
+            }
+        }
+        return new PaletteTree(root, nodes, children);
+    }
+
+    private static void addLeafNode(
+            final String id,
+            final String name,
+            final EditObjectKind kind,
+            final String requestedParentId,
+            final Map<String, Node> nodes,
+            final Map<String, List<String>> children) {
+        final String parentId = children.containsKey(requestedParentId) ? requestedParentId : SYNTHETIC_ROOT_ID;
+        final List<String> siblings = children.get(parentId);
+        final int index = siblings.size();
+        siblings.add(id);
+        children.putIfAbsent(id, new ArrayList<>());
+        nodes.put(id, new Node(id, name, kind, parentId, index));
     }
 
     private static Node visit(

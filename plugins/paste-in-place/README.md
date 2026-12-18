@@ -76,6 +76,8 @@ This development package is not part of a standard release yet. Build it with `.
 | `turboism.ui.context-menu.contribute` | `application` | Adds the entry to Parts, Deformer and Workspace object context menus. |
 | `turboism.ui.status.notify` | `application` | Reports the outcome of each run. |
 | `turboism.cubism.model.read` | `application` | Reads the current model and the pasted objects. |
+| `turboism.event.subscribe` | `application` | Subscribes to Cubism history completion events after native Paste. |
+| `turboism.cubism.model.observe` | `application` | Observes native Undo history commits so pasted copies are repositioned right after native Paste finishes. |
 | `turboism.cubism.model.write` | `application` | Executes the native Copy and Paste commands and reparents each duplicate. |
 | `turboism.cubism.edit` | `application` | Reads the ordered parts palette on both sides of the paste. |
 

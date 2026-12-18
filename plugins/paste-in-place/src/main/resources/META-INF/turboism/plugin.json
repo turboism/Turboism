@@ -50,6 +50,16 @@
       "reason": "Reads the current selection and the pasted objects."
     },
     {
+      "id": "turboism.event.subscribe",
+      "scope": "application",
+      "reason": "Subscribes to Cubism history completion events after native Paste."
+    },
+    {
+      "id": "turboism.cubism.model.observe",
+      "scope": "application",
+      "reason": "Observes native Undo history commits so pasted copies are repositioned right after native Paste finishes."
+    },
+    {
       "id": "turboism.cubism.model.write",
       "scope": "application",
       "reason": "Runs the native copy and paste commands and moves each duplicate to its source position."

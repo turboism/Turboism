@@ -1,6 +1,7 @@
 package dev.turboism.sdk.ui.resource;
 
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Bounded native display-resource service. No paths, image bytes or native objects are exposed.
@@ -17,6 +18,17 @@ public interface UiResourceService {
 
     /** Returns current cached availability without exporting the resource. */
     UiIconAvailability availability(UiIconRef reference);
+
+    /**
+     * Returns a detached ARGB raster copy of the resolved Cubism icon when available.
+     *
+     * <p>The returned image carries no host handle or toolkit reference and may be empty when the
+     * icon is unavailable or not yet cached.</p>
+     */
+    default Optional<UiRasterImage> iconImage(final UiIconRef reference) {
+        Objects.requireNonNull(reference, "reference");
+        return Optional.empty();
+    }
 
     /** Fail-closed compatibility default for runtimes without an installed resource provider. */
     static UiResourceService unavailable() {

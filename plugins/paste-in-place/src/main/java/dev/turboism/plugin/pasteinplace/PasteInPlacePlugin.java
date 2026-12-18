@@ -25,7 +25,9 @@ import javax.swing.SwingUtilities;
 public final class PasteInPlacePlugin implements TurboismPlugin {
 
     private static final String ACTION_ID = "paste-in-place.duplicate";
+    private static final String TARGETS_ACTION_ID = "paste-in-place.paste-to-targets";
     private static final int MENU_PRIORITY = 60;
+    private static final int TARGETS_MENU_PRIORITY = 61;
     private static final Set<ObjectKind> MENU_KINDS =
             EnumSet.of(ObjectKind.PART, ObjectKind.WARP_DEFORMER, ObjectKind.ROTATION_DEFORMER, ObjectKind.ART_MESH);
 
@@ -57,19 +59,58 @@ public final class PasteInPlacePlugin implements TurboismPlugin {
                                                 SwingUtilities.invokeLater(() -> service.run(selection)))));
         context.disposableScope().register(action);
 
+        final Registration targetsAction = context.actions()
+                .register(
+                        TARGETS_ACTION_ID,
+                        ActionRegistry.Action.of(
+                                TARGETS_ACTION_ID,
+                                i18n.text("action.pasteToTargets.label"),
+                                null,
+                                invocation -> invocation
+                                        .contextMenuSelection()
+                                        .ifPresent(selection -> SwingUtilities.invokeLater(
+                                                () -> service.openPasteToTargets(selection)))));
+        context.disposableScope().register(targetsAction);
+
         final ContextMenuRegistry menus = context.services().require(ContextMenuRegistry.class);
         for (final Location location : List.of(Location.PART_TAB, Location.DEFORMER_TAB, Location.WORKSPACE_OBJECT)) {
+            final Set<ObjectKind> supportedKinds = supportedKindsFor(location);
+            if (supportedKinds.isEmpty()) {
+                continue;
+            }
             final Registration contribution = menus.contribute(new ContextMenuContribution(
                     "paste-in-place." + location.name().toLowerCase(Locale.ROOT) + ".duplicate",
                     ACTION_ID,
                     i18n.text("menu.pasteInPlace"),
                     null,
                     location,
-                    MENU_KINDS,
+                    supportedKinds,
                     MENU_PRIORITY,
                     selection -> !selection.items().isEmpty()));
             context.disposableScope().register(contribution);
+
+            final Registration targetsContribution = menus.contribute(new ContextMenuContribution(
+                    "paste-in-place." + location.name().toLowerCase(Locale.ROOT) + ".paste-to-targets",
+                    TARGETS_ACTION_ID,
+                    i18n.text("menu.pasteToTargets"),
+                    null,
+                    location,
+                    supportedKinds,
+                    TARGETS_MENU_PRIORITY,
+                    selection -> !selection.items().isEmpty()));
+            context.disposableScope().register(targetsContribution);
         }
+        final NativeCopyPasteInterceptor interceptor =
+                new NativeCopyPasteInterceptor(service, context.eventBus(), logger);
+        context.disposableScope().register(interceptor);
+        interceptor.attach();
         logger.info("Paste in Place enabled");
+    }
+
+    /** Intersects the plugin's target kinds with the host kinds allowed at {@code location}. */
+    static Set<ObjectKind> supportedKindsFor(final Location location) {
+        final EnumSet<ObjectKind> supported = EnumSet.copyOf(MENU_KINDS);
+        supported.retainAll(location.supportedKinds());
+        return Set.copyOf(supported);
     }
 }

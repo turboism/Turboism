@@ -13,10 +13,15 @@ import dev.turboism.sdk.cubism.model.ModelObjectReference;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.TurboismPlugin;
+import dev.turboism.sdk.ui.context.ContextMenuRegistry.ContextMenuContribution;
+import dev.turboism.sdk.ui.context.ContextMenuRegistry.Location;
+import dev.turboism.sdk.ui.context.ContextMenuRegistry.ObjectKind;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -32,6 +37,8 @@ public final class PasteInPlaceHostValidationPlugin implements TurboismPlugin {
 
     private static final String RESULT_TAG = "PASTE_IN_PLACE_PROBE";
     private static final long READY_TIMEOUT_MILLIS = 180_000L;
+    private static final Set<ObjectKind> MENU_KINDS =
+            EnumSet.of(ObjectKind.PART, ObjectKind.WARP_DEFORMER, ObjectKind.ROTATION_DEFORMER, ObjectKind.ART_MESH);
 
     private PluginContext context;
     private PluginLogger logger;
@@ -47,6 +54,19 @@ public final class PasteInPlaceHostValidationPlugin implements TurboismPlugin {
 
     @Override
     public void enable() {
+        for (final Location location : List.of(Location.PART_TAB, Location.DEFORMER_TAB, Location.WORKSPACE_OBJECT)) {
+            final EnumSet<ObjectKind> supported = EnumSet.copyOf(MENU_KINDS);
+            supported.retainAll(location.supportedKinds());
+            new ContextMenuContribution(
+                    "paste-in-place-probe." + location.name().toLowerCase(Locale.ROOT),
+                    "paste-in-place-probe.action",
+                    "Paste in Place Probe",
+                    null,
+                    location,
+                    Set.copyOf(supported),
+                    60,
+                    selection -> !selection.items().isEmpty());
+        }
         logger.info("PASTE_IN_PLACE_PROBE_ENABLED");
     }
 
@@ -105,45 +125,56 @@ public final class PasteInPlaceHostValidationPlugin implements TurboismPlugin {
         final Palette after = readPalette(documentId);
         final Set<String> newIds = new LinkedHashSet<>(after.nodes.keySet());
         newIds.removeAll(before.nodes.keySet());
-        if (newIds.isEmpty()) {
-            fail("paste-created-no-objects");
+        if (newIds.size() < 2) {
+            fail("paste-created-fewer-than-two-objects:" + newIds.size());
             return;
         }
-        final String firstCopy = newIds.iterator().next();
-        final Palette.Node copy = after.nodes.get(firstCopy);
-        if (copy == null || copy.kind != first.kind) {
-            fail("pasted-object-kind-mismatch");
-            return;
+        final List<String> copyIds = new ArrayList<>(newIds);
+        final List<Palette.Node> sources = List.of(first, second);
+        for (int index = 0; index < sources.size(); index++) {
+            final Palette.Node sourceNode = sources.get(index);
+            final String copyId = copyIds.get(index);
+            final Palette.Node copy = after.nodes.get(copyId);
+            if (copy == null || copy.kind != sourceNode.kind) {
+                fail("pasted-object-kind-mismatch:" + index);
+                return;
+            }
+            final Palette current = readPalette(documentId);
+            final Palette.Node liveSource = current.nodes.get(sourceNode.id);
+            final String parentId = liveSource.parent;
+            final List<String> siblings = current.children.get(parentId);
+            final int sourceIndex = siblings.indexOf(liveSource.id);
+            if (sourceIndex < 0) {
+                fail("source-parent-missing:" + index);
+                return;
+            }
+            context.modelObjects()
+                    .reparent(
+                            new ModelObjectReference(toModelKind(copy.kind), copy.id),
+                            new ModelObjectReference(toModelKind(current.nodes.get(parentId).kind), parentId),
+                            sourceIndex);
         }
-        final Palette.Node source = after.nodes.get(first.id);
-        final String parentId = source.parent;
-        final List<String> siblings = after.children.get(parentId);
-        final int sourceIndex = siblings.indexOf(source.id);
-        if (sourceIndex < 0) {
-            fail("source-parent-missing");
-            return;
-        }
-        context.modelObjects()
-                .reparent(
-                        new ModelObjectReference(toModelKind(copy.kind), copy.id),
-                        new ModelObjectReference(toModelKind(after.nodes.get(parentId).kind), parentId),
-                        sourceIndex);
 
         final Palette moved = readPalette(documentId);
-        final Palette.Node movedCopy = moved.nodes.get(firstCopy);
-        final List<String> movedSiblings = moved.children.get(parentId);
-        if (movedCopy == null || !movedCopy.parent.equals(parentId)) {
-            fail("copy-did-not-return-to-source-parent");
-            return;
+        for (int index = 0; index < sources.size(); index++) {
+            final Palette.Node sourceNode = sources.get(index);
+            final String copyId = copyIds.get(index);
+            final Palette.Node movedCopy = moved.nodes.get(copyId);
+            final Palette.Node movedSource = moved.nodes.get(sourceNode.id);
+            final String parentId = movedSource.parent;
+            final List<String> movedSiblings = moved.children.get(parentId);
+            if (movedCopy == null || !movedCopy.parent.equals(parentId)) {
+                fail("copy-did-not-return-to-source-parent:" + index);
+                return;
+            }
+            final int copyIndex = movedSiblings.indexOf(copyId);
+            final int movedSourceIndex = movedSiblings.indexOf(sourceNode.id);
+            if (copyIndex != movedSourceIndex - 1) {
+                fail("copy-index=" + copyIndex + " source-index=" + movedSourceIndex + " item=" + index);
+                return;
+            }
         }
-        final int copyIndex = movedSiblings.indexOf(firstCopy);
-        final int movedSourceIndex = movedSiblings.indexOf(first.id);
-        if (copyIndex != movedSourceIndex - 1) {
-            fail("copy-index=" + copyIndex + " source-index=" + movedSourceIndex);
-            return;
-        }
-        logger.info(RESULT_TAG + " status=PASS newObjects=" + newIds.size() + " parent=" + parentId
-                + " copyIndex=" + copyIndex + " sourceIndex=" + movedSourceIndex);
+        logger.info(RESULT_TAG + " status=PASS newObjects=" + newIds.size() + " verifiedCopies=" + sources.size());
     }
 
     private Palette readPalette(final String documentId) throws Exception {

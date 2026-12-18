@@ -3,6 +3,8 @@ package dev.turboism.plugin.pasteinplace;
 import dev.turboism.sdk.cubism.edit.EditObjectKind;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -107,15 +109,15 @@ final class InPlacePlacementPlanner {
                     "copy-count",
                     "Pasted " + copies.size() + " top-level object(s) for " + sources.size() + " source(s).");
         }
+        final Map<String, PaletteTree.Node> matchedCopies = matchCopies(before, sources, after, copies);
+        if (matchedCopies == null) {
+            return new Rejected("copy-kind", "Pasted object kinds do not match the selected sources.");
+        }
         final List<String> warnings = new ArrayList<>();
-        for (int index = 0; index < sources.size(); index++) {
-            final PaletteTree.Node source = sources.get(index);
-            final PaletteTree.Node copy = copies.get(index);
-            if (copy.kind() != source.kind()) {
-                return new Rejected(
-                        "copy-kind",
-                        "Pasted object kind " + copy.kind() + " does not match source kind " + source.kind() + ".");
-            }
+        final List<PlacementPlan.Pair> pairs = new ArrayList<>(sources.size());
+        for (final PaletteTree.Node source : sources) {
+            final PaletteTree.Node copy = matchedCopies.get(source.id());
+            pairs.add(new PlacementPlan.Pair(source.id(), copy.id(), source.kind()));
             if (!copy.name().equals(source.name())) {
                 warnings.add(source.name() + " -> " + copy.name());
             }
@@ -123,9 +125,8 @@ final class InPlacePlacementPlanner {
 
         final Map<String, List<String>> current = after.mutableChildren();
         final List<PlacementPlan.Move> moves = new ArrayList<>();
-        for (int index = 0; index < sources.size(); index++) {
-            final PaletteTree.Node source = sources.get(index);
-            final PaletteTree.Node copy = copies.get(index);
+        for (final PaletteTree.Node source : sources) {
+            final PaletteTree.Node copy = matchedCopies.get(source.id());
             final String parentId = source.parentId();
             if (parentId.isEmpty()) {
                 return new Rejected("root-parent", "Source has no addressable parent: " + source.name());
@@ -133,6 +134,12 @@ final class InPlacePlacementPlanner {
             final String previousParent = parentOf(current, copy.id());
             if (previousParent == null) {
                 return new Rejected("detached-copy", "Pasted object is not in the palette: " + copy.name());
+            }
+            if (PaletteTree.SYNTHETIC_ROOT_ID.equals(parentId)) {
+                if (previousParent.equals(parentId)) {
+                    continue;
+                }
+                return new Rejected("root-parent", "Source has no addressable parent: " + source.name());
             }
             final List<String> previousSiblings = current.get(previousParent);
             final int previousIndex = previousSiblings.indexOf(copy.id());
@@ -148,7 +155,153 @@ final class InPlacePlacementPlanner {
             current.computeIfAbsent(parentId, ignored -> new ArrayList<>()).add(targetIndex, copy.id());
             moves.add(new PlacementPlan.Move(copy.id(), parentId, targetIndex));
         }
-        return new Planned(new PlacementPlan(moves), warnings);
+        return new Planned(new PlacementPlan(moves, pairs), warnings);
+    }
+
+    /**
+     * Pairs each source with one pasted root of the same kind.
+     *
+     * <p>Prefers exact name and subtree structure before falling back to derived copy names and
+     * palette pre-order, so cross-parent multi-selections do not swap when Cubism pastes in
+     * selection order rather than palette order.
+     */
+    private static Map<String, PaletteTree.Node> matchCopies(
+            final PaletteTree before,
+            final List<PaletteTree.Node> sources,
+            final PaletteTree after,
+            final List<PaletteTree.Node> copies) {
+        final Map<EditObjectKind, List<PaletteTree.Node>> sourcesByKind = groupByKind(sources);
+        final Map<EditObjectKind, List<PaletteTree.Node>> copiesByKind = groupByKind(copies);
+        if (!sourcesByKind.keySet().equals(copiesByKind.keySet())) {
+            return null;
+        }
+        for (final Map.Entry<EditObjectKind, List<PaletteTree.Node>> entry : sourcesByKind.entrySet()) {
+            if (entry.getValue().size() != copiesByKind.get(entry.getKey()).size()) {
+                return null;
+            }
+        }
+
+        final Map<String, String> sourceSignatures = new HashMap<>();
+        for (final PaletteTree.Node source : sources) {
+            sourceSignatures.put(source.id(), subtreeSignature(before, source.id()));
+        }
+        final Map<String, String> copySignatures = new HashMap<>();
+        for (final PaletteTree.Node copy : copies) {
+            copySignatures.put(copy.id(), subtreeSignature(after, copy.id()));
+        }
+
+        final Map<String, PaletteTree.Node> matched = new HashMap<>(sources.size());
+        for (final Map.Entry<EditObjectKind, List<PaletteTree.Node>> entry : sourcesByKind.entrySet()) {
+            final List<PaletteTree.Node> kindSources = entry.getValue();
+            final List<PaletteTree.Node> remainingCopies = new ArrayList<>(copiesByKind.get(entry.getKey()));
+            final List<PaletteTree.Node> remainingSources = new ArrayList<>(kindSources);
+
+            assignMatches(
+                    remainingSources,
+                    remainingCopies,
+                    matched,
+                    (source, copy) -> copy.name().equals(source.name())
+                            && sourceSignatures.get(source.id()).equals(copySignatures.get(copy.id())));
+            assignMatches(
+                    remainingSources,
+                    remainingCopies,
+                    matched,
+                    (source, copy) -> copy.name().equals(source.name()));
+
+            final List<PaletteTree.Node> longestNameFirst = new ArrayList<>(remainingSources);
+            longestNameFirst.sort(
+                    Comparator.comparingInt((PaletteTree.Node n) -> n.name().length())
+                            .reversed());
+            assignMatches(
+                    longestNameFirst,
+                    remainingCopies,
+                    matched,
+                    (source, copy) -> isDerivedCopyName(source.name(), copy.name())
+                            && sourceSignatures.get(source.id()).equals(copySignatures.get(copy.id())));
+            assignMatches(
+                    longestNameFirst,
+                    remainingCopies,
+                    matched,
+                    (source, copy) -> isDerivedCopyName(source.name(), copy.name()));
+            remainingSources.removeIf(source -> matched.containsKey(source.id()));
+
+            assignMatches(
+                    remainingSources,
+                    remainingCopies,
+                    matched,
+                    (source, copy) -> !before.childrenOf(source.id()).isEmpty()
+                            && sourceSignatures.get(source.id()).equals(copySignatures.get(copy.id())));
+
+            for (int index = 0; index < remainingSources.size(); index++) {
+                matched.put(remainingSources.get(index).id(), remainingCopies.get(index));
+            }
+        }
+        return matched;
+    }
+
+    @FunctionalInterface
+    private interface NodePairPredicate {
+        boolean test(PaletteTree.Node source, PaletteTree.Node copy);
+    }
+
+    private static void assignMatches(
+            final List<PaletteTree.Node> sources,
+            final List<PaletteTree.Node> copies,
+            final Map<String, PaletteTree.Node> matched,
+            final NodePairPredicate predicate) {
+        final List<PaletteTree.Node> resolved = new ArrayList<>();
+        for (final PaletteTree.Node source : sources) {
+            if (matched.containsKey(source.id())) {
+                continue;
+            }
+            for (int index = 0; index < copies.size(); index++) {
+                final PaletteTree.Node copy = copies.get(index);
+                if (predicate.test(source, copy)) {
+                    matched.put(source.id(), copy);
+                    copies.remove(index);
+                    resolved.add(source);
+                    break;
+                }
+            }
+        }
+        sources.removeAll(resolved);
+    }
+
+    private static Map<EditObjectKind, List<PaletteTree.Node>> groupByKind(final List<PaletteTree.Node> nodes) {
+        final Map<EditObjectKind, List<PaletteTree.Node>> grouped = new EnumMap<>(EditObjectKind.class);
+        for (final PaletteTree.Node node : nodes) {
+            grouped.computeIfAbsent(node.kind(), ignored -> new ArrayList<>()).add(node);
+        }
+        return grouped;
+    }
+
+    private static boolean isDerivedCopyName(final String sourceName, final String copyName) {
+        if (sourceName.isEmpty() || copyName.length() <= sourceName.length() || !copyName.startsWith(sourceName)) {
+            return false;
+        }
+        final char separator = copyName.charAt(sourceName.length());
+        return Character.isWhitespace(separator)
+                || Character.isDigit(separator)
+                || separator == '_'
+                || separator == '-'
+                || separator == '('
+                || separator == '\uFF08';
+    }
+
+    private static String subtreeSignature(final PaletteTree tree, final String id) {
+        final StringBuilder signature = new StringBuilder();
+        appendSignature(tree, id, signature);
+        return signature.toString();
+    }
+
+    private static void appendSignature(final PaletteTree tree, final String id, final StringBuilder signature) {
+        final PaletteTree.Node node = tree.node(id).orElseThrow();
+        signature.append(node.kind().name()).append('(');
+        for (final String childId : tree.childrenOf(id)) {
+            appendSignature(tree, childId, signature);
+            signature.append(',');
+        }
+        signature.append(')');
     }
 
     private static int preorderIndex(final PaletteTree tree, final String id) {

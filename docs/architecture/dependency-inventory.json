@@ -367,6 +367,18 @@
         ":testing:test-support"
       ]
     },
+    ":plugins:paste-in-place": {
+      "annotationProcessor": [
+        ":event-processor"
+      ],
+      "compileOnly": [
+        ":sdk"
+      ],
+      "testImplementation": [
+        ":sdk",
+        ":testing:test-support"
+      ]
+    },
     ":plugins:perf-stats": {
       "annotationProcessor": [
         ":event-processor"

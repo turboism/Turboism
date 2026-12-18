@@ -213,6 +213,11 @@ final class SessionPart implements Part {
     }
 
     @Override
+    public List<String> paletteChildIds() {
+        return host.guarded(generation, delegate::paletteChildIds);
+    }
+
+    @Override
     public boolean visible() {
         return host.guarded(generation, delegate::visible);
     }
