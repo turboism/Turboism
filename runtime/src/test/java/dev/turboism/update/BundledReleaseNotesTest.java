@@ -1,6 +1,7 @@
 package dev.turboism.update;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.core.FrameworkBuildInfo;
@@ -97,6 +98,95 @@ class BundledReleaseNotesTest {
         final Map<String, String> singleStep = new BundledReleaseNotes().load(home, info, Optional.of("0.70.2"));
         assertTrue(singleStep.get("en").contains("Changes from **0.70.2** to **0.70.3**."));
         assertTrue(singleStep.get("zh").contains("从 **0.70.2** 到 **0.70.3** 的变更。"));
+    }
+
+    @Test
+    void mergesBundledBetaHistoryIntoIncrementalBetaAndPromotionRanges(@TempDir final Path home) {
+        final String stable = """
+                {
+                  "format": "turboism.changelog/v1",
+                  "schemaVersion": 1,
+                  "repository": "https://github.com/turboism/Turboism",
+                  "releases": [
+                    {
+                      "version": "1.1.0",
+                      "channel": "stable",
+                      "date": "2026-11-26",
+                      "previousVersion": "1.1.0-beta.5",
+                      "sections": {"added": [
+                        {"en": "Beta 5 item.", "zh": "Beta 5 中文。"},
+                        {"en": "Stable-only item.", "zh": "正式版专属。"}
+                      ]}
+                    },
+                    {
+                      "version": "1.0.0",
+                      "channel": "stable",
+                      "date": "2026-11-20",
+                      "previousVersion": null,
+                      "sections": {"added": [{"en": "Stable base.", "zh": "正式版基础。"}]}
+                    }
+                  ]
+                }
+                """;
+        final String betas = """
+                [
+                  {
+                    "version": "1.1.0-beta.5",
+                    "date": "2026-11-25",
+                    "previousVersion": "1.1.0-beta.4",
+                    "sections": {"added": [{"en": "Beta 5 item.", "zh": "Beta 5 中文。"}]}
+                  },
+                  {
+                    "version": "1.1.0-beta.4",
+                    "date": "2026-11-24",
+                    "previousVersion": "1.0.0",
+                    "sections": {"added": [{"en": "Beta 4 item.", "zh": "Beta 4 中文。"}]}
+                  }
+                ]
+                """;
+        final BundledReleaseNotes loader = new BundledReleaseNotes(resourcePath -> {
+            if ("/META-INF/turboism/release-notes/changelog.json".equals(resourcePath)) {
+                return new ByteArrayInputStream(stable.getBytes(StandardCharsets.UTF_8));
+            }
+            if ("/META-INF/turboism/release-notes/beta-changelog.json".equals(resourcePath)) {
+                return new ByteArrayInputStream(betas.getBytes(StandardCharsets.UTF_8));
+            }
+            return null;
+        });
+
+        final FrameworkBuildInfo beta5 = new FrameworkBuildInfo(
+                "1.1.0-beta.5", FrameworkBuildInfo.Channel.BETA, OptionalLong.of(205L), "", "beta", false);
+        final Map<String, String> betaRange = loader.load(home, beta5, Optional.of("1.1.0-beta.4"));
+        assertTrue(betaRange.get("en").contains("Beta 5 item."));
+        assertTrue(betaRange.get("zh").contains("Beta 5 中文。"));
+        assertFalse(betaRange.get("en").contains("Beta 4 item."));
+        assertFalse(betaRange.get("en").contains("Stable-only item."));
+
+        final FrameworkBuildInfo stableRelease = new FrameworkBuildInfo(
+                "1.1.0", FrameworkBuildInfo.Channel.STABLE, OptionalLong.of(206L), "", "release", false);
+        final Map<String, String> promoted = loader.load(home, stableRelease, Optional.of("1.1.0-beta.4"));
+        assertEquals(1, promoted.get("en").split("Beta 5 item\\.", -1).length - 1);
+        assertTrue(promoted.get("en").contains("Stable-only item."));
+        assertFalse(promoted.get("en").contains("Beta 4 item."));
+
+        final Map<String, String> stableStep = loader.load(home, stableRelease, Optional.of("1.0.0"));
+        assertTrue(stableStep.get("en").contains("Beta 5 item."));
+        assertTrue(stableStep.get("en").contains("Stable-only item."));
+        assertFalse(stableStep.get("en").contains("Beta 4 item."));
+    }
+
+    @Test
+    void bundlesRecentBetaHistoryForIncrementalStartupNotes(@TempDir final Path home) {
+        final FrameworkBuildInfo beta3 = new FrameworkBuildInfo(
+                "0.70.15-beta.3", FrameworkBuildInfo.Channel.BETA, OptionalLong.of(300L), "deadbeef", "beta", false);
+
+        final Map<String, String> range = new BundledReleaseNotes().load(home, beta3, Optional.of("0.70.15-beta.2"));
+
+        assertTrue(range.containsKey("en"));
+        assertTrue(range.containsKey("zh"));
+        assertTrue(range.get("en").contains("Parameter Batch Transfer"));
+        assertFalse(range.get("en").contains("garbage collector selector"));
+        assertFalse(range.get("en").contains("deform_paths"));
     }
 
     @Test
