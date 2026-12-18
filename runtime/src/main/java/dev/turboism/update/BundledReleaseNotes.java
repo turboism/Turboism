@@ -9,11 +9,14 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -24,6 +27,7 @@ final class BundledReleaseNotes {
     private static final String RELEASE_NOTES_PREFIX = "/META-INF/turboism/release-notes/";
     private static final String CHANGELOG_RESOURCE = RELEASE_NOTES_PREFIX + "CHANGELOG.md";
     private static final String STRUCTURED_CHANGELOG_RESOURCE = RELEASE_NOTES_PREFIX + "changelog.json";
+    private static final String BETA_CHANGELOG_RESOURCE = RELEASE_NOTES_PREFIX + "beta-changelog.json";
     private static final String STRUCTURED_FORMAT = "turboism.changelog/v1";
     private static final String DEFAULT_LOCALE = "en";
     private static final String DEFAULT_REPOSITORY = "https://github.com/turboism/Turboism";
@@ -116,7 +120,7 @@ final class BundledReleaseNotes {
                 ? info.version()
                 : info.apiVersion().toString();
         if (previousVersion.isPresent()) {
-            final Map<String, String> structuredRange = loadRange(previousVersion.orElseThrow(), exactVersion, false);
+            final Map<String, String> structuredRange = loadRange(previousVersion.orElseThrow(), exactVersion);
             if (!structuredRange.isEmpty()) {
                 return structuredRange;
             }
@@ -147,7 +151,59 @@ final class BundledReleaseNotes {
 
     /** Loads merged localized Markdown changes strictly after {@code fromVersion} up to {@code toVersion}. */
     Map<String, String> loadRange(final String fromVersion, final String toVersion) {
-        return loadRange(fromVersion, toVersion, false);
+        final Optional<String> normalizedFrom = normalizeSemver(fromVersion);
+        final Optional<String> normalizedTo = normalizeSemver(toVersion);
+        if (normalizedFrom.isEmpty() || normalizedTo.isEmpty()) {
+            return Map.of();
+        }
+        final String start = normalizedFrom.orElseThrow();
+        final String end = normalizedTo.orElseThrow();
+        if (UpdateVersionOrdering.compare(start, end) >= 0) {
+            return Map.of();
+        }
+        final StructuredHistory history = loadStructuredHistory();
+        if (history.releases().isEmpty()) {
+            return Map.of();
+        }
+        boolean startKnown = false;
+        boolean endKnown = false;
+        for (final JsonNode release : history.releases()) {
+            final String version = release.path("version").asText("");
+            if (start.equals(version)) {
+                startKnown = true;
+            }
+            if (end.equals(version)) {
+                endKnown = true;
+            }
+        }
+        final String earliest = history.releases()
+                .get(history.releases().size() - 1)
+                .path("version")
+                .asText("");
+        final boolean isPrereleaseStart = start.contains("-");
+        if (!endKnown) {
+            return Map.of();
+        }
+        if (!startKnown
+                && (!isPrereleaseStart
+                        || !UpdateVersionOrdering.isValid(earliest)
+                        || UpdateVersionOrdering.compare(start, earliest) < 0)) {
+            return Map.of();
+        }
+        final Set<String> coveredStartCoreItems = new HashSet<>();
+        final List<JsonNode> included = rangeReleases(history.releases(), start, end, coveredStartCoreItems);
+        if (included.isEmpty()) {
+            return Map.of();
+        }
+        final Map<String, String> localized = new LinkedHashMap<>();
+        for (final String locale : SUPPORTED_LOCALES) {
+            final String rendered =
+                    renderRangeMarkdown(included, start, end, locale, history.repository(), coveredStartCoreItems);
+            if (!rendered.isEmpty() && rendered.length() <= MAX_RANGE_NOTE_LENGTH) {
+                localized.put(locale, rendered);
+            }
+        }
+        return Map.copyOf(localized);
     }
 
     private Map<String, String> loadSingleStructuredRelease(final String version) {
@@ -156,40 +212,24 @@ final class BundledReleaseNotes {
             return Map.of();
         }
         final String target = normalized.orElseThrow();
-        final byte[] bytes = readResourceBytes(STRUCTURED_CHANGELOG_RESOURCE, MAX_STRUCTURED_CHANGELOG_BYTES);
-        if (bytes.length == 0) {
+        final StructuredHistory history = loadStructuredHistory();
+        if (history.releases().isEmpty()) {
             return Map.of();
         }
-        try {
-            final JsonNode root = JSON.readTree(bytes);
-            if (root == null
-                    || !root.isObject()
-                    || !STRUCTURED_FORMAT.equals(root.path("format").asText(""))
-                    || root.path("schemaVersion").asInt(-1) != SCHEMA_VERSION) {
-                return Map.of();
+        for (final JsonNode release : history.releases()) {
+            if (!target.equals(release.path("version").asText(""))) {
+                continue;
             }
-            final JsonNode releases = root.get("releases");
-            if (releases == null || !releases.isArray()) {
-                return Map.of();
-            }
-            for (final JsonNode release : releases) {
-                if (!target.equals(release.path("version").asText(""))) {
-                    continue;
+            final Map<String, String> localized = new LinkedHashMap<>();
+            for (final String locale : SUPPORTED_LOCALES) {
+                final String rendered = renderSingleReleaseMarkdown(release, locale, history.repository());
+                if (!rendered.isEmpty() && rendered.length() <= MAX_RANGE_NOTE_LENGTH) {
+                    localized.put(locale, rendered);
                 }
-                final String repository = root.path("repository").asText(DEFAULT_REPOSITORY);
-                final Map<String, String> localized = new LinkedHashMap<>();
-                for (final String locale : SUPPORTED_LOCALES) {
-                    final String rendered = renderSingleReleaseMarkdown(release, locale, repository);
-                    if (!rendered.isEmpty() && rendered.length() <= MAX_RANGE_NOTE_LENGTH) {
-                        localized.put(locale, rendered);
-                    }
-                }
-                return Map.copyOf(localized);
             }
-            return Map.of();
-        } catch (IOException | RuntimeException malformed) {
-            return Map.of();
+            return Map.copyOf(localized);
         }
+        return Map.of();
     }
 
     private static String renderSingleReleaseMarkdown(
@@ -228,21 +268,10 @@ final class BundledReleaseNotes {
         return String.join("\n\n", blocks);
     }
 
-    private Map<String, String> loadRange(
-            final String fromVersion, final String toVersion, final boolean requireMultipleReleases) {
-        final Optional<String> normalizedFrom = normalizeSemver(fromVersion);
-        final Optional<String> normalizedTo = normalizeSemver(toVersion);
-        if (normalizedFrom.isEmpty() || normalizedTo.isEmpty()) {
-            return Map.of();
-        }
-        final String start = normalizedFrom.orElseThrow();
-        final String end = normalizedTo.orElseThrow();
-        if (UpdateVersionOrdering.compare(start, end) >= 0) {
-            return Map.of();
-        }
+    private StructuredHistory loadStructuredHistory() {
         final byte[] bytes = readResourceBytes(STRUCTURED_CHANGELOG_RESOURCE, MAX_STRUCTURED_CHANGELOG_BYTES);
         if (bytes.length == 0) {
-            return Map.of();
+            return StructuredHistory.EMPTY;
         }
         try {
             final JsonNode root = JSON.readTree(bytes);
@@ -250,58 +279,114 @@ final class BundledReleaseNotes {
                     || !root.isObject()
                     || !STRUCTURED_FORMAT.equals(root.path("format").asText(""))
                     || root.path("schemaVersion").asInt(-1) != SCHEMA_VERSION) {
-                return Map.of();
+                return StructuredHistory.EMPTY;
             }
-            final JsonNode releases = root.get("releases");
-            if (releases == null || !releases.isArray() || releases.isEmpty()) {
-                return Map.of();
+            final JsonNode stableReleases = root.get("releases");
+            if (stableReleases == null || !stableReleases.isArray()) {
+                return StructuredHistory.EMPTY;
             }
-            boolean startKnown = false;
-            boolean endKnown = false;
-            final List<JsonNode> included = new ArrayList<>();
-            for (final JsonNode release : releases) {
-                final String version = release.path("version").asText("");
-                if (!UpdateVersionOrdering.isValid(version)) {
+            final Map<String, JsonNode> byVersion = new LinkedHashMap<>();
+            for (final JsonNode release : stableReleases) {
+                if (release == null || !release.isObject()) {
                     continue;
                 }
-                if (start.equals(version)) {
-                    startKnown = true;
-                }
-                if (end.equals(version)) {
-                    endKnown = true;
-                }
-                if (UpdateVersionOrdering.compare(start, version) < 0
-                        && UpdateVersionOrdering.compare(version, end) <= 0) {
-                    included.add(release);
+                final String version = release.path("version").asText("");
+                if (UpdateVersionOrdering.isValid(version)) {
+                    byVersion.putIfAbsent(version, release);
                 }
             }
-            final String earliest =
-                    releases.get(releases.size() - 1).path("version").asText("");
-            final boolean isPrereleaseStart = start.contains("-");
-            if (!endKnown || included.isEmpty()) {
-                return Map.of();
-            }
-            if (!startKnown
-                    && (!isPrereleaseStart
-                            || !UpdateVersionOrdering.isValid(earliest)
-                            || UpdateVersionOrdering.compare(start, earliest) < 0)) {
-                return Map.of();
-            }
-            if (requireMultipleReleases && included.size() <= 1) {
-                return Map.of();
-            }
-            final String repository = root.path("repository").asText(DEFAULT_REPOSITORY);
-            final Map<String, String> localized = new LinkedHashMap<>();
-            for (final String locale : SUPPORTED_LOCALES) {
-                final String rendered = renderRangeMarkdown(included, start, end, locale, repository);
-                if (!rendered.isEmpty() && rendered.length() <= MAX_RANGE_NOTE_LENGTH) {
-                    localized.put(locale, rendered);
-                }
-            }
-            return Map.copyOf(localized);
+            addBetaReleases(byVersion);
+            final List<JsonNode> releases = new ArrayList<>(byVersion.values());
+            releases.sort((left, right) -> UpdateVersionOrdering.compare(
+                    right.path("version").asText(""), left.path("version").asText("")));
+            return new StructuredHistory(
+                    List.copyOf(releases), root.path("repository").asText(DEFAULT_REPOSITORY));
         } catch (IOException | RuntimeException malformed) {
-            return Map.of();
+            return StructuredHistory.EMPTY;
         }
+    }
+
+    private void addBetaReleases(final Map<String, JsonNode> byVersion) {
+        final byte[] bytes = readResourceBytes(BETA_CHANGELOG_RESOURCE, MAX_STRUCTURED_CHANGELOG_BYTES);
+        if (bytes.length == 0) {
+            return;
+        }
+        try {
+            final JsonNode root = JSON.readTree(bytes);
+            if (root == null || !root.isArray()) {
+                return;
+            }
+            for (final JsonNode release : root) {
+                if (release == null || !release.isObject()) {
+                    continue;
+                }
+                final String version = release.path("version").asText("");
+                if (UpdateVersionOrdering.isValid(version)) {
+                    byVersion.putIfAbsent(version, release);
+                }
+            }
+        } catch (IOException | RuntimeException malformed) {
+            // Damaged beta history cannot block stable release notes.
+        }
+    }
+
+    private static List<JsonNode> rangeReleases(
+            final List<JsonNode> releases,
+            final String start,
+            final String end,
+            final Set<String> coveredStartCoreItems) {
+        final String startCore = coreOf(start);
+        final boolean split = !startCore.equals(start);
+        final Set<String> completeCores = new HashSet<>();
+        final List<JsonNode> included = new ArrayList<>();
+        for (final JsonNode release : releases) {
+            final String version = release.path("version").asText("");
+            if (!UpdateVersionOrdering.isValid(version)) {
+                continue;
+            }
+            if (UpdateVersionOrdering.compare(version, end) > 0) {
+                continue;
+            }
+            final String core = coreOf(version);
+            if (!version.equals(core) && split && core.equals(startCore)) {
+                collectCoveredItems(release, coveredStartCoreItems);
+            }
+            if (UpdateVersionOrdering.compare(version, start) <= 0) {
+                continue;
+            }
+            if (version.equals(core) && !core.equals(startCore)) {
+                completeCores.add(core);
+            }
+            if (!version.equals(core) && completeCores.contains(core)) {
+                continue;
+            }
+            included.add(release);
+        }
+        return included;
+    }
+
+    private static void collectCoveredItems(final JsonNode release, final Set<String> covered) {
+        final JsonNode sections = release.path("sections");
+        if (!sections.isObject()) {
+            return;
+        }
+        for (final Iterator<String> names = sections.fieldNames(); names.hasNext(); ) {
+            final JsonNode items = sections.get(names.next());
+            if (!items.isArray()) {
+                continue;
+            }
+            for (final JsonNode item : items) {
+                final String english = item.path(DEFAULT_LOCALE).asText("");
+                if (!english.isEmpty()) {
+                    covered.add(english);
+                }
+            }
+        }
+    }
+
+    private static String coreOf(final String version) {
+        final int separator = version.indexOf('-');
+        return separator < 0 ? version : version.substring(0, separator);
     }
 
     private static String renderRangeMarkdown(
@@ -309,7 +394,8 @@ final class BundledReleaseNotes {
             final String fromVersion,
             final String toVersion,
             final String locale,
-            final String repository) {
+            final String repository,
+            final Set<String> coveredStartCoreItems) {
         final Map<String, String> headings =
                 CATEGORY_HEADINGS.getOrDefault(locale, CATEGORY_HEADINGS.get(DEFAULT_LOCALE));
         final List<String> blocks = new ArrayList<>();
@@ -321,6 +407,8 @@ final class BundledReleaseNotes {
                         .getOrDefault(locale, RANGE_SUMMARY_TEMPLATES.get(DEFAULT_LOCALE))
                         .formatted(fromVersion, toVersion, included.size());
         blocks.add(summaryLine);
+        final String startCore = coreOf(fromVersion);
+        final boolean splitStart = !startCore.equals(fromVersion);
         for (final String category : CATEGORIES) {
             final List<String> bullets = new ArrayList<>();
             for (final JsonNode release : included) {
@@ -328,7 +416,14 @@ final class BundledReleaseNotes {
                 if (!items.isArray()) {
                     continue;
                 }
+                final boolean stableRemainder =
+                        splitStart && release.path("version").asText("").equals(startCore);
                 for (final JsonNode item : items) {
+                    if (stableRemainder
+                            && coveredStartCoreItems.contains(
+                                    item.path(DEFAULT_LOCALE).asText(""))) {
+                        continue;
+                    }
                     final String text = resolveLocalizedText(item, locale);
                     if (!text.isEmpty()) {
                         bullets.add("- " + text);
@@ -475,6 +570,10 @@ final class BundledReleaseNotes {
         } catch (RuntimeException unavailable) {
             return Map.of();
         }
+    }
+
+    private record StructuredHistory(List<JsonNode> releases, String repository) {
+        static final StructuredHistory EMPTY = new StructuredHistory(List.of(), DEFAULT_REPOSITORY);
     }
 
     private byte[] readResourceBytes(final String resourcePath, final int maxBytes) {

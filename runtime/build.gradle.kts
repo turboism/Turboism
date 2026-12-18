@@ -219,6 +219,9 @@ tasks.named<ProcessResources>("processResources") {
     from(rootProject.file("distribution/changelog.json")) {
         into("META-INF/turboism/release-notes")
     }
+    from(rootProject.file("distribution/beta-changelog.json")) {
+        into("META-INF/turboism/release-notes")
+    }
     from(rootProject.file("docs/en/CHANGELOG.md")) {
         into("META-INF/turboism/release-notes")
     }
