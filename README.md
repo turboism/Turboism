@@ -1,6 +1,5 @@
-[English](docs/en/README.md) / [简体中文](docs/zh/README.md) / [日本語](docs/ja/README.md) / [한국어](docs/ko/README.md)
-
 # Turboism
+[English](docs/en/README.md) / [简体中文](docs/zh/README.md) / [日本語](docs/ja/README.md) / [한국어](docs/ko/README.md)
 
 ## Disclaimer
 
