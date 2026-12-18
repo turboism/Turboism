@@ -35,6 +35,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - **Main View IME Lock** now switches between Chinese and English input modes through AWT `InputContext` subsets after focus activation, and keeps identifier fields labeled with an `ID` suffix in English input mode.
 - The update window now shows incremental release notes for skipped beta releases after a startup update.
+- Multi-select Inspector edits now apply to every selected object when you confirm the first time, and dragging the color chooser updates the canvas live.
+- **Parameter Batch Transfer** now follows the Parameter palette tree order and preserves extended-interpolation settings across transfers and Undo/Redo.
+- **Paste in Place** now preserves cloned deformer subtrees in in-place and Paste to Targets results, removes Cubism's transient temporary deformer, hyphenates duplicate copy names, and expands the available target parents.
+- Fixed the bounding box snapping back to its original position after mirror operations that evaluate temporary poses.
 
 ## [0.70.15] - 2026-12-17
 
