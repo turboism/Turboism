@@ -4,13 +4,21 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import dev.turboism.core.FrameworkBuildInfo;
 import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.Properties;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Supplier;
+import java.util.jar.JarEntry;
+import java.util.jar.JarFile;
 import javax.swing.SwingUtilities;
 
 /** Read-only historical receipt authentication. No receipt writer or production trust configuration. */
@@ -18,6 +26,9 @@ public final class FrameworkInstallationReceiptLoader {
     static final String FORMAT = "turboism-installed-receipt-v1";
     static final String LAYOUT = "windows-standard-zip";
     static final Path STATE = Path.of("state/runtime/update");
+    private static final String AGENT_JAR_NAME = "turboism-agent.jar";
+    private static final String VERSION_RESOURCE_ENTRY = "META-INF/turboism/framework-version.properties";
+    private static final int MAX_VERSION_PROPERTIES_BYTES = 8 * 1024;
     /**
      * Fixed location of the active signed receipt documents. The index names no digest, so the
      * documents are found without a directory scan or a second copy of their own hash.
@@ -90,6 +101,11 @@ public final class FrameworkInstallationReceiptLoader {
             throw new IOException("Loaded runtime artifact is outside the configured standard ZIP installation");
         }
         final FrameworkBuildInfo info = loaded.get();
+        if (isUnnumberedLocal(info)) {
+            try (FrameworkInstallationFiles files = fileFactory.open(root)) {
+                return loadLocal(files, info);
+            }
+        }
         if (!info.buildKind().equals("ci")
                 || info.dirty()
                 || info.buildNumber().isEmpty()
@@ -106,10 +122,67 @@ public final class FrameworkInstallationReceiptLoader {
      * This is not an observation of a running JVM; only the external helper may use it for ownership checks. */
     static Evidence loadForHelper(final Path root, final UpdateManifestVerifier verifier)
             throws IOException, InterruptedException, UpdateManifestVerifier.UpdateManifestVerificationException {
-        final var loader = new FrameworkInstallationReceiptLoader(root, verifier);
+        final Path normalizedRoot = root.toAbsolutePath().normalize();
+        final Optional<FrameworkBuildInfo> localInstalled = readInstalledLocalBuild(normalizedRoot);
+        if (localInstalled.isPresent()) {
+            final FrameworkBuildInfo info = localInstalled.get();
+            final var loader = new FrameworkInstallationReceiptLoader(normalizedRoot, verifier, () -> info);
+            try (var files = FrameworkInstallationFiles.system(loader.root)) {
+                return loader.loadLocal(files, info);
+            }
+        }
+        final var loader = new FrameworkInstallationReceiptLoader(normalizedRoot, verifier);
         try (var files = FrameworkInstallationFiles.system(loader.root)) {
             return loader.load(files, null);
         }
+    }
+
+    /** Reads embedded build metadata from the installed agent JAR when it is an unnumbered local build. */
+    private static Optional<FrameworkBuildInfo> readInstalledLocalBuild(final Path root) {
+        final Path agent = root.resolve(AGENT_JAR_NAME);
+        try {
+            final BasicFileAttributes attrs =
+                    Files.readAttributes(agent, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            if (!attrs.isRegularFile() || attrs.isSymbolicLink() || attrs.isOther()) {
+                return Optional.empty();
+            }
+            try (JarFile jar = new JarFile(agent.toFile(), false)) {
+                final JarEntry entry = jar.getJarEntry(VERSION_RESOURCE_ENTRY);
+                if (entry == null || entry.isDirectory() || entry.getSize() > MAX_VERSION_PROPERTIES_BYTES) {
+                    return Optional.empty();
+                }
+                try (InputStream input = jar.getInputStream(entry)) {
+                    final byte[] bytes = input.readNBytes(MAX_VERSION_PROPERTIES_BYTES + 1);
+                    if (bytes.length == 0 || bytes.length > MAX_VERSION_PROPERTIES_BYTES) {
+                        return Optional.empty();
+                    }
+                    final Properties properties = new Properties();
+                    properties.load(new java.io.ByteArrayInputStream(bytes));
+                    final FrameworkBuildInfo info = FrameworkBuildInfo.fromProperties(properties);
+                    return isUnnumberedLocal(info) ? Optional.of(info) : Optional.empty();
+                }
+            }
+        } catch (IOException | IllegalArgumentException invalid) {
+            return Optional.empty();
+        }
+    }
+
+    private static boolean isUnnumberedLocal(final FrameworkBuildInfo info) {
+        return info.isLocalBuild()
+                && info.buildNumber().isEmpty()
+                && info.channel() != FrameworkBuildInfo.Channel.UNKNOWN;
+    }
+
+    private Evidence loadLocal(final FrameworkInstallationFiles files, final FrameworkBuildInfo info)
+            throws IOException {
+        final String rootIdentity = files.rootIdentity();
+        if (!root.resolve("turboism-agent.jar").equals(loadedArtifact.get()) || !info.equals(loaded.get())) {
+            throw new IOException("Loaded local installation changed during verification");
+        }
+        final String binding = FrameworkUpdateTaskStore.hash(("local\n" + rootIdentity + "\n" + info.version() + "\n"
+                        + info.channel().wireName())
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        return new Evidence(root, info, Map.of(), binding, null, false);
     }
 
     private Evidence load(final FrameworkInstallationFiles files, final FrameworkBuildInfo info)
@@ -200,7 +273,7 @@ public final class FrameworkInstallationReceiptLoader {
                 FrameworkUpdateTaskStore.hash((rootIdentity + "\n" + FrameworkUpdateTaskStore.hash(indexBytes) + "\n"
                                 + digest + "\n" + FrameworkUpdateTaskStore.hash(envelopeBytes))
                         .getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        return new Evidence(root, identity, hashes, binding, directory);
+        return new Evidence(root, identity, hashes, binding, directory, true);
     }
 
     private static Path runtimeArtifact() {
@@ -259,18 +332,21 @@ public final class FrameworkInstallationReceiptLoader {
         private final Map<String, String> hashes;
         private final String binding;
         private final Path documents;
+        private final boolean receipted;
 
         private Evidence(
                 final Path root,
                 final FrameworkBuildInfo loaded,
                 final Map<String, String> hashes,
                 final String binding,
-                final Path documents) {
+                final Path documents,
+                final boolean receipted) {
             this.root = root;
             this.loaded = loaded;
             this.hashes = Map.copyOf(hashes);
             this.binding = binding;
             this.documents = documents;
+            this.receipted = receipted;
         }
 
         Path root() {
@@ -284,6 +360,10 @@ public final class FrameworkInstallationReceiptLoader {
          */
         Path documents() {
             return documents;
+        }
+
+        boolean receipted() {
+            return receipted;
         }
 
         FrameworkBuildInfo loaded() {

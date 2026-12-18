@@ -1080,4 +1080,49 @@ final class UpdateManifestVerifierTest {
                                 () -> verifier.verify(nightlyBytes, nightlyEnvelope, stableToNightly, Instant.EPOCH))
                         .errorCode());
     }
+
+    @Test
+    void localBuildAdmitsNewerSignedSelectableChannelsWithoutBuildNumber() throws Exception {
+        final byte[] betaBytes = validManifestJson()
+                .replace("\"version\": \"0.68.0\"", "\"version\": \"0.68.0-beta.1\"")
+                .replace("\"channel\": \"stable\"", "\"channel\": \"beta\"")
+                .getBytes(StandardCharsets.UTF_8);
+        final byte[] betaEnvelope = createEnvelope("test-key-v1", betaBytes, testKeyPair);
+        final var localToBeta = new UpdateVerificationContext(
+                "0.68.0-beta.1",
+                "beta",
+                50L,
+                defaultContextSource(),
+                "0.67.4",
+                "windows-x64",
+                InstalledBuild.localOf("0.67.4", "stable", "0.67.4 (stable, local)"),
+                Map.of(),
+                "",
+                () -> {},
+                true,
+                false);
+        final TrustedUpdateManifest trusted = verifier.verify(betaBytes, betaEnvelope, localToBeta, Instant.EPOCH);
+        assertEquals("beta", trusted.channel());
+        assertEquals(false, trusted.hasInstalledReceipt());
+
+        final var localSameVersion = new UpdateVerificationContext(
+                "0.68.0-beta.1",
+                "beta",
+                50L,
+                defaultContextSource(),
+                "0.68.0",
+                "windows-x64",
+                InstalledBuild.localOf("0.68.0", "stable", "0.68.0 (stable, local)"),
+                Map.of(),
+                "",
+                () -> {},
+                true,
+                false);
+        assertEquals(
+                "VERSION_NOT_NEWER",
+                assertThrows(
+                                UpdateManifestVerifier.UpdateManifestVerificationException.class,
+                                () -> verifier.verify(betaBytes, betaEnvelope, localSameVersion, Instant.EPOCH))
+                        .errorCode());
+    }
 }

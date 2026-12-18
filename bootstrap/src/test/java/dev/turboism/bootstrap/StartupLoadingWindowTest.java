@@ -304,6 +304,58 @@ class StartupLoadingWindowTest {
     }
 
     @Test
+    void localBuildResolvesCrimsonLocalStyleAndRendersDistinctlyFromStable() throws Exception {
+        assertEquals(
+                StartupLoadingWindow.ChannelStyle.LOCAL,
+                StartupLoadingWindow.ChannelStyle.resolve("stable", "0.70.16", "local"));
+        assertEquals(
+                StartupLoadingWindow.ChannelStyle.LOCAL, StartupLoadingWindow.ChannelStyle.resolve("local", "0.70.16"));
+        assertEquals(
+                StartupLoadingWindow.ChannelStyle.LOCAL,
+                StartupLoadingWindow.ChannelStyle.resolve("beta", "0.70.16-beta.local"));
+        assertEquals(
+                StartupLoadingWindow.ChannelStyle.LOCAL,
+                StartupLoadingWindow.ChannelStyle.resolve("", "0.70.16-SNAPSHOT"));
+        assertEquals("LOCAL", StartupLoadingWindow.ChannelStyle.LOCAL.label);
+        assertTrue(
+                StartupLoadingWindow.ChannelStyle.LOCAL.channelForeground.getRed()
+                                > StartupLoadingWindow.ChannelStyle.LOCAL.channelForeground.getGreen()
+                        && StartupLoadingWindow.ChannelStyle.LOCAL.channelForeground.getRed()
+                                > StartupLoadingWindow.ChannelStyle.LOCAL.channelForeground.getBlue(),
+                "Local channel foreground must be crimson red");
+
+        final BufferedImage stableImage;
+        try (StartupLoadingWindow stable = StartupLoadingWindow.openWith("For you, a bouquet", "0.70.16", "stable")) {
+            final Dialog window = awaitWindow();
+            Thread.sleep(250L);
+            final AtomicReference<Canvas> found = new AtomicReference<>();
+            EventQueue.invokeAndWait(() -> found.set((Canvas) window.getComponents()[0]));
+            stableImage = paint(found.get());
+        }
+        assertNoWindow();
+
+        final BufferedImage localImage;
+        try (StartupLoadingWindow local = StartupLoadingWindow.openWith("For you, a bouquet", "0.70.16", "local")) {
+            final Dialog window = awaitWindow();
+            Thread.sleep(250L);
+            final AtomicReference<Canvas> found = new AtomicReference<>();
+            EventQueue.invokeAndWait(() -> found.set((Canvas) window.getComponents()[0]));
+            localImage = paint(found.get());
+        }
+        assertNoWindow();
+
+        int diffPixels = 0;
+        final int w = Math.min(stableImage.getWidth(), localImage.getWidth());
+        final int h = Math.min(stableImage.getHeight(), localImage.getHeight());
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                if (stableImage.getRGB(x, y) != localImage.getRGB(x, y)) diffPixels++;
+            }
+        }
+        assertTrue(diffPixels > 0, "Local and Stable windows must render distinct visual palettes and labels");
+    }
+
+    @Test
     void hiDpiTargetPaintsAtFullDeviceResolution() throws Exception {
         try (StartupLoadingWindow loading = StartupLoadingWindow.open()) {
             final Dialog window = awaitWindow();

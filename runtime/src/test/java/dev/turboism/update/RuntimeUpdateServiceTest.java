@@ -1094,6 +1094,71 @@ final class RuntimeUpdateServiceTest {
         }
     }
 
+    @Test
+    void localBuildDiscoversNewerReleasesAcrossSelectableChannels(@TempDir final Path home) throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler(Clock.systemUTC(), 1, 8);
+        final DeferredTransport stableTransport = new DeferredTransport();
+        final DeferredTransport betaTransport = new DeferredTransport();
+        final RuntimeUpdateService service = RuntimeUpdateService.channelAware(
+                home,
+                scheduler,
+                new MutableSettings(false),
+                ch -> UpdateDiscovery.CHANNEL_BETA.equals(ch) ? betaTransport : stableTransport,
+                Clock.fixed(NOW, ZoneOffset.UTC),
+                InstalledBuild.localOf("0.70.16", CoreUpdateService.CHANNEL_STABLE, "0.70.16 (stable, local)"),
+                Duration.ofDays(1),
+                Duration.ofDays(1),
+                ignored -> {});
+        try {
+            final var sameVersion = service.checkManual();
+            assertTrue(stableTransport.requested.await(2, TimeUnit.SECONDS));
+            stableTransport.completeWithDocument(validJson("0.70.16", 500L));
+            assertEquals(
+                    CoreUpdateService.Status.UP_TO_DATE,
+                    sameVersion.toCompletableFuture().get(5, TimeUnit.SECONDS).status());
+
+            final DeferredTransport newerStableTransport = new DeferredTransport();
+            final RuntimeUpdateService newerService = RuntimeUpdateService.channelAware(
+                    home.resolve("newer"),
+                    scheduler,
+                    new MutableSettings(false),
+                    ch -> UpdateDiscovery.CHANNEL_BETA.equals(ch) ? betaTransport : newerStableTransport,
+                    Clock.fixed(NOW, ZoneOffset.UTC),
+                    InstalledBuild.localOf("0.70.16", CoreUpdateService.CHANNEL_STABLE, "0.70.16 (stable, local)"),
+                    Duration.ofDays(1),
+                    Duration.ofDays(1),
+                    ignored -> {});
+            try {
+                final var newerStable = newerService.checkManual();
+                assertTrue(newerStableTransport.requested.await(2, TimeUnit.SECONDS));
+                newerStableTransport.completeWithDocument(validJson("0.70.17", 501L));
+                assertEquals(
+                        CoreUpdateService.Status.UPDATE_AVAILABLE,
+                        newerStable
+                                .toCompletableFuture()
+                                .get(5, TimeUnit.SECONDS)
+                                .status());
+
+                assertTrue(newerService
+                        .saveUpdateChannel(CoreUpdateService.CHANNEL_BETA)
+                        .saved());
+                final var newerBeta = newerService.checkManual();
+                assertTrue(betaTransport.requested.await(2, TimeUnit.SECONDS));
+                betaTransport.completeWithDocument("{\"schemaVersion\":1,\"channel\":\"beta\",\"status\":\"ready\","
+                        + "\"release\":{\"version\":\"0.70.17-beta.1\",\"buildNumber\":502,"
+                        + "\"publishedAt\":\"2026-09-07T00:00:00Z\"}}");
+                assertEquals(
+                        CoreUpdateService.Status.UPDATE_AVAILABLE,
+                        newerBeta.toCompletableFuture().get(5, TimeUnit.SECONDS).status());
+            } finally {
+                newerService.close();
+            }
+        } finally {
+            service.close();
+            scheduler.shutdown();
+        }
+    }
+
     private static RuntimeUpdateService installedService(
             final Path home,
             final RuntimeScheduler scheduler,

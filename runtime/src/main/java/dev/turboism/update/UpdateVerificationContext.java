@@ -15,7 +15,8 @@ record UpdateVerificationContext(
         Map<String, String> installedFrameworkHashes,
         String receiptBinding,
         Validation validation,
-        boolean allowChannelSwitch) {
+        boolean allowChannelSwitch,
+        boolean hasInstalledReceipt) {
 
     @FunctionalInterface
     interface Validation {
@@ -48,7 +49,8 @@ record UpdateVerificationContext(
                 installedFrameworkHashes,
                 "",
                 () -> {},
-                false);
+                false,
+                true);
     }
 
     /** Package-only seam preserving same-channel-only default for existing callers. */
@@ -74,7 +76,36 @@ record UpdateVerificationContext(
                 installedFrameworkHashes,
                 receiptBinding,
                 validation,
-                false);
+                false,
+                true);
+    }
+
+    /** Package-only seam preserving receipt-backed default for existing channel-switch callers. */
+    UpdateVerificationContext(
+            String expectedVersion,
+            String expectedChannel,
+            long expectedBuildNumber,
+            String expectedSourceRevision,
+            String currentUpdaterVersion,
+            String supportedPlatform,
+            InstalledBuild installedBuild,
+            Map<String, String> installedFrameworkHashes,
+            String receiptBinding,
+            Validation validation,
+            boolean allowChannelSwitch) {
+        this(
+                expectedVersion,
+                expectedChannel,
+                expectedBuildNumber,
+                expectedSourceRevision,
+                currentUpdaterVersion,
+                supportedPlatform,
+                installedBuild,
+                installedFrameworkHashes,
+                receiptBinding,
+                validation,
+                allowChannelSwitch,
+                true);
     }
 
     static UpdateVerificationContext fromReceipt(
@@ -113,6 +144,7 @@ record UpdateVerificationContext(
                             throw new java.io.IOException("Installation receipt no longer authenticates", failure);
                         }
                         if (!evidence.binding().equals(current.binding())
+                                || evidence.receipted() != current.receipted()
                                 || !evidence.loaded().equals(current.loaded())
                                 || !evidence.root().equals(current.root())
                                 || !evidence.hashes().equals(current.hashes())) {
@@ -126,7 +158,8 @@ record UpdateVerificationContext(
                         freshDiscovery.claimCommit(claim);
                     }
                 },
-                allowChannelSwitch);
+                allowChannelSwitch || !evidence.receipted(),
+                evidence.receipted());
     }
 
     void revalidate() throws java.io.IOException, InterruptedException {

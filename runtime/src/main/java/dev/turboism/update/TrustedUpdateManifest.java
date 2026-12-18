@@ -18,6 +18,7 @@ public final class TrustedUpdateManifest {
     private final Instant verifiedAt;
 
     private final Map<String, String> installedFrameworkHashes;
+    private final boolean hasInstalledReceipt;
 
     /** Package-private construction within the trusted update package. */
     TrustedUpdateManifest(
@@ -25,14 +26,29 @@ public final class TrustedUpdateManifest {
             final String verifiedKeyId,
             final Instant verifiedAt,
             final Map<String, String> installedFrameworkHashes) {
+        this(manifest, verifiedKeyId, verifiedAt, installedFrameworkHashes, true);
+    }
+
+    /** Package-private construction carrying whether the installed build has a signed receipt. */
+    TrustedUpdateManifest(
+            final UpdateManifest manifest,
+            final String verifiedKeyId,
+            final Instant verifiedAt,
+            final Map<String, String> installedFrameworkHashes,
+            final boolean hasInstalledReceipt) {
         this.manifest = Objects.requireNonNull(manifest, "manifest");
         this.verifiedKeyId = Objects.requireNonNull(verifiedKeyId, "verifiedKeyId");
         this.installedFrameworkHashes = Map.copyOf(installedFrameworkHashes);
         this.verifiedAt = Objects.requireNonNull(verifiedAt, "verifiedAt");
+        this.hasInstalledReceipt = hasInstalledReceipt;
     }
 
     Map<String, String> installedFrameworkHashes() {
         return installedFrameworkHashes;
+    }
+
+    boolean hasInstalledReceipt() {
+        return hasInstalledReceipt;
     }
 
     /**

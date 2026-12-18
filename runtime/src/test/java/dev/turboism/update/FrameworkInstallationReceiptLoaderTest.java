@@ -881,6 +881,62 @@ final class FrameworkInstallationReceiptLoaderTest {
     }
 
     @Test
+    void localBuildUpgradesToNewerSignedReleaseAndEstablishesSignedReceipt() throws Exception {
+        final Fixture f = new Fixture();
+        Files.delete(f.index);
+        // Replace the dummy agent with a real local agent JAR carrying buildKind=local.
+        try (var jar = new java.util.jar.JarOutputStream(Files.newOutputStream(f.root.resolve("turboism-agent.jar")))) {
+            jar.putNextEntry(new java.util.jar.JarEntry("META-INF/turboism/framework-version.properties"));
+            jar.write(("version=1.0.0\n"
+                            + "Implementation-Version=1.0.0\n"
+                            + "apiVersion=1.0.0\n"
+                            + "channel=stable\n"
+                            + "buildNumber=\n"
+                            + "sourceRevision=" + "a".repeat(40) + "\n"
+                            + "buildKind=local\n"
+                            + "dirty=true\n")
+                    .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            jar.closeEntry();
+        }
+        final var localInfo = new FrameworkBuildInfo(
+                "1.0.0", FrameworkBuildInfo.Channel.STABLE, OptionalLong.empty(), "a".repeat(40), "local", true);
+        final var localLoader = new FrameworkInstallationReceiptLoader(
+                f.root, f.verifier, () -> localInfo, () -> f.root.resolve("turboism-agent.jar"));
+        final var evidence = localLoader.load();
+        assertFalse(evidence.receipted());
+        assertTrue(evidence.hashes().isEmpty());
+
+        final var target = upgrade(f, "1.1.0", 50, 'c');
+        final Path stage = helperStage(f, target);
+        final var targetContext = new UpdateVerificationContext(
+                "1.1.0",
+                "stable",
+                50L,
+                "c".repeat(40),
+                "1.0.0",
+                "windows-x64",
+                InstalledBuild.from(localInfo),
+                evidence.hashes(),
+                evidence.binding(),
+                () -> {},
+                true,
+                false);
+        final TrustedUpdateManifest trusted = f.verifier.verify(
+                Files.readAllBytes(stage.resolve("manifest.json")),
+                Files.readAllBytes(stage.resolve("manifest.json.sig")),
+                targetContext,
+                Instant.now());
+        final var plan = FrameworkDeltaPlanner.plan(f.root, trusted);
+        assertTrue(plan.decisions().stream().allMatch(d -> d.action() == FrameworkDeltaPlanner.Action.DOWNLOAD));
+
+        assertEquals(FrameworkUpdateHelper.EXIT_APPLIED, runInstalledHelper(f, stage));
+        assertTrue(Files.exists(f.index), "Upgrading from local must establish a signed receipt index");
+        assertTrue(Files.exists(f.root.resolve("graal/lib/sdk-1.1.0.jar")));
+        f.info = target.identity();
+        assertEquals("1.1.0", f.loader().load().loaded().version());
+    }
+
+    @Test
     void firstFullInstallCanInitializeReceiptOnlyFromMatchingSignedPayload() throws Exception {
         final Fixture f = new Fixture();
         final byte[] original = Files.readAllBytes(f.index);

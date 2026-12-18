@@ -37,6 +37,13 @@ val frameworkUpdateResourcesDir =
         ?.takeIf { it.isNotEmpty() }
         ?.let { rootProject.file(it) }
 
+val localFrameworkUpdateResourcesDir = project.file("local-update-resources")
+@Suppress("UNCHECKED_CAST")
+val buildMetadata = rootProject.extra["turboismBuildMetadata"] as Map<String, String>
+val isLocalFrameworkBuild = buildMetadata["buildKind"] == "local"
+val effectiveFrameworkUpdateResourcesDir =
+    frameworkUpdateResourcesDir ?: if (isLocalFrameworkBuild) localFrameworkUpdateResourcesDir else null
+
 tasks.named<Test>("test") {
     systemProperty("turboism.test.repositoryRoot", rootProject.projectDir.absolutePath)
     inputs.file(rootProject.file("compatibility/cubism/version-boundaries.json"))
@@ -59,11 +66,10 @@ tasks.processResources {
         into("META-INF/turboism/verification")
     }
 
-    // Framework self-update activation (issue #50). The two bundled documents decide whether the updater may run
-    // at all, so they are generated outside the tracked tree (scripts/release/prepare-framework-client.py) and
-    // enter the agent JAR only through this generated directory. The environment variable name is part of the
-    // release contract; the Gradle property is an equivalent explicit override.
-    val activationResources = frameworkUpdateResourcesDir
+    // Framework self-update activation (issue #50). CI releases supply explicit activation resources via
+    // TURBOISM_FRAMEWORK_UPDATE_RESOURCES (leaving Nightly unactivated); local builds default to the tracked
+    // public endpoint and official public keyring so locally packaged builds can upgrade to signed releases.
+    val activationResources = effectiveFrameworkUpdateResourcesDir
     inputs.property("frameworkUpdateResources", activationResources?.absolutePath ?: "<unconfigured>")
     if (activationResources != null) {
         inputs.dir(activationResources)
@@ -75,7 +81,7 @@ tasks.processResources {
         }
     }
     doFirst {
-        val configured = frameworkUpdateResourcesDir
+        val configured = effectiveFrameworkUpdateResourcesDir
         if (configured != null) {
             if (!configured.isDirectory) {
                 throw GradleException(
