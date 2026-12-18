@@ -32,6 +32,7 @@ Disables input method composition while operating Cubism's main view so single-l
 
 - Suspends input method composition on non-text components inside Cubism's main window so single-letter modeling shortcuts and `Shift` modifiers never trigger CJK IME popups.
 - Leaves editable text fields (`JTextComponent` / `TextComponent`), modal and modeless dialogs, plugin windows, and external applications untouched so IME works normally whenever typing text.
+- Keeps identifier fields whose row label ends in `ID` in English input mode because Cubism accepts ASCII identifiers only; normal editable text fields restore the user's previous input mode.
 - Adds a toggle checkbox and lock scope selector under **Plugin Settings -> Main View IME Lock**:
   - **Main Cubism window (non-text areas)** *(default)*: locks IME across non-editable controls in the main Cubism window, while keeping dialogs and other windows untouched.
   - **Main view canvas only (OpenGL viewport)**: locks IME strictly when focus is on the OpenGL viewport (`GLJPanel` / `GLCanvas`).
@@ -76,7 +77,7 @@ Stores only the boolean toggle and selected lock scope in plugin configuration; 
 
 ## Status and limitations
 
-- Preview. Behavior with third-party Windows TSF input methods depends on the OS IME respecting AWT `Component.enableInputMethods(false)`.
+- Preview. The plugin switches the active AWT `InputContext` to the English input subset and restores the locale's native subset on editable inputs, while also disabling component input methods as a fallback. Third-party TSF input methods that ignore AWT `InputContext` mode changes may keep their own mode indicator unchanged.
 
 ## Troubleshooting
 
