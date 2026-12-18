@@ -19,6 +19,7 @@ import static org.objectweb.asm.Opcodes.PUTSTATIC;
 import static org.objectweb.asm.Opcodes.RETURN;
 import static org.objectweb.asm.Opcodes.V17;
 
+import dev.turboism.adapter.cubism.optimization.modelupdate.ModelUpdateSkipBridge;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.lang.reflect.Method;
 import java.nio.file.Files;
@@ -28,6 +29,7 @@ import java.security.Permissions;
 import java.security.ProtectionDomain;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Predicate;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -241,16 +243,22 @@ class InspectorPropertyBypassTransformerTest {
     void bridgeUsesTheDirectShaderPathAndFallsBackOnFailure() {
         final FakeHost host = new FakeHost();
         final InspectorPropertyBypassBridge bridge = new InspectorPropertyBypassBridge(host);
+        final AtomicLong mutationVersion = new AtomicLong();
+        System.getProperties().put(ModelUpdateSkipBridge.MUTATION_VERSION_PROPERTY, mutationVersion);
         try (bridge) {
             bridge.install();
             InspectorPropertyBypassBridge.setConfiguredDefault(true);
             assertTrue(bridge.shouldBypass("setter"));
             assertEquals(1, host.setups);
             assertEquals(1L, bridge.snapshot().get("bypassed"));
+            assertEquals(1L, mutationVersion.get(), "direct shader swap must trigger next-frame uniform population");
 
             host.fail = true;
             assertFalse(bridge.shouldBypass("setter"));
             assertEquals(1L, bridge.snapshot().get("failures"));
+            assertEquals(1L, mutationVersion.get());
+        } finally {
+            System.getProperties().remove(ModelUpdateSkipBridge.MUTATION_VERSION_PROPERTY, mutationVersion);
         }
     }
 

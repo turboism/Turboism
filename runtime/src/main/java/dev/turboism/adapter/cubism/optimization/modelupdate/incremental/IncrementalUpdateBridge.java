@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.modelupdate.incremental;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.modelupdate.DrawableFormDigest;
+import dev.turboism.adapter.cubism.optimization.modelupdate.ModelUpdateSkipBridge;
 import dev.turboism.adapter.cubism.optimization.modelupdate.incremental.IncrementalUpdateTarget.Dep;
 import dev.turboism.core.io.Sha256;
 import dev.turboism.core.reflect.HostHandles;
@@ -27,6 +28,7 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.LongAdder;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
@@ -173,6 +175,7 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
             Object parameters,
             Object document,
             long modified,
+            long externalMutationVersion,
             boolean editing,
             boolean enabled) {}
 
@@ -483,6 +486,7 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
             if (!modelingDocumentType.isInstance(document)) document = null;
             final long documentModified =
                     document == null ? Long.MIN_VALUE : (long) getLastModifiedTime.invokeExact(document);
+            final long externalMutationVersion = readExternalMutationVersion();
             final boolean enabled = enabled();
             final boolean authoringFull = previous == null
                     || document == null
@@ -493,11 +497,20 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
                     || previous.parameters() != parameters
                     || previous.document() != document
                     || previous.modified() != documentModified
+                    || previous.externalMutationVersion() != externalMutationVersion
                     || !previous.enabled()
                     || editing
                     || previous.editing();
-            pendingUpdate =
-                    new UpdateBaseline(model, ctx, source, parameters, document, documentModified, editing, enabled);
+            pendingUpdate = new UpdateBaseline(
+                    model,
+                    ctx,
+                    source,
+                    parameters,
+                    document,
+                    documentModified,
+                    externalMutationVersion,
+                    editing,
+                    enabled);
             final boolean probe = Boolean.getBoolean(PROBE_PROPERTY);
             epochUnsafe = !enabled || unsafe(model);
             epochFull = epochUnsafe || authoringFull || (probe && (epochs.sum() & 1L) == 1L);
@@ -512,6 +525,11 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
             pendingUpdate = null;
             failures.increment();
         }
+    }
+
+    private static long readExternalMutationVersion() {
+        final Object slot = System.getProperties().get(ModelUpdateSkipBridge.MUTATION_VERSION_PROPERTY);
+        return slot instanceof AtomicLong counter ? counter.get() : 0L;
     }
 
     /** Records an interpolated form instance; recorded means "parameters changed". */

@@ -301,6 +301,34 @@ class InPlacePlacementPlannerTest {
     }
 
     @Test
+    void resolveTargetDeformerPreservesClonedParentInsideCopiedSubtree() {
+        final var pairs = List.of(
+                new PlacementPlan.Pair("defRoot", "defRoot_copy", EditObjectKind.WARP_DEFORMER),
+                new PlacementPlan.Pair("defChild", "defChild_copy", EditObjectKind.WARP_DEFORMER),
+                new PlacementPlan.Pair("meshLeaf", "meshLeaf_copy", EditObjectKind.ART_MESH));
+        final var copyBySource = InPlacePasteService.buildCopyIdBySourceId(pairs);
+
+        // Subtree root keeps its external parent deformer.
+        assertEquals(
+                java.util.Optional.of(new dev.turboism.sdk.cubism.id.DeformerId("headDeformer")),
+                InPlacePasteService.resolveTargetDeformer(
+                        java.util.Optional.of(new dev.turboism.sdk.cubism.id.DeformerId("headDeformer")),
+                        copyBySource));
+        // Internal children remap to their cloned parent deformers instead of the originals.
+        assertEquals(
+                java.util.Optional.of(new dev.turboism.sdk.cubism.id.DeformerId("defRoot_copy")),
+                InPlacePasteService.resolveTargetDeformer(
+                        java.util.Optional.of(new dev.turboism.sdk.cubism.id.DeformerId("defRoot")), copyBySource));
+        assertEquals(
+                java.util.Optional.of(new dev.turboism.sdk.cubism.id.DeformerId("defChild_copy")),
+                InPlacePasteService.resolveTargetDeformer(
+                        java.util.Optional.of(new dev.turboism.sdk.cubism.id.DeformerId("defChild")), copyBySource));
+        assertEquals(
+                java.util.Optional.empty(),
+                InPlacePasteService.resolveTargetDeformer(java.util.Optional.empty(), copyBySource));
+    }
+
+    @Test
     void targetMatcherMatchesEachRowAcrossLocalesAndDirections() {
         final var leftEye = new TargetMatcher.TargetOption("p1", "左眼", "头部 / 左眼");
         final var rightEye = new TargetMatcher.TargetOption("p2", "右眼", "头部 / 右眼");

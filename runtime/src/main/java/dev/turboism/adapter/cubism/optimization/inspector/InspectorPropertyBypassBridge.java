@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.inspector;
 
+import dev.turboism.adapter.cubism.optimization.modelupdate.ModelUpdateSkipBridge;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -14,6 +15,7 @@ import java.util.Objects;
 import java.util.Properties;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.LongAdder;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -128,12 +130,21 @@ public final class InspectorPropertyBypassBridge implements AutoCloseable {
                 return false;
             }
             host.setupShader(drawable);
+            // Force the next model update to repopulate uniforms on the freshly allocated GMaterial.
+            bumpExternalMutationVersion();
             bypassed.increment();
             return true;
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             failures.increment();
             return false;
+        }
+    }
+
+    private static void bumpExternalMutationVersion() {
+        final Object slot = System.getProperties().get(ModelUpdateSkipBridge.MUTATION_VERSION_PROPERTY);
+        if (slot instanceof AtomicLong counter) {
+            counter.incrementAndGet();
         }
     }
 
