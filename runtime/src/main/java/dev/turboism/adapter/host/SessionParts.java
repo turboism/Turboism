@@ -218,11 +218,6 @@ final class SessionPart implements Part {
     }
 
     @Override
-    public void expandInPartsPalette() {
-        host.guardedVoid(generation, delegate::expandInPartsPalette);
-    }
-
-    @Override
     public boolean visible() {
         return host.guarded(generation, delegate::visible);
     }

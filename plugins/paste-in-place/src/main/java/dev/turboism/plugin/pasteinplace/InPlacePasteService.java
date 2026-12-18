@@ -496,54 +496,7 @@ final class InPlacePasteService {
         } finally {
             // Native DELETE opens its own Cubism edit session, so run it after the transaction closes.
             deleteTransientDeformers(context.modelObjects(), transientDeformers);
-            expandTargetPartsInPalette(moves, pairs, rowBySource);
         }
-    }
-
-    /** Expands target Parts in the Cubism Parts tab after a targeted paste so new copies stay visible. */
-    private void expandTargetPartsInPalette(
-            final List<PlacementPlan.Move> moves,
-            final List<PlacementPlan.Pair> pairs,
-            final Map<String, PasteToTargetsDialog.ConfirmedRow> rowBySource) {
-        final Set<String> targetPartIds = new LinkedHashSet<>();
-        for (final PlacementPlan.Move move : moves) {
-            if (!move.parentId().isEmpty() && !PaletteTree.SYNTHETIC_ROOT_ID.equals(move.parentId())) {
-                targetPartIds.add(move.parentId());
-            }
-        }
-        for (final PlacementPlan.Pair pair : pairs) {
-            final PasteToTargetsDialog.ConfirmedRow row = rowBySource.get(pair.sourceId());
-            if (row != null
-                    && row.targetKind() == EditObjectKind.PART
-                    && !row.targetParentId().isEmpty()
-                    && !PaletteTree.SYNTHETIC_ROOT_ID.equals(row.targetParentId())) {
-                targetPartIds.add(row.targetParentId());
-            }
-        }
-        if (targetPartIds.isEmpty()) {
-            return;
-        }
-        javax.swing.SwingUtilities.invokeLater(() -> {
-            if (context.cubism().activeModel().isEmpty()) {
-                return;
-            }
-            try {
-                final CubismModel model = context.cubism().model().active();
-                for (final String partId : targetPartIds) {
-                    try {
-                        model.parts().find(new PartId(partId)).expandInPartsPalette();
-                        logger.info("Paste to Targets expanded target part=" + partId);
-                    } catch (final RuntimeException failure) {
-                        logger.warn("Paste to Targets could not expand target part="
-                                + partId
-                                + ": "
-                                + failure.getMessage());
-                    }
-                }
-            } catch (final RuntimeException ignored) {
-                // Best-effort Parts tab expansion.
-            }
-        });
     }
 
     private boolean isReparentApplied(final PlacementPlan.Move move) {

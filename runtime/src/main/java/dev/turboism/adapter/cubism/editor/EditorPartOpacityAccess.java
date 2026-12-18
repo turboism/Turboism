@@ -44,7 +44,6 @@ final class EditorPartOpacityAccess {
     private static final String ID_ACTION_NAME = "Turboism: Set Part ID";
     private static final String MASK_ACTION_NAME = "Turboism: Set Part Clipping Masks";
     private static final String ALPHA_ACTION_NAME = "Turboism: Set Part Alpha Composition";
-    private static final String EXPAND_PARTS_PALETTE_METHOD = "expandByObjectGuidPartsPalette";
     private static final int CUBISM_42_TARGET_VERSION = 4_020_000;
 
     private final VerifiedMemberResolver resolver;
@@ -1089,55 +1088,6 @@ final class EditorPartOpacityAccess {
                 return List.copyOf(ids);
             } catch (final RuntimeException ignored) {
                 return List.of();
-            }
-        }
-
-        @Override
-        public void expandInPartsPalette() {
-            final PartBinding value = current();
-            requireTreeAuthorization();
-            EditorHostThread.dispatch("Cubism expand Parts palette", () -> {
-                expandPartSourceInPalette(value.source());
-                return null;
-            });
-        }
-
-        private void expandPartSourceInPalette(final Object partSource) {
-            try {
-                final List<Object> guids = new ArrayList<>(2);
-                final Object rawChildren = resolver.invoke("cubism.editor-model.part-source.children", partSource);
-                if (rawChildren instanceof List<?> children) {
-                    for (final Object child : children) {
-                        if (child == null) {
-                            continue;
-                        }
-                        final Object childGuid =
-                                resolver.invoke("cubism.editor-model.parameter-controllable-source.guid", child);
-                        if (childGuid != null) {
-                            guids.add(childGuid);
-                            break;
-                        }
-                    }
-                }
-                final Object selfGuid =
-                        resolver.invoke("cubism.editor-model.parameter-controllable-source.guid", partSource);
-                if (selfGuid != null) {
-                    guids.add(selfGuid);
-                }
-                if (guids.isEmpty()) {
-                    return;
-                }
-                final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
-                final Object updateManager = resolver.invoke("cubism.editor-model.app-controller.update-manager", app);
-                if (updateManager == null) {
-                    return;
-                }
-                updateManager
-                        .getClass()
-                        .getMethod(EXPAND_PARTS_PALETTE_METHOD, List.class)
-                        .invoke(updateManager, guids);
-            } catch (final ReflectiveOperationException | RuntimeException ignored) {
-                // Best-effort UI expansion; leave hierarchy mutation intact if the Parts palette is unavailable.
             }
         }
 

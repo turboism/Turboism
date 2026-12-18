@@ -55,6 +55,7 @@ final class EditorObjectHierarchyEditAccess {
     private static final String CREATE_ROTATION_ACTION = "Turboism: Create Rotation Deformer";
     private static final String SET_NAME_ACTION = "Turboism: Rename ";
     private static final String SET_PARENT_ACTION = "Turboism: Set Parent ";
+    private static final String EXPAND_PARTS_PALETTE_METHOD = "expandByObjectGuidPartsPalette";
 
     private final VerifiedMemberResolver resolver;
     private final EditorParameterCombinedAccess.ModelGuard currentGuard;
@@ -979,6 +980,9 @@ final class EditorObjectHierarchyEditAccess {
         rejectCycle(nodeSource, parentSource, parentIsDeformer);
         if (!relationCaptureAvailable()) {
             writeLegacyParent(model, modelSource, nodeSource, parentSource, parentIsDeformer, index, kindLabel);
+            if (!parentIsDeformer) {
+                scheduleExpandTargetPartInPalette(nodeSource, parentSource);
+            }
             return;
         }
         final EditorAuthoringTransactionCoordinator.Binding binding =
@@ -995,6 +999,9 @@ final class EditorObjectHierarchyEditAccess {
                 kindLabel);
         if (prepared.isEmpty()) {
             writeLegacyParent(model, modelSource, nodeSource, parentSource, parentIsDeformer, index, kindLabel);
+            if (!parentIsDeformer) {
+                scheduleExpandTargetPartInPalette(nodeSource, parentSource);
+            }
             return;
         }
         final var plan = prepared.orElseThrow();
@@ -1004,6 +1011,9 @@ final class EditorObjectHierarchyEditAccess {
             }
             case REORDER -> {
                 writeLegacyParent(model, modelSource, nodeSource, parentSource, parentIsDeformer, index, kindLabel);
+                if (!parentIsDeformer) {
+                    scheduleExpandTargetPartInPalette(nodeSource, parentSource);
+                }
                 return;
             }
             case CAPTURE -> {
@@ -1028,8 +1038,47 @@ final class EditorObjectHierarchyEditAccess {
                                     }
                                 },
                                 attachesNatively ? () -> {} : plan.nativeMutation()));
+                if (!parentIsDeformer) {
+                    scheduleExpandTargetPartInPalette(nodeSource, parentSource);
+                }
             }
         }
+    }
+
+    /** Expands the destination Part in the Parts palette on EDT after reparenting commits. */
+    private void scheduleExpandTargetPartInPalette(final Object nodeSource, final Object parentSource) {
+        if (java.awt.GraphicsEnvironment.isHeadless()) {
+            return;
+        }
+        javax.swing.SwingUtilities.invokeLater(() -> {
+            try {
+                final List<Object> guids = new java.util.ArrayList<>(2);
+                final Object childGuid =
+                        resolver.invoke("cubism.editor-model.parameter-controllable-source.guid", nodeSource);
+                if (childGuid != null) {
+                    guids.add(childGuid);
+                }
+                final Object partGuid =
+                        resolver.invoke("cubism.editor-model.parameter-controllable-source.guid", parentSource);
+                if (partGuid != null) {
+                    guids.add(partGuid);
+                }
+                if (guids.isEmpty()) {
+                    return;
+                }
+                final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
+                final Object updateManager = resolver.invoke("cubism.editor-model.app-controller.update-manager", app);
+                if (updateManager == null) {
+                    return;
+                }
+                updateManager
+                        .getClass()
+                        .getMethod(EXPAND_PARTS_PALETTE_METHOD, List.class)
+                        .invoke(updateManager, guids);
+            } catch (final ReflectiveOperationException | RuntimeException ignored) {
+                // Best-effort UI expansion; never fail a completed hierarchy mutation.
+            }
+        });
     }
 
     private void writeLegacyParent(

@@ -81,12 +81,6 @@ public interface Part extends PartAppearanceAccess {
     }
 
     /**
-     * Expands this Part and its ancestor chain in the Cubism Parts palette so direct children are
-     * visible. No-op when the host does not expose palette expansion.
-     */
-    default void expandInPartsPalette() {}
-
-    /**
      * Returns the ArtMesh IDs this Part clips (Inspector {@code clippingMaskId}
      * entry), in stable host order.
      */
