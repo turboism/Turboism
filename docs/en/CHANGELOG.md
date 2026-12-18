@@ -31,6 +31,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - **Paste in Place** is a new official plugin that duplicates selected Parts, Deformers and ArtMeshes in place: every copy stays under its original parent at its original palette position, including nested subtrees, and native multi-selection paste is handled in place. A **Paste to Targets** dialog lets you choose each copy's parent, name and ID. Standard packages bundle it and the Plugin Directory publishes it.
 
+### Changed
+
+- Local builds now display a crimson **Local** badge on the startup window and can self-upgrade to signed framework releases.
+
 ### Fixed
 
 - **Main View IME Lock** now switches between Chinese and English input modes through AWT `InputContext` subsets after focus activation, and keeps identifier fields labeled with an `ID` suffix in English input mode.
