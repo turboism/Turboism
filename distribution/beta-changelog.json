@@ -1,5 +1,46 @@
 [
   {
+    "version": "0.70.16-beta.2",
+    "date": "2026-12-18",
+    "previousVersion": "0.70.16-beta.1",
+    "sections": {
+      "changed": [
+        {
+          "en": "Local builds now display a crimson **Local** badge on the startup window and can self-upgrade to signed framework releases.",
+          "zh": "本地构建现在会在启动窗口显示深红色 **Local** 徽标，并可自升级到已签名的框架发行版。",
+          "ja": "ローカルビルドは起動ウィンドウに深紅の **Local** バッジを表示し、署名済みフレームワークリリースへ自己更新できるようになりました。",
+          "ko": "로컬 빌드는 시작 창에 진홍색 **Local** 배지를 표시하고 서명된 프레임워크 릴리스로 자체 업그레이드할 수 있습니다."
+        }
+      ],
+      "fixed": [
+        {
+          "en": "Multi-select Inspector edits now apply to every selected object when you confirm the first time, and dragging the color chooser updates the canvas live.",
+          "zh": "多选 Inspector 编辑（如剪裁 ID）现在首次确认时就会应用到所有选中对象；拖动选色器会实时在画布上预览颜色。",
+          "ja": "複数選択したインスペクターの編集（クリッピング ID など）が最初の確定で選択したすべてのオブジェクトに適用されるようになり、カラーチューザーのドラッグ中はキャンバスにライブでプレビューされます。",
+          "ko": "여러 개를 선택한 인스펙터 편집(클리핑 ID 등)이 처음 확인할 때 선택한 모든 개체에 적용되며, 색상 선택기를 드래그하면 캔버스에 실시간으로 미리 보입니다."
+        },
+        {
+          "en": "**Parameter Batch Transfer** now follows the Parameter palette tree order and preserves extended-interpolation settings across transfers and Undo/Redo.",
+          "zh": "**参数批量转移（Parameter Batch Transfer）** 现在按参数面板树顺序排列参数，并在批量转移及撤销/重做后保留扩展插值设置。",
+          "ja": "**Parameter Batch Transfer** がパラメーターパレットツリーの順序に従い、バッチ転送と元に戻す／やり直しをまたいで拡張補間設定を保持するようになりました。",
+          "ko": "**Parameter Batch Transfer**가 파라미터 팔레트 트리 순서를 따르고 일괄 전송 및 실행 취소/다시 실행 전반에서 확장 보간 설정을 유지합니다."
+        },
+        {
+          "en": "**Paste in Place** now preserves cloned deformer subtrees in in-place and Paste to Targets results, removes Cubism's transient temporary deformer, hyphenates duplicate copy names, and expands the available target parents.",
+          "zh": "**原位粘贴（Paste in Place）** 现在会在原位粘贴与定向粘贴结果中保留复制的变形器子树，清理 Cubism 生成的临时变形器，为副本名称添加连字符，并扩展可选的目标父节点。",
+          "ja": "**Paste in Place** がその場での貼り付けと貼り付け先指定の結果で複製されたデフォーマサブツリーを保持し、Cubism の一時デフォーマを削除し、複製名にハイフンを付け、選択可能な移動先の親を拡張するようになりました。",
+          "ko": "**Paste in Place**가 제자리 붙여넣기와 대상 지정 붙여넣기 결과에서 복제된 디포머 하위 트리를 유지하고, Cubism의 임시 디포머를 제거하며, 복사본 이름에 하이픈을 추가하고 대상 부모 선택지를 확장합니다."
+        },
+        {
+          "en": "Fixed the bounding box snapping back to its original position after mirror operations that evaluate temporary poses.",
+          "zh": "修复镜像操作评估临时姿态后包围盒弹回原始位置的问题。",
+          "ja": "一時的なポーズを評価するミラー操作後にバウンディングボックスが元の位置へ戻ってしまう問題を修正しました。",
+          "ko": "임시 포즈를 평가하는 미러 작업 후 경계 상자가 원래 위치로 되돌아가던 문제를 수정했습니다."
+        }
+      ]
+    }
+  },
+  {
     "version": "0.70.16-beta.1",
     "date": "2026-12-18",
     "previousVersion": "0.70.15-beta.3",
