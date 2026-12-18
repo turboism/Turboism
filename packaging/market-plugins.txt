@@ -23,6 +23,7 @@
 :plugins:parameter-batch-transfer
 :plugins:parameter-lock
 :plugins:parameter-sync
+:plugins:paste-in-place
 :plugins:perf-stats
 :plugins:physics-editor
 :plugins:project-work-time

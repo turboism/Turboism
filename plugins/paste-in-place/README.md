@@ -3,18 +3,18 @@ turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.paste-in-place
 version: 0.1.0
 kind: feature
-status: development
-delivery: development-only
+status: preview
+delivery: store-candidate
 category: workflow
 tags: paste, duplicate, parts, layers
-turboismApi: "[0.70.15,)"
+turboismApi: "[0.70.16,)"
 requiresCubism: true
 interface: none
 ---
 
 # Paste in Place
 
-> **Official Turboism plugin** · **Status: Development**
+> **Official Turboism plugin** · **Status: Preview**
 
 Duplicates the selected Parts, Deformers and ArtMeshes in place so every copy stays under its original parent at the original palette position.
 
@@ -33,10 +33,12 @@ Duplicates the selected Parts, Deformers and ArtMeshes in place so every copy st
 - Adds a **Paste in Place (Duplicate Selection)** entry to the Parts, Deformer and Workspace object context menus.
 - Reads the ordered parts palette before and after a native copy/paste, then moves every pasted object back under its source's parent at the source's palette position.
 - Keeps nested structures intact: selecting a Part or Deformer duplicates its whole subtree, and only the duplicated subtree root is repositioned.
+- Intercepts native multi-selection paste inside the same model so every pasted root lands in place instead of at the top of one parent.
+- Adds a **Paste to Targets** dialog that lets you choose each copy's destination parent, name and ID.
 
 ## Requirements and compatibility
 
-- **SDK API range:** `[0.70.15,)`.
+- **SDK API range:** `[0.70.16,)`.
 - **Cubism:** 5.1.02 through 5.3.05. The plugin needs the ordered `GetPartStructure` palette read, the native Copy/Paste editor commands, and model-object reparenting.
 - **Interface mode:** `none`.
 - **Plugin dependencies:** None declared.
@@ -49,7 +51,7 @@ Full matrix: [compatibility matrix](../../compatibility/cubism/plugins.md)
 
 ## Install and enable
 
-This development package is not part of a standard release yet. Build it with `./gradlew :plugins:paste-in-place:jar` and install the JAR through Plugin Management, then enable **Paste in Place**.
+Turboism bundles this plugin in standard release packages and publishes it in the Plugin Directory. Enable **Paste in Place** in Plugin Management and restart Cubism Editor if prompted.
 
 ## How to use
 
@@ -58,6 +60,8 @@ This development package is not part of a standard release yet. Build it with `.
 3. Right-click the selection and choose **Paste in Place (Duplicate Selection)**.
 4. Each duplicate appears directly above its source under the same parent; nested children come with their duplicated parent.
 5. Use Cubism Undo to reverse the paste and, separately, the placement transaction.
+6. You can also copy a multi-selection in the same model and paste it normally; the pasted copies return to their source positions.
+7. Choose **Paste to Targets** from the context menu to pick each copy's destination parent, name and ID before applying the paste.
 
 ## Capabilities
 
@@ -97,7 +101,6 @@ No telemetry is sent by this module. Lifecycle and safe-failure records can appe
 
 ## Status and limitations
 
-- Development build; no standard release package includes it yet.
 - Nested selections are refused rather than guessed: select top-level objects only.
 - Glue and ArtPath objects cannot be repositioned and are refused.
 - The native Paste is one Undo step and the placement transaction is another, so reversing a run may take two Undo actions.
@@ -113,7 +116,7 @@ No telemetry is sent by this module. Lifecycle and safe-failure records can appe
 
 ### 0.1.0
 
-- Initial development build: structure-preserving duplicate in place for multi-selection across Parts, Deformers and ArtMeshes.
+- Initial release: structure-preserving duplicate in place for multi-selection across Parts, Deformers and ArtMeshes, including native paste interception and targeted paste.
 
 ## Support and license
 

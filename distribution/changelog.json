@@ -71,6 +71,36 @@
   },
   "releases": [
     {
+      "version": "0.70.16",
+      "channel": "stable",
+      "date": "2026-12-18",
+      "previousVersion": "0.70.15",
+      "sections": {
+        "added": [
+          {
+            "en": "**Paste in Place** is a new official plugin that duplicates selected Parts, Deformers and ArtMeshes in place: every copy stays under its original parent at its original palette position, including nested subtrees, and native multi-selection paste is handled in place. A **Paste to Targets** dialog lets you choose each copy's parent, name and ID. Standard packages bundle it and the Plugin Directory publishes it.",
+            "zh": "**原位粘贴（Paste in Place）** 是新的官方插件：可原位复制选中的部件、变形器与艺术网格，每个副本保留在各自原有父节点下和原有图层顺序位置，并保留嵌套子树；原生多选粘贴也会在原位完成。**定向粘贴（Paste to Targets）** 对话框可为每个副本选择目标父节点、名称和 ID。标准安装包现已内置该插件，并同步发布至插件市场。",
+            "ja": "**Paste in Place** は新しい公式プラグインです。選択したパーツ・デフォーマ・アートメッシュを元の親とパレット順の位置のままその場で複製し、入れ子の階層も保ちます。同一モデル内のネイティブの複数選択貼り付けも元の位置に配置されます。**Paste to Targets** ダイアログでは、複製ごとの移動先の親、名前、ID を選択できます。標準パッケージに同梱され、プラグインディレクトリでも配信されます。",
+            "ko": "**Paste in Place**는 새로운 공식 플러그인으로, 선택한 파트·디포머·아트메시를 원래 부모와 팔레트 순서 위치 그대로 제자리에 복제하며 중첩된 하위 구조도 유지합니다. 같은 모델 내 네이티브 다중 선택 붙여넣기도 제자리에 배치됩니다. **Paste to Targets** 대화 상자에서 각 복사본의 대상 부모, 이름, ID를 선택할 수 있습니다. 표준 패키지에 번들되며 플러그인 디렉터리에서도 배포됩니다."
+          }
+        ],
+        "fixed": [
+          {
+            "en": "**Main View IME Lock** now switches between Chinese and English input modes through AWT `InputContext` subsets after focus activation, and keeps identifier fields labeled with an `ID` suffix in English input mode.",
+            "zh": "**主视图输入法锁定（Main View IME Lock）** 现在会在焦点激活后通过 AWT `InputContext` 子集在中英文输入模式间切换，并让标签以 `ID` 结尾的标识符字段保持英文输入模式。",
+            "ja": "**Main View IME Lock** がフォーカス有効化後に AWT `InputContext` サブセットを通じて中国語と英語の入力モードを切り替え、`ID` 接尾辞の識別子フィールドを英語入力モードに保つようになりました。",
+            "ko": "**Main View IME Lock**이 포커스 활성화 후 AWT `InputContext` 하위 집합을 통해 중국어와 영어 입력 모드를 전환하고, `ID` 접미사가 붙은 식별자 필드를 영어 입력 모드로 유지합니다."
+          },
+          {
+            "en": "The update window now shows incremental release notes for skipped beta releases after a startup update.",
+            "zh": "启动更新后，更新窗口现在会显示所跳过 beta 版本的增量更新说明。",
+            "ja": "起動時更新後、更新ウィンドウにスキップしたベータ版の増分リリースノートが表示されるようになりました。",
+            "ko": "시작 업데이트 후 업데이트 창에 건너뛴 베타 버전의 증분 릴리스 노트가 표시됩니다."
+          }
+        ]
+      }
+    },
+    {
       "version": "0.70.15",
       "channel": "stable",
       "date": "2026-12-17",
