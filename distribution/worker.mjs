@@ -55,7 +55,7 @@ export class ReleaseRegistry {
    const sql=ctx.storage.sql;
    // Probe existing tables with reads first; DDL must not block startup when the daily row-write quota is exhausted.
    const ensureTable=(name,statement)=>{
-    let exists=false;try{sql.exec(`SELECT 1 FROM ${name} LIMIT 1`);exists=true;}catch{}
+    let exists=false;try{sql.exec(`SELECT 1 FROM ${name} LIMIT 1`).toArray();exists=true;}catch{}
     if(!exists)try{sql.exec(statement);}catch(error){console.error('Release registry schema initialization failed:',error?.message??error);}
    };
    ensureTable('metadata','CREATE TABLE IF NOT EXISTS metadata (id INTEGER PRIMARY KEY, value TEXT NOT NULL)');
