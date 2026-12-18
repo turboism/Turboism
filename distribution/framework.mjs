@@ -90,7 +90,7 @@ export class FrameworkAuthority {
    const sql=ctx.storage.sql;
    // Probe existing tables with reads first; DDL must not block startup when the daily row-write quota is exhausted.
    const ensureTable=(name,statement)=>{
-    let exists=false;try{sql.exec(`SELECT 1 FROM ${name} LIMIT 1`);exists=true;}catch{}
+    let exists=false;try{sql.exec(`SELECT 1 FROM ${name} LIMIT 1`).toArray();exists=true;}catch{}
     if(!exists)try{sql.exec(statement);}catch(error){console.error('Framework schema initialization failed:',error?.message??error);}
    };
    ensureTable('framework_channels','CREATE TABLE IF NOT EXISTS framework_channels (channel TEXT PRIMARY KEY, id TEXT NOT NULL)');
