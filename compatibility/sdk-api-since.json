@@ -344,6 +344,7 @@
     "dev.turboism.sdk.cubism.model.ParameterBindingOperations#blendShapes:(Ldev/turboism/sdk/cubism/model/ParameterBindingTarget;)Ldev/turboism/sdk/cubism/model/BlendShapeOperations;": "0.70.4",
     "dev.turboism.sdk.cubism.model.ParameterGroup#orderedChildren:()Ljava/util/List;": "0.68.0",
     "dev.turboism.sdk.cubism.model.ParameterGroups#moveParameter:(Ldev/turboism/sdk/cubism/id/ParameterId;Ldev/turboism/sdk/cubism/id/ParameterGroupId;I)V": "0.68.0",
+    "dev.turboism.sdk.cubism.model.Part#expandInPartsPalette:()V": "0.70.16",
     "dev.turboism.sdk.cubism.model.Part#paletteChildIds:()Ljava/util/List;": "0.70.16",
     "dev.turboism.sdk.cubism.model.PhysicsSettingsSource#enabled:()Z": "0.70.7",
     "dev.turboism.sdk.cubism.model.PhysicsSettingsSource#inputs:()Ljava/util/List;": "0.70.7",

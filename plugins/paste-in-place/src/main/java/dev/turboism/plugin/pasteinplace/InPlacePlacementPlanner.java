@@ -78,15 +78,18 @@ final class InPlacePlacementPlanner {
         if (!unsupported.isEmpty()) {
             return new Rejected("unsupported-kind", String.join(", ", unsupported));
         }
-        for (final PaletteTree.Node source : sources) {
-            for (final PaletteTree.Node other : sources) {
-                if (!source.id().equals(other.id()) && before.isAncestor(source.id(), other.id())) {
-                    return new Rejected("nested-selection", "Select top-level objects only: " + source.name());
-                }
+        // Keep only top-level roots when both an ancestor Part and its descendants are selected.
+        final List<PaletteTree.Node> topLevel = new ArrayList<>(sources.size());
+        for (final PaletteTree.Node candidate : sources) {
+            final boolean hasSelectedAncestor = sources.stream()
+                    .anyMatch(other ->
+                            !other.id().equals(candidate.id()) && before.isAncestor(other.id(), candidate.id()));
+            if (!hasSelectedAncestor) {
+                topLevel.add(candidate);
             }
         }
-        sources.sort(Comparator.comparingInt(node -> preorderIndex(before, node.id())));
-        return new Resolved(sources);
+        topLevel.sort(Comparator.comparingInt(node -> preorderIndex(before, node.id())));
+        return new Resolved(topLevel);
     }
 
     /** Pairs the pasted objects with the resolved sources and plans the repositioning moves. */

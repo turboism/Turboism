@@ -5,6 +5,7 @@ import dev.turboism.plugin.parameterbatchtransfer.domain.BatchTransferRow;
 import dev.turboism.plugin.parameterbatchtransfer.domain.BoundParameterSnapshot;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.DeformerId;
+import dev.turboism.sdk.cubism.id.ParameterGroupId;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.Deformer;
@@ -16,6 +17,9 @@ import dev.turboism.sdk.cubism.model.ParameterBindingPoint;
 import dev.turboism.sdk.cubism.model.ParameterBindingTarget;
 import dev.turboism.sdk.cubism.model.ParameterBindingTargetType;
 import dev.turboism.sdk.cubism.model.ParameterBindingTransferPlan;
+import dev.turboism.sdk.cubism.model.ParameterGroup;
+import dev.turboism.sdk.cubism.model.ParameterGroupChild;
+import dev.turboism.sdk.cubism.model.ParameterGroups;
 import dev.turboism.sdk.plugin.PluginLogger;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -161,7 +165,7 @@ public final class ParameterBatchTransferService {
         Objects.requireNonNull(model, "model");
         Objects.requireNonNull(owners, "owners");
         final List<ParameterBindingTarget> uniqueOwners = List.copyOf(new LinkedHashSet<>(owners));
-        final List<Parameter> allParameters = model.parameters().all();
+        final List<Parameter> allParameters = orderedParameters(model);
         final Map<ParameterId, Parameter> parametersById = new HashMap<>(allParameters.size());
         final Map<ParameterId, Integer> modelOrder = new HashMap<>(allParameters.size());
         for (int index = 0; index < allParameters.size(); index++) {
@@ -198,6 +202,72 @@ public final class ParameterBatchTransferService {
                 .map(parameter -> BoundParameterSnapshot.of(parameter, null))
                 .toList();
         return new Session(bound, candidates, uniqueOwners, immutableOwnersByParameter, ownerLabels);
+    }
+
+    /**
+     * Orders model parameters by the Parameter palette tree when available.
+     * Falls back to raw {@code model.parameters().all()} order when group hierarchy is unavailable.
+     */
+    private static List<Parameter> orderedParameters(final CubismModel model) {
+        final List<Parameter> rawParameters = model.parameters().all();
+        if (rawParameters.size() <= 1) {
+            return rawParameters;
+        }
+        final List<ParameterId> paletteOrder = readPaletteParameterOrder(model);
+        if (paletteOrder.isEmpty()) {
+            return rawParameters;
+        }
+        final Map<ParameterId, Integer> paletteIndex = new HashMap<>(paletteOrder.size());
+        for (int index = 0; index < paletteOrder.size(); index++) {
+            paletteIndex.putIfAbsent(paletteOrder.get(index), index);
+        }
+        final List<Parameter> ordered = new ArrayList<>(rawParameters);
+        ordered.sort(
+                Comparator.comparingInt(parameter -> paletteIndex.getOrDefault(parameter.id(), Integer.MAX_VALUE)));
+        return List.copyOf(ordered);
+    }
+
+    private static List<ParameterId> readPaletteParameterOrder(final CubismModel model) {
+        try {
+            final ParameterGroups groups = model.parameterGroups();
+            if (groups == null) {
+                return List.of();
+            }
+            final ParameterGroup root = groups.root();
+            if (root == null) {
+                return List.of();
+            }
+            final List<ParameterGroup> allGroups = groups.all();
+            final Map<ParameterGroupId, ParameterGroup> groupsById = new HashMap<>(allGroups.size());
+            for (final ParameterGroup group : allGroups) {
+                if (group != null) {
+                    groupsById.putIfAbsent(group.id(), group);
+                }
+            }
+            groupsById.putIfAbsent(root.id(), root);
+            final List<ParameterId> order = new ArrayList<>();
+            collectPaletteOrder(root, groupsById, new HashSet<>(), order);
+            return order;
+        } catch (final UnsupportedOperationException | IllegalStateException unavailable) {
+            return List.of();
+        }
+    }
+
+    private static void collectPaletteOrder(
+            final ParameterGroup group,
+            final Map<ParameterGroupId, ParameterGroup> groupsById,
+            final Set<ParameterGroupId> visited,
+            final List<ParameterId> order) {
+        if (group == null || !visited.add(group.id())) {
+            return;
+        }
+        for (final ParameterGroupChild child : group.orderedChildren()) {
+            if (child.kind() == ParameterGroupChild.Kind.PARAMETER) {
+                order.add(new ParameterId(child.id()));
+            } else if (child.kind() == ParameterGroupChild.Kind.GROUP) {
+                collectPaletteOrder(groupsById.get(new ParameterGroupId(child.id())), groupsById, visited, order);
+            }
+        }
     }
 
     /**

@@ -63,6 +63,7 @@ class CompleteCubismModelReadApiContractTest {
                 "childIds",
                 "defaultOrder",
                 "editColor",
+                "expandInPartsPalette",
                 "getOpacity",
                 "id",
                 "index",

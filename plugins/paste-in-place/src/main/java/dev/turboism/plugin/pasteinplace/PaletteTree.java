@@ -38,16 +38,30 @@ final class PaletteTree {
         }
     }
 
+    /** One transient host-generated deformer excluded from palette-diff planning. */
+    record TransientDeformer(String id, EditObjectKind kind) {
+        TransientDeformer {
+            Objects.requireNonNull(id, "id");
+            Objects.requireNonNull(kind, "kind");
+        }
+    }
+
     private final Node root;
     private final Map<String, Node> nodes;
     private final Map<String, List<String>> children;
+    private final Map<String, EditObjectKind> transientDeformers;
 
-    private PaletteTree(final Node root, final Map<String, Node> nodes, final Map<String, List<String>> children) {
+    private PaletteTree(
+            final Node root,
+            final Map<String, Node> nodes,
+            final Map<String, List<String>> children,
+            final Map<String, EditObjectKind> transientDeformers) {
         this.root = root;
         this.nodes = Map.copyOf(nodes);
         final Map<String, List<String>> copy = new LinkedHashMap<>();
         children.forEach((parentId, childIds) -> copy.put(parentId, List.copyOf(childIds)));
         this.children = Map.copyOf(copy);
+        this.transientDeformers = Map.copyOf(transientDeformers);
     }
 
     /** Captures the palette tree rooted at the structure root returned by the editor. */
@@ -56,7 +70,7 @@ final class PaletteTree {
         final Map<String, Node> nodes = new LinkedHashMap<>();
         final Map<String, List<String>> children = new LinkedHashMap<>();
         final Node root = visit(structureRoot, "", 0, nodes, children);
-        return new PaletteTree(root, nodes, children);
+        return new PaletteTree(root, nodes, children, Map.of());
     }
 
     /**
@@ -69,6 +83,7 @@ final class PaletteTree {
         Objects.requireNonNull(model, "model");
         final Map<String, Node> nodes = new LinkedHashMap<>();
         final Map<String, List<String>> children = new LinkedHashMap<>();
+        final Map<String, EditObjectKind> transientDeformers = new LinkedHashMap<>();
         final Node root = new Node(SYNTHETIC_ROOT_ID, "", EditObjectKind.PART, "", 0);
         nodes.put(SYNTHETIC_ROOT_ID, root);
         children.put(SYNTHETIC_ROOT_ID, new ArrayList<>());
@@ -91,6 +106,7 @@ final class PaletteTree {
         }
         for (final Deformer deformer : model.warpDeformers().all()) {
             if (isTransientHostDeformer(deformer)) {
+                transientDeformers.put(deformer.id().value(), EditObjectKind.WARP_DEFORMER);
                 continue;
             }
             addLeafNode(
@@ -103,6 +119,7 @@ final class PaletteTree {
         }
         for (final Deformer deformer : model.rotationDeformers().all()) {
             if (isTransientHostDeformer(deformer)) {
+                transientDeformers.put(deformer.id().value(), EditObjectKind.ROTATION_DEFORMER);
                 continue;
             }
             addLeafNode(
@@ -146,7 +163,7 @@ final class PaletteTree {
                 }
             }
         }
-        return new PaletteTree(root, nodes, children);
+        return new PaletteTree(root, nodes, children, transientDeformers);
     }
 
     private static void addLeafNode(
@@ -240,6 +257,21 @@ final class PaletteTree {
     /** Returns the parent id of {@code id}, empty for the root or an unknown id. */
     Optional<String> parentOf(final String id) {
         return node(id).map(Node::parentId).filter(parentId -> !parentId.isEmpty());
+    }
+
+    /** Returns transient host-generated deformers created after {@code before}. */
+    List<TransientDeformer> newTransientDeformersSince(final PaletteTree before) {
+        Objects.requireNonNull(before, "before");
+        if (transientDeformers.isEmpty()) {
+            return List.of();
+        }
+        final List<TransientDeformer> added = new ArrayList<>();
+        transientDeformers.forEach((id, kind) -> {
+            if (!before.transientDeformers.containsKey(id)) {
+                added.add(new TransientDeformer(id, kind));
+            }
+        });
+        return List.copyOf(added);
     }
 
     /** Excludes Cubism's transient multi-selection deformer from palette-diff planning. */
