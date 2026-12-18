@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.paste-in-place
-version: 0.1.0
+version: 0.1.1
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: none
 
 | 项目 | 值 |
 |---|---|
-| 版本 | `0.1.0` |
+| 版本 | `0.1.1` |
 | 插件 ID | `dev.turboism.plugin.paste-in-place` |
 | 分类 | `workflow` |
 | 标签 | paste, duplicate, parts, layers |

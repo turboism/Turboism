@@ -3,7 +3,7 @@
   "schemaVersion": 3,
   "id": "dev.turboism.plugin.paste-in-place",
   "name": "Paste in Place",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Duplicates the selected Parts, Deformers and ArtMeshes in place: every copy stays under its original parent at the original palette position, including nested subtrees.",
   "entrypoints": [
     "dev.turboism.plugin.pasteinplace.PasteInPlacePlugin"
