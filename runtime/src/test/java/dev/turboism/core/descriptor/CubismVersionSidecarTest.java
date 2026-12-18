@@ -29,7 +29,7 @@ class CubismVersionSidecarTest {
 
     private static final String PLUGIN_ID = "dev.turboism.plugin.demo";
     private static final String FORMAT = "turboism.plugin-cubism-versions/v1";
-    private static final int EXPECTED_SHIPPED_SIDECARS = 43;
+    private static final int EXPECTED_SHIPPED_SIDECARS = 44;
 
     @TempDir
     Path temporary;
