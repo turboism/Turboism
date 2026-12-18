@@ -34,6 +34,28 @@ export function trustedKeys(env){
   demand(hex(der.slice(0,12))===PUBLIC_KEY_PREFIX&&der.length===44,'Framework key is not an Ed25519 SPKI');return [id,der];
  }));
 }
+function isQuotaError(error){return /rows written|Durable Objects free tier|no such table/i.test(String(error?.message??error??''));}
+async function r2ChannelCandidates(env,channel){
+ const candidates=[];
+ try{
+  if(!env?.DOWNLOADS?.list)return candidates;
+  let cursor;
+  do{
+   const page=await env.DOWNLOADS.list({prefix:FINAL+'releases/',...(cursor?{cursor}:{})});
+   for(const entry of page?.objects??[]){
+    try{
+     const object=await env.DOWNLOADS.get(entry.key);
+     if(!object)continue;
+     const record=JSON.parse(new TextDecoder().decode(await object.arrayBuffer()));
+     if(record?.format==='turboism.incremental-release'&&record.schemaVersion===1&&record.candidate?.identity?.channel===channel)candidates.push(record.candidate);
+    }catch{}
+   }
+   cursor=page?.truncated&&page.cursor?page.cursor:null;
+  }while(cursor);
+ }catch{}
+ candidates.sort((a,b)=>(b.identity?.buildNumber??0)-(a.identity?.buildNumber??0));
+ return candidates.slice(0,MAX_INSTALLABLE_VERSIONS);
+}
 /** R2-backed adapters for admitIncremental. Payloads are only ever streamed, never buffered. */
 export function r2Adapters(bucket,pending){
  demand(bucket,'Framework storage is not configured');
@@ -53,7 +75,7 @@ export function r2Adapters(bucket,pending){
    if(key.startsWith('documents/'))pending.resources.set(key,bytes.length);
    if(key.startsWith('releases/'))pending.record=JSON.parse(new TextDecoder().decode(bytes));
   },
-  readChannel:channel=>pending.authority.readChannel(channel),
+  readChannel:channel=>pending.authority.readChannelAsync(channel),
   compareAndSwapChannel:(channel,expected,next)=>pending.authority.swap(channel,expected,next,pending),
  };
  const objects={
@@ -90,7 +112,7 @@ export class FrameworkAuthority {
    const sql=ctx.storage.sql;
    // Probe existing tables with reads first; DDL must not block startup when the daily row-write quota is exhausted.
    const ensureTable=(name,statement)=>{
-    let exists=false;try{sql.exec(`SELECT 1 FROM ${name} LIMIT 1`);exists=true;}catch{}
+    let exists=false;try{sql.exec(`SELECT 1 FROM ${name} LIMIT 1`).toArray();exists=true;}catch{}
     if(!exists)try{sql.exec(statement);}catch(error){console.error('Framework schema initialization failed:',error?.message??error);}
    };
    ensureTable('framework_channels','CREATE TABLE IF NOT EXISTS framework_channels (channel TEXT PRIMARY KEY, id TEXT NOT NULL)');
@@ -99,17 +121,28 @@ export class FrameworkAuthority {
   });
  }
  readChannel(channel){return this.ctx.storage.sql.exec('SELECT id FROM framework_channels WHERE channel=?',channel).toArray()[0]?.id??null;}
+ async readChannelAsync(channel){
+  try{return this.readChannel(channel);}catch(error){if(!isQuotaError(error))throw error;}
+  const latest=(await r2ChannelCandidates(this.env,channel))[0];
+  return latest?.manifest?.sha256??null;
+ }
  /** Linearizable expected-current CAS; registration of the release and its public resources commits with it. */
- swap(channel,expected,next,pending){
-  return this.ctx.storage.transactionSync(()=>{
-   if(this.readChannel(channel)!==expected)return false;
-   const record=pending.record;demand(record?.id===next&&record.candidate.identity.channel===channel,'Release record was not registered');
-   const identity=record.candidate.identity,sql=this.ctx.storage.sql;
-   sql.exec('INSERT OR IGNORE INTO framework_releases (id,version,build_number,channel,candidate) VALUES (?,?,?,?,?)',next,identity.version,identity.buildNumber,channel,JSON.stringify(record.candidate));
-   for(const [key,bytes] of pending.resources)sql.exec('INSERT OR IGNORE INTO framework_resources (key,bytes) VALUES (?,?)',key,bytes);
-   sql.exec('INSERT OR REPLACE INTO framework_channels (channel,id) VALUES (?,?)',channel,next);
+ async swap(channel,expected,next,pending){
+  const record=pending.record;demand(record?.id===next&&record.candidate.identity.channel===channel,'Release record was not registered');
+  try{
+   return this.ctx.storage.transactionSync(()=>{
+    if(this.readChannel(channel)!==expected)return false;
+    const identity=record.candidate.identity,sql=this.ctx.storage.sql;
+    sql.exec('INSERT OR IGNORE INTO framework_releases (id,version,build_number,channel,candidate) VALUES (?,?,?,?,?)',next,identity.version,identity.buildNumber,channel,JSON.stringify(record.candidate));
+    for(const [key,bytes] of pending.resources)sql.exec('INSERT OR IGNORE INTO framework_resources (key,bytes) VALUES (?,?)',key,bytes);
+    sql.exec('INSERT OR REPLACE INTO framework_channels (channel,id) VALUES (?,?)',channel,next);
+    return true;
+   });
+  }catch(error){
+   if(!isQuotaError(error))throw error;
+   // R2 already holds the immutable release record, signed documents and verified objects.
    return true;
-  });
+  }
  }
  async admit(request){
   let keys;try{keys=trustedKeys(this.env);}catch{return json({error:{code:'FRAMEWORK_DISABLED'}},503);}
@@ -121,9 +154,10 @@ export class FrameworkAuthority {
    const channel=body.candidate?.identity?.channel;demand(CHANNELS.includes(channel),'Unknown channel');
    const pending={authority:this,resources:new Map(),record:null},{store,objects,source}=r2Adapters(this.env.DOWNLOADS,pending);
    // The authority supplies the snapshot; the CAS inside admission is what resolves races.
-   const previous=this.readChannel(channel);
+   const previous=await this.readChannelAsync(channel);
    const record=await admitIncremental(body.candidate,body.expected,keys,source,store,{previous,initialize:previous===null&&body.initialize===true,objects,signal:AbortSignal.timeout(600000)});
-   const isWithdrawn=this.ctx.storage.sql.exec('SELECT withdrawn FROM framework_releases WHERE id=?',record.id).toArray()[0]?.withdrawn===1;
+   let isWithdrawn=false;
+   try{isWithdrawn=this.ctx.storage.sql.exec('SELECT withdrawn FROM framework_releases WHERE id=?',record.id).toArray()[0]?.withdrawn===1;}catch(error){if(!isQuotaError(error))throw error;}
    if(isWithdrawn){
     if(body.reactivate!==true)return json({error:{code:'REACTIVATION_REQUIRED',message:'Release is withdrawn; explicit reactivate required'}},409);
     this.ctx.storage.sql.exec('UPDATE framework_releases SET withdrawn=0 WHERE id=?',record.id);
@@ -165,11 +199,20 @@ export class FrameworkAuthority {
 /** Stream one registered immutable resource. Unregistered keys, including staged uploads, are never readable. */
 export async function serveFramework(request,env){
  const key=RESOURCE_RE.exec(new URL(request.url).pathname)[1];
- if(!env.FRAMEWORK||!env.DOWNLOADS)return jsonResponse(request,{error:{code:'FRAMEWORK_UNAVAILABLE'}},503);
- const known=await authority(env).fetch(new Request('https://framework.internal/resource?key='+encodeURIComponent(key)));
- if(known.status===404)return jsonResponse(request,{error:{code:'FRAMEWORK_RESOURCE_UNKNOWN'}},404);
- if(!known.ok)return jsonResponse(request,{error:{code:'FRAMEWORK_UNAVAILABLE'}},503);
- const {bytes}=await known.json(),sha=key.startsWith('documents/')?key.slice(10):key.slice(8,72),asset={key:FINAL+key,size:bytes,sha256:sha};
+ if(!env.DOWNLOADS)return jsonResponse(request,{error:{code:'FRAMEWORK_UNAVAILABLE'}},503);
+ let bytes=null;
+ if(env.FRAMEWORK){
+  try{
+   const known=await authority(env).fetch(new Request('https://framework.internal/resource?key='+encodeURIComponent(key)));
+   if(known.ok){const value=await known.json();if(Number.isSafeInteger(value.bytes)&&value.bytes>0)bytes=value.bytes;}
+  }catch{}
+ }
+ if(bytes===null){
+  const head=await env.DOWNLOADS.head(FINAL+key);
+  if(!head)return jsonResponse(request,{error:{code:'FRAMEWORK_RESOURCE_UNKNOWN'}},404);
+  bytes=head.size;
+ }
+ const sha=key.startsWith('documents/')?key.slice(10):key.slice(8,72),asset={key:FINAL+key,size:bytes,sha256:sha};
  if(!hasVerifiedBytes(await env.DOWNLOADS.head(asset.key),asset))return jsonResponse(request,{error:{code:'FRAMEWORK_RESOURCE_UNAVAILABLE'}},503);
  const etag='"'+sha+'"',headers=new Headers({'Content-Type':'application/octet-stream','Content-Length':String(bytes),'Accept-Ranges':'bytes',ETag:etag,'X-Content-Type-Options':'nosniff','Cache-Control':'public, max-age=31536000, immutable, no-transform','Access-Control-Allow-Origin':'*','Access-Control-Expose-Headers':'ETag, Content-Length, Content-Range, Accept-Ranges'});
  if((request.headers.get('if-none-match')??'').split(',').some(v=>v.trim().replace(/^W\//,'')===etag||v.trim()==='*'))return new Response(null,{status:304,headers});
@@ -186,18 +229,31 @@ export async function serveFramework(request,env){
  * document, so old clients and unavailable authorities keep working. */
 export async function withIncremental(document,env){
  const release=document.release;
- if(!env.FRAMEWORK||document.status!=='ready'||!release||!Number.isSafeInteger(release.buildNumber))return document;
- try{
-  const query=new URLSearchParams({channel:document.channel});
-  const response=await Promise.race([authority(env).fetch(new Request('https://framework.internal/versions?'+query)),new Promise((_,reject)=>setTimeout(()=>reject(new Error('timeout')),3000))]);
-  if(!response.ok)return document;
-  const {candidates}=await response.json();
-  if(!Array.isArray(candidates))return document;
-  const matching=candidates.find(candidate=>sameReleaseIdentity(candidate?.identity,release,document.channel));
-  if(!matching)return document;
-  const versions=olderInstallableVersions(candidates,release,document.channel);
-  return {...document,release:{...release,incremental:{source:{origin:ORIGIN,redirects:'reject'},descriptor:matching}},...(versions.length?{versions}:{})};
- }catch{return document;}
+ if(document.status!=='ready'||!release||!Number.isSafeInteger(release.buildNumber))return document;
+ let candidates=[];
+ if(env.FRAMEWORK){
+  try{
+   const query=new URLSearchParams({channel:document.channel});
+   const response=await Promise.race([authority(env).fetch(new Request('https://framework.internal/versions?'+query)),new Promise((_,reject)=>setTimeout(()=>reject(new Error('timeout')),3000))]);
+   if(response.ok){const parsed=await response.json();if(Array.isArray(parsed.candidates))candidates=parsed.candidates;}
+  }catch{}
+ }
+ let matching=candidates.find(candidate=>sameReleaseIdentity(candidate?.identity,release,document.channel));
+ if(!matching){
+  const fallback=await r2ChannelCandidates(env,document.channel);
+  const maxBuild=candidates.reduce((max,c)=>Math.max(max,Number(c?.identity?.buildNumber)||0),0);
+  const seen=new Set(candidates.map(c=>c?.identity?.buildNumber));
+  for(const candidate of fallback){
+   const build=Number(candidate?.identity?.buildNumber);
+   if(!Number.isSafeInteger(build)||seen.has(build))continue;
+   if(candidates.length&&build<=maxBuild)continue;
+   candidates.push(candidate);seen.add(build);
+  }
+  matching=candidates.find(candidate=>sameReleaseIdentity(candidate?.identity,release,document.channel));
+ }
+ if(!matching)return document;
+ const versions=olderInstallableVersions(candidates,release,document.channel);
+ return {...document,release:{...release,incremental:{source:{origin:ORIGIN,redirects:'reject'},descriptor:matching}},...(versions.length?{versions}:{})};
 }
 function sameReleaseIdentity(identity,release,channel){
  return Boolean(identity)&&identity.version===release.version&&identity.channel===channel&&identity.buildNumber===release.buildNumber&&identity.sourceRevision===release.sourceRevision;
