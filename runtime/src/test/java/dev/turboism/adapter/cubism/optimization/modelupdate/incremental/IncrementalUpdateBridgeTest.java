@@ -27,12 +27,14 @@ import static org.objectweb.asm.Opcodes.PUTSTATIC;
 import static org.objectweb.asm.Opcodes.RETURN;
 import static org.objectweb.asm.Opcodes.V17;
 
+import dev.turboism.adapter.cubism.optimization.modelupdate.ModelUpdateSkipBridge;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -1356,6 +1358,46 @@ class IncrementalUpdateBridgeTest {
             begin().accept(world.epoch());
             assertTrue((boolean) field(loader.of(N + "view/ay"), "e"));
             end().accept(world.epoch());
+        }
+    }
+
+    @Test
+    void externalMutationVersionForcesFullInterpolationForLivePreview() throws Exception {
+        Loader loader = host();
+        World world = new World(loader);
+        AtomicLong mutationVersion = new AtomicLong();
+        System.setProperty(IncrementalUpdateBridge.ENABLE_PROPERTY, "true");
+        props().put(ModelUpdateSkipBridge.MUTATION_VERSION_PROPERTY, mutationVersion);
+        try (IncrementalUpdateBridge bridge = installed(loader)) {
+            begin().accept(world.epoch());
+            end().accept(world.epoch());
+
+            begin().accept(world.epoch());
+            assertTrue((boolean) field(loader.of(N + "view/ay"), "e"));
+            assertSame(
+                    world.deformedOut,
+                    deform().apply(new Object[] {world.meshForm, world.child, world.deformedOut, world.mesh}));
+            end().accept(world.epoch());
+
+            // Live color-chooser previews mutate keyform colors without bumping document timestamps.
+            mutationVersion.incrementAndGet();
+            begin().accept(world.epoch());
+            assertFalse(
+                    (boolean) field(loader.of(N + "view/ay"), "e"),
+                    "live color-chooser mutation must disable skip-interpolation for the frame");
+            assertSame(
+                    world.meshForm,
+                    deform().apply(new Object[] {world.meshForm, world.child, world.deformedOut, world.mesh}),
+                    "live color-chooser mutation must force native mesh evaluation");
+            end().accept(world.epoch());
+
+            begin().accept(world.epoch());
+            assertTrue(
+                    (boolean) field(loader.of(N + "view/ay"), "e"),
+                    "stable frame resumes incremental reuse after live preview was evaluated");
+            end().accept(world.epoch());
+        } finally {
+            props().remove(ModelUpdateSkipBridge.MUTATION_VERSION_PROPERTY, mutationVersion);
         }
     }
 }

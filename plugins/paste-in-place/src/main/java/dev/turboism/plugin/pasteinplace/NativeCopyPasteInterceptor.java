@@ -35,6 +35,7 @@ final class NativeCopyPasteInterceptor implements Registration {
     private static final String CMD_CUT = "CMD_CUT";
     private static final String CMD_PASTE = "CMD_PASTE";
     private static final int DISALLOWED_SHORTCUT_MODIFIERS = InputEvent.ALT_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK;
+    private static final int POST_PASTE_SETTLE_DELAY_MS = 100;
 
     private record PendingPaste(InPlacePasteService.CopySnapshot snapshot, PaletteTree beforePaste) {}
 
@@ -109,9 +110,17 @@ final class NativeCopyPasteInterceptor implements Registration {
             return;
         }
         SwingUtilities.invokeLater(() -> {
-            if (!closed.get()) {
-                service.tryFinishNativePaste(armed.snapshot(), armed.beforePaste());
+            if (closed.get()) {
+                return;
             }
+            // Wait for Cubism's outer Paste edit envelope to close before opening the reposition transaction.
+            final javax.swing.Timer settleTimer = new javax.swing.Timer(POST_PASTE_SETTLE_DELAY_MS, ignored -> {
+                if (!closed.get()) {
+                    service.tryFinishNativePaste(armed.snapshot(), armed.beforePaste());
+                }
+            });
+            settleTimer.setRepeats(false);
+            settleTimer.start();
         });
     }
 

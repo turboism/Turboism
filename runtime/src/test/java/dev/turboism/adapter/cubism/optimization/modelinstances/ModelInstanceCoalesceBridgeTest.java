@@ -82,24 +82,28 @@ class ModelInstanceCoalesceBridgeTest {
     }
 
     @Test
-    void exactDuplicateInsideOneEditGroupIsSkipped() {
-        final Undo undo = begin(3);
+    void repeatedUpdatesInsideOneEditGroupAllRunForMultiObjectEdits() {
+        begin(3);
 
         assertFalse(bridge.beforeUpdate(source));
         bridge.afterUpdate(source);
-        assertTrue(bridge.beforeUpdate(source), "same group and edit count is an exact repeat");
-
-        undo.editCount = 4;
-        assertFalse(bridge.beforeUpdate(source), "a new undo entry is a new model state");
-        assertEquals(1L, bridge.snapshot().get("skipped"));
+        assertFalse(
+                bridge.beforeUpdate(source),
+                "multi-object inspector edits mutate sources under a fixed upfront undo count");
+        bridge.afterUpdate(source);
+        assertEquals(0L, bridge.snapshot().get("skipped"));
     }
 
     @Test
-    void explicitMutationInvalidatesTheDuplicateToken() {
+    void explicitMutationInvalidatesTheCommittedToken() {
         begin(3);
         assertFalse(bridge.beforeUpdate(source));
         bridge.afterUpdate(source);
-        assertTrue(bridge.beforeUpdate(source), "same group and edit count is an exact repeat");
+
+        bridge.beforeCommit(host.edit);
+        bridge.afterCommit(host.edit);
+        host.edit.editing = false;
+        host.edit.undo = null;
 
         ModelInstanceCoalesceBridge.invalidateCurrentThread();
 

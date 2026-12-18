@@ -332,6 +332,7 @@ final class EditorParameterBindingBatchAccess implements ParameterBindingBatchOp
         currentGuard.requireCurrent(identity, model);
         requireMorphParameter(plan.sourceParameterId(), "source");
         requireMorphParameter(plan.targetParameterId(), "destination");
+        final Object sourceGuid = parameterGuid(plan.sourceParameterId());
         final Object targetGuid = parameterGuid(plan.targetParameterId());
         if (targetGuid == null) {
             throw new IllegalStateException("The destination parameter GUID is unavailable.");
@@ -390,14 +391,17 @@ final class EditorParameterBindingBatchAccess implements ParameterBindingBatchOp
         }
 
         final Map<ParameterBindingTarget, List<String>> beforeMorphOrders = tracedMorphTransferOrders(selected);
-        final int admittedUndoCount = mutateMorph("Transfer Morph Target Bindings", selected, transfers);
+        final int admittedUndoCount =
+                mutateMorph("Transfer Morph Target Bindings", selected, transfers, sourceGuid, targetGuid);
         traceMorphTransferOrders(beforeMorphOrders, tracedMorphTransferOrders(selected), admittedUndoCount);
     }
 
     private int mutateMorph(
             final String action,
             final List<ParameterBindingTarget> targets,
-            final Map<ParameterBindingTarget, List<MorphTransfer>> transfers) {
+            final Map<ParameterBindingTarget, List<MorphTransfer>> transfers,
+            final Object sourceGuid,
+            final Object targetGuid) {
         EditorHostThread.requireHostThread("Cubism parameter binding batch write");
         currentGuard.requireCurrent(identity, model);
         final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
@@ -436,6 +440,9 @@ final class EditorParameterBindingBatchAccess implements ParameterBindingBatchOp
                                     "Morph Target");
                             admitted[0]++;
                         }
+                        final Object objectSource = targetLookup.find(identity, modelSource, model, target);
+                        ExtendedInterpolationSync.transferMorphSetting(
+                                objectSource, sourceGuid, targetGuid, edit, "Turboism: " + action);
                     }
                 })
                 .mutate(() -> {})
@@ -505,6 +512,7 @@ final class EditorParameterBindingBatchAccess implements ParameterBindingBatchOp
                 && Boolean.getBoolean("turboism.editorObjectValidation.trace");
         final boolean traceClampedTransfer =
                 traceTransfer && Boolean.getBoolean("turboism.validation.editorParameterBindingClampedTrace");
+        final Map<ParameterBindingTarget, Object> sources = new LinkedHashMap<>();
         final Map<ParameterBindingTarget, Object> grids = new LinkedHashMap<>();
         authoringWriter.apply(EditorAuthoringWrite.of(BATCH_OPERATION_ID, "Turboism: " + action)
                 .subject("binding-batch:" + action)
@@ -514,6 +522,7 @@ final class EditorParameterBindingBatchAccess implements ParameterBindingBatchOp
                 .admit((edit, transactionLabel) -> {
                     for (ParameterBindingTarget target : targets) {
                         final Object source = targetLookup.find(identity, modelSource, model, target);
+                        sources.put(target, source);
                         grids.put(
                                 target,
                                 resolver.invoke("cubism.editor-model.parameter-controllable.keyform-grid", source));
@@ -543,7 +552,10 @@ final class EditorParameterBindingBatchAccess implements ParameterBindingBatchOp
                         resolver.invoke("cubism.editor-model.undo.add-listener", undo, listener);
                     }
                 })
-                .mutate(() -> targets.forEach(target -> mutation.apply(grids.get(target), target)))
+                .mutate(() -> targets.forEach(target -> {
+                    mutation.apply(grids.get(target), target);
+                    ExtendedInterpolationSync.rebuild(sources.get(target));
+                }))
                 .admissionVerified()
                 .refresh(batchRequirements(targets))
                 .build());
@@ -862,6 +874,9 @@ final class EditorParameterBindingBatchAccess implements ParameterBindingBatchOp
     }
 
     private void refresh(final Object app, final List<ParameterBindingTarget> targets) {
+        for (final ParameterBindingTarget target : targets) {
+            ExtendedInterpolationSync.rebuild(targetLookup.find(identity, modelSource, model, target));
+        }
         resolver.invoke("cubism.editor-model.model-source.update-instances", modelSource);
         final Object pack = resolver.invoke("cubism.editor-model.app-controller.complete-pack", app);
         resolver.invoke("cubism.editor-model.complete-pack.update-parameter", pack, Boolean.TRUE);

@@ -641,6 +641,7 @@
       "progressSetter": "b",
       "extendedInterpolationEnabled": "a",
       "extendedInterpolationSingleton": "a",
+      "extendedInterpolationHandlerRecordUndo": "a",
       "exportMethodName": "a",
       "exportMethodDesc": "(Lcom/live2d/util/a/a;)V",
       "byteSinkName": "a",

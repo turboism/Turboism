@@ -1,0 +1,144 @@
+package dev.turboism.adapter.cubism.editor;
+
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.core.runtime.work.FatalErrors;
+import java.lang.reflect.Method;
+import java.util.List;
+
+/**
+ * Preserves and rebuilds Cubism {@code CExtendedInterpolationExtension} state across
+ * parameter-binding batch transfers and morph-target transfers.
+ */
+final class ExtendedInterpolationSync {
+
+    private static final String EXTENSION_CLASS_NAME =
+            "com.live2d.cubism.doc.model.interpolator.extendedInterpolation.CExtendedInterpolationExtension";
+    private static final String GET_EXTENSIONS_METHOD = "getExtensions";
+    private static final String GET_MORPH_TARGET_SET_METHOD = "getExtendedKeyformMorphTargetSet";
+    private static final String CHANGE_SETTING_METHOD = "changeSetting";
+    private static final String SETUP_FORM_STRUCTURE_METHOD = "setupFormStructure";
+    private static final String UPDATE_INTERPOLATED_FORMS_METHOD = "updateInterpolatedForms";
+    private static final String GET_HANDLER_METHOD = "getHandler";
+    private static final String RECORD_UNDO_METHOD = OptimizationHostNames.EXTENDED_INTERPOLATION_HANDLER_RECORD_UNDO;
+
+    private ExtendedInterpolationSync() {}
+
+    /**
+     * Rebuilds the extended-interpolation form structure and interpolated forms for one
+     * controllable source after its parameter bindings or key values change.
+     */
+    static void rebuild(final Object controllableSource) {
+        final Object extension = findExtension(controllableSource);
+        if (extension == null) {
+            return;
+        }
+        rebuildExtension(extension);
+    }
+
+    /**
+     * Transfers a Morph Target extended-interpolation setting from {@code sourceGuid} to
+     * {@code targetGuid}, optionally recording its Undo entry into {@code groupUndo}, and
+     * rebuilds the extension's form structure.
+     */
+    static void transferMorphSetting(
+            final Object controllableSource,
+            final Object sourceGuid,
+            final Object targetGuid,
+            final Object groupUndo,
+            final String label) {
+        if (sourceGuid == null || targetGuid == null || sourceGuid.equals(targetGuid)) {
+            rebuild(controllableSource);
+            return;
+        }
+        final Object extension = findExtension(controllableSource);
+        if (extension == null) {
+            return;
+        }
+        recordExtensionUndo(extension, groupUndo, label);
+        try {
+            final Method getMorphSet = extension.getClass().getMethod(GET_MORPH_TARGET_SET_METHOD);
+            final Object morphSet = getMorphSet.invoke(extension);
+            if (morphSet != null) {
+                final Method changeSetting = findTwoArgMethod(morphSet.getClass(), CHANGE_SETTING_METHOD);
+                if (changeSetting != null) {
+                    changeSetting.invoke(morphSet, sourceGuid, targetGuid);
+                }
+            }
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+        }
+        rebuildExtension(extension);
+    }
+
+    private static void rebuildExtension(final Object extension) {
+        try {
+            final Method setup =
+                    extension.getClass().getMethod(SETUP_FORM_STRUCTURE_METHOD, boolean.class, boolean.class);
+            setup.invoke(extension, Boolean.FALSE, Boolean.FALSE);
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+        }
+        try {
+            final Method update = extension.getClass().getMethod(UPDATE_INTERPOLATED_FORMS_METHOD, boolean.class);
+            update.invoke(extension, Boolean.TRUE);
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+        }
+    }
+
+    private static void recordExtensionUndo(final Object extension, final Object groupUndo, final String label) {
+        if (groupUndo == null) {
+            return;
+        }
+        try {
+            final Method getHandler = extension.getClass().getMethod(GET_HANDLER_METHOD);
+            final Object handler = getHandler.invoke(extension);
+            if (handler == null) {
+                return;
+            }
+            for (final Method method : handler.getClass().getMethods()) {
+                if (!RECORD_UNDO_METHOD.equals(method.getName()) || method.getParameterCount() != 3) {
+                    continue;
+                }
+                final Class<?>[] params = method.getParameterTypes();
+                if (params[0].isInstance(groupUndo) && params[1] == String.class && params[2] == boolean.class) {
+                    method.invoke(handler, groupUndo, label, Boolean.FALSE);
+                    return;
+                }
+            }
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+        }
+    }
+
+    private static Object findExtension(final Object controllableSource) {
+        if (controllableSource == null) {
+            return null;
+        }
+        try {
+            final Method getExtensions = controllableSource.getClass().getMethod(GET_EXTENSIONS_METHOD);
+            final Object result = getExtensions.invoke(controllableSource);
+            if (!(result instanceof List<?> extensions)) {
+                return null;
+            }
+            for (final Object ext : extensions) {
+                if (ext != null && EXTENSION_CLASS_NAME.equals(ext.getClass().getName())) {
+                    return ext;
+                }
+            }
+            return null;
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            return null;
+        }
+    }
+
+    private static Method findTwoArgMethod(final Class<?> type, final String name) {
+        for (final Method method : type.getMethods()) {
+            if (name.equals(method.getName()) && method.getParameterCount() == 2) {
+                return method;
+            }
+        }
+        return null;
+    }
+}

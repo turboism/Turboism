@@ -15,15 +15,14 @@ import java.util.function.Supplier;
 import javax.swing.SwingUtilities;
 
 /**
- * Loader-neutral state machine for coalescing repeated native model-instance updates.
+ * Loader-neutral state machine for coalescing redundant post-commit native model-instance updates.
  *
  * <p>The injected host bytecode only reads JDK functional-interface slots from system
- * properties. Two update calls coalesce only when they describe the same native edit
- * group at the same undo count. The first call still runs immediately, so any code
- * that reads instances after an update sees current state; only an identical trailing
- * call is dropped. A successful significant edit becomes the committed token, which
- * also suppresses the common "publish inside the edit, publish again after
- * {@code endEdit}" pattern. Undo and redo invalidate both tokens, so a restored model
+ * properties. Updates inside an active edit group always run because multi-object edits
+ * (such as Inspector Clipping ID or property loops) prepare all undo entries upfront and
+ * mutate each object without advancing the undo count. A successful significant edit becomes
+ * the committed token, which suppresses the common "publish inside the edit, publish again
+ * after {@code endEdit}" pattern. Undo and redo invalidate both tokens, so a restored model
  * is always republished.</p>
  *
  * <p>Any reflection, host-shape or callback failure falls back to the unmodified
@@ -165,26 +164,25 @@ public final class ModelInstanceCoalesceBridge implements AutoCloseable {
                 return false;
             }
             final Object editMode = host.editMode(document);
-            final Token token;
             if (editMode != null && host.editing(editMode)) {
                 final Object undo = host.currentUndo(editMode);
                 if (undo == null) {
                     state.pending = null;
                     return false;
                 }
-                token = new Token(document, undo, host.editCount(undo));
-            } else {
-                final Token justCommitted = state.justCommitted;
-                if (justCommitted == null
-                        || justCommitted.document() != document
-                        || !same(justCommitted, state.lastExecuted)) {
-                    state.pending = null;
-                    return false;
-                }
-                token = justCommitted;
+                // Multi-object inspector edits mutate sources under a fixed upfront undo count,
+                // so every in-edit update must run and publish its latest token.
+                state.pending = new Token(document, undo, host.editCount(undo));
+                return false;
             }
-            state.pending = token;
-            if (token.group() != null && same(token, state.lastExecuted)) {
+            final Token justCommitted = state.justCommitted;
+            if (justCommitted == null
+                    || justCommitted.document() != document
+                    || !same(justCommitted, state.lastExecuted)) {
+                state.pending = null;
+                return false;
+            }
+            if (justCommitted.group() != null) {
                 state.pending = null;
                 skipped.increment();
                 return true;

@@ -217,6 +217,8 @@ public final class OptimizationHostNames {
             TargetClassTable.baselineValue(TABLE, "extendedInterpolationEnabled");
     public static final String EXTENDED_INTERPOLATION_SINGLETON =
             TargetClassTable.baselineValue(TABLE, "extendedInterpolationSingleton");
+    public static final String EXTENDED_INTERPOLATION_HANDLER_RECORD_UNDO =
+            TargetClassTable.baselineValue(TABLE, "extendedInterpolationHandlerRecordUndo");
     public static final String EXPORT_METHOD_NAME = TargetClassTable.baselineValue(TABLE, "exportMethodName");
     public static final String EXPORT_METHOD_DESC = TargetClassTable.baselineValue(TABLE, "exportMethodDesc");
     public static final String BYTE_SINK_NAME = TargetClassTable.baselineValue(TABLE, "byteSinkName");

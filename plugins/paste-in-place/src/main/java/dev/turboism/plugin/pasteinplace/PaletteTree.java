@@ -26,6 +26,7 @@ import java.util.Set;
 final class PaletteTree {
 
     static final String SYNTHETIC_ROOT_ID = "__turboism_model_root__";
+    private static final String TEMPORARY_DEFORMER_ID_PREFIX = "TemporaryDeformer";
 
     /** One palette object. */
     record Node(String id, String name, EditObjectKind kind, String parentId, int index) {
@@ -89,6 +90,9 @@ final class PaletteTree {
             nodes.put(id, new Node(id, part.name(), EditObjectKind.PART, parentId, index));
         }
         for (final Deformer deformer : model.warpDeformers().all()) {
+            if (isTransientHostDeformer(deformer)) {
+                continue;
+            }
             addLeafNode(
                     deformer.id().value(),
                     deformer.name(),
@@ -98,6 +102,9 @@ final class PaletteTree {
                     children);
         }
         for (final Deformer deformer : model.rotationDeformers().all()) {
+            if (isTransientHostDeformer(deformer)) {
+                continue;
+            }
             addLeafNode(
                     deformer.id().value(),
                     deformer.name(),
@@ -233,5 +240,10 @@ final class PaletteTree {
     /** Returns the parent id of {@code id}, empty for the root or an unknown id. */
     Optional<String> parentOf(final String id) {
         return node(id).map(Node::parentId).filter(parentId -> !parentId.isEmpty());
+    }
+
+    /** Excludes Cubism's transient multi-selection deformer from palette-diff planning. */
+    private static boolean isTransientHostDeformer(final Deformer deformer) {
+        return deformer.id().value().startsWith(TEMPORARY_DEFORMER_ID_PREFIX);
     }
 }
