@@ -53,11 +53,13 @@ export class ReleaseRegistry {
   this.ctx=ctx;this.env=env;this.snapshot=null;this.refreshing=null;this.refreshAuthenticated=false;this.lastAttempt=0;this.persistedKnown=new Map();
   this.ready=ctx.blockConcurrencyWhile(async()=>{
    const sql=ctx.storage.sql;
-   // Reads must stay available while a daily row-write quota is exhausted; existing tables keep serving.
-   for(const statement of [
-    'CREATE TABLE IF NOT EXISTS metadata (id INTEGER PRIMARY KEY, value TEXT NOT NULL)',
-    'CREATE TABLE IF NOT EXISTS known_releases (tag TEXT PRIMARY KEY, value TEXT NOT NULL)',
-   ]){try{sql.exec(statement);}catch(error){console.error('Release registry schema initialization failed:',error?.message??error);}}
+   // Probe existing tables with reads first; DDL must not block startup when the daily row-write quota is exhausted.
+   const ensureTable=(name,statement)=>{
+    let exists=false;try{sql.exec(`SELECT 1 FROM ${name} LIMIT 1`);exists=true;}catch{}
+    if(!exists)try{sql.exec(statement);}catch(error){console.error('Release registry schema initialization failed:',error?.message??error);}
+   };
+   ensureTable('metadata','CREATE TABLE IF NOT EXISTS metadata (id INTEGER PRIMARY KEY, value TEXT NOT NULL)');
+   ensureTable('known_releases','CREATE TABLE IF NOT EXISTS known_releases (tag TEXT PRIMARY KEY, value TEXT NOT NULL)');
    this.counts=new DownloadCounter(ctx.storage);
    try{this.counts.initialize();}catch{console.error('Download analytics initialization failed');}
    try{

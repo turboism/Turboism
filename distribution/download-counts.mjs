@@ -23,6 +23,11 @@ export function eligibleStart(request, response, asset) {
 export class DownloadCounter {
   constructor(storage, now = Date.now) { this.storage = storage; this.sql = storage.sql; this.now = now; this.meta = null; this.nextPrune = 0; }
   initialize() {
+    // Skip schema and seed writes once initialized so reads stay available under a row-write quota.
+    try {
+      const existing = this.sql.exec('SELECT since,salt FROM download_counter_meta WHERE id=1').toArray()[0];
+      if (existing?.salt && Number.isFinite(Date.parse(existing.since))) { this.meta = existing; return; }
+    } catch {}
     this.sql.exec('CREATE TABLE IF NOT EXISTS download_counter_meta (id INTEGER PRIMARY KEY, since TEXT NOT NULL, salt TEXT NOT NULL)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS download_totals (asset_key TEXT PRIMARY KEY, count INTEGER NOT NULL CHECK(count>=0), updated_at TEXT NOT NULL)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS download_seen (fingerprint TEXT PRIMARY KEY, expires_at INTEGER NOT NULL)');
