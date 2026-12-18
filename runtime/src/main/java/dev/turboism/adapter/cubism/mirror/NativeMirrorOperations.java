@@ -18,6 +18,7 @@ import dev.turboism.sdk.cubism.mirror.MirrorSyncChannels;
 import dev.turboism.sdk.cubism.mirror.MirrorSyncResult;
 import dev.turboism.sdk.cubism.mirror.TopologyCheckResult;
 import dev.turboism.sdk.cubism.model.PartId;
+import java.lang.invoke.MethodHandle;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -1916,14 +1917,15 @@ final class NativeMirrorOperations {
             }
         }
         if (candidateGuids.isEmpty()) {
-            return new PoseEvaluator(modelSource, srcObj, dstObj, Map.of(), Map.of(), Map.of(), Map.of());
+            return new PoseEvaluator(modelSource, srcObj, dstObj, null, 0, Map.of(), Map.of(), Map.of(), Map.of());
         }
 
         final Object model = handles.modelSourceGetCurrentInstance.invokeExact(modelSource);
         final Object paramSet = model == null ? null : handles.modelGetParameterSet.invokeExact(model);
         if (paramSet == null) {
-            return new PoseEvaluator(modelSource, srcObj, dstObj, Map.of(), Map.of(), Map.of(), Map.of());
+            return new PoseEvaluator(modelSource, srcObj, dstObj, null, 0, Map.of(), Map.of(), Map.of(), Map.of());
         }
+        final int savedUpdateVersion = (int) handles.runtimeParamSetGetUpdateVersion.invokeExact(paramSet);
 
         final Map<String, Object> runtimeParams = new LinkedHashMap<>();
         final Map<String, Float> savedValues = new LinkedHashMap<>();
@@ -1942,7 +1944,16 @@ final class NativeMirrorOperations {
 
         final Map<String, Float> srcOverrides = computePoseOverrides(srcPose, srcAncestorParams, savedValues);
         final Map<String, Float> dstOverrides = computePoseOverrides(dstPose, dstAncestorParams, savedValues);
-        return new PoseEvaluator(modelSource, srcObj, dstObj, runtimeParams, savedValues, srcOverrides, dstOverrides);
+        return new PoseEvaluator(
+                modelSource,
+                srcObj,
+                dstObj,
+                paramSet,
+                savedUpdateVersion,
+                runtimeParams,
+                savedValues,
+                srcOverrides,
+                dstOverrides);
     }
 
     private Map<String, Float> defaultPoseForParams(final Object modelSource, final Set<String> paramGuids)
@@ -1998,6 +2009,8 @@ final class NativeMirrorOperations {
         private final Object modelSource;
         private final Object srcObj;
         private final Object dstObj;
+        private final Object paramSet;
+        private final int savedUpdateVersion;
         private final Map<String, Object> runtimeParams;
         private final Map<String, Float> savedValues;
         private final Map<String, Float> srcOverrides;
@@ -2008,6 +2021,8 @@ final class NativeMirrorOperations {
                 final Object modelSource,
                 final Object srcObj,
                 final Object dstObj,
+                final Object paramSet,
+                final int savedUpdateVersion,
                 final Map<String, Object> runtimeParams,
                 final Map<String, Float> savedValues,
                 final Map<String, Float> srcOverrides,
@@ -2015,6 +2030,8 @@ final class NativeMirrorOperations {
             this.modelSource = modelSource;
             this.srcObj = srcObj;
             this.dstObj = dstObj;
+            this.paramSet = paramSet;
+            this.savedUpdateVersion = savedUpdateVersion;
             this.runtimeParams = runtimeParams;
             this.savedValues = savedValues;
             this.srcOverrides = srcOverrides;
@@ -2044,13 +2061,13 @@ final class NativeMirrorOperations {
                 return;
             }
             poseMutated = false;
-            for (final Map.Entry<String, Float> entry : savedValues.entrySet()) {
-                final Object param = runtimeParams.get(entry.getKey());
-                if (param != null) {
-                    handles.runtimeParamSetValue.invokeExact(
-                            param, entry.getValue().floatValue());
-                }
-            }
+            restoreParameterValuesAndVersion(
+                    paramSet,
+                    savedUpdateVersion,
+                    runtimeParams,
+                    savedValues,
+                    handles.runtimeParamSetValue,
+                    handles.runtimeParamSetSetUpdateVersion);
             ModelInstanceCoalesceBridge.invalidateCurrentThread();
             handles.modelSourceUpdateModelInstances.invokeExact(modelSource);
         }
@@ -2066,6 +2083,29 @@ final class NativeMirrorOperations {
             }
             ModelInstanceCoalesceBridge.invalidateCurrentThread();
             handles.modelSourceUpdateModelInstances.invokeExact(modelSource);
+        }
+    }
+
+    /**
+     * Restores temporarily overridden runtime parameter values and resets {@code CParameterSet.updateVersion}
+     * so {@code CBoundingBox_forModel.resetBoundingBoxIfNeed} does not discard the active bounding box transform.
+     */
+    static void restoreParameterValuesAndVersion(
+            final Object paramSet,
+            final int savedUpdateVersion,
+            final Map<String, Object> runtimeParams,
+            final Map<String, Float> savedValues,
+            final MethodHandle setValueHandle,
+            final MethodHandle setUpdateVersionHandle)
+            throws Throwable {
+        for (final Map.Entry<String, Float> entry : savedValues.entrySet()) {
+            final Object param = runtimeParams.get(entry.getKey());
+            if (param != null) {
+                setValueHandle.invokeExact(param, entry.getValue().floatValue());
+            }
+        }
+        if (paramSet != null) {
+            setUpdateVersionHandle.invokeExact(paramSet, savedUpdateVersion);
         }
     }
 

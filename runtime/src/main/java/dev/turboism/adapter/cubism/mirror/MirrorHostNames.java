@@ -27,6 +27,10 @@ final class MirrorHostNames {
     static final String KEYFORM_ON_GRID_FORM_GUID_METHOD =
             TargetClassTable.baselineValue(TABLE, "keyformOnGridFormGuidMethod");
     static final String GRID_ACCESS_KEY_LIST_METHOD = TargetClassTable.baselineValue(TABLE, "gridAccessKeyListMethod");
+    static final String PARAM_SET_GET_UPDATE_VERSION_METHOD =
+            TargetClassTable.baselineValue(TABLE, "paramSetGetUpdateVersionMethod");
+    static final String PARAM_SET_UPDATE_VERSION_FIELD =
+            TargetClassTable.baselineValue(TABLE, "paramSetUpdateVersionField");
 
     /** Descriptor of the copy-context parameter accepted by Cubism deep-copy entry points. */
     static final String COPY_PARAMETER_DESCRIPTOR = "L" + COPY_PARAM_CLASS + ";";
