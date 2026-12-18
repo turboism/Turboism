@@ -69,7 +69,8 @@ public final class UpdateManifestVerifier {
         Objects.requireNonNull(now, "now");
         final UpdateManifest manifest = authenticate(manifestBytes, signatureEnvelopeBytes);
         validateContextPolicy(manifest, context);
-        return new TrustedUpdateManifest(manifest, manifest.keyId(), now, context.installedFrameworkHashes());
+        return new TrustedUpdateManifest(
+                manifest, manifest.keyId(), now, context.installedFrameworkHashes(), context.hasInstalledReceipt());
     }
 
     /**
@@ -273,7 +274,7 @@ public final class UpdateManifestVerifier {
                 // Equal builds are rejected even if version or source differs: never reinterpret an identity.
                 throw new UpdateManifestVerificationException("BUILD_NOT_NEWER", "Target build must be strictly newer");
             }
-        } else if (!installed.channel().equals(manifest.channel())) {
+        } else if (!installed.channel().equals(manifest.channel()) && !installed.localBuild()) {
             throw new UpdateManifestVerificationException(
                     "INSTALLED_IDENTITY_UNKNOWN", "Cross-channel update requires an installed build number");
         } else if (versionOrder <= 0) {

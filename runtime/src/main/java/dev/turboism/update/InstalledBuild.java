@@ -23,7 +23,12 @@ import java.util.Set;
  * number.</p>
  */
 public record InstalledBuild(
-        Optional<UpdateVersion> version, OptionalLong buildNumber, String display, String channel, String variant) {
+        Optional<UpdateVersion> version,
+        OptionalLong buildNumber,
+        String display,
+        String channel,
+        String variant,
+        boolean localBuild) {
     public static final String VARIANT_FULL = "full";
     public static final String VARIANT_THIN = "thin";
     public static final String METADATA_FILE_NAME = "installed-build.json";
@@ -39,18 +44,28 @@ public record InstalledBuild(
      */
     public static final Set<String> FIRST_PARTY_PLUGIN_JARS = loadFirstPartyPluginJars();
 
+    /** Creates an installed build identity, defaulting localBuild to false. */
+    public InstalledBuild(
+            final Optional<UpdateVersion> version,
+            final OptionalLong buildNumber,
+            final String display,
+            final String channel,
+            final String variant) {
+        this(version, buildNumber, display, channel, variant, false);
+    }
+
     /** Creates an installed build identity, defaulting variant to full. */
     public InstalledBuild(
             final Optional<UpdateVersion> version,
             final OptionalLong buildNumber,
             final String display,
             final String channel) {
-        this(version, buildNumber, display, channel, VARIANT_FULL);
+        this(version, buildNumber, display, channel, VARIANT_FULL, false);
     }
 
     /** Creates an installed build identity, inferring the release channel from {@code display}. */
     public InstalledBuild(final Optional<UpdateVersion> version, final OptionalLong buildNumber, final String display) {
-        this(version, buildNumber, display, inferChannel(display), VARIANT_FULL);
+        this(version, buildNumber, display, inferChannel(display), VARIANT_FULL, false);
     }
 
     public InstalledBuild {
@@ -95,7 +110,8 @@ public record InstalledBuild(
                 info.buildNumber(),
                 info.displayVersion(),
                 channelFor(info.channel()),
-                inferVariant(home));
+                inferVariant(home),
+                info.isLocalBuild());
     }
 
     /**
@@ -182,6 +198,11 @@ public record InstalledBuild(
             final OptionalLong buildNumber,
             final String display) {
         return new InstalledBuild(numericCore(version), buildNumber, display, channel, variant);
+    }
+
+    /** Deterministic construction seam for unnumbered local builds used by focused tests. */
+    public static InstalledBuild localOf(final String version, final String channel, final String display) {
+        return new InstalledBuild(numericCore(version), OptionalLong.empty(), display, channel, VARIANT_FULL, true);
     }
 
     /** Maps a packaged build channel to the release-discovery channel wire name. */

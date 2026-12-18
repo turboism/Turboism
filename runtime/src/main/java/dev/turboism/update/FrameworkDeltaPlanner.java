@@ -105,18 +105,22 @@ public final class FrameworkDeltaPlanner {
                 if (!attrs.isRegularFile() || attrs.isSymbolicLink() || attrs.isOther()) {
                     throw new IOException("Installed target is not a regular file: " + target);
                 }
-                final String installedHash =
-                        trustedManifest.installedFrameworkHashes().get(entry.relativePath());
-                if (installedHash == null || attrs.size() > UpdateManifest.MAX_FILE_BYTES) {
-                    throw new IOException("FRAMEWORK_OWNERSHIP_VIOLATION: no bounded installation evidence: " + target);
+                if (trustedManifest.hasInstalledReceipt()) {
+                    final String installedHash =
+                            trustedManifest.installedFrameworkHashes().get(entry.relativePath());
+                    if (installedHash == null || attrs.size() > UpdateManifest.MAX_FILE_BYTES) {
+                        throw new IOException(
+                                "FRAMEWORK_OWNERSHIP_VIOLATION: no bounded installation evidence: " + target);
+                    }
+                    final String actualHash = sha256(target);
+                    if (!actualHash.equals(installedHash)) {
+                        throw new IOException(
+                                "FRAMEWORK_OWNERSHIP_VIOLATION: local file conflicts with installation receipt: "
+                                        + target);
+                    }
+                    verifiedLocalHashes.put(entry.relativePath(), actualHash);
+                    unchanged = attrs.size() == entry.bytes() && actualHash.equals(entry.sha256());
                 }
-                final String actualHash = sha256(target);
-                if (!actualHash.equals(installedHash)) {
-                    throw new IOException(
-                            "FRAMEWORK_OWNERSHIP_VIOLATION: local file conflicts with installation receipt: " + target);
-                }
-                verifiedLocalHashes.put(entry.relativePath(), actualHash);
-                unchanged = attrs.size() == entry.bytes() && actualHash.equals(entry.sha256());
             }
             checkInterrupted();
             if (unchanged) {

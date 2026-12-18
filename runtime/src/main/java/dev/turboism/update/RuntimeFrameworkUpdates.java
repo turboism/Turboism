@@ -95,10 +95,13 @@ public final class RuntimeFrameworkUpdates implements CoreFrameworkUpdates, Auto
             final var info = dev.turboism.core.FrameworkBuildInfo.current();
             final java.nio.file.Path root = home.toAbsolutePath().normalize();
             final java.nio.file.Path agent = FrameworkRuntimeArtifact.resolve();
-            if (!root.resolve("turboism-agent.jar").equals(agent)
-                    || info.dirty()
-                    || !info.buildKind().equals("ci")
-                    || info.buildNumber().isEmpty()) {
+            final boolean standardCi = !info.dirty()
+                    && info.buildKind().equals("ci")
+                    && info.buildNumber().isPresent();
+            final boolean standardLocal = info.isLocalBuild()
+                    && info.buildNumber().isEmpty()
+                    && info.channel() != dev.turboism.core.FrameworkBuildInfo.Channel.UNKNOWN;
+            if (!root.resolve("turboism-agent.jar").equals(agent) || (!standardCi && !standardLocal)) {
                 throw new java.io.IOException("Numbered source-bound standard installation required");
             }
             final java.nio.file.Path area = FrameworkUpdatePaths.selfUpdateArea();

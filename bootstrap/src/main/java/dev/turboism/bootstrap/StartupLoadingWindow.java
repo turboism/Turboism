@@ -36,6 +36,7 @@ import java.util.EnumMap;
 import java.util.Enumeration;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Properties;
 import java.util.Timer;
 import java.util.TimerTask;
 import java.util.concurrent.ThreadLocalRandom;
@@ -99,6 +100,15 @@ final class StartupLoadingWindow implements AutoCloseable {
                 new Color(0x7DA8F8),
                 new Color(0xDCEBFF),
                 new Color(0x3860C2)),
+        LOCAL(
+                "LOCAL",
+                new Color(0xFEF2F2),
+                new Color(232, 92, 102, 56),
+                new Color(220, 96, 108, 114),
+                new Color(0xC6202E),
+                new Color(0xF0606A),
+                new Color(0xFFDCE0),
+                new Color(0xC41E2A)),
         DEV(
                 "DEV",
                 new Color(0xF2F7FD),
@@ -137,26 +147,59 @@ final class StartupLoadingWindow implements AutoCloseable {
             this.channelForeground = channelForeground;
         }
 
+        private static final String CHANNEL_BETA_TOKEN = "beta";
+        private static final String CHANNEL_NIGHTLY_TOKEN = "nightly";
+        private static final String CHANNEL_LOCAL_TOKEN = "local";
+        private static final String CHANNEL_DEV_TOKEN = "dev";
+        private static final String VERSION_BETA_MARKER = "-beta";
+        private static final String VERSION_LOCAL_MARKER = ".local";
+        private static final String VERSION_SNAPSHOT_MARKER = "snapshot";
+
         static ChannelStyle resolve(final String channel, final String version) {
+            return resolve(channel, version, "");
+        }
+
+        /** Resolves startup badge styling, prioritizing local build provenance over release channel. */
+        static ChannelStyle resolve(final String channel, final String version, final String buildKind) {
+            final String normalizedKind =
+                    buildKind == null ? "" : buildKind.trim().toLowerCase(Locale.ROOT);
             final String normalizedChannel =
                     channel == null ? "" : channel.trim().toLowerCase(Locale.ROOT);
             final String normalizedVersion =
                     version == null ? "" : version.trim().toLowerCase(Locale.ROOT);
-            if ("beta".equals(normalizedChannel) || normalizedVersion.contains("-beta")) return BETA;
-            if ("nightly".equals(normalizedChannel) || normalizedVersion.contains("nightly")) return NIGHTLY;
-            if ("local".equals(normalizedChannel)
-                    || "dev".equals(normalizedChannel)
-                    || normalizedVersion.contains("snapshot")) return DEV;
+            if (CHANNEL_LOCAL_TOKEN.equals(normalizedKind)
+                    || CHANNEL_LOCAL_TOKEN.equals(normalizedChannel)
+                    || normalizedVersion.contains(VERSION_LOCAL_MARKER)
+                    || normalizedVersion.contains(VERSION_SNAPSHOT_MARKER)) {
+                return LOCAL;
+            }
+            if (CHANNEL_BETA_TOKEN.equals(normalizedChannel) || normalizedVersion.contains(VERSION_BETA_MARKER)) {
+                return BETA;
+            }
+            if (CHANNEL_NIGHTLY_TOKEN.equals(normalizedChannel) || normalizedVersion.contains(CHANNEL_NIGHTLY_TOKEN)) {
+                return NIGHTLY;
+            }
+            if (CHANNEL_DEV_TOKEN.equals(normalizedChannel)) {
+                return DEV;
+            }
             return STABLE;
         }
     }
 
     private record BuildIdentity(String version, ChannelStyle channel) {
+        private static final String VERSION_RESOURCE_PATH = "/META-INF/turboism/framework-version.properties";
+        private static final String VERSION_PROP = "version";
+        private static final String CHANNEL_PROP = "channel";
+        private static final String BUILD_KIND_PROP = "buildKind";
         private static final String MANIFEST_PATH = "META-INF/MANIFEST.MF";
         private static final String VERSION_ATTR = "Turboism-Version";
         private static final String CHANNEL_ATTR = "Turboism-Channel";
 
         static BuildIdentity detect() {
+            final BuildIdentity fromProperties = detectFromProperties();
+            if (fromProperties != null) {
+                return fromProperties;
+            }
             String version = "";
             String channel = "";
             try {
@@ -184,11 +227,37 @@ final class StartupLoadingWindow implements AutoCloseable {
             return from(version, channel);
         }
 
+        private static BuildIdentity detectFromProperties() {
+            try (InputStream stream = StartupLoadingWindow.class.getResourceAsStream(VERSION_RESOURCE_PATH)) {
+                if (stream == null) {
+                    return null;
+                }
+                final Properties properties = new Properties();
+                properties.load(stream);
+                final String foundVersion =
+                        properties.getProperty(VERSION_PROP, "").trim();
+                if (foundVersion.isEmpty()) {
+                    return null;
+                }
+                final String foundChannel =
+                        properties.getProperty(CHANNEL_PROP, "").trim();
+                final String foundKind =
+                        properties.getProperty(BUILD_KIND_PROP, "").trim();
+                return from(foundVersion, foundChannel, foundKind);
+            } catch (IOException ignored) {
+                return null;
+            }
+        }
+
         static BuildIdentity from(final String version, final String channel) {
+            return from(version, channel, "");
+        }
+
+        static BuildIdentity from(final String version, final String channel, final String buildKind) {
             final String cleanVersion = version == null ? "" : version.trim();
             final String formatted =
                     cleanVersion.isEmpty() || cleanVersion.startsWith("v") ? cleanVersion : "v" + cleanVersion;
-            return new BuildIdentity(formatted, ChannelStyle.resolve(channel, cleanVersion));
+            return new BuildIdentity(formatted, ChannelStyle.resolve(channel, cleanVersion, buildKind));
         }
     }
 

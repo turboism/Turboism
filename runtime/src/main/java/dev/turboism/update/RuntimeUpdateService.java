@@ -298,8 +298,10 @@ public final class RuntimeUpdateService implements CoreUpdateService {
         if (installed.buildNumber().isPresent()) {
             return value.buildNumber() > installed.buildNumber().getAsLong();
         }
-        return installed.channel().equals(preferences.updateChannel())
-                && UpdateVersion.parseInstalled(value.version()).compareTo(local) > 0;
+        final boolean channelAllowed = installed.localBuild()
+                ? CoreUpdateService.isSelectableChannel(preferences.updateChannel())
+                : installed.channel().equals(preferences.updateChannel());
+        return channelAllowed && UpdateVersion.parseInstalled(value.version()).compareTo(local) > 0;
     }
 
     /**
@@ -836,6 +838,9 @@ public final class RuntimeUpdateService implements CoreUpdateService {
                 return false;
             }
             return advertised > current;
+        }
+        if (installed.localBuild()) {
+            return CoreUpdateService.isSelectableChannel(preferences.updateChannel()) && versionOrder > 0;
         }
         if (!installed.channel().equals(preferences.updateChannel())) return false;
         return versionOrder > 0;

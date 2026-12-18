@@ -235,6 +235,16 @@ final class FrameworkUpdateApplier {
                 receipt.manifest(), staged, installedBuildJson, true, receipt, previous.hashes(), previous.documents());
     }
 
+    /** Upgrades an unreceipted local installation to a signed release and records its new receipt. */
+    Result applyAuthenticatedFromLocal(
+            final FrameworkUpdateReceipt.Prepared receipt, final Path staged, final byte[] installedBuildJson)
+            throws IOException, InterruptedException {
+        if (!root.equals(receipt.root())) {
+            throw new IOException("Receipt installation binding differs from apply root");
+        }
+        return apply(receipt.manifest(), staged, installedBuildJson, true, receipt, null, null);
+    }
+
     private Result apply(
             final UpdateManifest manifest,
             final Path staged,
@@ -277,7 +287,8 @@ final class FrameworkUpdateApplier {
             throw new IOException("installed-build.json is not a plain file");
         }
         journal.put("identityExisted", identityAttributes != null);
-        if (receipt != null) {
+        final boolean hasPreviousReceipt = receipt != null && previousDocuments != null;
+        if (hasPreviousReceipt) {
             final var oldIndex = FrameworkUpdateCache.attributes(receipt.indexPath());
             if (oldIndex == null
                     || !oldIndex.isRegularFile()
@@ -287,11 +298,10 @@ final class FrameworkUpdateApplier {
                 throw new IOException("Previously authenticated receipt index is missing or unsafe");
             }
             journal.put("receiptTracked", true);
-            final Path previousDirectory = previousDocuments != null ? previousDocuments : receiptDocuments();
-            if (!previousDirectory.startsWith(root)) {
+            if (!previousDocuments.startsWith(root)) {
                 throw new IOException("Previously authenticated receipt directory is outside the installation");
             }
-            journal.put("receiptDirectory", root.relativize(previousDirectory).toString());
+            journal.put("receiptDirectory", root.relativize(previousDocuments).toString());
         }
         final ArrayNode files = journal.putArray("files");
         for (final Step step : steps) {
@@ -315,7 +325,7 @@ final class FrameworkUpdateApplier {
             faults.hit("after-prepared");
             FrameworkUpdateCache.installationAncestors(backupDir);
             Files.createDirectories(backupDir);
-            if (receipt != null) {
+            if (hasPreviousReceipt) {
                 final Path receiptBackup = backupDir.resolve(RECEIPT_INDEX_BACKUP_NAME);
                 writePrivateAtomic(receiptBackup, readReceiptState(receipt.indexPath(), MAX_RECEIPT_INDEX_BYTES));
                 // The signed documents now live at one fixed path, so they are mutable installation
@@ -324,9 +334,8 @@ final class FrameworkUpdateApplier {
                 final Path documentBackup = backupDir.resolve(RECEIPT_DOCUMENTS_BACKUP_NAME);
                 FrameworkUpdateCache.installationAncestors(documentBackup);
                 Files.createDirectories(documentBackup);
-                final Path previousDirectory = previousDocuments != null ? previousDocuments : receiptDocuments();
                 for (final String name : RECEIPT_DOCUMENTS) {
-                    final Path current = previousDirectory.resolve(name);
+                    final Path current = previousDocuments.resolve(name);
                     if (!Files.isRegularFile(current, LinkOption.NOFOLLOW_LINKS)) {
                         throw new IOException("Previously authenticated receipt document is missing: " + name);
                     }
@@ -371,6 +380,9 @@ final class FrameworkUpdateApplier {
             faults.hit("after-commit");
         } catch (IOException | RuntimeException | InterruptedException failure) {
             try {
+                if (!hasPreviousReceipt && receipt != null) {
+                    Files.deleteIfExists(receipt.indexPath());
+                }
                 if (!"PREPARED".equals(journal.path("state").asText())) restore(journal);
                 cleanup();
             } catch (IOException rollbackFailure) {

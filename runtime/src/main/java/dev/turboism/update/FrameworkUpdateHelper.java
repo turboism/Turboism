@@ -295,11 +295,12 @@ public final class FrameworkUpdateHelper {
                                                 + " changing payload");
                                         return EXIT_BUSY;
                                     }
-                                    result = applier.applyAuthenticated(
-                                            receipt,
-                                            previous,
-                                            stage.resolve("files"),
-                                            identity(invocation.root(), manifest));
+                                    final byte[] nextIdentity = identity(invocation.root(), manifest);
+                                    result = previous.receipted()
+                                            ? applier.applyAuthenticated(
+                                                    receipt, previous, stage.resolve("files"), nextIdentity)
+                                            : applier.applyAuthenticatedFromLocal(
+                                                    receipt, stage.resolve("files"), nextIdentity);
                                 } else {
                                     final String problem = policyProblem(invocation, manifest);
                                     if (problem != null) {
@@ -389,11 +390,12 @@ public final class FrameworkUpdateHelper {
                                     + " payload");
                             return EXIT_BUSY;
                         }
-                        result = applier.applyAuthenticated(
-                                receipt,
-                                previous,
-                                invocation.stage().resolve("files"),
-                                identity(invocation.root(), manifest));
+                        final byte[] nextIdentity = identity(invocation.root(), manifest);
+                        result = previous.receipted()
+                                ? applier.applyAuthenticated(
+                                        receipt, previous, invocation.stage().resolve("files"), nextIdentity)
+                                : applier.applyAuthenticatedFromLocal(
+                                        receipt, invocation.stage().resolve("files"), nextIdentity);
                     } else {
                         final String problem = policyProblem(invocation, manifest);
                         if (problem != null) {
@@ -624,8 +626,10 @@ public final class FrameworkUpdateHelper {
             final FrameworkInstallationReceiptLoader.Evidence previous) {
         final Optional<String> preferredChannel =
                 new UpdatePreferencesStore(root).readAll().updateChannel();
-        final String expectedChannel = preferredChannel.orElseGet(
-                () -> InstalledBuild.channelFor(previous.loaded().channel()));
+        final String expectedChannel = preferredChannel.orElseGet(() -> previous.receipted()
+                ? InstalledBuild.channelFor(previous.loaded().channel())
+                : UpdatePreferencesStore.defaultSelectableChannel(
+                        InstalledBuild.channelFor(previous.loaded().channel())));
         return new UpdateVerificationContext(
                 manifest.version(),
                 expectedChannel,
@@ -637,7 +641,8 @@ public final class FrameworkUpdateHelper {
                 previous.hashes(),
                 previous.binding(),
                 () -> {},
-                preferredChannel.isPresent());
+                preferredChannel.isPresent() || !previous.receipted(),
+                previous.receipted());
     }
 
     /** Exact bytes of the new installed-build.json. Preserves the installed variant. */
