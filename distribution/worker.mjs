@@ -9,6 +9,8 @@ import { FrameworkAuthority,RESOURCE_RE,forwardPublisher,serveFramework,withIncr
 import { handleChangelogRequest } from './changelog.mjs';
 const registry=env=>env.REGISTRY.get(env.REGISTRY.idFromName('turboism'));
 const ANONYMOUS_REFRESH_RETRY_MS=5*60*1000;
+const REGISTRY_R2_STATE_KEY='state/release-registry.json';
+function isQuotaError(error){return /rows written|Durable Objects free tier|no such table/i.test(String(error?.message??error??''));}
 async function syncCredential(request){
  if(!request.body)return null; // Existing OIDC-only notifications remain valid.
  if(request.headers.get('Content-Type')!=='application/json')throw new Error('Invalid sync credential');
@@ -55,7 +57,7 @@ export class ReleaseRegistry {
    const sql=ctx.storage.sql;
    // Probe existing tables with reads first; DDL must not block startup when the daily row-write quota is exhausted.
    const ensureTable=(name,statement)=>{
-    let exists=false;try{sql.exec(`SELECT 1 FROM ${name} LIMIT 1`);exists=true;}catch{}
+    let exists=false;try{sql.exec(`SELECT 1 FROM ${name} LIMIT 1`).toArray();exists=true;}catch{}
     if(!exists)try{sql.exec(statement);}catch(error){console.error('Release registry schema initialization failed:',error?.message??error);}
    };
    ensureTable('metadata','CREATE TABLE IF NOT EXISTS metadata (id INTEGER PRIMARY KEY, value TEXT NOT NULL)');
@@ -71,7 +73,26 @@ export class ReleaseRegistry {
      }
     }
    }catch(error){console.error('Release registry state load failed:',error?.message??error);}
+   try{
+    const fallback=await this.loadR2Snapshot();
+    if(fallback&&(!this.snapshot||Date.parse(fallback.syncedAt??'')>Date.parse(this.snapshot.syncedAt??'')))this.snapshot=fallback;
+   }catch(error){console.error('Release registry R2 state load failed:',error?.message??error);}
   });
+ }
+ async loadR2Snapshot(){
+  if(!this.env?.DOWNLOADS)return null;
+  const object=await this.env.DOWNLOADS.get(REGISTRY_R2_STATE_KEY);
+  if(!object)return null;
+  const parsed=JSON.parse(new TextDecoder().decode(await object.arrayBuffer()));
+  return parsed&&typeof parsed==='object'&&typeof parsed.syncedAt==='string'?parsed:null;
+ }
+ async persistSnapshot(){
+  try{this.save();return;}catch(error){if(!isQuotaError(error))console.error('Release snapshot persistence failed:',error?.message??error);}
+  try{
+   if(!this.env?.DOWNLOADS)return;
+   const {known,...metadata}=this.snapshot;
+   await this.env.DOWNLOADS.put(REGISTRY_R2_STATE_KEY,JSON.stringify({...metadata,known}));
+  }catch(error){console.error('Release snapshot R2 persistence failed:',error?.message??error);}
  }
  save(){
   const {known,...metadata}=this.snapshot;
@@ -108,7 +129,7 @@ export class ReleaseRegistry {
     return;
    }
    this.snapshot={...next,refreshError:null};
-   try{this.save();}catch(error){console.error('Release snapshot persistence failed:',error?.message??error);}
+   await this.persistSnapshot();
   })().finally(()=>{this.refreshing=null;});return this.refreshing;
  }
  async fetch(request){
