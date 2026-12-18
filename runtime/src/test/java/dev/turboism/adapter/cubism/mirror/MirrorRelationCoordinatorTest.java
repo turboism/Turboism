@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
+import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.sdk.cubism.mirror.MirrorAxisSpec;
 import dev.turboism.sdk.cubism.mirror.MirrorConflictEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorDefaultParamPolicy;
@@ -14,9 +15,18 @@ import dev.turboism.sdk.cubism.mirror.MirrorRelationListener;
 import dev.turboism.sdk.cubism.mirror.MirrorSyncChannels;
 import dev.turboism.sdk.cubism.model.PartId;
 import dev.turboism.sdk.plugin.Registration;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
+import java.net.URL;
+import java.net.URLClassLoader;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
 final class MirrorRelationCoordinatorTest {
@@ -32,6 +42,8 @@ final class MirrorRelationCoordinatorTest {
         assertEquals("a", MirrorHostNames.KEYFORM_ON_GRID_ACCESS_KEY_METHOD);
         assertEquals("b", MirrorHostNames.KEYFORM_ON_GRID_FORM_GUID_METHOD);
         assertEquals("a", MirrorHostNames.GRID_ACCESS_KEY_LIST_METHOD);
+        assertEquals("getUpdateVersion", MirrorHostNames.PARAM_SET_GET_UPDATE_VERSION_METHOD);
+        assertEquals("updateVersion", MirrorHostNames.PARAM_SET_UPDATE_VERSION_FIELD);
         assertEquals("Lcom/live2d/core/a;", MirrorHostNames.COPY_PARAMETER_DESCRIPTOR);
         final var baseline = TargetClassTable.values(MirrorHostNames.TABLE, "5.0.00");
         for (final String version : TargetClassTable.load(MirrorHostNames.TABLE).keySet()) {
@@ -156,5 +168,107 @@ final class MirrorRelationCoordinatorTest {
         assertEquals(1, active.size());
         assertEquals("rel-2", active.get(0).relationId());
         coordinator.close();
+    }
+
+    @Test
+    void restoreParameterValuesAndVersionRestoresUpdateVersionAfterTemporaryOverrides() throws Throwable {
+        final String paramGuid = "param-angle-z";
+        final float initialValue = -30.0f;
+        final float overrideValue = 0.0f;
+        final int initialUpdateVersion = 17;
+        final StubParameterSet paramSet = new StubParameterSet(initialUpdateVersion);
+        final StubParameter param = new StubParameter(paramSet, initialValue);
+        final MethodHandles.Lookup lookup = MethodHandles.lookup();
+        final MethodHandle setValue = lookup.findVirtual(
+                        StubParameter.class, "setValue", MethodType.methodType(void.class, float.class))
+                .asType(MethodType.methodType(void.class, Object.class, float.class));
+        final MethodHandle setVersion = lookup.findVirtual(
+                        StubParameterSet.class, "setUpdateVersion", MethodType.methodType(void.class, int.class))
+                .asType(MethodType.methodType(void.class, Object.class, int.class));
+
+        // Simulate PoseEvaluator.applyOverrides bumping updateVersion on temporary pose change.
+        setValue.invokeExact((Object) param, overrideValue);
+        assertEquals(overrideValue, param.value);
+        assertEquals(initialUpdateVersion + 1, paramSet.updateVersion);
+
+        NativeMirrorOperations.restoreParameterValuesAndVersion(
+                paramSet,
+                initialUpdateVersion,
+                Map.of(paramGuid, param),
+                Map.of(paramGuid, initialValue),
+                setValue,
+                setVersion);
+
+        assertEquals(initialValue, param.value);
+        assertEquals(initialUpdateVersion, paramSet.updateVersion);
+    }
+
+    @Test
+    void hostHandlesResolveAndRestoreCParameterSetUpdateVersionAcrossReviewedCubismJars() throws Throwable {
+        final String refRootEnv = System.getenv("TURBOISM_CUBISM_REF_ROOT");
+        Assumptions.assumeTrue(
+                refRootEnv != null && !refRootEnv.isBlank() && Files.isDirectory(Path.of(refRootEnv)),
+                "TURBOISM_CUBISM_REF_ROOT not configured");
+        final List<Path> jars = new ArrayList<>();
+        try (var dirs = Files.list(Path.of(refRootEnv))) {
+            dirs.filter(Files::isDirectory).sorted().forEach(dir -> {
+                final Path jar = dir.resolve("Live2D_Cubism.jar");
+                if (Files.isRegularFile(jar)) {
+                    jars.add(jar);
+                }
+            });
+        }
+        Assumptions.assumeFalse(jars.isEmpty(), "No Live2D_Cubism.jar archives found under TURBOISM_CUBISM_REF_ROOT");
+        final int expectedVersion = 42;
+        for (final Path jarPath : jars) {
+            try (URLClassLoader loader = new URLClassLoader(
+                    new URL[] {jarPath.toUri().toURL()}, getClass().getClassLoader())) {
+                final Class<?> paramSetClass =
+                        Class.forName("com.live2d.cubism.doc.model.param.CParameterSet", false, loader);
+                final MethodHandle getUpdateVersion = HostHandles.virtual(
+                        paramSetClass,
+                        MirrorHostNames.PARAM_SET_GET_UPDATE_VERSION_METHOD,
+                        "()I",
+                        MethodType.methodType(int.class, Object.class));
+                final MethodHandle setUpdateVersion = HostHandles.setter(
+                        paramSetClass,
+                        MirrorHostNames.PARAM_SET_UPDATE_VERSION_FIELD,
+                        "I",
+                        MethodType.methodType(void.class, Object.class, int.class));
+                final Object paramSet = paramSetClass.getConstructor().newInstance();
+                final int before = (int) getUpdateVersion.invokeExact(paramSet);
+                paramSetClass.getMethod("setUpdated").invoke(paramSet);
+                assertEquals(before + 1, (int) getUpdateVersion.invokeExact(paramSet), jarPath.toString());
+                setUpdateVersion.invokeExact(paramSet, expectedVersion);
+                assertEquals(expectedVersion, (int) getUpdateVersion.invokeExact(paramSet), jarPath.toString());
+            }
+        }
+    }
+
+    private static final class StubParameterSet {
+        int updateVersion;
+
+        StubParameterSet(final int updateVersion) {
+            this.updateVersion = updateVersion;
+        }
+
+        void setUpdateVersion(final int version) {
+            this.updateVersion = version;
+        }
+    }
+
+    private static final class StubParameter {
+        final StubParameterSet owner;
+        float value;
+
+        StubParameter(final StubParameterSet owner, final float value) {
+            this.owner = owner;
+            this.value = value;
+        }
+
+        void setValue(final float next) {
+            this.value = next;
+            owner.updateVersion++;
+        }
     }
 }

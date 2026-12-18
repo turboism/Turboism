@@ -72,7 +72,9 @@
       "modelHandlerAddParameterMethod": "a",
       "keyformOnGridAccessKeyMethod": "a",
       "keyformOnGridFormGuidMethod": "b",
-      "gridAccessKeyListMethod": "a"
+      "gridAccessKeyListMethod": "a",
+      "paramSetGetUpdateVersionMethod": "getUpdateVersion",
+      "paramSetUpdateVersionField": "updateVersion"
     }
   }
 }

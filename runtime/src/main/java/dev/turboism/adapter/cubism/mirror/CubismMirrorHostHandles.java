@@ -66,6 +66,9 @@ final class CubismMirrorHostHandles {
     static final String PARAM_ID_CLASS = "com/live2d/cubism/doc/model/id/CParameterId";
     static final String FUNCTION0_CLASS = "kotlin/jvm/functions/Function0";
 
+    private static final String INT_DESCRIPTOR = "I";
+    private static final String GET_INT_DESCRIPTOR = "()I";
+
     private static final MethodType REF_0 = MethodType.methodType(Object.class);
     private static final MethodType REF_1 = MethodType.methodType(Object.class, Object.class);
     private static final MethodType REF_2 = MethodType.methodType(Object.class, Object.class, Object.class);
@@ -75,6 +78,7 @@ final class CubismMirrorHostHandles {
     private static final MethodType VOID_2 = MethodType.methodType(void.class, Object.class, Object.class);
     private static final MethodType VOID_3 =
             MethodType.methodType(void.class, Object.class, Object.class, Object.class);
+    private static final MethodType VOID_OBJ_INT = MethodType.methodType(void.class, Object.class, int.class);
     private static final MethodType BOOL_1 = MethodType.methodType(boolean.class, Object.class);
     private static final MethodType INT_1 = MethodType.methodType(int.class, Object.class);
     private static final MethodType FLOAT_1 = MethodType.methodType(float.class, Object.class);
@@ -226,6 +230,8 @@ final class CubismMirrorHostHandles {
     final MethodHandle paramSourceGetParentGroup;
 
     final MethodHandle runtimeParamSetGetByGuid;
+    final MethodHandle runtimeParamSetGetUpdateVersion;
+    final MethodHandle runtimeParamSetSetUpdateVersion;
     final MethodHandle runtimeParamGetValue;
     final MethodHandle runtimeParamSetValue;
 
@@ -657,6 +663,10 @@ final class CubismMirrorHostHandles {
                 "get",
                 "(Lcom/live2d/type/CParameterGuid;)Lcom/live2d/cubism/doc/model/param/CParameter;",
                 REF_2);
+        runtimeParamSetGetUpdateVersion = HostHandles.virtual(
+                paramSet, MirrorHostNames.PARAM_SET_GET_UPDATE_VERSION_METHOD, GET_INT_DESCRIPTOR, INT_1);
+        runtimeParamSetSetUpdateVersion = HostHandles.setter(
+                paramSet, MirrorHostNames.PARAM_SET_UPDATE_VERSION_FIELD, INT_DESCRIPTOR, VOID_OBJ_INT);
         runtimeParamGetValue = HostHandles.virtual(param, "getValue", "()F", FLOAT_1);
         runtimeParamSetValue = HostHandles.virtual(
                 param, "setValue", "(F)V", MethodType.methodType(void.class, Object.class, float.class));
