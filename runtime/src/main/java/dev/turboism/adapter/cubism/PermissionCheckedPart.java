@@ -65,6 +65,12 @@ final class PermissionCheckedPart implements dev.turboism.sdk.cubism.model.Part 
     }
 
     @Override
+    public List<String> paletteChildIds() {
+        facade.requireModelRead("part.paletteChildIds");
+        return delegate.paletteChildIds();
+    }
+
+    @Override
     public dev.turboism.sdk.cubism.model.MorphTargets morphTargets() {
         facade.requireModelRead("part.morphTargets");
         return delegate.morphTargets();

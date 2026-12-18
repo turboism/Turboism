@@ -67,9 +67,17 @@ public interface Part extends PartAppearanceAccess {
         throw unavailable("Part parent");
     }
 
-    /** Returns the identities of this Part's direct children, in order. */
+    /** Returns the identities of this Part's direct child Parts, in order. */
     default List<PartId> childIds() {
         throw unavailable("Part children");
+    }
+
+    /**
+     * Returns the IDs of all direct children (Parts, Deformers, ArtMeshes) in exact Parts palette
+     * order, or empty when the host does not expose mixed palette children.
+     */
+    default List<String> paletteChildIds() {
+        return List.of();
     }
 
     /**

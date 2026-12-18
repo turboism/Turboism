@@ -3,7 +3,10 @@ package dev.turboism.ui.resource;
 import dev.turboism.sdk.theme.ThemeStatusSnapshot;
 import dev.turboism.sdk.ui.resource.UiIconAvailability;
 import dev.turboism.sdk.ui.resource.UiIconRef;
+import dev.turboism.sdk.ui.resource.UiRasterImage;
 import dev.turboism.sdk.ui.resource.UiResourceService;
+import java.awt.Graphics2D;
+import java.awt.image.BufferedImage;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -280,6 +283,29 @@ public final class RuntimeUiResourceService implements AutoCloseable {
 
     private interface PresentationView extends UiResourceService {
         Optional<Icon> resolve(UiIconRef reference, boolean disabled);
+
+        @Override
+        default Optional<UiRasterImage> iconImage(final UiIconRef reference) {
+            Objects.requireNonNull(reference, "reference");
+            return resolve(reference, false).flatMap(RuntimeUiResourceService::rasterizeIcon);
+        }
+    }
+
+    private static Optional<UiRasterImage> rasterizeIcon(final Icon icon) {
+        final int width = icon.getIconWidth();
+        final int height = icon.getIconHeight();
+        if (width <= 0 || height <= 0) {
+            return Optional.empty();
+        }
+        final BufferedImage buffer = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+        final Graphics2D graphics = buffer.createGraphics();
+        try {
+            icon.paintIcon(null, graphics, 0, 0);
+        } finally {
+            graphics.dispose();
+        }
+        final int[] argb = buffer.getRGB(0, 0, width, height, null, 0, width);
+        return Optional.of(new UiRasterImage(width, height, argb));
     }
 
     private final class SdkView implements PresentationView {

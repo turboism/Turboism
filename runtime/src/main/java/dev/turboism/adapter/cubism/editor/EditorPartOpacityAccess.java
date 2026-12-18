@@ -1067,6 +1067,47 @@ final class EditorPartOpacityAccess {
         }
 
         @Override
+        public List<String> paletteChildIds() {
+            final PartBinding value = current();
+            requireTreeAuthorization();
+            try {
+                final Object raw = resolver.invoke("cubism.editor-model.part-source.children", value.source());
+                if (!(raw instanceof List<?> rawChildren) || rawChildren.isEmpty()) {
+                    return List.of();
+                }
+                final List<String> ids = new ArrayList<>(rawChildren.size());
+                for (final Object child : rawChildren) {
+                    if (child == null) {
+                        continue;
+                    }
+                    final String childId = resolveMixedChildId(child);
+                    if (childId != null && !childId.isEmpty()) {
+                        ids.add(childId);
+                    }
+                }
+                return List.copyOf(ids);
+            } catch (final RuntimeException ignored) {
+                return List.of();
+            }
+        }
+
+        private String resolveMixedChildId(final Object child) {
+            if (resolver.isInstance("cubism.editor-model.part-source.class", child)) {
+                return partId(child).value();
+            }
+            try {
+                final Object idObject = resolver.invoke("cubism.editor-model.parameter-controllable-source.id", child);
+                if (idObject == null) {
+                    return null;
+                }
+                final Object value = resolver.invoke("cubism.editor-model.id.value", idObject);
+                return value instanceof String id && !id.isBlank() ? id : null;
+            } catch (final RuntimeException ignored) {
+                return null;
+            }
+        }
+
+        @Override
         public String name() {
             return EditorPartOpacityAccess.this.name(current());
         }

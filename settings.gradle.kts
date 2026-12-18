@@ -52,6 +52,7 @@ include(
     "plugins:frame-animation-import",
     "plugins:main-view-ime-lock",
     "plugins:mirror-relation",
+    "plugins:paste-in-place",
     "testing:test-support",
     "testing:integration-tests"
 )

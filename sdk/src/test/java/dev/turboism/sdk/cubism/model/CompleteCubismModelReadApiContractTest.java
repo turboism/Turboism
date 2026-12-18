@@ -71,6 +71,7 @@ class CompleteCubismModelReadApiContractTest {
                 "maskIds",
                 "morphTargets",
                 "name",
+                "paletteChildIds",
                 "parentId",
                 "parentIndex",
                 "setAlphaComposition",

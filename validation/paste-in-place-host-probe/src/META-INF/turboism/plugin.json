@@ -1,0 +1,47 @@
+{
+  "format": "turboism.plugin.meta",
+  "schemaVersion": 2,
+  "id": "dev.turboism.validation.paste-in-place",
+  "name": "Paste in Place Host Validation Exerciser",
+  "version": "0.0.0",
+  "description": "Task-local exerciser for the palette read, native copy/paste and model-object reparent steps behind Paste in Place.",
+  "entrypoints": [
+    "dev.turboism.validation.pasteinplace.PasteInPlaceHostValidationPlugin"
+  ],
+  "turboismApi": "[0.70.15,1.0.0)",
+  "authors": [
+    {
+      "name": "Turboism Validation"
+    }
+  ],
+  "license": "Project License",
+  "website": "https://turboism.dev",
+  "resources": [],
+  "i18n": {
+    "baseName": "META-INF/turboism/i18n/messages",
+    "locales": []
+  },
+  "dependencies": [],
+  "permissions": [
+    {
+      "id": "turboism.cubism.model.read",
+      "scope": "application",
+      "reason": "Reads the active model and the pasted objects."
+    },
+    {
+      "id": "turboism.cubism.model.write",
+      "scope": "application",
+      "reason": "Runs the native copy and paste commands and one model-object reparent."
+    },
+    {
+      "id": "turboism.cubism.edit",
+      "scope": "application",
+      "reason": "Reads the ordered parts palette before and after the paste."
+    }
+  ],
+  "capabilities": [],
+  "environment": {
+    "requiresCubism": true,
+    "ui": "none"
+  }
+}
