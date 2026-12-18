@@ -130,6 +130,9 @@ export class FrameworkAuthority {
   }
  }
  async fetch(request){
+  try{return await this.handle(request);}catch(error){return jsonResponse(request,{error:{code:'INTERNAL_ERROR',message:String(error?.stack||error?.message||error).slice(0,4000)}},500);}
+ }
+ async handle(request){
   await this.ready;const url=new URL(request.url),sql=this.ctx.storage.sql;
   if(url.pathname==='/admit'&&request.method==='POST'){
    const run=this.queue.then(()=>this.admit(request),()=>this.admit(request));this.queue=run.catch(()=>{});return run;

@@ -17,8 +17,12 @@ async function syncCredential(request){
  if(!body||Array.isArray(body)||Object.keys(body).length!==1||typeof body.githubToken!=='string'||body.githubToken.length>8192||!/^[\x21-\x7e]+$/.test(body.githubToken))throw new Error('Invalid sync credential');
  return body.githubToken;
 }
+function internalError(request,error){
+ return jsonResponse(request,{error:{code:'INTERNAL_ERROR',message:String(error?.stack||error?.message||error).slice(0,4000)}},500);
+}
 export default {
  async fetch(request,env){
+  try{
   const url=new URL(request.url),path=url.pathname;
   if(path==='/v1/sync'&&request.method==='POST'){
    try{await verifyGitHubIdentity(request.headers.get('Authorization')?.replace(/^Bearer /,''));}catch{return jsonResponse(request,{error:{code:'UNAUTHORIZED'}},401);}
@@ -41,6 +45,7 @@ export default {
   if(RESOURCE_RE.test(path))return serveFramework(request,env);
   if(START_RE.test(path)||/^\/v1\/downloads\/[0-9A-Za-z.-]{1,96}\.json$/.test(path)||path==='/health'||/^\/v1\/releases\/(stable|beta|nightly)\.json$/.test(path)||/^\/files\/[a-f0-9]{64}\/[A-Za-z0-9][A-Za-z0-9._-]*$/.test(path))return registry(env).fetch(request);
   return jsonResponse(request,{error:{code:'NOT_FOUND'}},404);
+  }catch(error){return internalError(request,error);}
  },
  // Anonymous fallback refreshes stale data, without disturbing a recent authenticated notification.
  async scheduled(_event,env,ctx){ctx.waitUntil(registry(env).fetch(new Request('https://registry.internal/health')));},
@@ -88,6 +93,9 @@ export class ReleaseRegistry {
   })().finally(()=>{this.refreshing=null;});return this.refreshing;
  }
  async fetch(request){
+  try{return await this.handle(request);}catch(error){return internalError(request,error);}
+ }
+ async handle(request){
   await this.ready;const path=new URL(request.url).pathname;
   if(path==='/_refresh'||!this.snapshot||this.snapshot.error||snapshotAge(this.snapshot)>SNAPSHOT_REFRESH_MS)await this.refresh(path==='/_refresh'?await syncCredential(request):null);
   if(path==='/_refresh'||path==='/health'){
