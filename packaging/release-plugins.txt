@@ -22,6 +22,7 @@
 :plugins:palette-label-style
 :plugins:parameter-batch-transfer
 :plugins:parameter-sync
+:plugins:paste-in-place
 :plugins:perf-stats
 :plugins:physics-editor
 :plugins:project-work-time

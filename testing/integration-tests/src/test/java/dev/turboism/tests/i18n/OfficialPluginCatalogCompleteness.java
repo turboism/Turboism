@@ -73,6 +73,7 @@ final class OfficialPluginCatalogCompleteness {
             "theme.detail.url",
             "texture-atlas.algorithm.bitmask-nesting",
             "texture-atlas.algorithm.maxrects",
+            "dialog.col.id",
             "dialog.kernel.option.abey",
             "dialog.kernel.option.dalalah",
             "result.failure.line",

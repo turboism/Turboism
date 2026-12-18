@@ -25,6 +25,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Fixed upgrade failures and uninstall aborts (`ShortcutCleanupFailure`) after an external tool rewrote the official Cubism BAT.
 - Uninstall now completes even when the state file is damaged: a lenient read recovers installation roots and cleans recognized blocks, and a shortcut that cannot be restored only warns instead of aborting. The README documents a last-resort uninstall and reinstall procedure.
 
+## [0.70.16] - 2026-12-18
+
+### Added
+
+- **Paste in Place** is a new official plugin that duplicates selected Parts, Deformers and ArtMeshes in place: every copy stays under its original parent at its original palette position, including nested subtrees, and native multi-selection paste is handled in place. A **Paste to Targets** dialog lets you choose each copy's parent, name and ID. Standard packages bundle it and the Plugin Directory publishes it.
+
+### Fixed
+
+- **Main View IME Lock** now switches between Chinese and English input modes through AWT `InputContext` subsets after focus activation, and keeps identifier fields labeled with an `ID` suffix in English input mode.
+- The update window now shows incremental release notes for skipped beta releases after a startup update.
+
 ## [0.70.15] - 2026-12-17
 
 ### Changed

@@ -3,7 +3,7 @@
   "schemaVersion": 3,
   "id": "dev.turboism.plugin.main-view-ime-lock",
   "name": "Main View IME Lock",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Disables input method composition while operating Cubism's main view so single-letter shortcuts never misfire, while keeping IME active for text inputs and other windows.",
   "entrypoints": [
     "dev.turboism.plugin.mainviewimelock.MainViewImeLockPlugin"
