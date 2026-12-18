@@ -167,13 +167,20 @@ class InPlacePlacementPlannerTest {
     }
 
     @Test
-    void nestedSelectionsAreRefused() {
+    void nestedSelectionsKeepTopLevelAncestorsOnly() {
         final var before = node(
                 "root",
                 EditObjectKind.PART,
-                node("partA", EditObjectKind.PART, node("meshA1", EditObjectKind.ART_MESH)));
+                node("partA", EditObjectKind.PART, node("meshA1", EditObjectKind.ART_MESH)),
+                node("partB", EditObjectKind.PART, node("meshB1", EditObjectKind.ART_MESH)));
 
-        assertEquals("nested-selection", rejection(before, List.of("partA", "meshA1"), before));
+        final var outcome =
+                InPlacePlacementPlanner.resolve(PaletteTree.of(before), List.of("partA", "meshA1", "meshB1"));
+        assertInstanceOf(InPlacePlacementPlanner.Resolved.class, outcome);
+        final var resolved = (InPlacePlacementPlanner.Resolved) outcome;
+        assertEquals(
+                List.of("partA", "meshB1"),
+                resolved.sources().stream().map(PaletteTree.Node::id).toList());
     }
 
     @Test
@@ -352,10 +359,11 @@ class InPlacePlacementPlannerTest {
 
     @Test
     void targetMatcherFallsBackToNativeStyleNameAndIdWhenNoDirectionMatches() {
-        final var reservedNames = new java.util.LinkedHashSet<>(List.of("帽子", "帽子2"));
+        final var reservedNames = new java.util.LinkedHashSet<>(List.of("帽子", "帽子-2"));
         final var reservedIds = new java.util.LinkedHashSet<>(List.of("ArtMesh196", "ArtMesh197", "Eye_L"));
 
-        assertEquals("帽子3", TargetMatcher.resolveInitialCopyName("帽子", reservedNames));
+        assertEquals("帽子-3", TargetMatcher.resolveInitialCopyName("帽子", reservedNames));
+        assertEquals("矩形 9-2", TargetMatcher.resolveInitialCopyName("矩形 9", reservedNames));
         assertEquals("ArtMesh198", TargetMatcher.resolveInitialCopyId("ArtMesh196", reservedIds));
         assertEquals("Eye_R", TargetMatcher.resolveInitialCopyId("Eye_L", reservedIds));
     }

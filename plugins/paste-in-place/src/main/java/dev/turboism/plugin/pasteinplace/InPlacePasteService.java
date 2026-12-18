@@ -10,6 +10,7 @@ import dev.turboism.sdk.cubism.id.ModelObjectId;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.Deformer;
 import dev.turboism.sdk.cubism.model.Drawable;
+import dev.turboism.sdk.cubism.model.ModelObjectDeletePolicy;
 import dev.turboism.sdk.cubism.model.ModelObjectKind;
 import dev.turboism.sdk.cubism.model.ModelObjectReference;
 import dev.turboism.sdk.cubism.model.ModelObjectService;
@@ -132,8 +133,9 @@ final class InPlacePasteService {
             }
             final List<DeformerAssignment> deformerAssignments =
                     computeDeformerAssignments(planned.plan().pairs(), sourceDeformers);
-            if (!planned.plan().isEmpty() || !deformerAssignments.isEmpty()) {
-                apply(planned.plan(), deformerAssignments, after);
+            final List<PaletteTree.TransientDeformer> newTransientDeformers = after.newTransientDeformersSince(before);
+            if (!planned.plan().isEmpty() || !deformerAssignments.isEmpty() || !newTransientDeformers.isEmpty()) {
+                apply(planned.plan(), deformerAssignments, newTransientDeformers, after);
             }
             applied = true;
             if (!planned.warnings().isEmpty()) {
@@ -334,7 +336,7 @@ final class InPlacePasteService {
             final Map<String, String> copyIdBySourceId =
                     buildCopyIdBySourceId(planned.plan().pairs());
             final List<PlacementPlan.Move> targetMoves = new java.util.ArrayList<>();
-            final List<PlacementPlan.Pair> sameParentPairs = new java.util.ArrayList<>();
+            final List<PlacementPlan.Pair> inheritDeformerPairs = new java.util.ArrayList<>();
             final List<DeformerAssignment> explicitDeformerAssignments = new java.util.ArrayList<>();
             for (final PlacementPlan.Pair pair : planned.plan().pairs()) {
                 final PasteToTargetsDialog.ConfirmedRow row = rowBySource.get(pair.sourceId());
@@ -359,16 +361,24 @@ final class InPlacePasteService {
                     if (inPlaceMove != null) {
                         targetMoves.add(inPlaceMove);
                     }
-                    sameParentPairs.add(pair);
+                    inheritDeformerPairs.add(pair);
                 } else if (!desiredParent.isEmpty() && !PaletteTree.SYNTHETIC_ROOT_ID.equals(desiredParent)) {
                     targetMoves.add(new PlacementPlan.Move(pair.copyId(), desiredParent, 0));
+                    inheritDeformerPairs.add(pair);
                 }
             }
             final List<DeformerAssignment> deformerAssignments = new java.util.ArrayList<>(
-                    computeDeformerAssignments(sameParentPairs, sourceDeformers, copyIdBySourceId));
+                    computeDeformerAssignments(inheritDeformerPairs, sourceDeformers, copyIdBySourceId));
             deformerAssignments.addAll(explicitDeformerAssignments);
+            final List<PaletteTree.TransientDeformer> newTransientDeformers = after.newTransientDeformersSince(before);
             applied = true;
-            applyTargeted(targetMoves, deformerAssignments, planned.plan().pairs(), rowBySource, after);
+            applyTargeted(
+                    targetMoves,
+                    deformerAssignments,
+                    newTransientDeformers,
+                    planned.plan().pairs(),
+                    rowBySource,
+                    after);
             notify("INFO", i18n.format("status.done", planned.plan().pairs().size()));
         } catch (final RuntimeException failure) {
             if (pasted && !applied) {
@@ -384,6 +394,7 @@ final class InPlacePasteService {
     private void applyTargeted(
             final List<PlacementPlan.Move> moves,
             final List<DeformerAssignment> deformerAssignments,
+            final List<PaletteTree.TransientDeformer> transientDeformers,
             final List<PlacementPlan.Pair> pairs,
             final Map<String, PasteToTargetsDialog.ConfirmedRow> rowBySource,
             final PaletteTree after) {
@@ -392,92 +403,100 @@ final class InPlacePasteService {
             return row != null
                     && (!row.customName().isEmpty() || !row.customId().isEmpty());
         });
-        if (moves.isEmpty() && deformerAssignments.isEmpty() && !hasRenamesOrIds) {
+        if (moves.isEmpty() && deformerAssignments.isEmpty() && transientDeformers.isEmpty() && !hasRenamesOrIds) {
             return;
         }
-        runInTransaction(PASTE_TO_TARGETS_TRANSACTION_LABEL, () -> {
-            final ModelObjectService objects = context.modelObjects();
-            final CubismModel model = context.cubism().model().active();
-            for (final PlacementPlan.Move move : moves) {
-                try {
-                    objects.reparent(
-                            reference(after, move.objectId()), reference(after, move.parentId()), move.index());
-                    logger.info("Paste to Targets reparented copy="
-                            + move.objectId()
-                            + " parent="
-                            + move.parentId()
-                            + " index="
-                            + move.index());
-                } catch (final RuntimeException failure) {
-                    if (!isReparentApplied(move)) {
-                        throw failure;
+        try {
+            runInTransaction(PASTE_TO_TARGETS_TRANSACTION_LABEL, () -> {
+                final ModelObjectService objects = context.modelObjects();
+                final CubismModel model = context.cubism().model().active();
+                for (final PlacementPlan.Move move : moves) {
+                    try {
+                        objects.reparent(
+                                reference(after, move.objectId()), reference(after, move.parentId()), move.index());
+                        logger.info("Paste to Targets reparented copy="
+                                + move.objectId()
+                                + " parent="
+                                + move.parentId()
+                                + " index="
+                                + move.index());
+                    } catch (final RuntimeException failure) {
+                        if (!isReparentApplied(move)) {
+                            throw failure;
+                        }
+                        logger.warn("Paste to Targets reparent succeeded with unverified history for copy="
+                                + move.objectId()
+                                + ": "
+                                + failure.getMessage());
                     }
-                    logger.warn("Paste to Targets reparent succeeded with unverified history for copy="
-                            + move.objectId()
-                            + ": "
-                            + failure.getMessage());
                 }
-            }
-            for (final DeformerAssignment assignment : deformerAssignments) {
-                final Optional<DeformerId> currentDeformer =
-                        readParentDeformer(model, assignment.copyId(), assignment.kind());
-                if (assignment.targetDeformer().equals(currentDeformer)) {
-                    continue;
-                }
-                try {
-                    applyDeformerAssignment(model, assignment);
-                    logger.info("Paste to Targets set deformer for copy="
-                            + assignment.copyId()
-                            + " -> "
-                            + assignment.targetDeformer().map(DeformerId::value).orElse("root"));
-                } catch (final RuntimeException failure) {
-                    final Optional<DeformerId> afterDeformer =
+                for (final DeformerAssignment assignment : deformerAssignments) {
+                    final Optional<DeformerId> currentDeformer =
                             readParentDeformer(model, assignment.copyId(), assignment.kind());
-                    if (!assignment.targetDeformer().equals(afterDeformer)) {
-                        throw failure;
+                    if (assignment.targetDeformer().equals(currentDeformer)) {
+                        continue;
                     }
-                    logger.warn("Paste to Targets setTargetDeformer succeeded with unverified history for copy="
-                            + assignment.copyId()
-                            + ": "
-                            + failure.getMessage());
-                }
-            }
-            for (final PlacementPlan.Pair pair : pairs) {
-                final PasteToTargetsDialog.ConfirmedRow row = rowBySource.get(pair.sourceId());
-                if (row == null) {
-                    continue;
-                }
-                final String currentName = readCurrentName(model, pair);
-                if (!row.customName().isEmpty() && !row.customName().equals(currentName)) {
                     try {
-                        objects.rename(reference(after, pair.copyId()), row.customName());
-                        logger.info("Paste to Targets renamed copy=" + pair.copyId() + " -> " + row.customName());
+                        applyDeformerAssignment(model, assignment);
+                        logger.info("Paste to Targets set deformer for copy="
+                                + assignment.copyId()
+                                + " -> "
+                                + assignment
+                                        .targetDeformer()
+                                        .map(DeformerId::value)
+                                        .orElse("root"));
                     } catch (final RuntimeException failure) {
-                        if (!row.customName().equals(readCurrentName(model, pair))) {
+                        final Optional<DeformerId> afterDeformer =
+                                readParentDeformer(model, assignment.copyId(), assignment.kind());
+                        if (!assignment.targetDeformer().equals(afterDeformer)) {
                             throw failure;
                         }
-                        logger.warn("Paste to Targets rename succeeded with unverified history for copy="
-                                + pair.copyId()
+                        logger.warn("Paste to Targets setTargetDeformer succeeded with unverified history for copy="
+                                + assignment.copyId()
                                 + ": "
                                 + failure.getMessage());
                     }
                 }
-                if (!row.customId().isEmpty() && !row.customId().equals(pair.copyId())) {
-                    try {
-                        applyCustomId(model, pair, row.customId());
-                        logger.info("Paste to Targets updated copy ID=" + pair.copyId() + " -> " + row.customId());
-                    } catch (final RuntimeException failure) {
-                        if (!isIdApplied(row.customId())) {
-                            throw failure;
+                for (final PlacementPlan.Pair pair : pairs) {
+                    final PasteToTargetsDialog.ConfirmedRow row = rowBySource.get(pair.sourceId());
+                    if (row == null) {
+                        continue;
+                    }
+                    final String currentName = readCurrentName(model, pair);
+                    if (!row.customName().isEmpty() && !row.customName().equals(currentName)) {
+                        try {
+                            objects.rename(reference(after, pair.copyId()), row.customName());
+                            logger.info("Paste to Targets renamed copy=" + pair.copyId() + " -> " + row.customName());
+                        } catch (final RuntimeException failure) {
+                            if (!row.customName().equals(readCurrentName(model, pair))) {
+                                throw failure;
+                            }
+                            logger.warn("Paste to Targets rename succeeded with unverified history for copy="
+                                    + pair.copyId()
+                                    + ": "
+                                    + failure.getMessage());
                         }
-                        logger.warn("Paste to Targets setId succeeded with unverified history for copy="
-                                + pair.copyId()
-                                + ": "
-                                + failure.getMessage());
+                    }
+                    if (!row.customId().isEmpty() && !row.customId().equals(pair.copyId())) {
+                        try {
+                            applyCustomId(model, pair, row.customId());
+                            logger.info("Paste to Targets updated copy ID=" + pair.copyId() + " -> " + row.customId());
+                        } catch (final RuntimeException failure) {
+                            if (!isIdApplied(row.customId())) {
+                                throw failure;
+                            }
+                            logger.warn("Paste to Targets setId succeeded with unverified history for copy="
+                                    + pair.copyId()
+                                    + ": "
+                                    + failure.getMessage());
+                        }
                     }
                 }
-            }
-        });
+            });
+        } finally {
+            // Native DELETE opens its own Cubism edit session, so run it after the transaction closes.
+            deleteTransientDeformers(context.modelObjects(), transientDeformers);
+        }
     }
 
     private boolean isReparentApplied(final PlacementPlan.Move move) {
@@ -630,8 +649,10 @@ final class InPlacePasteService {
             }
             final List<DeformerAssignment> deformerAssignments =
                     computeDeformerAssignments(planned.plan().pairs(), snapshot.sourceDeformers());
-            if (!planned.plan().isEmpty() || !deformerAssignments.isEmpty()) {
-                apply(planned.plan(), deformerAssignments, afterPaste);
+            final List<PaletteTree.TransientDeformer> newTransientDeformers =
+                    afterPaste.newTransientDeformersSince(beforePaste);
+            if (!planned.plan().isEmpty() || !deformerAssignments.isEmpty() || !newTransientDeformers.isEmpty()) {
+                apply(planned.plan(), deformerAssignments, newTransientDeformers, afterPaste);
             }
             logger.info("Paste in Place repositioned native paste: pairs="
                     + planned.plan().pairs().size()
@@ -749,7 +770,10 @@ final class InPlacePasteService {
     }
 
     private void apply(
-            final PlacementPlan plan, final List<DeformerAssignment> deformerAssignments, final PaletteTree after) {
+            final PlacementPlan plan,
+            final List<DeformerAssignment> deformerAssignments,
+            final List<PaletteTree.TransientDeformer> transientDeformers,
+            final PaletteTree after) {
         runInTransaction(PASTE_IN_PLACE_TRANSACTION_LABEL, () -> {
             final ModelObjectService objects = context.modelObjects();
             final CubismModel model = deformerAssignments.isEmpty()
@@ -783,6 +807,29 @@ final class InPlacePasteService {
                 }
             }
         });
+        // Native DELETE opens its own Cubism edit session, so run it after the transaction closes.
+        deleteTransientDeformers(context.modelObjects(), transientDeformers);
+    }
+
+    /** Removes Cubism's auto-generated temporary rotation deformer after copies detach from it. */
+    private void deleteTransientDeformers(
+            final ModelObjectService objects, final List<PaletteTree.TransientDeformer> transientDeformers) {
+        for (final PaletteTree.TransientDeformer transientDeformer : transientDeformers) {
+            final ModelObjectKind kind = transientDeformer.kind() == EditObjectKind.WARP_DEFORMER
+                    ? ModelObjectKind.WARP_DEFORMER
+                    : ModelObjectKind.ROTATION_DEFORMER;
+            try {
+                objects.delete(
+                        new ModelObjectReference(kind, transientDeformer.id()),
+                        ModelObjectDeletePolicy.REJECT_REFERENCED);
+                logger.info("Paste in Place removed transient deformer=" + transientDeformer.id());
+            } catch (final RuntimeException failure) {
+                logger.warn("Paste in Place could not remove transient deformer="
+                        + transientDeformer.id()
+                        + ": "
+                        + failure.getMessage());
+            }
+        }
     }
 
     /** Executes post-paste mutations inside one authoring transaction so they share a single Undo step. */

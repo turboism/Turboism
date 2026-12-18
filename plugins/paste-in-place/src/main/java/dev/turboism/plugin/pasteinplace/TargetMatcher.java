@@ -89,6 +89,7 @@ final class TargetMatcher {
     }
 
     private static final int INITIAL_COPY_NUMBER = 2;
+    private static final String COPY_NUMBER_SEPARATOR = "-";
 
     /** Bidirectional directional token pairs in priority order: Left/Right, Up/Down, Front/Back. */
     private static final List<String[]> DIRECTIONAL_PAIRS = List.of(
@@ -323,10 +324,10 @@ final class TargetMatcher {
 
     private static String nextNumberedName(final String baseName, final Set<String> reserved) {
         int suffix = INITIAL_COPY_NUMBER;
-        while (reserved.contains(baseName + suffix)) {
+        while (reserved.contains(baseName + COPY_NUMBER_SEPARATOR + suffix)) {
             suffix++;
         }
-        return baseName + suffix;
+        return baseName + COPY_NUMBER_SEPARATOR + suffix;
     }
 
     private static String nextAvailableId(final String sourceId, final Set<String> reserved) {

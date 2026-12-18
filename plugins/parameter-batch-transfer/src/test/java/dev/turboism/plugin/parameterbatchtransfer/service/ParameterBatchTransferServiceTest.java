@@ -11,6 +11,7 @@ import dev.turboism.plugin.parameterbatchtransfer.domain.BoundParameterSnapshot;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ParameterBindingPointId;
+import dev.turboism.sdk.cubism.id.ParameterGroupId;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.Deformer;
 import dev.turboism.sdk.cubism.model.IntSequence;
@@ -21,12 +22,17 @@ import dev.turboism.sdk.cubism.model.ParameterBindingFamily;
 import dev.turboism.sdk.cubism.model.ParameterBindingPoint;
 import dev.turboism.sdk.cubism.model.ParameterBindingTarget;
 import dev.turboism.sdk.cubism.model.ParameterBindingTransferPlan;
+import dev.turboism.sdk.cubism.model.ParameterGroup;
+import dev.turboism.sdk.cubism.model.ParameterGroupChild;
+import dev.turboism.sdk.cubism.model.ParameterGroups;
 import dev.turboism.sdk.cubism.model.ParameterType;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.test.fake.FakeDrawable;
 import dev.turboism.test.fake.FakeParameter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.NoSuchElementException;
+import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
@@ -127,6 +133,48 @@ class ParameterBatchTransferServiceTest {
         assertEquals(
                 List.of("p1", "p3", "orphan"),
                 session.bound().stream()
+                        .map(snapshot -> snapshot.parameterId().value())
+                        .toList());
+    }
+
+    @Test
+    void sessionForPrefersParameterPaletteTreeOrderOverRawParameterSetOrder() {
+        final FakeParameterGroup folder = new FakeParameterGroup(
+                "Folder16",
+                Optional.of(new ParameterGroupId("Root")),
+                List.of(
+                        ParameterGroupChild.parameter(new ParameterId("ParamAngleZ")),
+                        ParameterGroupChild.parameter(new ParameterId("ParamEyeBallX"))));
+        final FakeParameterGroup root = new FakeParameterGroup(
+                "Root",
+                Optional.empty(),
+                List.of(
+                        ParameterGroupChild.parameter(new ParameterId("ParamAngleX")),
+                        ParameterGroupChild.parameter(new ParameterId("ParamAngleY2")),
+                        ParameterGroupChild.group(folder.id())));
+        final FakeModel model = new FakeModel(List.of(root, folder));
+        // Raw CParameterSet creation order has ParamAngleY2 last, while palette tree places it before Folder16.
+        model.parameters.add(new FakeParameter("ParamAngleX", "Angle X", ParameterType.NORMAL, false));
+        model.parameters.add(new FakeParameter("ParamAngleZ", "Angle Z", ParameterType.BLEND_SHAPE, false));
+        model.parameters.add(new FakeParameter("ParamEyeBallX", "EyeBall X", ParameterType.NORMAL, false));
+        model.parameters.add(new FakeParameter("ParamAngleY2", "Angle Y", ParameterType.NORMAL, false));
+        model.drawable.bindings.add(binding(new ParameterId("ParamAngleX"), false));
+        model.drawable.bindings.add(binding(new ParameterId("ParamAngleZ"), true));
+        model.drawable.bindings.add(binding(new ParameterId("ParamEyeBallX"), false));
+        model.drawable.bindings.add(binding(new ParameterId("ParamAngleY2"), false));
+
+        final ParameterBatchTransferService.Session session =
+                service.sessionFor(model, ParameterBindingTarget.artMesh(new ArtMeshId("mesh-1")));
+
+        final List<String> expectedOrder = List.of("ParamAngleX", "ParamAngleY2", "ParamAngleZ", "ParamEyeBallX");
+        assertEquals(
+                expectedOrder,
+                session.bound().stream()
+                        .map(snapshot -> snapshot.parameterId().value())
+                        .toList());
+        assertEquals(
+                expectedOrder,
+                session.candidates().stream()
                         .map(snapshot -> snapshot.parameterId().value())
                         .toList());
     }
@@ -763,10 +811,91 @@ class ParameterBatchTransferServiceTest {
     private static final class FakeModel extends dev.turboism.test.fake.FakeModel {
         final FakeDrawable drawable = new FakeDrawable("mesh-1");
         final FakeBatch batch = new FakeBatch();
+        private final List<ParameterGroup> groups;
 
         FakeModel() {
+            this(List.of());
+        }
+
+        FakeModel(final List<ParameterGroup> groups) {
+            this.groups = List.copyOf(groups);
             drawables.add(drawable);
             withParameterBindingBatch(batch);
+        }
+
+        @Override
+        public ParameterGroups parameterGroups() {
+            if (groups.isEmpty()) {
+                return super.parameterGroups();
+            }
+            return new ParameterGroups() {
+                @Override
+                public List<ParameterGroup> all() {
+                    return groups;
+                }
+
+                @Override
+                public ParameterGroup root() {
+                    return groups.get(0);
+                }
+
+                @Override
+                public ParameterGroup find(final ParameterGroupId id) {
+                    return groups.stream()
+                            .filter(group -> group.id().equals(id))
+                            .findFirst()
+                            .orElseThrow(NoSuchElementException::new);
+                }
+            };
+        }
+    }
+
+    private static final class FakeParameterGroup implements ParameterGroup {
+        private final ParameterGroupId id;
+        private final Optional<ParameterGroupId> parentId;
+        private final List<ParameterGroupChild> children;
+
+        FakeParameterGroup(
+                final String id, final Optional<ParameterGroupId> parentId, final List<ParameterGroupChild> children) {
+            this.id = new ParameterGroupId(id);
+            this.parentId = parentId;
+            this.children = List.copyOf(children);
+        }
+
+        @Override
+        public ParameterGroupId id() {
+            return id;
+        }
+
+        @Override
+        public Optional<String> name() {
+            return Optional.of(id.value());
+        }
+
+        @Override
+        public Optional<ParameterGroupId> parentId() {
+            return parentId;
+        }
+
+        @Override
+        public List<ParameterGroupId> childGroupIds() {
+            return children.stream()
+                    .filter(child -> child.kind() == ParameterGroupChild.Kind.GROUP)
+                    .map(child -> new ParameterGroupId(child.id()))
+                    .toList();
+        }
+
+        @Override
+        public List<ParameterId> parameterIds() {
+            return children.stream()
+                    .filter(child -> child.kind() == ParameterGroupChild.Kind.PARAMETER)
+                    .map(child -> new ParameterId(child.id()))
+                    .toList();
+        }
+
+        @Override
+        public List<ParameterGroupChild> orderedChildren() {
+            return children;
         }
     }
 
