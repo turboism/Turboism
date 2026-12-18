@@ -28,22 +28,22 @@ export default {
    try{await verifyGitHubIdentity(request.headers.get('Authorization')?.replace(/^Bearer /,''));}catch{return jsonResponse(request,{error:{code:'UNAUTHORIZED'}},401);}
    let token;try{token=await syncCredential(request);}catch{return jsonResponse(request,{error:{code:'INVALID_SYNC_CREDENTIAL'}},400);}
    // Keep the upstream credential out of request URLs and headers captured by request telemetry.
-   return registry(env).fetch(new Request('https://registry.internal/_refresh',{method:'POST',...(token?{headers:{'Content-Type':'application/json'},body:JSON.stringify({githubToken:token})}:{})}));
+   return await registry(env).fetch(new Request('https://registry.internal/_refresh',{method:'POST',...(token?{headers:{'Content-Type':'application/json'},body:JSON.stringify({githubToken:token})}:{})}));
   }
   if((path==='/v1/framework/admit'||path==='/v1/framework/withdraw')&&request.method==='POST'){
    // A dedicated protected workflow (and optionally environment), never the sync notifier.
    const workflow=env.FRAMEWORK_PUBLISHER_WORKFLOW;
    if(!/^[A-Za-z0-9._-]+\.yml$/.test(workflow??'')||workflow==='notify-release-api.yml')return jsonResponse(request,{error:{code:'FRAMEWORK_DISABLED'}},503);
    try{await verifyGitHubIdentity(request.headers.get('Authorization')?.replace(/^Bearer /,''),fetch,{workflow,environment:env.FRAMEWORK_PUBLISHER_ENVIRONMENT||null});}catch{return jsonResponse(request,{error:{code:'UNAUTHORIZED'}},401);}
-   return forwardPublisher(request,env,path.slice('/v1/framework/'.length));
+   return await forwardPublisher(request,env,path.slice('/v1/framework/'.length));
   }
   if(request.method==='OPTIONS')return new Response(null,{status:204,headers:{'Access-Control-Allow-Origin':'*','Access-Control-Allow-Methods':'GET, HEAD, OPTIONS','Access-Control-Allow-Headers':'If-None-Match, Range, If-Range','Access-Control-Max-Age':'600'}});
   if(!['GET','HEAD'].includes(request.method))return jsonResponse(request,{error:{code:'METHOD_NOT_ALLOWED'}},405);
   if(path==='/')return jsonResponse(request,{service:'Turboism release API',schemaVersion:1,channels:CHANNELS.map(c=>`${ORIGIN}/v1/releases/${c}.json`),changelog:`${ORIGIN}/v1/changelog`,source:'https://github.com/turboism/Turboism/releases'});
-  if(path==='/v1/changelog'||path==='/v1/changelog.json')return handleChangelogRequest(request);
-  if(PLUGIN_API_RE.test(path))return handlePluginJarGateway(request,env);
-  if(RESOURCE_RE.test(path))return serveFramework(request,env);
-  if(START_RE.test(path)||/^\/v1\/downloads\/[0-9A-Za-z.-]{1,96}\.json$/.test(path)||path==='/health'||/^\/v1\/releases\/(stable|beta|nightly)\.json$/.test(path)||/^\/files\/[a-f0-9]{64}\/[A-Za-z0-9][A-Za-z0-9._-]*$/.test(path))return registry(env).fetch(request);
+  if(path==='/v1/changelog'||path==='/v1/changelog.json')return await handleChangelogRequest(request);
+  if(PLUGIN_API_RE.test(path))return await handlePluginJarGateway(request,env);
+  if(RESOURCE_RE.test(path))return await serveFramework(request,env);
+  if(START_RE.test(path)||/^\/v1\/downloads\/[0-9A-Za-z.-]{1,96}\.json$/.test(path)||path==='/health'||/^\/v1\/releases\/(stable|beta|nightly)\.json$/.test(path)||/^\/files\/[a-f0-9]{64}\/[A-Za-z0-9][A-Za-z0-9._-]*$/.test(path))return await registry(env).fetch(request);
   return jsonResponse(request,{error:{code:'NOT_FOUND'}},404);
   }catch(error){return internalError(request,error);}
  },
