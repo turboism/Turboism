@@ -88,12 +88,14 @@ export class FrameworkAuthority {
   this.ctx=ctx;this.env=env;this.queue=Promise.resolve();
   this.ready=ctx.blockConcurrencyWhile(async()=>{
    const sql=ctx.storage.sql;
-   // Reads must stay available while a daily row-write quota is exhausted; existing tables keep serving.
-   for(const statement of [
-    'CREATE TABLE IF NOT EXISTS framework_channels (channel TEXT PRIMARY KEY, id TEXT NOT NULL)',
-    'CREATE TABLE IF NOT EXISTS framework_releases (id TEXT PRIMARY KEY, version TEXT NOT NULL UNIQUE, build_number INTEGER NOT NULL UNIQUE, channel TEXT NOT NULL, candidate TEXT NOT NULL, withdrawn INTEGER NOT NULL DEFAULT 0)',
-    'CREATE TABLE IF NOT EXISTS framework_resources (key TEXT PRIMARY KEY, bytes INTEGER NOT NULL)',
-   ]){try{sql.exec(statement);}catch(error){console.error('Framework schema initialization failed:',error?.message??error);}}
+   // Probe existing tables with reads first; DDL must not block startup when the daily row-write quota is exhausted.
+   const ensureTable=(name,statement)=>{
+    let exists=false;try{sql.exec(`SELECT 1 FROM ${name} LIMIT 1`);exists=true;}catch{}
+    if(!exists)try{sql.exec(statement);}catch(error){console.error('Framework schema initialization failed:',error?.message??error);}
+   };
+   ensureTable('framework_channels','CREATE TABLE IF NOT EXISTS framework_channels (channel TEXT PRIMARY KEY, id TEXT NOT NULL)');
+   ensureTable('framework_releases','CREATE TABLE IF NOT EXISTS framework_releases (id TEXT PRIMARY KEY, version TEXT NOT NULL UNIQUE, build_number INTEGER NOT NULL UNIQUE, channel TEXT NOT NULL, candidate TEXT NOT NULL, withdrawn INTEGER NOT NULL DEFAULT 0)');
+   ensureTable('framework_resources','CREATE TABLE IF NOT EXISTS framework_resources (key TEXT PRIMARY KEY, bytes INTEGER NOT NULL)');
   });
  }
  readChannel(channel){return this.ctx.storage.sql.exec('SELECT id FROM framework_channels WHERE channel=?',channel).toArray()[0]?.id??null;}
