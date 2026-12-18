@@ -21,11 +21,14 @@ import java.awt.Component;
 import java.awt.DefaultKeyboardFocusManager;
 import java.awt.Frame;
 import java.awt.Window;
+import java.awt.im.InputContext;
+import java.awt.im.InputSubset;
 import java.lang.reflect.Proxy;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -33,6 +36,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import javax.swing.JButton;
 import javax.swing.JDialog;
 import javax.swing.JFrame;
+import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
@@ -153,6 +157,154 @@ final class MainViewImeLockPluginTest {
     }
 
     @Test
+    void controllerSwitchesCompositionForPreFocusedCanvasAndRestoresForEditableInput() throws Exception {
+        final JFrame[] cubismFrame = new JFrame[1];
+        final RecordingPanel[] canvas = new RecordingPanel[1];
+        final RecordingTextField[] editor = new RecordingTextField[1];
+        final RecordingInputContext[] inputContext = new RecordingInputContext[1];
+
+        SwingUtilities.invokeAndWait(() -> {
+            cubismFrame[0] = new JFrame("Live2D Cubism Editor 5.3.05");
+            inputContext[0] = new RecordingInputContext();
+            canvas[0] = new RecordingPanel(inputContext[0]);
+            editor[0] = new RecordingTextField(inputContext[0]);
+        });
+
+        final InspectableFocusManager focusManager = new InspectableFocusManager();
+        final MainViewImeLockController controller = new MainViewImeLockController(() -> focusManager);
+        try {
+            // The main viewport already owns focus before the plugin enables.
+            focusManager.switchFocus(cubismFrame[0], canvas[0]);
+            controller.applyPolicy(true, Scope.MAIN_WINDOW_NON_TEXT);
+            assertEquals(List.of(Boolean.FALSE), canvas[0].imeCalls);
+            assertEquals(List.of(Boolean.FALSE), inputContext[0].compositionCalls);
+            assertEquals(List.of(InputSubset.LATIN_DIGITS), inputContext[0].subsetCalls);
+            assertFalse(inputContext[0].isCompositionEnabled());
+
+            focusManager.switchFocus(cubismFrame[0], editor[0]);
+            drainEdt();
+            assertTrue(editor[0].imeCalls.isEmpty());
+            assertEquals(List.of(Boolean.FALSE, Boolean.TRUE), inputContext[0].compositionCalls);
+            assertEquals(List.of(InputSubset.LATIN_DIGITS, InputSubset.SIMPLIFIED_HANZI), inputContext[0].subsetCalls);
+            assertTrue(inputContext[0].isCompositionEnabled());
+
+            focusManager.switchFocus(cubismFrame[0], canvas[0]);
+            assertEquals(List.of(Boolean.FALSE, Boolean.TRUE, Boolean.FALSE), inputContext[0].compositionCalls);
+            assertEquals(
+                    List.of(InputSubset.LATIN_DIGITS, InputSubset.SIMPLIFIED_HANZI, InputSubset.LATIN_DIGITS),
+                    inputContext[0].subsetCalls);
+            assertFalse(inputContext[0].isCompositionEnabled());
+
+            controller.applyPolicy(false, Scope.MAIN_WINDOW_NON_TEXT);
+            assertTrue(inputContext[0].isCompositionEnabled());
+            assertEquals(
+                    List.of(
+                            InputSubset.LATIN_DIGITS,
+                            InputSubset.SIMPLIFIED_HANZI,
+                            InputSubset.LATIN_DIGITS,
+                            InputSubset.SIMPLIFIED_HANZI),
+                    inputContext[0].subsetCalls);
+            assertEquals(Boolean.TRUE, canvas[0].imeCalls.get(canvas[0].imeCalls.size() - 1));
+            assertEquals(0, controller.trackedComponentCount());
+        } finally {
+            controller.close();
+            SwingUtilities.invokeAndWait(() -> cubismFrame[0].dispose());
+        }
+    }
+
+    @Test
+    void controllerKeepsIdentifierFieldsEnglishAndRestoresNormalTextInput() throws Exception {
+        final JFrame[] cubismFrame = new JFrame[1];
+        final RecordingPanel[] canvas = new RecordingPanel[1];
+        final RecordingTextField[] nameField = new RecordingTextField[1];
+        final RecordingTextField[] idField = new RecordingTextField[1];
+        final RecordingInputContext[] inputContext = new RecordingInputContext[1];
+
+        SwingUtilities.invokeAndWait(() -> {
+            cubismFrame[0] = new JFrame("Live2D Cubism Editor 5.3.05");
+            inputContext[0] = new RecordingInputContext();
+            canvas[0] = new RecordingPanel(inputContext[0]);
+            nameField[0] = new RecordingTextField(inputContext[0]);
+            idField[0] = new RecordingTextField(inputContext[0]);
+            final JPanel idRow = new JPanel();
+            idRow.add(new JLabel("ID"));
+            idRow.add(idField[0]);
+        });
+
+        final InspectableFocusManager focusManager = new InspectableFocusManager();
+        final MainViewImeLockController controller = new MainViewImeLockController(() -> focusManager);
+        try {
+            focusManager.switchFocus(cubismFrame[0], nameField[0]);
+            controller.applyPolicy(true, Scope.MAIN_WINDOW_NON_TEXT);
+            drainEdt();
+            assertTrue(inputContext[0].compositionCalls.isEmpty());
+
+            focusManager.switchFocus(cubismFrame[0], canvas[0]);
+            assertEquals(List.of(Boolean.FALSE), inputContext[0].compositionCalls);
+            assertEquals(List.of(InputSubset.LATIN_DIGITS), inputContext[0].subsetCalls);
+
+            focusManager.switchFocus(cubismFrame[0], idField[0]);
+            drainEdt();
+            assertEquals(List.of(Boolean.FALSE), inputContext[0].compositionCalls);
+            assertEquals(List.of(InputSubset.LATIN_DIGITS), inputContext[0].subsetCalls);
+
+            focusManager.switchFocus(cubismFrame[0], nameField[0]);
+            drainEdt();
+            assertEquals(List.of(Boolean.FALSE, Boolean.TRUE), inputContext[0].compositionCalls);
+            assertEquals(List.of(InputSubset.LATIN_DIGITS, InputSubset.SIMPLIFIED_HANZI), inputContext[0].subsetCalls);
+
+            focusManager.switchFocus(cubismFrame[0], idField[0]);
+            drainEdt();
+            assertEquals(List.of(Boolean.FALSE, Boolean.TRUE, Boolean.FALSE), inputContext[0].compositionCalls);
+            assertEquals(
+                    List.of(InputSubset.LATIN_DIGITS, InputSubset.SIMPLIFIED_HANZI, InputSubset.LATIN_DIGITS),
+                    inputContext[0].subsetCalls);
+
+            focusManager.switchFocus(cubismFrame[0], canvas[0]);
+            drainEdt();
+            assertEquals(List.of(Boolean.FALSE, Boolean.TRUE, Boolean.FALSE), inputContext[0].compositionCalls);
+
+            focusManager.switchFocus(cubismFrame[0], nameField[0]);
+            drainEdt();
+            assertEquals(
+                    List.of(Boolean.FALSE, Boolean.TRUE, Boolean.FALSE, Boolean.TRUE),
+                    inputContext[0].compositionCalls);
+        } finally {
+            controller.close();
+            SwingUtilities.invokeAndWait(() -> cubismFrame[0].dispose());
+        }
+    }
+
+    @Test
+    void controllerKeepsComponentFlagsWhenCompositionControlIsUnsupported() throws Exception {
+        final JFrame[] cubismFrame = new JFrame[1];
+        final RecordingPanel[] canvas = new RecordingPanel[1];
+        final RecordingInputContext[] inputContext = new RecordingInputContext[1];
+
+        SwingUtilities.invokeAndWait(() -> {
+            cubismFrame[0] = new JFrame("Live2D Cubism Editor 5.3.05");
+            inputContext[0] = new RecordingInputContext(true);
+            canvas[0] = new RecordingPanel(inputContext[0]);
+        });
+
+        final InspectableFocusManager focusManager = new InspectableFocusManager();
+        final MainViewImeLockController controller = new MainViewImeLockController(() -> focusManager);
+        try {
+            focusManager.switchFocus(cubismFrame[0], canvas[0]);
+            controller.applyPolicy(true, Scope.MAIN_WINDOW_NON_TEXT);
+            assertEquals(List.of(Boolean.FALSE), canvas[0].imeCalls);
+            assertTrue(inputContext[0].compositionCalls.isEmpty());
+
+            controller.applyPolicy(false, Scope.MAIN_WINDOW_NON_TEXT);
+            assertEquals(List.of(Boolean.FALSE, Boolean.TRUE), canvas[0].imeCalls);
+            assertEquals(0, controller.trackedComponentCount());
+        } finally {
+            controller.close();
+            SwingUtilities.invokeAndWait(() -> cubismFrame[0].dispose());
+        }
+    }
+
+    @Test
     void pluginContributesToggleAndScopeChoicePersistsAndCleansUp() throws Exception {
         final TestHarness harness = new TestHarness();
         final MainViewImeLockPlugin plugin = new MainViewImeLockPlugin();
@@ -186,8 +338,28 @@ final class MainViewImeLockPluginTest {
         harness.scope.close();
     }
 
+    private static void drainEdt() throws Exception {
+        if (!SwingUtilities.isEventDispatchThread()) {
+            SwingUtilities.invokeAndWait(() -> {});
+        }
+    }
+
     private static final class RecordingPanel extends JPanel {
         final List<Boolean> imeCalls = new ArrayList<>();
+        private final InputContext inputContext;
+
+        RecordingPanel() {
+            this(null);
+        }
+
+        RecordingPanel(final InputContext inputContext) {
+            this.inputContext = inputContext;
+        }
+
+        @Override
+        public InputContext getInputContext() {
+            return inputContext;
+        }
 
         @Override
         public void enableInputMethods(final boolean enable) {
@@ -200,6 +372,20 @@ final class MainViewImeLockPluginTest {
 
     private static final class RecordingTextField extends JTextField {
         final List<Boolean> imeCalls = new ArrayList<>();
+        private final InputContext inputContext;
+
+        RecordingTextField() {
+            this(null);
+        }
+
+        RecordingTextField(final InputContext inputContext) {
+            this.inputContext = inputContext;
+        }
+
+        @Override
+        public InputContext getInputContext() {
+            return inputContext;
+        }
 
         @Override
         public void enableInputMethods(final boolean enable) {
@@ -208,6 +394,54 @@ final class MainViewImeLockPluginTest {
             }
             super.enableInputMethods(enable);
         }
+    }
+
+    private static final class RecordingInputContext extends InputContext {
+        final List<Boolean> compositionCalls = new ArrayList<>();
+        final List<Character.Subset> subsetCalls = new ArrayList<>();
+        private final boolean unsupported;
+        private boolean compositionEnabled = true;
+
+        RecordingInputContext() {
+            this(false);
+        }
+
+        RecordingInputContext(final boolean unsupported) {
+            this.unsupported = unsupported;
+        }
+
+        @Override
+        public boolean isCompositionEnabled() {
+            if (unsupported) {
+                throw new UnsupportedOperationException();
+            }
+            return compositionEnabled;
+        }
+
+        @Override
+        public void setCompositionEnabled(final boolean enable) {
+            if (unsupported) {
+                throw new UnsupportedOperationException();
+            }
+            compositionCalls.add(enable);
+            compositionEnabled = enable;
+        }
+
+        @Override
+        public void setCharacterSubsets(final Character.Subset[] subsets) {
+            if (unsupported) {
+                throw new UnsupportedOperationException();
+            }
+            subsetCalls.add(subsets != null && subsets.length > 0 ? subsets[0] : null);
+        }
+
+        @Override
+        public Locale getLocale() {
+            return Locale.SIMPLIFIED_CHINESE;
+        }
+
+        @Override
+        public void endComposition() {}
     }
 
     private static final class InspectableFocusManager extends DefaultKeyboardFocusManager {

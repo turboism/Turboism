@@ -1,10 +1,13 @@
 package dev.turboism.plugin.mainviewimelock;
 
 import java.awt.Component;
+import java.awt.Container;
 import java.awt.Frame;
 import java.awt.TextComponent;
 import java.awt.Window;
+import java.util.Locale;
 import java.util.Objects;
+import javax.swing.JLabel;
 import javax.swing.text.JTextComponent;
 
 /** Classifies AWT focus targets to decide whether IME composition must be suspended. */
@@ -43,6 +46,7 @@ final class MainViewImePolicy {
     private static final String JOGL_GL_JPANEL_CLASS = "com.jogamp.opengl.awt.GLJPanel";
     private static final String JOGL_GL_CANVAS_CLASS = "com.jogamp.opengl.awt.GLCanvas";
     private static final String CUBISM_FRAME_TITLE_PREFIX = "Live2D Cubism";
+    private static final String IDENTIFIER_LABEL_SUFFIX = "ID";
 
     private MainViewImePolicy() {}
 
@@ -74,6 +78,27 @@ final class MainViewImePolicy {
             return text.isEditable();
         }
         return component instanceof TextComponent text && text.isEditable();
+    }
+
+    /** Returns true when the editable field edits an identifier label and accepts ASCII only. */
+    static boolean isIdentifierTextField(final Component component) {
+        if (!isEditableTextComponent(component)) {
+            return false;
+        }
+        final Container parent = component.getParent();
+        if (parent == null) {
+            return false;
+        }
+        for (final Component sibling : parent.getComponents()) {
+            if (sibling == component || !(sibling instanceof JLabel label)) {
+                continue;
+            }
+            final String text = label.getText();
+            if (text != null && text.strip().toUpperCase(Locale.ROOT).endsWith(IDENTIFIER_LABEL_SUFFIX)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Returns true when the component or any superclass is a JOGL viewport surface. */
