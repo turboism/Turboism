@@ -88,9 +88,12 @@ export class FrameworkAuthority {
   this.ctx=ctx;this.env=env;this.queue=Promise.resolve();
   this.ready=ctx.blockConcurrencyWhile(async()=>{
    const sql=ctx.storage.sql;
-   sql.exec('CREATE TABLE IF NOT EXISTS framework_channels (channel TEXT PRIMARY KEY, id TEXT NOT NULL)');
-   sql.exec('CREATE TABLE IF NOT EXISTS framework_releases (id TEXT PRIMARY KEY, version TEXT NOT NULL UNIQUE, build_number INTEGER NOT NULL UNIQUE, channel TEXT NOT NULL, candidate TEXT NOT NULL, withdrawn INTEGER NOT NULL DEFAULT 0)');
-   sql.exec('CREATE TABLE IF NOT EXISTS framework_resources (key TEXT PRIMARY KEY, bytes INTEGER NOT NULL)');
+   // Reads must stay available while a daily row-write quota is exhausted; existing tables keep serving.
+   for(const statement of [
+    'CREATE TABLE IF NOT EXISTS framework_channels (channel TEXT PRIMARY KEY, id TEXT NOT NULL)',
+    'CREATE TABLE IF NOT EXISTS framework_releases (id TEXT PRIMARY KEY, version TEXT NOT NULL UNIQUE, build_number INTEGER NOT NULL UNIQUE, channel TEXT NOT NULL, candidate TEXT NOT NULL, withdrawn INTEGER NOT NULL DEFAULT 0)',
+    'CREATE TABLE IF NOT EXISTS framework_resources (key TEXT PRIMARY KEY, bytes INTEGER NOT NULL)',
+   ]){try{sql.exec(statement);}catch(error){console.error('Framework schema initialization failed:',error?.message??error);}}
   });
  }
  readChannel(channel){return this.ctx.storage.sql.exec('SELECT id FROM framework_channels WHERE channel=?',channel).toArray()[0]?.id??null;}
@@ -130,9 +133,6 @@ export class FrameworkAuthority {
   }
  }
  async fetch(request){
-  try{return await this.handle(request);}catch(error){return jsonResponse(request,{error:{code:'INTERNAL_ERROR',message:String(error?.stack||error?.message||error).slice(0,4000)}},500);}
- }
- async handle(request){
   await this.ready;const url=new URL(request.url),sql=this.ctx.storage.sql;
   if(url.pathname==='/admit'&&request.method==='POST'){
    const run=this.queue.then(()=>this.admit(request),()=>this.admit(request));this.queue=run.catch(()=>{});return run;

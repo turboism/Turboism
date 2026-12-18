@@ -8,6 +8,7 @@ import { verifyGitHubIdentity } from './identity.mjs';
 import { FrameworkAuthority,RESOURCE_RE,forwardPublisher,serveFramework,withIncremental } from './framework.mjs';
 import { handleChangelogRequest } from './changelog.mjs';
 const registry=env=>env.REGISTRY.get(env.REGISTRY.idFromName('turboism'));
+const ANONYMOUS_REFRESH_RETRY_MS=5*60*1000;
 async function syncCredential(request){
  if(!request.body)return null; // Existing OIDC-only notifications remain valid.
  if(request.headers.get('Content-Type')!=='application/json')throw new Error('Invalid sync credential');
@@ -17,59 +18,71 @@ async function syncCredential(request){
  if(!body||Array.isArray(body)||Object.keys(body).length!==1||typeof body.githubToken!=='string'||body.githubToken.length>8192||!/^[\x21-\x7e]+$/.test(body.githubToken))throw new Error('Invalid sync credential');
  return body.githubToken;
 }
-function internalError(request,error){
- return jsonResponse(request,{error:{code:'INTERNAL_ERROR',message:String(error?.stack||error?.message||error).slice(0,4000)}},500);
-}
 export default {
  async fetch(request,env){
-  try{
   const url=new URL(request.url),path=url.pathname;
   if(path==='/v1/sync'&&request.method==='POST'){
    try{await verifyGitHubIdentity(request.headers.get('Authorization')?.replace(/^Bearer /,''));}catch{return jsonResponse(request,{error:{code:'UNAUTHORIZED'}},401);}
    let token;try{token=await syncCredential(request);}catch{return jsonResponse(request,{error:{code:'INVALID_SYNC_CREDENTIAL'}},400);}
    // Keep the upstream credential out of request URLs and headers captured by request telemetry.
-   return await registry(env).fetch(new Request('https://registry.internal/_refresh',{method:'POST',...(token?{headers:{'Content-Type':'application/json'},body:JSON.stringify({githubToken:token})}:{})}));
+   return registry(env).fetch(new Request('https://registry.internal/_refresh',{method:'POST',...(token?{headers:{'Content-Type':'application/json'},body:JSON.stringify({githubToken:token})}:{})}));
   }
   if((path==='/v1/framework/admit'||path==='/v1/framework/withdraw')&&request.method==='POST'){
    // A dedicated protected workflow (and optionally environment), never the sync notifier.
    const workflow=env.FRAMEWORK_PUBLISHER_WORKFLOW;
    if(!/^[A-Za-z0-9._-]+\.yml$/.test(workflow??'')||workflow==='notify-release-api.yml')return jsonResponse(request,{error:{code:'FRAMEWORK_DISABLED'}},503);
    try{await verifyGitHubIdentity(request.headers.get('Authorization')?.replace(/^Bearer /,''),fetch,{workflow,environment:env.FRAMEWORK_PUBLISHER_ENVIRONMENT||null});}catch{return jsonResponse(request,{error:{code:'UNAUTHORIZED'}},401);}
-   return await forwardPublisher(request,env,path.slice('/v1/framework/'.length));
+   return forwardPublisher(request,env,path.slice('/v1/framework/'.length));
   }
   if(request.method==='OPTIONS')return new Response(null,{status:204,headers:{'Access-Control-Allow-Origin':'*','Access-Control-Allow-Methods':'GET, HEAD, OPTIONS','Access-Control-Allow-Headers':'If-None-Match, Range, If-Range','Access-Control-Max-Age':'600'}});
   if(!['GET','HEAD'].includes(request.method))return jsonResponse(request,{error:{code:'METHOD_NOT_ALLOWED'}},405);
   if(path==='/')return jsonResponse(request,{service:'Turboism release API',schemaVersion:1,channels:CHANNELS.map(c=>`${ORIGIN}/v1/releases/${c}.json`),changelog:`${ORIGIN}/v1/changelog`,source:'https://github.com/turboism/Turboism/releases'});
-  if(path==='/v1/changelog'||path==='/v1/changelog.json')return await handleChangelogRequest(request);
-  if(PLUGIN_API_RE.test(path))return await handlePluginJarGateway(request,env);
-  if(RESOURCE_RE.test(path))return await serveFramework(request,env);
-  if(START_RE.test(path)||/^\/v1\/downloads\/[0-9A-Za-z.-]{1,96}\.json$/.test(path)||path==='/health'||/^\/v1\/releases\/(stable|beta|nightly)\.json$/.test(path)||/^\/files\/[a-f0-9]{64}\/[A-Za-z0-9][A-Za-z0-9._-]*$/.test(path))return await registry(env).fetch(request);
+  if(path==='/v1/changelog'||path==='/v1/changelog.json')return handleChangelogRequest(request);
+  if(PLUGIN_API_RE.test(path))return handlePluginJarGateway(request,env);
+  if(RESOURCE_RE.test(path))return serveFramework(request,env);
+  if(START_RE.test(path)||/^\/v1\/downloads\/[0-9A-Za-z.-]{1,96}\.json$/.test(path)||path==='/health'||/^\/v1\/releases\/(stable|beta|nightly)\.json$/.test(path)||/^\/files\/[a-f0-9]{64}\/[A-Za-z0-9][A-Za-z0-9._-]*$/.test(path))return registry(env).fetch(request);
   return jsonResponse(request,{error:{code:'NOT_FOUND'}},404);
-  }catch(error){return internalError(request,error);}
  },
  // Anonymous fallback refreshes stale data, without disturbing a recent authenticated notification.
- async scheduled(_event,env,ctx){ctx.waitUntil(registry(env).fetch(new Request('https://registry.internal/health')));},
+ async scheduled(_event,env,ctx){ctx.waitUntil(registry(env).fetch(new Request('https://registry.internal/health')).catch(error=>console.error('Scheduled release refresh failed:',error?.message??error)));},
 };
 /** A single durable registry serializes snapshots, persists known hashes, and coalesces refreshes. */
 export { FrameworkAuthority };
 export class ReleaseRegistry {
  constructor(ctx,env){
-  this.ctx=ctx;this.env=env;this.snapshot=null;this.refreshing=null;this.refreshAuthenticated=false;this.lastAttempt=0;
+  this.ctx=ctx;this.env=env;this.snapshot=null;this.refreshing=null;this.refreshAuthenticated=false;this.lastAttempt=0;this.persistedKnown=new Map();
   this.ready=ctx.blockConcurrencyWhile(async()=>{
-   ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS metadata (id INTEGER PRIMARY KEY, value TEXT NOT NULL)');
-   ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS known_releases (tag TEXT PRIMARY KEY, value TEXT NOT NULL)');
+   const sql=ctx.storage.sql;
+   // Reads must stay available while a daily row-write quota is exhausted; existing tables keep serving.
+   for(const statement of [
+    'CREATE TABLE IF NOT EXISTS metadata (id INTEGER PRIMARY KEY, value TEXT NOT NULL)',
+    'CREATE TABLE IF NOT EXISTS known_releases (tag TEXT PRIMARY KEY, value TEXT NOT NULL)',
+   ]){try{sql.exec(statement);}catch(error){console.error('Release registry schema initialization failed:',error?.message??error);}}
    this.counts=new DownloadCounter(ctx.storage);
    try{this.counts.initialize();}catch{console.error('Download analytics initialization failed');}
-   const row=ctx.storage.sql.exec('SELECT value FROM metadata WHERE id=1').toArray()[0];
-   if(row){this.snapshot=JSON.parse(row.value);this.snapshot.known=Object.fromEntries(ctx.storage.sql.exec('SELECT tag,value FROM known_releases').toArray().map(r=>[r.tag,JSON.parse(r.value)]));}
+   try{
+    const row=sql.exec('SELECT value FROM metadata WHERE id=1').toArray()[0];
+    if(row){
+     this.snapshot=JSON.parse(row.value);this.snapshot.known={};
+     for(const stored of sql.exec('SELECT tag,value FROM known_releases').toArray()){
+      this.snapshot.known[stored.tag]=JSON.parse(stored.value);this.persistedKnown.set(stored.tag,stored.value);
+     }
+    }
+   }catch(error){console.error('Release registry state load failed:',error?.message??error);}
   });
  }
  save(){
   const {known,...metadata}=this.snapshot;
+  const changed=[];
+  for(const [tag,value] of Object.entries(known??{})){
+   const serialized=JSON.stringify(value);
+   if(this.persistedKnown.get(tag)!==serialized)changed.push([tag,serialized]);
+  }
   this.ctx.storage.transactionSync(()=>{
    this.ctx.storage.sql.exec('INSERT OR REPLACE INTO metadata (id,value) VALUES (1,?)',JSON.stringify(metadata));
-   for(const [tag,value] of Object.entries(known??{}))this.ctx.storage.sql.exec('INSERT OR REPLACE INTO known_releases (tag,value) VALUES (?,?)',tag,JSON.stringify(value));
+   for(const [tag,serialized] of changed)this.ctx.storage.sql.exec('INSERT OR REPLACE INTO known_releases (tag,value) VALUES (?,?)',tag,serialized);
   });
+  for(const [tag,serialized] of changed)this.persistedKnown.set(tag,serialized);
  }
  async refresh(token=null){
   while(this.refreshing){
@@ -78,24 +91,25 @@ export class ReleaseRegistry {
    if(!token||authenticated)return;
   }
   // A trusted notification can recover immediately after an anonymous upstream failure.
-  if(!token&&Date.now()-this.lastAttempt<60000&&this.snapshot)return;
+  if(!token&&Date.now()-this.lastAttempt<ANONYMOUS_REFRESH_RETRY_MS&&this.snapshot)return;
   this.lastAttempt=Date.now();
   this.refreshAuthenticated=Boolean(token);
   this.refreshing=(async()=>{
    try{this.counts?.prune();}catch{console.error('Download analytics cleanup failed');}
    const previous=this.snapshot;
-   try{this.snapshot=await synchronize(previous,this.env,fetch,token);this.snapshot.refreshError=null;this.save();}
+   let next;
+   try{next=await synchronize(previous,this.env,fetch,token);}
    catch(error){
     if(previous?.syncedAt&&Array.isArray(previous.releases)&&previous.releases.length){this.snapshot={...previous,refreshError:'SYNC_UNAVAILABLE'};delete this.snapshot.error;}
     else this.snapshot={...(previous??{}),error:'SYNC_UNAVAILABLE',refreshError:'SYNC_UNAVAILABLE'};
-    this.save();console.error('Release refresh failed:',error.message);
+    console.error('Release refresh failed:',error?.message??error);
+    return;
    }
+   this.snapshot={...next,refreshError:null};
+   try{this.save();}catch(error){console.error('Release snapshot persistence failed:',error?.message??error);}
   })().finally(()=>{this.refreshing=null;});return this.refreshing;
  }
  async fetch(request){
-  try{return await this.handle(request);}catch(error){return internalError(request,error);}
- }
- async handle(request){
   await this.ready;const path=new URL(request.url).pathname;
   if(path==='/_refresh'||!this.snapshot||this.snapshot.error||snapshotAge(this.snapshot)>SNAPSHOT_REFRESH_MS)await this.refresh(path==='/_refresh'?await syncCredential(request):null);
   if(path==='/_refresh'||path==='/health'){
