@@ -231,8 +231,9 @@ final class EditModelTopologyCache {
                 return false;
             }
             final Object pGuid = acc.deformerGetTargetGuid(d);
-            final Object resolvedParent =
-                    pGuid == null || pGuid.equals(h.emptyDeformerGuid) ? null : acc.modelGetDeformer(model, pGuid);
+            final Object resolvedParent = pGuid == null || pGuid.equals(h.emptyDeformerGuid.get())
+                    ? null
+                    : acc.modelGetDeformer(model, pGuid);
             final int expectedParent = deformerParentIdx[i];
             if (expectedParent < 0) {
                 if (resolvedParent != null) {
@@ -260,8 +261,9 @@ final class EditModelTopologyCache {
                     return false;
                 }
                 final Object pGuid = acc.meshGetTargetGuid(m);
-                final Object resolvedParent =
-                        pGuid == null || pGuid.equals(h.emptyDeformerGuid) ? null : acc.modelGetDeformer(model, pGuid);
+                final Object resolvedParent = pGuid == null || pGuid.equals(h.emptyDeformerGuid.get())
+                        ? null
+                        : acc.modelGetDeformer(model, pGuid);
                 final int expectedParent = meshParentDeformerIdx[visCursor];
                 if (expectedParent < 0) {
                     if (resolvedParent != null) {
@@ -295,8 +297,9 @@ final class EditModelTopologyCache {
         }
         for (int i = 0; i < pathList.size(); i++) {
             final Object pGuid = (Object) h.artPathGetTargetGuid.invokeExact(pathList.get(i));
-            final Object parent =
-                    pGuid == null || pGuid.equals(h.emptyDeformerGuid) ? null : acc.modelGetDeformer(model, pGuid);
+            final Object parent = pGuid == null || pGuid.equals(h.emptyDeformerGuid.get())
+                    ? null
+                    : acc.modelGetDeformer(model, pGuid);
             final int idx = parent == null ? -1 : deformerIndexByRef.getOrDefault(parent, -2);
             if (idx != artPathDeformerIdx[i]) {
                 return false;
@@ -530,7 +533,7 @@ final class EditModelTopologyCache {
         }
         for (int i = 0; i < n; i++) {
             final Object pGuid = (Object) h.deformerGetTargetGuid.invokeExact(deformers[i]);
-            final Object parent = pGuid == null || pGuid.equals(h.emptyDeformerGuid)
+            final Object parent = pGuid == null || pGuid.equals(h.emptyDeformerGuid.get())
                     ? null
                     : (Object) h.modelGetDeformer.invokeExact(model, pGuid);
             final int pIdx = parent == null ? -1 : deformerIndexByRef.getOrDefault(parent, -1);
@@ -622,7 +625,7 @@ final class EditModelTopologyCache {
                 continue;
             }
             final Object pGuid = (Object) h.meshGetTargetGuid.invokeExact(m);
-            final Object parent = pGuid == null || pGuid.equals(h.emptyDeformerGuid)
+            final Object parent = pGuid == null || pGuid.equals(h.emptyDeformerGuid.get())
                     ? null
                     : (Object) h.modelGetDeformer.invokeExact(model, pGuid);
             final int pIdx = parent == null ? -1 : deformerIndexByRef.getOrDefault(parent, -1);
@@ -709,7 +712,7 @@ final class EditModelTopologyCache {
         artPathDeformerIdx = new int[pathList.size()];
         for (int i = 0; i < pathList.size(); i++) {
             final Object pGuid = (Object) h.artPathGetTargetGuid.invokeExact(pathList.get(i));
-            final Object parent = pGuid == null || pGuid.equals(h.emptyDeformerGuid)
+            final Object parent = pGuid == null || pGuid.equals(h.emptyDeformerGuid.get())
                     ? null
                     : (Object) h.modelGetDeformer.invokeExact(model, pGuid);
             artPathDeformerIdx[i] = parent == null ? -1 : deformerIndexByRef.getOrDefault(parent, -1);

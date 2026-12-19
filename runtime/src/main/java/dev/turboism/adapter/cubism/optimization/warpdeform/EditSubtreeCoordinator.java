@@ -504,6 +504,7 @@ final class EditSubtreeCoordinator {
             return false;
         }
         final int[] dirtyMeshIndices = collectTrueIndices(dirtyMesh);
+        final Object canvasCoordType = h.canvasCoordType.get();
         fastMeshTransformThread.set(Boolean.TRUE);
         try {
             if (dirtyDefIndices.length > 0 || dirtyMeshIndices.length > 0) {
@@ -525,7 +526,7 @@ final class EditSubtreeCoordinator {
                         pos -> acc.prepareAndTransformArtMesh(
                                 c.visibleMeshes[dirtyMeshIndices[pos]],
                                 parentOrNull(c, c.meshParentDeformerIdx[dirtyMeshIndices[pos]]),
-                                h.canvasCoordType));
+                                canvasCoordType));
             }
             dirtyDeformersProcessed.add(dirtyDefCount);
             skippedDeformers.add(nDef - dirtyDefCount);
@@ -684,7 +685,7 @@ final class EditSubtreeCoordinator {
                 rootDirty[i] = true;
                 dirtyDef[i] = true;
                 needsReinterp[i] = versionOrKeyformChanged
-                        || !(boolean) h.updaterOptimizeUpdateParam.invokeExact(h.updaterInstance);
+                        || !(boolean) h.updaterOptimizeUpdateParam.invokeExact(h.updaterInstance.get());
             }
         }
         return true;
@@ -939,9 +940,14 @@ final class EditSubtreeCoordinator {
             final boolean isRotation,
             final EditSubtreeCompiledAccessors.HostOps acc)
             throws Throwable {
-        if (interpForm == null
-                || params == null
-                || h.morphTargetUtilsInstance == null
+        final Object morphTargetInstance = h.morphTargetInstance.get();
+        if (interpForm == null || params == null) {
+            h.morphTargetApply.invokeExact(morphTargetInstance, deformer, (Object) params);
+            return;
+        }
+        final Object morphTargetUtilsInstance = h.morphTargetUtilsInstance.get();
+        final Object copyInfoDefault = h.copyInfoDefault.get();
+        if (morphTargetUtilsInstance == null
                 || h.morphTargetUseExtended == null
                 || h.morphTargetResolveBaseForm == null
                 || h.morphTargetSetGetList == null
@@ -950,21 +956,22 @@ final class EditSubtreeCoordinator {
                 || h.morphItemGetParameterGuid == null
                 || h.morphItemGetKeyValue == null
                 || h.morphItemGetKeyform == null
-                || h.copyInfoDefault == null) {
-            h.morphTargetApply.invokeExact(h.morphTargetInstance, deformer, (Object) params);
+                || copyInfoDefault == null) {
+            h.morphTargetApply.invokeExact(morphTargetInstance, deformer, (Object) params);
             return;
         }
-        final boolean useExtended = (boolean) h.morphTargetUseExtended.invokeExact(h.morphTargetUtilsInstance, src);
+        final boolean useExtended = (boolean) h.morphTargetUseExtended.invokeExact(morphTargetUtilsInstance, src);
         Object morphSet = useExtended ? acc.sourceGetExtMorphSet(src) : null;
         if (morphSet == null) {
             morphSet = acc.sourceGetMorphSet(src);
         }
         if (morphSet == null) {
-            h.morphTargetApply.invokeExact(h.morphTargetInstance, deformer, (Object) params);
+            h.morphTargetApply.invokeExact(morphTargetInstance, deformer, (Object) params);
             return;
         }
         final Object constraintSet = h.morphTargetSetGetConstraintSet.invokeExact(morphSet);
-        final Object lower = h.morphTargetResolveBaseForm.invokeExact(h.keyFormMorphCompanion, src);
+        final Object keyFormMorphCompanion = h.keyFormMorphCompanion.get();
+        final Object lower = h.morphTargetResolveBaseForm.invokeExact(keyFormMorphCompanion, src);
         final MorphScratch scratch = morphScratch.get();
         final int targetCount = targets.size();
         final int paramCount = params.size();
@@ -991,7 +998,7 @@ final class EditSubtreeCoordinator {
                 blendedMorph = lower;
             } else {
                 blendedMorph = evaluateMorphInterval(
-                        scratch, scratch.entries, entryCount, paramVal, lower, isWarp, acc, h.copyInfoDefault);
+                        scratch, scratch.entries, entryCount, paramVal, lower, isWarp, acc, copyInfoDefault);
             }
 
             float weight = UNIT_SCALE;
@@ -1000,20 +1007,21 @@ final class EditSubtreeCoordinator {
                 final List<Object> constraints =
                         (List<Object>) (Object) h.morphTargetConstraintGetByParam.invokeExact(constraintSet, paramGuid);
                 if (constraints != null && !constraints.isEmpty()) {
-                    if (h.morphConstraintEval == null || h.morphConstraintEvalInstance == null) {
+                    final Object morphConstraintEvalInstance = h.morphConstraintEvalInstance.get();
+                    if (h.morphConstraintEval == null || morphConstraintEvalInstance == null) {
                         // Fall back cleanly when constraint evaluator helper is unavailable.
-                        h.morphTargetApply.invokeExact(h.morphTargetInstance, deformer, (Object) params);
+                        h.morphTargetApply.invokeExact(morphTargetInstance, deformer, (Object) params);
                         return;
                     }
                     final Float evaluated = (Float) (Object) h.morphConstraintEval.invokeExact(
-                            h.morphConstraintEvalInstance, (Object) constraints, (Object) params);
+                            morphConstraintEvalInstance, (Object) constraints, (Object) params);
                     if (evaluated != null) {
                         weight = evaluated;
                     }
                 }
             }
 
-            final Object delta = scratch.obtainDeltaForm(blendedMorph, isWarp, acc, h.copyInfoDefault);
+            final Object delta = scratch.obtainDeltaForm(blendedMorph, isWarp, acc, copyInfoDefault);
             acc.formBlend(delta, lower, NEG_ONE);
             acc.formPostBlend(delta);
             acc.formBlend(interpForm, delta, weight);
@@ -1024,7 +1032,7 @@ final class EditSubtreeCoordinator {
         if (canReuseDeformerFormInPlace(existingPreClamp, interpForm, lower, isWarp, acc)) {
             copyDeformerFormInPlace(existingPreClamp, interpForm, isWarp, isRotation, acc);
         } else {
-            acc.deformerSetPreClampMorphedForm(deformer, acc.formDeepCopy(interpForm, h.copyInfoDefault));
+            acc.deformerSetPreClampMorphedForm(deformer, acc.formDeepCopy(interpForm, copyInfoDefault));
         }
         clampDeformerForm(interpForm, isRotation, acc);
     }
