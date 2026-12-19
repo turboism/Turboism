@@ -94,20 +94,30 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
             final java.util.function.Supplier<java.util.Locale> effectiveLocale,
             final dev.turboism.adapter.cubism.textureatlas.TextureAtlasAutoLayoutSelection.Persistence
                     textureAtlasSelectionPersistence) {
-        this(source, createVerifiedConnectorFactory(effectiveLocale), textureAtlasSelectionPersistence);
+        this(
+                source,
+                createVerifiedConnectorFactory(effectiveLocale),
+                textureAtlasSelectionPersistence,
+                effectiveLocale);
     }
 
     HostSession(final HostInstanceSource source, final HostAdapterConnector connector) {
-        this(source, ignored -> Objects.requireNonNull(connector, "connector"), null);
+        this(
+                source,
+                ignored -> Objects.requireNonNull(connector, "connector"),
+                null,
+                dev.turboism.i18n.CubismHostLocale::resolve);
     }
 
     private HostSession(
             final HostInstanceSource source,
             final java.util.function.Function<HostSessionCoordinators, HostAdapterConnector> connectorFactory,
             final dev.turboism.adapter.cubism.textureatlas.TextureAtlasAutoLayoutSelection.Persistence
-                    textureAtlasSelectionPersistence) {
+                    textureAtlasSelectionPersistence,
+            final java.util.function.Supplier<java.util.Locale> effectiveLocale) {
         this.source = Objects.requireNonNull(source, "source");
-        this.coordinators = new HostSessionCoordinators(textureAtlasSelectionPersistence);
+        this.coordinators = new HostSessionCoordinators(
+                textureAtlasSelectionPersistence, Objects.requireNonNull(effectiveLocale, "effectiveLocale"));
         this.connector = Objects.requireNonNull(
                 Objects.requireNonNull(connectorFactory, "connectorFactory").apply(this.coordinators), "connector");
         this.binding = new HostConnectionBinding(coordinators, lifecycleMonitor);

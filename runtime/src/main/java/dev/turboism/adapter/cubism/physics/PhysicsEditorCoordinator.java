@@ -1,9 +1,11 @@
 package dev.turboism.adapter.cubism.physics;
 
+import dev.turboism.adapter.cubism.editor.NativePhysicsParameterOverview;
 import dev.turboism.adapter.cubism.preview.RuntimePreviewSurfaceRegistry;
 import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.i18n.CubismHostLocale;
 import dev.turboism.sdk.cubism.physics.PhysicsEditorContribution;
 import dev.turboism.sdk.cubism.physics.PhysicsEditorService;
 import dev.turboism.sdk.plugin.Registration;
@@ -14,6 +16,7 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.beans.PropertyChangeEvent;
 import java.beans.PropertyChangeListener;
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -21,6 +24,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Supplier;
 import javax.swing.AbstractButton;
 import javax.swing.Icon;
 import javax.swing.JCheckBox;
@@ -44,9 +48,11 @@ public final class PhysicsEditorCoordinator implements PhysicsEditorService, Aut
 
     private final Object lock = new Object();
     private final RuntimePreviewSurfaceRegistry previewSurfaces;
+    private final Supplier<java.util.Locale> effectiveLocale;
     private final boolean ownsPreviewSurfaces;
     private PhysicsEditorContribution contribution;
     private final List<Controller> controllers = new ArrayList<>();
+    private final List<WeakReference<NativePhysicsParameterOverview>> parameterOverviews = new ArrayList<>();
     private Map<String, Boolean> retained = Map.of();
     private boolean closed;
 
@@ -57,8 +63,7 @@ public final class PhysicsEditorCoordinator implements PhysicsEditorService, Aut
      * preview capabilities resolve nothing.</p>
      */
     public PhysicsEditorCoordinator() {
-        this.previewSurfaces = new RuntimePreviewSurfaceRegistry();
-        this.ownsPreviewSurfaces = true;
+        this(new RuntimePreviewSurfaceRegistry(), CubismHostLocale::resolve, true);
     }
 
     /**
@@ -66,8 +71,29 @@ public final class PhysicsEditorCoordinator implements PhysicsEditorService, Aut
      *     preview panel is registered with, never {@code null}
      */
     public PhysicsEditorCoordinator(final RuntimePreviewSurfaceRegistry previewSurfaces) {
+        this(previewSurfaces, CubismHostLocale::resolve);
+    }
+
+    /**
+     * @param previewSurfaces the host-session-owned preview surface registry every constructed
+     *     preview panel is registered with, never {@code null}
+     * @param effectiveLocale resolves the runtime locale for parameter overview labels, never
+     *     {@code null}
+     */
+    public PhysicsEditorCoordinator(
+            final RuntimePreviewSurfaceRegistry previewSurfaces, final Supplier<java.util.Locale> effectiveLocale) {
         this.previewSurfaces = Objects.requireNonNull(previewSurfaces, "previewSurfaces");
+        this.effectiveLocale = Objects.requireNonNull(effectiveLocale, "effectiveLocale");
         this.ownsPreviewSurfaces = false;
+    }
+
+    private PhysicsEditorCoordinator(
+            final RuntimePreviewSurfaceRegistry previewSurfaces,
+            final Supplier<java.util.Locale> effectiveLocale,
+            final boolean ownsPreviewSurfaces) {
+        this.previewSurfaces = Objects.requireNonNull(previewSurfaces, "previewSurfaces");
+        this.effectiveLocale = Objects.requireNonNull(effectiveLocale, "effectiveLocale");
+        this.ownsPreviewSurfaces = ownsPreviewSurfaces;
     }
 
     @Override
@@ -102,6 +128,25 @@ public final class PhysicsEditorCoordinator implements PhysicsEditorService, Aut
             active = contribution;
         }
         runOnEdt(() -> install(panel, profile, active));
+    }
+
+    /**
+     * Attaches the parameter input/output overview to a newly constructed simulator parameter
+     * panel when a contribution is active.
+     *
+     * <p>Non-simulator parameter panels and hosts without the reviewed layout are ignored. The
+     * installation is marshalled onto the Swing event dispatch thread.</p>
+     *
+     * @param panel the host parameter list panel, never {@code null}
+     */
+    public void onParameterPanelConstructed(final Object panel) {
+        Objects.requireNonNull(panel, "panel");
+        final PhysicsEditorContribution active;
+        synchronized (lock) {
+            if (closed || contribution == null) return;
+            active = contribution;
+        }
+        runOnEdt(() -> installParameterOverview(panel, active));
     }
 
     /**
@@ -148,6 +193,7 @@ public final class PhysicsEditorCoordinator implements PhysicsEditorService, Aut
     @Override
     public void close() {
         final List<Controller> stale;
+        final List<NativePhysicsParameterOverview> staleOverviews;
         synchronized (lock) {
             if (closed) return;
             closed = true;
@@ -155,8 +201,13 @@ public final class PhysicsEditorCoordinator implements PhysicsEditorService, Aut
             retained = Map.of();
             stale = List.copyOf(controllers);
             controllers.clear();
+            staleOverviews = liveParameterOverviews();
+            parameterOverviews.clear();
         }
-        runOnEdt(() -> stale.forEach(Controller::close));
+        runOnEdt(() -> {
+            stale.forEach(Controller::close);
+            staleOverviews.forEach(NativePhysicsParameterOverview::close);
+        });
         if (ownsPreviewSurfaces) previewSurfaces.close();
     }
 
@@ -164,14 +215,20 @@ public final class PhysicsEditorCoordinator implements PhysicsEditorService, Aut
     @SuppressWarnings("ReferenceEquality")
     private void clearContribution(final PhysicsEditorContribution expected) {
         final List<Controller> stale;
+        final List<NativePhysicsParameterOverview> staleOverviews;
         synchronized (lock) {
             if (contribution != expected) return;
             contribution = null;
             retained = Map.of();
             stale = List.copyOf(controllers);
             controllers.clear();
+            staleOverviews = liveParameterOverviews();
+            parameterOverviews.clear();
         }
-        runOnEdt(() -> stale.forEach(Controller::close));
+        runOnEdt(() -> {
+            stale.forEach(Controller::close);
+            staleOverviews.forEach(NativePhysicsParameterOverview::close);
+        });
     }
 
     // The active contribution is a handle: a replaced instance invalidates the deferred install.
@@ -197,6 +254,42 @@ public final class PhysicsEditorCoordinator implements PhysicsEditorService, Aut
             dev.turboism.runtime.log.RuntimeDiagnostics.error(
                     "physics-editor", "Physics editor control installation failed safely", failure);
         }
+    }
+
+    @SuppressWarnings("ReferenceEquality")
+    private void installParameterOverview(final Object panel, final PhysicsEditorContribution active) {
+        try {
+            final boolean stale;
+            synchronized (lock) {
+                stale = closed || contribution != active;
+            }
+            if (stale) return;
+            final NativePhysicsParameterOverview overview =
+                    NativePhysicsParameterOverview.attach(panel, effectiveLocale.get());
+            if (overview == null) return;
+            boolean discard;
+            synchronized (lock) {
+                discard = closed || contribution != active;
+                if (!discard) {
+                    parameterOverviews.removeIf(reference -> reference.get() == null);
+                    parameterOverviews.add(new WeakReference<>(overview));
+                }
+            }
+            if (discard) overview.close();
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            dev.turboism.runtime.log.RuntimeDiagnostics.error(
+                    "physics-editor", "Physics parameter overview installation failed safely", failure);
+        }
+    }
+
+    private List<NativePhysicsParameterOverview> liveParameterOverviews() {
+        final List<NativePhysicsParameterOverview> live = new ArrayList<>();
+        for (final WeakReference<NativePhysicsParameterOverview> reference : parameterOverviews) {
+            final NativePhysicsParameterOverview overview = reference.get();
+            if (overview != null) live.add(overview);
+        }
+        return live;
     }
 
     private boolean looksLikePhysicsTable(final JTable table) {

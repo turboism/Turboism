@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.physics-editor
-version: 0.68.3
+version: 0.68.4
 kind: feature
 status: preview
 delivery: store-candidate
@@ -28,7 +28,7 @@ GIF export requires **Gifsicle** installed locally: make `gifsicle` available on
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.3` |
+| Version | `0.68.4` |
 | Plugin ID | `dev.turboism.plugin.physics-editor` |
 | Category | `modeling` |
 | Tags | physics, editing, simulation |
@@ -38,6 +38,8 @@ GIF export requires **Gifsicle** installed locally: make `gifsicle` available on
 
 ## What it does
 
+- **Parameter overview:** Adds a native-control overview above the Physics Simulator parameter list. It shows the current physics group name, the group's input parameters, and output parameters from every group in amber, blue, and green tinted sections.
+- **Native row reuse:** Reuses Cubism's parameter row widgets and parameter model for input sliders, value display, and live output refresh while the window is open.
 - **Solves native workflow bottlenecks:** In complex Live2D models with dozens of physics groups (e.g. hair strands, clothing folds, ribbons, bust sway), isolating or testing specific groups in Cubism's native Physics Settings requires clicking checkboxes one by one. Native Cubism lacks a master select-all toggle on the group table header, and reopening the dialog during an editing session resets temporary test configurations.
 - **Table header select-all checkbox:** Contributes a native-styled tri-state checkbox directly to the header (`JTableHeader`) of the Physics calculation group table.
 - **Aggregate state reflection:** The header checkbox dynamically reflects row states: checked (all groups enabled), unchecked (all groups disabled), or indeterminate / dash (partially enabled).
@@ -75,6 +77,7 @@ This official plugin is bundled with Turboism and is available through **Plugin 
    - If all groups are currently enabled, clicking disables all groups.
 5. Individual row changes continue to work normally, and the header checkbox updates immediately to reflect the aggregate state.
 6. Close and reopen the dialog during your session; the contributed retention policy preserves your enabled and disabled group states.
+7. Open the Physics Simulator window to view the overview above its parameter list: the current group name, input sliders, and live output values from all groups.
 
 ## Capabilities
 
@@ -127,6 +130,11 @@ Plugin lifecycle and failure records can appear in Turboism's session log and Cu
 | Header displays a minus/dash | The indeterminate state indicates that some groups are enabled and others are disabled. Clicking the checkbox will enable all groups. |
 
 ## Changelog
+
+### 0.68.4
+
+- Added a native-control overview above the Physics Simulator parameter list. It shows the current physics group name, its input parameters, and output parameters from every group with amber, blue, and green tinted sections.
+- Reused native parameter row widgets for sliders and value display; edits flow through Cubism's parameter model.
 
 ### 0.68.3
 

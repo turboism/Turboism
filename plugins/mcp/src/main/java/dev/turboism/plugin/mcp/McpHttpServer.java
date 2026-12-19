@@ -538,8 +538,8 @@ final class McpHttpServer implements AutoCloseable {
                 checked.cubism(), checked.userFiles(), fileGrants, execution, storedAuthoring::context);
         final McpParameterStructureDomain parameterStructure =
                 new McpParameterStructureDomain(checked.cubism(), execution, storedAuthoring::context);
-        final McpArtMeshGeometryDomain meshGeometry =
-                new McpArtMeshGeometryDomain(checked.cubism(), execution, storedAuthoring::context);
+        final McpArtMeshGeometryDomain meshGeometry = new McpArtMeshGeometryDomain(
+                checked.cubism(), checked.selectionQuery(), execution, storedAuthoring::context);
         final McpBlendShapeDomain blendShapes =
                 new McpBlendShapeDomain(checked.cubism(), execution, storedAuthoring::context);
         final McpSkinningDomain skinning = new McpSkinningDomain(checked.cubism(), execution);

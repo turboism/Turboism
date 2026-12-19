@@ -3,15 +3,35 @@ package dev.turboism.plugin.mcp;
 import static dev.turboism.plugin.mcp.McpSchemas.*;
 import static dev.turboism.plugin.mcp.McpWriteResults.envelope;
 
+import dev.turboism.plugin.declarativemesh.CoordinateFrames;
+import dev.turboism.plugin.declarativemesh.CoordinateFrames.CropRect;
+import dev.turboism.plugin.declarativemesh.CoordinateFrames.CroppedAlphaContext;
+import dev.turboism.plugin.declarativemesh.DeclarativeMeshEngine;
+import dev.turboism.plugin.declarativemesh.DeclarativeMeshEngine.SolveResult;
+import dev.turboism.plugin.declarativemesh.DeclarativeMeshRecipe;
+import dev.turboism.plugin.declarativemesh.MeshTopologyValidator.QualityReport;
+import dev.turboism.plugin.declarativemesh.SilhouetteAnalyzer;
+import dev.turboism.plugin.declarativemesh.SilhouetteAnalyzer.SilhouetteSummary;
 import dev.turboism.sdk.cubism.CubismFacade;
+import dev.turboism.sdk.cubism.CubismServiceException;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
+import dev.turboism.sdk.cubism.id.DeformerId;
+import dev.turboism.sdk.cubism.id.ModelObjectId;
 import dev.turboism.sdk.cubism.model.ArtMeshGeometry;
 import dev.turboism.sdk.cubism.model.CubismModel;
+import dev.turboism.sdk.cubism.model.Deformer;
 import dev.turboism.sdk.cubism.model.Drawable;
 import dev.turboism.sdk.cubism.model.Part;
 import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.cubism.model.TexturePixels;
+import dev.turboism.sdk.cubism.service.query.HierarchyNode;
+import dev.turboism.sdk.cubism.service.query.SelectionQueryService;
+import dev.turboism.sdk.cubism.service.query.SelectionSummary;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOutcome;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionReceipt;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionResult;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionService;
 import dev.turboism.sdk.geometry.ConstrainedDelaunay;
 import dev.turboism.sdk.json.Json;
 import java.util.ArrayList;
@@ -34,6 +54,8 @@ import java.util.function.Supplier;
 final class McpArtMeshGeometryDomain {
 
     static final String INSPECT_TEXTURE = "turboism.authoring.meshes.inspect_texture";
+    static final String INSPECT_SILHOUETTE = "turboism.authoring.meshes.inspect_silhouette";
+    static final String APPLY_DECLARATIVE = "turboism.authoring.meshes.apply_declarative";
     static final String REPLACE_GEOMETRY = "turboism.authoring.meshes.replace_geometry";
     static final String AUTO_MESH = "turboism.authoring.meshes.auto_mesh";
 
@@ -52,8 +74,30 @@ final class McpArtMeshGeometryDomain {
     private static final int AFFINE_ELEMENTS = 6;
     private static final int MAX_ID_LENGTH = 4096;
     private static final int MAX_ERROR_LENGTH = 128;
+    private static final int MAX_MESSAGE_LENGTH = 1024;
     private static final int MAX_PRESET_LENGTH = 32;
+    private static final int MAX_VIOLATION_ITEMS = 64;
+    private static final int MAX_SILHOUETTE_BATCH_IMAGES = 8;
+    private static final int DEFAULT_MULTI_SILHOUETTE_IMAGES = 4;
+    private static final int MIN_SOLVE_PADDING_PX = 8;
+    private static final int MARGIN_PADDING_SLACK_PX = 6;
     private static final int TRIANGLE_STRIDE = 3;
+
+    private static final String DECLARATIVE_TX_LABEL = "MCP Declarative ArtMesh";
+    private static final String TX_STATUS_DRY_RUN = "DRY_RUN";
+    private static final String TX_STATUS_DRY_RUN_FAILED = "DRY_RUN_QUALITY_GATE_FAILED";
+    private static final String TX_STATUS_REJECTED_GATE = "REJECTED_QUALITY_GATE";
+    private static final String STATUS_APPLIED = "APPLIED";
+    private static final String STATUS_DRY_RUN_READY = "DRY_RUN_READY";
+    private static final String STATUS_SKIPPED = "SKIPPED";
+    private static final String STATUS_FAILED = "FAILED";
+    private static final String ERROR_QUALITY_GATE = "QUALITY_GATE_FAILED";
+    private static final String ERROR_NO_SELECTION = "NO_SELECTION";
+    private static final String ERROR_SELECTION_UNAVAILABLE = "SELECTION_UNAVAILABLE";
+    private static final String ERROR_TEXTURE_UNAVAILABLE = "TEXTURE_UNAVAILABLE";
+    private static final String ERROR_UNAVAILABLE = "UNAVAILABLE";
+    private static final String ERROR_SOLVE_FAILED = "SOLVE_FAILED";
+    private static final String VIOLATION_SEPARATOR = "; ";
 
     private static final String PRESET_LIGHT = "light";
     private static final String PRESET_STANDARD = "standard";
@@ -70,12 +114,42 @@ final class McpArtMeshGeometryDomain {
             "includeContours",
             "alphaThreshold",
             "contourTolerancePx");
+    private static final Set<String> INSPECT_SILHOUETTE_ARGS = Set.of(
+            "artMeshId",
+            "artMeshIds",
+            "partIds",
+            "includeDescendantParts",
+            "applyToAll",
+            "useSelection",
+            "alphaThreshold",
+            "paddingPixels",
+            "maxDimension",
+            "maxImages",
+            "includeBodyOverview",
+            "bodyOverviewMaxDimension",
+            "overlayCurrentMesh");
+    private static final Set<String> APPLY_DECLARATIVE_ARGS = Set.of(
+            "artMeshId",
+            "recipe",
+            "items",
+            "artMeshIds",
+            "partIds",
+            "includeDescendantParts",
+            "applyToAll",
+            "useSelection",
+            "outer_margin_px",
+            "alpha_threshold",
+            "max_vertices",
+            "skipUnavailable",
+            "dry_run");
+    private static final Set<String> APPLY_ITEM_ARGS = Set.of("artMeshId", "recipe");
     private static final Set<String> REPLACE_GEOMETRY_ARGS =
             Set.of("artMeshId", "positions", "uvs", "triangleIndices", "constrainedEdges", "polylines", "domainRings");
     private static final Set<String> AUTO_MESH_ARGS =
             Set.of("preset", "artMeshIds", "partIds", "includeDescendantParts", "applyToAll");
 
     private final CubismFacade cubism;
+    private final SelectionQueryService selectionQuery;
     private final McpExecutionBridge execution;
     private final Supplier<McpStoredAuthoringDomain.Context> context;
 
@@ -83,7 +157,16 @@ final class McpArtMeshGeometryDomain {
             final CubismFacade cubism,
             final McpExecutionBridge execution,
             final Supplier<McpStoredAuthoringDomain.Context> context) {
+        this(cubism, SelectionQueryService.unavailable(), execution, context);
+    }
+
+    McpArtMeshGeometryDomain(
+            final CubismFacade cubism,
+            final SelectionQueryService selectionQuery,
+            final McpExecutionBridge execution,
+            final Supplier<McpStoredAuthoringDomain.Context> context) {
         this.cubism = Objects.requireNonNull(cubism, "cubism");
+        this.selectionQuery = Objects.requireNonNull(selectionQuery, "selectionQuery");
         this.execution = Objects.requireNonNull(execution, "execution");
         this.context = Objects.requireNonNull(context, "context");
     }
@@ -110,6 +193,42 @@ final class McpArtMeshGeometryDomain {
                                                 "Reads one ArtMesh texture raster, exact pixel-to-canvas affines, and simplified alpha contours."))),
                         execution,
                         this::inspectTexture),
+                McpRegisteredTool.typed(
+                        inspectSilhouetteDefinition(),
+                        McpOperationEffect.READ,
+                        McpExecutionAffinity.UI_THREAD,
+                        false,
+                        McpVersionSupport.exact(
+                                "cubism.editor-model.objects.read",
+                                versions,
+                                List.of(
+                                        McpVersionSupport.OperationSupport.available(
+                                                "inspect_artmesh_silhouette",
+                                                McpOperationEffect.READ,
+                                                false,
+                                                McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                                versions,
+                                                "Extracts an isolated Crop-UV silhouette PNG, optional full-body locating thumbnail, and intrinsic geometric statistics for declarative meshing."))),
+                        execution,
+                        this::inspectSilhouette),
+                McpRegisteredTool.typed(
+                        applyDeclarativeDefinition(),
+                        McpOperationEffect.UNDOABLE_WRITE,
+                        McpExecutionAffinity.UI_THREAD,
+                        false,
+                        McpVersionSupport.exact(
+                                "cubism.editor-model.objects.write",
+                                versions,
+                                List.of(
+                                        McpVersionSupport.OperationSupport.available(
+                                                "apply_declarative_artmesh",
+                                                McpOperationEffect.UNDOABLE_WRITE,
+                                                false,
+                                                McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
+                                                versions,
+                                                "Solves a Schema v1 declarative topology recipe in-process, enforces manifold quality gates, and commits in one Undoable Editor transaction."))),
+                        execution,
+                        this::applyDeclarative),
                 McpRegisteredTool.typed(
                         replaceGeometryDefinition(),
                         McpOperationEffect.UNDOABLE_WRITE,
@@ -246,6 +365,836 @@ final class McpArtMeshGeometryDomain {
         } catch (RuntimeException failure) {
             return envelope(Map.of("ok", false, "error", errorCode(failure)));
         }
+    }
+
+    private Map<String, Object> inspectSilhouette(final Map<String, Object> args) {
+        try {
+            for (final String key : args.keySet()) {
+                if (!INSPECT_SILHOUETTE_ARGS.contains(key)) {
+                    throw new IllegalArgumentException("Unexpected argument: " + key);
+                }
+            }
+            final int alphaThreshold = parseOptionalInt(
+                    args.get("alphaThreshold"),
+                    DeclarativeMeshRecipe.DEFAULT_ALPHA_THRESHOLD,
+                    DeclarativeMeshRecipe.MIN_ALPHA_THRESHOLD,
+                    DeclarativeMeshRecipe.MAX_ALPHA_THRESHOLD,
+                    "alphaThreshold");
+            final int paddingPixels = parseOptionalInt(
+                    args.get("paddingPixels"),
+                    McpSilhouetteRenderer.DEFAULT_SILHOUETTE_PADDING_PX,
+                    0,
+                    McpSilhouetteRenderer.MAX_SILHOUETTE_PADDING_PX,
+                    "paddingPixels");
+            final int maxDimension = parseOptionalInt(
+                    args.get("maxDimension"),
+                    McpSilhouetteRenderer.DEFAULT_SILHOUETTE_DIM,
+                    McpSilhouetteRenderer.MIN_SILHOUETTE_DIM,
+                    McpSilhouetteRenderer.MAX_SILHOUETTE_DIM,
+                    "maxDimension");
+            final boolean includeBodyOverview =
+                    parseOptionalBoolean(args.get("includeBodyOverview"), false, "includeBodyOverview");
+            final int bodyOverviewMaxDim = parseOptionalInt(
+                    args.get("bodyOverviewMaxDimension"),
+                    McpSilhouetteRenderer.DEFAULT_BODY_OVERVIEW_DIM,
+                    McpSilhouetteRenderer.MIN_BODY_OVERVIEW_DIM,
+                    McpSilhouetteRenderer.MAX_BODY_OVERVIEW_DIM,
+                    "bodyOverviewMaxDimension");
+            final boolean overlayCurrentMesh =
+                    parseOptionalBoolean(args.get("overlayCurrentMesh"), false, "overlayCurrentMesh");
+            final boolean includeDescendants =
+                    parseOptionalBoolean(args.get("includeDescendantParts"), true, "includeDescendantParts");
+            final boolean applyToAll = parseOptionalBoolean(args.get("applyToAll"), false, "applyToAll");
+            final boolean useSelectionFlag = parseOptionalBoolean(args.get("useSelection"), false, "useSelection");
+
+            final boolean hasSingleId = args.containsKey("artMeshId") && args.get("artMeshId") != null;
+            final boolean hasIdList = args.containsKey("artMeshIds") && args.get("artMeshIds") != null;
+            final boolean hasPartList = args.containsKey("partIds") && args.get("partIds") != null;
+            if (hasSingleId && (hasIdList || hasPartList || applyToAll || useSelectionFlag)) {
+                throw new IllegalArgumentException(
+                        "artMeshId cannot be combined with artMeshIds, partIds, applyToAll, or useSelection");
+            }
+            if (useSelectionFlag && (hasIdList || hasPartList || applyToAll)) {
+                throw new IllegalArgumentException(
+                        "useSelection cannot be combined with artMeshIds, partIds, or applyToAll");
+            }
+
+            final CubismModel model = context.get().model();
+            final boolean selectionResolved;
+            final List<String> selectedArtMeshIds;
+            final List<Drawable> resolvedTargets;
+            if (hasSingleId) {
+                final String singleId = McpDomainSupport.text(args.get("artMeshId"), MAX_ID_LENGTH);
+                resolvedTargets = List.of(model.drawables().find(new ArtMeshId(singleId)));
+                selectionResolved = false;
+                selectedArtMeshIds = List.of();
+            } else if (hasIdList || hasPartList || applyToAll) {
+                resolvedTargets = resolveTargets(model, args, applyToAll, includeDescendants);
+                selectionResolved = false;
+                selectedArtMeshIds = List.of();
+            } else {
+                if (!selectionQuery.isAvailable()) {
+                    return envelope(Map.of("ok", false, "error", ERROR_SELECTION_UNAVAILABLE));
+                }
+                final SelectionTargets sel = resolveSelectionTargets(model, includeDescendants);
+                if (sel == null) {
+                    return envelope(Map.of("ok", false, "error", ERROR_SELECTION_UNAVAILABLE));
+                }
+                if (sel.drawables().isEmpty()) {
+                    return envelope(Map.of("ok", false, "error", ERROR_NO_SELECTION));
+                }
+                resolvedTargets = sel.drawables();
+                selectionResolved = true;
+                selectedArtMeshIds = sel.ids();
+            }
+
+            final int totalTargetCount = resolvedTargets.size();
+            final boolean truncated = totalTargetCount > MAX_EXPLICIT_TARGETS;
+            final List<Drawable> boundedTargets =
+                    truncated ? resolvedTargets.subList(0, MAX_EXPLICIT_TARGETS) : resolvedTargets;
+
+            final int defaultMaxImages = boundedTargets.size() == 1
+                    ? 1
+                    : boundedTargets.size() <= DEFAULT_MULTI_SILHOUETTE_IMAGES ? boundedTargets.size() : 0;
+            final int maxImages = parseOptionalInt(
+                    args.get("maxImages"), defaultMaxImages, 0, MAX_SILHOUETTE_BATCH_IMAGES, "maxImages");
+
+            final List<String> images = new ArrayList<>(Math.min(maxImages, boundedTargets.size()) + 1);
+            final List<Map<String, Object>> targetRows = new ArrayList<>(boundedTargets.size());
+            final List<Map<String, Object>> skippedRows = new ArrayList<>();
+            final Set<String> inspectedIds = new LinkedHashSet<>();
+
+            String primaryId = null;
+            String primaryName = null;
+            Map<String, Object> primaryCurrentMesh = null;
+            Integer primaryImageWidth = null;
+            Integer primaryImageHeight = null;
+            Map<String, Object> primaryFrames = null;
+            Map<String, Object> primarySilhouette = null;
+
+            for (final Drawable drawable : boundedTargets) {
+                final String id = drawable.id().value();
+                final Optional<TexturePixels> maybeTexture = drawable.texturePixels();
+                if (maybeTexture.isEmpty()) {
+                    if (boundedTargets.size() == 1) {
+                        return envelope(Map.of("ok", false, "error", ERROR_TEXTURE_UNAVAILABLE));
+                    }
+                    skippedRows.add(Map.of("artMeshId", id, "reason", ERROR_TEXTURE_UNAVAILABLE));
+                    continue;
+                }
+                try {
+                    final ArtMeshGeometry existing = drawable.geometry();
+                    final CroppedAlphaContext alphaContext = CoordinateFrames.extract(
+                            existing, maybeTexture.orElseThrow(), alphaThreshold, paddingPixels);
+                    final SilhouetteSummary summary = SilhouetteAnalyzer.analyze(alphaContext);
+                    final String name = safeDrawableName(drawable, id);
+                    final Map<String, Object> currentMesh = Map.of(
+                            "vertexCount",
+                            existing.positions().size(),
+                            "triangleCount",
+                            existing.triangleIndices().size() / TRIANGLE_STRIDE);
+                    final Map<String, Object> framesMap = coordinateFramesMap(alphaContext.frames());
+                    final Map<String, Object> silhouetteMap = summary.toMap();
+
+                    Integer imageIndex = null;
+                    Integer imgW = null;
+                    Integer imgH = null;
+                    if (images.size() < maxImages) {
+                        final McpSilhouetteRenderer.RenderedPng png = McpSilhouetteRenderer.renderCroppedSilhouette(
+                                alphaContext, existing, maxDimension, overlayCurrentMesh);
+                        imageIndex = images.size();
+                        imgW = png.width();
+                        imgH = png.height();
+                        images.add(png.pngBase64());
+                    }
+
+                    final var row = new LinkedHashMap<String, Object>();
+                    row.put("artMeshId", id);
+                    row.put("artMeshName", name);
+                    row.put("currentMesh", currentMesh);
+                    row.put("imageIndex", imageIndex);
+                    row.put("imageWidth", imgW);
+                    row.put("imageHeight", imgH);
+                    row.put("coordinateFrames", framesMap);
+                    row.put("silhouette", silhouetteMap);
+                    targetRows.add(Collections.unmodifiableMap(row));
+                    inspectedIds.add(id);
+
+                    if (primaryId == null) {
+                        primaryId = id;
+                        primaryName = name;
+                        primaryCurrentMesh = currentMesh;
+                        primaryImageWidth = imgW;
+                        primaryImageHeight = imgH;
+                        primaryFrames = framesMap;
+                        primarySilhouette = silhouetteMap;
+                    }
+                } catch (IllegalStateException | IllegalArgumentException emptyOrInvalid) {
+                    if (boundedTargets.size() == 1) {
+                        throw emptyOrInvalid;
+                    }
+                    final String reason = truncateMessage(emptyOrInvalid.getMessage());
+                    skippedRows.add(Map.of("artMeshId", id, "reason", reason.isEmpty() ? ERROR_SOLVE_FAILED : reason));
+                }
+            }
+
+            if (targetRows.isEmpty()) {
+                return envelope(Map.of("ok", false, "error", ERROR_TEXTURE_UNAVAILABLE));
+            }
+
+            McpSilhouetteRenderer.BodyOverview bodyOverview = null;
+            if (includeBodyOverview) {
+                bodyOverview = McpSilhouetteRenderer.renderBodyOverview(model, inspectedIds, bodyOverviewMaxDim);
+                if (bodyOverview != null) {
+                    images.add(bodyOverview.pngBase64());
+                }
+            }
+
+            final var out = new LinkedHashMap<String, Object>();
+            out.put("ok", true);
+            out.put("artMeshId", primaryId);
+            out.put("artMeshName", primaryName);
+            out.put("selectionResolved", selectionResolved);
+            out.put("selectedArtMeshIds", selectedArtMeshIds);
+            out.put("currentMesh", primaryCurrentMesh);
+            out.put("imageWidth", primaryImageWidth);
+            out.put("imageHeight", primaryImageHeight);
+            out.put("bodyOverviewIncluded", bodyOverview != null);
+            out.put("bodyLocationNormalized", bodyOverview == null ? null : bodyOverview.targetBoundsNormalized());
+            out.put("coordinateFrames", primaryFrames);
+            out.put("silhouette", primarySilhouette);
+            out.put("totalTargetCount", totalTargetCount);
+            out.put("inspectedCount", targetRows.size());
+            out.put("skippedCount", skippedRows.size());
+            out.put("truncated", truncated);
+            out.put("targets", Collections.unmodifiableList(targetRows));
+            out.put("skipped", Collections.unmodifiableList(skippedRows));
+            return multiImageEnvelope(out, images);
+        } catch (RuntimeException failure) {
+            return envelope(Map.of("ok", false, "error", errorCode(failure)));
+        }
+    }
+
+    private Map<String, Object> applyDeclarative(final Map<String, Object> args) {
+        try {
+            for (final String key : args.keySet()) {
+                if (!APPLY_DECLARATIVE_ARGS.contains(key)) {
+                    throw new IllegalArgumentException("Unexpected argument: " + key);
+                }
+            }
+            final boolean dryRun = parseOptionalBoolean(args.get("dry_run"), false, "dry_run");
+            final boolean includeDescendants =
+                    parseOptionalBoolean(args.get("includeDescendantParts"), true, "includeDescendantParts");
+            final boolean applyToAll = parseOptionalBoolean(args.get("applyToAll"), false, "applyToAll");
+            final boolean useSelection = parseOptionalBoolean(args.get("useSelection"), false, "useSelection");
+
+            final boolean hasSingleId = args.containsKey("artMeshId") && args.get("artMeshId") != null;
+            final boolean hasItems = args.containsKey("items") && args.get("items") != null;
+            final boolean hasIdList = args.containsKey("artMeshIds") && args.get("artMeshIds") != null;
+            final boolean hasPartList = args.containsKey("partIds") && args.get("partIds") != null;
+            final boolean hasSharedRecipe = args.containsKey("recipe") && args.get("recipe") != null;
+
+            final double defaultOuterMargin = parseOptionalDouble(
+                    args.get("outer_margin_px"),
+                    DeclarativeMeshRecipe.DEFAULT_OUTER_MARGIN_PX,
+                    DeclarativeMeshRecipe.MIN_OUTER_MARGIN_PX,
+                    DeclarativeMeshRecipe.MAX_OUTER_MARGIN_PX,
+                    "outer_margin_px");
+            final int defaultAlphaThreshold = parseOptionalInt(
+                    args.get("alpha_threshold"),
+                    DeclarativeMeshRecipe.DEFAULT_ALPHA_THRESHOLD,
+                    DeclarativeMeshRecipe.MIN_ALPHA_THRESHOLD,
+                    DeclarativeMeshRecipe.MAX_ALPHA_THRESHOLD,
+                    "alpha_threshold");
+            final int defaultMaxVertices = parseOptionalInt(
+                    args.get("max_vertices"),
+                    DeclarativeMeshRecipe.DEFAULT_MAX_VERTICES,
+                    DeclarativeMeshRecipe.MIN_MAX_VERTICES,
+                    DeclarativeMeshRecipe.MAX_MAX_VERTICES,
+                    "max_vertices");
+
+            if (hasItems
+                    && (hasSingleId || hasIdList || hasPartList || applyToAll || useSelection || hasSharedRecipe)) {
+                throw new IllegalArgumentException(
+                        "items cannot be combined with artMeshId, artMeshIds, partIds, applyToAll, useSelection, or top-level recipe");
+            }
+            if (hasSingleId && (hasIdList || hasPartList || applyToAll || useSelection)) {
+                throw new IllegalArgumentException(
+                        "artMeshId cannot be combined with artMeshIds, partIds, applyToAll, or useSelection");
+            }
+            if (useSelection && (hasIdList || hasPartList || applyToAll)) {
+                throw new IllegalArgumentException(
+                        "useSelection cannot be combined with artMeshIds, partIds, or applyToAll");
+            }
+
+            final DeclarativeMeshRecipe sharedRecipe =
+                    hasSharedRecipe ? parseRecipeObject(args.get("recipe"), "recipe") : null;
+            final CubismModel model = context.get().model();
+            final List<DeclarativeTargetSpec> plannedTargets = new ArrayList<>();
+            final boolean isBatchScope;
+
+            if (hasSingleId) {
+                final String artMeshId = McpDomainSupport.text(args.get("artMeshId"), MAX_ID_LENGTH);
+                plannedTargets.add(
+                        new DeclarativeTargetSpec(model.drawables().find(new ArtMeshId(artMeshId)), sharedRecipe));
+                isBatchScope = false;
+            } else if (hasItems) {
+                if (!(args.get("items") instanceof List<?> rawItems)
+                        || rawItems.isEmpty()
+                        || rawItems.size() > MAX_EXPLICIT_TARGETS) {
+                    throw new IllegalArgumentException(
+                            "items must contain between 1 and " + MAX_EXPLICIT_TARGETS + " entries");
+                }
+                final Set<String> seen = new HashSet<>();
+                for (final Object rawItem : rawItems) {
+                    if (!(rawItem instanceof Map<?, ?> itemMap)) {
+                        throw new IllegalArgumentException("Each items entry must be an object");
+                    }
+                    for (final Object rawKey : itemMap.keySet()) {
+                        if (!(rawKey instanceof String key) || !APPLY_ITEM_ARGS.contains(key)) {
+                            throw new IllegalArgumentException("Unexpected field in items[]: " + rawKey);
+                        }
+                    }
+                    final String itemId = McpDomainSupport.text(itemMap.get("artMeshId"), MAX_ID_LENGTH);
+                    if (!seen.add(itemId)) {
+                        throw new IllegalArgumentException("Duplicate artMeshId in items: " + itemId);
+                    }
+                    final DeclarativeMeshRecipe itemRecipe = itemMap.get("recipe") == null
+                            ? null
+                            : parseRecipeObject(itemMap.get("recipe"), "items[].recipe");
+                    plannedTargets.add(
+                            new DeclarativeTargetSpec(model.drawables().find(new ArtMeshId(itemId)), itemRecipe));
+                }
+                isBatchScope = true;
+            } else if (useSelection) {
+                if (!selectionQuery.isAvailable()) {
+                    return envelope(Map.of("ok", false, "error", ERROR_SELECTION_UNAVAILABLE));
+                }
+                final SelectionTargets sel = resolveSelectionTargets(model, includeDescendants);
+                if (sel == null) {
+                    return envelope(Map.of("ok", false, "error", ERROR_SELECTION_UNAVAILABLE));
+                }
+                if (sel.drawables().isEmpty()) {
+                    return envelope(Map.of("ok", false, "error", ERROR_NO_SELECTION));
+                }
+                for (final Drawable d : sel.drawables()) {
+                    plannedTargets.add(new DeclarativeTargetSpec(d, sharedRecipe));
+                }
+                isBatchScope = true;
+            } else if (hasIdList || hasPartList || applyToAll) {
+                for (final Drawable d : resolveTargets(model, args, applyToAll, includeDescendants)) {
+                    plannedTargets.add(new DeclarativeTargetSpec(d, sharedRecipe));
+                }
+                isBatchScope = true;
+            } else {
+                throw new IllegalArgumentException(
+                        "Specify artMeshId, items, useSelection=true, artMeshIds, partIds, or applyToAll=true");
+            }
+
+            final boolean skipUnavailable =
+                    parseOptionalBoolean(args.get("skipUnavailable"), isBatchScope, "skipUnavailable");
+
+            // Solve and manifold-validate every target in memory before opening any Editor transaction.
+            final List<SolvedTarget> writableTargets = new ArrayList<>(plannedTargets.size());
+            final List<Map<String, Object>> resultRows = new ArrayList<>(plannedTargets.size());
+            int skippedCount = 0;
+            int failedCount = 0;
+            String firstFailureError = null;
+            String firstFailureMessage = null;
+            String firstFailureId = null;
+            Map<String, Object> firstFailureQuality = null;
+
+            for (final DeclarativeTargetSpec target : plannedTargets) {
+                final String id = target.drawable().id().value();
+                final Optional<TexturePixels> maybeTexture = target.drawable().texturePixels();
+                if (maybeTexture.isEmpty()) {
+                    if (!isBatchScope || !skipUnavailable) {
+                        return declarativeError(
+                                ERROR_TEXTURE_UNAVAILABLE,
+                                "Target ArtMesh exposes no texture pixels",
+                                id,
+                                dryRun,
+                                TX_STATUS_REJECTED_GATE,
+                                null);
+                    }
+                    skippedCount++;
+                    resultRows.add(batchRow(id, null, null, STATUS_SKIPPED, ERROR_TEXTURE_UNAVAILABLE));
+                    continue;
+                }
+                final SolveResult solved;
+                try {
+                    final ArtMeshGeometry existing = target.drawable().geometry();
+                    solved = solveDeclarativeTarget(
+                            existing,
+                            maybeTexture.orElseThrow(),
+                            target.recipe(),
+                            defaultOuterMargin,
+                            defaultAlphaThreshold,
+                            defaultMaxVertices);
+                } catch (IllegalStateException | IllegalArgumentException solveFailure) {
+                    if (!isBatchScope || !skipUnavailable) {
+                        throw solveFailure;
+                    }
+                    skippedCount++;
+                    resultRows.add(batchRow(id, null, null, STATUS_SKIPPED, ERROR_SOLVE_FAILED));
+                    continue;
+                }
+
+                final QualityReport quality = solved.quality();
+                if (!solved.isWritable()) {
+                    final String detail = truncateMessage(String.join(VIOLATION_SEPARATOR, quality.violations()));
+                    final String msg = detail.isEmpty() ? "Generated mesh failed manifold validation" : detail;
+                    if (!isBatchScope || !skipUnavailable) {
+                        return declarativeError(
+                                ERROR_QUALITY_GATE,
+                                msg,
+                                id,
+                                dryRun,
+                                dryRun ? TX_STATUS_DRY_RUN_FAILED : TX_STATUS_REJECTED_GATE,
+                                quality.toMap());
+                    }
+                    failedCount++;
+                    if (firstFailureError == null) {
+                        firstFailureError = ERROR_QUALITY_GATE;
+                        firstFailureMessage = msg;
+                        firstFailureId = id;
+                        firstFailureQuality = quality.toMap();
+                    }
+                    resultRows.add(batchRow(
+                            id, solved.recipe().topology().wireName(), quality, STATUS_FAILED, ERROR_QUALITY_GATE));
+                    continue;
+                }
+
+                writableTargets.add(new SolvedTarget(target.drawable(), solved));
+                resultRows.add(batchRow(
+                        id,
+                        solved.recipe().topology().wireName(),
+                        quality,
+                        dryRun ? STATUS_DRY_RUN_READY : STATUS_APPLIED,
+                        null));
+            }
+
+            if (writableTargets.isEmpty()) {
+                if (failedCount > 0) {
+                    return declarativeError(
+                            firstFailureError,
+                            firstFailureMessage,
+                            firstFailureId,
+                            dryRun,
+                            dryRun ? TX_STATUS_DRY_RUN_FAILED : TX_STATUS_REJECTED_GATE,
+                            firstFailureQuality);
+                }
+                return envelope(declarativeBatchEmptyPayload(dryRun, skippedCount, resultRows));
+            }
+
+            if (dryRun) {
+                return envelope(declarativeSuccessPayload(
+                        writableTargets.get(0),
+                        true,
+                        false,
+                        TX_STATUS_DRY_RUN,
+                        null,
+                        writableTargets.size(),
+                        skippedCount,
+                        failedCount,
+                        resultRows));
+            }
+
+            final AuthoringTransactionService transactions = cubism.authoringTransactions();
+            String lastTxStatus = AuthoringTransactionOutcome.COMMITTED.name();
+            String lastHistoryEntryId = null;
+            for (int start = 0; start < writableTargets.size(); start += AUTO_MESH_BATCH_SIZE) {
+                final int end = Math.min(writableTargets.size(), start + AUTO_MESH_BATCH_SIZE);
+                final List<SolvedTarget> chunk = writableTargets.subList(start, end);
+                final AuthoringTransactionResult<Void> txResult =
+                        transactions.execute(AuthoringTransactionOptions.of(DECLARATIVE_TX_LABEL), () -> {
+                            for (final SolvedTarget item : chunk) {
+                                item.drawable().replaceGeometry(item.solved().geometry());
+                            }
+                            return null;
+                        });
+                if (txResult != null && !txResult.successful()) {
+                    final String txError = txResult.outcome() == AuthoringTransactionOutcome.UNAVAILABLE
+                            ? ERROR_UNAVAILABLE
+                            : "TRANSACTION_" + txResult.outcome().name();
+                    final String diag =
+                            txResult.diagnosticId().orElse(txResult.outcome().name());
+                    final SolvedTarget first = chunk.get(0);
+                    return declarativeError(
+                            txError,
+                            "Authoring transaction did not commit: " + diag,
+                            first.drawable().id().value(),
+                            false,
+                            txResult.outcome().name(),
+                            first.solved().quality().toMap());
+                }
+                if (txResult != null) {
+                    lastTxStatus = txResult.outcome().name();
+                    lastHistoryEntryId = txResult.receipt()
+                            .flatMap(AuthoringTransactionReceipt::historyEntryId)
+                            .orElse(lastHistoryEntryId);
+                }
+            }
+            return envelope(declarativeSuccessPayload(
+                    writableTargets.get(0),
+                    false,
+                    true,
+                    lastTxStatus,
+                    lastHistoryEntryId,
+                    writableTargets.size(),
+                    skippedCount,
+                    failedCount,
+                    resultRows));
+        } catch (RuntimeException failure) {
+            final String code = errorCode(failure);
+            final var err = new LinkedHashMap<String, Object>();
+            err.put("ok", false);
+            err.put("error", code);
+            final String msg = truncateMessage(failure.getMessage());
+            if (!msg.isEmpty()) {
+                err.put("message", msg);
+            }
+            if (ERROR_UNAVAILABLE.equals(code)) {
+                err.put("applied", false);
+                err.put("transactionStatus", AuthoringTransactionOutcome.UNAVAILABLE.name());
+            }
+            return envelope(Collections.unmodifiableMap(err));
+        }
+    }
+
+    private static DeclarativeMeshRecipe parseRecipeObject(final Object raw, final String fieldName) {
+        if (!(raw instanceof Map<?, ?> map)) {
+            throw new IllegalArgumentException(fieldName + " must be a declarative topology JSON object");
+        }
+        return DeclarativeMeshRecipe.fromMap(map);
+    }
+
+    private static SolveResult solveDeclarativeTarget(
+            final ArtMeshGeometry existing,
+            final TexturePixels texture,
+            final DeclarativeMeshRecipe explicitRecipe,
+            final double defaultOuterMargin,
+            final int defaultAlphaThreshold,
+            final int defaultMaxVertices) {
+        if (explicitRecipe != null) {
+            return DeclarativeMeshEngine.solve(existing, texture, explicitRecipe);
+        }
+        final int padding =
+                Math.max(MIN_SOLVE_PADDING_PX, (int) Math.ceil(defaultOuterMargin) + MARGIN_PADDING_SLACK_PX);
+        final CroppedAlphaContext alphaContext =
+                CoordinateFrames.extract(existing, texture, defaultAlphaThreshold, padding);
+        final SilhouetteSummary summary = SilhouetteAnalyzer.analyze(alphaContext);
+        final DeclarativeMeshRecipe base = summary.recommendedRecipe();
+        final DeclarativeMeshRecipe tuned = new DeclarativeMeshRecipe(
+                base.schemaVersion(),
+                base.topology(),
+                defaultOuterMargin,
+                defaultAlphaThreshold,
+                defaultMaxVertices,
+                base.concentricRadial(),
+                base.medialAxisStrip(),
+                base.contourOffsetGrid(),
+                base.featureAnchoredPatch());
+        return DeclarativeMeshEngine.solveCropped(alphaContext, tuned);
+    }
+
+    /**
+     * Resolves ArtMeshes from the active Editor selection, unifying typed selection lists with the
+     * host's untyped {@code selectedModelObjectIds} view and expanding selected Parts and Deformers
+     * into their contained ArtMeshes in stable document order.
+     */
+    private SelectionTargets resolveSelectionTargets(final CubismModel model, final boolean includeDescendantParts) {
+        final Set<String> candidateMeshIds = new LinkedHashSet<>();
+        final Set<String> candidateObjectIds = new LinkedHashSet<>();
+        final Set<String> candidateDeformerIds = new LinkedHashSet<>();
+        try {
+            final SelectionSummary summary = selectionQuery.currentSelection();
+            if (summary != null) {
+                for (final ArtMeshId id : summary.selectedArtMeshIds()) {
+                    candidateMeshIds.add(id.value());
+                }
+                for (final DeformerId id : summary.selectedDeformerIds()) {
+                    candidateDeformerIds.add(id.value());
+                }
+                for (final ModelObjectId id : summary.selectedModelObjectIds()) {
+                    candidateObjectIds.add(id.value());
+                }
+            }
+            for (final ModelObjectId id : safeSelectedIds(HierarchyNode.Kind.ART_MESH)) {
+                candidateMeshIds.add(id.value());
+            }
+            for (final ModelObjectId id : safeSelectedIds(HierarchyNode.Kind.PART)) {
+                candidateObjectIds.add(id.value());
+            }
+            for (final ModelObjectId id : safeSelectedIds(HierarchyNode.Kind.DEFORMER)) {
+                candidateDeformerIds.add(id.value());
+            }
+        } catch (CubismServiceException unavailable) {
+            return null;
+        }
+        final List<Drawable> all = model.drawables().all();
+        final Map<String, Drawable> byId = new LinkedHashMap<>(all.size());
+        for (final Drawable d : all) {
+            byId.put(d.id().value(), d);
+        }
+        final Map<String, Drawable> resolved = new LinkedHashMap<>();
+        for (final String id : candidateMeshIds) {
+            final Drawable d = byId.get(id);
+            if (d != null) {
+                resolved.put(id, d);
+            }
+        }
+        // Real Cubism hosts publish selected ArtMeshes, Parts, and Deformers inside selectedModelObjectIds.
+        for (final String id : candidateObjectIds) {
+            final Drawable d = byId.get(id);
+            if (d != null) {
+                resolved.put(id, d);
+            }
+        }
+        if (!candidateObjectIds.isEmpty()) {
+            final List<String> knownPartRoots = new ArrayList<>();
+            final Set<String> modelPartIds = new HashSet<>();
+            for (final Part p : model.parts().all()) {
+                modelPartIds.add(p.id().value());
+            }
+            for (final String id : candidateObjectIds) {
+                if (modelPartIds.contains(id)) {
+                    knownPartRoots.add(id);
+                }
+            }
+            if (!knownPartRoots.isEmpty()) {
+                final Set<String> partScope = collectPartScope(model, knownPartRoots, includeDescendantParts);
+                for (final Drawable d : all) {
+                    final String partId = d.parentPartId().map(p -> p.value()).orElse(null);
+                    if (partId != null && partScope.contains(partId)) {
+                        resolved.put(d.id().value(), d);
+                    }
+                }
+            }
+        }
+        final List<ModelObjectId> deformerCandidates = new ArrayList<>();
+        for (final String id : candidateDeformerIds) {
+            deformerCandidates.add(new ModelObjectId(id));
+        }
+        for (final String id : candidateObjectIds) {
+            if (!byId.containsKey(id) && !candidateDeformerIds.contains(id)) {
+                deformerCandidates.add(new ModelObjectId(id));
+            }
+        }
+        if (!deformerCandidates.isEmpty()) {
+            final Set<String> deformerScope = collectDeformerSubtrees(model, deformerCandidates);
+            if (!deformerScope.isEmpty()) {
+                for (final Drawable d : all) {
+                    final String defId = safeParentDeformerId(d);
+                    if (defId != null && deformerScope.contains(defId)) {
+                        resolved.put(d.id().value(), d);
+                    }
+                }
+            }
+        }
+        return new SelectionTargets(List.copyOf(resolved.values()), List.copyOf(resolved.keySet()));
+    }
+
+    private List<ModelObjectId> safeSelectedIds(final HierarchyNode.Kind kind) {
+        try {
+            final List<ModelObjectId> ids = selectionQuery.selectedIds(kind);
+            return ids == null ? List.of() : ids;
+        } catch (CubismServiceException | RuntimeException ignored) {
+            return List.of();
+        }
+    }
+
+    private static Set<String> collectDeformerSubtrees(final CubismModel model, final List<ModelObjectId> rootIds) {
+        final List<Deformer> allDeformers;
+        try {
+            allDeformers = model.deformers().all();
+        } catch (RuntimeException unavailable) {
+            return Set.of();
+        }
+        final Map<String, List<String>> childrenByParent = new HashMap<>();
+        final Set<String> known = new HashSet<>();
+        for (final Deformer d : allDeformers) {
+            final String id = d.id().value();
+            known.add(id);
+            final Optional<DeformerId> parent = safeDeformerParent(d);
+            parent.ifPresent(p -> childrenByParent
+                    .computeIfAbsent(p.value(), ignored -> new ArrayList<>())
+                    .add(id));
+        }
+        final Set<String> scope = new LinkedHashSet<>();
+        final List<String> queue = new ArrayList<>();
+        for (final ModelObjectId root : rootIds) {
+            if (known.contains(root.value()) && scope.add(root.value())) {
+                queue.add(root.value());
+            }
+        }
+        for (int i = 0; i < queue.size(); i++) {
+            for (final String child : childrenByParent.getOrDefault(queue.get(i), List.of())) {
+                if (scope.add(child)) {
+                    queue.add(child);
+                }
+            }
+        }
+        return scope;
+    }
+
+    private static Optional<DeformerId> safeDeformerParent(final Deformer deformer) {
+        try {
+            return deformer.parentDeformerId();
+        } catch (RuntimeException ignored) {
+            return Optional.empty();
+        }
+    }
+
+    private static String safeParentDeformerId(final Drawable drawable) {
+        try {
+            return drawable.parentDeformerId().map(DeformerId::value).orElse(null);
+        } catch (RuntimeException ignored) {
+            return null;
+        }
+    }
+
+    private static Map<String, Object> batchRow(
+            final String artMeshId,
+            final String topology,
+            final QualityReport quality,
+            final String status,
+            final String error) {
+        final var row = new LinkedHashMap<String, Object>();
+        row.put("artMeshId", artMeshId);
+        row.put("status", status);
+        if (topology != null) {
+            row.put("topology", topology);
+        }
+        if (quality != null) {
+            row.put("vertexCount", quality.vertexCount());
+            row.put("triangleCount", quality.triangleCount());
+            row.put("outerBoundaryEdgeCount", quality.outerBoundaryEdgeCount());
+            row.put("minInteriorAngleDeg", quality.minInteriorAngleDeg());
+            row.put("passed", quality.passed());
+        }
+        if (error != null) {
+            row.put("error", error);
+        }
+        return Collections.unmodifiableMap(row);
+    }
+
+    private static Map<String, Object> declarativeSuccessPayload(
+            final SolvedTarget primary,
+            final boolean dryRun,
+            final boolean applied,
+            final String transactionStatus,
+            final String historyEntryId,
+            final int processedCount,
+            final int skippedCount,
+            final int failedCount,
+            final List<Map<String, Object>> resultRows) {
+        final SolveResult solved = primary.solved();
+        final QualityReport quality = solved.quality();
+        final var out = new LinkedHashMap<String, Object>();
+        out.put("ok", true);
+        out.put("artMeshId", primary.drawable().id().value());
+        out.put("dry_run", dryRun);
+        out.put("applied", applied);
+        out.put("transactionStatus", transactionStatus);
+        out.put("historyEntryId", historyEntryId);
+        out.put("topology", solved.recipe().topology().wireName());
+        out.put("vertexCount", quality.vertexCount());
+        out.put("triangleCount", quality.triangleCount());
+        out.put("outerBoundaryEdgeCount", quality.outerBoundaryEdgeCount());
+        out.put("minInteriorAngleDeg", quality.minInteriorAngleDeg());
+        out.put("quality", quality.toMap());
+        out.put("coordinateFrames", coordinateFramesMap(solved.context().frames()));
+        out.put("processedCount", processedCount);
+        out.put("skippedCount", skippedCount);
+        out.put("failedCount", failedCount);
+        out.put(
+                "results",
+                resultRows.size() <= MAX_REPORTED_MESH_ROWS
+                        ? Collections.unmodifiableList(resultRows)
+                        : Collections.unmodifiableList(resultRows.subList(0, MAX_REPORTED_MESH_ROWS)));
+        return Collections.unmodifiableMap(out);
+    }
+
+    private static Map<String, Object> declarativeBatchEmptyPayload(
+            final boolean dryRun, final int skippedCount, final List<Map<String, Object>> resultRows) {
+        final var out = new LinkedHashMap<String, Object>();
+        out.put("ok", true);
+        out.put("dry_run", dryRun);
+        out.put("applied", false);
+        out.put("transactionStatus", dryRun ? TX_STATUS_DRY_RUN : AuthoringTransactionOutcome.NO_CHANGE.name());
+        out.put("historyEntryId", null);
+        out.put("processedCount", 0);
+        out.put("skippedCount", skippedCount);
+        out.put("failedCount", 0);
+        out.put(
+                "results",
+                resultRows.size() <= MAX_REPORTED_MESH_ROWS
+                        ? Collections.unmodifiableList(resultRows)
+                        : Collections.unmodifiableList(resultRows.subList(0, MAX_REPORTED_MESH_ROWS)));
+        return Collections.unmodifiableMap(out);
+    }
+
+    private record SelectionTargets(List<Drawable> drawables, List<String> ids) {}
+
+    private record DeclarativeTargetSpec(Drawable drawable, DeclarativeMeshRecipe recipe) {}
+
+    private record SolvedTarget(Drawable drawable, SolveResult solved) {}
+
+    private static Map<String, Object> declarativeError(
+            final String error,
+            final String message,
+            final String artMeshId,
+            final boolean dryRun,
+            final String transactionStatus,
+            final Map<String, Object> quality) {
+        final var out = new LinkedHashMap<String, Object>();
+        out.put("ok", false);
+        out.put("error", error);
+        out.put("message", truncateMessage(message));
+        out.put("artMeshId", artMeshId);
+        out.put("dry_run", dryRun);
+        out.put("applied", false);
+        out.put("transactionStatus", transactionStatus);
+        if (quality != null) {
+            out.put("quality", quality);
+        }
+        return envelope(Collections.unmodifiableMap(out));
+    }
+
+    private static Map<String, Object> coordinateFramesMap(final CoordinateFrames frames) {
+        final var map = new LinkedHashMap<String, Object>();
+        map.put("rasterWidth", frames.rasterWidth());
+        map.put("rasterHeight", frames.rasterHeight());
+        map.put("cropRect", rectMap(frames.cropRect()));
+        map.put("tightAlphaRect", rectMap(frames.tightAlphaRect()));
+        return Collections.unmodifiableMap(map);
+    }
+
+    private static Map<String, Object> rectMap(final CropRect rect) {
+        final var map = new LinkedHashMap<String, Object>();
+        map.put("x", rect.x());
+        map.put("y", rect.y());
+        map.put("width", rect.width());
+        map.put("height", rect.height());
+        return Collections.unmodifiableMap(map);
+    }
+
+    private static String safeDrawableName(final Drawable drawable, final String fallback) {
+        try {
+            final String name = drawable.name();
+            return name == null || name.isBlank() ? fallback : name;
+        } catch (RuntimeException ignored) {
+            return fallback;
+        }
+    }
+
+    private static String truncateMessage(final String raw) {
+        if (raw == null || raw.isBlank()) {
+            return "";
+        }
+        final String stripped = raw.strip();
+        return stripped.length() <= MAX_MESSAGE_LENGTH ? stripped : stripped.substring(0, MAX_MESSAGE_LENGTH);
     }
 
     private Map<String, Object> replaceGeometry(final Map<String, Object> args) {
@@ -666,11 +1615,18 @@ final class McpArtMeshGeometryDomain {
     }
 
     private static Map<String, Object> imageEnvelope(final Map<String, Object> output, final String pngBase64) {
+        return multiImageEnvelope(output, pngBase64 == null ? List.of() : List.of(pngBase64));
+    }
+
+    private static Map<String, Object> multiImageEnvelope(
+            final Map<String, Object> output, final List<String> pngBase64List) {
         final Map<String, Object> safe = McpJsonSupport.encodable(output);
-        final var content = new ArrayList<Map<String, Object>>();
+        final var content = new ArrayList<Map<String, Object>>(1 + pngBase64List.size());
         content.add(Map.of("type", "text", "text", Json.stringify(safe)));
-        if (pngBase64 != null) {
-            content.add(Map.of("type", "image", "mimeType", "image/png", "data", pngBase64));
+        for (final String png : pngBase64List) {
+            if (png != null) {
+                content.add(Map.of("type", "image", "mimeType", "image/png", "data", png));
+            }
         }
         return Map.of(
                 "content",
@@ -824,6 +1780,349 @@ final class McpArtMeshGeometryDomain {
                 output,
                 "annotations",
                 Map.of("readOnlyHint", true, "destructiveHint", false, "idempotentHint", true, "openWorldHint", false));
+    }
+
+    private static Map<String, Object> inspectSilhouetteDefinition() {
+        final var idSchema = Map.<String, Object>of("type", "string", "minLength", 1, "maxLength", MAX_ID_LENGTH);
+        final var props = new LinkedHashMap<String, Object>();
+        props.put("artMeshId", idSchema);
+        props.put("artMeshIds", array(idSchema, 1, MAX_EXPLICIT_TARGETS));
+        props.put("partIds", array(idSchema, 1, MAX_EXPLICIT_TARGETS));
+        props.put("includeDescendantParts", Map.of("type", "boolean"));
+        props.put("applyToAll", Map.of("type", "boolean"));
+        props.put("useSelection", Map.of("type", "boolean"));
+        props.put(
+                "alphaThreshold",
+                Map.of(
+                        "type",
+                        "integer",
+                        "minimum",
+                        DeclarativeMeshRecipe.MIN_ALPHA_THRESHOLD,
+                        "maximum",
+                        DeclarativeMeshRecipe.MAX_ALPHA_THRESHOLD));
+        props.put(
+                "paddingPixels",
+                Map.of("type", "integer", "minimum", 0, "maximum", McpSilhouetteRenderer.MAX_SILHOUETTE_PADDING_PX));
+        props.put(
+                "maxDimension",
+                Map.of(
+                        "type",
+                        "integer",
+                        "minimum",
+                        McpSilhouetteRenderer.MIN_SILHOUETTE_DIM,
+                        "maximum",
+                        McpSilhouetteRenderer.MAX_SILHOUETTE_DIM));
+        props.put("maxImages", Map.of("type", "integer", "minimum", 0, "maximum", MAX_SILHOUETTE_BATCH_IMAGES));
+        props.put("includeBodyOverview", Map.of("type", "boolean"));
+        props.put(
+                "bodyOverviewMaxDimension",
+                Map.of(
+                        "type",
+                        "integer",
+                        "minimum",
+                        McpSilhouetteRenderer.MIN_BODY_OVERVIEW_DIM,
+                        "maximum",
+                        McpSilhouetteRenderer.MAX_BODY_OVERVIEW_DIM));
+        props.put("overlayCurrentMesh", Map.of("type", "boolean"));
+        final var input =
+                Map.of("type", "object", "properties", props, "required", List.of(), "additionalProperties", false);
+
+        final var rectSchema = rectSchema();
+        final var uvPointSchema = object(Map.of("u", Map.of("type", "number"), "v", Map.of("type", "number")));
+        final var currentMesh = object(Map.of(
+                "vertexCount",
+                Map.of("type", "integer", "minimum", 0),
+                "triangleCount",
+                Map.of("type", "integer", "minimum", 0)));
+        final var normBounds = object(Map.of(
+                "minX",
+                Map.of("type", "number"),
+                "minY",
+                Map.of("type", "number"),
+                "maxX",
+                Map.of("type", "number"),
+                "maxY",
+                Map.of("type", "number")));
+        final var nullableNormBounds = Map.of("oneOf", List.of(normBounds, Map.of("type", "null")));
+        final var nullablePosInt =
+                Map.of("oneOf", List.of(Map.of("type", "integer", "minimum", 1), Map.of("type", "null")));
+        final var nullableNonNegInt =
+                Map.of("oneOf", List.of(Map.of("type", "integer", "minimum", 0), Map.of("type", "null")));
+
+        final var silhouetteFields = new LinkedHashMap<String, Object>();
+        silhouetteFields.put("rasterWidth", Map.of("type", "integer", "minimum", 1));
+        silhouetteFields.put("rasterHeight", Map.of("type", "integer", "minimum", 1));
+        silhouetteFields.put("cropRect", rectSchema);
+        silhouetteFields.put("tightAlphaRect", rectSchema);
+        silhouetteFields.put("cropAspectRatio", Map.of("type", "number"));
+        silhouetteFields.put("opaquePixelCount", Map.of("type", "integer", "minimum", 0));
+        silhouetteFields.put("opaqueAreaRatio", Map.of("type", "number"));
+        silhouetteFields.put("opaqueAreaRatioInCrop", Map.of("type", "number"));
+        silhouetteFields.put("centroidCropUv", uvPointSchema);
+        silhouetteFields.put("poleOfInaccessibilityCropUv", uvPointSchema);
+        silhouetteFields.put("solidity", Map.of("type", "number"));
+        silhouetteFields.put("elongationRatio", Map.of("type", "number"));
+        silhouetteFields.put("principalAngleDeg", Map.of("type", "number"));
+        silhouetteFields.put("estimatedPeakCount", Map.of("type", "integer", "minimum", 0));
+        silhouetteFields.put("estimatedValleyCount", Map.of("type", "integer", "minimum", 0));
+        silhouetteFields.put("radialModulationRatio", Map.of("type", "number"));
+        silhouetteFields.put("skeletonLengthPx", Map.of("type", "number"));
+        silhouetteFields.put("meanHalfWidthPx", Map.of("type", "number"));
+        silhouetteFields.put("maxHalfWidthPx", Map.of("type", "number"));
+        silhouetteFields.put("lengthToWidthRatio", Map.of("type", "number"));
+        silhouetteFields.put("shapeHint", Map.of("type", "string", "minLength", 1));
+        silhouetteFields.put(
+                "suggestedTopology",
+                Map.of(
+                        "type",
+                        "string",
+                        "enum",
+                        List.of(
+                                "concentric_radial",
+                                "medial_axis_strip",
+                                "contour_offset_grid",
+                                "feature_anchored_patch")));
+        silhouetteFields.put("recommendedRecipe", DeclarativeMeshRecipe.jsonSchema());
+        final var silhouetteObj = object(silhouetteFields);
+        final var framesObj = coordinateFramesSchema();
+
+        final var targetRowFields = new LinkedHashMap<String, Object>();
+        targetRowFields.put("artMeshId", idSchema);
+        targetRowFields.put("artMeshName", idSchema);
+        targetRowFields.put("currentMesh", currentMesh);
+        targetRowFields.put("imageIndex", nullableNonNegInt);
+        targetRowFields.put("imageWidth", nullablePosInt);
+        targetRowFields.put("imageHeight", nullablePosInt);
+        targetRowFields.put("coordinateFrames", framesObj);
+        targetRowFields.put("silhouette", silhouetteObj);
+
+        final var skippedRow = object(Map.of(
+                "artMeshId",
+                idSchema,
+                "reason",
+                Map.of("type", "string", "minLength", 1, "maxLength", MAX_MESSAGE_LENGTH)));
+
+        final var okFields = new LinkedHashMap<String, Object>();
+        okFields.put("ok", Map.of("const", true));
+        okFields.put("artMeshId", idSchema);
+        okFields.put("artMeshName", idSchema);
+        okFields.put("selectionResolved", Map.of("type", "boolean"));
+        okFields.put("selectedArtMeshIds", array(idSchema, 0, MAX_EXPLICIT_TARGETS));
+        okFields.put("currentMesh", currentMesh);
+        okFields.put("imageWidth", nullablePosInt);
+        okFields.put("imageHeight", nullablePosInt);
+        okFields.put("bodyOverviewIncluded", Map.of("type", "boolean"));
+        okFields.put("bodyLocationNormalized", nullableNormBounds);
+        okFields.put("coordinateFrames", framesObj);
+        okFields.put("silhouette", silhouetteObj);
+        okFields.put("totalTargetCount", Map.of("type", "integer", "minimum", 1));
+        okFields.put("inspectedCount", Map.of("type", "integer", "minimum", 1));
+        okFields.put("skippedCount", Map.of("type", "integer", "minimum", 0));
+        okFields.put("truncated", Map.of("type", "boolean"));
+        okFields.put("targets", array(object(targetRowFields), 1, MAX_EXPLICIT_TARGETS));
+        okFields.put("skipped", array(skippedRow, 0, MAX_EXPLICIT_TARGETS));
+
+        final var output = Map.of(
+                "oneOf",
+                List.of(
+                        object(okFields),
+                        object(Map.of(
+                                "ok",
+                                Map.of("const", false),
+                                "error",
+                                Map.of("type", "string", "minLength", 1, "maxLength", MAX_ERROR_LENGTH)))));
+        return Map.of(
+                "name",
+                INSPECT_SILHOUETTE,
+                "title",
+                "Inspect ArtMesh silhouette(s) and intrinsic geometry for declarative meshing",
+                "description",
+                "Inspects one or many ArtMeshes (explicit artMeshId/artMeshIds, partIds, applyToAll=true, or active Editor selection including selected ArtMeshes, Parts, and Deformers when omitted/useSelection=true). Returns cropped HD PNGs (capped by maxImages), optional full-body locating thumbnail with red highlight boxes (includeBodyOverview=true), and per-mesh intrinsic statistics with starter Schema v1 recipes.",
+                "inputSchema",
+                input,
+                "outputSchema",
+                output,
+                "annotations",
+                Map.of("readOnlyHint", true, "destructiveHint", false, "idempotentHint", true, "openWorldHint", false));
+    }
+
+    private static Map<String, Object> applyDeclarativeDefinition() {
+        final var idSchema = Map.<String, Object>of("type", "string", "minLength", 1, "maxLength", MAX_ID_LENGTH);
+        final var recipeSchema = DeclarativeMeshRecipe.jsonSchema();
+        final var itemProps = new LinkedHashMap<String, Object>();
+        itemProps.put("artMeshId", idSchema);
+        itemProps.put("recipe", recipeSchema);
+        final var itemSchema = object(itemProps, List.of("artMeshId"));
+
+        final var props = new LinkedHashMap<String, Object>();
+        props.put("artMeshId", idSchema);
+        props.put("recipe", recipeSchema);
+        props.put("items", array(itemSchema, 1, MAX_EXPLICIT_TARGETS));
+        props.put("artMeshIds", array(idSchema, 1, MAX_EXPLICIT_TARGETS));
+        props.put("partIds", array(idSchema, 1, MAX_EXPLICIT_TARGETS));
+        props.put("includeDescendantParts", Map.of("type", "boolean"));
+        props.put("applyToAll", Map.of("type", "boolean"));
+        props.put("useSelection", Map.of("type", "boolean"));
+        props.put(
+                "outer_margin_px",
+                Map.of(
+                        "type",
+                        "number",
+                        "minimum",
+                        DeclarativeMeshRecipe.MIN_OUTER_MARGIN_PX,
+                        "maximum",
+                        DeclarativeMeshRecipe.MAX_OUTER_MARGIN_PX));
+        props.put(
+                "alpha_threshold",
+                Map.of(
+                        "type",
+                        "integer",
+                        "minimum",
+                        DeclarativeMeshRecipe.MIN_ALPHA_THRESHOLD,
+                        "maximum",
+                        DeclarativeMeshRecipe.MAX_ALPHA_THRESHOLD));
+        props.put(
+                "max_vertices",
+                Map.of(
+                        "type",
+                        "integer",
+                        "minimum",
+                        DeclarativeMeshRecipe.MIN_MAX_VERTICES,
+                        "maximum",
+                        DeclarativeMeshRecipe.MAX_MAX_VERTICES));
+        props.put("skipUnavailable", Map.of("type", "boolean"));
+        props.put("dry_run", Map.of("type", "boolean"));
+        final var input =
+                Map.of("type", "object", "properties", props, "required", List.of(), "additionalProperties", false);
+
+        final var topologyEnum = Map.<String, Object>of(
+                "type",
+                "string",
+                "enum",
+                List.of("concentric_radial", "medial_axis_strip", "contour_offset_grid", "feature_anchored_patch"));
+        final var qualitySchema = qualityReportSchema();
+        final var rowProps = new LinkedHashMap<String, Object>();
+        rowProps.put("artMeshId", idSchema);
+        rowProps.put("status", Map.of("type", "string", "minLength", 1, "maxLength", MAX_ERROR_LENGTH));
+        rowProps.put("topology", topologyEnum);
+        rowProps.put("vertexCount", Map.of("type", "integer", "minimum", 0));
+        rowProps.put("triangleCount", Map.of("type", "integer", "minimum", 0));
+        rowProps.put("outerBoundaryEdgeCount", Map.of("type", "integer", "minimum", 0));
+        rowProps.put("minInteriorAngleDeg", Map.of("type", "number"));
+        rowProps.put("passed", Map.of("type", "boolean"));
+        rowProps.put("error", Map.of("type", "string", "minLength", 1, "maxLength", MAX_ERROR_LENGTH));
+        final var rowSchema = object(rowProps, List.of("artMeshId", "status"));
+
+        final var okFields = new LinkedHashMap<String, Object>();
+        okFields.put("ok", Map.of("const", true));
+        okFields.put("artMeshId", idSchema);
+        okFields.put("dry_run", Map.of("type", "boolean"));
+        okFields.put("applied", Map.of("type", "boolean"));
+        okFields.put("transactionStatus", Map.of("type", "string", "minLength", 1, "maxLength", MAX_ERROR_LENGTH));
+        okFields.put("historyEntryId", nullableString());
+        okFields.put("topology", topologyEnum);
+        okFields.put("vertexCount", Map.of("type", "integer", "minimum", 3));
+        okFields.put("triangleCount", Map.of("type", "integer", "minimum", 1));
+        okFields.put("outerBoundaryEdgeCount", Map.of("type", "integer", "minimum", 3));
+        okFields.put("minInteriorAngleDeg", Map.of("type", "number"));
+        okFields.put("quality", qualitySchema);
+        okFields.put("coordinateFrames", coordinateFramesSchema());
+        okFields.put("processedCount", Map.of("type", "integer", "minimum", 0));
+        okFields.put("skippedCount", Map.of("type", "integer", "minimum", 0));
+        okFields.put("failedCount", Map.of("type", "integer", "minimum", 0));
+        okFields.put("results", array(rowSchema, 0, MAX_REPORTED_MESH_ROWS));
+
+        final var errFields = new LinkedHashMap<String, Object>();
+        errFields.put("ok", Map.of("const", false));
+        errFields.put("error", Map.of("type", "string", "minLength", 1, "maxLength", MAX_ERROR_LENGTH));
+        errFields.put("message", Map.of("type", "string", "maxLength", MAX_MESSAGE_LENGTH));
+        errFields.put("artMeshId", idSchema);
+        errFields.put("dry_run", Map.of("type", "boolean"));
+        errFields.put("applied", Map.of("type", "boolean"));
+        errFields.put("transactionStatus", Map.of("type", "string", "minLength", 1, "maxLength", MAX_ERROR_LENGTH));
+        errFields.put("quality", qualitySchema);
+
+        final var output = Map.of(
+                "oneOf",
+                List.of(
+                        object(
+                                okFields,
+                                List.of(
+                                        "ok",
+                                        "dry_run",
+                                        "applied",
+                                        "transactionStatus",
+                                        "historyEntryId",
+                                        "processedCount",
+                                        "skippedCount",
+                                        "failedCount",
+                                        "results")),
+                        object(errFields, List.of("ok", "error"))));
+        return Map.of(
+                "name",
+                APPLY_DECLARATIVE,
+                "title",
+                "Apply declarative semantic ArtMesh topology (single, selection, batch, or all)",
+                "description",
+                "Solves Schema v1 declarative topology recipes (concentric_radial, medial_axis_strip, contour_offset_grid, feature_anchored_patch) in-process with outward anti-clipping margin, CDT valley clipping, and manifold quality gating. Supports single artMeshId, custom per-mesh items[], current Editor selection (useSelection=true, expanding selected ArtMeshes, Parts, and Deformers), artMeshIds, partIds, or applyToAll=true. Omit recipe to auto-derive each mesh's intrinsic semantic topology from its alpha silhouette. Set dry_run=true to preview without mutating; commits inside Undoable Editor transactions when dry_run=false.",
+                "inputSchema",
+                input,
+                "outputSchema",
+                output,
+                "annotations",
+                Map.of(
+                        "readOnlyHint",
+                        false,
+                        "destructiveHint",
+                        false,
+                        "idempotentHint",
+                        true,
+                        "openWorldHint",
+                        false));
+    }
+
+    private static Map<String, Object> rectSchema() {
+        return object(Map.of(
+                "x",
+                Map.of("type", "integer", "minimum", 0),
+                "y",
+                Map.of("type", "integer", "minimum", 0),
+                "width",
+                Map.of("type", "integer", "minimum", 1),
+                "height",
+                Map.of("type", "integer", "minimum", 1)));
+    }
+
+    private static Map<String, Object> coordinateFramesSchema() {
+        final var rect = rectSchema();
+        final var fields = new LinkedHashMap<String, Object>();
+        fields.put("rasterWidth", Map.of("type", "integer", "minimum", 1));
+        fields.put("rasterHeight", Map.of("type", "integer", "minimum", 1));
+        fields.put("cropRect", rect);
+        fields.put("tightAlphaRect", rect);
+        return object(fields);
+    }
+
+    private static Map<String, Object> qualityReportSchema() {
+        final var fields = new LinkedHashMap<String, Object>();
+        fields.put("passed", Map.of("type", "boolean"));
+        fields.put("vertexCount", Map.of("type", "integer", "minimum", 0));
+        fields.put("triangleCount", Map.of("type", "integer", "minimum", 0));
+        fields.put("outerBoundaryEdgeCount", Map.of("type", "integer", "minimum", 0));
+        fields.put("orphanVertexCount", Map.of("type", "integer", "minimum", 0));
+        fields.put("degenerateTriangleCount", Map.of("type", "integer", "minimum", 0));
+        fields.put("flippedTriangleCount", Map.of("type", "integer", "minimum", 0));
+        fields.put("consistentCcwWinding", Map.of("type", "boolean"));
+        fields.put("nonManifoldEdgeCount", Map.of("type", "integer", "minimum", 0));
+        fields.put("duplicateTriangleCount", Map.of("type", "integer", "minimum", 0));
+        fields.put("selfIntersectingTrianglePairs", Map.of("type", "integer", "minimum", 0));
+        fields.put("uvBoundsValid", Map.of("type", "boolean"));
+        fields.put("minInteriorAngleDeg", Map.of("type", "number"));
+        fields.put("maxInteriorAngleDeg", Map.of("type", "number"));
+        fields.put("meanMinAngleDeg", Map.of("type", "number"));
+        fields.put("opaqueCoverageRatio", Map.of("type", "number"));
+        fields.put("violations", array(Map.of("type", "string"), 0, MAX_VIOLATION_ITEMS));
+        return object(fields);
     }
 
     private static Map<String, Object> replaceGeometryDefinition() {

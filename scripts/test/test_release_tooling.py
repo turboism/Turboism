@@ -284,13 +284,13 @@ class RootReadmeTest(unittest.TestCase):
     }
 
     PAGES = {
-        "README.md": ["Disclaimer", "About", "Current Features", "Platform Support",
+        "README.md": ["Disclaimer", "About", "Screenshots", "Current Features", "Platform Support",
                       "Cubism Support", "Installation", "Development", "Documentation", "License"],
-        "README.zh-CN.md": ["免责声明", "项目简介", "当前功能", "平台支持",
+        "README.zh-CN.md": ["免责声明", "项目简介", "截图", "当前功能", "平台支持",
                             "Cubism 兼容支持", "安装", "开发", "文档", "开源协议"],
-        "README.ja.md": ["免責事項", "概要", "現在の機能", "対応プラットフォーム",
+        "README.ja.md": ["免責事項", "概要", "スクリーンショット", "現在の機能", "対応プラットフォーム",
                          "Cubism 対応状況", "インストール", "開発", "ドキュメント", "ライセンス"],
-        "README.ko.md": ["면책 조항", "소개", "현재 기능", "플랫폼 지원",
+        "README.ko.md": ["면책 조항", "소개", "스크린샷", "현재 기능", "플랫폼 지원",
                          "Cubism 지원 현황", "설치", "개발", "문서", "라이선스"],
     }
 

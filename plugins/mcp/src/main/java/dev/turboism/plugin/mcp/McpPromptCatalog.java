@@ -133,6 +133,9 @@ final class McpPromptCatalog {
                                 + " before Reversed Masks, chest or garment physics, Glue helpers and multi-stage follow-through. "
                                 + "Read " + McpGuideResources.LIVE2D_CONCEPTS
                                 + " for file-format, parameter, interpolation, physics or SDK questions. "
+                                + "Read " + McpGuideResources.CUBISM5_ADVANCED_FEATURES
+                                + " for Glue, Skinning, Apply 3D Rotation Expression, AI generators and Cubism 5.2/5.3 tools. "
+                                + "For VTuber models, keep Target SDK 5.0 for VTube Studio, which currently supports only Cubism 5.0 SDK. "
                                 + "Measure neutral proportions and calibrate turns to the artwork. "
                                 + "Check eyes, brows and the 3x3 mouth grid before head and body XYZ. "
                                 + "Fit optional attachments and physics to visible anatomy and the target frame rate. "
@@ -140,6 +143,20 @@ final class McpPromptCatalog {
                                 + "and turboism.render.pose_grid, including half-blink and diagonal open-mouth poses. "
                                 + "Use turboism.render.interpolation for between-key occlusion. Inspect intermediate poses and verify restoration. "
                                 + "Report measured travel and pending checks without private reference identifiers."),
+                prompt(
+                        "animate_live2d_model",
+                        "Animate a Live2D model",
+                        "Follow the end-to-end Live2D Cubism animation workflow using the bundled animation and concepts references.",
+                        "Read " + McpGuideResources.LIVE2D_ANIMATION_REFERENCE
+                                + " and " + McpGuideResources.LIVE2D_CONCEPTS + " before you plan the animation. "
+                                + "Confirm the output route first: embedded runtime motion or video export. "
+                                + "Set the scene size, frame rate, duration, and Work Area before keying. "
+                                + "Use Parameter Controllers, Onion Skin, and Graph Editor settings that fit the route. "
+                                + "Add anticipation, offset secondary keys, and follow-through to remove rigid motion. "
+                                + "Check loop seams with Loop Editing Support and Onion Skin. "
+                                + "Bake Parameter Controller motion before the physics bake. "
+                                + "Check frame-0 keys, hidden tracks, Work Area, and export format. "
+                                + "Report the chosen route, scene settings, loop checks, and pending visual checks."),
                 prompt(
                         "develop_turboism_plugin",
                         "Develop a Turboism plugin",

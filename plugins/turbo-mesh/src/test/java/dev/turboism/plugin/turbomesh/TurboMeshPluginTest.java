@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.plugin.turbomesh.algorithm.AdaptiveAlgorithm;
 import dev.turboism.plugin.turbomesh.algorithm.RegionAlgorithm;
+import dev.turboism.plugin.turbomesh.algorithm.SemanticTopologyAlgorithm;
 import dev.turboism.plugin.turbomesh.algorithm.TurboMeshAlgorithms;
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.cubism.CubismFacade;
@@ -218,7 +219,9 @@ class TurboMeshPluginTest {
         plugin.enable();
 
         final RecordingAlgorithmRegistry registry = (RecordingAlgorithmRegistry) context.autoMeshAlgorithms;
-        assertEquals(List.of(RegionAlgorithm.ID, AdaptiveAlgorithm.ID), registry.registeredIds());
+        assertEquals(
+                List.of(RegionAlgorithm.ID, AdaptiveAlgorithm.ID, SemanticTopologyAlgorithm.ID),
+                registry.registeredIds());
         assertEquals(6, context.contextMenu.contributions.size(), "context menus keep working");
 
         plugin.disable();

@@ -101,6 +101,17 @@ final class AlgorithmParameters {
         return canonical(id);
     }
 
+    /**
+     * Reads a text parameter.
+     *
+     * @param id declared parameter id
+     * @return the canonical text value, or the declared default when the request omits it
+     * @throws IllegalArgumentException when the id is undeclared or exceeds its length bound
+     */
+    String text(final String id) {
+        return canonical(id);
+    }
+
     private String canonical(final String id) {
         final AlgorithmParameterDescriptor descriptor = descriptors.get(id);
         if (descriptor == null) {

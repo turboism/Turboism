@@ -4,6 +4,8 @@ Use this reference to interpret Cubism documents, file formats, object types, pa
 Read it before planning edits that depend on version support or runtime export.
 The baseline workflow in `turboism://guides/modeling-reference` gives the procedure.
 `turboism://guides/advanced-rigging-reference` gives advanced modeling patterns.
+Read `turboism://guides/cubism5-advanced-features` for Glue, Skinning, 3D Rotation Expression, AI generators, and Cubism 5.2/5.3 tool procedures.
+Read `turboism://guides/live2d-animation-reference` for scene setup, keyframing, curves, seamless loops, physics and lip-sync baking, and export.
 Use one term for one object throughout a task.
 
 ## 1. File Formats and Project Boundaries
@@ -383,7 +385,14 @@ Unity projects can choose Original Workflow or the engine-native Animator workfl
 - Check default value resets after a motion ends. Unexpected blends can move facial features or limbs.
 - Keep expression blending modes explicit. `Multiply` suits additive-style deltas where the runtime supports it.
 
-### 7.4 Mask Preprocessing Across SDKs
+### 7.4 VTuber Runtime Baseline
+
+- VTube Studio and other mainstream face-tracking runtimes currently support only Cubism 5.0 SDK.
+- For VTuber models, set the Cubism Target SDK to `SDK 5.0` unless the user confirms a runtime with newer SDK support.
+- Confirm that every dependency, Blend Shape type, and runtime feature works under `SDK 5.0`. Then test the exported model in VTube Studio.
+- Use Cubism 5.2 and 5.3 render features only for video output or for a runtime that explicitly supports them.
+
+### 7.5 Mask Preprocessing Across SDKs
 
 Clipping Masks affect draw calls, mask texture memory, and frame time.
 Pre-processing technologies share mask render textures. High-definition mask modes create separate masks per draw and remove fixed count limits.

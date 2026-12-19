@@ -6,7 +6,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.sdk.cubism.CubismFacade;
+import dev.turboism.sdk.cubism.history.HistoryEntry;
+import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
+import dev.turboism.sdk.cubism.id.ModelObjectId;
 import dev.turboism.sdk.cubism.model.ArtMeshGeometry;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.Drawable;
@@ -15,6 +18,12 @@ import dev.turboism.sdk.cubism.model.Part;
 import dev.turboism.sdk.cubism.model.Parts;
 import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.cubism.model.TexturePixels;
+import dev.turboism.sdk.cubism.service.query.HierarchyNode;
+import dev.turboism.sdk.cubism.service.query.SelectionQueryService;
+import dev.turboism.sdk.cubism.service.query.SelectionSummary;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionReceipt;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionResult;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionService;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionWork;
 import dev.turboism.sdk.geometry.ConstrainedDelaunay;
@@ -23,14 +32,17 @@ import dev.turboism.sdk.ui.UiScheduler;
 import java.io.ByteArrayInputStream;
 import java.lang.reflect.Proxy;
 import java.time.Duration;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Deque;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
 
@@ -266,7 +278,417 @@ final class McpArtMeshGeometryDomainTest {
         assertEquals(Boolean.TRUE, tileData.get("ok"));
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void inspectSilhouetteResolvesSelectionReturnsBodyOverviewAndValidatesOutputSchema() throws Exception {
+        final TexturePixels flowerTex = syntheticFlowerTexture(160);
+        final ArtMeshGeometry quad = new ArtMeshGeometry(
+                List.of(new Point2(0, 0), new Point2(160, 0), new Point2(160, 160), new Point2(0, 160)),
+                List.of(new Point2(0, 0), new Point2(1, 0), new Point2(1, 1), new Point2(0, 1)),
+                List.of(0, 1, 2, 0, 2, 3));
+        final FakeDrawable flower = new FakeDrawable("ArtMeshFlower", quad, true, flowerTex);
+        final SelectionQueryService selection = selectionOf("ArtMeshFlower");
+        final McpToolCatalog catalog =
+                domainFor(List.of(flower), selection, null).tools();
+
+        // Omit artMeshId -> resolves from current Editor selection and includes full-body overview.
+        final Map<String, Object> response = catalog.call(
+                McpArtMeshGeometryDomain.INSPECT_SILHOUETTE,
+                Map.of("includeBodyOverview", true, "overlayCurrentMesh", true));
+        final Map<String, Object> data = (Map<String, Object>) response.get("structuredContent");
+        assertEquals(Boolean.TRUE, data.get("ok"));
+        assertEquals("ArtMeshFlower", data.get("artMeshId"));
+        assertEquals(Boolean.TRUE, data.get("selectionResolved"));
+        assertEquals(List.of("ArtMeshFlower"), data.get("selectedArtMeshIds"));
+        assertEquals(Boolean.TRUE, data.get("bodyOverviewIncluded"));
+        assertNotNull(data.get("bodyLocationNormalized"));
+
+        final List<Map<String, Object>> content = (List<Map<String, Object>>) response.get("content");
+        assertEquals(3, content.size(), "Expected JSON text + cropped silhouette PNG + body overview PNG");
+        assertEquals("image", content.get(1).get("type"));
+        assertEquals("image", content.get(2).get("type"));
+        assertNotNull(ImageIO.read(new ByteArrayInputStream(
+                Base64.getDecoder().decode((String) content.get(1).get("data")))));
+        assertNotNull(ImageIO.read(new ByteArrayInputStream(
+                Base64.getDecoder().decode((String) content.get(2).get("data")))));
+
+        final Map<String, Object> outputSchema = outputSchemaFor(catalog, McpArtMeshGeometryDomain.INSPECT_SILHOUETTE);
+        assertTrue(
+                McpJsonSchema.validates(data, outputSchema),
+                "inspect_silhouette output must satisfy outputSchema: " + McpJsonSchema.explain(data, outputSchema));
+
+        // Empty selection fails cleanly with NO_SELECTION.
+        final McpToolCatalog emptySelCatalog =
+                domainFor(List.of(flower), selectionOf(), null).tools();
+        final Map<String, Object> noSel = (Map<String, Object>) emptySelCatalog
+                .call(McpArtMeshGeometryDomain.INSPECT_SILHOUETTE, Map.of())
+                .get("structuredContent");
+        assertEquals(Boolean.FALSE, noSel.get("ok"));
+        assertEquals("NO_SELECTION", noSel.get("error"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void applyDeclarativeSupportsDryRunRejectsInvalidRecipeAndCommitsUndoably() {
+        final TexturePixels flowerTex = syntheticFlowerTexture(160);
+        final ArtMeshGeometry initial = new ArtMeshGeometry(
+                List.of(new Point2(0, 0), new Point2(160, 0), new Point2(160, 160), new Point2(0, 160)),
+                List.of(new Point2(0, 0), new Point2(1, 0), new Point2(1, 1), new Point2(0, 1)),
+                List.of(0, 1, 2, 0, 2, 3));
+        final FakeDrawable flower = new FakeDrawable("ArtMeshFlower", initial, true, flowerTex);
+        final UndoableTransactionHarness harness = new UndoableTransactionHarness(flower);
+        final McpToolCatalog catalog = domainFor(List.of(flower), SelectionQueryService.unavailable(), harness)
+                .tools();
+        final Map<String, Object> outputSchema = outputSchemaFor(catalog, McpArtMeshGeometryDomain.APPLY_DECLARATIVE);
+
+        final Map<String, Object> recipe = Map.of(
+                "schema_version",
+                1,
+                "topology",
+                "concentric_radial",
+                "outer_margin_px",
+                2.0,
+                "concentric_radial",
+                Map.of("ring_ratios", List.of(0.32, 0.65, 0.85)));
+
+        // Dry run validates and reports metrics without mutating drawable or opening a transaction.
+        final Map<String, Object> dryRes = catalog.call(
+                McpArtMeshGeometryDomain.APPLY_DECLARATIVE,
+                Map.of("artMeshId", "ArtMeshFlower", "recipe", recipe, "dry_run", true));
+        final Map<String, Object> dryData = (Map<String, Object>) dryRes.get("structuredContent");
+        assertEquals(Boolean.TRUE, dryData.get("ok"));
+        assertEquals(Boolean.TRUE, dryData.get("dry_run"));
+        assertEquals(Boolean.FALSE, dryData.get("applied"));
+        assertEquals("DRY_RUN", dryData.get("transactionStatus"));
+        assertEquals(0, harness.commitCount.get());
+        assertEquals(null, flower.replacedGeometry);
+        assertTrue(
+                McpJsonSchema.validates(dryData, outputSchema),
+                "dry_run output must satisfy outputSchema: " + McpJsonSchema.explain(dryData, outputSchema));
+
+        // Invalid recipe (unknown field / non-ascending ring ratios) is rejected without mutation.
+        final Map<String, Object> badRes = catalog.call(
+                McpArtMeshGeometryDomain.APPLY_DECLARATIVE,
+                Map.of(
+                        "artMeshId",
+                        "ArtMeshFlower",
+                        "recipe",
+                        Map.of(
+                                "schema_version",
+                                1,
+                                "topology",
+                                "concentric_radial",
+                                "concentric_radial",
+                                Map.of("ring_ratios", List.of(0.8, 0.3)))));
+        final Map<String, Object> badData = (Map<String, Object>) badRes.get("structuredContent");
+        assertEquals(Boolean.FALSE, badData.get("ok"));
+        assertEquals("INVALID_ARGUMENT", badData.get("error"));
+        assertEquals(0, harness.commitCount.get());
+        assertTrue(
+                McpJsonSchema.validates(badData, outputSchema),
+                "error output must satisfy outputSchema: " + McpJsonSchema.explain(badData, outputSchema));
+
+        // Commit runs inside one transaction and supports exact Undo / Redo restoration.
+        final Map<String, Object> applyRes = catalog.call(
+                McpArtMeshGeometryDomain.APPLY_DECLARATIVE,
+                Map.of("artMeshId", "ArtMeshFlower", "recipe", recipe, "dry_run", false));
+        final Map<String, Object> applyData = (Map<String, Object>) applyRes.get("structuredContent");
+        assertEquals(Boolean.TRUE, applyData.get("ok"));
+        assertEquals(Boolean.FALSE, applyData.get("dry_run"));
+        assertEquals(Boolean.TRUE, applyData.get("applied"));
+        assertEquals("COMMITTED", applyData.get("transactionStatus"));
+        assertNotNull(applyData.get("historyEntryId"));
+        assertEquals(1, harness.commitCount.get());
+        assertNotNull(flower.replacedGeometry);
+        assertTrue(
+                McpJsonSchema.validates(applyData, outputSchema),
+                "commit output must satisfy outputSchema: " + McpJsonSchema.explain(applyData, outputSchema));
+
+        final ArtMeshGeometry committedGeometry = flower.geometry;
+        harness.undo();
+        assertEquals(initial, flower.geometry, "Undo must restore pre-edit ArtMesh geometry verbatim");
+        harness.redo();
+        assertEquals(committedGeometry, flower.geometry, "Redo must restore post-edit declarative geometry verbatim");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void applyDeclarativeFailsClosedOnUnsupportedHostOrUnavailableTransactions() {
+        final TexturePixels flowerTex = syntheticFlowerTexture(160);
+        final ArtMeshGeometry initial = new ArtMeshGeometry(
+                List.of(new Point2(0, 0), new Point2(160, 0), new Point2(160, 160), new Point2(0, 160)),
+                List.of(new Point2(0, 0), new Point2(1, 0), new Point2(1, 1), new Point2(0, 1)),
+                List.of(0, 1, 2, 0, 2, 3));
+        final Map<String, Object> recipe = Map.of("schema_version", 1, "topology", "contour_offset_grid");
+
+        // Case 1: AuthoringTransactionService unavailable (e.g. unverified / legacy Cubism 5.0.00-5.0.06).
+        final FakeDrawable drawable1 = new FakeDrawable("ArtMeshLegacy", initial, true, flowerTex);
+        final McpToolCatalog unavailableTxCatalog = domainFor(
+                        List.of(drawable1),
+                        SelectionQueryService.unavailable(),
+                        AuthoringTransactionService.unavailable())
+                .tools();
+        final Map<String, Object> res1 = (Map<String, Object>) unavailableTxCatalog
+                .call(
+                        McpArtMeshGeometryDomain.APPLY_DECLARATIVE,
+                        Map.of("artMeshId", "ArtMeshLegacy", "recipe", recipe))
+                .get("structuredContent");
+        assertEquals(Boolean.FALSE, res1.get("ok"));
+        assertEquals("UNAVAILABLE", res1.get("error"));
+        assertEquals(Boolean.FALSE, res1.get("applied"));
+        assertEquals(null, drawable1.replacedGeometry, "Fail-closed host must never mutate drawable");
+
+        // Case 2: Drawable.replaceGeometry throws UnsupportedOperationException on unsupported host.
+        final FakeDrawable drawable2 = new FakeDrawable("ArtMeshReadOnly", initial, true, flowerTex, true);
+        final McpToolCatalog readOnlyCatalog = domainFor(List.of(drawable2)).tools();
+        final Map<String, Object> res2 = (Map<String, Object>) readOnlyCatalog
+                .call(
+                        McpArtMeshGeometryDomain.APPLY_DECLARATIVE,
+                        Map.of("artMeshId", "ArtMeshReadOnly", "recipe", recipe))
+                .get("structuredContent");
+        assertEquals(Boolean.FALSE, res2.get("ok"));
+        assertEquals("UNAVAILABLE", res2.get("error"));
+        assertEquals(Boolean.FALSE, res2.get("applied"));
+        assertEquals(initial, drawable2.geometry);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void inspectAndApplyDeclarativeSupportMultiSelectionBatchItemsAndApplyToAll() {
+        final ArtMeshGeometry quad = new ArtMeshGeometry(
+                List.of(new Point2(0, 0), new Point2(160, 0), new Point2(160, 160), new Point2(0, 160)),
+                List.of(new Point2(0, 0), new Point2(1, 0), new Point2(1, 1), new Point2(0, 1)),
+                List.of(0, 1, 2, 0, 2, 3));
+        final FakeDrawable flower = new FakeDrawable("ArtMeshFlower", quad, true, syntheticFlowerTexture(160));
+        final FakeDrawable ribbon = new FakeDrawable("ArtMeshRibbon", quad, true, syntheticRibbonTexture(160));
+        final FakeDrawable unbound = new FakeDrawable("ArtMeshNoTex", quad, false, null);
+        final FakeDrawable blankAlpha = new FakeDrawable(
+                "ArtMeshBlankAlpha", quad, true, new TexturePixels(64, 64, new int[64 * 64], new double[] {
+                    64, 0, 0, 0, 64, 0
+                }));
+
+        // Multi-selection inspect_silhouette({}) returns BOTH selected ArtMeshes + 2 PNGs + valid outputSchema.
+        final SelectionQueryService multiSel = selectionOf("ArtMeshFlower", "ArtMeshRibbon");
+        final McpToolCatalog catalog = domainFor(List.of(flower, ribbon, unbound, blankAlpha), multiSel, null)
+                .tools();
+        final Map<String, Object> inspectSchema = outputSchemaFor(catalog, McpArtMeshGeometryDomain.INSPECT_SILHOUETTE);
+        final Map<String, Object> applySchema = outputSchemaFor(catalog, McpArtMeshGeometryDomain.APPLY_DECLARATIVE);
+
+        final Map<String, Object> selInspect =
+                catalog.call(McpArtMeshGeometryDomain.INSPECT_SILHOUETTE, Map.of("includeBodyOverview", true));
+        final Map<String, Object> selData = (Map<String, Object>) selInspect.get("structuredContent");
+        assertEquals(Boolean.TRUE, selData.get("ok"));
+        assertEquals(Boolean.TRUE, selData.get("selectionResolved"));
+        assertEquals(2, selData.get("inspectedCount"));
+        assertEquals(0, selData.get("skippedCount"));
+        assertEquals(List.of("ArtMeshFlower", "ArtMeshRibbon"), selData.get("selectedArtMeshIds"));
+        assertEquals(Boolean.TRUE, selData.get("bodyOverviewIncluded"));
+        final List<Map<String, Object>> selContent = (List<Map<String, Object>>) selInspect.get("content");
+        assertEquals(4, selContent.size(), "Expected JSON + 2 silhouette PNGs + 1 body overview PNG");
+        assertTrue(
+                McpJsonSchema.validates(selData, inspectSchema),
+                "multi-selection inspect must satisfy outputSchema: " + McpJsonSchema.explain(selData, inspectSchema));
+
+        // apply_declarative with useSelection=true (omitting recipe) auto-derives semantic primitives for each selected
+        // mesh.
+        final Map<String, Object> selApply = (Map<String, Object>)
+                catalog.call(McpArtMeshGeometryDomain.APPLY_DECLARATIVE, Map.of("useSelection", true, "dry_run", false))
+                        .get("structuredContent");
+        assertEquals(Boolean.TRUE, selApply.get("ok"));
+        assertEquals(Boolean.TRUE, selApply.get("applied"));
+        assertEquals(2, selApply.get("processedCount"));
+        assertEquals(0, selApply.get("skippedCount"));
+        assertNotNull(flower.replacedGeometry);
+        assertNotNull(ribbon.replacedGeometry);
+        assertEquals(null, unbound.replacedGeometry, "Unselected mesh must remain untouched");
+        assertTrue(
+                McpJsonSchema.validates(selApply, applySchema),
+                "useSelection apply must satisfy outputSchema: " + McpJsonSchema.explain(selApply, applySchema));
+
+        // apply_declarative with explicit items[] applies heterogeneous recipes in one single transaction.
+        final FakeDrawable flower2 = new FakeDrawable("ArtMeshFlower", quad, true, syntheticFlowerTexture(160));
+        final FakeDrawable ribbon2 = new FakeDrawable("ArtMeshRibbon", quad, true, syntheticRibbonTexture(160));
+        final UndoableTransactionHarness batchHarness = new UndoableTransactionHarness(flower2);
+        final McpToolCatalog batchCatalog = domainFor(
+                        List.of(flower2, ribbon2, unbound, blankAlpha), multiSel, batchHarness)
+                .tools();
+        final Map<String, Object> itemsApply = (Map<String, Object>) batchCatalog
+                .call(
+                        McpArtMeshGeometryDomain.APPLY_DECLARATIVE,
+                        Map.of(
+                                "items",
+                                List.of(
+                                        Map.of(
+                                                "artMeshId",
+                                                "ArtMeshFlower",
+                                                "recipe",
+                                                Map.of("schema_version", 1, "topology", "concentric_radial")),
+                                        Map.of(
+                                                "artMeshId",
+                                                "ArtMeshRibbon",
+                                                "recipe",
+                                                Map.of("schema_version", 1, "topology", "medial_axis_strip"))),
+                                "dry_run",
+                                false))
+                .get("structuredContent");
+        assertEquals(Boolean.TRUE, itemsApply.get("ok"));
+        assertEquals(2, itemsApply.get("processedCount"));
+        assertEquals(1, batchHarness.commitCount.get(), "Batch items <= 32 must commit in ONE single Undo transaction");
+        assertTrue(
+                McpJsonSchema.validates(itemsApply, applySchema),
+                "items apply must satisfy outputSchema: " + McpJsonSchema.explain(itemsApply, applySchema));
+
+        // applyToAll=true inspects and meshes all textured ArtMeshes while cleanly skipping textureless and blank ones.
+        final Map<String, Object> allInspect = (Map<String, Object>)
+                catalog.call(McpArtMeshGeometryDomain.INSPECT_SILHOUETTE, Map.of("applyToAll", true, "maxImages", 0))
+                        .get("structuredContent");
+        assertEquals(Boolean.TRUE, allInspect.get("ok"));
+        assertEquals(4, allInspect.get("totalTargetCount"));
+        assertEquals(2, allInspect.get("inspectedCount"));
+        assertEquals(2, allInspect.get("skippedCount"));
+        assertTrue(
+                McpJsonSchema.validates(allInspect, inspectSchema),
+                "applyToAll inspect must satisfy outputSchema: " + McpJsonSchema.explain(allInspect, inspectSchema));
+
+        final Map<String, Object> allApplyDry = (Map<String, Object>) batchCatalog
+                .call(McpArtMeshGeometryDomain.APPLY_DECLARATIVE, Map.of("applyToAll", true, "dry_run", true))
+                .get("structuredContent");
+        assertEquals(Boolean.TRUE, allApplyDry.get("ok"));
+        assertEquals(Boolean.FALSE, allApplyDry.get("applied"));
+        assertEquals(2, allApplyDry.get("processedCount"));
+        assertEquals(2, allApplyDry.get("skippedCount"));
+        assertEquals(0, allApplyDry.get("failedCount"));
+        assertTrue(
+                McpJsonSchema.validates(allApplyDry, applySchema),
+                "applyToAll dry_run must satisfy outputSchema: " + McpJsonSchema.explain(allApplyDry, applySchema));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void inspectAndApplyDeclarativeResolveUntypedModelObjectSelectionFromHost() {
+        final ArtMeshGeometry quad = new ArtMeshGeometry(
+                List.of(new Point2(0, 0), new Point2(160, 0), new Point2(160, 160), new Point2(0, 160)),
+                List.of(new Point2(0, 0), new Point2(1, 0), new Point2(1, 1), new Point2(0, 1)),
+                List.of(0, 1, 2, 0, 2, 3));
+        final FakeDrawable flower = new FakeDrawable("ArtMeshFlower", quad, true, syntheticFlowerTexture(160));
+        final FakeDrawable ribbon = new FakeDrawable("ArtMeshRibbon", quad, true, syntheticRibbonTexture(160));
+
+        // Simulate Cubism 5.3.04 host selection: IDs appear only in selectedModelObjectIds, while typed lists stay
+        // empty.
+        final SelectionQueryService hostShapedSelection = new SelectionQueryService() {
+            @Override
+            public SelectionSummary currentSelection() {
+                return new SelectionSummary(
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        List.of(),
+                        List.of(),
+                        List.of(),
+                        List.of(new ModelObjectId("ArtMeshFlower")));
+            }
+
+            @Override
+            public List<ModelObjectId> selectedIds(final HierarchyNode.Kind kind) {
+                return kind == HierarchyNode.Kind.PART ? List.of(new ModelObjectId("ArtMeshFlower")) : List.of();
+            }
+        };
+        final McpToolCatalog catalog =
+                domainFor(List.of(flower, ribbon), hostShapedSelection, null).tools();
+        final Map<String, Object> inspected =
+                (Map<String, Object>) catalog.call(McpArtMeshGeometryDomain.INSPECT_SILHOUETTE, Map.of())
+                        .get("structuredContent");
+        assertEquals(Boolean.TRUE, inspected.get("ok"));
+        assertEquals(Boolean.TRUE, inspected.get("selectionResolved"));
+        assertEquals("ArtMeshFlower", inspected.get("artMeshId"));
+        assertEquals(List.of("ArtMeshFlower"), inspected.get("selectedArtMeshIds"));
+
+        final Map<String, Object> applied = (Map<String, Object>)
+                catalog.call(McpArtMeshGeometryDomain.APPLY_DECLARATIVE, Map.of("useSelection", true, "dry_run", false))
+                        .get("structuredContent");
+        assertEquals(Boolean.TRUE, applied.get("ok"));
+        assertEquals(Boolean.TRUE, applied.get("applied"));
+        assertEquals(1, applied.get("processedCount"));
+        assertNotNull(flower.replacedGeometry);
+        assertEquals(null, ribbon.replacedGeometry);
+    }
+
+    private static TexturePixels syntheticRibbonTexture(final int size) {
+        final int[] argb = new int[size * size];
+        final double cx = size * 0.5;
+        final double cy = size * 0.5;
+        final double rad = Math.toRadians(52.0);
+        final double cos = Math.cos(rad);
+        final double sin = Math.sin(rad);
+        for (int y = 0; y < size; y++) {
+            for (int x = 0; x < size; x++) {
+                final double dx = (x + 0.5) - cx;
+                final double dy = (y + 0.5) - cy;
+                final double u = dx * cos + dy * sin;
+                final double v = -dx * sin + dy * cos;
+                if (Math.abs(u) <= size * 0.38 && Math.abs(v - 12.0 * Math.sin(u * 0.05)) <= 10.0) {
+                    argb[y * size + x] = 0xFF64B5F6;
+                }
+            }
+        }
+        return new TexturePixels(size, size, argb, new double[] {size, 0.0, 0.0, 0.0, size, 0.0});
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> outputSchemaFor(final McpToolCatalog catalog, final String toolName) {
+        for (final Map<String, Object> def : catalog.definitions()) {
+            if (toolName.equals(def.get("name"))) {
+                return (Map<String, Object>) def.get("outputSchema");
+            }
+        }
+        throw new AssertionError("Missing tool definition: " + toolName);
+    }
+
+    private static TexturePixels syntheticFlowerTexture(final int size) {
+        final int[] argb = new int[size * size];
+        final double cx = size * 0.5;
+        final double cy = size * 0.5;
+        for (int y = 0; y < size; y++) {
+            for (int x = 0; x < size; x++) {
+                final double dx = (x + 0.5) - cx;
+                final double dy = (y + 0.5) - cy;
+                final double r = Math.hypot(dx, dy);
+                final double theta = Math.atan2(dy, dx);
+                final double boundary = size * (0.20 + 0.20 * Math.pow(0.5 + 0.5 * Math.cos(10 * theta), 1.5));
+                if (r <= boundary) {
+                    argb[y * size + x] = 0xFFFF80AB;
+                }
+            }
+        }
+        return new TexturePixels(size, size, argb, new double[] {size, 0.0, 0.0, 0.0, size, 0.0});
+    }
+
+    private static SelectionQueryService selectionOf(final String... artMeshIds) {
+        final List<ModelObjectId> ids = new ArrayList<>();
+        for (final String id : artMeshIds) {
+            ids.add(new ModelObjectId(id));
+        }
+        return new SelectionQueryService() {
+            @Override
+            public SelectionSummary currentSelection() {
+                return SelectionSummary.empty();
+            }
+
+            @Override
+            public List<ModelObjectId> selectedIds(final HierarchyNode.Kind kind) {
+                return kind == HierarchyNode.Kind.ART_MESH ? List.copyOf(ids) : List.of();
+            }
+        };
+    }
+
     private static McpArtMeshGeometryDomain domainFor(final List<FakeDrawable> fakeDrawables) {
+        return domainFor(fakeDrawables, SelectionQueryService.unavailable(), null);
+    }
+
+    private static McpArtMeshGeometryDomain domainFor(
+            final List<FakeDrawable> fakeDrawables,
+            final SelectionQueryService selectionQuery,
+            final AuthoringTransactionService customTransactions) {
         final List<Drawable> drawables =
                 fakeDrawables.stream().map(FakeDrawable::proxy).toList();
         final Drawables drawablesProxy = (Drawables) Proxy.newProxyInstance(
@@ -296,18 +718,23 @@ final class McpArtMeshGeometryDomainTest {
                         default -> throw new UnsupportedOperationException(method.getName());
                     };
                 });
-        final AuthoringTransactionService transactions = (AuthoringTransactionService) Proxy.newProxyInstance(
-                AuthoringTransactionService.class.getClassLoader(),
-                new Class<?>[] {AuthoringTransactionService.class},
-                (proxy, method, args) -> {
-                    if ("execute".equals(method.getName())
-                            && args.length == 2
-                            && args[1] instanceof AuthoringTransactionWork<?> work) {
-                        work.run();
-                        return null;
-                    }
-                    throw new UnsupportedOperationException(method.getName());
-                });
+        final AuthoringTransactionService transactions = customTransactions != null
+                ? customTransactions
+                : (AuthoringTransactionService) Proxy.newProxyInstance(
+                        AuthoringTransactionService.class.getClassLoader(),
+                        new Class<?>[] {AuthoringTransactionService.class},
+                        (proxy, method, args) -> {
+                            if ("isAvailable".equals(method.getName())) {
+                                return true;
+                            }
+                            if ("execute".equals(method.getName())
+                                    && args.length == 2
+                                    && args[1] instanceof AuthoringTransactionWork<?> work) {
+                                work.run();
+                                return null;
+                            }
+                            throw new UnsupportedOperationException(method.getName());
+                        });
         final CubismFacade facade = (CubismFacade) Proxy.newProxyInstance(
                 CubismFacade.class.getClassLoader(), new Class<?>[] {CubismFacade.class}, (proxy, method, args) -> {
                     if ("authoringTransactions".equals(method.getName())) return transactions;
@@ -328,7 +755,70 @@ final class McpArtMeshGeometryDomainTest {
         };
         final McpExecutionBridge execution = new McpExecutionBridge(ui);
         return new McpArtMeshGeometryDomain(
-                facade, execution, () -> new McpStoredAuthoringDomain.Context(modelProxy, Map.of()));
+                facade, selectionQuery, execution, () -> new McpStoredAuthoringDomain.Context(modelProxy, Map.of()));
+    }
+
+    private static final class UndoableTransactionHarness implements AuthoringTransactionService {
+        private final FakeDrawable target;
+        private final Deque<ArtMeshGeometry> undoStack = new ArrayDeque<>();
+        private final Deque<ArtMeshGeometry> redoStack = new ArrayDeque<>();
+        private final AtomicInteger commitCount = new AtomicInteger();
+
+        private UndoableTransactionHarness(final FakeDrawable target) {
+            this.target = target;
+        }
+
+        @Override
+        public <T> AuthoringTransactionResult<T> execute(
+                final AuthoringTransactionOptions options, final AuthoringTransactionWork<T> work) {
+            final ArtMeshGeometry before = target.geometry;
+            final HistorySnapshot snapBefore = new HistorySnapshot(
+                    HistorySnapshot.Availability.AVAILABLE,
+                    1L,
+                    commitCount.get(),
+                    commitCount.get(),
+                    historyEntries(commitCount.get()),
+                    commitCount.get() > 0,
+                    false);
+            final T value;
+            try {
+                value = work.run();
+            } catch (RuntimeException failure) {
+                target.geometry = before;
+                throw failure;
+            } catch (Exception failure) {
+                target.geometry = before;
+                throw new IllegalStateException(failure);
+            }
+            final int nextRev = commitCount.incrementAndGet();
+            undoStack.push(before);
+            redoStack.clear();
+            final HistorySnapshot snapAfter = new HistorySnapshot(
+                    HistorySnapshot.Availability.AVAILABLE, 1L, nextRev, nextRev, historyEntries(nextRev), true, false);
+            final AuthoringTransactionReceipt receipt = new AuthoringTransactionReceipt(
+                    "tx-" + nextRev, options.label(), snapBefore, snapAfter, Optional.of("entry-" + nextRev));
+            return AuthoringTransactionResult.committed(value, receipt);
+        }
+
+        private void undo() {
+            final ArtMeshGeometry previous = undoStack.pop();
+            redoStack.push(target.geometry);
+            target.geometry = previous;
+        }
+
+        private void redo() {
+            final ArtMeshGeometry next = redoStack.pop();
+            undoStack.push(target.geometry);
+            target.geometry = next;
+        }
+
+        private static List<HistoryEntry> historyEntries(final int count) {
+            final List<HistoryEntry> list = new ArrayList<>(count);
+            for (int i = 0; i < count; i++) {
+                list.add(new HistoryEntry(i, "MCP Declarative ArtMesh", true));
+            }
+            return list;
+        }
     }
 
     private static final class FakeDrawable {
@@ -336,12 +826,13 @@ final class McpArtMeshGeometryDomainTest {
         private ArtMeshGeometry geometry;
         private final boolean nativeAutoMeshSucceeds;
         private final TexturePixels texturePixels;
+        private final boolean rejectReplace;
         private ArtMeshGeometry replacedGeometry;
         private final List<String> autoMeshPresets = new ArrayList<>();
 
         private FakeDrawable(
                 final String id, final ArtMeshGeometry initialGeometry, final boolean nativeAutoMeshSucceeds) {
-            this(id, initialGeometry, nativeAutoMeshSucceeds, null);
+            this(id, initialGeometry, nativeAutoMeshSucceeds, null, false);
         }
 
         private FakeDrawable(
@@ -349,10 +840,20 @@ final class McpArtMeshGeometryDomainTest {
                 final ArtMeshGeometry initialGeometry,
                 final boolean nativeAutoMeshSucceeds,
                 final TexturePixels texturePixels) {
+            this(id, initialGeometry, nativeAutoMeshSucceeds, texturePixels, false);
+        }
+
+        private FakeDrawable(
+                final String id,
+                final ArtMeshGeometry initialGeometry,
+                final boolean nativeAutoMeshSucceeds,
+                final TexturePixels texturePixels,
+                final boolean rejectReplace) {
             this.id = new ArtMeshId(id);
             this.geometry = initialGeometry;
             this.nativeAutoMeshSucceeds = nativeAutoMeshSucceeds;
             this.texturePixels = texturePixels;
+            this.rejectReplace = rejectReplace;
         }
 
         private Drawable proxy() {
@@ -360,10 +861,18 @@ final class McpArtMeshGeometryDomainTest {
                     Drawable.class.getClassLoader(), new Class<?>[] {Drawable.class}, (proxy, method, args) -> {
                         return switch (method.getName()) {
                             case "id" -> id;
+                            case "name" -> id.value();
                             case "geometry" -> geometry;
                             case "parentPartId" -> Optional.empty();
+                            case "parentDeformerId" -> Optional.empty();
+                            case "drawOrder" -> 500;
+                            case "getOpacity" -> 1.0F;
+                            case "visible", "visibleInHierarchy" -> true;
                             case "texturePixels" -> Optional.ofNullable(texturePixels);
                             case "replaceGeometry" -> {
+                                if (rejectReplace) {
+                                    throw new UnsupportedOperationException("ArtMesh write unsupported on legacy host");
+                                }
                                 replacedGeometry = (ArtMeshGeometry) args[0];
                                 geometry = replacedGeometry;
                                 yield null;

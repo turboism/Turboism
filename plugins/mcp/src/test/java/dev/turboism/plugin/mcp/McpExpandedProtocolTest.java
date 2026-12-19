@@ -43,6 +43,8 @@ final class McpExpandedProtocolTest {
         assertTrue(instructions.contains(McpGuideResources.MODELING_REFERENCE));
         assertTrue(instructions.contains(McpGuideResources.ADVANCED_RIGGING_REFERENCE));
         assertTrue(instructions.contains(McpGuideResources.LIVE2D_CONCEPTS));
+        assertTrue(instructions.contains(McpGuideResources.CUBISM5_ADVANCED_FEATURES));
+        assertTrue(instructions.contains(McpGuideResources.LIVE2D_ANIMATION_REFERENCE));
         assertTrue(instructions.contains(McpGuideResources.PLUGIN_DEVELOPMENT));
     }
 
@@ -323,7 +325,7 @@ final class McpExpandedProtocolTest {
                 object(list(read.get("contents")).get(0)).get("uri"));
 
         final Map<String, Object> listedPrompts = result(protocol.handle(request(3, "prompts/list", Map.of())));
-        assertEquals(10, list(listedPrompts.get("prompts")).size());
+        assertEquals(11, list(listedPrompts.get("prompts")).size());
         final java.util.Set<Object> promptNames = list(listedPrompts.get("prompts")).stream()
                 .map(McpExpandedProtocolTest::object)
                 .map(definition -> definition.get("name"))
@@ -331,6 +333,7 @@ final class McpExpandedProtocolTest {
         assertTrue(promptNames.contains("diagnose_environment"));
         assertTrue(promptNames.contains("inspect_model_diagnostics"));
         assertTrue(promptNames.contains("rig_live2d_model"));
+        assertTrue(promptNames.contains("animate_live2d_model"));
         assertTrue(promptNames.contains("develop_turboism_plugin"));
 
         final Map<String, Object> rigPrompt =
@@ -341,6 +344,7 @@ final class McpExpandedProtocolTest {
         assertTrue(rigText.contains(McpGuideResources.MODELING_REFERENCE));
         assertTrue(rigText.contains(McpGuideResources.ADVANCED_RIGGING_REFERENCE));
         assertTrue(rigText.contains(McpGuideResources.LIVE2D_CONCEPTS));
+        assertTrue(rigText.contains(McpGuideResources.CUBISM5_ADVANCED_FEATURES));
 
         final Map<String, Object> pluginPrompt =
                 result(protocol.handle(request(65, "prompts/get", Map.of("name", "develop_turboism_plugin"))));
@@ -350,6 +354,14 @@ final class McpExpandedProtocolTest {
         assertTrue(pluginPromptText.contains(McpGuideResources.PLUGIN_DEVELOPMENT));
         assertTrue(pluginPromptText.contains("https://turboism.dev/docs/en/build-a-plugin/overview"));
         assertTrue(pluginPromptText.contains("https://turboism.dev/docs/en/reference/sdk-api"));
+
+        final Map<String, Object> animationPrompt =
+                result(protocol.handle(request(67, "prompts/get", Map.of("name", "animate_live2d_model"))));
+        final String animationPromptText = (String)
+                object(object(list(animationPrompt.get("messages")).get(0)).get("content"))
+                        .get("text");
+        assertTrue(animationPromptText.contains(McpGuideResources.LIVE2D_ANIMATION_REFERENCE));
+        assertTrue(animationPromptText.contains(McpGuideResources.LIVE2D_CONCEPTS));
 
         final McpProtocol guideProtocol = McpProtocol.forCatalogs(
                 McpToolCatalog.empty(), McpGuideResources.catalog(), McpPromptCatalog.defaults());
@@ -388,6 +400,27 @@ final class McpExpandedProtocolTest {
         assertTrue(pluginGuideText.contains("https://github.com/turboism/turboism-plugin-template"));
         assertTrue(pluginGuideText.contains("https://turboism.dev/docs/en/reference/sdk-api"));
         assertTrue(pluginGuideText.contains("compileOnly"));
+
+        final Map<String, Object> animationRead = result(guideProtocol.handle(
+                request(68, "resources/read", Map.of("uri", McpGuideResources.LIVE2D_ANIMATION_REFERENCE))));
+        final Map<String, Object> animationContent =
+                object(list(animationRead.get("contents")).get(0));
+        assertEquals("text/markdown", animationContent.get("mimeType"));
+        final String animationText = (String) animationContent.get("text");
+        assertTrue(animationText.contains("Onion Skin Markers"));
+        assertTrue(animationText.contains("Loop Editing Support"));
+        assertTrue(animationText.contains("Bake Animation from Physics"));
+
+        final Map<String, Object> featuresRead = result(guideProtocol.handle(
+                request(69, "resources/read", Map.of("uri", McpGuideResources.CUBISM5_ADVANCED_FEATURES))));
+        final Map<String, Object> featuresContent =
+                object(list(featuresRead.get("contents")).get(0));
+        assertEquals("text/markdown", featuresContent.get("mimeType"));
+        final String featuresText = (String) featuresContent.get("text");
+        assertTrue(featuresText.contains("Apply 3D Rotation Expression"));
+        assertTrue(featuresText.contains("Depth Estimation"));
+        assertTrue(featuresText.contains("Paste Inverted Shape"));
+        assertTrue(featuresText.contains("VTube Studio"));
 
         final Map<String, Object> prompt =
                 result(protocol.handle(request(4, "prompts/get", Map.of("name", "inspect_active_document"))));

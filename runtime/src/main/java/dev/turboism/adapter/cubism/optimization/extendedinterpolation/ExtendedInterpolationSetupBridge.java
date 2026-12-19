@@ -76,7 +76,7 @@ public final class ExtendedInterpolationSetupBridge implements AutoCloseable {
     private static final ThreadLocal<long[]> EDIT_INTENT = ThreadLocal.withInitial(() -> new long[1]);
 
     private final Class<?> extensionType;
-    private final Object linearType;
+    private final HostHandles.HostField linearTypeField;
     private final MethodHandle updateInterpolatedForms;
     private final MethodHandle isExtendedInterpolationEnabled;
     private final MethodHandle getOwner;
@@ -119,7 +119,9 @@ public final class ExtendedInterpolationSetupBridge implements AutoCloseable {
         final Class<?> extTypeClass = HostHandles.load(loader, EXT_INTERP_TYPE_OWNER);
         final Class<?> morphSetType = HostHandles.load(loader, MORPH_TARGET_SET_OWNER);
 
-        linearType = extTypeClass.getField(LINEAR_ENUM_NAME).get(null);
+        // Defer the enum static read: Cubism caches translated labels during host class initialization,
+        // which runs before Environment Settings applies the UI language during bootstrap binding.
+        linearTypeField = HostHandles.field(extTypeClass, LINEAR_ENUM_NAME);
 
         final Method update = extensionType.getMethod("updateInterpolatedForms", boolean.class);
         updateInterpolatedForms =
@@ -324,7 +326,7 @@ public final class ExtendedInterpolationSetupBridge implements AutoCloseable {
             if (ownerGuid == null || ownerType == null) {
                 return false;
             }
-            final boolean isExtended = ownerType != linearType;
+            final boolean isExtended = ownerType != linearTypeField.get(null);
             if (isExtended) {
                 anyExtendedBinding = true;
             }

@@ -19,6 +19,9 @@ import dev.turboism.ui.host.RuntimeEditorUiHostLifecycle;
 import dev.turboism.ui.panel.RuntimeEmbeddedPanelActivationCoordinator;
 import dev.turboism.ui.toolbar.EditorUiPluginResourceRegistry;
 import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.function.Supplier;
 
 /**
  * Composition root and owner of every coordinator one host session keeps across connections.
@@ -81,7 +84,7 @@ final class HostSessionCoordinators {
     private final EditorLifecycleCoordinator editorLifecycleEvents = new EditorLifecycleCoordinator();
     private final dev.turboism.adapter.cubism.preview.RuntimePreviewSurfaceRegistry previewSurfaces =
             new dev.turboism.adapter.cubism.preview.RuntimePreviewSurfaceRegistry();
-    private final PhysicsEditorCoordinator physicsEditorCoordinator = new PhysicsEditorCoordinator(previewSurfaces);
+    private final PhysicsEditorCoordinator physicsEditorCoordinator;
     private final dev.turboism.adapter.cubism.mesh.RuntimeMeshMirrorAxisService meshMirrorAxisService =
             new dev.turboism.adapter.cubism.mesh.RuntimeMeshMirrorAxisService();
     private final dev.turboism.adapter.cubism.mesh.RuntimeMeshEditUiService meshEditUiService =
@@ -124,7 +127,10 @@ final class HostSessionCoordinators {
      */
     HostSessionCoordinators(
             final dev.turboism.adapter.cubism.textureatlas.TextureAtlasAutoLayoutSelection.Persistence
-                    textureAtlasSelectionPersistence) {
+                    textureAtlasSelectionPersistence,
+            final Supplier<Locale> effectiveLocale) {
+        this.physicsEditorCoordinator = new PhysicsEditorCoordinator(
+                previewSurfaces, Objects.requireNonNull(effectiveLocale, "effectiveLocale"));
         this.textureAtlasSelection = new dev.turboism.adapter.cubism.textureatlas.TextureAtlasAutoLayoutSelection(
                 textureAtlasSelectionPersistence);
         this.textureAtlasAlgorithms.bindSelection(textureAtlasSelection);

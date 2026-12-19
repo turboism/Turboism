@@ -22,6 +22,26 @@ final class ExtendedInterpolationSetupBridgeTest {
             "com/live2d/cubism/doc/model/interpolator/extendedInterpolation/ExtendedInterpolationType";
     private static final String MORPH_SET =
             "com/live2d/cubism/doc/model/morphTarget/extendedInterpolation/ExtendedKeyFormMorphTargetSet";
+    private static final String PROBE_CLASS =
+            "dev/turboism/adapter/cubism/optimization/extendedinterpolation/ExtendedInterpolationSetupBridgeTest$Probe";
+
+    /** Records fixture class initialization from the isolated fixture loader. */
+    public static final class Probe {
+        private static final java.util.concurrent.atomic.AtomicInteger EXT_TYPE_INITIALIZATIONS =
+                new java.util.concurrent.atomic.AtomicInteger();
+
+        public static void recordExtTypeInitialization() {
+            EXT_TYPE_INITIALIZATIONS.incrementAndGet();
+        }
+
+        static int extTypeInitializations() {
+            return EXT_TYPE_INITIALIZATIONS.get();
+        }
+
+        static void reset() {
+            EXT_TYPE_INITIALIZATIONS.set(0);
+        }
+    }
 
     private FixtureLoader loader;
     private ExtendedInterpolationSetupBridge bridge;
@@ -69,6 +89,26 @@ final class ExtendedInterpolationSetupBridgeTest {
         System.getProperties().remove(ExtendedInterpolationSetupBridge.CONSULT_PROPERTY);
         System.getProperties().remove(ExtendedInterpolationSetupBridge.STATS_PROPERTY);
         System.getProperties().remove(ExtendedInterpolationSetupBridge.GENERAL_INCREMENTAL_PROPERTY);
+    }
+
+    @Test
+    void constructorDoesNotInitializeHostEnumClass() throws Exception {
+        final FixtureLoader fresh = new FixtureLoader();
+        fresh.define(EXT_TYPE, fixtureExtType());
+        fresh.define(BINDING, fixtureBinding());
+        fresh.define(GRID, fixtureGrid());
+        fresh.define(CONTROLLABLE, fixtureControllable());
+        fresh.define(MORPH_SET, fixtureMorphSet());
+        fresh.define(EXTENSION, fixtureExtension());
+        Probe.reset();
+
+        final ExtendedInterpolationSetupBridge freshBridge = new ExtendedInterpolationSetupBridge(fresh);
+        freshBridge.close();
+
+        assertEquals(
+                0,
+                Probe.extTypeInitializations(),
+                "bridge binding must not initialize the host enum before the editor language applies");
     }
 
     @Test
@@ -297,6 +337,7 @@ final class ExtendedInterpolationSetupBridgeTest {
         emitDefaultCtor(writer);
         final MethodVisitor clinit = writer.visitMethod(ACC_STATIC, "<clinit>", "()V", null, null);
         clinit.visitCode();
+        clinit.visitMethodInsn(INVOKESTATIC, PROBE_CLASS, "recordExtTypeInitialization", "()V", false);
         for (final String name : new String[] {"LINEAR", "ELLIPSE", "SNS_CURVE"}) {
             clinit.visitLdcInsn(name);
             clinit.visitFieldInsn(PUTSTATIC, EXT_TYPE, name, "Ljava/lang/Object;");

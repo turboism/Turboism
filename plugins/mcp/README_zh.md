@@ -22,14 +22,14 @@ interface: swing
 |---|---|
 | 版本 | `0.68.24` |
 | 插件 ID | `dev.turboism.plugin.mcp` |
-| 公开目录 | 83 个工具 · 20 个资源 · 2 个模板 · 10 个提示词 |
+| 公开目录 | 83 个工具 · 22 个资源 · 2 个模板 · 11 个提示词 |
 | 需要 Cubism | 是 |
 | 接口 | `swing` |
 
 ## 功能概述
 
 - 公开类型化、领域级的模型对象、参数、绑定、历史记录和 Editor 命令工具。
-- 将活动文档、模型、工作区、Cubism Core 和经净化的运行时诊断公开为 JSON 资源，并将内置 Live2D 建模、进阶绑定、核心概念与 Turboism 插件开发参考指南公开为 Markdown 资源。
+- 将活动文档、模型、工作区、Cubism Core 和经净化的运行时诊断公开为 JSON 资源，并将内置 Live2D 建模、进阶绑定、核心概念、Cubism 5 高级功能、动画制作与 Turboism 插件开发参考指南公开为 Markdown 资源。
 - 为检查、诊断、编辑、恢复和有界的 Editor 自动化提供工作流提示词。
 - 仅服务回环客户端，并强制实施来源、正文大小、协议、会话和速率限制。
 - 通过运行时连接边界发布免凭据 stdio 启动描述符（当前 JVM 启动器、插件 classpath、桥接主类、状态目录），使 ACP 等捆绑消费方无需接触令牌即可将 Agent 挂接到预编译桥接。
@@ -250,6 +250,8 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism://guides/modeling-reference` | 内置 Live2D Cubism 建模层级、命名规范、五官/头体绑定、物理模拟与 MCP 执行指南（`text/markdown`）。 |
 | `turboism://guides/advanced-rigging-reference` | 内置 Live2D 进阶绑定指南，涵盖变形器规划、反转蒙版、头部精修、胸部与衣物物理、胶水辅助、面部微动与验证（`text/markdown`）。 |
 | `turboism://guides/live2d-concepts` | 内置 Live2D Cubism 核心概念参考，涵盖文件、模型对象、变形器、参数、融合变形、插值、物理、动画与 SDK 契约（`text/markdown`）。 |
+| `turboism://guides/cubism5-advanced-features` | 内置 Cubism 5 高级功能指南，涵盖胶水、蒙皮、应用 3D 旋转表现、AI 生成器、5.2 形状工具、5.3 笔刷、离屏绘制、混合模式与 VTuber SDK 5.0 限制（`text/markdown`）。 |
+| `turboism://guides/live2d-animation-reference` | 内置 Live2D 动画指南，涵盖输出路线、场景设置、关键帧、洋葱皮、曲线编辑器、跟随动作、无缝循环、物理与口型烘焙及导出（`text/markdown`）。 |
 | `turboism://guides/plugin-development` | 内置 Turboism 插件开发教程与流程，包含官方文档、公开 SDK 和插件模板链接（`text/markdown`）。 |
 
 资源是某一时刻的快照。服务器当前不声明订阅或资源更新通知。
@@ -272,6 +274,7 @@ url = "http://127.0.0.1:43123/mcp"
 - `diagnose_environment`
 - `inspect_model_diagnostics`
 - `rig_live2d_model`
+- `animate_live2d_model`
 - `develop_turboism_plugin`
 
 提示词不接受参数。两个诊断提示词明确禁止变更操作。
