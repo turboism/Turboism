@@ -53,7 +53,11 @@ signature), so no shared API secret is needed. The notifier also runs every ten
 minutes and lends its short-lived, `contents: read` job token to that refresh's
 fixed GitHub API requests. The token is never persisted, included in mirror
 downloads or forwarded through redirects. This avoids relying on anonymous
-Cloudflare egress quotas; anonymous refresh remains a fallback. The public cannot invoke refresh
+Cloudflare egress quotas; anonymous refresh remains a fallback. An optional Worker
+secret `GITHUB_SYNC_TOKEN` (fine-grained, read-only Contents access) lets scheduled
+and fallback refreshes authenticate without the shared anonymous quota. Configure
+it with `npx wrangler secret put GITHUB_SYNC_TOKEN --config distribution/wrangler.json`.
+The credential is never persisted, logged or sent to mirror downloads. The public cannot invoke refresh
 without authentication. A degraded or stale result fails the notification job
 after bounded retries. No candidate artifact is executed by this service.
 

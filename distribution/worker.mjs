@@ -109,20 +109,21 @@ export class ReleaseRegistry {
   for(const [tag,serialized] of changed)this.persistedKnown.set(tag,serialized);
  }
  async refresh(token=null){
+  const credential=token||this.env?.GITHUB_SYNC_TOKEN||null;
   while(this.refreshing){
    const authenticated=this.refreshAuthenticated;
    await this.refreshing;
    if(!token||authenticated)return;
   }
-  // A trusted notification can recover immediately after an anonymous upstream failure.
-  if(!token&&Date.now()-this.lastAttempt<ANONYMOUS_REFRESH_RETRY_MS&&this.snapshot)return;
+  // A trusted notification or configured sync credential can recover immediately after an upstream failure.
+  if(!credential&&Date.now()-this.lastAttempt<ANONYMOUS_REFRESH_RETRY_MS&&this.snapshot)return;
   this.lastAttempt=Date.now();
   this.refreshAuthenticated=Boolean(token);
   this.refreshing=(async()=>{
    try{this.counts?.prune();}catch{console.error('Download analytics cleanup failed');}
    const previous=this.snapshot;
    let next;
-   try{next=await synchronize(previous,this.env,fetch,token);}
+   try{next=await synchronize(previous,this.env,fetch,credential);}
    catch(error){
     if(previous?.syncedAt&&Array.isArray(previous.releases)&&previous.releases.length){this.snapshot={...previous,refreshError:'SYNC_UNAVAILABLE'};delete this.snapshot.error;}
     else this.snapshot={...(previous??{}),error:'SYNC_UNAVAILABLE',refreshError:'SYNC_UNAVAILABLE'};

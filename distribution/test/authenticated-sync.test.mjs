@@ -116,6 +116,21 @@ test('scheduled OIDC is accepted only for the main sync notifier, never framewor
   await assert.rejects(() => identity({event_name: 'schedule', environment: 'production-release', workflow_ref: 'turboism/Turboism/.github/workflows/release-github-only.yml@refs/heads/main'}).then(token => verifyGitHubIdentity(token, fetcher, {workflow: 'release-github-only.yml', environment: 'production-release'})));
 });
 
+test('a configured sync credential authenticates stale refreshes without persisting the secret', async t => {
+  const x = await setup(t), secret = 'offline-readonly-sync-credential';
+  x.registry.env.GITHUB_SYNC_TOKEN = secret;
+  const seen = [];
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    seen.push(new Headers(init.headers).get('Authorization'));
+    return x.metadata(url, init);
+  });
+  x.registry.snapshot.syncedAt = new Date(Date.now() - 20 * 60 * 1000).toISOString();
+  const health = await x.registry.fetch(new Request('https://api.turboism.dev/health'));
+  assert.equal((await health.json()).status, 'ready');
+  assert.ok(seen.includes('Bearer ' + secret));
+  const persisted = JSON.stringify(x.db.prepare('SELECT value FROM metadata UNION ALL SELECT value FROM known_releases').all());
+  assert.ok(!persisted.includes(secret));
+});
 test('malformed or oversized credentials are rejected before any upstream request', async t => {
   const x = await setup(t);
   t.mock.method(globalThis, 'fetch', async url => {
