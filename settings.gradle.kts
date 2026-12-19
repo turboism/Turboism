@@ -53,6 +53,7 @@ include(
     "plugins:main-view-ime-lock",
     "plugins:mirror-relation",
     "plugins:paste-in-place",
+    "plugins:modeling-guide",
     "testing:test-support",
     "testing:integration-tests"
 )

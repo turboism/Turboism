@@ -1,5 +1,6 @@
 package dev.turboism.permissions;
 
+import dev.turboism.sdk.cubism.guide.ModelingGuideService;
 import dev.turboism.sdk.cubism.mesh.ArtMeshMirrorService;
 import dev.turboism.sdk.cubism.mesh.MeshEditContributionSurface;
 import dev.turboism.sdk.cubism.mesh.MeshEditService;
@@ -62,6 +63,51 @@ public final class ServiceGateInstaller {
 
     /** The complete gate table; every row of one interface names a method that interface declares. */
     private static final List<ServiceGate> ROWS = List.of(
+            // Native modeling guides: reading snapshots and observing changes are reads;
+            // angle and direction-constraint updates are authoring writes.
+            new ServiceGate(
+                    ModelingGuideService.class,
+                    "guides",
+                    PermissionIds.TURBOISM_CUBISM_MODEL_READ,
+                    "cubism.modeling.guide.read",
+                    ServiceGate.Access.READ),
+            new ServiceGate(
+                    ModelingGuideService.class,
+                    "setGuideAngle",
+                    PermissionIds.TURBOISM_CUBISM_MODEL_WRITE,
+                    "cubism.modeling.guide.angle",
+                    ServiceGate.Access.WRITE),
+            new ServiceGate(
+                    ModelingGuideService.class,
+                    "resetGuideAngles",
+                    PermissionIds.TURBOISM_CUBISM_MODEL_WRITE,
+                    "cubism.modeling.guide.reset",
+                    ServiceGate.Access.WRITE),
+            new ServiceGate(
+                    ModelingGuideService.class,
+                    "setDirectionConstraintEnabled",
+                    PermissionIds.TURBOISM_CUBISM_MODEL_WRITE,
+                    "cubism.modeling.guide.constraint",
+                    ServiceGate.Access.WRITE),
+            new ServiceGate(
+                    ModelingGuideService.class,
+                    "isDirectionConstraintEnabled",
+                    null,
+                    "cubism.modeling.guide.constraint.state",
+                    ServiceGate.Access.READ),
+            new ServiceGate(
+                    ModelingGuideService.class,
+                    "observe",
+                    PermissionIds.TURBOISM_CUBISM_MODEL_READ,
+                    "cubism.modeling.guide.observe",
+                    ServiceGate.Access.READ),
+            new ServiceGate(
+                    ModelingGuideService.class,
+                    "isAvailable",
+                    null,
+                    "cubism.modeling.guide.available",
+                    ServiceGate.Access.READ),
+
             // ArtMesh mirroring: participation, the mirror toggle and the axis reset are host
             // writes; the state probes expose nothing outside the caller's own participation.
             new ServiceGate(

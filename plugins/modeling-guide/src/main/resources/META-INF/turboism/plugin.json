@@ -1,0 +1,94 @@
+{
+  "format": "turboism.plugin.meta",
+  "schemaVersion": 3,
+  "id": "dev.turboism.plugin.modeling-guide",
+  "name": "Modeling Guide",
+  "version": "0.1.0",
+  "description": "Adds free-angle native modeling guides with persisted angles and a toolbar direction constraint for object movement.",
+  "entrypoints": [
+    "dev.turboism.plugin.modelingguide.ModelingGuidePlugin"
+  ],
+  "turboismApi": "[0.70.17,)",
+  "authors": [
+    {
+      "name": "Turboism Contributors"
+    }
+  ],
+  "license": "Project License",
+  "website": "https://turboism.dev",
+  "resources": [
+    "icons/"
+  ],
+  "i18n": {
+    "baseName": "META-INF/turboism/i18n/messages",
+    "locales": [
+      "en",
+      "ja",
+      "ko",
+      "zh-Hans",
+      "zh-Hant"
+    ]
+  },
+  "dependencies": [],
+  "permissions": [
+    {
+      "id": "turboism.action.register",
+      "scope": "application",
+      "reason": "Registers the guide angle apply and direction constraint actions."
+    },
+    {
+      "id": "turboism.event.subscribe",
+      "scope": "application",
+      "reason": "Subscribes to history and document lifecycle events for guide persistence."
+    },
+    {
+      "id": "turboism.cubism.project.read",
+      "scope": "application",
+      "reason": "Reads the active document lifecycle so guide angles load with each project."
+    },
+    {
+      "id": "turboism.cubism.model.read",
+      "scope": "application",
+      "reason": "Reads active model identity and native guide snapshots."
+    },
+    {
+      "id": "turboism.cubism.model.write",
+      "scope": "application",
+      "reason": "Updates runtime guide angles and toggles the movement direction constraint."
+    },
+    {
+      "id": "turboism.cubism.model.observe",
+      "scope": "application",
+      "reason": "Observes native history commits to persist guide creates, deletes and adjustments."
+    },
+    {
+      "id": "turboism.ui.toolbar.main.contribute",
+      "scope": "application",
+      "reason": "Adds the direction constraint toggle to the main toolbar."
+    },
+    {
+      "id": "turboism.ui.panel.contribute",
+      "scope": "application",
+      "reason": "Adds the guide angle panel."
+    }
+  ],
+  "capabilities": [
+    "cubism.model.read",
+    "cubism.model.write",
+    "ui.embedded-panel.contribute"
+  ],
+  "environment": {
+    "requiresCubism": true,
+    "ui": "embedded"
+  },
+  "lifecycle": {
+    "hotReload": true
+  },
+  "tags": [
+    "guide",
+    "modeling",
+    "angle",
+    "constraint"
+  ],
+  "category": "modeling"
+}
