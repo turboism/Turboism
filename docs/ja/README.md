@@ -2,6 +2,18 @@
 
 # Turboism
 
+[![CI ステータス](https://img.shields.io/github/actions/workflow/status/turboism/Turboism/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/turboism/Turboism/actions/workflows/ci.yml)
+[![最新リリース](https://img.shields.io/github/v/release/turboism/Turboism?include_prereleases&sort=semver&style=flat-square&label=release)](https://github.com/turboism/Turboism/releases)
+[![ライセンス：AGPL-3.0-only](https://img.shields.io/badge/license-AGPL--3.0--only-blue?style=flat-square)](../../LICENSE)
+[![対応プラットフォーム：Windows x64](https://img.shields.io/badge/platform-Windows%20x64-0078D6?style=flat-square)](#対応プラットフォーム)
+[![Cubism Editor 5.0-5.3](https://img.shields.io/badge/Cubism%20Editor-5.0%20--%205.3-31A8FF?style=flat-square)](#cubism-対応状況)
+[![ACP v1](https://img.shields.io/badge/ACP-v1-6E56CF?style=flat-square)](../../plugins/acp/README_ja.md)
+[![MCP サーバー](https://img.shields.io/badge/MCP-server-6E56CF?style=flat-square&logo=modelcontextprotocol&logoColor=white)](../../plugins/mcp/README_ja.md)
+
+<p align="center">
+  <img src="../assets/readme/Turboism-loading-beta.gif" alt="Turboism ベータ版の起動画面" width="428" height="135">
+</p>
+
 ## 免責事項
 
 Turboism は独立したサードパーティープロジェクトであり、Live2D Inc. との提携・推奨・スポンサー関係はなく、Cubism 公式製品ではありません（Live2D、Cubism および関連標章は Live2D Inc. または各権利者に帰属します）。
@@ -13,6 +25,16 @@ Turboism は Cubism Editor を配布せず、ライセンス認証の回避、�
 ## 概要
 
 Turboism は **Live2D Cubism Editor** 向けのランタイム拡張ツール兼プラグインフレームワーク（Windows 主軸）です。Java Agent と公開 SDK をベースに、パラメータ・メッシュ編集支援、PSD 補助、パレット拡張、ローカル自動化などの機能を追加します（利用可能な機能はプラグインと Editor バージョンに依存します）。
+
+## スクリーンショット
+
+<p align="center">
+  <img src="../assets/readme/Turboism-sidebar.gif" alt="Live2D Cubism Editor のサイドバーに表示された Turboism パネル" width="49%">
+  <img src="../assets/readme/performance-opt.png" alt="最適化プリセットと GraalJS のダウンロード項目を含む Turboism 設定のパフォーマンス画面" width="49%">
+  <br>
+  <img src="../assets/readme/plugin-market.png" alt="プラグイン詳細を表示した Turboism プラグインマーケット" width="49%">
+  <img src="../assets/readme/recent-board-and-worktime.png" alt="Cubism Editor の最近のファイル画面" width="49%">
+</p>
 
 ## 現在の機能
 

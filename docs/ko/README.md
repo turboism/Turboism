@@ -2,6 +2,18 @@
 
 # Turboism
 
+[![CI 상태](https://img.shields.io/github/actions/workflow/status/turboism/Turboism/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/turboism/Turboism/actions/workflows/ci.yml)
+[![최신 릴리스](https://img.shields.io/github/v/release/turboism/Turboism?include_prereleases&sort=semver&style=flat-square&label=release)](https://github.com/turboism/Turboism/releases)
+[![라이선스: AGPL-3.0-only](https://img.shields.io/badge/license-AGPL--3.0--only-blue?style=flat-square)](../../LICENSE)
+[![플랫폼: Windows x64](https://img.shields.io/badge/platform-Windows%20x64-0078D6?style=flat-square)](#플랫폼-지원)
+[![Cubism Editor 5.0-5.3](https://img.shields.io/badge/Cubism%20Editor-5.0%20--%205.3-31A8FF?style=flat-square)](#cubism-지원-현황)
+[![ACP v1](https://img.shields.io/badge/ACP-v1-6E56CF?style=flat-square)](../../plugins/acp/README_ko.md)
+[![MCP 서버](https://img.shields.io/badge/MCP-server-6E56CF?style=flat-square&logo=modelcontextprotocol&logoColor=white)](../../plugins/mcp/README_ko.md)
+
+<p align="center">
+  <img src="../assets/readme/Turboism-loading-beta.gif" alt="Turboism 베타 시작 화면" width="428" height="135">
+</p>
+
 ## 면책 조항
 
 Turboism은 독립적인 서드파티 프로젝트이며 Live2D Inc.와 제휴·보증·후원 관계가 없는 비공식 프로젝트입니다(Live2D, Cubism 및 관련 상표는 Live2D Inc. 또는 각 권리자에게 있습니다).
@@ -13,6 +25,16 @@ Turboism은 Cubism Editor를 배포하지 않으며, 라이선스 검증 우회,
 ## 소개
 
 Turboism은 **Live2D Cubism Editor**를 위한 Windows 중심의 런타임 확장 도구이자 플러그인 프레임워크입니다. Java Agent와 공개 SDK를 기반으로 파라미터·메시 도구, PSD 유틸리티, 팔레트 확장, 로컬 자동화 등 모델링 작업 흐름을 확장합니다(사용 가능한 기능은 설치된 플러그인과 Editor 버전에 따라 달라집니다).
+
+## 스크린샷
+
+<p align="center">
+  <img src="../assets/readme/Turboism-sidebar.gif" alt="Live2D Cubism Editor 사이드바에 표시된 Turboism 패널" width="49%">
+  <img src="../assets/readme/performance-opt.png" alt="최적화 프리셋과 GraalJS 다운로드 옵션이 표시된 Turboism 설정 성능 탭" width="49%">
+  <br>
+  <img src="../assets/readme/plugin-market.png" alt="플러그인 상세 정보를 표시한 Turboism 플러그인 마켓" width="49%">
+  <img src="../assets/readme/recent-board-and-worktime.png" alt="Cubism Editor의 최근 파일 보드" width="49%">
+</p>
 
 ## 현재 기능
 
