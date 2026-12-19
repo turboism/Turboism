@@ -3,9 +3,11 @@ package dev.turboism.adapter.cubism.physics;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.editor.NativePhysicsParameterOverview;
 import dev.turboism.permissions.ServiceGateInstaller;
 import dev.turboism.sdk.cubism.physics.PhysicsEditorContribution;
 import dev.turboism.sdk.cubism.physics.PhysicsEditorService;
@@ -62,6 +64,21 @@ class PhysicsEditorCoordinatorTest {
         assertTrue(coordinator.isAvailable());
         coordinator.close();
         assertFalse(coordinator.isAvailable(), "a closed coordinator must report unavailable");
+    }
+
+    @Test
+    void parameterPanelHookIgnoresForeignPanelsAndClosesCleanly() throws Exception {
+        final PhysicsEditorCoordinator coordinator = new PhysicsEditorCoordinator();
+        final var registration = coordinator.contribute(new PhysicsEditorContribution(true, true));
+        onEdt(() -> {
+            coordinator.onParameterPanelConstructed(new Object());
+            return null;
+        });
+        assertNull(
+                NativePhysicsParameterOverview.attach(new Object(), java.util.Locale.ENGLISH),
+                "an unreviewed panel is refused without touching the host layout");
+        registration.close();
+        coordinator.close();
     }
 
     private static final PhysicsEditorHostProfile PROFILE = new PhysicsEditorHostProfile(
