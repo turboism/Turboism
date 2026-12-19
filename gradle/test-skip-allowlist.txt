@@ -56,6 +56,7 @@ dev.turboism.adapter.cubism.optimization.drag.EditDragResponsivenessArtifactTest
 dev.turboism.adapter.cubism.optimization.physics.PhysicsAccelerationArtifactTest.* # requires local reviewed Cubism reference JARs; offline runs skip by design.
 dev.turboism.adapter.cubism.optimization.physicsopen.PhysicsOpenArtifactTest.* # requires local reviewed Cubism reference JARs; offline runs skip by design.
 dev.turboism.adapter.cubism.optimization.physicsviewer.PhysicsViewerArtifactTest.* # requires local reviewed Cubism reference JARs; offline runs skip by design.
+dev.turboism.adapter.cubism.editor.NativePhysicsParameterOverviewContractTest.everyReviewedHostExposesTheNativeOverviewContract() # requires local reviewed Cubism reference JARs under ~/.local/share/cubism-reference; offline runs skip by design.
 dev.turboism.adapter.cubism.optimization.animation.AnimationAccelerationArtifactTest.* # requires local reviewed Cubism reference JARs; offline runs skip by design.
 dev.turboism.adapter.cubism.optimization.lineupload.LineRendererUploadSplitArtifactTest.* # requires TURBOISM_CUBISM_REF exact-host evidence.
 dev.turboism.adapter.cubism.optimization.paramrow.ParameterRowRepaintArtifactTest.* # requires TURBOISM_CUBISM_REF exact-host evidence.
