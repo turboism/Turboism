@@ -56,7 +56,8 @@ final class AcpQuickCommands {
             new Command("quick.model", null),
             new Command("quick.texture", null),
             new Command("quick.performance", null),
-            new Command("quick.parameters", null));
+            new Command("quick.parameters", null),
+            new Command("quick.plugin", null));
 
     /** A null prompt keeps a built-in command in the current interface language. */
     record Command(String name, String prompt) {

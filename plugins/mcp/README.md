@@ -22,14 +22,14 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 |---|---|
 | Version | `0.68.23` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
-| Public catalog | 83 tools · 19 resources · 2 templates · 9 prompts |
+| Public catalog | 83 tools · 20 resources · 2 templates · 10 prompts |
 | Requires Cubism | Yes |
 | Interface | `swing` |
 
 ## What it does
 
 - Exposes typed, domain-level model-object, parameter, binding, history, and Editor-command tools.
-- Exposes active-document, model, workspace, Cubism Core, and sanitized runtime diagnostics as JSON resources, plus bundled Live2D modeling, advanced-rigging, and concepts references as Markdown resources.
+- Exposes active-document, model, workspace, Cubism Core, and sanitized runtime diagnostics as JSON resources, plus bundled Live2D modeling, advanced-rigging, concepts, and Turboism plugin-development references as Markdown resources.
 - Provides workflow prompts for inspection, diagnostics, editing, recovery, and bounded Editor automation.
 - Serves only loopback clients and enforces origin, body-size, protocol, session, and rate limits.
 - Gates mutating tool calls and session close behind a per-user bearer token that the stdio bridge supplies automatically.
@@ -380,6 +380,7 @@ Single property and BlendShape reads return fields directly. Use `targets` for a
 | `turboism://guides/modeling-reference` | Bundled Live2D Cubism rigging hierarchy, naming standard, facial/head/body workflow, physics rules, and MCP execution guide (`text/markdown`). |
 | `turboism://guides/advanced-rigging-reference` | Bundled advanced Live2D rigging guide for deformer planning, Reversed Masks, head refinement, chest and garment physics, Glue helpers, facial micro-motion, and verification (`text/markdown`). |
 | `turboism://guides/live2d-concepts` | Bundled Live2D Cubism concepts reference for files, model objects, deformers, parameters, Blend Shapes, interpolation, physics, animation, and SDK contracts (`text/markdown`). |
+| `turboism://guides/plugin-development` | Bundled Turboism plugin development tutorial and workflow with links to official documentation, the public SDK, and the plugin template (`text/markdown`). |
 
 Resources are point-in-time snapshots. The server does not currently declare subscriptions or resource-update notifications.
 
@@ -401,6 +402,7 @@ Workspace and layout resources may successfully return `availability: "UNAVAILAB
 - `diagnose_environment`
 - `inspect_model_diagnostics`
 - `rig_live2d_model`
+- `develop_turboism_plugin`
 
 Prompts accept no arguments. The two diagnostic prompts explicitly prohibit mutations.
 
@@ -493,6 +495,7 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 - Expose active canvas hint warnings through `turboism://active/canvas/hints` and the active document resource.
 - Extend the bundled Live2D modeling reference with connectivity, hair, lash, mouth, parameter and atlas rules.
 - Publish bundled advanced-rigging and Live2D concepts guide resources and route the `rig_live2d_model` prompt to them.
+- Publish the bundled plugin-development guide resource and add the `develop_turboism_plugin` workflow prompt with official documentation and public SDK links.
 
 ### 0.68.22
 

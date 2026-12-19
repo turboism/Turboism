@@ -9,29 +9,35 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 
-/** Exposes bundled read-only Live2D modeling documentation as static MCP resources. */
+/** Exposes bundled read-only modeling and plugin development guides as static MCP resources. */
 final class McpGuideResources {
 
     static final String MODELING_REFERENCE = "turboism://guides/modeling-reference";
     static final String ADVANCED_RIGGING_REFERENCE = "turboism://guides/advanced-rigging-reference";
     static final String LIVE2D_CONCEPTS = "turboism://guides/live2d-concepts";
+    static final String PLUGIN_DEVELOPMENT = "turboism://guides/plugin-development";
 
     private static final String MODELING_REFERENCE_PATH = "/META-INF/turboism/modeling-reference.md";
     private static final String ADVANCED_RIGGING_REFERENCE_PATH =
             "/META-INF/turboism/guides/advanced-rigging-reference.md";
     private static final String LIVE2D_CONCEPTS_PATH = "/META-INF/turboism/guides/live2d-concepts.md";
+    private static final String PLUGIN_DEVELOPMENT_PATH = "/META-INF/turboism/guides/plugin-development.md";
     private static final String MODELING_REFERENCE_NAME = "modeling-reference";
     private static final String ADVANCED_RIGGING_REFERENCE_NAME = "advanced-rigging-reference";
     private static final String LIVE2D_CONCEPTS_NAME = "live2d-concepts";
+    private static final String PLUGIN_DEVELOPMENT_NAME = "plugin-development";
     private static final String MODELING_REFERENCE_TITLE = "Live2D Modeling Reference";
     private static final String ADVANCED_RIGGING_REFERENCE_TITLE = "Advanced Rigging Reference";
     private static final String LIVE2D_CONCEPTS_TITLE = "Live2D Cubism Concepts";
+    private static final String PLUGIN_DEVELOPMENT_TITLE = "Turboism Plugin Development Guide";
     private static final String MODELING_REFERENCE_DESCRIPTION =
             "Live2D rigging guide for connected-layer deformation, proportion-based head and body motion, hair coverage, blink lash grids, optional bindings, physics and texture atlas packing.";
     private static final String ADVANCED_RIGGING_REFERENCE_DESCRIPTION =
             "Advanced Live2D rigging reference for deformer planning, Reversed Masks, head refinement, chest and garment physics, joint helpers, facial micro-motion and final verification.";
     private static final String LIVE2D_CONCEPTS_DESCRIPTION =
             "Live2D Cubism concepts reference for file formats, model objects, deformers, parameters, Blend Shapes, interpolation, physics, animation and SDK runtime contracts.";
+    private static final String PLUGIN_DEVELOPMENT_DESCRIPTION =
+            "Turboism plugin development tutorial and workflow with official documentation, public SDK, template setup, manifest, permissions, lifecycle, tasks, tests and installation links.";
     private static final String MIME_TYPE_MARKDOWN = "text/markdown";
 
     private static final String KEY_URI = "uri";
@@ -41,7 +47,7 @@ final class McpGuideResources {
     private static final String KEY_MIME_TYPE = "mimeType";
     private static final String KEY_TEXT = "text";
 
-    private static final String UNAVAILABLE_MESSAGE = "Bundled Live2D guide resource is unavailable.";
+    private static final String UNAVAILABLE_MESSAGE = "Bundled guide resource is unavailable.";
 
     private static final List<Guide> GUIDES = List.of(
             new Guide(
@@ -61,7 +67,13 @@ final class McpGuideResources {
                     LIVE2D_CONCEPTS_NAME,
                     LIVE2D_CONCEPTS_TITLE,
                     LIVE2D_CONCEPTS_DESCRIPTION,
-                    loadBundledText(LIVE2D_CONCEPTS_PATH)));
+                    loadBundledText(LIVE2D_CONCEPTS_PATH)),
+            new Guide(
+                    PLUGIN_DEVELOPMENT,
+                    PLUGIN_DEVELOPMENT_NAME,
+                    PLUGIN_DEVELOPMENT_TITLE,
+                    PLUGIN_DEVELOPMENT_DESCRIPTION,
+                    loadBundledText(PLUGIN_DEVELOPMENT_PATH)));
 
     private McpGuideResources() {}
 

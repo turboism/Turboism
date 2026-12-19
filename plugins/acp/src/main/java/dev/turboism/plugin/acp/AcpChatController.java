@@ -57,9 +57,16 @@ final class AcpChatController implements AutoCloseable, AcpListener {
             + "Unless the user specifies otherwise, interpret preferences as modeling preferences. "
             + "Use Turboism MCP and the modeling conversation for evidence. Exclude coding rules from preference summaries. "
             + "If you lack project access or evidence, explain the gap and ask for the missing context.\n\n";
+    private static final String PLUGIN_DEVELOPMENT_GUIDE = "turboism://guides/plugin-development";
+    private static final String PLUGIN_DOCS_OVERVIEW = "https://turboism.dev/docs/en/build-a-plugin/overview";
+    private static final String PLUGIN_DOCS_SDK_API = "https://turboism.dev/docs/en/reference/sdk-api";
+    private static final String PLUGIN_TEMPLATE = "https://github.com/turboism/turboism-plugin-template";
     private static final String SESSION_GUIDANCE =
             "For Cubism tasks, use Turboism MCP to inspect the active document and model as needed. "
                     + "For rigging guidance, read turboism://guides/modeling-reference when available. "
+                    + "For Turboism plugin development, read " + PLUGIN_DEVELOPMENT_GUIDE
+                    + " when available. Follow " + PLUGIN_DOCS_OVERVIEW + " and " + PLUGIN_TEMPLATE
+                    + ". Compile only against the public SDK at " + PLUGIN_DOCS_SDK_API + ". "
                     + "Calibrate motion to neutral proportions and visible attachments. Verify endpoint travel, physics and atlas layout. "
                     + "Use turboism.render.interpolation when available to inspect between-key occlusion and confirm parameter restoration. "
                     + "Keep private reference identifiers out of reusable guidance. "

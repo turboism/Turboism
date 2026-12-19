@@ -140,6 +140,8 @@ quick.parameters
 quick.parameters.body
 quick.performance
 quick.performance.body
+quick.plugin
+quick.plugin.body
 quick.prompt
 quick.remove
 quick.save

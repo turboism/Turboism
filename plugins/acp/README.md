@@ -47,6 +47,7 @@ Opens an Agent conversation window and a Settings window. Drives a user-installe
 - Launches Claude Code, Codex, and Pi through native adapters. Gemini CLI, OpenCode, Devin CLI, Antigravity, DeepSeek Harness, and custom commands use ACP.
 - Drives `initialize`, `authenticate`, `session/new`, `session/load`, `session/resume`, `session/prompt`, `session/cancel`, `session/close`, `session/list`, `session/update`, `session/request_permission`, `session/set_config_option`, and `logout` per the ACP v1 contract.
 - Attaches the Turboism MCP server as an ACP stdio MCP server so the agent can use the Cubism tools. The HTTP endpoint remains a read-only fallback for agents that only advertise HTTP MCP support.
+- Provides editable quick commands, including **Create a plugin** with links to official Turboism plugin documentation, the plugin template, and the public SDK.
 - Detects the agent executable on PATH and in common install locations, and persists a small amount of plugin-owned state (selected agent, custom command, durable session id, initial instructions).
 
 ## Requirements and compatibility
@@ -74,6 +75,7 @@ Full matrix: [compatibility matrix](../../compatibility/cubism/plugins.md)
 3. Select the model and reasoning effort in the composer. Use the switch above it to control project access. Green **Read** blocks edits through the ACP bridge. Orange **Write** allows edits such as parameter binding. ACP remembers this choice across sessions.
 4. Use **+** to select files or images, or paste clipboard images/files with Ctrl/Cmd+V. Plain text paste and copy/cut keep their normal behavior. Review or remove attachment chips before sending; attachment-only prompts are supported.
 5. Use the menu next to **Read/Write** to choose when the agent asks for approval. Open Settings for sign-in and initial instructions. The guide opens on first use. Select **Guide** in the status bar or Settings footer to reopen it. Page 2 explains the controls and project access.
+6. Use **Quick commands** for common modeling tasks. **Create a plugin** starts a Turboism plugin development request that directs the agent to the bundled plugin guide, official documentation, the plugin template, and the public SDK.
 
 ### Images and files
 
@@ -142,6 +144,7 @@ OpenCode 1.15.13 can hide a provider authentication failure behind `end_turn` an
 
 ### 0.68.28
 
+- Add the **Create a plugin** quick command and plugin-development guidance with official documentation and public SDK links.
 - Send Codex `capabilities.experimentalApi` so interactive questions reach the user as non-blocking prompts, and keep the turn open until they are answered.
 - Accept free-form answers on Codex questions by default, fall back to the prompt title, and separate consecutive agent messages with a blank line.
 - Extend the bundled Live2D modeling reference with connectivity, hair, lash, mouth, parameter and atlas rules.

@@ -507,6 +507,9 @@ final class AcpChatControllerTest {
             assertTrue(text.startsWith(AcpChatController.SYSTEM_BOUNDARY));
             assertTrue(text.indexOf("Prefer concise Cubism edits.") > text.indexOf(AcpChatController.SYSTEM_BOUNDARY));
             assertTrue(text.contains("turboism://guides/modeling-reference"));
+            assertTrue(text.contains("turboism://guides/plugin-development"));
+            assertTrue(text.contains("https://turboism.dev/docs/en/build-a-plugin/overview"));
+            assertTrue(text.contains("https://turboism.dev/docs/en/reference/sdk-api"));
             assertFalse(text.contains("Head_XY_Rot"));
             assertFalse(text.contains("local_fold"));
             assertTrue(text.endsWith("rename the object"));
@@ -524,6 +527,7 @@ final class AcpChatControllerTest {
             assertTrue(followUp.contains("modeling preferences"));
             assertFalse(followUp.contains("Prefer concise Cubism edits."));
             assertFalse(followUp.contains("turboism://guides/modeling-reference"));
+            assertFalse(followUp.contains("turboism://guides/plugin-development"));
             assertEquals("如何评价", AcpChatController.stripPromptPrefix(followUp));
 
             writeAgentMessage(
