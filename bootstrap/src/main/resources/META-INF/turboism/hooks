@@ -170,3 +170,4 @@ dev.turboism.bootstrap.PartsTreeCustomObjectHookContributor
 dev.turboism.bootstrap.MirrorSyncHookContributor
 dev.turboism.bootstrap.DeformerColorHookContributor
 dev.turboism.bootstrap.SlidableIntDragHookContributor
+dev.turboism.bootstrap.ModelingGuideHookContributor

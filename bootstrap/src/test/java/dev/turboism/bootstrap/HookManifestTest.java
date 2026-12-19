@@ -131,7 +131,8 @@ final class HookManifestTest {
                         PartsTreeCustomObjectHookContributor.class,
                         MirrorSyncHookContributor.class,
                         DeformerColorHookContributor.class,
-                        SlidableIntDragHookContributor.class),
+                        SlidableIntDragHookContributor.class,
+                        ModelingGuideHookContributor.class),
                 contributors.stream().map(HookContributor::getClass).toList());
     }
 

@@ -1,5 +1,6 @@
 package dev.turboism.kernel.context;
 
+import dev.turboism.adapter.cubism.guide.RuntimeModelingGuideService;
 import dev.turboism.adapter.cubism.mesh.NativeMeshMirrorBridge;
 import dev.turboism.adapter.cubism.mesh.RuntimeMeshEditContributionSurface;
 import dev.turboism.adapter.cubism.mesh.RuntimeMeshEditService;
@@ -14,6 +15,7 @@ import dev.turboism.adapter.host.RuntimeHostAdapterAccess;
 import dev.turboism.permissions.CubismPermissionGate;
 import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.permissions.ServiceGateInstaller;
+import dev.turboism.sdk.cubism.guide.ModelingGuideService;
 import dev.turboism.sdk.cubism.mesh.ArtMeshMirrorService;
 import dev.turboism.sdk.cubism.mesh.MeshEditContributionSurface;
 import dev.turboism.sdk.cubism.mesh.MeshEditService;
@@ -35,7 +37,8 @@ record MeshCapabilityBundle(
         ArtMeshMirrorService artMeshMirrorService,
         WarpAltMirrorParticipation warpAltMirrorParticipationService,
         ViewContextMenuRegistry viewContextMenuRegistry,
-        ObjectMirrorRelationService objectMirrorRelationService)
+        ObjectMirrorRelationService objectMirrorRelationService,
+        ModelingGuideService modelingGuideService)
         implements PluginCapabilityBundle {
 
     MeshCapabilityBundle {
@@ -46,6 +49,7 @@ record MeshCapabilityBundle(
         Objects.requireNonNull(warpAltMirrorParticipationService, "warpAltMirrorParticipationService");
         Objects.requireNonNull(viewContextMenuRegistry, "viewContextMenuRegistry");
         Objects.requireNonNull(objectMirrorRelationService, "objectMirrorRelationService");
+        Objects.requireNonNull(modelingGuideService, "modelingGuideService");
     }
 
     static MeshCapabilityBundle create(
@@ -88,6 +92,8 @@ record MeshCapabilityBundle(
                 ? ObjectMirrorRelationService.unavailable()
                 : new RuntimeObjectMirrorRelationService(
                         dependencies.descriptor().id(), meshPermissionChecker, hostAccess.mirrorRelations(), scope);
+        final ModelingGuideService modelingGuideService =
+                gate(ModelingGuideService.class, new RuntimeModelingGuideService(), meshPermissionChecker, scope);
         return new MeshCapabilityBundle(
                 meshEditService,
                 meshMirrorControlService,
@@ -95,7 +101,8 @@ record MeshCapabilityBundle(
                 artMeshMirrorService,
                 warpAltMirrorParticipationService,
                 viewContextMenuRegistry,
-                objectMirrorRelationService);
+                objectMirrorRelationService,
+                modelingGuideService);
     }
 
     /**
@@ -121,5 +128,6 @@ record MeshCapabilityBundle(
                 PluginService.OBJECT_MIRROR_RELATIONS,
                 () -> objectMirrorRelationService,
                 ObjectMirrorRelationService::unavailable);
+        directory.install(PluginService.MODELING_GUIDES, () -> modelingGuideService, ModelingGuideService::unavailable);
     }
 }

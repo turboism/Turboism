@@ -14,6 +14,7 @@ ASSETS = {
     "boundingbox-warp-mirror": ("META-INF/turboism/icons", ("mirror.png", "mirror_hover.png")),
     "warp-deformer-alt-symmetry": ("META-INF/turboism/icons", ("Vertical.png", "Horizon.png", "Off.png")),
     "history-panel": ("icons", ("history.png",)),
+    "modeling-guide": ("icons", ('direction-constraint-off.png', 'direction-constraint-off.scale-125.png', 'direction-constraint-off.scale-150.png', 'direction-constraint-off.scale-175.png', 'direction-constraint-off.scale-200.png', 'direction-constraint-on.png', 'direction-constraint-on.scale-125.png', 'direction-constraint-on.scale-150.png', 'direction-constraint-on.scale-175.png', 'direction-constraint-on.scale-200.png', 'direction-constraint-off-dark.png', 'direction-constraint-off-dark.scale-125.png', 'direction-constraint-off-dark.scale-150.png', 'direction-constraint-off-dark.scale-175.png', 'direction-constraint-off-dark.scale-200.png', 'direction-constraint-on-dark.png', 'direction-constraint-on-dark.scale-125.png', 'direction-constraint-on-dark.scale-150.png', 'direction-constraint-on-dark.scale-175.png', 'direction-constraint-on-dark.scale-200.png')),
 }
 
 
