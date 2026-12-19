@@ -13,12 +13,25 @@ import java.util.Map;
 final class McpGuideResources {
 
     static final String MODELING_REFERENCE = "turboism://guides/modeling-reference";
+    static final String ADVANCED_RIGGING_REFERENCE = "turboism://guides/advanced-rigging-reference";
+    static final String LIVE2D_CONCEPTS = "turboism://guides/live2d-concepts";
 
     private static final String MODELING_REFERENCE_PATH = "/META-INF/turboism/modeling-reference.md";
+    private static final String ADVANCED_RIGGING_REFERENCE_PATH =
+            "/META-INF/turboism/guides/advanced-rigging-reference.md";
+    private static final String LIVE2D_CONCEPTS_PATH = "/META-INF/turboism/guides/live2d-concepts.md";
     private static final String MODELING_REFERENCE_NAME = "modeling-reference";
+    private static final String ADVANCED_RIGGING_REFERENCE_NAME = "advanced-rigging-reference";
+    private static final String LIVE2D_CONCEPTS_NAME = "live2d-concepts";
     private static final String MODELING_REFERENCE_TITLE = "Live2D Modeling Reference";
+    private static final String ADVANCED_RIGGING_REFERENCE_TITLE = "Advanced Rigging Reference";
+    private static final String LIVE2D_CONCEPTS_TITLE = "Live2D Cubism Concepts";
     private static final String MODELING_REFERENCE_DESCRIPTION =
             "Live2D rigging guide for connected-layer deformation, proportion-based head and body motion, hair coverage, blink lash grids, optional bindings, physics and texture atlas packing.";
+    private static final String ADVANCED_RIGGING_REFERENCE_DESCRIPTION =
+            "Advanced Live2D rigging reference for deformer planning, Reversed Masks, head refinement, chest and garment physics, joint helpers, facial micro-motion and final verification.";
+    private static final String LIVE2D_CONCEPTS_DESCRIPTION =
+            "Live2D Cubism concepts reference for file formats, model objects, deformers, parameters, Blend Shapes, interpolation, physics, animation and SDK runtime contracts.";
     private static final String MIME_TYPE_MARKDOWN = "text/markdown";
 
     private static final String KEY_URI = "uri";
@@ -28,34 +41,51 @@ final class McpGuideResources {
     private static final String KEY_MIME_TYPE = "mimeType";
     private static final String KEY_TEXT = "text";
 
-    private static final String UNAVAILABLE_MESSAGE = "Bundled Live2D modeling reference resource is unavailable.";
+    private static final String UNAVAILABLE_MESSAGE = "Bundled Live2D guide resource is unavailable.";
 
-    private static final String BUNDLED_MODELING_REFERENCE = loadBundledText(MODELING_REFERENCE_PATH);
+    private static final List<Guide> GUIDES = List.of(
+            new Guide(
+                    MODELING_REFERENCE,
+                    MODELING_REFERENCE_NAME,
+                    MODELING_REFERENCE_TITLE,
+                    MODELING_REFERENCE_DESCRIPTION,
+                    loadBundledText(MODELING_REFERENCE_PATH)),
+            new Guide(
+                    ADVANCED_RIGGING_REFERENCE,
+                    ADVANCED_RIGGING_REFERENCE_NAME,
+                    ADVANCED_RIGGING_REFERENCE_TITLE,
+                    ADVANCED_RIGGING_REFERENCE_DESCRIPTION,
+                    loadBundledText(ADVANCED_RIGGING_REFERENCE_PATH)),
+            new Guide(
+                    LIVE2D_CONCEPTS,
+                    LIVE2D_CONCEPTS_NAME,
+                    LIVE2D_CONCEPTS_TITLE,
+                    LIVE2D_CONCEPTS_DESCRIPTION,
+                    loadBundledText(LIVE2D_CONCEPTS_PATH)));
 
     private McpGuideResources() {}
 
     /** Returns the read-only MCP resource catalog for bundled modeling guides. */
     static McpResourceCatalog catalog() {
-        final Map<String, Object> descriptor = linked(
-                entry(KEY_URI, MODELING_REFERENCE),
-                entry(KEY_NAME, MODELING_REFERENCE_NAME),
-                entry(KEY_TITLE, MODELING_REFERENCE_TITLE),
-                entry(KEY_DESCRIPTION, MODELING_REFERENCE_DESCRIPTION),
-                entry(KEY_MIME_TYPE, MIME_TYPE_MARKDOWN));
-        return new McpResourceCatalog(List.of(descriptor), List.of(), McpGuideResources::read);
+        final List<Map<String, Object>> descriptors =
+                GUIDES.stream().map(Guide::descriptor).toList();
+        return new McpResourceCatalog(descriptors, List.of(), McpGuideResources::read);
     }
 
     private static List<Map<String, Object>> read(final String uri) {
-        if (!MODELING_REFERENCE.equals(uri)) {
-            throw new McpResourceCatalog.ResourceNotFound(uri);
+        for (final Guide guide : GUIDES) {
+            if (!guide.uri().equals(uri)) {
+                continue;
+            }
+            if (guide.content() == null || guide.content().isBlank()) {
+                throw new UnsupportedOperationException(UNAVAILABLE_MESSAGE);
+            }
+            return List.of(linked(
+                    entry(KEY_URI, guide.uri()),
+                    entry(KEY_MIME_TYPE, MIME_TYPE_MARKDOWN),
+                    entry(KEY_TEXT, guide.content())));
         }
-        if (BUNDLED_MODELING_REFERENCE == null || BUNDLED_MODELING_REFERENCE.isBlank()) {
-            throw new UnsupportedOperationException(UNAVAILABLE_MESSAGE);
-        }
-        return List.of(linked(
-                entry(KEY_URI, MODELING_REFERENCE),
-                entry(KEY_MIME_TYPE, MIME_TYPE_MARKDOWN),
-                entry(KEY_TEXT, BUNDLED_MODELING_REFERENCE)));
+        throw new McpResourceCatalog.ResourceNotFound(uri);
     }
 
     private static String loadBundledText(final String resourcePath) {
@@ -66,6 +96,17 @@ final class McpGuideResources {
             return new String(stream.readAllBytes(), StandardCharsets.UTF_8);
         } catch (IOException failure) {
             return null;
+        }
+    }
+
+    private record Guide(String uri, String name, String title, String description, String content) {
+        private Map<String, Object> descriptor() {
+            return linked(
+                    entry(KEY_URI, uri),
+                    entry(KEY_NAME, name),
+                    entry(KEY_TITLE, title),
+                    entry(KEY_DESCRIPTION, description),
+                    entry(KEY_MIME_TYPE, MIME_TYPE_MARKDOWN));
         }
     }
 }

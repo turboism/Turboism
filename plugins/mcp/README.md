@@ -22,14 +22,14 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 |---|---|
 | Version | `0.68.23` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
-| Public catalog | 83 tools · 16 resources · 2 templates · 9 prompts |
+| Public catalog | 83 tools · 19 resources · 2 templates · 9 prompts |
 | Requires Cubism | Yes |
 | Interface | `swing` |
 
 ## What it does
 
 - Exposes typed, domain-level model-object, parameter, binding, history, and Editor-command tools.
-- Exposes active-document, model, workspace, Cubism Core, and sanitized runtime diagnostics as JSON resources, plus the bundled Live2D modeling reference as a Markdown resource.
+- Exposes active-document, model, workspace, Cubism Core, and sanitized runtime diagnostics as JSON resources, plus bundled Live2D modeling, advanced-rigging, and concepts references as Markdown resources.
 - Provides workflow prompts for inspection, diagnostics, editing, recovery, and bounded Editor automation.
 - Serves only loopback clients and enforces origin, body-size, protocol, session, and rate limits.
 - Gates mutating tool calls and session close behind a per-user bearer token that the stdio bridge supplies automatically.
@@ -362,6 +362,7 @@ Single property and BlendShape reads return fields directly. Use `targets` for a
 | Resource URI | Purpose |
 |---|---|
 | `turboism://active/document` | Project, document and model identity, nonempty selection and workspace summary. |
+| `turboism://active/canvas/hints` | Active bottom-right Cubism canvas overlay warnings and hints. |
 | `turboism://active/model/overview` | Compact active model and selection overview. |
 | `turboism://active/model/hierarchy` | Active model object hierarchy. |
 | `turboism://active/model/clip-masks` | Active model ArtMesh clip-mask records. |
@@ -377,6 +378,8 @@ Single property and BlendShape reads return fields directly. Use `targets` for a
 | `turboism://environment/runtime-diagnostics` | Recent bounded and sanitized MCP runtime outcomes. |
 | `turboism://host/editor-commands` | Currently available supported Editor commands and typed request schemas. |
 | `turboism://guides/modeling-reference` | Bundled Live2D Cubism rigging hierarchy, naming standard, facial/head/body workflow, physics rules, and MCP execution guide (`text/markdown`). |
+| `turboism://guides/advanced-rigging-reference` | Bundled advanced Live2D rigging guide for deformer planning, Reversed Masks, head refinement, chest and garment physics, Glue helpers, facial micro-motion, and verification (`text/markdown`). |
+| `turboism://guides/live2d-concepts` | Bundled Live2D Cubism concepts reference for files, model objects, deformers, parameters, Blend Shapes, interpolation, physics, animation, and SDK contracts (`text/markdown`). |
 
 Resources are point-in-time snapshots. The server does not currently declare subscriptions or resource-update notifications.
 
@@ -489,6 +492,7 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 - Add `turboism.authoring.deform_paths.inspect` and `turboism.authoring.deform_paths.apply` for native Cubism deform paths.
 - Expose active canvas hint warnings through `turboism://active/canvas/hints` and the active document resource.
 - Extend the bundled Live2D modeling reference with connectivity, hair, lash, mouth, parameter and atlas rules.
+- Publish bundled advanced-rigging and Live2D concepts guide resources and route the `rig_live2d_model` prompt to them.
 
 ### 0.68.22
 

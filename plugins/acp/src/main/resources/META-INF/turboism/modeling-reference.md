@@ -1,5 +1,8 @@
 # Live2D Cubism Modeling Reference (Turboism MCP)
 
+Read `turboism://guides/live2d-concepts` for file formats, object definitions, Parameter ranges, interpolation, physics-model rules, animation, and SDK contracts.
+Read `turboism://guides/advanced-rigging-reference` for deformer planning, Reversed Masks, head refinement, chest and garment physics, Glue helpers, and facial micro-motion.
+
 ## 0. Highest Principle — Connected Layers Stay Connected
 
 Before editing any keyform, list every layer that visually touches the piece you are about to deform: shared seams, overlapping strokes, clipped interiors, glued pairs and mask dependencies.
