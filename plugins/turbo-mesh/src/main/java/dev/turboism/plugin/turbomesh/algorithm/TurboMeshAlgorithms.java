@@ -30,7 +30,7 @@ public final class TurboMeshAlgorithms implements AutoCloseable {
     static final String REJECTED_MESSAGE = "Auto-mesh algorithm registration was refused";
 
     /** Number of algorithms this plugin contributes. */
-    private static final int ALGORITHM_COUNT = 2;
+    private static final int ALGORITHM_COUNT = 3;
 
     private final List<Registration> registrations;
 
@@ -58,6 +58,7 @@ public final class TurboMeshAlgorithms implements AutoCloseable {
         try {
             registrations.add(registry.register(RegionAlgorithm.create(context.localization())));
             registrations.add(registry.register(AdaptiveAlgorithm.create(context.localization(), logger::info)));
+            registrations.add(registry.register(SemanticTopologyAlgorithm.create(context.localization())));
         } catch (RuntimeException failure) {
             logger.warn(REJECTED_MESSAGE + ": " + failure.getMessage());
             closeAll(registrations, logger);

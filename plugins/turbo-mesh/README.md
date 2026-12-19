@@ -80,13 +80,14 @@ Tuning currently happens through JVM system properties (a settings dialog is pla
 
 ### Auto Mesh Generate algorithms
 
-The plugin registers two algorithms for the Editor's Auto Mesh Generate entry. Both appear next to
+The plugin registers three algorithms for the Editor's Auto Mesh Generate entry. They appear next to
 the Editor's own generator; picking the native entry keeps the host generator untouched.
 
 | Algorithm | What it does | Presets |
 |---|---|---|
 | `turbo-mesh.region` | Segments the texture into regions, keeps every region separator as a hard edge and triangulates each region. | Sparse, Detailed, Hard surface |
 | `turbo-mesh.adaptive` | Resamples the boundary by curvature and fills the interior with region-aware points. | Balanced, Soft strip, Soft sheet, Rigid geometry |
+| `turbo-mesh.semantic` | Solves intrinsic concentric-radial, medial-axis strip, contour-offset grid, or feature-anchored topology with anti-clipping margin, valley clipping, and manifold gating (or an explicit Schema v1 JSON recipe). | Auto semantic, Radial flower / iris, Medial strip / ribbon, Contour skirt / cloth |
 
 The region algorithm reads the ArtMesh texture pixels, so a mesh whose host exposes no pixels is
 refused with the `no-texture` reason instead of a guessed mesh. Every automatic control carries a
