@@ -45,14 +45,16 @@ final class VerifiedPhysicsEditorHookInstaller implements AutoCloseable {
                         Set.of(
                                 targetClassName,
                                 VerifiedHookInstallerSupport.toBinaryName(
-                                        PhysicsEditorConstructorTransformer.PREVIEW_OWNER)))
+                                        PhysicsEditorConstructorTransformer.PREVIEW_OWNER),
+                                VerifiedHookInstallerSupport.toBinaryName(
+                                        PhysicsEditorConstructorTransformer.PARAMETER_PANEL_OWNER)))
                 .loadedClasses(loadedClasses)
                 .transformer(transformer)
                 .bridge(
                         () -> NativePhysicsEditorBridge.install(coordinator, profile),
                         () -> NativePhysicsEditorBridge.uninstall(coordinator))
                 .retransformOnInstall((inst, loaded, targets, loader) -> {
-                    // One enumeration covers both owners: the panel and its preview companion.
+                    // One enumeration covers the panel, its preview and parameter-list owners.
                     VerifiedHookInstallerSupport.retransformIfLoaded(inst, loaded, targets, loader);
                     RuntimeDiagnostics.debug("physics-editor", "Installed verified physics editor hook");
                 })

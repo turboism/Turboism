@@ -3,8 +3,8 @@
   "schemaVersion": 3,
   "id": "dev.turboism.plugin.physics-editor",
   "name": "Physics Settings Enhancer",
-  "version": "0.68.3",
-  "description": "Adds Physics Settings group select-all, reopen retention and preview GIF recording with a plugin-owned control strip and export dialog.",
+  "version": "0.68.4",
+  "description": "Adds a native-parameter overview above the Physics Simulator parameter list, Physics Settings group select-all, reopen retention and preview GIF recording.",
   "entrypoints": [
     "dev.turboism.plugin.physicseditor.PhysicsEditorPlugin"
   ],

@@ -49,11 +49,9 @@ public final class NativePhysicsEditorBridge {
     public static void afterConstructed(final Object panel) {
         final Object bindingPreview = panel;
         if (bindingPreview == null) return;
-        final boolean isPreviewPanel = bindingPreview
-                .getClass()
-                .getName()
-                .replace('.', '/')
-                .equals(PhysicsEditorConstructorTransformer.PREVIEW_OWNER);
+        final String internalName = bindingPreview.getClass().getName().replace('.', '/');
+        final boolean isPreviewPanel = PhysicsEditorConstructorTransformer.PREVIEW_OWNER.equals(internalName);
+        final boolean isParameterPanel = PhysicsEditorConstructorTransformer.PARAMETER_PANEL_OWNER.equals(internalName);
         if (isPreviewPanel) {
             try {
                 dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.registerPreviewPanel(bindingPreview);
@@ -68,6 +66,8 @@ public final class NativePhysicsEditorBridge {
         try {
             if (isPreviewPanel) {
                 binding.coordinator().onPreviewConstructed(bindingPreview);
+            } else if (isParameterPanel) {
+                binding.coordinator().onParameterPanelConstructed(bindingPreview);
             } else {
                 binding.coordinator().onPanelConstructed(bindingPreview, binding.profile());
             }

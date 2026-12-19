@@ -15,6 +15,10 @@ public final class PhysicsEditorConstructorTransformer implements ClassFileTrans
     public static final String PREVIEW_OWNER =
             "com/live2d/cubism/doc/modeling/ui/viewer/ViewerUI_Panel$DirectModelDrawingPanel";
 
+    /** Native parameter list panel shared by the modeler palette and the simulator window. */
+    public static final String PARAMETER_PANEL_OWNER =
+            "com/live2d/cubism/view/palette/timeline/insidePanel/attribute/a/c";
+
     private static final String BRIDGE = "dev/turboism/adapter/cubism/physics/NativePhysicsEditorBridge";
 
     private final String ownerInternalName;
@@ -33,7 +37,9 @@ public final class PhysicsEditorConstructorTransformer implements ClassFileTrans
             final Class<?> classBeingRedefined,
             final ProtectionDomain protectionDomain,
             final byte[] classfileBuffer) {
-        if ((!ownerInternalName.equals(className) && !PREVIEW_OWNER.equals(className))
+        if ((!ownerInternalName.equals(className)
+                        && !PREVIEW_OWNER.equals(className)
+                        && !PARAMETER_PANEL_OWNER.equals(className))
                 || classfileBuffer == null
                 || (expectedClassLoader != null && loader != expectedClassLoader)) return null;
         final boolean[] transformed = {false};
