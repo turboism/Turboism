@@ -2,6 +2,18 @@
 
 # Turboism
 
+[![CI 状态](https://img.shields.io/github/actions/workflow/status/turboism/Turboism/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/turboism/Turboism/actions/workflows/ci.yml)
+[![最新版本](https://img.shields.io/github/v/release/turboism/Turboism?include_prereleases&sort=semver&style=flat-square&label=release)](https://github.com/turboism/Turboism/releases)
+[![许可证：AGPL-3.0-only](https://img.shields.io/badge/license-AGPL--3.0--only-blue?style=flat-square)](../../LICENSE)
+[![平台：Windows x64](https://img.shields.io/badge/platform-Windows%20x64-0078D6?style=flat-square)](#平台支持)
+[![Cubism Editor 5.0-5.3](https://img.shields.io/badge/Cubism%20Editor-5.0%20--%205.3-31A8FF?style=flat-square)](#cubism-兼容支持)
+[![ACP v1](https://img.shields.io/badge/ACP-v1-6E56CF?style=flat-square)](../../plugins/acp/README_zh.md)
+[![MCP 服务器](https://img.shields.io/badge/MCP-server-6E56CF?style=flat-square&logo=modelcontextprotocol&logoColor=white)](../../plugins/mcp/README_zh.md)
+
+<p align="center">
+  <img src="../assets/readme/Turboism-loading-beta.gif" alt="Turboism Beta 启动画面" width="428" height="135">
+</p>
+
 ## 免责声明
 
 Turboism 是独立的第三方项目，与 Live2D Inc. 无任何隶属、背书或赞助关系，也非 Cubism 官方产品（Live2D、Cubism 及相关商标归 Live2D Inc. 或对应权利人所有）。
@@ -13,6 +25,16 @@ Turboism 不分发 Cubism Editor，也绝不会协助用户绕过授权校验、
 ## 项目简介
 
 Turboism 是面向 **Live2D Cubism Editor** 的运行时增强工具与插件框架（以 Windows 为主）。它通过 Java Agent 和公开 SDK 扩展建模工作流，提供参数与网格工具、PSD 辅助、面板增强和本地自动化等功能；具体可用功能取决于启用的插件与 Editor 版本。
+
+## 截图
+
+<p align="center">
+  <img src="../assets/readme/Turboism-sidebar.gif" alt="Live2D Cubism Editor 侧边栏中的 Turboism 面板" width="49%">
+  <img src="../assets/readme/performance-opt.png" alt="Turboism 设置中的性能页，包含优化预设和 GraalJS 下载选项" width="49%">
+  <br>
+  <img src="../assets/readme/plugin-market.png" alt="展示插件详情的 Turboism 插件市场" width="49%">
+  <img src="../assets/readme/recent-board-and-worktime.png" alt="Cubism Editor 中的最近文件面板" width="49%">
+</p>
 
 ## 当前功能
 

@@ -1,6 +1,18 @@
 # Turboism
 [English](docs/en/README.md) / [简体中文](docs/zh/README.md) / [日本語](docs/ja/README.md) / [한국어](docs/ko/README.md)
 
+[![CI](https://img.shields.io/github/actions/workflow/status/turboism/Turboism/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/turboism/Turboism/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/turboism/Turboism?include_prereleases&sort=semver&style=flat-square&label=release)](https://github.com/turboism/Turboism/releases)
+[![License: AGPL-3.0-only](https://img.shields.io/badge/license-AGPL--3.0--only-blue?style=flat-square)](LICENSE)
+[![Platform: Windows x64](https://img.shields.io/badge/platform-Windows%20x64-0078D6?style=flat-square)](#platform-support)
+[![Cubism Editor 5.0-5.3](https://img.shields.io/badge/Cubism%20Editor-5.0%20--%205.3-31A8FF?style=flat-square)](#cubism-support)
+[![ACP v1](https://img.shields.io/badge/ACP-v1-6E56CF?style=flat-square)](plugins/acp/README.md)
+[![MCP server](https://img.shields.io/badge/MCP-server-6E56CF?style=flat-square&logo=modelcontextprotocol&logoColor=white)](plugins/mcp/README.md)
+
+<p align="center">
+  <img src="docs/assets/readme/Turboism-loading-beta.gif" alt="Turboism beta loading screen" width="428" height="135">
+</p>
+
 ## Disclaimer
 
 Turboism is an independent third-party project—it is not affiliated with, endorsed by, or sponsored by Live2D Inc., and is not an official Cubism product (Live2D, Cubism, and related marks belong to Live2D Inc. or their respective owners).
@@ -12,6 +24,16 @@ The software is provided **as is** under [AGPL-3.0-only](LICENSE). Read the [EUL
 ## About
 
 Turboism is a Windows-first runtime enhancement tool and plugin framework for **Live2D Cubism Editor**. Built on a Java agent and a public SDK, it extends modeling workflows with parameter and mesh tools, PSD utilities, palette enhancements, and local automation—depending on the plugins you enable and your Editor version.
+
+## Screenshots
+
+<p align="center">
+  <img src="docs/assets/readme/Turboism-sidebar.gif" alt="Turboism panels in the Live2D Cubism Editor sidebar" width="49%">
+  <img src="docs/assets/readme/performance-opt.png" alt="Turboism Settings Performance tab with optimization presets and GraalJS download option" width="49%">
+  <br>
+  <img src="docs/assets/readme/plugin-market.png" alt="Turboism Plugin Market showing plugin details" width="49%">
+  <img src="docs/assets/readme/recent-board-and-worktime.png" alt="Recent Files board in Cubism Editor" width="49%">
+</p>
 
 ## Current Features
 
