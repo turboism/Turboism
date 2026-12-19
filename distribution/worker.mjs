@@ -8,7 +8,8 @@ import { verifyGitHubIdentity } from './identity.mjs';
 import { FrameworkAuthority,RESOURCE_RE,forwardPublisher,serveFramework,withIncremental } from './framework.mjs';
 import { handleChangelogRequest } from './changelog.mjs';
 const registry=env=>env.REGISTRY.get(env.REGISTRY.idFromName('turboism'));
-const ANONYMOUS_REFRESH_RETRY_MS=5*60*1000;
+// Anonymous retries back off for ten minutes so failed GitHub fetches stay inside the hourly API budget.
+const ANONYMOUS_REFRESH_RETRY_MS=10*60*1000;
 const REGISTRY_R2_STATE_KEY='state/release-registry.json';
 function isQuotaError(error){return /rows written|Durable Objects free tier|no such table/i.test(String(error?.message??error??''));}
 async function syncCredential(request){

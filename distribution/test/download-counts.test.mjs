@@ -52,6 +52,16 @@ test('official starts persist; full/retry/range starts deduplicate without retai
  assert.doesNotMatch(JSON.stringify(s.sql.exec('SELECT * FROM download_seen').toArray()),/192\.0\.2|Test browser/);
  time+=1800001;assert.equal(await restored.record(request(),response(),binary),true);assert.equal(restored.read([binary]).count,3);
 });
+test('repeats inside the dedup window write no rows and do not extend the window',async()=>{
+ const {DownloadCounter}=await implementation(),s=realStorage();let time=baseTime;const c=new DownloadCounter(s,()=>time);c.initialize();
+ const changes=()=>s.sql.exec('SELECT total_changes() AS n').toArray()[0].n;
+ assert.equal(await c.record(request(),response(),binary),true);
+ const afterFirst=changes();
+ time+=1200001;assert.equal(await c.record(request(),response(),binary),false);
+ assert.equal(changes(),afterFirst,'repeat hits must not write SQLite rows');
+ time+=1000001;assert.equal(await c.record(request(),response(),binary),true,'window must expire from the first hit, not slide');
+ assert.equal(c.read([binary]).count,2);
+});
 test('HEAD, sidecars, nonzero resumes, failures, validation/prefetch requests do not count',async()=>{
  const {DownloadCounter}=await implementation(),s=realStorage(),c=new DownloadCounter(s,()=>baseTime);c.initialize();
  for(const [req,res,asset] of [[request({},'HEAD'),response(),binary],[request(),response(),{...binary,name:binary.name+'.sha256'}],[request(),response(304),binary],[request(),response(503),binary],[request(),response(416),binary],[request(),response(206,5),binary],[request({'X-Turboism-Download-Purpose':'verification'}),response(),binary],[request({'Sec-Purpose':'prefetch'}),response(),binary]])assert.equal(await c.record(req,res,asset),false);
@@ -73,6 +83,16 @@ test('refresh snapshots update analytics without treating count changes as immut
  const first=await synchronize(null,{},fetcher);raw.assets.forEach(a=>a.download_count++);
  const next=await synchronize(first,{},fetcher);assert.equal(next.releases.length,1);
  assert.equal(next.known['v1.2.3'].release.assets[0].downloadCount,11);assert.ok(next.known['v1.2.3'].countsAsOf);
+});
+test('unchanged download counts keep countsAsOf so known-release rows stay unchanged',async()=>{
+ const raw=fixture();raw.assets.forEach(a=>a.download_count=10);
+ const fetcher=async url=>Response.json(String(url).includes('/releases?')?[raw]:{object:{type:'commit',sha:source}});
+ const first=await synchronize(null,{},fetcher);first.known['v1.2.3'].countsAsOf='2020-01-01T00:00:00.000Z';
+ const unchanged=await synchronize(first,{},fetcher);
+ assert.equal(unchanged.known['v1.2.3'].countsAsOf,'2020-01-01T00:00:00.000Z');
+ raw.assets[0].download_count=11;
+ const changed=await synchronize(unchanged,{},fetcher);
+ assert.notEqual(changed.known['v1.2.3'].countsAsOf,'2020-01-01T00:00:00.000Z');
 });
 test('registry stats read uses the actual SQLite store and analytics writes cannot interrupt files',async()=>{
  const s=realStorage(),ctx={storage:s,blockConcurrencyWhile:fn=>fn()};
