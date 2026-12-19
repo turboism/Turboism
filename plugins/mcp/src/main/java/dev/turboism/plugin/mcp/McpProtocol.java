@@ -21,7 +21,11 @@ final class McpProtocol {
                     + "turboism://active/model/overview for the model and selection when the task needs them. "
                     + "Append ?contains=Eye&page=1&pageSize=10 to overview, clip-masks or parameters. Follow pagination.nextPage. "
                     + "Use turboism://active/document?view=full only for a full snapshot. "
-                    + "For rigging guidance, read " + McpGuideResources.MODELING_REFERENCE + " when advertised. "
+                    + "For rigging guidance, read " + McpGuideResources.MODELING_REFERENCE
+                    + " for the baseline workflow, " + McpGuideResources.ADVANCED_RIGGING_REFERENCE
+                    + " for advanced masks, clothing, chest and joint physics, and "
+                    + McpGuideResources.LIVE2D_CONCEPTS + " for file, parameter, animation and SDK concepts "
+                    + "when advertised. "
                     + "Resource not found indicates an unknown URI. "
                     + "Read relevant resources before writes. Use stable Cubism IDs and respect returned "
                     + "generation and revision preconditions. Read the relevant resources again after writes.";

@@ -41,6 +41,8 @@ final class McpExpandedProtocolTest {
         assertTrue(instructions.contains("turboism://active/document"));
         assertTrue(instructions.contains("turboism://active/model/overview"));
         assertTrue(instructions.contains(McpGuideResources.MODELING_REFERENCE));
+        assertTrue(instructions.contains(McpGuideResources.ADVANCED_RIGGING_REFERENCE));
+        assertTrue(instructions.contains(McpGuideResources.LIVE2D_CONCEPTS));
     }
 
     @Test
@@ -335,6 +337,8 @@ final class McpExpandedProtocolTest {
                 (String) object(object(list(rigPrompt.get("messages")).get(0)).get("content"))
                         .get("text");
         assertTrue(rigText.contains(McpGuideResources.MODELING_REFERENCE));
+        assertTrue(rigText.contains(McpGuideResources.ADVANCED_RIGGING_REFERENCE));
+        assertTrue(rigText.contains(McpGuideResources.LIVE2D_CONCEPTS));
 
         final McpProtocol guideProtocol = McpProtocol.forCatalogs(
                 McpToolCatalog.empty(), McpGuideResources.catalog(), McpPromptCatalog.defaults());
@@ -347,6 +351,21 @@ final class McpExpandedProtocolTest {
         assertTrue(guideText.contains("Nose_Warp_XY"));
         assertTrue(guideText.contains("Ears_Warp_XY"));
         assertTrue(guideText.contains("<Object>[-Physics]-<Action>"));
+
+        final Map<String, Object> advancedRead = result(guideProtocol.handle(
+                request(63, "resources/read", Map.of("uri", McpGuideResources.ADVANCED_RIGGING_REFERENCE))));
+        final String advancedText =
+                (String) object(list(advancedRead.get("contents")).get(0)).get("text");
+        assertTrue(advancedText.contains("Chin_Erase_Mask"));
+        assertTrue(advancedText.contains("Sweater_ArmL_GlueHelper"));
+
+        final Map<String, Object> conceptsRead = result(
+                guideProtocol.handle(request(64, "resources/read", Map.of("uri", McpGuideResources.LIVE2D_CONCEPTS))));
+        final String conceptsText =
+                (String) object(list(conceptsRead.get("contents")).get(0)).get("text");
+        assertTrue(conceptsText.contains("ParamAngleX"));
+        assertTrue(conceptsText.contains(".motionsync3.json"));
+        assertTrue(conceptsText.contains("Offscreen Drawing"));
 
         final Map<String, Object> prompt =
                 result(protocol.handle(request(4, "prompts/get", Map.of("name", "inspect_active_document"))));
