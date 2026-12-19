@@ -17,6 +17,7 @@ records every check as a `PASS`, `FAIL`, `BLOCKED` or `INFO` assertion in one re
 | Custom path | `custom.<algorithm>.*` | One real funnel run per algorithm: geometry changed, no degenerate triangles, no unreferenced vertices, exactly one Undo entry labelled `Auto Mesh`, Alpha IoU above the floor, Undo restores the source digest and Redo re-applies the custom digest. |
 | Multi-keyform | `multiKeyform.*` | A multi-keyform target keeps its exact geometry, adds no Undo entry and never falls back to the native generator. |
 | Selector row | `selector.*` | The native Auto Mesh popup builds, its centre carries children, and the widget is painted to a PNG. |
+| Refusal popup | `popup.*` | An expected refusal shows the marked non-modal Auto Mesh error dialog (`turboism.automesh.error-dialog`), the probe dismisses it on the EDT, and any remaining marked dialogs are removed before host close and recorded as `INFO`. |
 
 `INFO` assertions are evidence only and never decide the verdict. Any `FAIL` fails the run, any
 `BLOCKED` blocks it, and any `SKIPPED` skips it. The runner reads `assertions.verdict` before
@@ -110,7 +111,7 @@ already uses for its artwork scripts.
   property is present only while the installer holds it, so its absence is a real failure, but the
   check cannot tell which of two funnels a callback serves beyond its own key.
 - The selector row check builds the native popup and paints it. It does not drive the row's combo
-  boxes, because the SDK exposes no preset-selection call; the recorded preset names prove the
-  declaration reached the SDK.
+  boxes; the recorded preset names prove the declaration reached the SDK, and the runtime tests
+  cover preset selection through the registry.
 - A custom run uses the algorithm's declared default parameter values. Preset values are recorded
   but not applied by the probe.

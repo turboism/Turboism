@@ -1,6 +1,7 @@
 package dev.turboism.automesh;
 
 import dev.turboism.sdk.cubism.mesh.automesh.AutoMeshRequest;
+import dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot;
 import dev.turboism.sdk.cubism.model.ArtMeshGeometry;
 import dev.turboism.sdk.cubism.model.Drawable;
 import java.util.Map;
@@ -10,19 +11,19 @@ import java.util.Objects;
  * Reads one ArtMesh into the immutable request an auto-mesh algorithm receives.
  *
  * <p>Reads run on the Editor UI thread, because every {@link Drawable} accessor is host-affine. The
- * returned request owns detached snapshots only, so the compute may run after the user changes the
- * selection without touching a stale host handle.</p>
+ * builder reads the stored authoring snapshot, so the request carries the ArtMesh source base
+ * positions the write later replaces. A host that cannot expose the stored snapshot raises {@link
+ * BaseGeometryUnreadableException} instead of reading the current keyform, because that fallback
+ * would place the mesh in the wrong position space. The returned request owns detached snapshots
+ * only, so the compute may run after the user changes the selection without touching a stale host
+ * handle.</p>
  */
 public final class AutoMeshRequestBuilder {
 
     /** Keyform count of a target that carries its default form only. */
     private static final int SINGLE_KEYFORM_COUNT = 1;
 
-    /**
-     * Keyform count reported when the stored-form read is unavailable but the target declares
-     * parameter bindings: a bound target stores at least one form beside its default form.
-     */
-    private static final int MINIMUM_MULTI_KEYFORM_COUNT = 2;
+    private static final String MESSAGE_BASE_GEOMETRY_UNAVAILABLE = "ArtMesh source base geometry is unavailable.";
 
     /**
      * Builds the request for one target.
@@ -30,48 +31,48 @@ public final class AutoMeshRequestBuilder {
      * @param target the selected ArtMesh; must be read on the UI thread
      * @param parameterValues the complete canonical value set the run resolved
      * @return an immutable snapshot of the target
-     * @throws UnsupportedOperationException when the host cannot read the target geometry
+     * @throws UnsupportedOperationException when the host cannot read the source base geometry
      */
     public AutoMeshRequest build(final Drawable target, final Map<String, String> parameterValues) {
         return buildChecked(target, parameterValues).request();
     }
 
-    /** Builds one request and reports whether multi-keyform authoring data was readable on the same pass. */
+    /** Builds one request from the stored authoring snapshot of {@code target}. */
     CheckedRequest buildChecked(final Drawable target, final Map<String, String> parameterValues) {
         Objects.requireNonNull(target, "target");
         Objects.requireNonNull(parameterValues, "parameterValues");
-        final ArtMeshGeometry geometry = target.geometry();
-        final KeyformProbe keyforms = probeKeyforms(target);
+        final ArtMeshAuthoringSnapshot snapshot = readAuthoringSnapshot(target);
+        final ArtMeshGeometry geometry = snapshot.sourceGeometry();
+        final int keyformCount = Math.max(snapshot.forms().size(), SINGLE_KEYFORM_COUNT);
         final AutoMeshRequest request = new AutoMeshRequest(
-                target.id().value(),
-                geometry,
-                target.texturePixels(),
-                keyforms.count(),
-                parameterValues,
-                AutoMeshRequest.UNSPECIFIED_VERTEX_TARGET);
-        return new CheckedRequest(request, keyforms.readable());
+                target.id().value(), geometry, target.texturePixels(), keyformCount, parameterValues);
+        return new CheckedRequest(request);
     }
 
-    /** Request paired with whether its stored keyforms were readable during construction. */
-    record CheckedRequest(AutoMeshRequest request, boolean keyformsReadable) {}
+    /** Request built from one readable stored authoring snapshot. */
+    record CheckedRequest(AutoMeshRequest request) {}
 
-    private record KeyformProbe(int count, boolean readable) {}
+    /** Reports that the host cannot expose the source base geometry of one target. */
+    static final class BaseGeometryUnreadableException extends UnsupportedOperationException {
 
-    private static KeyformProbe probeKeyforms(final Drawable target) {
-        try {
-            return new KeyformProbe(Math.max(target.authoringSnapshot().forms().size(), SINGLE_KEYFORM_COUNT), true);
-        } catch (UnsupportedOperationException unavailable) {
-            return hasParameterBindings(target)
-                    ? new KeyformProbe(MINIMUM_MULTI_KEYFORM_COUNT, false)
-                    : new KeyformProbe(SINGLE_KEYFORM_COUNT, true);
+        private final String targetId;
+
+        private BaseGeometryUnreadableException(final String targetId, final Throwable cause) {
+            super(MESSAGE_BASE_GEOMETRY_UNAVAILABLE, cause);
+            this.targetId = Objects.requireNonNull(targetId, "targetId");
+        }
+
+        /** @return the ArtMesh id whose source base geometry is unreadable */
+        String targetId() {
+            return targetId;
         }
     }
 
-    private static boolean hasParameterBindings(final Drawable target) {
+    private static ArtMeshAuthoringSnapshot readAuthoringSnapshot(final Drawable target) {
         try {
-            return !target.getParameterBindings().isEmpty();
+            return target.authoringSnapshot();
         } catch (UnsupportedOperationException unavailable) {
-            return false;
+            throw new BaseGeometryUnreadableException(target.id().value(), unavailable);
         }
     }
 }

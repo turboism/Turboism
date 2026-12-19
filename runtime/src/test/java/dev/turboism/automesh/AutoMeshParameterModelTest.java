@@ -192,7 +192,6 @@ class AutoMeshParameterModelTest {
                         "The Editor's built-in mesh generator.",
                         List.of(),
                         List.of(),
-                        false,
                         null),
                 Map.of());
 
@@ -229,7 +228,6 @@ class AutoMeshParameterModelTest {
                                 "fast"),
                         new AlgorithmParameterDescriptor.TextParameter("tag", "Tag", "Free label.", 5, "")),
                 List.of(new AlgorithmPreset("Dense", Map.of("density", "96"))),
-                false,
                 (AutoMeshRequest request, CancellationToken cancellation) -> AutoMeshResult.Cancelled.INSTANCE);
     }
 }

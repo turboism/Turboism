@@ -63,8 +63,11 @@ public final class AutoMeshParameterDialog {
      */
     static final String TITLE_KEY = "dialog.parameters.title";
 
-    /** Save action of the current preset, shared with the inline Preset group. */
+    /** Save action of the current preset in the parameter dialog. */
     static final String PRESET_SAVE_KEY = "dialog.parameters.preset.save";
+
+    /** Overwrite action of the inline Preset group; the parameter dialog keeps its Save action. */
+    static final String PRESET_OVERWRITE_KEY = "dialog.parameters.preset.overwrite";
 
     /** Add action that names a new preset, shared with the inline Preset group. */
     static final String PRESET_ADD_KEY = "dialog.parameters.preset.add";
@@ -74,6 +77,12 @@ public final class AutoMeshParameterDialog {
 
     /** Delete action of the current preset, shared with the inline Preset group. */
     static final String PRESET_DELETE_KEY = "dialog.parameters.preset.delete";
+
+    /** Confirmation shown before the inline row overwrites a preset. */
+    static final String PRESET_OVERWRITE_CONFIRM_KEY = "dialog.parameters.preset.overwrite.confirm";
+
+    /** Confirmation shown before the inline row deletes a preset. */
+    static final String PRESET_DELETE_CONFIRM_KEY = "dialog.parameters.preset.delete.confirm";
 
     /** Restore action that returns the preset list to the declared one. */
     static final String PRESET_RESTORE_KEY = "dialog.parameters.preset.restoreDefaults";

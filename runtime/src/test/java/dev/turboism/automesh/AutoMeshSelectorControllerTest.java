@@ -224,7 +224,6 @@ class AutoMeshSelectorControllerTest {
                 List.of(
                         new AlgorithmPreset("Dense", Map.of("density", "96")),
                         new AlgorithmPreset("Coarse", Map.of("density", "16"))),
-                false,
                 (AutoMeshRequest request, dev.turboism.sdk.plugin.CancellationToken cancellation) ->
                         AutoMeshResult.Cancelled.INSTANCE);
     }

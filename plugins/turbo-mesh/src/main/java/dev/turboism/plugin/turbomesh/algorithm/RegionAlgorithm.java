@@ -109,12 +109,6 @@ public final class RegionAlgorithm {
     private static final int MIN_SPACING_DECIMALS = 1;
     private static final double MIN_SPACING_DEFAULT = 4.0;
 
-    /**
-     * The compute returns one layout for the whole mesh and reads no stored keyform data, so it
-     * declares no per-keyform capability.
-     */
-    private static final boolean SUPPORTS_MULTI_KEYFORM = false;
-
     private RegionAlgorithm() {}
 
     /**
@@ -131,7 +125,6 @@ public final class RegionAlgorithm {
                 localization.text(DESCRIPTION_KEY),
                 parameters,
                 presets(localization),
-                SUPPORTS_MULTI_KEYFORM,
                 new RegionCompute(localization, parameters));
     }
 

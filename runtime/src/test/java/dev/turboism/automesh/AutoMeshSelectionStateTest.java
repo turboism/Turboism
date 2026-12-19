@@ -59,6 +59,10 @@ class AutoMeshSelectionStateTest {
         selection.setParameterValue(algorithm, "density", "9");
 
         assertFalse(selection.selectedPresetName(algorithm.id()).isPresent());
+        assertEquals(
+                Optional.of(FINE.name()),
+                selection.overwritePresetName(algorithm.id()),
+                "a hand edit keeps the overwrite target");
         assertEquals(Map.of("scale", "1.2", "density", "9"), selection.parameterValues(algorithm));
         assertThrows(IllegalArgumentException.class, () -> selection.setParameterValue(algorithm, "density", "4"));
         assertThrows(IllegalArgumentException.class, () -> selection.setParameterValue(algorithm, "unknown", "1"));
@@ -71,7 +75,6 @@ class AutoMeshSelectionStateTest {
                 "",
                 List.of(SCALE, DENSITY),
                 List.of(FINE),
-                false,
                 (request, cancellation) -> AutoMeshResult.Cancelled.INSTANCE);
     }
 
@@ -140,6 +143,19 @@ class AutoMeshSelectionStateTest {
     }
 
     @Test
+    void deletingTheOverwriteTargetAfterAHandEditRemovesIt() {
+        selection.savePreset(algorithm, "Second", Map.of("density", "5"));
+        selection.selectPreset(algorithm, "Second");
+        selection.setParameterValue(algorithm, "density", "7");
+
+        assertFalse(selection.selectedPresetName(algorithm.id()).isPresent());
+        assertEquals(Optional.of("Second"), selection.overwritePresetName(algorithm.id()));
+        assertTrue(selection.deletePreset(algorithm, "Second"));
+        assertEquals(Optional.of(FINE.name()), selection.selectedPresetName(algorithm.id()));
+        assertEquals(Optional.of(FINE.name()), selection.overwritePresetName(algorithm.id()));
+    }
+
+    @Test
     void deletingTheLastPresetLeavesNoSelection() {
         selection.selectPreset(algorithm, FINE.name());
 
@@ -167,7 +183,6 @@ class AutoMeshSelectionStateTest {
                 "",
                 List.of(DENSITY),
                 List.of(),
-                false,
                 (request, cancellation) -> AutoMeshResult.Cancelled.INSTANCE);
         selection.selectPreset(algorithm, FINE.name());
 
@@ -197,7 +212,6 @@ class AutoMeshSelectionStateTest {
                 "",
                 List.of(DENSITY),
                 List.of(),
-                false,
                 (request, cancellation) -> AutoMeshResult.Cancelled.INSTANCE);
 
         assertEquals(
@@ -215,7 +229,6 @@ class AutoMeshSelectionStateTest {
                 "",
                 List.of(DENSITY),
                 List.of(),
-                false,
                 (request, cancellation) -> AutoMeshResult.Cancelled.INSTANCE);
 
         final List<AlgorithmPreset> presets = selection.presets(narrow);

@@ -7,7 +7,8 @@ import dev.turboism.sdk.CubismEditor;
  *
  * <p>It signals a fault — a planner that hit an internal error, not a refused request. A request
  * the algorithm declines on its own terms belongs in {@link AutoMeshResult.Rejected}, because
- * that outcome reaches the user as a message while a fault is reported as a failure.</p>
+ * that outcome reaches the user as a message while a fault is reported as a rejected run with its
+ * failure detail.</p>
  */
 @CubismEditor
 public final class AutoMeshComputeException extends Exception {

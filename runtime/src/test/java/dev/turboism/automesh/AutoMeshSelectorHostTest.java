@@ -171,7 +171,6 @@ class AutoMeshSelectorHostTest {
                 List.of(new AlgorithmParameterDescriptor.IntParameter(
                         "density", "Density", "Vertices per region edge.", 8, 128, 8, 48)),
                 List.of(),
-                false,
                 (AutoMeshRequest request, CancellationToken cancellation) -> AutoMeshResult.Cancelled.INSTANCE);
     }
 

@@ -1,6 +1,7 @@
 package dev.turboism.automesh.host;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.automesh.AutoMeshAlgorithmCatalog;
@@ -58,6 +59,8 @@ class AutoMeshGuardHandlerTest {
     private final AutoMeshAlgorithmCatalog session = new AutoMeshAlgorithmCatalog();
     private final FakeAutoMeshWrite write = new FakeAutoMeshWrite();
     private final List<AutoMeshNotice> notices = new CopyOnWriteArrayList<>();
+    private final List<String> popupTitles = new CopyOnWriteArrayList<>();
+    private final List<String> popupMessages = new CopyOnWriteArrayList<>();
     private final List<String> diagnostics = new CopyOnWriteArrayList<>();
     private final ExecutorService computeLane =
             Executors.newSingleThreadExecutor(runnable -> thread(runnable, COMPUTE_THREAD));
@@ -121,7 +124,7 @@ class AutoMeshGuardHandlerTest {
     }
 
     @Test
-    void keyformBankTheHostCannotReadIsReportedAsAWarning() throws Exception {
+    void unreadableBaseGeometryIsReportedAsAWarning() throws Exception {
         select(algorithm((request, cancellation) -> new AutoMeshResult.Success(triangle(), "ok")));
         final StubDrawable unreadable = new StubDrawable("ArtMesh1", 2);
         unreadable.unreadableSnapshot = true;
@@ -133,6 +136,9 @@ class AutoMeshGuardHandlerTest {
         assertEquals(Boolean.TRUE, handled, "the user asked for a custom algorithm, so the native one must not run");
         awaitNotice(AutoMeshNotice.Severity.WARNING);
         assertTrue(notices.get(0).message().contains("ArtMesh1"), notices.get(0).message());
+        assertTrue(
+                diagnostics.stream().anyMatch(message -> message.contains("base-geometry-unreadable")),
+                diagnostics.toString());
         assertEquals(NO_ACCESS, write.calls(), "a refused run writes nothing");
     }
 
@@ -268,6 +274,39 @@ class AutoMeshGuardHandlerTest {
         assertEquals(ONE_ACCESS, write.calls());
     }
 
+    @Test
+    void failureOutcomesTriggerTheErrorPopupAndAppliedRunDoesNot() throws Exception {
+        select(algorithm("refused", (request, cancellation) -> new AutoMeshResult.Success(triangle(), "ok")));
+        assertEquals(
+                Boolean.TRUE,
+                handler(new CountingTargets(List.of())).handle(AutoMeshFunnel.MESH_EDITOR_MODE, arguments()));
+        assertEquals(1, popupMessages.size(), "a refused confirmation must show the error popup");
+        assertEquals(AutoMeshMessages.forLocale(null).errorDialogTitle(), popupTitles.get(0));
+        assertFalse(popupMessages.get(0).isBlank());
+        assertEquals(ONE_ACCESS, notices.size(), "the refusal still reaches the status surface");
+
+        popupTitles.clear();
+        popupMessages.clear();
+        notices.clear();
+        select(algorithm(
+                "rejected", (request, cancellation) -> new AutoMeshResult.Rejected("no-fit", "The texture is full.")));
+        handler(new CountingTargets(List.of(new StubDrawable("ArtMesh1"))))
+                .handle(AutoMeshFunnel.MODELING_MODE, arguments());
+        awaitPopupCount(ONE_ACCESS);
+        assertEquals(1, popupMessages.size(), "a rejected run must show the error popup");
+        assertTrue(popupMessages.get(0).contains("The texture is full."), popupMessages.get(0));
+        assertEquals(ONE_ACCESS, notices.size(), "the rejection still reaches the status surface");
+
+        popupTitles.clear();
+        popupMessages.clear();
+        notices.clear();
+        select(algorithm("applied", (request, cancellation) -> new AutoMeshResult.Success(triangle(), "ok")));
+        handler(new CountingTargets(List.of(new StubDrawable("ArtMesh1"))))
+                .handle(AutoMeshFunnel.MODELING_MODE, arguments());
+        awaitNotice(AutoMeshNotice.Severity.INFO);
+        assertTrue(popupMessages.isEmpty(), "an applied run stays on the status surface only: " + popupMessages);
+    }
+
     // ------------------------------------------------------------------
     // Fixture plumbing
     // ------------------------------------------------------------------
@@ -278,6 +317,10 @@ class AutoMeshGuardHandlerTest {
                 targets,
                 dispatch(targets),
                 notices::add,
+                (title, message) -> {
+                    popupTitles.add(title);
+                    popupMessages.add(message);
+                },
                 diagnostics::add,
                 AutoMeshMessages.forLocale(null));
     }
@@ -300,6 +343,17 @@ class AutoMeshGuardHandlerTest {
         session.select(algorithm.id());
     }
 
+    private void awaitPopupCount(final int expected) throws Exception {
+        final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(AWAIT_SECONDS);
+        while (System.nanoTime() < deadline) {
+            if (popupMessages.size() >= expected) {
+                return;
+            }
+            Thread.sleep(10L);
+        }
+        throw new AssertionError("expected " + expected + " popup(s), got " + popupMessages);
+    }
+
     private void awaitNotice(final AutoMeshNotice.Severity severity) throws Exception {
         final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(AWAIT_SECONDS);
         while (System.nanoTime() < deadline) {
@@ -314,7 +368,12 @@ class AutoMeshGuardHandlerTest {
     }
 
     private static AutoMeshAlgorithm algorithm(final dev.turboism.sdk.cubism.mesh.automesh.AutoMeshCompute compute) {
-        return new AutoMeshAlgorithm("mesh", "Mesh", "", List.of(SCALE), List.of(), false, compute);
+        return algorithm("mesh", compute);
+    }
+
+    private static AutoMeshAlgorithm algorithm(
+            final String id, final dev.turboism.sdk.cubism.mesh.automesh.AutoMeshCompute compute) {
+        return new AutoMeshAlgorithm(id, "Mesh", "", List.of(SCALE), List.of(), compute);
     }
 
     private static ParameterBinding binding(final String artMeshId) {

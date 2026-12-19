@@ -8,8 +8,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- The auto-mesh SDK adds `AutoMeshCompute.computeBatch`, so one algorithm can coordinate every selected target in a single run.
+- `AutoMeshAlgorithmRegistry` adds parameter and preset control methods: `parameterValues`, `presets`, `selectedPresetName`, `selectPreset`, `setParameterValue` and `setParameterValues`.
+
 ### Changed
 
+- Auto-mesh requests and results now share the ArtMesh source base position space, so non-default keyforms no longer offset the generated mesh. The runtime applies returned positions and uvs directly, rejects geometry with no vertices, no triangles, a degenerate triangle or an unreferenced vertex, and derives every stored keyform from the returned layout.
+- An auto-mesh compute timeout now cancels the compute token, so a long run stops and releases the shared compute lane.
+- Turbo Mesh 0.1.5 now requires Turboism API 0.70.17.
+- Auto Mesh now refuses a target when the runtime cannot read its source base geometry, so the generated mesh never falls back to the current keyform.
+- Refused, rejected and failed Auto Mesh runs now show a non-modal localized error dialog in addition to the status notification, and reuse one visible dialog instead of stacking new ones; applied and cancelled runs stay on the status bar.
 - Official Cubism BAT integration now tolerates third-party rewrites. When the injected block stays byte-identical, the body below it becomes the new original and the superseded backup is kept as `<backup>.<sha8>.previous`, so JAR-swapping tools no longer fail install or upgrade.
 - The injected block gained existence guards. When this directory is deleted or moved, the official BAT skips delegation and runs the original body.
 - When the official BAT carries no injected block but an unattributable `.turboism-original.bak` remains, the install no longer skips that BAT: the stray backup is archived as `.previous` and the current file becomes the baseline.
@@ -20,10 +30,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Managed launch no longer clears inherited `JAVA_TOOL_OPTIONS`, `_JAVA_OPTIONS`, and `JDK_JAVA_OPTIONS`. Only Turboism-owned tokens are removed, so user-installed agents keep working.
 - When the official BAT shape is unrecognized, Turboism runs that BAT unchanged and injects options through `JAVA_TOOL_OPTIONS` instead of blocking the editor.
 
+### Removed
+
+- The preview auto-mesh SDK removes `AutoMeshRequest.vertexTarget`, `AutoMeshRequest.hasVertexTarget`, `AutoMeshRequest.UNSPECIFIED_VERTEX_TARGET` and `AutoMeshAlgorithm.supportsMultiKeyform`. This breaking change applies before 1.0.
+
 ### Fixed
 
 - Fixed upgrade failures and uninstall aborts (`ShortcutCleanupFailure`) after an external tool rewrote the official Cubism BAT.
 - Uninstall now completes even when the state file is damaged: a lenient read recovers installation roots and cleans recognized blocks, and a shortcut that cannot be restored only warns instead of aborting. The README documents a last-resort uninstall and reinstall procedure.
+- Auto Mesh selector row preset buttons now match the native order and actions: Add opens the name prompt, Delete removes the selected preset, and Overwrite saves the current values into the selected preset. Hand edits keep the last selected preset as the overwrite target, so Overwrite saves edited values and reselects that preset; Delete also acts on that target. Overwrite and Delete ask for confirmation that names the target preset before acting.
 
 ## [0.70.16] - 2026-12-18
 

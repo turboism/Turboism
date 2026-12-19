@@ -20,6 +20,7 @@ import dev.turboism.internal.core.CorePluginManagement;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.model.CubismModelAccess;
 import dev.turboism.sdk.ui.StatusNotification;
+import dev.turboism.ui.RuntimeErrorDialogs;
 import dev.turboism.ui.host.EdtDispatch;
 import java.util.Locale;
 import java.util.Objects;
@@ -31,8 +32,8 @@ import java.util.function.Consumer;
  * <p>The factory binds the session selection to the session algorithm catalog, resolves host
  * selection elements through the verified Editor-model resolver, computes on the runtime's plugin
  * work lane, commits through the runtime authoring-transaction service, and reports through the
- * Editor status surface. Every collaborator is supplied by the caller, so the guard never creates a
- * thread, a resolver or a dialog of its own.</p>
+ * Editor status surface and the shared error dialog helper. Every collaborator is supplied by the
+ * caller, so the guard never creates a thread, a resolver or a dialog of its own.</p>
  *
  * <p>The returned handler is inert while the session selects the Editor's own generator, which is
  * the state of a runtime without a registered custom algorithm.</p>
@@ -93,6 +94,7 @@ final class KernelAutoMeshGuardFactory {
                 new EditorAutoMeshTargetResolver(resolver, modelAccess),
                 dispatch,
                 noticeSink(statusSink),
+                RuntimeErrorDialogs::showAsync,
                 diagnostics,
                 AutoMeshMessages.forLocale(locale));
     }

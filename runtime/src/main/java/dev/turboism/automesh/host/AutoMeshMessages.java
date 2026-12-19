@@ -31,11 +31,13 @@ public final class AutoMeshMessages {
     private static final String KEY_CANCELLED = "automesh.notice.cancelled";
     private static final String KEY_FAILED = "automesh.notice.failed";
     private static final String KEY_RUN_FAILED = "automesh.notice.run-failed";
+    private static final String KEY_ERROR_DIALOG_TITLE = "automesh.dialog.error-title";
     private static final String FALLBACK_APPLIED = "Auto Mesh applied to {0} ArtMesh(s).";
     private static final String FALLBACK_REJECTED = "Auto Mesh was rejected: {0}";
     private static final String FALLBACK_CANCELLED = "Auto Mesh was cancelled.";
     private static final String FALLBACK_FAILED = "Auto Mesh failed: {0}";
     private static final String FALLBACK_RUN_FAILED = "Auto Mesh did not complete.";
+    private static final String FALLBACK_ERROR_DIALOG_TITLE = "Auto Mesh Error";
 
     private final ResourceBundle bundle;
 
@@ -90,6 +92,11 @@ public final class AutoMeshMessages {
     /** @return the localized notice of a run whose completion never reported a result */
     public String runFailed() {
         return text(KEY_RUN_FAILED, FALLBACK_RUN_FAILED);
+    }
+
+    /** @return the localized title of the Auto Mesh error dialog */
+    public String errorDialogTitle() {
+        return text(KEY_ERROR_DIALOG_TITLE, FALLBACK_ERROR_DIALOG_TITLE);
     }
 
     private String text(final String key, final String fallback, final Object... arguments) {

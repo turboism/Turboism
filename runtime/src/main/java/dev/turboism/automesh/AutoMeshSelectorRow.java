@@ -188,18 +188,27 @@ public final class AutoMeshSelectorRow {
     private static final int PARAMETER_COMMIT_DELAY_MILLIS = 150;
 
     private static final int MAX_WIDGET_SCAN_DEPTH = 8;
-    private static final int NO_PRESET_SELECTION = 0;
-    private static final int SAVE_AS_BUTTON_INDEX = 0;
-    private static final int DELETE_BUTTON_INDEX = 1;
+    private static final int DELETE_BUTTON_INDEX = 0;
+    private static final int OVERWRITE_BUTTON_INDEX = 1;
     private static final int FIRST_MENU_ITEM_INDEX = 0;
     private static final String MENU_BUTTON_TEXT = ">";
 
     /** Suffix a host dialog button appends to its own text. */
     private static final String DIALOG_BUTTON_ELLIPSIS = "...";
 
+    private static final PresetNamePrompt SWING_NAME_PROMPT =
+            (owner, title, initialValue) -> JOptionPane.showInputDialog(owner, title, initialValue);
+
+    private static final PresetConfirmationPrompt SWING_CONFIRMATION_PROMPT =
+            (owner, title, message) -> JOptionPane.showConfirmDialog(
+                            owner, message, title, JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE)
+                    == JOptionPane.YES_OPTION;
+
     private final AutoMeshSelectorController controller;
     private final Locale locale;
     private final Consumer<String> diagnostics;
+    private final PresetNamePrompt presetNamePrompt;
+    private final PresetConfirmationPrompt presetConfirmationPrompt;
 
     /**
      * Creates the row renderer of one container.
@@ -210,9 +219,29 @@ public final class AutoMeshSelectorRow {
      */
     public AutoMeshSelectorRow(
             final AutoMeshSelectorController controller, final Locale locale, final Consumer<String> diagnostics) {
+        this(controller, locale, diagnostics, SWING_NAME_PROMPT, SWING_CONFIRMATION_PROMPT);
+    }
+
+    /**
+     * Creates the row renderer with explicit preset prompt seams.
+     *
+     * @param controller the headless decisions the row renders
+     * @param locale the host-effective locale for the framework's own text
+     * @param diagnostics sink for every refused attach; it must not throw
+     * @param presetNamePrompt prompt that asks for a preset name
+     * @param presetConfirmationPrompt prompt that confirms preset overwrite and delete actions
+     */
+    AutoMeshSelectorRow(
+            final AutoMeshSelectorController controller,
+            final Locale locale,
+            final Consumer<String> diagnostics,
+            final PresetNamePrompt presetNamePrompt,
+            final PresetConfirmationPrompt presetConfirmationPrompt) {
         this.controller = Objects.requireNonNull(controller, "controller");
         this.locale = locale;
         this.diagnostics = Objects.requireNonNull(diagnostics, "diagnostics");
+        this.presetNamePrompt = Objects.requireNonNull(presetNamePrompt, "presetNamePrompt");
+        this.presetConfirmationPrompt = Objects.requireNonNull(presetConfirmationPrompt, "presetConfirmationPrompt");
     }
 
     /**
@@ -332,9 +361,9 @@ public final class AutoMeshSelectorRow {
         private final Object algorithmCombo;
         private final Object algorithmGroup;
         private final Object presetCombo;
-        private final Object saveButton;
         private final Object addButton;
         private final Object deleteButton;
+        private final Object overwriteButton;
         private final PresetMenu presetMenu;
         private final Object presetGroup;
         private final Object settingsGroup;
@@ -362,9 +391,9 @@ public final class AutoMeshSelectorRow {
             this.algorithmGroup = buildAlgorithmGroup();
             this.presetCombo = buildCombo(controller.presetEntries(), controller.selectedPresetIndex());
             tryInvoke(presetCombo, SET_TOOLTIP, TEXT_PARAMETER, AutoMeshText.text(locale, PRESET_TOOLTIP_KEY));
-            this.saveButton = buildSaveButton();
             this.addButton = buildAddButton();
             this.deleteButton = buildDeleteButton();
+            this.overwriteButton = buildOverwriteButton();
             this.presetMenu = buildPresetMenu();
             this.presetGroup = buildPresetGroup();
             this.settingsGroup = buildSettingsGroup();
@@ -419,9 +448,9 @@ public final class AutoMeshSelectorRow {
             final Object filler = instantiate(type(SPACER_TYPE), NO_PARAMETERS);
             growToFill(actions, filler);
             invoke(actions, UNARY_PLUS, widgetParameter, filler);
-            invoke(actions, UNARY_PLUS, widgetParameter, saveButton);
             invoke(actions, UNARY_PLUS, widgetParameter, addButton);
             invoke(actions, UNARY_PLUS, widgetParameter, deleteButton);
+            invoke(actions, UNARY_PLUS, widgetParameter, overwriteButton);
             if (presetMenu.menu() != null) {
                 invoke(actions, UNARY_PLUS, widgetParameter, presetMenu.menu());
             }
@@ -434,41 +463,37 @@ public final class AutoMeshSelectorRow {
             return titledGroup(titleOr(nativeSettingsBox, AutoMeshParameterDialog.TITLE_KEY));
         }
 
-        private Object buildSaveButton() throws ReflectiveOperationException {
-            return buildButton(DLG_BUTTON_TYPE, AutoMeshParameterDialog.PRESET_SAVE_KEY, null);
-        }
-
         private Object buildAddButton() throws ReflectiveOperationException {
-            return buildButton(BUTTON_TYPE, AutoMeshParameterDialog.PRESET_ADD_KEY, SAVE_AS_BUTTON_INDEX);
+            final String copied = dialogButtonText(textOf(firstWidget(nativePresetBox, DLG_BUTTON_TYPE, null)));
+            return buildButton(DLG_BUTTON_TYPE, AutoMeshParameterDialog.PRESET_ADD_KEY, copied);
         }
 
         private Object buildDeleteButton() throws ReflectiveOperationException {
-            return buildButton(BUTTON_TYPE, AutoMeshParameterDialog.PRESET_DELETE_KEY, DELETE_BUTTON_INDEX);
+            final String copied = textOf(widgetAt(nativePresetBox, BUTTON_TYPE, DLG_BUTTON_TYPE, DELETE_BUTTON_INDEX));
+            return buildButton(BUTTON_TYPE, AutoMeshParameterDialog.PRESET_DELETE_KEY, copied);
+        }
+
+        private Object buildOverwriteButton() throws ReflectiveOperationException {
+            final String copied =
+                    textOf(widgetAt(nativePresetBox, BUTTON_TYPE, DLG_BUTTON_TYPE, OVERWRITE_BUTTON_INDEX));
+            return buildButton(BUTTON_TYPE, AutoMeshParameterDialog.PRESET_OVERWRITE_KEY, copied);
         }
 
         /**
-         * Builds one preset action with the native wording.
+         * Builds one preset action with its copied native wording.
          *
          * <p>The native group is the only place the host localizes these actions, so its own text is
          * copied when it exists. The bundle text is the fallback, which keeps a host build the row
          * cannot read from showing an empty button.</p>
          *
-         * <p>A host dialog button appends its own ellipsis in {@code setText}. The copied text therefore
-         * loses one such ellipsis first, so the copy shows the same wording as the native action instead
-         * of two ellipses.</p>
-         *
          * @param typeName the host button class of the action
          * @param key the bundle key of the action
-         * @param ordinal the position among the native plain buttons, or {@code null} for the dialog
-         *     button
+         * @param copiedText the copied native text, or {@code null} when the host exposes none
          */
-        private Object buildButton(final String typeName, final String key, final Integer ordinal)
+        private Object buildButton(final String typeName, final String key, final String copiedText)
                 throws ReflectiveOperationException {
-            final String copied = ordinal == null
-                    ? dialogButtonText(textOf(firstWidget(nativePresetBox, DLG_BUTTON_TYPE, null)))
-                    : textOf(widgetAt(nativePresetBox, BUTTON_TYPE, DLG_BUTTON_TYPE, ordinal));
             final Object button = instantiate(type(typeName), NO_PARAMETERS);
-            invoke(button, SET_TEXT, TEXT_PARAMETER, textOr(copied, key));
+            invoke(button, SET_TEXT, TEXT_PARAMETER, textOr(copiedText, key));
             return button;
         }
 
@@ -522,9 +547,9 @@ public final class AutoMeshSelectorRow {
                     SET_ON_SELECTED,
                     callbackParameter,
                     callback(() -> selectPreset(selectedIndex(presetCombo))));
-            invoke(saveButton, ADD_ON_ACTION, callbackParameter, callback(this::savePreset));
             invoke(addButton, ADD_ON_ACTION, callbackParameter, callback(this::savePresetAs));
             invoke(deleteButton, ADD_ON_ACTION, callbackParameter, callback(this::deletePreset));
+            invoke(overwriteButton, ADD_ON_ACTION, callbackParameter, callback(this::savePreset));
             if (presetMenu.menu() != null) {
                 invoke(presetMenu.renameItem(), ADD_ON_ACTION, callbackParameter, callback(this::renamePreset));
                 invoke(presetMenu.restoreItem(), ADD_ON_ACTION, callbackParameter, callback(this::restorePresets));
@@ -561,12 +586,15 @@ public final class AutoMeshSelectorRow {
         }
 
         private void savePreset() {
-            final Optional<String> active = controller.selectedPresetName();
+            final Optional<String> active = controller.overwritePresetName();
             if (active.isEmpty()) {
                 diagnostic("auto mesh selector: no preset is selected, the values are not saved");
                 return;
             }
             if (model == null) {
+                return;
+            }
+            if (!confirmPresetAction(AutoMeshParameterDialog.PRESET_OVERWRITE_CONFIRM_KEY, active.get())) {
                 return;
             }
             try {
@@ -584,7 +612,7 @@ public final class AutoMeshSelectorRow {
             if (model == null) {
                 return;
             }
-            final String name = prompt(AutoMeshParameterDialog.PRESET_PROMPT_KEY, "");
+            final String name = promptName(AutoMeshParameterDialog.PRESET_PROMPT_KEY, "");
             if (name == null || name.isBlank()) {
                 return;
             }
@@ -604,7 +632,7 @@ public final class AutoMeshSelectorRow {
             if (active.isEmpty()) {
                 return;
             }
-            final String name = prompt(AutoMeshParameterDialog.PRESET_RENAME_PROMPT_KEY, active.get());
+            final String name = promptName(AutoMeshParameterDialog.PRESET_RENAME_PROMPT_KEY, active.get());
             if (name == null || name.isBlank()) {
                 return;
             }
@@ -620,8 +648,11 @@ public final class AutoMeshSelectorRow {
         }
 
         private void deletePreset() {
-            final Optional<String> active = controller.selectedPresetName();
+            final Optional<String> active = controller.overwritePresetName();
             if (active.isEmpty()) {
+                return;
+            }
+            if (!confirmPresetAction(AutoMeshParameterDialog.PRESET_DELETE_CONFIRM_KEY, active.get())) {
                 return;
             }
             discardPendingParameters();
@@ -638,8 +669,14 @@ public final class AutoMeshSelectorRow {
             placeNow();
         }
 
-        private String prompt(final String key, final String initialValue) {
-            return JOptionPane.showInputDialog(ownerOf(container), AutoMeshText.text(locale, key), initialValue);
+        private String promptName(final String key, final String initialValue) {
+            return presetNamePrompt.ask(ownerOf(container), AutoMeshText.text(locale, key), initialValue);
+        }
+
+        private boolean confirmPresetAction(final String key, final String presetName) {
+            final String message = AutoMeshText.format(locale, key, presetName);
+            final String title = AutoMeshText.text(locale, PRESET_LABEL_KEY);
+            return presetConfirmationPrompt.confirm(ownerOf(container), title, message);
         }
 
         /**
@@ -671,7 +708,9 @@ public final class AutoMeshSelectorRow {
             try {
                 final int index = controller.selectedPresetIndex();
                 tryInvoke(presetCombo, SET_SELECTED_INDEX, COUNT_PARAMETER, index);
-                tryInvoke(deleteButton, SET_ENABLED, FLAG_PARAMETER, index > NO_PRESET_SELECTION);
+                final boolean targetExists = controller.overwritePresetName().isPresent();
+                tryInvoke(deleteButton, SET_ENABLED, FLAG_PARAMETER, targetExists);
+                tryInvoke(overwriteButton, SET_ENABLED, FLAG_PARAMETER, targetExists);
             } finally {
                 writing = previousWriting;
             }
@@ -1062,6 +1101,18 @@ public final class AutoMeshSelectorRow {
     @FunctionalInterface
     private interface ParameterWriter {
         void write(String value) throws ReflectiveOperationException;
+    }
+
+    /** Asks the user for one preset name; tests replace the Swing prompt with a stub. */
+    @FunctionalInterface
+    interface PresetNamePrompt {
+        String ask(Window owner, String title, String initialValue);
+    }
+
+    /** Confirms one overwrite or delete action; tests replace the Swing prompt with a stub. */
+    @FunctionalInterface
+    interface PresetConfirmationPrompt {
+        boolean confirm(Window owner, String title, String message);
     }
 
     /**

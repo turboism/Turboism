@@ -194,8 +194,7 @@ class AutoMeshGuardFunnelRoutingTest {
     }
 
     private void select(final dev.turboism.sdk.cubism.mesh.automesh.AutoMeshCompute compute) {
-        final AutoMeshAlgorithm algorithm =
-                new AutoMeshAlgorithm("mesh", "Mesh", "", List.of(), List.of(), false, compute);
+        final AutoMeshAlgorithm algorithm = new AutoMeshAlgorithm("mesh", "Mesh", "", List.of(), List.of(), compute);
         session.register(algorithm, PLUGIN_ID, PLUGIN_GENERATION, () -> true);
         session.select(algorithm.id());
     }

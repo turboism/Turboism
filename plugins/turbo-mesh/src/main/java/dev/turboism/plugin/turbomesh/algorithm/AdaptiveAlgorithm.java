@@ -93,12 +93,6 @@ public final class AdaptiveAlgorithm {
     private static final int MAX_POINTS_MAX = 65536;
     private static final int MAX_POINTS_STEP = 64;
 
-    /**
-     * The compute returns one layout for the whole mesh and reads no stored keyform data, so it
-     * declares no per-keyform capability.
-     */
-    private static final boolean SUPPORTS_MULTI_KEYFORM = false;
-
     private AdaptiveAlgorithm() {}
 
     /**
@@ -126,7 +120,6 @@ public final class AdaptiveAlgorithm {
                 localization.text(DESCRIPTION_KEY),
                 parameters,
                 presets(localization),
-                SUPPORTS_MULTI_KEYFORM,
                 new AdaptiveCompute(localization, parameters, diagnostics));
     }
 

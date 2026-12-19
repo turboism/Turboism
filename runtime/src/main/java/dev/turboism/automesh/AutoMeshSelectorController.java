@@ -173,6 +173,15 @@ public final class AutoMeshSelectorController {
     }
 
     /**
+     * Reports the preset an overwrite or delete action targets, even after a hand edit.
+     *
+     * @return the last explicitly selected or saved preset, or empty when no live target exists
+     */
+    public Optional<String> overwritePresetName() {
+        return selectedAlgorithm().flatMap(algorithm -> source.selection().overwritePresetName(algorithm.id()));
+    }
+
+    /**
      * Saves the given values as a preset of the selected algorithm.
      *
      * @param presetName the preset name to write; it is trimmed and must not be blank

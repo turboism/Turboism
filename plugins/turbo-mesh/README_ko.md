@@ -1,13 +1,13 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.turbo-mesh
-version: 0.1.4
+version: 0.1.5
 kind: feature
 status: preview
 delivery: store-candidate
 category: modeling
 tags: mesh, artmesh, editing
-turboismApi: "[0.70.7,)"
+turboismApi: "[0.70.17,)"
 requiresCubism: true
 interface: embedded
 ---
@@ -20,11 +20,11 @@ interface: embedded
 
 | 항목 | 값 |
 |---|---|
-| 버전 | `0.1.4` |
+| 버전 | `0.1.5` |
 | 플러그인 ID | `dev.turboism.plugin.turbo-mesh` |
 | 카테고리 | `modeling` |
 | 태그 | mesh, artmesh, editing |
-| Turboism API | `[0.70.7,)` |
+| Turboism API | `[0.70.17,)` |
 | Cubism 필요 | 예 |
 | 인터페이스 | `embedded` |
 | 라이선스 | Project License |
@@ -39,7 +39,7 @@ interface: embedded
 
 ## 요구 사항 및 호환성
 
-- **Turboism API:** `[0.70.7,)`.
+- **Turboism API:** `[0.70.17,)`.
 - **Cubism:** Cubism이 필요합니다. 현재 Turboism은 검토된 정확한 Editor 아티팩트 `5.2.03`, `5.3.02`, `5.3.03`을 허용하며, 이 플러그인은 선언된 서비스와 기능이 모두 사용 가능할 때만 각 호스트 연동 기능을 노출합니다.
 - **인터페이스 모드:** `embedded`.
 - **플러그인 의존성:** 선언된 항목이 없습니다.
@@ -132,8 +132,8 @@ interface: embedded
 ## 상태 및 제한 사항
 
 - **상태:** Preview.
-- 지오메트리 기록은 **현재 키폼**에만 적용됩니다. 이미 다른 키폼에서 변형된 메시를 재배치하면 정점 수가 바뀌며 해당 키폼은 자동으로 다시 매핑되지 않습니다. 변형하기 전에 점을 배치하거나 복사본에서 먼저 확인하세요.
-- 배치 영역은 메시의 기존 UV 점유 영역(구멍 인식, 토폴로지 유지)에서 도출됩니다. 텍스처 알파 인식 배치는 검토된 픽셀 읽기 표면이 마련되면 확장될 예정입니다.
+- 컨텍스트 메뉴 재배치는 **현재 키폼**에만 적용됩니다. 이미 다른 키폼에서 변형된 메시를 재배치하면 정점 수가 바뀌며 해당 키폼은 자동으로 다시 매핑되지 않습니다. 변형하기 전에 점을 배치하거나 복사본에서 먼저 확인하세요. 자동 메시 생성 알고리즘은 런타임을 통해 레이아웃을 기록하며 저장된 모든 폼을 유지합니다.
+- 배치 영역은 메시의 기존 UV 점유 영역(구멍 인식, 토폴로지 유지)에서 도출됩니다. 호스트가 텍스처 픽셀을 제공하면 영역 알고리즘이 픽셀을 읽습니다. 컨텍스트 메뉴 경로의 알파 인식 배치는 검토된 픽셀 읽기 표면이 마련되면 확장될 예정입니다.
 
 ## 문제 해결
 

@@ -100,9 +100,9 @@ class AutoMeshSelectorRowReviewedArtifactsTest {
     private static final String PARAMETRIC_ALGORITHM = "plugin.parametric";
     private static final String NATIVE_PRESET_TITLE = "Native preset";
     private static final String NATIVE_SETTINGS_TITLE = "Native parameters";
-    private static final String NATIVE_SAVE_TEXT = "Save native";
     private static final String NATIVE_ADD_TEXT = "Add native";
     private static final String NATIVE_DELETE_TEXT = "Delete native";
+    private static final String NATIVE_OVERWRITE_TEXT = "Overwrite native";
 
     /** Group titles the plugin groups must carry: the Algorithm key, then the native copies. */
     private static final List<String> INLINE_GROUP_TITLES = List.of(
@@ -701,9 +701,9 @@ class AutoMeshSelectorRowReviewedArtifactsTest {
             final Object nativePreset = titledGroup(NATIVE_PRESET_TITLE);
             final Object row = type(ROW).getConstructor().newInstance();
             addWidget(row, combo(List.of(NATIVE_PRESET_TITLE)));
-            addWidget(row, button(DLG_BUTTON, NATIVE_SAVE_TEXT));
-            addWidget(row, button(BUTTON, NATIVE_ADD_TEXT));
+            addWidget(row, button(DLG_BUTTON, NATIVE_ADD_TEXT));
             addWidget(row, button(BUTTON, NATIVE_DELETE_TEXT));
+            addWidget(row, button(BUTTON, NATIVE_OVERWRITE_TEXT));
             addWidget(nativePreset, row);
             addWidget(centre, nativePreset);
             addWidget(centre, titledGroup(NATIVE_SETTINGS_TITLE));
@@ -979,7 +979,6 @@ class AutoMeshSelectorRowReviewedArtifactsTest {
                     "Plans a mesh from the region outline.",
                     List.of(),
                     List.of(new AlgorithmPreset("dense", Map.of())),
-                    false,
                     (AutoMeshRequest request, CancellationToken cancellation) -> AutoMeshResult.Cancelled.INSTANCE);
         }
     }
@@ -1037,7 +1036,6 @@ class AutoMeshSelectorRowReviewedArtifactsTest {
                                     "fast"),
                             new AlgorithmParameterDescriptor.TextParameter("tag", "Tag", "Region tag.", 8, "body")),
                     List.of(new AlgorithmPreset("dense", Map.of("segments", "7", "density", "1.5"))),
-                    false,
                     (AutoMeshRequest request, CancellationToken cancellation) -> AutoMeshResult.Cancelled.INSTANCE);
         }
     }

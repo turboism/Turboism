@@ -17,10 +17,14 @@ import java.util.Optional;
  * AutoMeshCompute} running off that thread, so the snapshot is immutable and the compute never
  * touches the live model.</p>
  *
- * <p>{@link #keyformCount()} is the number of keyforms the target ArtMesh carries. A value above
- * one means the target has per-keyform shapes: the runtime derives each ordinary form's positions
- * from the returned layout and writes them in one batch, and refuses the run only when the host
- * cannot expose those stored forms.</p>
+ * <p>{@link #geometry()} carries positions in the ArtMesh source base position space, not the
+ * current keyform, so the request and the returned layout share one space. Its uvs and triangle
+ * indices also come from the ArtMesh source. The runtime refuses a target whose host cannot
+ * expose the source base geometry, so no request and no result use another position space.</p>
+ *
+ * <p>{@link #keyformCount()} is the number of keyforms the target ArtMesh carries. The runtime
+ * derives every stored form from the one returned layout and writes them in one batch. A compute
+ * function receives no per-keyform geometry and returns no per-keyform layout.</p>
  *
  * <p>{@link #parameterValues()} holds canonical text for every parameter the run resolved; a
  * parameter absent from the map keeps the default declared by its descriptor.</p>
@@ -31,11 +35,7 @@ public record AutoMeshRequest(
         ArtMeshGeometry geometry,
         Optional<TexturePixels> texture,
         int keyformCount,
-        Map<String, String> parameterValues,
-        int vertexTarget) {
-
-    /** Value of {@link #vertexTarget()} when the caller states no vertex budget. */
-    public static final int UNSPECIFIED_VERTEX_TARGET = 0;
+        Map<String, String> parameterValues) {
 
     public AutoMeshRequest {
         targetId = AutoMeshContracts.requireHostId(targetId, "targetId");
@@ -50,13 +50,5 @@ public record AutoMeshRequest(
                 AutoMeshContracts.requireId(parameterId, "parameterValues key"),
                 AutoMeshContracts.requireValue(value, "parameterValues[" + parameterId + "]")));
         parameterValues = Collections.unmodifiableMap(copied);
-        if (vertexTarget < UNSPECIFIED_VERTEX_TARGET) {
-            throw new IllegalArgumentException("vertexTarget must not be negative");
-        }
-    }
-
-    /** Reports whether the algorithm runs without a user-supplied vertex budget. */
-    public boolean hasVertexTarget() {
-        return vertexTarget != UNSPECIFIED_VERTEX_TARGET;
     }
 }

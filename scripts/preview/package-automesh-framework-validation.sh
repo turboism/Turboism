@@ -36,6 +36,7 @@ probe_classes=(
   NativeAutoMeshPopup
   WindowsHistoryNativeUiHostClose
   WindowsProbeHarness
+  WindowsProbeSwingSupport
   WindowsHistoryManagerValidationProbe
 )
 

@@ -35,4 +35,16 @@ public final class AutoMeshText {
             return key;
         }
     }
+
+    /**
+     * Formats one Auto Mesh message with positional arguments.
+     *
+     * @param locale the host-effective locale; {@code null} resolves to English
+     * @param key the message key
+     * @param arguments the values for the message placeholders
+     * @return the localized formatted text
+     */
+    static String format(final Locale locale, final String key, final Object... arguments) {
+        return new java.text.MessageFormat(text(locale, key), Locale.ROOT).format(arguments);
+    }
 }

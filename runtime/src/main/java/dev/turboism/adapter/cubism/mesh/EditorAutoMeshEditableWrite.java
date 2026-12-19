@@ -130,7 +130,7 @@ public final class EditorAutoMeshEditableWrite implements AutoMeshEditableWrite<
     /**
      * Converts every layout into canvas geometry before the write opens any Undo envelope.
      *
-     * <p>A layout the host cannot map must leave the model untouched, so every transform resolves
+     * <p>A layout the host cannot map must leave the model untouched, so every layout resolves
      * first; only a complete set reaches the write.</p>
      */
     private List<AutoMeshCanvasPoints> convert(final AutoMeshWrite<AutoMeshResolvedTarget> write)
@@ -141,12 +141,8 @@ public final class EditorAutoMeshEditableWrite implements AutoMeshEditableWrite<
             final AutoMeshResolvedTarget target = write.targets().get(index);
             final AutoMeshWriteLayout layout = write.layouts().get(index);
             try {
-                geometries.add(AutoMeshCanvasPoints.of(
-                        layout,
-                        NativeAutoMeshWrite.sourceUvs(target.source()),
-                        NativeAutoMeshWrite.sourcePositions(target.source()),
-                        NativeAutoMeshWrite.sourceIndices(target.source())));
-            } catch (ReflectiveOperationException | RuntimeException invalid) {
+                geometries.add(AutoMeshCanvasPoints.of(layout));
+            } catch (RuntimeException invalid) {
                 FatalErrors.rethrowIfFatal(invalid);
                 throw new AutoMeshWriteRefusal(
                         REASON_INVALID_LAYOUT,

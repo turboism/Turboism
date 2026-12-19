@@ -4,10 +4,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 import dev.turboism.sdk.cubism.model.ArtMeshGeometry;
 import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.cubism.model.TexturePixels;
+import java.awt.Frame;
+import java.awt.GraphicsEnvironment;
+import java.awt.Window;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -16,6 +20,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
+import javax.swing.JDialog;
+import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -328,6 +334,36 @@ class AutoMeshFrameworkValidationProbeTest {
         assertFalse(AutoMeshHostVersionCode.admitted("9999"));
         assertFalse(AutoMeshHostVersionCode.admitted(""));
         assertFalse(AutoMeshHostVersionCode.admitted(null));
+    }
+
+    @Test
+    void markedAutoMeshErrorDialogIsTheOnlyDialogMatched() throws Exception {
+        assertTrue(AutoMeshFrameworkValidationProbe.isTurboismErrorDialogMarker(
+                AutoMeshFrameworkValidationProbe.ERROR_DIALOG_MARKER));
+        assertFalse(AutoMeshFrameworkValidationProbe.isTurboismErrorDialogMarker(null));
+        assertFalse(AutoMeshFrameworkValidationProbe.isTurboismErrorDialogMarker("Auto Mesh Error"));
+        assumeFalse(GraphicsEnvironment.isHeadless(), "requires a display");
+        final JDialog marked = new JDialog((Frame) null, false);
+        marked.setName(AutoMeshFrameworkValidationProbe.ERROR_DIALOG_MARKER);
+        final JDialog unmarked = new JDialog((Frame) null, false);
+        unmarked.setName("other-dialog");
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                marked.setVisible(true);
+                unmarked.setVisible(true);
+            });
+            SwingUtilities.invokeAndWait(() -> {
+                final List<Window> found =
+                        AutoMeshFrameworkValidationProbe.visibleTurboismErrorDialogs(Window.getWindows());
+                assertTrue(found.contains(marked));
+                assertFalse(found.contains(unmarked));
+            });
+        } finally {
+            SwingUtilities.invokeAndWait(() -> {
+                marked.dispose();
+                unmarked.dispose();
+            });
+        }
     }
 
     private static ArtMeshGeometry square() {

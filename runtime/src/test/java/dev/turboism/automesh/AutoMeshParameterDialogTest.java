@@ -89,7 +89,6 @@ class AutoMeshParameterDialogTest {
                         new AlgorithmParameterDescriptor.IntParameter("segments", "Segments", "", 1, 9, 1, 3),
                         new AlgorithmParameterDescriptor.BoolParameter("autoSegments", "Auto segments", "", true)),
                 List.of(),
-                false,
                 (AutoMeshRequest request, CancellationToken cancellation) -> AutoMeshResult.Cancelled.INSTANCE);
         catalog.register(algorithm, "plugin", 1L, () -> true);
         selection.selectAlgorithm(algorithm.id());
@@ -154,7 +153,6 @@ class AutoMeshParameterDialogTest {
                 "Declares one parameter with a wide label.",
                 List.of(new AlgorithmParameterDescriptor.IntParameter("segments", LONG_LABEL, "", 1, 9, 1, 3)),
                 List.of(),
-                false,
                 (AutoMeshRequest request, CancellationToken cancellation) -> AutoMeshResult.Cancelled.INSTANCE);
         catalog.register(algorithm, "plugin", 1L, () -> true);
         selection.selectAlgorithm(algorithm.id());

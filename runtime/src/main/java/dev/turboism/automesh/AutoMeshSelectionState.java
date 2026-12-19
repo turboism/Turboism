@@ -27,8 +27,9 @@ import java.util.Set;
  * {@link #presets} answers that list instead. Every change is written through {@link
  * AutoMeshPresetStore}, because a renamed preset must survive an Editor restart.</p>
  *
- * <p>Mutated and read on the Editor UI thread only. {@link AutoMeshDispatch} snapshots the resolved
- * values there, before the compute leaves the thread, so recomputation never mutates this state.</p>
+ * <p>Public methods synchronize on this instance, so the selector row and plugin calls may use
+ * the same state from different threads. A change reaches the next confirmation of the native
+ * Auto Mesh Generate entry; the open popup refreshes when it reads the state again.</p>
  */
 public final class AutoMeshSelectionState {
 
@@ -36,6 +37,7 @@ public final class AutoMeshSelectionState {
     private final AutoMeshPresetStore store;
     private final Map<String, Map<String, String>> lastValues = new HashMap<>();
     private final Map<String, String> presetNames = new HashMap<>();
+    private final Map<String, String> overwriteTargetNames = new HashMap<>();
     private final Map<String, List<AlgorithmPreset>> customizedPresets = new HashMap<>();
 
     public AutoMeshSelectionState(final AutoMeshSessionAlgorithms session) {
@@ -56,7 +58,7 @@ public final class AutoMeshSelectionState {
     }
 
     /** @return the algorithm the native entry runs now, or empty for the Editor's own generator */
-    public Optional<String> selectedAlgorithmId() {
+    public synchronized Optional<String> selectedAlgorithmId() {
         return session.selectedAlgorithmId();
     }
 
@@ -66,7 +68,7 @@ public final class AutoMeshSelectionState {
      * @param algorithmId the algorithm id to resolve
      * @return the live algorithm, or empty when the id is unregistered
      */
-    public Optional<AutoMeshAlgorithm> find(final String algorithmId) {
+    public synchronized Optional<AutoMeshAlgorithm> find(final String algorithmId) {
         return session.find(algorithmId);
     }
 
@@ -75,7 +77,7 @@ public final class AutoMeshSelectionState {
      *
      * @param algorithmId the algorithm to select; a native value restores the Editor's generator
      */
-    public void selectAlgorithm(final String algorithmId) {
+    public synchronized void selectAlgorithm(final String algorithmId) {
         session.select(algorithmId);
     }
 
@@ -85,7 +87,7 @@ public final class AutoMeshSelectionState {
      * @param algorithm the algorithm whose schema bounds every value
      * @return every declared parameter with its last-used or default canonical value
      */
-    public Map<String, String> parameterValues(final AutoMeshAlgorithm algorithm) {
+    public synchronized Map<String, String> parameterValues(final AutoMeshAlgorithm algorithm) {
         Objects.requireNonNull(algorithm, "algorithm");
         final AutoMeshValueCodec codec = AutoMeshValueCodec.forAlgorithm(algorithm);
         return codec.resolve(declaredValues(codec, valuesOf(algorithm.id())));
@@ -94,11 +96,40 @@ public final class AutoMeshSelectionState {
     /**
      * Reports the preset the user chose for {@code algorithmId}, while its values are unchanged.
      *
+     * <p>A hand edit clears this value: the method returns empty while the current values differ
+     * from the saved preset. {@link #overwritePresetName(String)} still reports the last explicitly
+     * selected or saved preset as the overwrite target during that state.</p>
+     *
      * @param algorithmId the algorithm to inspect
      * @return the chosen preset name, or empty when the values are hand-edited or never chosen
      */
-    public Optional<String> selectedPresetName(final String algorithmId) {
+    public synchronized Optional<String> selectedPresetName(final String algorithmId) {
         return Optional.ofNullable(presetNames.get(algorithmId));
+    }
+
+    /**
+     * Reports the preset an overwrite action writes into even after a hand edit.
+     *
+     * <p>The target is the last preset the user explicitly selected or saved. A hand edit clears
+     * {@link #selectedPresetName(String)} without clearing this target. The method returns empty
+     * when the target preset no longer exists in the live preset list.</p>
+     *
+     * @param algorithmId the algorithm to inspect
+     * @return the overwrite target preset name, or empty when no live target exists
+     */
+    public synchronized Optional<String> overwritePresetName(final String algorithmId) {
+        final String target = overwriteTargetNames.get(algorithmId);
+        if (target == null) {
+            return Optional.empty();
+        }
+        final Optional<AutoMeshAlgorithm> algorithm = session.find(algorithmId);
+        if (algorithm.isPresent()
+                && presets(algorithm.get()).stream()
+                        .noneMatch(preset -> preset.name().equals(target))) {
+            overwriteTargetNames.remove(algorithmId);
+            return Optional.empty();
+        }
+        return Optional.of(target);
     }
 
     /**
@@ -111,7 +142,7 @@ public final class AutoMeshSelectionState {
      * @param algorithm the algorithm whose presets are listed
      * @return the user's preset list when customized, the declared list otherwise
      */
-    public List<AlgorithmPreset> presets(final AutoMeshAlgorithm algorithm) {
+    public synchronized List<AlgorithmPreset> presets(final AutoMeshAlgorithm algorithm) {
         Objects.requireNonNull(algorithm, "algorithm");
         final List<AlgorithmPreset> stored = customizedPresets.get(algorithm.id());
         if (stored == null) {
@@ -137,7 +168,7 @@ public final class AutoMeshSelectionState {
      * @param presetName the preset to apply
      * @throws IllegalArgumentException when the algorithm lists no preset with that name
      */
-    public void selectPreset(final AutoMeshAlgorithm algorithm, final String presetName) {
+    public synchronized void selectPreset(final AutoMeshAlgorithm algorithm, final String presetName) {
         Objects.requireNonNull(algorithm, "algorithm");
         final AutoMeshValueCodec codec = AutoMeshValueCodec.forAlgorithm(algorithm);
         final AlgorithmPreset preset = presets(algorithm).stream()
@@ -150,6 +181,7 @@ public final class AutoMeshSelectionState {
                 .forEach((parameterId, value) -> values.put(parameterId, codec.canonicalize(parameterId, value)));
         lastValues.put(algorithm.id(), Collections.unmodifiableMap(values));
         presetNames.put(algorithm.id(), preset.name());
+        overwriteTargetNames.put(algorithm.id(), preset.name());
         persist();
     }
 
@@ -161,7 +193,8 @@ public final class AutoMeshSelectionState {
      * @param value the value text; it is canonicalized and validated against the descriptor
      * @throws IllegalArgumentException when the parameter is undeclared or the value is invalid
      */
-    public void setParameterValue(final AutoMeshAlgorithm algorithm, final String parameterId, final String value) {
+    public synchronized void setParameterValue(
+            final AutoMeshAlgorithm algorithm, final String parameterId, final String value) {
         Objects.requireNonNull(algorithm, "algorithm");
         final AutoMeshValueCodec codec = AutoMeshValueCodec.forAlgorithm(algorithm);
         final LinkedHashMap<String, String> values = new LinkedHashMap<>(valuesOf(algorithm.id()));
@@ -182,7 +215,7 @@ public final class AutoMeshSelectionState {
      * @param values the values to store; every id must be declared and every value valid
      * @throws IllegalArgumentException when an id is undeclared or a value is invalid
      */
-    public void setParameterValues(final AutoMeshAlgorithm algorithm, final Map<String, String> values) {
+    public synchronized void setParameterValues(final AutoMeshAlgorithm algorithm, final Map<String, String> values) {
         storeValues(algorithm, values);
         persist();
     }
@@ -199,7 +232,8 @@ public final class AutoMeshSelectionState {
      * @param values the values to store; every id must be declared and every value valid
      * @throws IllegalArgumentException when an id is undeclared or a value is invalid
      */
-    public void setParameterValuesTransient(final AutoMeshAlgorithm algorithm, final Map<String, String> values) {
+    public synchronized void setParameterValuesTransient(
+            final AutoMeshAlgorithm algorithm, final Map<String, String> values) {
         storeValues(algorithm, values);
     }
 
@@ -222,7 +256,7 @@ public final class AutoMeshSelectionState {
      * @return the saved preset with its complete canonical value set
      * @throws IllegalArgumentException when the name is blank or a value fails its descriptor
      */
-    public AlgorithmPreset savePreset(
+    public synchronized AlgorithmPreset savePreset(
             final AutoMeshAlgorithm algorithm, final String presetName, final Map<String, String> values) {
         Objects.requireNonNull(algorithm, "algorithm");
         final String trimmedName = requirePresetName(presetName, "presetName");
@@ -239,6 +273,7 @@ public final class AutoMeshSelectionState {
         customizedPresets.put(algorithm.id(), List.copyOf(updated));
         lastValues.put(algorithm.id(), canonical);
         presetNames.put(algorithm.id(), trimmedName);
+        overwriteTargetNames.put(algorithm.id(), trimmedName);
         persist();
         return saved;
     }
@@ -253,7 +288,8 @@ public final class AutoMeshSelectionState {
      * @throws IllegalArgumentException when a name is blank, {@code oldName} is unknown, or
      *     {@code newName} already names another preset
      */
-    public AlgorithmPreset renamePreset(final AutoMeshAlgorithm algorithm, final String oldName, final String newName) {
+    public synchronized AlgorithmPreset renamePreset(
+            final AutoMeshAlgorithm algorithm, final String oldName, final String newName) {
         Objects.requireNonNull(algorithm, "algorithm");
         final String trimmedNewName = requirePresetName(newName, "newName");
         final List<AlgorithmPreset> current = new ArrayList<>(presets(algorithm));
@@ -273,6 +309,9 @@ public final class AutoMeshSelectionState {
         if (oldName != null && oldName.equals(presetNames.get(algorithm.id()))) {
             presetNames.put(algorithm.id(), trimmedNewName);
         }
+        if (oldName != null && oldName.equals(overwriteTargetNames.get(algorithm.id()))) {
+            overwriteTargetNames.put(algorithm.id(), trimmedNewName);
+        }
         persist();
         return renamed;
     }
@@ -287,7 +326,7 @@ public final class AutoMeshSelectionState {
      * @param presetName the preset to delete
      * @return {@code true} when the preset existed and is gone
      */
-    public boolean deletePreset(final AutoMeshAlgorithm algorithm, final String presetName) {
+    public synchronized boolean deletePreset(final AutoMeshAlgorithm algorithm, final String presetName) {
         Objects.requireNonNull(algorithm, "algorithm");
         final List<AlgorithmPreset> remaining = new ArrayList<>(presets(algorithm));
         final int index = indexOf(remaining, presetName);
@@ -296,10 +335,13 @@ public final class AutoMeshSelectionState {
         }
         remaining.remove(index);
         customizedPresets.put(algorithm.id(), List.copyOf(remaining));
-        if (presetName != null && presetName.equals(presetNames.get(algorithm.id()))) {
-            if (remaining.isEmpty()) {
-                presetNames.remove(algorithm.id());
-            } else {
+        final boolean targetRemoved = presetName != null
+                && (presetName.equals(presetNames.get(algorithm.id()))
+                        || presetName.equals(overwriteTargetNames.get(algorithm.id())));
+        if (targetRemoved) {
+            presetNames.remove(algorithm.id());
+            overwriteTargetNames.remove(algorithm.id());
+            if (!remaining.isEmpty()) {
                 selectPreset(algorithm, remaining.get(Math.max(0, index - 1)).name());
             }
         }
@@ -316,9 +358,10 @@ public final class AutoMeshSelectionState {
      * @param algorithm the algorithm whose preset list is restored
      * @return the restored preset list
      */
-    public List<AlgorithmPreset> restoreDefaultPresets(final AutoMeshAlgorithm algorithm) {
+    public synchronized List<AlgorithmPreset> restoreDefaultPresets(final AutoMeshAlgorithm algorithm) {
         Objects.requireNonNull(algorithm, "algorithm");
         customizedPresets.remove(algorithm.id());
+        overwriteTargetNames.remove(algorithm.id());
         if (algorithm.presets().isEmpty()) {
             presetNames.remove(algorithm.id());
             lastValues.remove(algorithm.id());
@@ -334,7 +377,10 @@ public final class AutoMeshSelectionState {
             if (state.customized()) {
                 customizedPresets.put(algorithmId, List.copyOf(state.presets()));
             }
-            state.selectedPreset().ifPresent(name -> presetNames.put(algorithmId, name));
+            state.selectedPreset().ifPresent(name -> {
+                presetNames.put(algorithmId, name);
+                overwriteTargetNames.put(algorithmId, name);
+            });
             if (!state.values().isEmpty()) {
                 lastValues.put(algorithmId, Map.copyOf(state.values()));
             }

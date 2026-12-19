@@ -5,22 +5,27 @@ import dev.turboism.sdk.cubism.model.Point2;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * Converts one plugin layout into the mesh-space geometry the Editor's own Auto Mesh writes.
  *
- * <p>The Editor's editable mesh shares the ArtMesh base position space: its generator places each
- * point there and the source keeps the same space in {@code getPositions}. The plugin plans in uv,
- * so every layout uv maps into that space through the ArtMesh's current uvs, base positions and
- * triangles. A raster or canvas transform would place the points outside the mesh.</p>
- *
- * <p>Edges are undirected and appear once. Native code adds them with an "if not exists" call, so
- * a pair shared by two triangles must not be offered twice.</p>
+ * <p>The Editor's editable mesh shares the ArtMesh base position space, so the plugin supplies
+ * positions and uvs in that same space. The write applies both arrays unchanged and derives the
+ * triangle edges from the returned indices. Edges are undirected and appear once; native code adds
+ * them with an "if not exists" call, so a pair shared by two triangles must not be offered twice.</p>
  */
 final class AutoMeshCanvasPoints {
 
     /** Vertices one triangle names; every triangle block consumes this many indices. */
     private static final int TRIANGLE_VERTICES = 3;
+
+    private static final String MESSAGE_NO_VERTICES = "the layout carries no vertices";
+
+    private static final String MESSAGE_NO_TRIANGLES = "the layout carries no triangles";
+
+    private static final String MESSAGE_POSITION_CHANGED =
+            "The native writer changed the generated vertex order or positions.";
 
     private final float[] pointsXY;
     private final float[] textureUvs;
@@ -36,35 +41,31 @@ final class AutoMeshCanvasPoints {
      * Converts one layout into base-space points and the unique triangle edges that reference them.
      *
      * @param layout the plugin layout
-     * @param sourceUvs the ArtMesh uvs as {@code u0, v0, u1, v1, ...}
-     * @param sourcePositions the ArtMesh base positions in the same vertex order
-     * @param sourceIndices the ArtMesh triangle indices
      * @return the mesh-space geometry
-     * @throws IllegalArgumentException when the source cannot describe finite mesh points
+     * @throws IllegalArgumentException when the layout carries no vertices or triangles
      */
-    static AutoMeshCanvasPoints of(
-            final AutoMeshWriteLayout layout,
-            final float[] sourceUvs,
-            final float[] sourcePositions,
-            final int[] sourceIndices) {
-        final AutoMeshUvMapping mapping =
-                AutoMeshUvMapping.of(points(sourceUvs), points(sourcePositions), boxed(sourceIndices));
+    static AutoMeshCanvasPoints of(final AutoMeshWriteLayout layout) {
+        Objects.requireNonNull(layout, "layout");
+        final List<Point2> positions = layout.geometry().positions();
         final List<Point2> uvs = layout.geometry().uvs();
-        final float[] points = new float[uvs.size() * 2];
+        if (positions.isEmpty()) {
+            throw new IllegalArgumentException(MESSAGE_NO_VERTICES);
+        }
+        final List<Integer> indices = layout.geometry().triangleIndices();
+        if (indices.isEmpty()) {
+            throw new IllegalArgumentException(MESSAGE_NO_TRIANGLES);
+        }
+        final float[] points = new float[positions.size() * 2];
         final float[] textureUvs = new float[points.length];
-        for (int index = 0; index < uvs.size(); index++) {
+        for (int index = 0; index < positions.size(); index++) {
+            final Point2 position = positions.get(index);
             final Point2 uv = uvs.get(index);
-            final Point2 mapped = mapping.map(uv.x(), uv.y());
-            if (!Float.isFinite(mapped.x()) || !Float.isFinite(mapped.y())) {
-                throw new IllegalArgumentException("the layout resolves to a non-finite mesh point");
-            }
-            points[index * 2] = mapped.x();
-            points[index * 2 + 1] = mapped.y();
+            points[index * 2] = position.x();
+            points[index * 2 + 1] = position.y();
             textureUvs[index * 2] = uv.x();
             textureUvs[index * 2 + 1] = uv.y();
         }
-        return new AutoMeshCanvasPoints(
-                points, textureUvs, uniqueEdges(layout.geometry().triangleIndices(), uvs.size()));
+        return new AutoMeshCanvasPoints(points, textureUvs, uniqueEdges(indices, positions.size()));
     }
 
     /** @return the canvas points as {@code x0, y0, x1, y1, ...} */
@@ -72,10 +73,10 @@ final class AutoMeshCanvasPoints {
         return pointsXY.clone();
     }
 
-    /** Preserves each plugin UV when the native source uses the same vertex order. */
+    /** Returns the uv array when the native writer keeps the generated vertex order and positions. */
     float[] textureUvsFor(final float[] writtenPositions) {
         if (!Arrays.equals(pointsXY, writtenPositions)) {
-            throw new IllegalStateException("The native writer changed the generated vertex order or positions.");
+            throw new IllegalStateException(MESSAGE_POSITION_CHANGED);
         }
         return textureUvs.clone();
     }
@@ -83,28 +84,6 @@ final class AutoMeshCanvasPoints {
     /** @return the undirected triangle edges as {@code first0, second0, first1, second1, ...} */
     int[] edgePairs() {
         return edgePairs.clone();
-    }
-
-    private static List<Point2> points(final float[] values) {
-        if (values == null || (values.length & 1) != 0 || values.length < TRIANGLE_VERTICES * 2) {
-            throw new IllegalArgumentException("the ArtMesh carries no usable coordinate pairs");
-        }
-        final List<Point2> points = new ArrayList<>(values.length / 2);
-        for (int index = 0; index + 1 < values.length; index += 2) {
-            points.add(new Point2(values[index], values[index + 1]));
-        }
-        return points;
-    }
-
-    private static List<Integer> boxed(final int[] values) {
-        if (values == null || values.length < TRIANGLE_VERTICES) {
-            throw new IllegalArgumentException("the ArtMesh carries no triangles");
-        }
-        final List<Integer> boxed = new ArrayList<>(values.length);
-        for (final int value : values) {
-            boxed.add(value);
-        }
-        return boxed;
     }
 
     /**

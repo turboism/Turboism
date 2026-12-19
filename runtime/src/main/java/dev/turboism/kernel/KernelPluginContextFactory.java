@@ -275,7 +275,8 @@ final class KernelPluginContextFactory implements AutoCloseable {
                                         services.dependencies().cubismAuditSink(),
                                         services.dependencies().clock())),
                         true,
-                        autoMeshCatalog);
+                        autoMeshCatalog,
+                        autoMeshSelection);
                 try {
                     context.installAutoMeshAlgorithms(autoMeshAlgorithms);
                 } catch (RuntimeException | Error failure) {

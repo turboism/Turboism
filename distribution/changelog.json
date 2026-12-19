@@ -19,7 +19,51 @@
   ],
   "unreleased": {
     "sections": {
+      "added": [
+        {
+          "en": "The auto-mesh SDK adds `AutoMeshCompute.computeBatch`, so one algorithm can coordinate every selected target in a single run.",
+          "zh": "自动网格 SDK 新增 `AutoMeshCompute.computeBatch`，算法可在单次运行中协调所有选中目标。",
+          "ja": "オートメッシュ SDK に `AutoMeshCompute.computeBatch` を追加し、1 つのアルゴリズムが選択したすべてのターゲットを 1 回の実行でまとめて処理できるようにしました。",
+          "ko": "자동 메시 SDK에 `AutoMeshCompute.computeBatch`를 추가해 하나의 알고리즘이 선택한 모든 대상을 한 번의 실행으로 조율할 수 있습니다."
+        },
+        {
+          "en": "`AutoMeshAlgorithmRegistry` adds parameter and preset control methods: `parameterValues`, `presets`, `selectedPresetName`, `selectPreset`, `setParameterValue` and `setParameterValues`.",
+          "zh": "`AutoMeshAlgorithmRegistry` 新增参数与预设控制方法：`parameterValues`、`presets`、`selectedPresetName`、`selectPreset`、`setParameterValue` 与 `setParameterValues`。",
+          "ja": "`AutoMeshAlgorithmRegistry` にパラメーターとプリセットの制御メソッド `parameterValues`、`presets`、`selectedPresetName`、`selectPreset`、`setParameterValue`、`setParameterValues` を追加しました。",
+          "ko": "`AutoMeshAlgorithmRegistry`에 파라미터 및 프리셋 제어 메서드 `parameterValues`, `presets`, `selectedPresetName`, `selectPreset`, `setParameterValue`, `setParameterValues`를 추가했습니다."
+        }
+      ],
       "changed": [
+        {
+          "en": "Auto-mesh requests and results now share the ArtMesh source base position space, so non-default keyforms no longer offset the generated mesh. The runtime applies returned positions and uvs directly, rejects geometry with no vertices, no triangles, a degenerate triangle or an unreferenced vertex, and derives every stored keyform from the returned layout.",
+          "zh": "自动网格请求与结果现在共享 ArtMesh 源基础位置空间，非默认关键帧不再使生成网格偏移。运行时直接应用返回的位置与 UV，拒绝无顶点、无三角形、退化三角形或存在未引用顶点的几何，并从返回布局推导全部存储关键帧。",
+          "ja": "オートメッシュのリクエストと結果は ArtMesh ソースのベース位置空間を共有するようになり、非デフォルトのキーフォームでも生成されたメッシュがずれなくなりました。ランタイムは返された位置と UV を直接適用し、頂点なし・三角形なし・縮退三角形・未参照頂点を含むジオメトリを拒否し、返されたレイアウトからすべての保存キーフォームを導出します。",
+          "ko": "자동 메시 요청과 결과가 ArtMesh 소스 기본 위치 공간을 공유하므로 기본이 아닌 키폼에서도 생성된 메시가 오프셋되지 않습니다. 런타임은 반환된 위치와 UV를 직접 적용하고, 정점 없음·삼각형 없음·퇴화 삼각형·참조되지 않은 정점을 가진 지오메트리를 거부하며, 반환된 레이아웃에서 모든 저장 키폼을 유도합니다."
+        },
+        {
+          "en": "An auto-mesh compute timeout now cancels the compute token, so a long run stops and releases the shared compute lane.",
+          "zh": "自动网格计算超时现在会取消计算令牌，长时间运行会停止并释放共享计算通道。",
+          "ja": "オートメッシュの計算タイムアウトは計算トークンをキャンセルするようになり、長時間の実行は停止して共有計算レーンを解放します。",
+          "ko": "자동 메시 계산 시간 초과 시 이제 계산 토큰을 취소하므로 오래 실행되는 작업이 중지되고 공유 계산 레인을 해제합니다."
+        },
+        {
+          "en": "Turbo Mesh 0.1.5 now requires Turboism API 0.70.17.",
+          "zh": "Turbo Mesh 0.1.5 现在要求 Turboism API 0.70.17。",
+          "ja": "Turbo Mesh 0.1.5 は Turboism API 0.70.17 を必要とするようになりました。",
+          "ko": "Turbo Mesh 0.1.5는 이제 Turboism API 0.70.17이 필요합니다."
+        },
+        {
+          "en": "Auto Mesh now refuses a target when the runtime cannot read its source base geometry, so the generated mesh never falls back to the current keyform.",
+          "zh": "自动网格现在会在运行时无法读取目标源基础几何时拒绝该目标，生成网格不再回退到当前关键帧。",
+          "ja": "オートメッシュは、ランタイムがターゲットのソースベースジオメトリを読み取れない場合にそのターゲットを拒否するようになり、生成メッシュが現在のキーフォームへフォールバックしなくなりました。",
+          "ko": "자동 메시는 런타임이 대상의 소스 기본 지오메트리를 읽을 수 없으면 해당 대상을 거부하므로 생성된 메시가 현재 키폼으로 폴백하지 않습니다."
+        },
+        {
+          "en": "Refused, rejected and failed Auto Mesh runs now show a non-modal localized error dialog in addition to the status notification, and reuse one visible dialog instead of stacking new ones; applied and cancelled runs stay on the status bar.",
+          "zh": "被拒绝、被驳回或失败的自动网格运行现在会在状态栏通知之外显示非模态的本地化错误对话框，并复用同一个可见对话框而非叠开新窗口；已应用和已取消的运行仍只在状态栏提示。",
+          "ja": "拒否・却下・失敗したオートメッシュの実行は、ステータス通知に加えて非モーダルのローカライズされたエラーダイアログを表示し、新しいダイアログを重ねずに表示中の 1 つのダイアログを再利用するようになりました。適用済みとキャンセルの実行はステータスバーのみに表示されます。",
+          "ko": "거부·반려·실패한 자동 메시 실행은 상태 알림과 함께 비모달 현지화된 오류 대화 상자를 표시하며, 새 대화 상자를 겹치지 않고 표시 중인 대화 상자 하나를 재사용합니다. 적용 및 취소된 실행은 상태 표시줄에만 표시됩니다."
+        },
         {
           "en": "Official Cubism BAT integration now tolerates third-party rewrites. When the injected block stays byte-identical, the body below it becomes the new original and the superseded backup is kept as `<backup>.<sha8>.previous`, so JAR-swapping tools no longer fail install or upgrade.",
           "zh": "官方 Cubism BAT 集成现在承受第三方改写：注入块逐字节不变时，块后正文被收编为新的原文，旧备份改名为 `<备份>.<sha8>.previous` 保留；替换 JAR 的工具不再使安装升级失败。"
@@ -57,14 +101,28 @@
           "zh": "官方 BAT 结构无法识别时，Turboism 原样运行该 BAT 并经 `JAVA_TOOL_OPTIONS` 注入选项，编辑器不会因集成而无法启动。"
         }
       ],
+      "removed": [
+        {
+          "en": "The preview auto-mesh SDK removes `AutoMeshRequest.vertexTarget`, `AutoMeshRequest.hasVertexTarget`, `AutoMeshRequest.UNSPECIFIED_VERTEX_TARGET` and `AutoMeshAlgorithm.supportsMultiKeyform`. This breaking change applies before 1.0.",
+          "zh": "预览版自动网格 SDK 移除 `AutoMeshRequest.vertexTarget`、`AutoMeshRequest.hasVertexTarget`、`AutoMeshRequest.UNSPECIFIED_VERTEX_TARGET` 与 `AutoMeshAlgorithm.supportsMultiKeyform`。该破坏性变更发生在 1.0 之前。",
+          "ja": "プレビュー版オートメッシュ SDK から `AutoMeshRequest.vertexTarget`、`AutoMeshRequest.hasVertexTarget`、`AutoMeshRequest.UNSPECIFIED_VERTEX_TARGET`、`AutoMeshAlgorithm.supportsMultiKeyform` を削除しました。この破壊的変更は 1.0 より前に適用されます。",
+          "ko": "미리 보기 자동 메시 SDK에서 `AutoMeshRequest.vertexTarget`, `AutoMeshRequest.hasVertexTarget`, `AutoMeshRequest.UNSPECIFIED_VERTEX_TARGET`, `AutoMeshAlgorithm.supportsMultiKeyform`을 제거했습니다. 이 파괴적 변경은 1.0 이전에 적용됩니다."
+        }
+      ],
       "fixed": [
         {
           "en": "Fixed upgrade failures and uninstall aborts (`ShortcutCleanupFailure`) after an external tool rewrote the official Cubism BAT.",
-          "zh": "修复外部工具改写官方 BAT 后安装升级报错、卸载被 `ShortcutCleanupFailure` 中止的问题。"
+          "zh": "修复外部工具改写官方 BAT 后安装升级报错、卸载被 `ShortcutCleanupFailure` 中止的问题。",
+          "ja": "オートメッシュの選択行のプリセットボタンはネイティブの順序と動作に一致するようになりました。追加は名前入力を開き、削除は選択中のプリセットを削除し、上書きは現在の値を選択中のプリセットへ保存します。手編集後も最後に選択したプリセットを上書き先として保持するため、上書きは編集後の値を保存してそのプリセットを再選択します。削除もその対象に作用します。上書きと削除は操作前に対象プリセット名を示す確認を求めます。",
+          "ko": "자동 메시 선택기 행의 프리셋 버튼이 이제 네이티브 순서와 동작에 맞춰집니다. 추가는 이름 입력을 열고, 삭제는 선택한 프리셋을 제거하며, 덮어쓰기는 현재 값을 선택한 프리셋에 저장합니다. 직접 편집해도 마지막으로 선택한 프리셋이 덮어쓰기 대상으로 유지되므로 덮어쓰기는 편집한 값을 저장하고 해당 프리셋을 다시 선택합니다. 삭제도 해당 대상을 대상으로 합니다. 덮어쓰기와 삭제는 작업 전에 대상 프리셋 이름을 표시하는 확인을 요청합니다."
         },
         {
           "en": "Uninstall now completes even when the state file is damaged: a lenient read recovers installation roots and cleans recognized blocks, and a shortcut that cannot be restored only warns instead of aborting. The README documents a last-resort uninstall and reinstall procedure.",
           "zh": "卸载在状态文件损坏时仍能完成：宽松读取取回安装根目录并清理可识别的注入块；快捷方式无法还原时只告警，不再中止卸载。README 新增「最终保底：卸载并重装」步骤。"
+        },
+        {
+          "en": "Auto Mesh selector row preset buttons now match the native order and actions: Add opens the name prompt, Delete removes the selected preset, and Overwrite saves the current values into the selected preset. Hand edits keep the last selected preset as the overwrite target, so Overwrite saves edited values and reselects that preset; Delete also acts on that target. Overwrite and Delete ask for confirmation that names the target preset before acting.",
+          "zh": "自动网格选择器行的预设按钮现在与原生顺序和操作一致：追加打开命名输入框，删除移除所选预设，覆盖将当前值保存到所选预设。手工编辑会保留上次所选预设作为覆盖目标，因此覆盖会保存编辑后的值并重新选择该预设；删除也作用于该目标。覆盖和删除在操作前会弹出指明目标预设名称的确认框。"
         }
       ]
     }
