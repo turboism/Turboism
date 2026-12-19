@@ -435,24 +435,17 @@ final class DeclarativeMeshEngineTest {
                 }
             }
         }
-        final ArtMeshGeometry quad = fullQuadGeometry(size, size, false);
+        final ArtMeshGeometry quad = translated(fullQuadGeometry(size, size, false), 640.0F, 480.0F);
         final TexturePixels tex = fullTexture(size, size, argb);
 
         // Auto mode succeeds.
         final AutoMeshResult autoOut = algorithm
                 .compute()
-                .compute(
-                        new AutoMeshRequest(
-                                "mesh-1",
-                                quad,
-                                Optional.of(tex),
-                                1,
-                                Map.of(),
-                                AutoMeshRequest.UNSPECIFIED_VERTEX_TARGET),
-                        cancellationToken(false));
+                .compute(new AutoMeshRequest("mesh-1", quad, Optional.of(tex), 1, Map.of()), cancellationToken(false));
         final AutoMeshResult.Success success = assertInstanceOf(AutoMeshResult.Success.class, autoOut);
         assertTrue(success.geometry().positions().size() >= 10);
         assertTrue(success.diagnosticSummary().contains("topology="));
+        assertSemanticGeometryContract(success.geometry(), size, 640.0F, 480.0F);
 
         // Explicit Schema v1 JSON recipe override succeeds.
         final String json = """
@@ -471,8 +464,7 @@ final class DeclarativeMeshEngineTest {
                                 quad,
                                 Optional.of(tex),
                                 1,
-                                Map.of(SemanticTopologyAlgorithm.PARAMETER_RECIPE_JSON, json),
-                                AutoMeshRequest.UNSPECIFIED_VERTEX_TARGET),
+                                Map.of(SemanticTopologyAlgorithm.PARAMETER_RECIPE_JSON, json)),
                         cancellationToken(false));
         final AutoMeshResult.Success jsonSuccess = assertInstanceOf(AutoMeshResult.Success.class, jsonOut);
         assertTrue(jsonSuccess.diagnosticSummary().contains("topology=concentric_radial"));
@@ -480,15 +472,7 @@ final class DeclarativeMeshEngineTest {
         // Missing texture is cleanly rejected.
         final AutoMeshResult missingTex = algorithm
                 .compute()
-                .compute(
-                        new AutoMeshRequest(
-                                "mesh-1",
-                                quad,
-                                Optional.empty(),
-                                1,
-                                Map.of(),
-                                AutoMeshRequest.UNSPECIFIED_VERTEX_TARGET),
-                        cancellationToken(false));
+                .compute(new AutoMeshRequest("mesh-1", quad, Optional.empty(), 1, Map.of()), cancellationToken(false));
         final AutoMeshResult.Rejected noTex = assertInstanceOf(AutoMeshResult.Rejected.class, missingTex);
         assertEquals(SemanticTopologyAlgorithm.REASON_NO_TEXTURE, noTex.reasonCode());
 
@@ -501,8 +485,7 @@ final class DeclarativeMeshEngineTest {
                                 quad,
                                 Optional.of(tex),
                                 1,
-                                Map.of(SemanticTopologyAlgorithm.PARAMETER_RECIPE_JSON, "{\"topology\":\"unknown\"}"),
-                                AutoMeshRequest.UNSPECIFIED_VERTEX_TARGET),
+                                Map.of(SemanticTopologyAlgorithm.PARAMETER_RECIPE_JSON, "{\"topology\":\"unknown\"}")),
                         cancellationToken(false));
         final AutoMeshResult.Rejected badReject = assertInstanceOf(AutoMeshResult.Rejected.class, badJson);
         assertEquals(SemanticTopologyAlgorithm.REASON_PLANNING_FAILED, badReject.reasonCode());
@@ -510,16 +493,50 @@ final class DeclarativeMeshEngineTest {
         // Cooperative cancellation returns Cancelled.
         final AutoMeshResult cancelled = algorithm
                 .compute()
-                .compute(
-                        new AutoMeshRequest(
-                                "mesh-1",
-                                quad,
-                                Optional.of(tex),
-                                1,
-                                Map.of(),
-                                AutoMeshRequest.UNSPECIFIED_VERTEX_TARGET),
-                        cancellationToken(true));
+                .compute(new AutoMeshRequest("mesh-1", quad, Optional.of(tex), 1, Map.of()), cancellationToken(true));
         assertInstanceOf(AutoMeshResult.Cancelled.class, cancelled);
+    }
+
+    /**
+     * Verifies the semantic result stays in the request's base position space with matching uvs and
+     * passes the runtime geometry contract.
+     */
+    private static void assertSemanticGeometryContract(
+            final ArtMeshGeometry geometry, final int rasterSize, final float offsetX, final float offsetY) {
+        final List<Point2> positions = geometry.positions();
+        final List<Point2> uvs = geometry.uvs();
+        final List<Integer> indices = geometry.triangleIndices();
+        assertFalse(indices.isEmpty(), "semantic output must carry at least one triangle");
+        final boolean[] referenced = new boolean[positions.size()];
+        for (int i = 0; i + 2 < indices.size(); i += 3) {
+            final int a = indices.get(i);
+            final int b = indices.get(i + 1);
+            final int c = indices.get(i + 2);
+            referenced[a] = true;
+            referenced[b] = true;
+            referenced[c] = true;
+            final Point2 pa = positions.get(a);
+            final Point2 pb = positions.get(b);
+            final Point2 pc = positions.get(c);
+            final double area =
+                    Math.abs((pb.x() - pa.x()) * (pc.y() - pa.y()) - (pc.x() - pa.x()) * (pb.y() - pa.y())) * 0.5;
+            assertTrue(area > 1.0e-5, "semantic output contains a degenerate triangle: " + area);
+        }
+        for (int index = 0; index < referenced.length; index++) {
+            assertTrue(referenced[index], "semantic output contains unreferenced vertex " + index);
+            final Point2 uv = uvs.get(index);
+            final Point2 position = positions.get(index);
+            assertEquals(offsetX + uv.x() * rasterSize, position.x(), 1.0e-2F, "base x for vertex " + index);
+            assertEquals(offsetY + uv.y() * rasterSize, position.y(), 1.0e-2F, "base y for vertex " + index);
+        }
+    }
+
+    private static ArtMeshGeometry translated(
+            final ArtMeshGeometry geometry, final float offsetX, final float offsetY) {
+        final List<Point2> shifted = geometry.positions().stream()
+                .map(point -> new Point2(point.x() + offsetX, point.y() + offsetY))
+                .toList();
+        return new ArtMeshGeometry(shifted, geometry.uvs(), geometry.triangleIndices());
     }
 
     private static void assertCleanManifold(final SolveResult solved, final String label) {

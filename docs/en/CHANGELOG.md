@@ -17,7 +17,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - Auto-mesh requests and results now share the ArtMesh source base position space, so non-default keyforms no longer offset the generated mesh. The runtime applies returned positions and uvs directly, rejects geometry with no vertices, no triangles, a degenerate triangle or an unreferenced vertex, and derives every stored keyform from the returned layout.
 - An auto-mesh compute timeout now cancels the compute token, so a long run stops and releases the shared compute lane.
-- Turbo Mesh 0.1.5 now requires Turboism API 0.70.17.
+- Turbo Mesh 0.1.5 now requires Turboism API 0.70.17, adds the semantic declarative ArtMesh solver, and adapts it to the source base-position Auto Mesh contract.
 - Auto Mesh now refuses a target when the runtime cannot read its source base geometry, so the generated mesh never falls back to the current keyform.
 - Refused, rejected and failed Auto Mesh runs now show a non-modal localized error dialog in addition to the status notification, and reuse one visible dialog instead of stacking new ones; applied and cancelled runs stay on the status bar.
 - Official Cubism BAT integration now tolerates third-party rewrites. When the injected block stays byte-identical, the body below it becomes the new original and the superseded backup is kept as `<backup>.<sha8>.previous`, so JAR-swapping tools no longer fail install or upgrade.

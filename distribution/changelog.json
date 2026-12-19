@@ -47,10 +47,10 @@
           "ko": "자동 메시 계산 시간 초과 시 이제 계산 토큰을 취소하므로 오래 실행되는 작업이 중지되고 공유 계산 레인을 해제합니다."
         },
         {
-          "en": "Turbo Mesh 0.1.5 now requires Turboism API 0.70.17.",
-          "zh": "Turbo Mesh 0.1.5 现在要求 Turboism API 0.70.17。",
-          "ja": "Turbo Mesh 0.1.5 は Turboism API 0.70.17 を必要とするようになりました。",
-          "ko": "Turbo Mesh 0.1.5는 이제 Turboism API 0.70.17이 필요합니다."
+          "en": "Turbo Mesh 0.1.5 now requires Turboism API 0.70.17, adds the semantic declarative ArtMesh solver, and adapts it to the source base-position Auto Mesh contract.",
+          "zh": "Turbo Mesh 0.1.5 现在要求 Turboism API 0.70.17，新增语义声明式 ArtMesh 求解器，并使其适配源基础位置的自动网格契约。",
+          "ja": "Turbo Mesh 0.1.5 は Turboism API 0.70.17 を必要とし、セマンティック宣言型 ArtMesh ソルバーを追加してソースベース位置のオートメッシュ契約に適応させました。",
+          "ko": "Turbo Mesh 0.1.5는 이제 Turboism API 0.70.17이 필요하며, 시맨틱 선언형 ArtMesh 솔버를 추가하고 소스 기본 위치 자동 메시 계약에 맞췄습니다."
         },
         {
           "en": "Auto Mesh now refuses a target when the runtime cannot read its source base geometry, so the generated mesh never falls back to the current keyform.",
@@ -66,39 +66,57 @@
         },
         {
           "en": "Official Cubism BAT integration now tolerates third-party rewrites. When the injected block stays byte-identical, the body below it becomes the new original and the superseded backup is kept as `<backup>.<sha8>.previous`, so JAR-swapping tools no longer fail install or upgrade.",
-          "zh": "官方 Cubism BAT 集成现在承受第三方改写：注入块逐字节不变时，块后正文被收编为新的原文，旧备份改名为 `<备份>.<sha8>.previous` 保留；替换 JAR 的工具不再使安装升级失败。"
+          "zh": "官方 Cubism BAT 集成现在承受第三方改写：注入块逐字节不变时，块后正文被收编为新的原文，旧备份改名为 `<备份>.<sha8>.previous` 保留；替换 JAR 的工具不再使安装升级失败。",
+          "ja": "公式 Cubism BAT 統合はサードパーティによる書き換えを許容するようになりました。注入ブロックがバイト単位で同一なら、その下の本文を新しい元データとして採用し、置き換え前のバックアップは `<backup>.<sha8>.previous` として保持するため、JAR 差し替えツールでもインストールや更新が失敗しなくなりました。",
+          "ko": "공식 Cubism BAT 통합이 이제 제3자 재작성을 허용합니다. 주입된 블록이 바이트 단위로 동일하면 그 아래 본문이 새 원본으로 채택되고 대체된 백업은 `<backup>.<sha8>.previous`로 보관되므로, JAR 교체 도구가 더 이상 설치나 업그레이드를 실패시키지 않습니다."
         },
         {
           "en": "The injected block gained existence guards. When this directory is deleted or moved, the official BAT skips delegation and runs the original body.",
-          "zh": "注入块新增存在性守卫：Turboism 目录被删除或移动后，官方 BAT 跳过委托并运行原始正文。"
+          "zh": "注入块新增存在性守卫：Turboism 目录被删除或移动后，官方 BAT 跳过委托并运行原始正文。",
+          "ja": "注入ブロックに存在ガードを追加しました。このディレクトリが削除または移動されると、公式 BAT は委譲をスキップして元の本文を実行します。",
+          "ko": "주입 블록에 존재 확인 가드를 추가했습니다. 이 디렉터리가 삭제되거나 이동되면 공식 BAT가 위임을 건너뛰고 원본 본문을 실행합니다."
         },
         {
           "en": "When the official BAT carries no injected block but an unattributable `.turboism-original.bak` remains, the install no longer skips that BAT: the stray backup is archived as `.previous` and the current file becomes the baseline.",
-          "zh": "官方 BAT 已无注入块、旁边却残留无法归属的 `.turboism-original.bak` 时不再跳过该 BAT：备份归档为 `.previous`，当前文件成为新基线，安装继续。"
+          "zh": "官方 BAT 已无注入块、旁边却残留无法归属的 `.turboism-original.bak` 时不再跳过该 BAT：备份归档为 `.previous`，当前文件成为新基线，安装继续。",
+          "ja": "公式 BAT に注入ブロックがなく、帰属不明の `.turboism-original.bak` が残っている場合でも、その BAT をスキップしなくなりました。孤立したバックアップは `.previous` としてアーカイブし、現在のファイルを新しい基準にします。",
+          "ko": "공식 BAT에 주입 블록이 없고 귀속을 알 수 없는 `.turboism-original.bak`이 남아 있더라도 이제 해당 BAT를 건너뛰지 않습니다. 남은 백업은 `.previous`로 보관하고 현재 파일을 새 기준으로 삼습니다."
         },
         {
           "en": "BAT integration no longer fails the installation because of one file: each file records `BAT_INTEGRATION_ISSUE` and a `BAT_INTEGRATION_HINT` repair step, then the install continues (exit code 6 only advises). A hand-edited block is archived before it is stripped, and an installation path with an ampersand is accepted.",
-          "zh": "BAT 集成不再因单个文件失败而中断安装：逐文件记录 `BAT_INTEGRATION_ISSUE` 与 `BAT_INTEGRATION_HINT`（含修复步骤）后继续，退出码 6 只提示、不判失败；手工改坏的注入块先归档再剥离；安装路径含 `&` 等字符不再被拒绝。"
+          "zh": "BAT 集成不再因单个文件失败而中断安装：逐文件记录 `BAT_INTEGRATION_ISSUE` 与 `BAT_INTEGRATION_HINT`（含修复步骤）后继续，退出码 6 只提示、不判失败；手工改坏的注入块先归档再剥离；安装路径含 `&` 等字符不再被拒绝。",
+          "ja": "BAT 統合は 1 つのファイルのせいでインストールを失敗させなくなりました。各ファイルは `BAT_INTEGRATION_ISSUE` と修復手順の `BAT_INTEGRATION_HINT` を記録し、インストールを続行します（終了コード 6 は助言のみ）。手動編集されたブロックは除去前にアーカイブされ、`&` を含むインストールパスも受け付けます。",
+          "ko": "BAT 통합이 더 이상 파일 하나 때문에 설치를 실패시키지 않습니다. 각 파일은 `BAT_INTEGRATION_ISSUE`와 복구 단계 `BAT_INTEGRATION_HINT`를 기록한 뒤 설치를 계속합니다(종료 코드 6은 권고만). 수동 편집된 블록은 제거 전에 보관되며, `&`가 포함된 설치 경로도 허용됩니다."
         },
         {
           "en": "Older injection forms migrate to the guarded delegation: the unguarded delegation, the `JAVA_TOOL_OPTIONS` form, and the earliest `rem TURBOISM BEGIN/END` pair. A missing retained backup is rebuilt from the managed block instead of failing the upgrade.",
-          "zh": "旧版注入块在升级时统一迁移为带守卫的委托块：无守卫委托块、`JAVA_TOOL_OPTIONS` 形式、最早的 `rem TURBOISM BEGIN/END` 形式均可识别；保留的原始备份丢失时从注入块重建基线，升级不再失败。"
+          "zh": "旧版注入块在升级时统一迁移为带守卫的委托块：无守卫委托块、`JAVA_TOOL_OPTIONS` 形式、最早的 `rem TURBOISM BEGIN/END` 形式均可识别；保留的原始备份丢失时从注入块重建基线，升级不再失败。",
+          "ja": "旧形式の注入はガード付き委譲へ移行します。ガードなし委譲、`JAVA_TOOL_OPTIONS` 形式、最も古い `rem TURBOISM BEGIN/END` 形式に対応します。保持バックアップが見つからない場合は管理ブロックから再構築し、更新失敗にしません。",
+          "ko": "이전 형식의 주입은 가드된 위임으로 이전됩니다. 가드 없는 위임, `JAVA_TOOL_OPTIONS` 형식, 가장 오래된 `rem TURBOISM BEGIN/END` 쌍을 지원합니다. 보관된 백업이 없으면 관리 블록에서 다시 만들어 업그레이드 실패를 방지합니다."
         },
         {
           "en": "Uninstall removes only the Turboism block. External body edits no longer abort removal, and files whose ownership cannot be proven stay untouched with their backup.",
-          "zh": "卸载只移除 Turboism 自己的注入块。正文被外部改动时不再中止卸载；无法证明归属的文件与备份保持原样。"
+          "zh": "卸载只移除 Turboism 自己的注入块。正文被外部改动时不再中止卸载；无法证明归属的文件与备份保持原样。",
+          "ja": "アンインストールは Turboism ブロックのみを除去します。本文が外部で編集されていても除去を中断せず、所有権を証明できないファイルはバックアップとともに変更しません。",
+          "ko": "제거는 Turboism 블록만 삭제합니다. 본문이 외부에서 편집되어도 제거를 중단하지 않으며, 소유권을 증명할 수 없는 파일은 백업과 함께 그대로 둡니다."
         },
         {
           "en": "Blocks written by releases without ownership records are recognized and removed when BAT integration is disabled or Turboism is removed, so a later uninstall cannot leave a launcher reference behind.",
-          "zh": "未带归属记录的旧版注入块在关闭 BAT 集成或卸载时会被识别并移除，避免升级后卸载留下指向已删除目录的启动块。"
+          "zh": "未带归属记录的旧版注入块在关闭 BAT 集成或卸载时会被识别并移除，避免升级后卸载留下指向已删除目录的启动块。",
+          "ja": "所有記録のないリリースが書き込んだブロックも認識し、BAT 統合を無効化したときや Turboism を削除したときに除去するため、後でアンインストールしてもランチャー参照が残りません。",
+          "ko": "소유 기록 없이 기록된 블록도 인식하여 BAT 통합을 비활성화하거나 Turboism을 제거할 때 삭제하므로, 나중에 제거해도 런처 참조가 남지 않습니다."
         },
         {
           "en": "Managed launch no longer clears inherited `JAVA_TOOL_OPTIONS`, `_JAVA_OPTIONS`, and `JDK_JAVA_OPTIONS`. Only Turboism-owned tokens are removed, so user-installed agents keep working.",
-          "zh": "托管启动不再清空继承的 `JAVA_TOOL_OPTIONS`、`_JAVA_OPTIONS`、`JDK_JAVA_OPTIONS`，只剔除 Turboism 自有项，用户自装的 agent 保持生效。"
+          "zh": "托管启动不再清空继承的 `JAVA_TOOL_OPTIONS`、`_JAVA_OPTIONS`、`JDK_JAVA_OPTIONS`，只剔除 Turboism 自有项，用户自装的 agent 保持生效。",
+          "ja": "管理起動は継承された `JAVA_TOOL_OPTIONS`、`_JAVA_OPTIONS`、`JDK_JAVA_OPTIONS` を消去しなくなりました。Turboism 所有のトークンのみを除去するため、ユーザーがインストールしたエージェントも動作し続けます。",
+          "ko": "관리 실행이 더 이상 상속된 `JAVA_TOOL_OPTIONS`, `_JAVA_OPTIONS`, `JDK_JAVA_OPTIONS`를 지우지 않습니다. Turboism 소유 토큰만 제거하므로 사용자가 설치한 에이전트가 계속 작동합니다."
         },
         {
           "en": "When the official BAT shape is unrecognized, Turboism runs that BAT unchanged and injects options through `JAVA_TOOL_OPTIONS` instead of blocking the editor.",
-          "zh": "官方 BAT 结构无法识别时，Turboism 原样运行该 BAT 并经 `JAVA_TOOL_OPTIONS` 注入选项，编辑器不会因集成而无法启动。"
+          "zh": "官方 BAT 结构无法识别时，Turboism 原样运行该 BAT 并经 `JAVA_TOOL_OPTIONS` 注入选项，编辑器不会因集成而无法启动。",
+          "ja": "公式 BAT の形式を認識できない場合、Turboism はその BAT をそのまま実行し、エディターをブロックせず `JAVA_TOOL_OPTIONS` 経由でオプションを注入します。",
+          "ko": "공식 BAT 형식을 인식할 수 없으면 Turboism은 해당 BAT를 그대로 실행하고 편집기를 차단하는 대신 `JAVA_TOOL_OPTIONS`를 통해 옵션을 주입합니다."
         }
       ],
       "removed": [
@@ -113,16 +131,20 @@
         {
           "en": "Fixed upgrade failures and uninstall aborts (`ShortcutCleanupFailure`) after an external tool rewrote the official Cubism BAT.",
           "zh": "修复外部工具改写官方 BAT 后安装升级报错、卸载被 `ShortcutCleanupFailure` 中止的问题。",
-          "ja": "オートメッシュの選択行のプリセットボタンはネイティブの順序と動作に一致するようになりました。追加は名前入力を開き、削除は選択中のプリセットを削除し、上書きは現在の値を選択中のプリセットへ保存します。手編集後も最後に選択したプリセットを上書き先として保持するため、上書きは編集後の値を保存してそのプリセットを再選択します。削除もその対象に作用します。上書きと削除は操作前に対象プリセット名を示す確認を求めます。",
-          "ko": "자동 메시 선택기 행의 프리셋 버튼이 이제 네이티브 순서와 동작에 맞춰집니다. 추가는 이름 입력을 열고, 삭제는 선택한 프리셋을 제거하며, 덮어쓰기는 현재 값을 선택한 프리셋에 저장합니다. 직접 편집해도 마지막으로 선택한 프리셋이 덮어쓰기 대상으로 유지되므로 덮어쓰기는 편집한 값을 저장하고 해당 프리셋을 다시 선택합니다. 삭제도 해당 대상을 대상으로 합니다. 덮어쓰기와 삭제는 작업 전에 대상 프리셋 이름을 표시하는 확인을 요청합니다."
+          "ja": "外部ツールが公式 Cubism BAT を書き換えた後に発生するインストール更新の失敗と、`ShortcutCleanupFailure` によるアンインストール中断を修正しました。",
+          "ko": "외부 도구가 공식 Cubism BAT를 다시 작성한 뒤 발생하는 설치 업그레이드 실패와 `ShortcutCleanupFailure`로 인한 제거 중단을 수정했습니다."
         },
         {
           "en": "Uninstall now completes even when the state file is damaged: a lenient read recovers installation roots and cleans recognized blocks, and a shortcut that cannot be restored only warns instead of aborting. The README documents a last-resort uninstall and reinstall procedure.",
-          "zh": "卸载在状态文件损坏时仍能完成：宽松读取取回安装根目录并清理可识别的注入块；快捷方式无法还原时只告警，不再中止卸载。README 新增「最终保底：卸载并重装」步骤。"
+          "zh": "卸载在状态文件损坏时仍能完成：宽松读取取回安装根目录并清理可识别的注入块；快捷方式无法还原时只告警，不再中止卸载。README 新增「最终保底：卸载并重装」步骤。",
+          "ja": "状態ファイルが破損していてもアンインストールが完了するようになりました。寛容な読み取りでインストールルートを復元して認識可能なブロックを除去し、復元できないショートカットは中断せず警告のみにします。README に最後の手段としてのアンインストールと再インストール手順を追加しました。",
+          "ko": "상태 파일이 손상되어도 이제 제거가 완료됩니다. 관대한 읽기로 설치 루트를 복구하고 인식 가능한 블록을 제거하며, 복원할 수 없는 바로 가기는 중단하지 않고 경고만 표시합니다. README에 최후의 수단인 제거 및 재설치 절차를 추가했습니다."
         },
         {
           "en": "Auto Mesh selector row preset buttons now match the native order and actions: Add opens the name prompt, Delete removes the selected preset, and Overwrite saves the current values into the selected preset. Hand edits keep the last selected preset as the overwrite target, so Overwrite saves edited values and reselects that preset; Delete also acts on that target. Overwrite and Delete ask for confirmation that names the target preset before acting.",
-          "zh": "自动网格选择器行的预设按钮现在与原生顺序和操作一致：追加打开命名输入框，删除移除所选预设，覆盖将当前值保存到所选预设。手工编辑会保留上次所选预设作为覆盖目标，因此覆盖会保存编辑后的值并重新选择该预设；删除也作用于该目标。覆盖和删除在操作前会弹出指明目标预设名称的确认框。"
+          "zh": "自动网格选择器行的预设按钮现在与原生顺序和操作一致：追加打开命名输入框，删除移除所选预设，覆盖将当前值保存到所选预设。手工编辑会保留上次所选预设作为覆盖目标，因此覆盖会保存编辑后的值并重新选择该预设；删除也作用于该目标。覆盖和删除在操作前会弹出指明目标预设名称的确认框。",
+          "ja": "オートメッシュの選択行のプリセットボタンはネイティブの順序と動作に一致するようになりました。追加は名前入力を開き、削除は選択中のプリセットを削除し、上書きは現在の値を選択中のプリセットへ保存します。手編集後も最後に選択したプリセットを上書き先として保持するため、上書きは編集後の値を保存してそのプリセットを再選択します。削除もその対象に作用します。上書きと削除は操作前に対象プリセット名を示す確認を求めます。",
+          "ko": "자동 메시 선택기 행의 프리셋 버튼이 이제 네이티브 순서와 동작에 맞춰집니다. 추가는 이름 입력을 열고, 삭제는 선택한 프리셋을 제거하며, 덮어쓰기는 현재 값을 선택한 프리셋에 저장합니다. 직접 편집해도 마지막으로 선택한 프리셋이 덮어쓰기 대상으로 유지되므로 덮어쓰기는 편집한 값을 저장하고 해당 프리셋을 다시 선택합니다. 삭제도 해당 대상을 대상으로 합니다. 덮어쓰기와 삭제는 작업 전에 대상 프리셋 이름을 표시하는 확인을 요청합니다."
         }
       ]
     }
