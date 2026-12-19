@@ -28,6 +28,29 @@ test('a provenance-anchored promoted tag is accepted without claiming the tag co
  assert.equal(snapshot.releases[0].provenance.runId,'123');
  assert.equal(snapshot.releases[0].buildNumber,42);
 });
+test('unchanged tag heads reuse a verified resolution; moved heads are re-verified and rejected',async()=>{
+ const calls=[],backend=upstream();
+ const recording=async url=>{calls.push(new URL(url).pathname);return backend(url);};
+ const first=await synchronize(null,{},recording);
+ assert.ok(calls.some(path=>path.includes('/git/tags/')));
+ const baseline=calls.length;
+ const second=await synchronize(first,{},recording);
+ const repeated=calls.slice(baseline);
+ assert.equal(repeated.filter(path=>path.includes('/git/ref/tags/')).length,1);
+ assert.equal(repeated.filter(path=>path.includes('/git/tags/')).length,0);
+ assert.equal(repeated.filter(path=>path.includes('/contents/entries/')).length,0);
+ assert.deepEqual(second.errors,{});assert.equal(second.releases[0].sourceRevision,sourceSha);
+ const movedHead='f'.repeat(40),movedCommit='1'.repeat(40);
+ const moved=async url=>{
+  const p=new URL(url).pathname;
+  if(p.endsWith('/releases'))return reply([{...fixture(),body}]);
+  if(p.includes('/git/ref/tags/'))return reply({object:{type:'tag',sha:movedHead}});
+  if(p.includes('/git/tags/'))return reply({tag:'v1.2.3',message:'Moved tag',object:{type:'commit',sha:movedCommit}});
+  throw new Error('Unexpected upstream '+url);
+ };
+ const rejected=await synchronize(second,{},moved);
+ assert.ok(rejected.errors.stable);assert.equal(rejected.releases.length,0);
+});
 
 test('cannot forge the tag message or the identity ledger to bypass receipt validation',async()=>{
  const cases=[

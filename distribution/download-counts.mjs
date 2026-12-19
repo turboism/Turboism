@@ -54,8 +54,10 @@ export class DownloadCounter {
     const now = this.now(); this.prune();
     return this.storage.transactionSync(() => {
       const old = this.sql.exec('SELECT expires_at FROM download_seen WHERE fingerprint=?', fingerprint).toArray()[0];
-      this.sql.exec('INSERT OR REPLACE INTO download_seen(fingerprint,expires_at) VALUES(?,?)', fingerprint, now+WINDOW_MS);
+      // Repeats inside the dedup window must not rewrite or extend the fingerprint row.
       if (old && old.expires_at > now) return false;
+      if (old) this.sql.exec('UPDATE download_seen SET expires_at=? WHERE fingerprint=?', now+WINDOW_MS, fingerprint);
+      else this.sql.exec('INSERT INTO download_seen(fingerprint,expires_at) VALUES(?,?)', fingerprint, now+WINDOW_MS);
       const total = this.sql.exec('SELECT count FROM download_totals WHERE asset_key=?', asset.key).toArray()[0]?.count ?? 0;
       if (!validCount(total) || total >= Number.MAX_SAFE_INTEGER) throw new Error('Counter capacity exceeded');
       this.sql.exec('INSERT INTO download_totals(asset_key,count,updated_at) VALUES(?,1,?) ON CONFLICT(asset_key) DO UPDATE SET count=count+1,updated_at=excluded.updated_at', asset.key, iso(now));

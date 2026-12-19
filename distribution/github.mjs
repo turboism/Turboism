@@ -14,30 +14,55 @@ export async function github(path,fetcher=fetch,token=null){
  const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length;}
  return {value:JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes)),next:/rel="next"/.test(response.headers.get('link')??'')};
 }
-async function sourceFor(tag,fetcher,token,receipt=null){
- let obj=(await github(`/git/ref/tags/${tag}`,fetcher,token)).value.object;
- let annotatedSource=null;
+const OBJECT_SHA=/^[a-f0-9]{40}$/;
+const ANNOTATED_TAG_BINDING=/^Turboism ([0-9A-Za-z.+-]+) \(([a-f0-9]{40})\)\r?\nCandidate payload SHA-256: ([a-f0-9]{64})(?:\r?\n)?$/;
+/** Reuses a verified tag resolution only while the content-addressed tag head and receipt stay identical. */
+function trustedResolution(value,head,receipt){
+ if(!value||typeof value!=='object'||typeof head?.sha!=='string'||!OBJECT_SHA.test(head.sha)||value.headSha!==head.sha||value.headType!==head.type)return null;
+ if(!OBJECT_SHA.test(value.sourceRevision??''))return null;
+ if(receipt){
+  if(!value.identity||typeof value.identity!=='object'||Array.isArray(value.identity))return null;
+  if(!Object.keys(receipt).every(key=>receipt[key]===value.identity[key]))return null;
+ }else if(value.identity)return null;
+ return {headSha:value.headSha,headType:value.headType,sourceRevision:value.sourceRevision,identity:value.identity??null};
+}
+async function sourceFor(tag,fetcher,token,receipt=null,cached=null){
+ const head=(await github(`/git/ref/tags/${tag}`,fetcher,token)).value.object;
+ const reusable=trustedResolution(cached,head,receipt);
+ if(reusable)return reusable;
+ let obj=head,annotatedSource=null;
  for(let i=0;obj?.type==='tag'&&i<4;i++){
-  if(!/^[a-f0-9]{40}$/.test(obj.sha))throw new Error('Invalid tag');
+  if(!OBJECT_SHA.test(obj.sha))throw new Error('Invalid tag');
   const annotation=(await github(`/git/tags/${obj.sha}`,fetcher,token)).value;
   if(annotation?.tag!==tag||typeof annotation.message!=='string'||!annotation.object)throw new Error('Invalid annotated release tag');
   // Some previously published tags point to a promotion commit rather than
   // the immutable build source. Accept ONLY the exact source binding already
   // independently verified by the build-ledger receipt (below). Never use
   // this tag message to authorize an unsigned or unverified release.
-  const binding=/^Turboism ([0-9A-Za-z.+-]+) \(([a-f0-9]{40})\)\r?\nCandidate payload SHA-256: ([a-f0-9]{64})(?:\r?\n)?$/.exec(annotation.message);
+  const binding=ANNOTATED_TAG_BINDING.exec(annotation.message);
   if(receipt&&binding){
    if(binding[1]!==receipt.version||binding[2]!==receipt.sourceRevision||tag!==`v${receipt.version}`)throw new Error('Annotated build identity mismatch');
    annotatedSource=receipt.sourceRevision;
   }
   obj=annotation.object;
  }
- if(obj?.type!=='commit'||!/^[a-f0-9]{40}$/.test(obj.sha))throw new Error('Invalid source commit');
+ if(obj?.type!=='commit'||!OBJECT_SHA.test(obj.sha))throw new Error('Invalid source commit');
+ let sourceRevision=obj.sha;
  if(receipt&&obj.sha!==receipt.sourceRevision){
   if(annotatedSource!==receipt.sourceRevision)throw new Error('Unverified promoted tag source');
-  return annotatedSource;
+  sourceRevision=annotatedSource;
  }
- return obj.sha;
+ let identity=null;
+ if(receipt){
+  const result=(await github(`/contents/entries/${receipt.runId}-${receipt.runAttempt}.json?ref=build-ledger`,fetcher,token)).value;
+  identity=JSON.parse(atob(result.content.replace(/\s/g,'')));
+ }
+ return {headSha:head.sha,headType:head.type,sourceRevision,identity};
+}
+function sameDownloadCounts(stored,current){
+ if(!Array.isArray(stored)||stored.length!==current.length)return false;
+ const counts=new Map(stored.map(asset=>[asset.name,asset.downloadCount]));
+ return current.every(asset=>counts.has(asset.name)&&counts.get(asset.name)===asset.downloadCount);
 }
 function transientUpstream(error){
  const message=String(error?.message??error??'');
@@ -60,15 +85,18 @@ export async function synchronize(previous,env={},fetcher=fetch,token=null){
  for(const channel of CHANNELS){
   const raw=grouped[channel].sort((a,b)=>compareVersions(b.tag_name.slice(1),a.tag_name.slice(1)))[0];if(!raw)continue;
   try{
-   const receipt=buildReceipt(raw.body),source=await sourceFor(raw.tag_name,fetcher,token,receipt);let identity=null;
-   if(receipt){const result=(await github(`/contents/entries/${receipt.runId}-${receipt.runAttempt}.json?ref=build-ledger`,fetcher,token)).value;identity=JSON.parse(atob(result.content.replace(/\s/g,'')));}
-   let release=parseRelease(raw,source,identity);const key=release.tag;
-   if(known[key]&&fingerprint(known[key].release)!==fingerprint(release))throw new Error('Immutable release conflict');
-   const prior=new Map((known[key]?.release?.assets??[]).map(a=>[a.name,a.internalBaseline]));
+   const receipt=buildReceipt(raw.body);
+   const resolution=await sourceFor(raw.tag_name,fetcher,token,receipt,known[raw.tag_name]?.verification??null);
+   let release=parseRelease(raw,resolution.sourceRevision,resolution.identity);const key=release.tag;
+   const stored=known[key];
+   if(stored&&fingerprint(stored.release)!==fingerprint(release))throw new Error('Immutable release conflict');
+   const prior=new Map((stored?.release?.assets??[]).map(a=>[a.name,a.internalBaseline]));
    release=await mirrorRelease(release,env.DOWNLOADS,fetcher);
    const assets=release.assets.map(a=>Number.isSafeInteger(prior.get(a.name))&&prior.get(a.name)>=0?{...a,internalBaseline:prior.get(a.name)}:a);
    release={...release,assets};
-   known[key]={active:true,countsAsOf:new Date().toISOString(),release:{tag:release.tag,sourceRevision:release.sourceRevision,assets}};releases.push(release);
+   // Keep countsAsOf stable while GitHub download counts are unchanged so persistence writes no row.
+   const countsAsOf=stored?.active&&typeof stored.countsAsOf==='string'&&sameDownloadCounts(stored.release?.assets,assets)?stored.countsAsOf:new Date().toISOString();
+   known[key]={active:true,countsAsOf,release:{tag:release.tag,sourceRevision:release.sourceRevision,assets},verification:{headSha:resolution.headSha,headType:resolution.headType,sourceRevision:resolution.sourceRevision,...(resolution.identity?{identity:resolution.identity}:{})}};releases.push(release);
   }catch(error){
    errors[channel]=String(error.message??'RELEASE_INVALID').slice(0,120);
    if(transientUpstream(error)){const cached=previousRelease(previous,channel,activeTags);if(cached)releases.push(cached);}
