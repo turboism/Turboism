@@ -7,9 +7,8 @@ on:
     types: [completed]
   workflow_dispatch:
   schedule:
-    # Once-daily catch-up refresh; release and workflow_run events still notify
-    # immediately, so this only covers a missed notification.
-    - cron: '23 */6 * * *'
+    # Ten-minute authenticated refreshes keep snapshots fresh and avoid anonymous GitHub API quotas.
+    - cron: '3,13,23,33,43,53 * * * *'
 permissions:
   contents: read
   id-token: write
