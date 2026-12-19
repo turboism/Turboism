@@ -140,21 +140,21 @@ final class EditSubtreeHandles {
     final boolean conflictPolygonFlag;
     final boolean legacyOverlayModel;
 
-    final Object updaterInstance;
-    final Object emptyDeformerGuid;
-    final Object canvasCoordType;
+    final LazyValue updaterInstance;
+    final LazyValue emptyDeformerGuid;
+    final LazyValue canvasCoordType;
     private final MethodHandle getAppSetting;
-    final Object warpOInstance;
+    final LazyValue warpOInstance;
     private final MethodHandle getFormAnimation;
-    final Object morphTargetInstance;
-    final Object morphTargetUtilsInstance;
-    final Object keyFormMorphCompanion;
-    final Object morphConstraintEvalInstance;
-    final Object copyInfoDefault;
-    final Object utilBInstance;
+    final LazyValue morphTargetInstance;
+    final LazyValue morphTargetUtilsInstance;
+    final LazyValue keyFormMorphCompanion;
+    final LazyValue morphConstraintEvalInstance;
+    final LazyValue copyInfoDefault;
+    final LazyValue utilBInstance;
     private final HostHandles.HostField appArtMeshField;
-    final Object rotModeBone;
-    final Object rotModeAuto;
+    final HostHandles.HostField rotModeBoneField;
+    final HostHandles.HostField rotModeAutoField;
 
     final MethodHandle updaterUpdateAffectersSubset;
     final MethodHandle updaterOptimizeUpdateParam;
@@ -590,35 +590,34 @@ final class EditSubtreeHandles {
         getFormAnimation = HostHandles.getter(
                 formAnimTClass, SINGLETON_FIELD, formAnimTClass.descriptorString(), SINGLETON_GETTER);
         try {
-            updaterInstance = Objects.requireNonNull(
-                    HostHandles.field(updater.updaterClass(), SINGLETON_FIELD).get(null), "updater.a");
-            warpOInstance = Objects.requireNonNull(
-                    HostHandles.field(warpOClass, SINGLETON_FIELD).get(null), "warp.o.a");
-            final Object defGuidComp = Objects.requireNonNull(
-                    HostHandles.field(HostHandles.load(loader, DEFORMER_GUID_OWNER), COMPANION_FIELD)
-                            .get(null),
-                    "CDeformerGuid.Companion");
-            emptyDeformerGuid = HostHandles.virtual(
-                            deformerGuidCompanionClass, SINGLETON_FIELD, "()L" + DEFORMER_GUID_OWNER + ";", objUnary)
-                    .invokeExact(defGuidComp);
-            final Object coordComp = Objects.requireNonNull(
-                    HostHandles.field(HostHandles.load(loader, COORD_TYPE_OWNER), COMPANION_FIELD)
-                            .get(null),
-                    "CoordType.Companion");
-            canvasCoordType = HostHandles.virtual(
-                            coordTypeCompanionClass,
-                            OptimizationHostNames.CANVAS_COORD_TYPE,
-                            "()L" + COORD_TYPE_OWNER + ";",
-                            objUnary)
-                    .invokeExact(coordComp);
-            rotModeAuto = Objects.requireNonNull(
-                    HostHandles.field(rotModeClass, OptimizationHostNames.ROT_MODE_AUTO)
-                            .get(null),
-                    "Mode.a");
-            rotModeBone = Objects.requireNonNull(
-                    HostHandles.field(rotModeClass, OptimizationHostNames.ROT_MODE_BONE)
-                            .get(null),
-                    "Mode.b");
+            final HostHandles.HostField updaterField = HostHandles.field(updater.updaterClass(), SINGLETON_FIELD);
+            final HostHandles.HostField warpOField = HostHandles.field(warpOClass, SINGLETON_FIELD);
+            final HostHandles.HostField defGuidCompanionField =
+                    HostHandles.field(HostHandles.load(loader, DEFORMER_GUID_OWNER), COMPANION_FIELD);
+            final MethodHandle emptyDeformerGuidGetter = HostHandles.virtual(
+                    deformerGuidCompanionClass, SINGLETON_FIELD, "()L" + DEFORMER_GUID_OWNER + ";", objUnary);
+            final HostHandles.HostField coordCompanionField =
+                    HostHandles.field(HostHandles.load(loader, COORD_TYPE_OWNER), COMPANION_FIELD);
+            final MethodHandle canvasCoordTypeGetter = HostHandles.virtual(
+                    coordTypeCompanionClass,
+                    OptimizationHostNames.CANVAS_COORD_TYPE,
+                    "()L" + COORD_TYPE_OWNER + ";",
+                    objUnary);
+            // Bootstrap binding runs before Cubism applies the Environment Settings language.
+            // Defer static host reads so class initialization cannot cache translated labels early.
+            updaterInstance = LazyValue.required("updater.a", () -> updaterField.get(null));
+            warpOInstance = LazyValue.required("warp.o.a", () -> warpOField.get(null));
+            emptyDeformerGuid = LazyValue.required("CDeformerGuid singleton", () -> {
+                final Object companion =
+                        Objects.requireNonNull(defGuidCompanionField.get(null), "CDeformerGuid.Companion");
+                return emptyDeformerGuidGetter.invokeExact(companion);
+            });
+            canvasCoordType = LazyValue.required("CoordType canvas", () -> {
+                final Object companion = Objects.requireNonNull(coordCompanionField.get(null), "CoordType.Companion");
+                return canvasCoordTypeGetter.invokeExact(companion);
+            });
+            rotModeAutoField = HostHandles.field(rotModeClass, OptimizationHostNames.ROT_MODE_AUTO);
+            rotModeBoneField = HostHandles.field(rotModeClass, OptimizationHostNames.ROT_MODE_BONE);
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             throw new ReflectiveOperationException("Failed loading singleton/enum constants", failure);
@@ -764,7 +763,7 @@ final class EditSubtreeHandles {
         vec3GetX = tryOptionalVirtual(vec3Class, "getX", "()F", floatUnary);
         vec3GetY = tryOptionalVirtual(vec3Class, "getY", "()F", floatUnary);
         vec3GetZ = tryOptionalVirtual(vec3Class, "getZ", "()F", floatUnary);
-        utilBInstance = tryStaticField(utilBClass, SINGLETON_FIELD);
+        utilBInstance = LazyValue.nullable(() -> tryStaticField(utilBClass, SINGLETON_FIELD));
         utilBGetMousePos = cPointClass == null
                 ? null
                 : tryOptionalVirtual(
@@ -831,18 +830,27 @@ final class EditSubtreeHandles {
                 "(L" + CE_VIEW_OWNER + ";L" + CMODEL_OWNER + ";)Z",
                 MethodType.methodType(boolean.class, Object.class, Object.class, Object.class));
 
-        final Object[] morphResolved = resolveMorphTarget(loader, version);
-        morphTargetInstance = morphResolved[0];
-        morphTargetApply = (MethodHandle) morphResolved[1];
-        morphConstraintEvalInstance = morphResolved[2];
-        morphConstraintEval = (MethodHandle) morphResolved[3];
-        morphTargetUtilsInstance = tryStaticField(morphUtilsClass, SINGLETON_FIELD);
+        final MorphTargetBinding morphBinding = resolveMorphTarget(loader, version);
+        morphTargetInstance = morphBinding == null
+                ? LazyValue.missing()
+                : LazyValue.required(
+                        "morph target singleton",
+                        () -> morphBinding.instanceField().get(null));
+        morphTargetApply = morphBinding == null ? null : morphBinding.apply();
+        morphConstraintEvalInstance = morphBinding == null || morphBinding.evaluator() == null
+                ? LazyValue.missing()
+                : LazyValue.required(
+                        "morph evaluator singleton",
+                        () -> morphBinding.evaluatorInstanceField().get(null));
+        morphConstraintEval = morphBinding == null ? null : morphBinding.evaluator();
+        morphTargetUtilsInstance = LazyValue.nullable(() -> tryStaticField(morphUtilsClass, SINGLETON_FIELD));
         morphTargetUseExtended = tryOptionalVirtual(
                 morphUtilsClass,
                 OptimizationHostNames.MORPH_TARGET_USE_EXTENDED,
                 "(L" + AC_CONTROLLABLE_SOURCE_OWNER + ";)Z",
                 MethodType.methodType(boolean.class, Object.class, Object.class));
-        keyFormMorphCompanion = tryStaticField(HostHandles.load(loader, KEYFORM_MORPH_OWNER), COMPANION_FIELD);
+        keyFormMorphCompanion = LazyValue.nullable(
+                () -> tryStaticField(HostHandles.load(loader, KEYFORM_MORPH_OWNER), COMPANION_FIELD));
         morphTargetResolveBaseForm = tryOptionalVirtual(
                 keyFormMorphCompanionClass,
                 OptimizationHostNames.MORPH_TARGET_RESOLVE_BASE_FORM,
@@ -877,7 +885,7 @@ final class EditSubtreeHandles {
                 ? null
                 : tryOptionalInterface(iMorphItemClass, "getKeyform", "()L" + AC_FORM_OWNER + ";", objUnary);
 
-        copyInfoDefault = resolveDefaultCopyInfo(copyInfoClass, copyModeClass);
+        copyInfoDefault = LazyValue.nullable(() -> resolveDefaultCopyInfo(copyInfoClass, copyModeClass));
         controllableGetPreDeformForm =
                 tryOptionalVirtual(acControllableClass, "getPreDeformForm", "()L" + AC_FORM_OWNER + ";", objUnary);
         controllableGetPreClampMorphedForm = tryOptionalVirtual(
@@ -1302,7 +1310,13 @@ final class EditSubtreeHandles {
         throw new ReflectiveOperationException("No reviewed updater build matched classloader " + loader);
     }
 
-    private static Object[] resolveMorphTarget(final ClassLoader loader, final String version) {
+    private record MorphTargetBinding(
+            HostHandles.HostField instanceField,
+            MethodHandle apply,
+            HostHandles.HostField evaluatorInstanceField,
+            MethodHandle evaluator) {}
+
+    private static MorphTargetBinding resolveMorphTarget(final ClassLoader loader, final String version) {
         final String[] owners = {
             WarpDeformEditTarget.hostValue(version, WarpDeformEditTarget.MORPH_C_OWNER_VALUE),
             WarpDeformEditTarget.hostValue(version, WarpDeformEditTarget.MORPH_Y_OWNER_VALUE),
@@ -1311,40 +1325,41 @@ final class EditSubtreeHandles {
         for (final String owner : owners) {
             try {
                 final Class<?> cls = HostHandles.load(loader, owner);
-                final Object instance = HostHandles.field(cls, SINGLETON_FIELD).get(null);
+                final HostHandles.HostField instanceField = HostHandles.field(cls, SINGLETON_FIELD);
                 final MethodHandle apply = HostHandles.virtual(
                         cls,
                         OptimizationHostNames.APPLY,
                         "(L" + AC_CONTROLLABLE_OWNER + ";Ljava/util/List;)V",
                         MethodType.methodType(void.class, Object.class, Object.class, Object.class));
-                if (instance != null) {
-                    final Object[] eval = resolveMorphConstraintEvaluator(loader, owner);
-                    return new Object[] {instance, apply, eval[0], eval[1]};
-                }
+                final MorphTargetBinding evaluator = resolveMorphConstraintEvaluator(loader, owner);
+                return new MorphTargetBinding(
+                        instanceField,
+                        apply,
+                        evaluator == null ? null : evaluator.instanceField(),
+                        evaluator == null ? null : evaluator.evaluator());
             } catch (Throwable ignored) {
                 FatalErrors.rethrowIfFatal(ignored);
                 // Probe older morph-target owner names across host releases.
             }
         }
-        return new Object[] {null, null, null, null};
+        return null;
     }
 
-    private static Object[] resolveMorphConstraintEvaluator(final ClassLoader loader, final String morphOwner) {
+    private static MorphTargetBinding resolveMorphConstraintEvaluator(
+            final ClassLoader loader, final String morphOwner) {
         try {
             final Class<?> inner = HostHandles.load(loader, morphOwner + OptimizationHostNames.INNER);
-            final Object instance = HostHandles.field(inner, SINGLETON_FIELD).get(null);
+            final HostHandles.HostField instanceField = HostHandles.field(inner, SINGLETON_FIELD);
             final MethodHandle mh = HostHandles.virtual(
                     inner,
                     OptimizationHostNames.INNER_METHOD_A,
                     "(Ljava/util/List;Ljava/util/List;)Ljava/lang/Float;",
                     MethodType.methodType(Object.class, Object.class, Object.class, Object.class));
-            if (instance != null) {
-                return new Object[] {instance, mh};
-            }
+            return new MorphTargetBinding(null, null, instanceField, mh);
         } catch (Throwable ignored) {
             FatalErrors.rethrowIfFatal(ignored);
+            return null;
         }
-        return new Object[] {null, null};
     }
 
     private static Class<?> tryOptionalLoad(final ClassLoader loader, final String owner) {
@@ -1507,6 +1522,46 @@ final class EditSubtreeHandles {
         } catch (Throwable ignored) {
             FatalErrors.rethrowIfFatal(ignored);
             return null;
+        }
+    }
+
+    @FunctionalInterface
+    private interface LazyReader {
+        Object read() throws Throwable;
+    }
+
+    /** Defers a host static read until runtime so class initialization cannot cache translations early. */
+    static final class LazyValue {
+        private final LazyReader reader;
+        private volatile Object value;
+        private volatile boolean resolved;
+
+        private LazyValue(final LazyReader reader) {
+            this.reader = Objects.requireNonNull(reader, "reader");
+        }
+
+        static LazyValue required(final String label, final LazyReader reader) {
+            return new LazyValue(() -> Objects.requireNonNull(reader.read(), label));
+        }
+
+        static LazyValue nullable(final LazyReader reader) {
+            return new LazyValue(reader);
+        }
+
+        static LazyValue missing() {
+            return new LazyValue(() -> null);
+        }
+
+        Object get() throws Throwable {
+            if (!resolved) {
+                synchronized (this) {
+                    if (!resolved) {
+                        value = reader.read();
+                        resolved = true;
+                    }
+                }
+            }
+            return value;
         }
     }
 

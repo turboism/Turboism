@@ -11,6 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
+import dev.turboism.adapter.cubism.optimization.extendedinterpolation.ExtendedInterpolationSetupBridge;
 import dev.turboism.adapter.cubism.optimization.memory.MemoryLeakMitigationBridge;
 import dev.turboism.adapter.cubism.optimization.memory.MemoryLeakMitigationTarget;
 import dev.turboism.adapter.cubism.optimization.memory.MemoryLeakMitigationTransformer;
@@ -885,6 +886,51 @@ class WarpDeformEditAccelerationTest {
         final Path manifest = tempDir.resolve("strict-verify-manifest.txt");
         Files.write(manifest, strictManifestLines);
         runStrictVerifyAllSubprocess(manifest, strictManifestLines.size());
+    }
+
+    @Test
+    void bridgeBindingDoesNotInitializeHostTranslationEnums() throws Throwable {
+        final List<Path> jars = parityCandidateJars();
+        assumeTrue(!jars.isEmpty(), "no Cubism Editor JAR supplied for host enum initialization test");
+        final Path jar = jars.get(0);
+        final String extTypeName =
+                "com.live2d.cubism.doc.model.interpolator.extendedInterpolation.ExtendedInterpolationType";
+        final String rotModeName = "com.live2d.cubism.setting.AppSetting$RotationDeformer$Mode";
+        final String morphUtilsName = "com.live2d.cubism.doc.model.morphTarget.MorphTargetUtils";
+        try (RewrittenHostClassLoader loader =
+                new RewrittenHostClassLoader(jar, hostUrls(jar), getClass().getClassLoader())) {
+            final Class<?> extType = Class.forName(extTypeName, false, loader);
+            final Class<?> rotMode = Class.forName(rotModeName, false, loader);
+            final Class<?> morphUtils = Class.forName(morphUtilsName, false, loader);
+            assertFalse(isClassInitialized(extType), "fixture precondition: ExtendedInterpolationType must be fresh");
+            assertFalse(isClassInitialized(rotMode), "fixture precondition: RotationDeformer.Mode must be fresh");
+            assertFalse(isClassInitialized(morphUtils), "fixture precondition: MorphTargetUtils must be fresh");
+
+            final ExtendedInterpolationSetupBridge interpolation = new ExtendedInterpolationSetupBridge(loader);
+            final WarpDeformEditBridge warpDeform = new WarpDeformEditBridge(loader);
+            try {
+                assertFalse(
+                        isClassInitialized(extType),
+                        "ExtendedInterpolationSetupBridge must defer host enum reads until runtime");
+                assertFalse(
+                        isClassInitialized(rotMode), "WarpDeformEditBridge must defer host enum reads until runtime");
+                assertFalse(
+                        isClassInitialized(morphUtils),
+                        "WarpDeformEditBridge must defer host singleton reads until runtime");
+            } finally {
+                warpDeform.close();
+                interpolation.close();
+            }
+        }
+    }
+
+    private static boolean isClassInitialized(final Class<?> type) throws Exception {
+        final Class<?> unsafeClass = Class.forName("sun.misc.Unsafe");
+        final Field theUnsafe = unsafeClass.getDeclaredField("theUnsafe");
+        theUnsafe.setAccessible(true);
+        final Object unsafe = theUnsafe.get(null);
+        return !(boolean)
+                unsafeClass.getMethod("shouldBeInitialized", Class.class).invoke(unsafe, type);
     }
 
     @Test

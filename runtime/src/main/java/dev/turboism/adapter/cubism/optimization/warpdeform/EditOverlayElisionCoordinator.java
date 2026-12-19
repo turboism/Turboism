@@ -430,7 +430,7 @@ final class EditOverlayElisionCoordinator {
 
         final Object devSetting = (Object) h.appSettingGetDev.invokeExact(h.appSettingInstance());
         final boolean showChildUnderWarp = (boolean) h.devSettingGetShowChildUnderWarp.invokeExact(devSetting)
-                && (boolean) h.warpOIsCtrlChildMode.invokeExact(h.warpOInstance);
+                && (boolean) h.warpOIsCtrlChildMode.invokeExact(h.warpOInstance.get());
 
         final float cameraScale = resolveCameraScale();
 
@@ -749,7 +749,7 @@ final class EditOverlayElisionCoordinator {
                 h.actionPackGetXSet == null ? null : (Set<?>) (Object) h.actionPackGetXSet.invokeExact(actionPack);
         final Object devSetting = (Object) h.appSettingGetDev.invokeExact(h.appSettingInstance());
         final boolean showChildUnderWarp = (boolean) h.devSettingGetShowChildUnderWarp.invokeExact(devSetting)
-                && (boolean) h.warpOIsCtrlChildMode.invokeExact(h.warpOInstance);
+                && (boolean) h.warpOIsCtrlChildMode.invokeExact(h.warpOInstance.get());
         final Object gRaw = showChildUnderWarp ? (Object) h.actionPackGetG.invokeExact(actionPack) : null;
         if (gRaw instanceof List<?> gList && !gList.isEmpty()) {
             final Set<Object> guids = new HashSet<>(gList.size());
@@ -968,10 +968,10 @@ final class EditOverlayElisionCoordinator {
                 sig = sig * HASH_PRIME + (int) h.glPanelGetHeight.invokeExact(panel);
             }
         }
-        if (h.utilBInstance != null && h.utilBGetMousePos != null && h.pointGetX != null && h.pointGetY != null) {
+        if (h.utilBInstance.get() != null && h.utilBGetMousePos != null && h.pointGetX != null && h.pointGetY != null) {
             Object pt = null;
             try {
-                pt = (Object) h.utilBGetMousePos.invokeExact(h.utilBInstance);
+                pt = (Object) h.utilBGetMousePos.invokeExact(h.utilBInstance.get());
             } catch (final java.awt.HeadlessException | NullPointerException ignored) {
                 // Headless JVMs or uninitialized pointer state skip pointer hash.
             }
@@ -1251,10 +1251,10 @@ final class EditOverlayElisionCoordinator {
     }
 
     private boolean resolveUseBoneUi(final Object src, final Object rotMode) throws Throwable {
-        if (rotMode == h.rotModeBone) {
+        if (rotMode == h.rotModeBoneField.get(null)) {
             return true;
         }
-        return rotMode == h.rotModeAuto && (boolean) h.rotSourceGetUseBoneUi.invokeExact(src);
+        return rotMode == h.rotModeAutoField.get(null) && (boolean) h.rotSourceGetUseBoneUi.invokeExact(src);
     }
 
     private boolean matchesDrawType(final Object draw, final boolean isWarp, final boolean useBone) {
