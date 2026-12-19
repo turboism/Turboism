@@ -43,6 +43,14 @@ final class McpPromptCatalog {
         }
     }
 
+    private static final String PLUGIN_DOCS_OVERVIEW = "https://turboism.dev/docs/en/build-a-plugin/overview";
+    private static final String PLUGIN_DOCS_LLM_CONTEXT =
+            "https://turboism.dev/docs/en/build-a-plugin/llm-coding-context";
+    private static final String PLUGIN_DOCS_QUICK_START = "https://turboism.dev/docs/en/build-a-plugin/quick-start";
+    private static final String PLUGIN_DOCS_SDK_API = "https://turboism.dev/docs/en/reference/sdk-api";
+    private static final String PLUGIN_TEMPLATE = "https://github.com/turboism/turboism-plugin-template";
+    private static final String PLUGIN_SDK_SOURCE = "https://github.com/turboism/Turboism/tree/main/sdk";
+
     private final LinkedHashMap<String, Prompt> prompts;
 
     McpPromptCatalog(final List<Prompt> prompts) {
@@ -131,7 +139,22 @@ final class McpPromptCatalog {
                                 + "Check atlas names, placement and detail. Verify each milestone with turboism.validation.check "
                                 + "and turboism.render.pose_grid, including half-blink and diagonal open-mouth poses. "
                                 + "Use turboism.render.interpolation for between-key occlusion. Inspect intermediate poses and verify restoration. "
-                                + "Report measured travel and pending checks without private reference identifiers.")));
+                                + "Report measured travel and pending checks without private reference identifiers."),
+                prompt(
+                        "develop_turboism_plugin",
+                        "Develop a Turboism plugin",
+                        "Follow the end-to-end Turboism plugin development workflow using the bundled guide, official documentation and public SDK.",
+                        "Read " + McpGuideResources.PLUGIN_DEVELOPMENT + " first. Read " + PLUGIN_DOCS_LLM_CONTEXT
+                                + " and " + PLUGIN_DOCS_OVERVIEW + " before you plan the plugin. "
+                                + "Confirm the requested extension path: Java plugin, GraalJS script or external automation. "
+                                + "For a Java plugin, start from " + PLUGIN_TEMPLATE + " and follow "
+                                + PLUGIN_DOCS_QUICK_START
+                                + ". Compile only against the public SDK at " + PLUGIN_DOCS_SDK_API + " and "
+                                + PLUGIN_SDK_SOURCE + ". "
+                                + "Follow the official manifest, permission, lifecycle, thread and Cubism version rules. "
+                                + "Do not depend on runtime internals or bundle the SDK. "
+                                + "Build the JAR, test plugin logic without a live host, and state which real-host checks remain pending. "
+                                + "Report changed files, verification commands and results.")));
     }
 
     List<Map<String, Object>> definitions() {

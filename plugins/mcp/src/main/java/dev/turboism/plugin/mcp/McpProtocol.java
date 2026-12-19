@@ -25,7 +25,8 @@ final class McpProtocol {
                     + " for the baseline workflow, " + McpGuideResources.ADVANCED_RIGGING_REFERENCE
                     + " for advanced masks, clothing, chest and joint physics, and "
                     + McpGuideResources.LIVE2D_CONCEPTS + " for file, parameter, animation and SDK concepts "
-                    + "when advertised. "
+                    + "when advertised. For Turboism plugin development, read " + McpGuideResources.PLUGIN_DEVELOPMENT
+                    + " for the workflow and links to official documentation and the public SDK. "
                     + "Resource not found indicates an unknown URI. "
                     + "Read relevant resources before writes. Use stable Cubism IDs and respect returned "
                     + "generation and revision preconditions. Read the relevant resources again after writes.";

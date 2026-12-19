@@ -47,6 +47,7 @@ interface: swing
 - 直接接入原版 `claude`、`codex`、`pi`，无需另装 ACP 适配器；Gemini CLI、OpenCode、Devin CLI 使用各自 ACP 模式，Antigravity 使用 `agy-acp`。已有 ACP 适配器和自定义 ACP 命令继续兼容。
 - 按 ACP v1 契约驱动 `initialize`、`authenticate`、`session/new`、`session/load`、`session/resume`、`session/prompt`、`session/cancel`、`session/close`、`session/list`、`session/update`、`session/request_permission`、`session/set_config_option` 与 `logout`。
 - 将 Turboism MCP 服务器作为 ACP stdio MCP 服务器接入，使 Agent 可以使用 Cubism 工具。HTTP 端点保留为只读回退，用于仅声明 HTTP MCP 支持的 Agent。
+- 提供可编辑的快捷指令，其中 **创建新插件** 指向 Turboism 官方插件文档、插件模板与公开 SDK。
 - 在 PATH 与常见安装目录中检测 Agent 可执行文件，未配置时自动选择首个可用 ACP Agent；持久化插件自有状态（已选 Agent、自定义命令、持久会话 ID、初始指令）并保留用户自定义配置。
 - 区分原生协议与 ACP：Claude Code 使用 stream-json、Codex 使用 app-server、Pi 使用 RPC；检测时检查原生模式或 ACP 握手，harness 选择菜单只显示可用项。
 - 支持安全命令启动探测（验证 OS 级可执行性并兼容 Windows `.cmd`/`.bat` shim），并在窗口打开及连接失败时提供明确的不可用原因与日志输出。
@@ -76,6 +77,7 @@ interface: swing
 3. 在输入框中选择模型和思考程度。点击输入框左上角的按钮切换工程权限。绿色 **读** 会阻止通过 ACP 桥接修改工程，橙色 **写** 允许创建参数、绑定变形器等操作。新会话会沿用上次选择。
 4. 点击 **＋** 选择文件或图片，也可用 Ctrl/Cmd+V 粘贴剪贴板图片与文件。普通文字复制、剪切与粘贴保持原有行为。附件先显示为可移除的草稿标签，也支持不输入文字、直接发送附件。
 5. 在读写按钮右侧的菜单中选择 Agent 审批方式。点击右上角齿轮可登录和设置初始提示词。首次打开 Agent 窗口时会显示新手教程。点击状态栏或设置页底部的 **新手教程** 可重新打开，第 2 页介绍界面操作与工程读写权限。
+6. 使用 **快捷指令** 处理常见建模任务。**创建新插件** 会发起 Turboism 插件开发请求，并让 Agent 参考内置插件开发指南、官方文档、插件模板与公开 SDK。
 
 ### 图片与文件
 

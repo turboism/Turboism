@@ -2,6 +2,7 @@ package dev.turboism.plugin.acp;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -33,7 +34,7 @@ final class AcpPluginSettingsTest {
         final MemoryConfig config = new MemoryConfig();
         final var custom = new AcpQuickCommands.Command("Review", "Check angles\nCheck \"physics\"");
         try (var settings = new AcpPluginSettings(config, logger())) {
-            assertEquals(4, settings.quickCommands().size());
+            assertEquals(5, settings.quickCommands().size());
             assertTrue(settings.saveQuickCommands(List.of(custom)));
         }
         try (var settings = new AcpPluginSettings(config, logger())) {
@@ -43,6 +44,22 @@ final class AcpPluginSettingsTest {
         try (var settings = new AcpPluginSettings(config, logger())) {
             assertTrue(settings.quickCommands().isEmpty());
         }
+    }
+
+    @Test
+    void quickCommandsIncludePluginTemplateWithOfficialDocsAndSdk() throws Exception {
+        final var properties = new java.util.Properties();
+        try (var stream =
+                getClass().getClassLoader().getResourceAsStream("META-INF/turboism/i18n/messages_en.properties")) {
+            assertNotNull(stream);
+            properties.load(stream);
+        }
+        final String body = properties.getProperty("quick.plugin.body");
+        assertNotNull(body);
+        assertTrue(body.contains("https://turboism.dev/docs/en/build-a-plugin/quick-start"));
+        assertTrue(body.contains("https://github.com/turboism/turboism-plugin-template"));
+        assertTrue(body.contains("https://turboism.dev/docs/en/reference/sdk-api"));
+        assertEquals("quick.plugin", AcpQuickCommands.decode(null).get(4).name());
     }
 
     @Test
