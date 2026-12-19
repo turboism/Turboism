@@ -2,6 +2,7 @@
 
 Use this reference after the baseline workflow in `turboism://guides/modeling-reference`.
 Read `turboism://guides/live2d-concepts` for Cubism object, parameter, file, and SDK definitions.
+Read `turboism://guides/cubism5-advanced-features` for Glue, Skinning, 3D Rotation Expression, AI generators, and Cubism 5.2/5.3 tool procedures.
 Apply these techniques only when the artwork and the requested expression need them.
 Keep every connected layer connected. Verify each milestone with `turboism.validation.check` and `turboism.render.pose_grid`.
 

@@ -24,8 +24,14 @@ final class McpProtocol {
                     + "For rigging guidance, read " + McpGuideResources.MODELING_REFERENCE
                     + " for the baseline workflow, " + McpGuideResources.ADVANCED_RIGGING_REFERENCE
                     + " for advanced masks, clothing, chest and joint physics, and "
-                    + McpGuideResources.LIVE2D_CONCEPTS + " for file, parameter, animation and SDK concepts "
-                    + "when advertised. For Turboism plugin development, read " + McpGuideResources.PLUGIN_DEVELOPMENT
+                    + McpGuideResources.LIVE2D_CONCEPTS
+                    + " for file, parameter, interpolation, physics and SDK concepts "
+                    + "when advertised. For Glue, Skinning, Apply 3D Rotation Expression, AI generation and Cubism 5.2/5.3 tools, read "
+                    + McpGuideResources.CUBISM5_ADVANCED_FEATURES + ". "
+                    + "For VTuber models, keep Target SDK 5.0 for VTube Studio, which currently supports only Cubism 5.0 SDK. "
+                    + "For Live2D animation, read " + McpGuideResources.LIVE2D_ANIMATION_REFERENCE
+                    + " for scene setup, keyframing, curves, seamless loops, physics baking and export. "
+                    + "For Turboism plugin development, read " + McpGuideResources.PLUGIN_DEVELOPMENT
                     + " for the workflow and links to official documentation and the public SDK. "
                     + "Resource not found indicates an unknown URI. "
                     + "Read relevant resources before writes. Use stable Cubism IDs and respect returned "
