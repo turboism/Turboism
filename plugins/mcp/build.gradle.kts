@@ -4,7 +4,10 @@ plugins {
     id("turboism.plugin-conventions")
 }
 
-sourceSets.main { java.srcDir("../shared/psd/src/main/java") }
+sourceSets.main {
+    java.srcDir("../shared/psd/src/main/java")
+    java.srcDir("../shared/declarative-mesh/src/main/java")
+}
 
 /*
  * The stdio bridge is compiled into the plugin JAR for the credential-free ACP

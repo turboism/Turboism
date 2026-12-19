@@ -373,7 +373,25 @@ A reference snapshot does not track manual edits. MCP write protection ends when
 
    - Read back `blendMode` as `MULTIPLICATIVE` or `ADDITIVE`. Leave `multiplyColor`, `screenColor`, opacity and draw order unchanged.
    - Compare the neutral render with the source. Check both eyes for highlight spill and excessive brightness. Repeat during blinks after rigging.
-   - Subdivide ArtMeshes **before** rigging: use `turboism.authoring.meshes.auto_mesh` (`preset: "light"|"standard"` for rigid parts; `"heavy"|"deformation"` for facial parts and flowing hair/cloth), or perform texture-guided custom meshing by inspecting the ArtMesh texture/contours/affines with `turboism.authoring.meshes.inspect_texture` (optional `overlayMesh: true` for visual QA) and placing vertices, `constrainedEdges`, `polylines`, and `domainRings` via `turboism.authoring.meshes.replace_geometry`.
+   - Subdivide ArtMeshes **before** rigging:
+     - **Semantic declarative meshing (PREFERRED for single parts, active selection, parts/deformers, or whole-model meshing)**:
+       1. **Inspect targets** with `turboism.authoring.meshes.inspect_silhouette`:
+          - Single part: pass `artMeshId` (and `includeBodyOverview: true` when you need full-body red-box context).
+          - **Currently selected object(s)** ("mesh selected object(s)"): call `inspect_silhouette({})` (omitting `artMeshId` automatically resolves all selected ArtMeshes, Parts, and Deformers in the active Editor selection and returns cropped HD PNGs + per-mesh intrinsic summaries).
+          - **All meshes or a Part subtree** ("mesh all meshes"): call `inspect_silhouette({ applyToAll: true, maxImages: 0 })` or `{ partIds: [...] }` to collect intrinsic summaries and starter recipes across the model, then visually inspect focal parts (flowers, irises, ribbons) with `artMeshId` + `includeBodyOverview: true`.
+       2. Review the cropped PNG(s) and intrinsic summary JSON (`cropAspectRatio`, `opaqueAreaRatio`, `estimatedPeakCount`, `elongationRatio`, `shapeHint`, `recommendedRecipe`). Never guess raw canvas pixels or triangle indices.
+       3. Choose or refine Schema v1 topology primitives in intrinsic space:
+          - `concentric_radial`: multi-petal flowers, irises, stars, and badges (`pivot` in Crop UV `[0,1]^2`, ascending `ring_ratios`, `peak_prominence`, alternating outer peaks/valleys).
+          - `medial_axis_strip`: tilted ribbons, belts, ahoge, hair strands, and chains (`length_segments`, symmetric `cross_ratios` spanning `[-1, 1]`).
+          - `contour_offset_grid`: skirts, sleeves, and cloth panels with notches (`inset_rings`, `poisson_relaxation_iterations`, outward `outer_margin_px` `1.5–2.5 px`).
+          - `feature_anchored_patch`: parts with internal creases or focal details (`regions` in Crop UV `[0,1]^2` with `density_multiplier`, plus optional `anchor_polylines`).
+       4. Validate first with `turboism.authoring.meshes.apply_declarative` and `dry_run: true`:
+          - Single mesh: `{ artMeshId, recipe, dry_run: true }`.
+          - Custom multi-mesh batch (one Undo step): `{ items: [{ artMeshId, recipe }, ...], dry_run: true }`.
+          - Active selection: `{ useSelection: true, dry_run: true }` (omit `recipe` to auto-derive each selected mesh's semantic primitive from its silhouette, or pass a shared `recipe`).
+          - Whole model / Parts: `{ applyToAll: true, dry_run: true }` or `{ partIds: [...], dry_run: true }` (textureless meshes are safely skipped and reported in `results`).
+       5. Confirm `quality.passed == true` (zero orphans/flips/overlaps), then commit once with `dry_run: false`. The in-process Java solver runs constrained Delaunay triangulation with concave-valley clipping and commits inside Undoable Editor transactions; unsupported hosts fail closed with `UNAVAILABLE`.
+     - **Batch native or low-level custom meshing**: use `turboism.authoring.meshes.auto_mesh` (`preset: "light"|"standard"` for rigid parts; `"heavy"|"deformation"` for facial parts and flowing hair/cloth), or inspect exact affines with `turboism.authoring.meshes.inspect_texture` and place explicit vertices, `constrainedEdges`, `polylines`, and `domainRings` via `turboism.authoring.meshes.replace_geometry`.
 2. **Spatial Discovery & Saved User Preferences (1 Call)**:
    - If the workspace or user provides a saved preference profile (for example `.turboism/live2d-preferences/active.json` -> `<profile>/preference.md`, `preference.json`, and 9-grid reference renders extracted via `docs/skills/turboism-live2d-preference-extractor/SKILL.md`), load and adopt its naming conventions, label colors, deformer tree, Bezier grid densities, physics settings, parameter habits, and Head 9-axis targets ahead of generic defaults.
    - Call `turboism.authoring.spatial_summary.read({})` (optional `partIds`, `nameContains`, `includeArtMeshes: true`, `includeBindings: true`) for canvas dimensions, per-part bounding boxes, and active state.
