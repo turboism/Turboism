@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.acp
-version: 0.68.28
+version: 0.68.29
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Opens an Agent conversation window and a Settings window. Drives a user-installe
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.28` |
+| Version | `0.68.29` |
 | Plugin ID | `dev.turboism.plugin.acp` |
 | Category | `integration` |
 | Tags | automation, acp, agent |
@@ -142,9 +142,13 @@ OpenCode 1.15.13 can hide a provider authentication failure behind `end_turn` an
 
 ## Changelog
 
-### 0.68.28
+### 0.68.29
 
 - Add the **Create a plugin** quick command and plugin-development guidance with official documentation and public SDK links.
+- Point the bundled Live2D modeling reference to the MCP Live2D concepts and advanced-rigging guides.
+
+### 0.68.28
+
 - Send Codex `capabilities.experimentalApi` so interactive questions reach the user as non-blocking prompts, and keep the turn open until they are answered.
 - Accept free-form answers on Codex questions by default, fall back to the prompt title, and separate consecutive agent messages with a blank line.
 - Extend the bundled Live2D modeling reference with connectivity, hair, lash, mouth, parameter and atlas rules.

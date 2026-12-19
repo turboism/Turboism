@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.23
+version: 0.68.24
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.23` |
+| Version | `0.68.24` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
 | Public catalog | 83 tools · 20 resources · 2 templates · 10 prompts |
 | Requires Cubism | Yes |
@@ -487,6 +487,11 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 
 ## Changelog
 
+### 0.68.24
+
+- Publish bundled advanced-rigging and Live2D concepts guide resources and route the `rig_live2d_model` prompt to them.
+- Publish the bundled plugin-development guide resource and add the `develop_turboism_plugin` workflow prompt with official documentation and public SDK links.
+
 ### 0.68.23
 
 - Advertise batch `operations` as a standard array schema and document optional nested fields, so MCP clients keep nested property schemas.
@@ -494,8 +499,6 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 - Add `turboism.authoring.deform_paths.inspect` and `turboism.authoring.deform_paths.apply` for native Cubism deform paths.
 - Expose active canvas hint warnings through `turboism://active/canvas/hints` and the active document resource.
 - Extend the bundled Live2D modeling reference with connectivity, hair, lash, mouth, parameter and atlas rules.
-- Publish bundled advanced-rigging and Live2D concepts guide resources and route the `rig_live2d_model` prompt to them.
-- Publish the bundled plugin-development guide resource and add the `develop_turboism_plugin` workflow prompt with official documentation and public SDK links.
 
 ### 0.68.22
 
