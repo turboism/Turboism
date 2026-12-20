@@ -11,7 +11,8 @@
     "com/live2d/cubism/view/context/CEViewContext_ModelingView",
     "com/live2d/graphics/CImageCanvas",
     "com/live2d/graphics3d/a/d",
-    "com/live2d/cubism/view/context/CEViewContext"
+    "com/live2d/cubism/view/context/CEViewContext",
+    "com/live2d/cubism/doc/modeling/ui/guide/a"
   ],
   "overrides": {
     "5.0.00": [
@@ -26,7 +27,8 @@
       "com/live2d/cubism/view/context/CEViewContext_ModelingView",
       "com/live2d/graphics/CImageCanvas",
       "com/live2d/graphics3d/a/d",
-      "com/live2d/cubism/view/context/CEViewContext"
+      "com/live2d/cubism/view/context/CEViewContext",
+      "com/live2d/cubism/doc/modeling/ui/guide/a"
     ],
     "5.0.01": [
       "com/live2d/cubism/view/context/J",
@@ -40,7 +42,8 @@
       "com/live2d/cubism/view/context/CEViewContext_ModelingView",
       "com/live2d/graphics/CImageCanvas",
       "com/live2d/graphics3d/a/d",
-      "com/live2d/cubism/view/context/CEViewContext"
+      "com/live2d/cubism/view/context/CEViewContext",
+      "com/live2d/cubism/doc/modeling/ui/guide/a"
     ],
     "5.0.02": [
       "com/live2d/cubism/view/context/J",
@@ -54,7 +57,8 @@
       "com/live2d/cubism/view/context/CEViewContext_ModelingView",
       "com/live2d/graphics/CImageCanvas",
       "com/live2d/graphics3d/a/d",
-      "com/live2d/cubism/view/context/CEViewContext"
+      "com/live2d/cubism/view/context/CEViewContext",
+      "com/live2d/cubism/doc/modeling/ui/guide/a"
     ],
     "5.0.03": [
       "com/live2d/cubism/view/context/J",
@@ -68,7 +72,8 @@
       "com/live2d/cubism/view/context/CEViewContext_ModelingView",
       "com/live2d/graphics/CImageCanvas",
       "com/live2d/graphics3d/a/d",
-      "com/live2d/cubism/view/context/CEViewContext"
+      "com/live2d/cubism/view/context/CEViewContext",
+      "com/live2d/cubism/doc/modeling/ui/guide/a"
     ],
     "5.0.04": [
       "com/live2d/cubism/view/context/J",
@@ -82,7 +87,8 @@
       "com/live2d/cubism/view/context/CEViewContext_ModelingView",
       "com/live2d/graphics/CImageCanvas",
       "com/live2d/graphics3d/a/d",
-      "com/live2d/cubism/view/context/CEViewContext"
+      "com/live2d/cubism/view/context/CEViewContext",
+      "com/live2d/cubism/doc/modeling/ui/guide/a"
     ],
     "5.0.05": [
       "com/live2d/cubism/view/context/J",
@@ -96,7 +102,8 @@
       "com/live2d/cubism/view/context/CEViewContext_ModelingView",
       "com/live2d/graphics/CImageCanvas",
       "com/live2d/graphics3d/a/d",
-      "com/live2d/cubism/view/context/CEViewContext"
+      "com/live2d/cubism/view/context/CEViewContext",
+      "com/live2d/cubism/doc/modeling/ui/guide/a"
     ],
     "5.0.06": [
       "com/live2d/cubism/view/context/J",
@@ -110,7 +117,8 @@
       "com/live2d/cubism/view/context/CEViewContext_ModelingView",
       "com/live2d/graphics/CImageCanvas",
       "com/live2d/graphics3d/a/d",
-      "com/live2d/cubism/view/context/CEViewContext"
+      "com/live2d/cubism/view/context/CEViewContext",
+      "com/live2d/cubism/doc/modeling/ui/guide/a"
     ],
     "5.1.00": [
       "com/live2d/cubism/view/context/K",
@@ -124,7 +132,8 @@
       "com/live2d/cubism/view/context/CEViewContext_ModelingView",
       "com/live2d/graphics/CImageCanvas",
       "com/live2d/graphics3d/a/d",
-      "com/live2d/cubism/view/context/CEViewContext"
+      "com/live2d/cubism/view/context/CEViewContext",
+      "com/live2d/cubism/doc/modeling/ui/guide/a"
     ],
     "5.1.01": [
       "com/live2d/cubism/view/context/K",
@@ -138,7 +147,8 @@
       "com/live2d/cubism/view/context/CEViewContext_ModelingView",
       "com/live2d/graphics/CImageCanvas",
       "com/live2d/graphics3d/a/d",
-      "com/live2d/cubism/view/context/CEViewContext"
+      "com/live2d/cubism/view/context/CEViewContext",
+      "com/live2d/cubism/doc/modeling/ui/guide/a"
     ],
     "5.1.02": [
       "com/live2d/cubism/view/context/K",
@@ -152,7 +162,8 @@
       "com/live2d/cubism/view/context/CEViewContext_ModelingView",
       "com/live2d/graphics/CImageCanvas",
       "com/live2d/graphics3d/a/d",
-      "com/live2d/cubism/view/context/CEViewContext"
+      "com/live2d/cubism/view/context/CEViewContext",
+      "com/live2d/cubism/doc/modeling/ui/guide/a"
     ],
     "5.1.03": [
       "com/live2d/cubism/view/context/K",
@@ -166,7 +177,8 @@
       "com/live2d/cubism/view/context/CEViewContext_ModelingView",
       "com/live2d/graphics/CImageCanvas",
       "com/live2d/graphics3d/a/d",
-      "com/live2d/cubism/view/context/CEViewContext"
+      "com/live2d/cubism/view/context/CEViewContext",
+      "com/live2d/cubism/doc/modeling/ui/guide/a"
     ]
   },
   "values": {

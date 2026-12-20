@@ -31,7 +31,7 @@ final class VerifiedModelingGuideHookInstaller implements AutoCloseable {
                 VerifiedHookInstallerSupport.toBinaryName(profile.guideOwner()),
                 VerifiedHookInstallerSupport.toBinaryName(profile.snapOwner()),
                 VerifiedHookInstallerSupport.toBinaryName(profile.dragDeltaOwner()),
-                VerifiedHookInstallerSupport.toBinaryName(ModelingGuideHostProfile.inputOwner()));
+                VerifiedHookInstallerSupport.toBinaryName(ModelingGuideHostProfile.settingsPanelClass()));
         this.session = HookInstallSession.builder(instrumentation, hostClassLoader, targets)
                 .loadedClasses(loadedClasses)
                 .transformer(transformer)

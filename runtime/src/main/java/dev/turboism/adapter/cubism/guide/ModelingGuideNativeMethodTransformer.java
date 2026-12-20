@@ -24,6 +24,7 @@ import org.objectweb.asm.Type;
 public final class ModelingGuideNativeMethodTransformer implements ClassFileTransformer {
 
     private static final String BRIDGE = "dev/turboism/adapter/cubism/guide/NativeModelingGuideBridge";
+    private static final String SETTINGS_ANGLE_COLUMN = "dev/turboism/adapter/cubism/guide/GuideSettingsAngleColumn";
     private static final int EXPECTED_DRAW_CALLS = 2;
 
     private final ModelingGuideHostProfile profile;
@@ -75,7 +76,7 @@ public final class ModelingGuideNativeMethodTransformer implements ClassFileTran
             final boolean[] guideDraw = {false};
             final boolean[] snap = {false};
             final boolean[] dragDelta = {false};
-            final boolean[] axisInput = {false};
+            final boolean[] settingsTable = {false};
             final int[] drawCalls = {0};
             reader.accept(
                     new ClassVisitor(Opcodes.ASM9, writer) {
@@ -160,6 +161,27 @@ public final class ModelingGuideNativeMethodTransformer implements ClassFileTran
                                     };
                                 }
                             }
+                            if (className.equals(ModelingGuideHostProfile.settingsPanelClass())
+                                    && name.equals(ModelingGuideHostProfile.settingsRebuildMethod())
+                                    && descriptor.equals("()V")
+                                    && (access & Opcodes.ACC_STATIC) == 0) {
+                                settingsTable[0] = true;
+                                return new MethodVisitor(Opcodes.ASM9, delegate) {
+                                    @Override
+                                    public void visitInsn(final int opcode) {
+                                        if (opcode == Opcodes.RETURN) {
+                                            visitVarInsn(Opcodes.ALOAD, 0);
+                                            visitMethodInsn(
+                                                    Opcodes.INVOKESTATIC,
+                                                    SETTINGS_ANGLE_COLUMN,
+                                                    "decorate",
+                                                    "(Ljava/lang/Object;)V",
+                                                    false);
+                                        }
+                                        super.visitInsn(opcode);
+                                    }
+                                };
+                            }
                             if (className.equals(profile.snapOwner())
                                     && name.equals(profile.snapMethod())
                                     && descriptor.equals(profile.snapDescriptor())
@@ -177,30 +199,6 @@ public final class ModelingGuideNativeMethodTransformer implements ClassFileTran
                                                 BRIDGE,
                                                 "snapToAngledGuides",
                                                 "(Ljava/lang/Object;Ljava/lang/Object;Z)Z",
-                                                false);
-                                        final Label continueLabel = new Label();
-                                        visitJumpInsn(Opcodes.IFEQ, continueLabel);
-                                        visitInsn(Opcodes.RETURN);
-                                        visitLabel(continueLabel);
-                                    }
-                                };
-                            }
-                            if (className.equals(ModelingGuideHostProfile.inputOwner())
-                                    && name.equals(ModelingGuideHostProfile.inputMethod())
-                                    && descriptor.equals(ModelingGuideHostProfile.inputDescriptor())
-                                    && (access & Opcodes.ACC_STATIC) == 0) {
-                                axisInput[0] = true;
-                                return new MethodVisitor(Opcodes.ASM9, delegate) {
-                                    @Override
-                                    public void visitCode() {
-                                        super.visitCode();
-                                        visitVarInsn(Opcodes.ALOAD, 0);
-                                        visitVarInsn(Opcodes.ALOAD, 1);
-                                        visitMethodInsn(
-                                                Opcodes.INVOKESTATIC,
-                                                BRIDGE,
-                                                "guideAxisInput",
-                                                "(Ljava/lang/Object;Ljava/lang/Object;)Z",
                                                 false);
                                         final Label continueLabel = new Label();
                                         visitJumpInsn(Opcodes.IFEQ, continueLabel);
@@ -245,7 +243,7 @@ public final class ModelingGuideNativeMethodTransformer implements ClassFileTran
                     drawCalls[0],
                     snap[0],
                     dragDelta[0],
-                    axisInput[0]);
+                    settingsTable[0]);
             if (!complete) {
                 reject(Outcome.METHOD_SHAPE_MISMATCH, "MODELING_GUIDE_METHOD_SHAPE_MISMATCH owner=" + className);
                 return null;
@@ -269,15 +267,15 @@ public final class ModelingGuideNativeMethodTransformer implements ClassFileTran
             final int drawCalls,
             final boolean snap,
             final boolean dragDelta,
-            final boolean axisInput) {
+            final boolean settingsTable) {
         if (owner.equals(profile.guideOwner())) {
             return contextAttached && guidePass && guideDraw && drawCalls == EXPECTED_DRAW_CALLS;
         }
+        if (owner.equals(ModelingGuideHostProfile.settingsPanelClass())) {
+            return settingsTable;
+        }
         if (owner.equals(profile.snapOwner())) {
             return snap;
-        }
-        if (owner.equals(ModelingGuideHostProfile.inputOwner())) {
-            return axisInput;
         }
         return owner.equals(profile.dragDeltaOwner()) && dragDelta;
     }
@@ -286,7 +284,7 @@ public final class ModelingGuideNativeMethodTransformer implements ClassFileTran
         return owner.equals(profile.guideOwner())
                 || owner.equals(profile.snapOwner())
                 || owner.equals(profile.dragDeltaOwner())
-                || owner.equals(ModelingGuideHostProfile.inputOwner());
+                || owner.equals(ModelingGuideHostProfile.settingsPanelClass());
     }
 
     /** Returns internal names of target owners transformed successfully. */

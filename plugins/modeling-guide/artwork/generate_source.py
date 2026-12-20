@@ -1,60 +1,56 @@
 #!/usr/bin/env python3
-"""Render unbadged source artwork for the modeling-guide toolbar icons (requires Pillow).
+"""Render unbadged source artwork for the modeling-guide strip buttons (requires Pillow).
 
 The shared scripts/artwork/generate_plugin_icons.py adds the first-party badge and writes the
-packaged PNG resources. Each output is drawn at 8x and downsampled to its exact DPI size.
+packaged PNG resources. Both assets use the 120x72 strip-button aspect ratio so Cubism does not
+squash the glyph or the badge.
 """
 from pathlib import Path
 from PIL import Image, ImageDraw
 
-BASE = 32
-SIZES = ((32, ""), (40, ".scale-125"), (48, ".scale-150"), (56, ".scale-175"), (64, ".scale-200"))
+WIDTH = 120
+HEIGHT = 72
+SCALE = 8
 STATES = (
-    ("direction-constraint-off", "#6B7785"),
-    ("direction-constraint-on", "#2F7DD1"),
-    ("direction-constraint-off-dark", "#A8B4C0"),
-    ("direction-constraint-on-dark", "#7EA7D8"),
+    ("direction-constraint-off", (128, 128, 128, 255)),
+    ("direction-constraint-on", (33, 157, 210, 255)),
 )
 OUT = Path(__file__).resolve().parent
 
 
-def draw_glyph(size, color, enabled):
-    scale = 8
-    canvas = size * scale
-    unit = canvas / BASE
-    image = Image.new("RGBA", (canvas, canvas), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(image)
+def draw_glyph(color, enabled):
+    canvas = Image.new("RGBA", (WIDTH * SCALE, HEIGHT * SCALE), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(canvas)
 
     def p(x, y):
-        return (x * unit, y * unit)
+        return (x * SCALE, y * SCALE)
 
-    width = max(1, round(2.4 * unit))
-    # Diagonal guide line, kept clear of the bottom-right badge area.
-    draw.line([p(5, 21), p(21, 5)], fill=color, width=width)
-    for x, y in ((5, 21), (21, 5)):
-        draw.ellipse([p(x - 1.4, y - 1.4), p(x + 1.4, y + 1.4)], fill=color)
+    width = 6 * SCALE
+    # The glyph is centered in the button; the lower arrow clears the badge area on the right.
+    draw.line([p(16, 23), p(104, 23)], fill=color, width=width)
+    for x in (16, 104):
+        r = 4
+        draw.ellipse([p(x - r, 23 - r), p(x + r, 23 + r)], fill=color)
 
     if enabled:
-        # Parallel double-headed arrow shows the permitted movement direction.
-        draw.line([p(10, 26), p(25, 11)], fill=color, width=width)
-        draw.polygon([p(7.5, 28.5), p(12.2, 26.2), p(9.8, 23.8)], fill=color)
-        draw.polygon([p(27.5, 8.5), p(22.8, 10.8), p(25.2, 13.2)], fill=color)
+        # Parallel double-headed arrow below the guide shows the constrained movement direction.
+        draw.line([p(48, 45), p(72, 45)], fill=color, width=width)
+        draw.polygon([p(40, 45), p(50, 40), p(50, 50)], fill=color)
+        draw.polygon([p(80, 45), p(70, 40), p(70, 50)], fill=color)
     else:
-        # A perpendicular stop bar carries the off state without relying on color alone.
-        draw.line([p(10.5, 11.5), p(14.5, 15.5)], fill=color, width=width)
-        draw.line([p(14.5, 11.5), p(10.5, 15.5)], fill=color, width=width)
-    return image.resize((size, size), Image.Resampling.LANCZOS)
+        # A stop cross carries the off state without relying on color alone.
+        draw.line([p(52, 37), p(68, 53)], fill=color, width=width)
+        draw.line([p(68, 37), p(52, 53)], fill=color, width=width)
+    return canvas.resize((WIDTH, HEIGHT), Image.Resampling.LANCZOS)
 
 
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     for stem, color in STATES:
-        enabled = "off" not in stem
-        for size, suffix in SIZES:
-            image = draw_glyph(size, color, enabled)
-            path = OUT / f"{stem}{suffix}.png"
-            image.save(path, optimize=True)
-            print(path.relative_to(OUT))
+        image = draw_glyph(color, "off" not in stem)
+        path = OUT / f"{stem}.png"
+        image.save(path, optimize=True)
+        print(path.relative_to(OUT))
 
 
 if __name__ == "__main__":

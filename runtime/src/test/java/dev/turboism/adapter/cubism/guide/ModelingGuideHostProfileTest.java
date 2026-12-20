@@ -28,6 +28,11 @@ final class ModelingGuideHostProfileTest {
             assertEquals(viewMethod, profile.actionViewMethod(), version);
             assertTrue(ModelingGuideHostProfile.targetClasses().get(version).contains(guideOwner), version);
             assertTrue(ModelingGuideHostProfile.targetClasses().get(version).contains(snapOwner), version);
+            assertTrue(
+                    ModelingGuideHostProfile.targetClasses()
+                            .get(version)
+                            .contains(ModelingGuideHostProfile.settingsPanelClass()),
+                    version);
             resolved++;
         }
         assertTrue(resolved > 0);

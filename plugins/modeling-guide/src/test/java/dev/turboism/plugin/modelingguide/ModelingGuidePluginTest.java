@@ -2,10 +2,10 @@ package dev.turboism.plugin.modelingguide;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.turboism.sdk.action.ActionRegistry;
-import dev.turboism.sdk.action.UiActionEvent;
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.DocumentKind;
 import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
@@ -19,8 +19,8 @@ import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.CubismModelAccess;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.Registration;
-import dev.turboism.sdk.ui.toolbar.MainToolbarRegistry;
-import dev.turboism.test.action.RecordingActionRegistry;
+import dev.turboism.sdk.ui.resource.UiRasterImage;
+import dev.turboism.sdk.ui.viewcontext.ViewContextMenuRegistry;
 import dev.turboism.test.event.RecordingEventBus;
 import dev.turboism.test.plugin.FakePluginContext;
 import dev.turboism.test.plugin.RecordingPluginLogger;
@@ -40,16 +40,15 @@ import org.junit.jupiter.api.Test;
 final class ModelingGuidePluginTest {
 
     @Test
-    void loadsPersistedAnglesAndWritesCreateDeleteAdjustAndToolbarToggle() throws Exception {
+    void loadsPersistedAnglesAndWritesCreateDeleteAdjustAndStripToggle() throws Exception {
         final String modelId = "model-1";
         final InMemoryPluginStorage storage = new InMemoryPluginStorage();
         storage.seed(
                 GuideAngleStore.storagePathFor(modelId), GuideAngleStore.serialize(modelId, Map.of("guide-1", 35.0f)));
         final RecordingPluginLogger logger = new RecordingPluginLogger();
-        final RecordingActionRegistry actions = new RecordingActionRegistry();
         final RecordingEventBus events = new RecordingEventBus();
         final RecordingUiHost uiHost = new RecordingUiHost();
-        final RecordingMainToolbar toolbar = new RecordingMainToolbar();
+        final RecordingViewContextMenu viewContext = new RecordingViewContextMenu();
         final FakeGuideService service = new FakeGuideService();
         service.add(new ModelingGuide(GuideId.of("guide-1"), GuideOrientation.HORIZONTAL, 128.0f, 0.0f));
         final PluginContext context = FakePluginContext.builder()
@@ -57,34 +56,37 @@ final class ModelingGuidePluginTest {
                 .localization(FakePluginContext.passThroughLocalization())
                 .logger(logger)
                 .storage(storage)
-                .actions(actions)
                 .eventBus(events)
                 .uiHost(uiHost)
                 .uiScheduler(FakeDirectUiScheduler.direct())
                 .service(ModelingGuideService.class, service)
-                .service(MainToolbarRegistry.class, toolbar)
+                .service(ViewContextMenuRegistry.class, viewContext)
                 .build();
         final ModelingGuidePlugin plugin = new ModelingGuidePlugin();
         plugin.init(context);
         plugin.enable();
 
         assertEquals(35.0f, service.guides().get(0).angleDegrees(), 0.001f);
-        assertTrue(uiHost.embeddedPanels.stream().anyMatch(panel -> panel.id().equals(ModelingGuidePlugin.PANEL_ID)));
-        assertTrue(uiHost.embeddedPanels.get(0).content().toString().contains("35.0"));
-        assertEquals(1, toolbar.contributions.size());
-        assertEquals(
-                ModelingGuidePlugin.ACTION_CONSTRAINT_TOGGLE,
-                toolbar.contributions.get(0).actionId());
-        assertTrue(toolbar.contributions.get(0).icons().normal().contains("off"));
+        assertTrue(uiHost.embeddedPanels.isEmpty(), "no side panel tab is contributed");
+        final ViewContextMenuRegistry.StateButtonContribution button = viewContext.contribution;
+        assertNotNull(button, String.join(" | ", logger.messages()));
+        assertEquals(ModelingGuidePlugin.BUTTON_ID, button.contributionId());
+        assertEquals(0, viewContext.state);
+        final UiRasterImage offIcon = button.stateIcons().get(0);
+        final UiRasterImage onIcon = button.stateIcons().get(1);
+        assertEquals(120, offIcon.width());
+        assertEquals(72, offIcon.height());
+        assertEquals(120, onIcon.width());
+        assertEquals(72, onIcon.height());
+        assertTrue(hasPixel(offIcon, 0xFF6752C7), "off icon carries the first-party badge");
+        assertTrue(hasPixel(onIcon, 0xFF6752C7), "on icon carries the first-party badge");
 
-        actions.execute(ModelingGuidePlugin.ACTION_CONSTRAINT_TOGGLE);
+        button.onClick().accept(0);
         assertTrue(service.isDirectionConstraintEnabled());
-        assertTrue(toolbar.contributions.get(0).icons().normal().contains("on"));
+        assertEquals(1, viewContext.state);
 
-        actions.execute(
-                ModelingGuidePlugin.ACTION_ANGLE_APPLY,
-                actionContext(UiActionEvent.text(ModelingGuidePlugin.ANGLE_INPUT_PREFIX + "guide-1", "70")));
-        assertEquals(70.0f, service.guides().get(0).angleDegrees(), 0.001f);
+        service.replace(new ModelingGuide(GuideId.of("guide-1"), GuideOrientation.HORIZONTAL, 128.0f, 70.0f));
+        events.publish(new HistoryLifecycleEvent.After(HistoryLifecycleEvent.Kind.RECORD, true, 2, 2));
         assertEquals(Map.of("guide-1", 70.0f), loadAngles(storage, logger, modelId));
 
         service.add(new ModelingGuide(GuideId.of("guide-2"), GuideOrientation.VERTICAL, 64.0f, 90.0f));
@@ -120,9 +122,17 @@ final class ModelingGuidePluginTest {
         plugin.disable();
         assertFalse(service.isDirectionConstraintEnabled());
         assertEquals(1, service.resetCount);
-        assertTrue(actions.ids().isEmpty());
+        assertNull(viewContext.contribution);
         assertTrue(uiHost.embeddedPanels.isEmpty());
-        assertTrue(toolbar.contributions.isEmpty());
+    }
+
+    private static boolean hasPixel(final UiRasterImage image, final int argb) {
+        for (final int pixel : image.argb()) {
+            if (pixel == argb) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static Map<String, Float> loadAngles(
@@ -132,15 +142,6 @@ final class ModelingGuidePluginTest {
                 .load(modelId)
                 .toCompletableFuture()
                 .get(5, TimeUnit.SECONDS);
-    }
-
-    private static ActionRegistry.ActionContext actionContext(final UiActionEvent event) {
-        return new ActionRegistry.ActionContext() {
-            @Override
-            public Optional<UiActionEvent> uiEvent() {
-                return Optional.of(event);
-            }
-        };
     }
 
     private static CubismFacade facadeWithModel(final String modelId) {
@@ -253,19 +254,34 @@ final class ModelingGuidePluginTest {
         }
     }
 
-    private static final class RecordingMainToolbar implements MainToolbarRegistry {
+    private static final class RecordingViewContextMenu implements ViewContextMenuRegistry {
 
-        private final List<MainToolbarButtonContribution> contributions = new ArrayList<>();
+        private StateButtonContribution contribution;
+        private int state;
+        private int updates;
 
         @Override
-        public Registration contribute(final MainToolbarContribution contribution) {
-            throw new UnsupportedOperationException("button contributions only");
+        public Registration contributeStateButtons(final StateButtonContribution next) {
+            contribution = next;
+            state = next.initialState();
+            return () -> {
+                if (contribution == next) {
+                    contribution = null;
+                }
+            };
         }
 
         @Override
-        public Registration contributeButton(final MainToolbarButtonContribution contribution) {
-            contributions.add(contribution);
-            return () -> contributions.remove(contribution);
+        public Registration contributeStateButtons(final StateButtonContribution next, final int order) {
+            return contributeStateButtons(next);
+        }
+
+        @Override
+        public void updateButtonState(final String contributionId, final int axis) {
+            if (contribution != null && contribution.contributionId().equals(contributionId)) {
+                state = axis;
+                updates++;
+            }
         }
     }
 }

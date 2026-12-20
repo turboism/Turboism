@@ -117,6 +117,7 @@ class CorePluginContextAvailableServicesTest {
                 PluginService.WARP_ALT_MIRROR_PARTICIPATION,
                 PluginService.ART_MESH_MIRROR,
                 PluginService.VIEW_CONTEXT_MENU,
+                PluginService.MODELING_GUIDES,
                 PluginService.EDITOR_COMMANDS,
                 PluginService.BACKUP,
                 PluginService.MAIN_TOOLBAR,

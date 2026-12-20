@@ -1,12 +1,2 @@
-action.angle.apply
-action.constraint.toggle
-panel.angle.label
-panel.empty
-panel.hint
-panel.orientation.horizontal
-panel.orientation.vertical
-panel.title
 plugin.description
 plugin.name
-toolbar.constraint.label
-toolbar.constraint.tooltip

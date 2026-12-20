@@ -69,8 +69,8 @@ final class NativeModelingGuideReflectionOps {
         final Constructor<?> constructor = POINT_CONSTRUCTORS
                 .computeIfAbsent(loader, key -> {
                     try {
-                        return Optional.of(
-                                Class.forName(POINT_CLASS, false, key).getConstructor(int.class, int.class));
+                        return Optional.of(Class.forName(POINT_CLASS.replace('/', '.'), false, key)
+                                .getConstructor(int.class, int.class));
                     } catch (ReflectiveOperationException | RuntimeException failure) {
                         return Optional.empty();
                     }
@@ -81,7 +81,8 @@ final class NativeModelingGuideReflectionOps {
 
     static Object newVector(final Object template, final float x, final float y) throws ReflectiveOperationException {
         final Class<?> type = template == null
-                ? Class.forName(VECTOR_CLASS, false, NativeModelingGuideReflectionOps.class.getClassLoader())
+                ? Class.forName(
+                        VECTOR_CLASS.replace('/', '.'), false, NativeModelingGuideReflectionOps.class.getClassLoader())
                 : template.getClass();
         final Constructor<?> constructor = VECTOR_CONSTRUCTORS
                 .computeIfAbsent(type, key -> {

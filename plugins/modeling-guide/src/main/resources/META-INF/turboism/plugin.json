@@ -4,7 +4,7 @@
   "id": "dev.turboism.plugin.modeling-guide",
   "name": "Modeling Guide",
   "version": "0.1.0",
-  "description": "Adds free-angle native modeling guides with persisted angles and a toolbar direction constraint for object movement.",
+  "description": "Adds free-angle native modeling guides with persisted angles and a modeling-strip direction constraint for object movement.",
   "entrypoints": [
     "dev.turboism.plugin.modelingguide.ModelingGuidePlugin"
   ],
@@ -32,11 +32,6 @@
   "dependencies": [],
   "permissions": [
     {
-      "id": "turboism.action.register",
-      "scope": "application",
-      "reason": "Registers the guide angle apply and direction constraint actions."
-    },
-    {
       "id": "turboism.event.subscribe",
       "scope": "application",
       "reason": "Subscribes to history and document lifecycle events for guide persistence."
@@ -62,24 +57,34 @@
       "reason": "Observes native history commits to persist guide creates, deletes and adjustments."
     },
     {
-      "id": "turboism.ui.toolbar.main.contribute",
+      "id": "turboism.file.read",
       "scope": "application",
-      "reason": "Adds the direction constraint toggle to the main toolbar."
+      "reason": "Reads persisted per-model guide angles from plugin storage when a project opens."
     },
     {
-      "id": "turboism.ui.panel.contribute",
+      "id": "turboism.file.write",
       "scope": "application",
-      "reason": "Adds the guide angle panel."
+      "reason": "Writes persisted per-model guide angles to plugin storage after guide changes."
+    },
+    {
+      "id": "turboism.ui.toolbar.contribute",
+      "scope": "application",
+      "reason": "Adds the direction constraint toggle to the canvas-top control strip."
+    },
+    {
+      "id": "turboism.ui.toolbar.main.contribute",
+      "scope": "application",
+      "reason": "Admits the shared view-context strip mount for the canvas-top control strip."
     }
   ],
   "capabilities": [
     "cubism.model.read",
     "cubism.model.write",
-    "ui.embedded-panel.contribute"
+    "ui.view-context-menu.contribute"
   ],
   "environment": {
     "requiresCubism": true,
-    "ui": "embedded"
+    "ui": "none"
   },
   "lifecycle": {
     "hotReload": true

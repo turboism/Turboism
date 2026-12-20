@@ -15,7 +15,6 @@ import dev.turboism.adapter.cubism.guide.RuntimeModelingGuideState.GuideMetadata
 import dev.turboism.sdk.cubism.guide.GuideId;
 import dev.turboism.sdk.cubism.guide.GuideOrientation;
 import dev.turboism.sdk.cubism.guide.ModelingGuide;
-import java.awt.event.MouseEvent;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -43,7 +42,6 @@ public final class NativeModelingGuideBridge {
     private static final String PANEL_RECT_GETTER = hostSymbol("modelingGuide.panelRectGetter");
     private static final String CAMERA_GETTER = hostSymbol("modelingGuide.cameraGetter");
     private static final String CAMERA_SCALE_GETTER = hostSymbol("modelingGuide.cameraScaleGetter");
-    private static final String TO_COMPONENT_METHOD = hostSymbol("modelingGuide.toComponentMethod");
     private static final String TO_DOCUMENT_METHOD = hostSymbol("modelingGuide.toDocumentMethod");
     private static final String SNAP_GUIDES_GETTER = hostSymbol("modelingGuide.snapGuideGuidsGetter");
     private static final String SNAP_TO_GUIDE_GETTER = hostSymbol("modelingGuide.snapToGuideGetter");
@@ -54,10 +52,6 @@ public final class NativeModelingGuideBridge {
     private static final String VECTOR_Y_SETTER = hostSymbol("modelingGuide.vectorYSetter");
     private static final String REPAINT_METHOD = hostSymbol("modelingGuide.repaintMethod");
     private static final String DRAW_LINE_METHOD = hostSymbol("modelingGuide.drawLineMethod");
-    private static final String SELECTED_GUIDES_GETTER = hostSymbol("modelingGuide.selectedGuideGuidsGetter");
-    private static final String MOUSE_EVENT = hostSymbol("mouseEvent");
-    private static final String COMPONENT_POINT = hostSymbol("componentPoint");
-    private static final String SAFE_PLANE_GETTER = hostSymbol("modelingGuide.safePlaneGetter");
 
     private static final String RECT_X_GETTER = "getX";
     private static final String RECT_Y_GETTER = "getY";
@@ -66,18 +60,11 @@ public final class NativeModelingGuideBridge {
     private static final String PANEL_RECT_HEIGHT_GETTER = "getH";
     private static final int ORIGIN = 0;
     private static final float SNAP_THRESHOLD_CAMERA_SCALE = 2.0f;
-    private static final float HANDLE_RADIUS_PIXELS = 9.0f;
-    private static final float HANDLE_HIT_PADDING = 4.0f;
-    private static final float MARKER_WIDTH = 2.0f;
 
-    private static final Object GESTURE_LOCK = new Object();
     private static volatile ModelingGuideHostProfile profile;
     private static volatile RuntimeModelingGuideState state;
     private static volatile Object currentView;
     private static volatile boolean installed;
-    private static volatile List<GuideHandle> handles = List.of();
-    private static volatile GuideDrag drag;
-    private static volatile Object consumedView;
 
     private NativeModelingGuideBridge() {}
 
@@ -86,11 +73,6 @@ public final class NativeModelingGuideBridge {
         profile = hostProfile;
         state = guideState;
         currentView = null;
-        synchronized (GESTURE_LOCK) {
-            handles = List.of();
-            drag = null;
-            consumedView = null;
-        }
         installed = true;
     }
 
@@ -101,11 +83,6 @@ public final class NativeModelingGuideBridge {
         profile = null;
         state = null;
         currentView = null;
-        synchronized (GESTURE_LOCK) {
-            handles = List.of();
-            drag = null;
-            consumedView = null;
-        }
         if (previous != null) {
             previous.resetSession();
         }
@@ -136,9 +113,6 @@ public final class NativeModelingGuideBridge {
     public static void beforeGuidePass(final Object owner) {
         if (!installed || owner == null) {
             return;
-        }
-        synchronized (GESTURE_LOCK) {
-            handles = List.of();
         }
         try {
             final Object view = invoke(owner, OWNER_VIEW_GETTER);
@@ -173,52 +147,40 @@ public final class NativeModelingGuideBridge {
             return;
         }
         boolean drawn = false;
-        Line line = null;
-        boolean activeHandle = false;
-        String handleModelId = null;
-        String handleGuideId = null;
-        Object view = null;
         try {
             if (installed && owner != null) {
-                view = invoke(owner, OWNER_VIEW_GETTER);
+                final Object view = invoke(owner, OWNER_VIEW_GETTER);
                 if (view != null) {
                     final String modelId = modelId(view);
                     final GuideOrientation orientation = orientationOf(invoke(guide, GUIDE_TYPE_GETTER));
                     final float position = floatValue(guide, GUIDE_POSITION_GETTER);
-                    final Object guidObject = invoke(guide, GUIDE_GUID_GETTER);
                     final String currentGuideId = guideId(guide);
                     final float angle = angleFor(modelId, currentGuideId, orientation);
                     final boolean rotated = modelId != null
                             && !sameAngle(angle, ModelingGuideGeometry.defaultAngleDegrees(orientation));
-                    activeHandle = isActiveHandleGuide(view, currentGuideId, guidObject);
-                    if (rotated || activeHandle) {
+                    if (rotated) {
                         final float[] canvas = canvasSize(view);
                         final Point[] bounds = viewportBounds(view);
                         if (canvas != null && bounds != null) {
-                            line = ModelingGuideGeometry.line(orientation, position, angle, canvas[0], canvas[1]);
-                            if (rotated) {
-                                final ModelingGuideGeometry.Segment segment =
-                                        ModelingGuideGeometry.covering(line, bounds[0], bounds[1]);
-                                final Object rotatedStart = newVector(
-                                        start,
-                                        segment.start().x(),
-                                        segment.start().y());
-                                final Object rotatedEnd = newVector(
-                                        start, segment.end().x(), segment.end().y());
-                                drawLine(
-                                        drawer,
-                                        rotatedStart,
-                                        rotatedEnd,
-                                        color,
-                                        width,
-                                        depth,
-                                        flags,
-                                        defaults,
-                                        DRAW_LINE_METHOD);
-                                drawn = true;
-                            }
-                            handleModelId = modelId;
-                            handleGuideId = currentGuideId;
+                            final Line line =
+                                    ModelingGuideGeometry.line(orientation, position, angle, canvas[0], canvas[1]);
+                            final ModelingGuideGeometry.Segment segment =
+                                    ModelingGuideGeometry.covering(line, bounds[0], bounds[1]);
+                            final Object rotatedStart = newVector(
+                                    start, segment.start().x(), segment.start().y());
+                            final Object rotatedEnd = newVector(
+                                    start, segment.end().x(), segment.end().y());
+                            drawLine(
+                                    drawer,
+                                    rotatedStart,
+                                    rotatedEnd,
+                                    color,
+                                    width,
+                                    depth,
+                                    flags,
+                                    defaults,
+                                    DRAW_LINE_METHOD);
+                            drawn = true;
                         }
                     }
                 }
@@ -233,174 +195,6 @@ public final class NativeModelingGuideBridge {
                 // Host rendering must never fail because of the guide hook.
             }
         }
-        if (activeHandle && line != null && view != null && handleModelId != null && handleGuideId != null) {
-            try {
-                drawGuideHandle(drawer, start, color, depth, flags, defaults, view, line, handleModelId, handleGuideId);
-            } catch (ReflectiveOperationException | RuntimeException ignored) {
-                // A missing handle marker leaves guide rendering and input untouched.
-            }
-        }
-    }
-
-    /** Handles canvas pointer interaction for the selected guide's rotation handle. */
-    public static boolean guideAxisInput(final Object view, final Object event) {
-        final ModelingGuideHostProfile currentProfile = profile;
-        final RuntimeModelingGuideState currentState = state;
-        if (!installed || currentProfile == null || currentState == null || view == null || event == null) {
-            return false;
-        }
-        final GuideDrag captured = drag;
-        final Object consumed = consumedView;
-        try {
-            if (!(invoke(event, MOUSE_EVENT) instanceof MouseEvent mouse)) {
-                return false;
-            }
-            final int id = mouse.getID();
-            final boolean sameGesture = captured != null && captured.view() == view;
-            final boolean sameConsumed = consumed != null && consumed == view;
-            if (id == MouseEvent.MOUSE_RELEASED
-                    && mouse.getButton() == MouseEvent.BUTTON1
-                    && (sameGesture || sameConsumed)) {
-                drag = null;
-                consumedView = null;
-                return true;
-            }
-            if (id != MouseEvent.MOUSE_PRESSED && id != MouseEvent.MOUSE_DRAGGED) {
-                return false;
-            }
-            final boolean pressed = id == MouseEvent.MOUSE_PRESSED;
-            if (pressed) {
-                drag = null;
-                consumedView = null;
-            } else if (sameConsumed) {
-                return true;
-            } else if (!sameGesture) {
-                return false;
-            }
-            if (!pressed && sameGesture && captured != null && captured.view() == view) {
-                final Object camera = invoke(view, CAMERA_GETTER);
-                final Object componentPoint = invoke(event, COMPONENT_POINT);
-                final Point target = read(invoke(camera, TO_DOCUMENT_METHOD, componentPoint));
-                final double degrees = Math.toDegrees(Math.atan2(
-                        target.y() - captured.anchor().y(),
-                        target.x() - captured.anchor().x()));
-                currentState.storeAngle(captured.modelId(), captured.guideId(), (float) degrees);
-                invoke(view, REPAINT_METHOD);
-                return true;
-            }
-            if (!pressed) {
-                return false;
-            }
-            if (mouse.getButton() != MouseEvent.BUTTON1
-                    || mouse.isAltDown()
-                    || mouse.isControlDown()
-                    || mouse.isShiftDown()
-                    || mouse.isMetaDown()) {
-                return false;
-            }
-            final Object camera = invoke(view, CAMERA_GETTER);
-            if (!Boolean.TRUE.equals(invoke(camera, SAFE_PLANE_GETTER))) {
-                return false;
-            }
-            final List<GuideHandle> currentHandles = handles;
-            if (currentHandles.isEmpty()) {
-                return false;
-            }
-            final Object componentPoint = invoke(event, COMPONENT_POINT);
-            final Point screen = read(componentPoint);
-            final ClassLoader loader = view.getClass().getClassLoader();
-            GuideHandle best = null;
-            float bestDistance = Float.POSITIVE_INFINITY;
-            for (final GuideHandle handle : currentHandles) {
-                if (handle.view() != view) {
-                    continue;
-                }
-                final Object documentPoint =
-                        newVector(loader, handle.anchor().x(), handle.anchor().y());
-                final Point projected = read(invoke(camera, TO_COMPONENT_METHOD, documentPoint));
-                final float distance = (float) Math.hypot(screen.x() - projected.x(), screen.y() - projected.y());
-                if (distance <= HANDLE_RADIUS_PIXELS + HANDLE_HIT_PADDING && distance < bestDistance) {
-                    bestDistance = distance;
-                    best = handle;
-                }
-            }
-            if (best == null) {
-                return false;
-            }
-            drag = new GuideDrag(best.view(), best.modelId(), best.guideId(), best.anchor());
-            currentView = view;
-            updateContext(view);
-            return true;
-        } catch (ReflectiveOperationException | RuntimeException ignored) {
-            return (captured != null && captured.view() == view) || (consumed != null && consumed == view);
-        }
-    }
-
-    private static boolean isActiveHandleGuide(final Object view, final String guideId, final Object guidObject) {
-        try {
-            final Object selected = invoke(view, SELECTED_GUIDES_GETTER);
-            if (selected instanceof Collection<?> selection && !selection.isEmpty()) {
-                return selection.contains(guidObject);
-            }
-        } catch (ReflectiveOperationException | RuntimeException ignored) {
-            return false;
-        }
-        final RuntimeModelingGuideState currentState = state;
-        if (currentState == null) {
-            return false;
-        }
-        final List<ModelingGuide> snapshot = currentState.snapshot();
-        return snapshot.size() == 1 && snapshot.get(0).id().value().equals(guideId);
-    }
-
-    private static void drawGuideHandle(
-            final Object drawer,
-            final Object startVector,
-            final Object color,
-            final float depth,
-            final int flags,
-            final Object defaults,
-            final Object view,
-            final Line line,
-            final String modelId,
-            final String guideId)
-            throws ReflectiveOperationException {
-        final Object camera = invoke(view, CAMERA_GETTER);
-        final float scale = ((Number) invoke(camera, CAMERA_SCALE_GETTER)).floatValue();
-        if (!(scale > 0.0f)) {
-            return;
-        }
-        final float radius = HANDLE_RADIUS_PIXELS / scale;
-        final Point anchor = line.anchor();
-        final Point[] diamond = {
-            new Point(anchor.x() + radius, anchor.y()),
-            new Point(anchor.x(), anchor.y() + radius),
-            new Point(anchor.x() - radius, anchor.y()),
-            new Point(anchor.x(), anchor.y() - radius)
-        };
-        for (int index = 0; index < diamond.length; index++) {
-            final Point from = diamond[index];
-            final Point to = diamond[(index + 1) % diamond.length];
-            drawLine(
-                    drawer,
-                    newVector(startVector, from.x(), from.y()),
-                    newVector(startVector, to.x(), to.y()),
-                    color,
-                    MARKER_WIDTH,
-                    depth,
-                    flags,
-                    defaults,
-                    DRAW_LINE_METHOD);
-        }
-        synchronized (GESTURE_LOCK) {
-            final List<GuideHandle> next = new ArrayList<>(handles);
-            next.add(new GuideHandle(view, modelId, guideId, anchor));
-            handles = List.copyOf(next);
-        }
-    }
-
-    private static Point read(final Object point) throws ReflectiveOperationException {
-        return new Point(coordinate(point, VECTOR_X_GETTER), coordinate(point, VECTOR_Y_GETTER));
     }
 
     /** Snaps a moved point to the nearest angled guide when it lies inside the native threshold. */
@@ -716,8 +510,4 @@ public final class NativeModelingGuideBridge {
 
     private record HostGuide(
             Object guideObject, Object guidObject, String id, GuideOrientation orientation, float position) {}
-
-    private record GuideHandle(Object view, String modelId, String guideId, Point anchor) {}
-
-    private record GuideDrag(Object view, String modelId, String guideId, Point anchor) {}
 }

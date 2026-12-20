@@ -9,14 +9,14 @@ category: modeling
 tags: guide, modeling, angle, constraint
 turboismApi: "[0.70.17,)"
 requiresCubism: true
-interface: embedded
+interface: none
 ---
 
 # Modeling Guide
 
 > **Official Turboism plugin** · **Status: Development**
 
-Adds free angles to native Cubism modeling guides, persists per-model angles in plugin storage, and constrains object movement along guide directions from a main-toolbar toggle.
+Adds free angles to native Cubism modeling guides, persists per-model angles in plugin storage, and constrains object movement along guide directions from a modeling-view toolbar toggle.
 
 | Detail | Value |
 |---|---|
@@ -25,21 +25,22 @@ Adds free angles to native Cubism modeling guides, persists per-model angles in 
 | Category | `modeling` |
 | Tags | guide, modeling, angle, constraint |
 | Requires Cubism | Yes |
-| Interface | `embedded` |
+| Interface | `none` |
 | License | Project License |
 
 ## What it does
 
 - Keeps native guide creation through the canvas right-click **Guide** submenu.
-- Adds an absolute line angle to each native guide, with runtime rendering, native snapping and canvas rotation handle support.
+- Adds a per-guide editable Angle column to native Guide Settings, with runtime rendering and native snapping support.
 - Persists guide angles per model through plugin storage, loading on project open and writing on guide create, delete, adjust and angle edits.
-- Adds a main-toolbar toggle for the movement direction constraint. While enabled, drag deltas project onto the guide direction closest to the requested movement.
+- Adds a direction-constraint toggle to the modeling-view tool strip. While enabled, drag deltas project onto the guide direction closest to the requested movement.
+- Does not add a side panel tab or a main-toolbar icon button.
 
 ## Requirements and compatibility
 
 - **SDK API range:** `[0.70.17,)`.
 - **Cubism:** All reviewed Editor versions. Native guide hooks are exact reviewed selectors.
-- **Interface mode:** `embedded`.
+- **Interface mode:** `none`.
 - **Plugin dependencies:** None declared.
 
 <!-- compatibility:begin -->
@@ -55,8 +56,8 @@ Enable **Modeling Guide** in **Plugin Management** and restart Cubism Editor if 
 ## How to use
 
 1. Open a model and add guides from the canvas right-click **Guide** submenu as usual.
-2. Edit a guide angle in the **Guide Angles** panel, or select a guide in Guide Settings and drag its diamond handle on the canvas.
-3. Toggle **Direction Constraint** on the main toolbar to constrain dragged objects to the closest guide direction.
+2. Open Guide Settings from the canvas right-click **Guide** submenu. Type a value in the **Angle (°)** column, or press and drag left or right in the cell to adjust the angle. Each guide row owns its own angle.
+3. Toggle the direction-constraint button in the modeling-view tool strip at the top of the canvas to constrain dragged objects to the closest guide direction.
 4. Guide angles persist per model and reload when the project opens.
 
 ## Capabilities
@@ -65,20 +66,21 @@ Enable **Modeling Guide** in **Plugin Management** and restart Cubism Editor if 
 |---|---|
 | `cubism.model.read` | Reads active model identity and native guides. |
 | `cubism.model.write` | Applies runtime guide angles and the direction constraint. |
-| `ui.embedded-panel.contribute` | Adds the Guide Angles panel. |
+| `ui.view-context-menu.contribute` | Adds the direction-constraint toggle to the canvas-top control strip. |
 
 ## Permissions
 
 | Permission | Scope | Why it is requested |
 |---|---|---|
-| `turboism.action.register` | `application` | Registers angle apply and constraint toggle actions. |
-| `turboism.event.subscribe` | `application` | Subscribes to history and document lifecycle events. |
-| `turboism.cubism.project.read` | `application` | Reads active document lifecycle to load angles with projects. |
-| `turboism.cubism.model.read` | `application` | Reads active model identity and guide snapshots. |
-| `turboism.cubism.model.write` | `application` | Sets guide angles and toggles direction constraint. |
-| `turboism.cubism.model.observe` | `application` | Observes native history commits for persistence. |
-| `turboism.ui.toolbar.main.contribute` | `application` | Adds the direction constraint toggle to the main toolbar. |
-| `turboism.ui.panel.contribute` | `application` | Adds the Guide Angles panel. |
+| `turboism.event.subscribe` | `application` | Subscribes to history and document lifecycle events for guide persistence. |
+| `turboism.cubism.project.read` | `application` | Reads the active document lifecycle so guide angles load with each project. |
+| `turboism.cubism.model.read` | `application` | Reads active model identity and native guide snapshots. |
+| `turboism.cubism.model.write` | `application` | Updates runtime guide angles and toggles the movement direction constraint. |
+| `turboism.cubism.model.observe` | `application` | Observes native history commits to persist guide creates, deletes and adjustments. |
+| `turboism.file.read` | `application` | Reads persisted per-model guide angles from plugin storage when a project opens. |
+| `turboism.file.write` | `application` | Writes persisted per-model guide angles to plugin storage after guide changes. |
+| `turboism.ui.toolbar.contribute` | `application` | Adds the direction constraint toggle to the canvas-top control strip. |
+| `turboism.ui.toolbar.main.contribute` | `application` | Admits the shared view-context strip mount for the canvas-top control strip. |
 
 ## Privacy and data
 
@@ -97,20 +99,21 @@ No telemetry is sent by this plugin.
 ## Status and limitations
 
 - Real-host validation on representative Cubism versions is pending.
+- Angles use degrees in the half-open range `[0, 180)`. Editing the guide type still keeps the native type semantics.
 - Native guide colors and memos remain owned by Cubism and are not changed by this plugin.
 
 ## Troubleshooting
 
 - If the plugin reports that the native guide service is unavailable, verify that the Cubism version is in the reviewed release set and restart Cubism.
-- If an angle input is rejected, enter a finite numeric value in degrees.
+- If the direction-constraint button is missing, confirm the plugin is enabled and the active document is a modeling view.
 
 ## Changelog
 
 ### 0.1.0
 
-- Added free-angle native modeling guides with canvas rotation handle and panel angle input.
+- Added free-angle native modeling guides with an editable, drag-adjustable Angle column in native Guide Settings.
 - Added per-model angle persistence and native guide snap support.
-- Added main-toolbar direction constraint toggle.
+- Added a modeling-strip direction-constraint toggle.
 
 ## Support and license
 

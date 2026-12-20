@@ -63,10 +63,9 @@ public record ModelingGuideHostProfile(
     private static final String CANVAS_HEIGHT_GETTER = hostSymbol("modelingGuide.canvasHeightGetter");
     private static final String SNAP_GUIDES_GETTER = hostSymbol("modelingGuide.snapGuideGuidsGetter");
     private static final String VECTOR_CLASS = hostSymbol("modelingGuide.vectorClass");
-    private static final String INPUT_OWNER = hostSymbol("modelingGuide.inputOwner");
-    private static final String INPUT_METHOD = hostSymbol("modelingGuide.inputMethod");
-    private static final String INPUT_DESCRIPTOR = hostSymbol("inputDescriptor");
     private static final String SELECTED_GUIDES_GETTER = hostSymbol("modelingGuide.selectedGuideGuidsGetter");
+    private static final String SETTINGS_PANEL_CLASS = hostSymbol("modelingGuide.settingsPanelClass");
+    private static final String SETTINGS_REBUILD_METHOD = hostSymbol("modelingGuide.settingsRebuildMethod");
 
     private static final String VOID_DESCRIPTOR = "()V";
     private static final String FLOAT_DESCRIPTOR = "()F";
@@ -171,9 +170,10 @@ public record ModelingGuideHostProfile(
         methods.add(new ReviewedHostContract.MethodSignatureSpec(canvasClass(), CANVAS_HEIGHT_GETTER, "()I"));
         methods.add(
                 new ReviewedHostContract.MethodSignatureSpec(drawerClass(), DRAW_LINE_METHOD, DRAW_LINE_DESCRIPTOR));
-        methods.add(new ReviewedHostContract.MethodSignatureSpec(INPUT_OWNER, INPUT_METHOD, INPUT_DESCRIPTOR));
         methods.add(new ReviewedHostContract.MethodSignatureSpec(
                 modelingViewClass(), SELECTED_GUIDES_GETTER, "()" + objectDescriptor(ARRAY_LIST_CLASS)));
+        methods.add(new ReviewedHostContract.MethodSignatureSpec(
+                settingsPanelClass(), settingsRebuildMethod(), VOID_DESCRIPTOR));
         return List.copyOf(methods);
     }
 
@@ -253,18 +253,13 @@ public record ModelingGuideHostProfile(
         return GUIDE_GUID_CLASS;
     }
 
-    /** Returns the modeling view input event owner internal name. */
-    public static String inputOwner() {
-        return INPUT_OWNER;
+    /** Returns the native guide-settings panel class internal name. */
+    public static String settingsPanelClass() {
+        return SETTINGS_PANEL_CLASS;
     }
 
-    /** Returns the modeling view input event method name. */
-    public static String inputMethod() {
-        return INPUT_METHOD;
-    }
-
-    /** Returns the modeling view input event method descriptor. */
-    public static String inputDescriptor() {
-        return INPUT_DESCRIPTOR;
+    /** Returns the native guide-settings table rebuild method name. */
+    public static String settingsRebuildMethod() {
+        return SETTINGS_REBUILD_METHOD;
     }
 }

@@ -38,10 +38,10 @@ final class ModelingGuideNativeMethodTransformerTest {
         assertNotNull(dragOwner);
         assertContains(dragOwner, "constrainDelta");
 
-        final byte[] inputOwner = transformer.transform(
-                null, loader, ModelingGuideHostProfile.inputOwner(), null, null, inputFixture(profile));
-        assertNotNull(inputOwner);
-        assertContains(inputOwner, "guideAxisInput");
+        final byte[] settingsPanel = transformer.transform(
+                null, loader, ModelingGuideHostProfile.settingsPanelClass(), null, null, settingsFixture());
+        assertNotNull(settingsPanel);
+        assertContains(settingsPanel, "GuideSettingsAngleColumn");
 
         assertEquals(ModelingGuideNativeMethodTransformer.Outcome.TARGET_TRANSFORMED, transformer.outcome());
         assertEquals(
@@ -49,7 +49,7 @@ final class ModelingGuideNativeMethodTransformerTest {
                         profile.guideOwner(),
                         profile.snapOwner(),
                         profile.dragDeltaOwner(),
-                        ModelingGuideHostProfile.inputOwner()),
+                        ModelingGuideHostProfile.settingsPanelClass()),
                 transformer.transformedOwners());
     }
 
@@ -150,21 +150,17 @@ final class ModelingGuideNativeMethodTransformerTest {
         return writer.toByteArray();
     }
 
-    private static byte[] inputFixture(final ModelingGuideHostProfile profile) {
+    private static byte[] settingsFixture() {
         final ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
         writer.visit(
                 Opcodes.V1_8,
                 Opcodes.ACC_PUBLIC,
-                ModelingGuideHostProfile.inputOwner(),
+                ModelingGuideHostProfile.settingsPanelClass(),
                 null,
                 "java/lang/Object",
                 null);
         final MethodVisitor visitor = writer.visitMethod(
-                Opcodes.ACC_PUBLIC,
-                ModelingGuideHostProfile.inputMethod(),
-                ModelingGuideHostProfile.inputDescriptor(),
-                null,
-                null);
+                Opcodes.ACC_PRIVATE, ModelingGuideHostProfile.settingsRebuildMethod(), "()V", null, null);
         visitor.visitCode();
         visitor.visitInsn(Opcodes.RETURN);
         visitor.visitMaxs(0, 0);
