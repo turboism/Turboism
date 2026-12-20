@@ -413,12 +413,14 @@ final class KernelStartupSequence {
             bindAutoMeshGuard(runtime, plugins, ingress, scheduler, effectiveLocale.get(), log);
             dev.turboism.adapter.cubism.warpalt.NativeArtMeshSymmetryBridge.bindPersistenceDirectory(
                     layout.runtimeDataDir());
+            final LocalPluginRuntime loadedPlugins = plugins;
             runtime.loadPluginsAfterBootstrap(
                     boundedRuntime -> {
                         beforePlugins.accept(boundedRuntime);
                         startupTimer.completed("runtime-hooks", message -> log.info("startup", message));
                     },
                     boundedRuntime -> {
+                        loadedPlugins.autoMeshSelection().flushLegacyMigration();
                         startupTimer.completed("plugin-loading", message -> log.info("startup", message));
                         afterPlugins.accept(boundedRuntime);
                         startupTimer.completed("hook-binding", message -> log.info("startup", message));

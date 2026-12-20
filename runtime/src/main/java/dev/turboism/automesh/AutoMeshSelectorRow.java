@@ -5,13 +5,17 @@ import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.profile.CubismAutoMeshUiProfile;
 import dev.turboism.sdk.cubism.mesh.automesh.AlgorithmParameterDescriptor;
 import dev.turboism.ui.host.EdtDispatch;
+import dev.turboism.ui.host.SystemDirectoryOpener;
 import java.awt.Component;
 import java.awt.Window;
+import java.io.IOException;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -204,11 +208,14 @@ public final class AutoMeshSelectorRow {
                             owner, message, title, JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE)
                     == JOptionPane.YES_OPTION;
 
+    private static final PresetLocationOpener SYSTEM_LOCATION_OPENER = SystemDirectoryOpener::open;
+
     private final AutoMeshSelectorController controller;
     private final Locale locale;
     private final Consumer<String> diagnostics;
     private final PresetNamePrompt presetNamePrompt;
     private final PresetConfirmationPrompt presetConfirmationPrompt;
+    private final PresetLocationOpener presetLocationOpener;
 
     /**
      * Creates the row renderer of one container.
@@ -219,7 +226,7 @@ public final class AutoMeshSelectorRow {
      */
     public AutoMeshSelectorRow(
             final AutoMeshSelectorController controller, final Locale locale, final Consumer<String> diagnostics) {
-        this(controller, locale, diagnostics, SWING_NAME_PROMPT, SWING_CONFIRMATION_PROMPT);
+        this(controller, locale, diagnostics, SWING_NAME_PROMPT, SWING_CONFIRMATION_PROMPT, SYSTEM_LOCATION_OPENER);
     }
 
     /**
@@ -237,11 +244,32 @@ public final class AutoMeshSelectorRow {
             final Consumer<String> diagnostics,
             final PresetNamePrompt presetNamePrompt,
             final PresetConfirmationPrompt presetConfirmationPrompt) {
+        this(controller, locale, diagnostics, presetNamePrompt, presetConfirmationPrompt, SYSTEM_LOCATION_OPENER);
+    }
+
+    /**
+     * Creates the row renderer with explicit preset prompt and location opener seams.
+     *
+     * @param controller the headless decisions the row renders
+     * @param locale the host-effective locale for the framework's own text
+     * @param diagnostics sink for every refused attach; it must not throw
+     * @param presetNamePrompt prompt that asks for a preset name
+     * @param presetConfirmationPrompt prompt that confirms preset overwrite and delete actions
+     * @param presetLocationOpener action that opens the folder holding the preset store
+     */
+    AutoMeshSelectorRow(
+            final AutoMeshSelectorController controller,
+            final Locale locale,
+            final Consumer<String> diagnostics,
+            final PresetNamePrompt presetNamePrompt,
+            final PresetConfirmationPrompt presetConfirmationPrompt,
+            final PresetLocationOpener presetLocationOpener) {
         this.controller = Objects.requireNonNull(controller, "controller");
         this.locale = locale;
         this.diagnostics = Objects.requireNonNull(diagnostics, "diagnostics");
         this.presetNamePrompt = Objects.requireNonNull(presetNamePrompt, "presetNamePrompt");
         this.presetConfirmationPrompt = Objects.requireNonNull(presetConfirmationPrompt, "presetConfirmationPrompt");
+        this.presetLocationOpener = Objects.requireNonNull(presetLocationOpener, "presetLocationOpener");
     }
 
     /**
@@ -523,11 +551,11 @@ public final class AutoMeshSelectorRow {
                 final Object menu = instantiate(type(BUTTON_MENU_TYPE), TEXT_PARAMETER, MENU_BUTTON_TEXT);
                 final Object rename =
                         buildMenuItem(AutoMeshText.text(locale, AutoMeshParameterDialog.PRESET_RENAME_KEY));
-                final Object restore =
-                        buildMenuItem(textOr(nativeMenuItemText(), AutoMeshParameterDialog.PRESET_RESTORE_KEY));
+                final Object openLocation =
+                        buildMenuItem(textOr(nativeMenuItemText(), AutoMeshParameterDialog.PRESET_OPEN_LOCATION_KEY));
                 invoke(menu, ADD_METHOD, new Class<?>[] {type(MENU_ITEM_TYPE)}, rename);
-                invoke(menu, ADD_METHOD, new Class<?>[] {type(MENU_ITEM_TYPE)}, restore);
-                return new PresetMenu(menu, rename, restore);
+                invoke(menu, ADD_METHOD, new Class<?>[] {type(MENU_ITEM_TYPE)}, openLocation);
+                return new PresetMenu(menu, rename, openLocation);
             } catch (ReflectiveOperationException | RuntimeException | LinkageError refused) {
                 FatalErrors.rethrowIfFatal(refused);
                 diagnostic("auto mesh selector: the host button menu is unavailable, the preset menu is omitted: "
@@ -552,7 +580,11 @@ public final class AutoMeshSelectorRow {
             invoke(overwriteButton, ADD_ON_ACTION, callbackParameter, callback(this::savePreset));
             if (presetMenu.menu() != null) {
                 invoke(presetMenu.renameItem(), ADD_ON_ACTION, callbackParameter, callback(this::renamePreset));
-                invoke(presetMenu.restoreItem(), ADD_ON_ACTION, callbackParameter, callback(this::restorePresets));
+                invoke(
+                        presetMenu.openLocationItem(),
+                        ADD_ON_ACTION,
+                        callbackParameter,
+                        callback(this::openPresetLocation));
             }
         }
 
@@ -569,8 +601,8 @@ public final class AutoMeshSelectorRow {
         /**
          * Applies one preset choice and republishes both plugin groups.
          *
-         * <p>The custom placeholder is not a preset, so choosing it changes no value. The combo then
-         * returns to the entry the selection still names, which keeps the shown preset honest.</p>
+         * <p>Only real presets are listed; an out-of-range index resynchronizes the combo to the live
+         * selection so the shown preset stays honest.</p>
          */
         private void selectPreset(final int index) {
             if (writing) {
@@ -662,11 +694,28 @@ public final class AutoMeshSelectorRow {
             }
         }
 
-        private void restorePresets() {
-            discardPendingParameters();
-            controller.restoreDefaultPresets();
-            refresh();
-            placeNow();
+        /**
+         * Persists pending edits and reveals the folder that holds the preset file.
+         *
+         * <p>The action reveals the shared Auto Mesh preset store, not the session model. The file
+         * is materialized first so a fresh selection still shows a concrete preset file.</p>
+         */
+        private void openPresetLocation() {
+            commitParameters();
+            final Optional<Path> location = controller.persistPresetLocation();
+            if (location.isEmpty()) {
+                diagnostic("auto mesh selector: no preset save location exists for this session");
+                return;
+            }
+            final Path directory = location.get();
+            try {
+                Files.createDirectories(directory);
+                presetLocationOpener.open(directory);
+            } catch (IOException | RuntimeException failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                diagnostic("auto mesh selector: could not open preset save location " + directory + ": "
+                        + describe(failure));
+            }
         }
 
         private String promptName(final String key, final String initialValue) {
@@ -1095,7 +1144,7 @@ public final class AutoMeshSelectorRow {
     private record InlineRow(String parameterId, Object control, ParameterWriter writer) {}
 
     /** The preset menu of one group; every member is {@code null} when the host refuses a menu. */
-    private record PresetMenu(Object menu, Object renameItem, Object restoreItem) {}
+    private record PresetMenu(Object menu, Object renameItem, Object openLocationItem) {}
 
     /** Shows one canonical value in an inline control without reporting it as an edit. */
     @FunctionalInterface
@@ -1113,6 +1162,12 @@ public final class AutoMeshSelectorRow {
     @FunctionalInterface
     interface PresetConfirmationPrompt {
         boolean confirm(Window owner, String title, String message);
+    }
+
+    /** Opens the preset store folder; tests replace the system file manager with a stub. */
+    @FunctionalInterface
+    interface PresetLocationOpener {
+        void open(Path directory) throws IOException;
     }
 
     /**

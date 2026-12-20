@@ -70,6 +70,66 @@ class AutoMeshAlgorithmVocabularyTest {
     }
 
     @Test
+    void nestedObjectArrayAndMapUseCanonicalStrictJsonAndBounds() {
+        final AlgorithmParameterDescriptor.ObjectParameter config = new AlgorithmParameterDescriptor.ObjectParameter(
+                "config",
+                "Config",
+                "",
+                List.of(
+                        new AlgorithmParameterDescriptor.IntParameter("threshold", "Threshold", "", 1, 100, 1, 5),
+                        new AlgorithmParameterDescriptor.DoubleParameter(
+                                "weight", "Weight", "", 0.0d, 10.0d, 0.1d, 2, 1.5d),
+                        new AlgorithmParameterDescriptor.TextParameter("label", "Label", "", 16, "ok")));
+        final AlgorithmParameterDescriptor.ArrayParameter samples = new AlgorithmParameterDescriptor.ArrayParameter(
+                "samples",
+                "Samples",
+                "",
+                new AlgorithmParameterDescriptor.IntParameter("item", "Item", "", 0, 9, 1, 0),
+                1,
+                3,
+                "[1,2]");
+        final AlgorithmParameterDescriptor.MapParameter weights = new AlgorithmParameterDescriptor.MapParameter(
+                "weights",
+                "Weights",
+                "",
+                new AlgorithmParameterDescriptor.DoubleParameter("value", "Value", "", 0.0d, 10.0d, 0.1d, 1, 1.5d),
+                2,
+                "{\"b\":2.0,\"a\":1.5}");
+
+        assertEquals("{\"threshold\":5,\"weight\":1.5,\"label\":\"ok\"}", config.canonicalDefaultValue());
+        assertEquals(
+                "{\"threshold\":7,\"weight\":2,\"label\":\"ok\"}",
+                config.canonicalize("{\"threshold\":7,\"weight\":2.0}"));
+        assertThrows(IllegalArgumentException.class, () -> config.canonicalize("{\"extra\":1}"));
+        assertThrows(IllegalArgumentException.class, () -> config.canonicalize("{\"label\":null}"));
+        assertThrows(IllegalArgumentException.class, () -> config.canonicalize("[]"));
+        assertThrows(IllegalArgumentException.class, () -> config.canonicalize("{\"threshold\":0}"));
+
+        assertEquals("[1,2]", samples.canonicalize("[1, 2]"));
+        assertThrows(IllegalArgumentException.class, () -> samples.canonicalize("[]"));
+        assertThrows(IllegalArgumentException.class, () -> samples.canonicalize("[1,2,3,4]"));
+        assertThrows(IllegalArgumentException.class, () -> samples.canonicalize("[1,10]"));
+
+        assertEquals("{\"a\":1.5,\"b\":2}", weights.canonicalize("{\"b\":2,\"a\":1.50}"));
+        assertThrows(IllegalArgumentException.class, () -> weights.canonicalize("{\"a\":1,\"b\":2,\"c\":3}"));
+        assertThrows(IllegalArgumentException.class, () -> weights.canonicalize("{\"a\":null}"));
+        assertThrows(IllegalArgumentException.class, () -> weights.canonicalize("{\"a\":\"1\"}"));
+    }
+
+    @Test
+    void nestedSchemasEnforceTheDeclaredDepthBound() {
+        AlgorithmParameterDescriptor nested =
+                new AlgorithmParameterDescriptor.TextParameter("leaf", "Leaf", "", 8, "x");
+        for (int level = 1; level < AlgorithmParameterDescriptor.MAX_NESTING_DEPTH; level++) {
+            nested = new AlgorithmParameterDescriptor.ArrayParameter("level" + level, "Level", "", nested, 0, 1);
+        }
+        final AlgorithmParameterDescriptor deepest = nested;
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new AlgorithmParameterDescriptor.ArrayParameter("tooDeep", "Too deep", "", deepest, 0, 1));
+    }
+
+    @Test
     void algorithmSchemaRejectsAmbiguousOrInconsistentDeclarations() {
         assertEquals(List.of(DENSITY, SCALE, FOLLOW, LAYOUT, TAG), algorithm().parameters());
         assertEquals(

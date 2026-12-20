@@ -12,6 +12,7 @@ Turboism 的所有重要变更都记录在本文件中。
 
 - 自动网格 SDK 新增 `AutoMeshCompute.computeBatch`，算法可在单次运行中协调所有选中目标。
 - `AutoMeshAlgorithmRegistry` 新增参数与预设控制方法：`parameterValues`、`presets`、`selectedPresetName`、`selectPreset`、`setParameterValue` 与 `setParameterValues`。
+- 自动网格 SDK 新增 `AlgorithmParameterDescriptor.ObjectParameter`、`ArrayParameter` 与 `MapParameter`，支持严格规范的 JSON 值、组合默认值、受限集合大小以及类型化嵌套 XML 持久化。
 
 ### 变更
 
@@ -29,6 +30,7 @@ Turboism 的所有重要变更都记录在本文件中。
 - 未带归属记录的旧版注入块在关闭 BAT 集成或卸载时会被识别并移除，避免升级后卸载留下指向已删除目录的启动块。
 - 托管启动不再清空继承的 `JAVA_TOOL_OPTIONS`、`_JAVA_OPTIONS`、`JDK_JAVA_OPTIONS`，只剔除 Turboism 自有项，用户自装的 agent 保持生效。
 - 官方 BAT 结构无法识别时，Turboism 原样运行该 BAT 并经 `JAVA_TOOL_OPTIONS` 注入选项，编辑器不会因集成而无法启动。
+- 自动网格预设现在以原生风格的类型化 XML 持久化到 `automesh-presets.xml`，使用 `SerializeFormatVersion:2`、`xs.n` 成员名以及按参数描述符生成的 `<i>`、`<d>`、`<b>`、`<s>` 值类型。现有 `automesh-presets.properties` 会自动迁移；预设菜单的“打开设置文件的保存位置”操作会先写入文件，再打开所在文件夹。
 
 ### 移除
 
@@ -38,7 +40,8 @@ Turboism 的所有重要变更都记录在本文件中。
 
 - 修复外部工具改写官方 BAT 后安装升级报错、卸载被 `ShortcutCleanupFailure` 中止的问题。
 - 卸载在状态文件损坏时仍能完成：宽松读取取回安装根目录并清理可识别的注入块；快捷方式无法还原时只告警，不再中止卸载。README 新增「最终保底：卸载并重装」步骤。
-- 自动网格选择器行的预设按钮现在与原生顺序和操作一致：追加打开命名输入框，删除移除所选预设，覆盖将当前值保存到所选预设。手工编辑会保留上次所选预设作为覆盖目标，因此覆盖会保存编辑后的值并重新选择该预设；删除也作用于该目标。覆盖和删除在操作前会弹出指明目标预设名称的确认框。
+- 自动网格预设现在只列出真实预设，不再显示“自定义”占位项。编辑参数会更新并持久化当前所选预设且保持选中；编辑器启动时会加载持久化的预设列表、选中项和值；选择器行的预设按钮保持原生顺序与操作，覆盖和删除前会弹出指明预设名称的确认框。
+- ACP 声明式 ArtMesh 布点现在基于 ArtMesh 源基础位置空间求解，并通过原生源更新路径写入求解器 UV，使替换后的网格在变形与多关键帧部件上保持纹理。
 
 ## [0.70.16] - 2026-12-18
 

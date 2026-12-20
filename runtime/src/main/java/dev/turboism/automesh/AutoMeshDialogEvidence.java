@@ -99,7 +99,7 @@ final class AutoMeshDialogEvidence {
             return null;
         }
         if (!algorithm.presets().isEmpty()) {
-            controller.selectPreset(1);
+            controller.selectPreset(0);
         }
         controller.savePreset(EVIDENCE_PRESET_NAME, model.get().values());
         final JPanel preview = AutoMeshParameterDialog.buildPreviewPanel(controller, locale);

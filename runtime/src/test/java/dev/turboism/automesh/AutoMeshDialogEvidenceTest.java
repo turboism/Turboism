@@ -118,9 +118,9 @@ class AutoMeshDialogEvidenceTest {
                 () -> AutoMeshParameterDialog.buildPreviewPanel(controller, Locale.ENGLISH));
 
         assertEquals(
-                List.of("Custom", "Fine", "Coarse", EVIDENCE_PRESET),
+                List.of("Fine", "Coarse", EVIDENCE_PRESET),
                 comboItems(preview),
-                "the combo must lead with the hand-edit placeholder and then list the user presets");
+                "the combo must list only the declared and user presets");
         assertTrue(
                 buttonTexts(preview).containsAll(PRESET_BUTTON_TEXT),
                 "the preset bar must render every action, found: " + buttonTexts(preview));

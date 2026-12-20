@@ -2,6 +2,7 @@ package dev.turboism.automesh;
 
 import dev.turboism.sdk.cubism.mesh.automesh.AlgorithmPreset;
 import dev.turboism.sdk.cubism.mesh.automesh.AutoMeshAlgorithm;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -34,9 +35,8 @@ public final class AutoMeshSelectorController {
     }
 
     private static final String NATIVE_LABEL_KEY = "selector.algorithm.native";
-    private static final String NO_PRESET_KEY = "selector.preset.none";
     private static final int NATIVE_INDEX = 0;
-    private static final int NO_PRESET_INDEX = 0;
+    private static final int NO_PRESET_INDEX = -1;
 
     private final AutoMeshSelectorSource source;
     private final Locale locale;
@@ -101,23 +101,19 @@ public final class AutoMeshSelectorController {
     /**
      * Lists the preset combo entries of the selected algorithm.
      *
-     * <p>The first entry is always the "custom" placeholder, because hand-edited values are not a
-     * preset. An algorithm that declares no preset therefore shows one entry instead of an empty
-     * combo.</p>
+     * <p>Only real presets are listed; an edited value stays in whichever preset is selected. An
+     * algorithm that declares no preset therefore shows an empty combo.</p>
      *
      * <p>The entries come from the selection state, not from the algorithm's declaration, because
      * the user's added and renamed presets are what the combo must offer.</p>
      *
-     * @return the preset entries, the custom placeholder first
+     * @return the preset entries in declaration order, empty when no algorithm or preset exists
      */
     public List<String> presetEntries() {
-        final List<String> entries = new ArrayList<>();
-        entries.add(AutoMeshText.text(locale, NO_PRESET_KEY));
-        presets().stream().map(AlgorithmPreset::name).forEach(entries::add);
-        return List.copyOf(entries);
+        return presets().stream().map(AlgorithmPreset::name).toList();
     }
 
-    /** @return the index of the preset the selection names, or {@code 0} for hand-edited values */
+    /** @return the index of the selected preset, or {@code -1} when no preset is selected */
     public int selectedPresetIndex() {
         final Optional<AutoMeshAlgorithm> algorithm = selectedAlgorithm();
         if (algorithm.isEmpty()) {
@@ -131,7 +127,7 @@ public final class AutoMeshSelectorController {
         final List<AlgorithmPreset> presets = source.selection().presets(algorithm.get());
         for (int index = 0; index < presets.size(); index++) {
             if (presets.get(index).name().equals(chosen.get())) {
-                return index + 1;
+                return index;
             }
         }
         return NO_PRESET_INDEX;
@@ -140,19 +136,19 @@ public final class AutoMeshSelectorController {
     /**
      * Applies one preset choice.
      *
-     * @param index the chosen preset index; {@code 0} is the custom placeholder and changes nothing
+     * @param index the chosen preset index; an out-of-range index changes nothing
      * @return {@code true} when a preset was applied
      */
     public boolean selectPreset(final int index) {
         final Optional<AutoMeshAlgorithm> algorithm = selectedAlgorithm();
-        if (algorithm.isEmpty() || index <= NO_PRESET_INDEX) {
+        if (algorithm.isEmpty() || index < 0) {
             return false;
         }
         final List<AlgorithmPreset> presets = source.selection().presets(algorithm.get());
-        if (index > presets.size()) {
+        if (index >= presets.size()) {
             return false;
         }
-        source.selection().selectPreset(algorithm.get(), presets.get(index - 1).name());
+        source.selection().selectPreset(algorithm.get(), presets.get(index).name());
         return true;
     }
 
@@ -228,6 +224,15 @@ public final class AutoMeshSelectorController {
         return selectedAlgorithm()
                 .map(algorithm -> source.selection().restoreDefaultPresets(algorithm))
                 .orElse(List.of());
+    }
+
+    /**
+     * Writes the current preset state and returns the folder containing the preset file.
+     *
+     * @return the preset store folder, or empty when the preset store is in-memory
+     */
+    public Optional<Path> persistPresetLocation() {
+        return source.selection().persistPresetLocation();
     }
 
     /**

@@ -16,8 +16,9 @@ import java.util.Objects;
  * <p>Canonical text is the one form a value takes in {@link AlgorithmPreset} values and in {@link
  * AutoMeshRequest#parameterValues()}: a plain decimal integer, a plain decimal number with at most
  * the declared {@code decimals} fractional digits, {@code true} or {@code false}, an exact option
- * value, or the text itself. {@link #canonicalize(String)} both validates and normalizes that form,
- * so a successful call means the value is inside bounds and step-aligned.</p>
+ * value, the text itself, or strict canonical JSON for an {@code ObjectParameter},
+ * {@code ArrayParameter} or {@code MapParameter}. {@link #canonicalize(String)} both validates and
+ * normalizes that form, so a successful call means the value is inside bounds and step-aligned.</p>
  *
  * <p>Values that cannot be described by a static descriptor — a parameter that depends on the
  * selected ArtMesh, for example — are deliberately out of scope: the framework validates every
@@ -30,13 +31,28 @@ public sealed interface AlgorithmParameterDescriptor
                 AlgorithmParameterDescriptor.DoubleParameter,
                 AlgorithmParameterDescriptor.BoolParameter,
                 AlgorithmParameterDescriptor.EnumParameter,
-                AlgorithmParameterDescriptor.TextParameter {
+                AlgorithmParameterDescriptor.TextParameter,
+                AlgorithmParameterDescriptor.ObjectParameter,
+                AlgorithmParameterDescriptor.ArrayParameter,
+                AlgorithmParameterDescriptor.MapParameter {
 
     /** Most selectable options a {@link EnumParameter} may declare. */
     int MAX_OPTIONS = 128;
 
     /** Most fractional digits a {@link DoubleParameter} may declare. */
     int MAX_DECIMALS = 9;
+
+    /** Deepest nested descriptor chain an algorithm may declare. */
+    int MAX_NESTING_DEPTH = 8;
+
+    /** Most fields an {@link ObjectParameter} may declare. */
+    int MAX_OBJECT_FIELDS = 64;
+
+    /** Most items an {@link ArrayParameter} or entries a {@link MapParameter} may hold. */
+    int MAX_COLLECTION_ITEMS = 256;
+
+    /** Longest accepted canonical JSON text for an object, array or map value. */
+    int MAX_STRUCTURED_VALUE_LENGTH = 65536;
 
     /** Stable key of this parameter inside its algorithm. */
     String id();
@@ -282,6 +298,180 @@ public sealed interface AlgorithmParameterDescriptor
                 throw new IllegalArgumentException("value must contain at most " + maxLength + " characters");
             }
             return value;
+        }
+    }
+
+    /**
+     * A nested object rendered as a structured field group and stored as canonical JSON text.
+     *
+     * <p>Fields are validated recursively and written in declaration order. A value may omit
+     * fields; omitted fields receive their canonical defaults. Unknown fields, duplicate keys and
+     * {@code null} field values are rejected.</p>
+     */
+    record ObjectParameter(
+            String id, String label, String description, List<AlgorithmParameterDescriptor> fields, String defaultValue)
+            implements AlgorithmParameterDescriptor {
+
+        public ObjectParameter {
+            id = AutoMeshContracts.requireId(id, "id");
+            label = AutoMeshContracts.requireText(label, "label", AutoMeshContracts.MAX_LABEL_LENGTH);
+            description = AutoMeshContracts.requireDescription(description);
+            fields = List.copyOf(Objects.requireNonNull(fields, "fields"));
+            AutoMeshNestedValues.requireObjectFields(fields);
+            defaultValue = defaultValue == null
+                    ? AutoMeshNestedValues.defaultObject(fields)
+                    : AutoMeshNestedValues.canonicalObject(fields, defaultValue);
+        }
+
+        /**
+         * Creates an object parameter whose default uses every field default.
+         *
+         * @param id parameter id
+         * @param label user-visible label
+         * @param description supporting text, or an empty string
+         * @param fields declared nested fields
+         */
+        public ObjectParameter(
+                final String id,
+                final String label,
+                final String description,
+                final List<AlgorithmParameterDescriptor> fields) {
+            this(id, label, description, fields, null);
+        }
+
+        @Override
+        public String canonicalDefaultValue() {
+            return defaultValue;
+        }
+
+        @Override
+        public String canonicalize(final String value) {
+            return AutoMeshNestedValues.canonicalObject(fields, value);
+        }
+    }
+
+    /**
+     * A bounded array rendered as canonical JSON text and stored as a native array list.
+     *
+     * <p>Every element is canonicalized by the declared element descriptor. Item count must stay
+     * inside {@code [minItems, maxItems]}; the canonical root is always a JSON array.</p>
+     */
+    record ArrayParameter(
+            String id,
+            String label,
+            String description,
+            AlgorithmParameterDescriptor element,
+            int minItems,
+            int maxItems,
+            String defaultValue)
+            implements AlgorithmParameterDescriptor {
+
+        public ArrayParameter {
+            id = AutoMeshContracts.requireId(id, "id");
+            label = AutoMeshContracts.requireText(label, "label", AutoMeshContracts.MAX_LABEL_LENGTH);
+            description = AutoMeshContracts.requireDescription(description);
+            element = Objects.requireNonNull(element, "element");
+            if (minItems < 0 || maxItems < minItems || maxItems > MAX_COLLECTION_ITEMS) {
+                throw new IllegalArgumentException(
+                        "item bounds must satisfy 0 <= minItems <= maxItems <= " + MAX_COLLECTION_ITEMS);
+            }
+            AutoMeshNestedValues.requireElementDepth(element, "array");
+            if (defaultValue == null) {
+                if (minItems > 0) {
+                    throw new IllegalArgumentException("defaultValue must contain at least " + minItems + " items");
+                }
+                defaultValue = "[]";
+            } else {
+                defaultValue = AutoMeshNestedValues.canonicalArray(element, minItems, maxItems, defaultValue);
+            }
+        }
+
+        /**
+         * Creates an array parameter whose default is empty.
+         *
+         * @param id parameter id
+         * @param label user-visible label
+         * @param description supporting text, or an empty string
+         * @param element schema of every array element
+         * @param minItems minimum item count
+         * @param maxItems maximum item count
+         */
+        public ArrayParameter(
+                final String id,
+                final String label,
+                final String description,
+                final AlgorithmParameterDescriptor element,
+                final int minItems,
+                final int maxItems) {
+            this(id, label, description, element, minItems, maxItems, null);
+        }
+
+        @Override
+        public String canonicalDefaultValue() {
+            return defaultValue;
+        }
+
+        @Override
+        public String canonicalize(final String value) {
+            return AutoMeshNestedValues.canonicalArray(element, minItems, maxItems, value);
+        }
+    }
+
+    /**
+     * A bounded string-keyed map rendered as canonical JSON text and stored sorted by key.
+     *
+     * <p>Every map value is canonicalized by the declared value descriptor. A {@code null} value
+     * is rejected; entries are emitted in ascending key order so equal maps share one canonical
+     * text form.</p>
+     */
+    record MapParameter(
+            String id,
+            String label,
+            String description,
+            AlgorithmParameterDescriptor value,
+            int maxEntries,
+            String defaultValue)
+            implements AlgorithmParameterDescriptor {
+
+        public MapParameter {
+            id = AutoMeshContracts.requireId(id, "id");
+            label = AutoMeshContracts.requireText(label, "label", AutoMeshContracts.MAX_LABEL_LENGTH);
+            description = AutoMeshContracts.requireDescription(description);
+            value = Objects.requireNonNull(value, "value");
+            if (maxEntries < 0 || maxEntries > MAX_COLLECTION_ITEMS) {
+                throw new IllegalArgumentException("maxEntries must be between 0 and " + MAX_COLLECTION_ITEMS);
+            }
+            AutoMeshNestedValues.requireElementDepth(value, "map");
+            defaultValue =
+                    defaultValue == null ? "{}" : AutoMeshNestedValues.canonicalMap(value, maxEntries, defaultValue);
+        }
+
+        /**
+         * Creates a map parameter whose default is an empty map.
+         *
+         * @param id parameter id
+         * @param label user-visible label
+         * @param description supporting text, or an empty string
+         * @param value schema of every map value
+         * @param maxEntries maximum entry count
+         */
+        public MapParameter(
+                final String id,
+                final String label,
+                final String description,
+                final AlgorithmParameterDescriptor value,
+                final int maxEntries) {
+            this(id, label, description, value, maxEntries, null);
+        }
+
+        @Override
+        public String canonicalDefaultValue() {
+            return defaultValue;
+        }
+
+        @Override
+        public String canonicalize(final String text) {
+            return AutoMeshNestedValues.canonicalMap(value, maxEntries, text);
         }
     }
 }

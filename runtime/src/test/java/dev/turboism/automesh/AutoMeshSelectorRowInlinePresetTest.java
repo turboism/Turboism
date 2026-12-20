@@ -50,7 +50,7 @@ class AutoMeshSelectorRowInlinePresetTest {
     Path tempDir;
 
     @Test
-    void switchingPresetFromCustomUpdatesComboAndParameterControls() throws Exception {
+    void editingASelectedPresetUpdatesItAndSwitchingPresetsKeepsSelection() throws Exception {
         try (HostHarness harness = HostHarness.compile(tempDir)) {
             final AutoMeshAlgorithmCatalog catalog = new AutoMeshAlgorithmCatalog();
             final AutoMeshSelectionState selection = new AutoMeshSelectionState(catalog);
@@ -67,8 +67,10 @@ class AutoMeshSelectorRowInlinePresetTest {
             final List<?> groups = harness.centreChildren(panel);
             final Object presetCombo = harness.firstWidget(groups.get(2), "com.live2d.ui.control.CComboBox");
             assertNotNull(presetCombo);
+            assertEquals(List.of("Sparse", "Detailed"), harness.comboItems(presetCombo));
+            assertEquals(0, harness.selectedIndex(presetCombo));
+            assertEquals(Optional.of("Sparse"), selection.selectedPresetName(ALGORITHM_ID));
 
-            // Simulate user editing a parameter first so selection enters Custom (index 0).
             final Object settingsGroup = groups.get(4);
             final Object spacingSlider = harness.controlAtRow(settingsGroup, 0);
             final Object autoCheck = harness.controlAtRow(settingsGroup, 1);
@@ -80,13 +82,18 @@ class AutoMeshSelectorRowInlinePresetTest {
             assertTrue(harness.isEnabled(spacingSlider), "autoSpacing=false must enable spacing control");
 
             SwingUtilities.invokeAndWait(() -> harness.changeIntSlider(levelSlider, 3));
-            assertEquals(Optional.empty(), selection.selectedPresetName(ALGORITHM_ID));
-            assertEquals(0, harness.selectedIndex(presetCombo));
+            assertEquals(
+                    Optional.of("Sparse"),
+                    selection.selectedPresetName(ALGORITHM_ID),
+                    "an edit must stay on the selected preset instead of switching to a custom placeholder");
+            assertEquals(0, harness.selectedIndex(presetCombo), "the combo must keep the selected preset");
+            assertEquals("3", presetValues(selection, algorithm(), "Sparse").get("level"));
+            assertEquals("false", presetValues(selection, algorithm(), "Sparse").get("autoSpacing"));
 
-            // Switch to "Detailed" (index 2) — must stay on index 2 instead of snapping back to Custom.
-            SwingUtilities.invokeAndWait(() -> harness.selectCombo(presetCombo, 2));
+            // Switch to "Detailed" (index 1) and confirm its values reach the controls and selection.
+            SwingUtilities.invokeAndWait(() -> harness.selectCombo(presetCombo, 1));
             assertEquals(Optional.of("Detailed"), selection.selectedPresetName(ALGORITHM_ID));
-            assertEquals(2, harness.selectedIndex(presetCombo));
+            assertEquals(1, harness.selectedIndex(presetCombo));
 
             final Object updatedSpacing = harness.controlAtRow(settingsGroup, 0);
             final Object updatedLevel = harness.controlAtRow(settingsGroup, 2);
@@ -98,7 +105,7 @@ class AutoMeshSelectorRowInlinePresetTest {
     }
 
     @Test
-    void deletingAndRestoringPresetsUpdatesComboAndSelection() throws Exception {
+    void deletingAndOpeningLocationPreservesTheDeletedPreset() throws Exception {
         try (HostHarness harness = HostHarness.compile(tempDir)) {
             final AutoMeshAlgorithmCatalog catalog = new AutoMeshAlgorithmCatalog();
             final AutoMeshSelectionState selection = new AutoMeshSelectionState(catalog);
@@ -112,7 +119,10 @@ class AutoMeshSelectorRowInlinePresetTest {
                     Locale.ENGLISH,
                     msg -> {},
                     (owner, title, initialValue) -> NEW_PRESET_NAME,
-                    (owner, title, message) -> true);
+                    (owner, title, message) -> true,
+                    directory -> {
+                        throw new AssertionError("an in-memory store has no location to open");
+                    });
 
             final Object panel = harness.buildInlinePanel();
             SwingUtilities.invokeAndWait(() -> row.attach(panel));
@@ -126,16 +136,62 @@ class AutoMeshSelectorRowInlinePresetTest {
 
             SwingUtilities.invokeAndWait(() -> harness.clickButton(deleteButton));
             assertEquals(Optional.of("Sparse"), selection.selectedPresetName(ALGORITHM_ID));
-            assertEquals(1, harness.selectedIndex(presetCombo));
-            assertEquals(List.of("Custom", "Sparse"), harness.comboItems(presetCombo));
+            assertEquals(0, harness.selectedIndex(presetCombo));
+            assertEquals(List.of("Sparse"), harness.comboItems(presetCombo));
 
             final Object menu = harness.firstWidget(presetGroup, "com.live2d.ui.menu.CButtonMenu");
             assertNotNull(menu);
-            final Object restoreItem = harness.menuItemAt(menu, 1);
-            SwingUtilities.invokeAndWait(() -> harness.clickButton(restoreItem));
+            final Object openLocationItem = harness.menuItemAt(menu, 1);
+            assertEquals(
+                    AutoMeshText.text(Locale.ENGLISH, AutoMeshParameterDialog.PRESET_OPEN_LOCATION_KEY),
+                    harness.text(openLocationItem),
+                    "the second menu item must name the save location action");
+            SwingUtilities.invokeAndWait(() -> harness.clickButton(openLocationItem));
             assertEquals(Optional.of("Sparse"), selection.selectedPresetName(ALGORITHM_ID));
-            assertEquals(1, harness.selectedIndex(presetCombo));
-            assertEquals(List.of("Custom", "Sparse", "Detailed"), harness.comboItems(presetCombo));
+            assertEquals(0, harness.selectedIndex(presetCombo));
+            assertEquals(
+                    List.of("Sparse"),
+                    harness.comboItems(presetCombo),
+                    "opening the save location must not restore deleted presets");
+        }
+    }
+
+    @Test
+    void openLocationMenuMaterializesTheStoreAndOpensItsFolder() throws Exception {
+        try (HostHarness harness = HostHarness.compile(tempDir)) {
+            final Path storeFile = tempDir.resolve("state").resolve("runtime").resolve("automesh-presets.xml");
+            final AutoMeshAlgorithmCatalog catalog = new AutoMeshAlgorithmCatalog();
+            final AutoMeshSelectionState selection =
+                    new AutoMeshSelectionState(catalog, new AutoMeshPresetStore(storeFile, message -> {}));
+            catalog.register(algorithm(), "plugin", 1L, () -> true);
+            selection.selectAlgorithm(ALGORITHM_ID);
+            final AtomicInteger placements = new AtomicInteger();
+            final AutoMeshSelectorController controller = controller(catalog, selection, placements);
+            final List<String> diagnostics = new ArrayList<>();
+            final List<Path> opened = new ArrayList<>();
+            final AutoMeshSelectorRow row = new AutoMeshSelectorRow(
+                    controller,
+                    Locale.ENGLISH,
+                    diagnostics::add,
+                    (owner, title, initialValue) -> NEW_PRESET_NAME,
+                    (owner, title, message) -> true,
+                    opened::add);
+
+            final Object panel = harness.buildInlinePanel();
+            SwingUtilities.invokeAndWait(() -> row.attach(panel));
+            SwingUtilities.invokeAndWait(() -> {});
+
+            final List<?> groups = harness.centreChildren(panel);
+            final Object presetGroup = groups.get(2);
+            final Object menu = harness.firstWidget(presetGroup, "com.live2d.ui.menu.CButtonMenu");
+            final Object openLocationItem = harness.menuItemAt(menu, 1);
+            diagnostics.clear();
+            SwingUtilities.invokeAndWait(() -> harness.clickButton(openLocationItem));
+
+            assertEquals(List.of(storeFile.getParent()), opened, "the menu must reveal the preset store folder");
+            assertTrue(Files.isRegularFile(storeFile), "revealing the location must materialize the store file");
+            assertTrue(Files.isDirectory(storeFile.getParent()), "the opened save location must exist");
+            assertEquals(List.of(), diagnostics, "a valid preset store location must open without diagnostics");
         }
     }
 
@@ -168,16 +224,22 @@ class AutoMeshSelectorRowInlinePresetTest {
             final List<?> groups = harness.centreChildren(panel);
             final Object settingsGroup = groups.get(4);
             final Object levelSlider = harness.controlAtRow(settingsGroup, 2);
-            SwingUtilities.invokeAndWait(() -> harness.changeIntSlider(levelSlider, 2));
             final Map<String, String> originalDetailed = presetValues(selection, algorithm, "Detailed");
+            SwingUtilities.invokeAndWait(() -> harness.changeIntSlider(levelSlider, 2));
+            assertEquals(
+                    Optional.of("Detailed"),
+                    selection.selectedPresetName(ALGORITHM_ID),
+                    "an edit keeps the selected preset");
+            final Map<String, String> editedDetailed = presetValues(selection, algorithm, "Detailed");
+            assertFalse(originalDetailed.equals(editedDetailed), "the edit must reach the selected preset");
             final List<Object> pluginButtons = harness.buttons(groups.get(2));
 
             SwingUtilities.invokeAndWait(() -> harness.clickButton(pluginButtons.get(2)));
             assertEquals(
-                    originalDetailed,
+                    editedDetailed,
                     presetValues(selection, algorithm, "Detailed"),
-                    "a cancelled Overwrite must leave the preset unchanged");
-            assertEquals(Optional.empty(), selection.selectedPresetName(ALGORITHM_ID));
+                    "a cancelled Overwrite must leave the edited preset unchanged");
+            assertEquals(Optional.of("Detailed"), selection.selectedPresetName(ALGORITHM_ID));
 
             SwingUtilities.invokeAndWait(() -> harness.clickButton(pluginButtons.get(1)));
             assertEquals(
@@ -246,24 +308,24 @@ class AutoMeshSelectorRowInlinePresetTest {
             final Object levelSlider = harness.controlAtRow(settingsGroup, 2);
             SwingUtilities.invokeAndWait(() -> harness.changeIntSlider(levelSlider, 2));
             assertEquals(
-                    Optional.empty(),
+                    Optional.of("Detailed"),
                     selection.selectedPresetName(ALGORITHM_ID),
-                    "a hand edit clears the selected preset name");
+                    "a parameter edit keeps the selected preset name");
+            assertTrue(harness.isEnabled(pluginButtons.get(1)), "Delete must stay enabled while a preset is selected");
             assertTrue(
-                    harness.isEnabled(pluginButtons.get(1)),
-                    "Delete must stay enabled while an overwrite target exists");
-            assertTrue(
-                    harness.isEnabled(pluginButtons.get(2)),
-                    "Overwrite must stay enabled while an overwrite target exists");
+                    harness.isEnabled(pluginButtons.get(2)), "Overwrite must stay enabled while a preset is selected");
             final Map<String, String> editedValues = selection.parameterValues(algorithm);
             assertEquals("2", editedValues.get("level"));
-
+            assertEquals(
+                    editedValues,
+                    presetValues(selection, algorithm, "Detailed"),
+                    "an edit must write directly into the selected preset");
             SwingUtilities.invokeAndWait(() -> harness.clickButton(pluginButtons.get(2)));
             assertEquals(Optional.of("Detailed"), selection.selectedPresetName(ALGORITHM_ID));
             assertEquals(
                     editedValues,
                     presetValues(selection, algorithm, "Detailed"),
-                    "Overwrite must save the edited values into the selected preset and reselect it");
+                    "Overwrite must keep the edited values in the selected preset");
             assertTrue(prompts.isEmpty(), "Overwrite must not open a name prompt");
             assertEquals(
                     List.of(AutoMeshText.format(

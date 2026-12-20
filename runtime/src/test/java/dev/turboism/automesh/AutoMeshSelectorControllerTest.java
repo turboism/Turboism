@@ -71,7 +71,7 @@ class AutoMeshSelectorControllerTest {
         assertEquals(1, controller.selectedAlgorithmIndex(), "the combo must show the chosen entry");
         assertTrue(controller.parametersAvailable(), "the chosen algorithm declares parameters");
         final AutoMeshParameterModel model = controller.parameterModel().orElseThrow();
-        assertEquals("48", model.values().get("density"), "the model starts from the declared default");
+        assertEquals("96", model.values().get("density"), "the model starts from the first preset");
     }
 
     @Test
@@ -95,18 +95,20 @@ class AutoMeshSelectorControllerTest {
     }
 
     @Test
-    void thePresetComboLeadsWithTheCustomPlaceholder() {
+    void thePresetComboListsOnlyRealPresetsAndSelectsTheFirst() {
         catalog.register(algorithm(), "plugin", 1L, () -> true);
         final AutoMeshSelectorController controller = controller();
 
-        assertEquals(List.of("Custom"), controller.presetEntries(), "no algorithm selected means no preset");
+        assertEquals(List.of(), controller.presetEntries(), "no algorithm selected means no preset");
+        assertEquals(-1, controller.selectedPresetIndex(), "no algorithm selected means no preset index");
 
         controller.selectAlgorithm(1);
         assertEquals(
-                List.of("Custom", "Dense", "Coarse"),
+                List.of("Dense", "Coarse"),
                 controller.presetEntries(),
-                "the declared presets follow the placeholder in declaration order");
-        assertEquals(0, controller.selectedPresetIndex(), "hand-edited values select the placeholder");
+                "the declared presets appear in declaration order without a custom placeholder");
+        assertEquals(0, controller.selectedPresetIndex(), "the first preset is selected by default");
+        assertEquals(Optional.of("Dense"), controller.selectedPresetName());
     }
 
     @Test
@@ -115,41 +117,39 @@ class AutoMeshSelectorControllerTest {
         final AutoMeshSelectorController controller = controller();
         controller.selectAlgorithm(1);
 
-        assertTrue(controller.selectPreset(1), "the first declared preset must apply");
+        assertTrue(controller.selectPreset(1), "the second declared preset must apply");
         assertEquals(1, controller.selectedPresetIndex(), "the combo must show the applied preset");
         assertEquals(
-                "Dense",
-                catalog.find(ALGORITHM_ID).orElseThrow().presets().get(0).name());
+                "Coarse",
+                catalog.find(ALGORITHM_ID).orElseThrow().presets().get(1).name());
         final AutoMeshParameterModel model = controller.parameterModel().orElseThrow();
-        assertEquals("96", model.values().get("density"), "the preset value must reach the model");
+        assertEquals("16", model.values().get("density"), "the preset value must reach the model");
     }
 
     @Test
-    void theCustomPlaceholderChangesNothing() {
+    void anOutOfRangePresetIndexChangesNothing() {
         catalog.register(algorithm(), "plugin", 1L, () -> true);
         final AutoMeshSelectorController controller = controller();
         controller.selectAlgorithm(1);
-        controller.selectPreset(1);
 
-        assertFalse(controller.selectPreset(0), "the placeholder is not a preset");
-        assertEquals(1, controller.selectedPresetIndex(), "the applied preset must stay selected");
+        assertFalse(controller.selectPreset(-1), "a negative index is not a preset");
+        assertFalse(controller.selectPreset(99), "an index past the listing is not a preset");
+        assertEquals(0, controller.selectedPresetIndex(), "the selected preset must stay selected");
     }
 
     @Test
-    void storingParametersDropsThePresetName() {
+    void storingParametersUpdatesTheSelectedPreset() {
         catalog.register(algorithm(), "plugin", 1L, () -> true);
         final AutoMeshSelectorController controller = controller();
         controller.selectAlgorithm(1);
-        controller.selectPreset(1);
         final AutoMeshAlgorithm algorithm = controller.selectedAlgorithm().orElseThrow();
 
         controller.storeParameters(algorithm, Map.of("density", "64"));
 
-        assertEquals(0, controller.selectedPresetIndex(), "a hand-edited value is not a preset");
-        assertEquals(
-                "64",
-                controller.parameterModel().orElseThrow().values().get("density"),
-                "the hand-edited value must reach the model");
+        assertEquals(0, controller.selectedPresetIndex(), "the selected preset stays selected");
+        assertEquals(Optional.of("Dense"), controller.selectedPresetName());
+        assertEquals("64", controller.parameterModel().orElseThrow().values().get("density"));
+        assertEquals("64", controller.presets().get(0).values().get("density"));
     }
 
     @Test
@@ -160,9 +160,9 @@ class AutoMeshSelectorControllerTest {
 
         assertTrue(controller.savePreset("Mine", Map.of("density", "104")).isPresent());
 
-        assertEquals(List.of("Custom", "Dense", "Coarse", "Mine"), controller.presetEntries());
+        assertEquals(List.of("Dense", "Coarse", "Mine"), controller.presetEntries());
         assertEquals(Optional.of("Mine"), controller.selectedPresetName());
-        assertEquals(3, controller.selectedPresetIndex(), "the combo must show the saved preset");
+        assertEquals(2, controller.selectedPresetIndex(), "the combo must show the saved preset");
         assertEquals(
                 List.of("Dense", "Coarse", "Mine"),
                 controller.presets().stream().map(AlgorithmPreset::name).toList());
@@ -173,12 +173,12 @@ class AutoMeshSelectorControllerTest {
         catalog.register(algorithm(), "plugin", 1L, () -> true);
         final AutoMeshSelectorController controller = controller();
         controller.selectAlgorithm(1);
-        controller.selectPreset(1);
+        controller.selectPreset(0);
 
         assertTrue(controller.renamePreset("Dense", "Denser").isPresent());
 
-        assertEquals(List.of("Custom", "Denser", "Coarse"), controller.presetEntries());
-        assertEquals(1, controller.selectedPresetIndex(), "a renamed preset keeps its position");
+        assertEquals(List.of("Denser", "Coarse"), controller.presetEntries());
+        assertEquals(0, controller.selectedPresetIndex(), "a renamed preset keeps its position");
         assertEquals(Optional.of("Denser"), controller.selectedPresetName());
     }
 
@@ -187,11 +187,12 @@ class AutoMeshSelectorControllerTest {
         catalog.register(algorithm(), "plugin", 1L, () -> true);
         final AutoMeshSelectorController controller = controller();
         controller.selectAlgorithm(1);
-        controller.selectPreset(1);
+        controller.selectPreset(0);
 
         assertTrue(controller.deletePreset("Dense"), "the selected preset must delete");
-        assertEquals(List.of("Custom", "Coarse"), controller.presetEntries());
+        assertEquals(List.of("Coarse"), controller.presetEntries());
         assertEquals(Optional.of("Coarse"), controller.selectedPresetName(), "the neighbour takes over");
+        assertEquals(0, controller.selectedPresetIndex());
 
         assertEquals(
                 List.of("Dense", "Coarse"),
@@ -200,6 +201,7 @@ class AutoMeshSelectorControllerTest {
                         .toList(),
                 "restoring returns the plugin's own list");
         assertEquals(Optional.of("Dense"), controller.selectedPresetName());
+        assertEquals(0, controller.selectedPresetIndex());
     }
 
     @Test
@@ -208,6 +210,7 @@ class AutoMeshSelectorControllerTest {
 
         assertTrue(controller.presets().isEmpty());
         assertTrue(controller.selectedPresetName().isEmpty());
+        assertFalse(controller.selectPreset(0));
         assertTrue(controller.savePreset("Mine", Map.of()).isEmpty());
         assertTrue(controller.renamePreset("Dense", "Denser").isEmpty());
         assertFalse(controller.deletePreset("Dense"));

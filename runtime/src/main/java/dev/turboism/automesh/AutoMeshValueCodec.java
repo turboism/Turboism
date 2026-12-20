@@ -3,6 +3,7 @@ package dev.turboism.automesh;
 import dev.turboism.sdk.cubism.mesh.automesh.AlgorithmParameterDescriptor;
 import dev.turboism.sdk.cubism.mesh.automesh.AlgorithmPreset;
 import dev.turboism.sdk.cubism.mesh.automesh.AutoMeshAlgorithm;
+import dev.turboism.sdk.json.Json;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
@@ -160,7 +161,107 @@ public final class AutoMeshValueCodec {
         if (parameter instanceof AlgorithmParameterDescriptor.EnumParameter) {
             return new Value.EnumValue(parameterId, canonical);
         }
-        return new Value.TextValue(parameterId, canonical);
+        if (parameter instanceof AlgorithmParameterDescriptor.TextParameter) {
+            return new Value.TextValue(parameterId, canonical);
+        }
+        if (parameter instanceof AlgorithmParameterDescriptor.ObjectParameter object) {
+            return new Value.ObjectValue(
+                    parameterId, requireMap(parseCanonicalJsonValue(object, canonical), parameterId));
+        }
+        if (parameter instanceof AlgorithmParameterDescriptor.ArrayParameter array) {
+            return new Value.ArrayValue(
+                    parameterId, requireList(parseCanonicalJsonValue(array, canonical), parameterId));
+        }
+        return new Value.MapValue(parameterId, requireMap(parseCanonicalJsonValue(parameter, canonical), parameterId));
+    }
+
+    private static Object parseCanonicalJsonValue(
+            final AlgorithmParameterDescriptor descriptor, final String canonical) {
+        if (descriptor instanceof AlgorithmParameterDescriptor.IntParameter) {
+            return Long.parseLong(canonical);
+        }
+        if (descriptor instanceof AlgorithmParameterDescriptor.DoubleParameter) {
+            return new BigDecimal(canonical);
+        }
+        if (descriptor instanceof AlgorithmParameterDescriptor.BoolParameter) {
+            return Boolean.valueOf(canonical);
+        }
+        if (descriptor instanceof AlgorithmParameterDescriptor.EnumParameter
+                || descriptor instanceof AlgorithmParameterDescriptor.TextParameter) {
+            return canonical;
+        }
+        if (descriptor instanceof AlgorithmParameterDescriptor.ObjectParameter object) {
+            final Map<String, ?> raw = Json.parseObject(canonical);
+            final LinkedHashMap<String, Object> value = new LinkedHashMap<>();
+            for (final AlgorithmParameterDescriptor field : object.fields()) {
+                final String fieldCanonical = raw.containsKey(field.id())
+                        ? field.canonicalize(jsonRawText(raw.get(field.id())))
+                        : field.canonicalDefaultValue();
+                value.put(field.id(), parseCanonicalJsonValue(field, fieldCanonical));
+            }
+            return Collections.unmodifiableMap(value);
+        }
+        if (descriptor instanceof AlgorithmParameterDescriptor.ArrayParameter array) {
+            final List<?> raw = Json.parseArray(canonical);
+            final ArrayList<Object> value = new ArrayList<>(raw.size());
+            for (final Object item : raw) {
+                final String itemCanonical = array.element().canonicalize(jsonRawText(item));
+                value.add(parseCanonicalJsonValue(array.element(), itemCanonical));
+            }
+            return Collections.unmodifiableList(value);
+        }
+        final AlgorithmParameterDescriptor.MapParameter map = (AlgorithmParameterDescriptor.MapParameter) descriptor;
+        final Map<String, ?> raw = Json.parseObject(canonical);
+        final LinkedHashMap<String, Object> value = new LinkedHashMap<>();
+        for (final Map.Entry<String, ?> entry : raw.entrySet()) {
+            final String childCanonical = map.value().canonicalize(jsonRawText(entry.getValue()));
+            value.put(entry.getKey(), parseCanonicalJsonValue(map.value(), childCanonical));
+        }
+        return Collections.unmodifiableMap(value);
+    }
+
+    private static String jsonRawText(final Object value) {
+        if (value instanceof String text) {
+            return text;
+        }
+        if (value instanceof Boolean bool) {
+            return bool.toString();
+        }
+        if (value instanceof Long || value instanceof Integer || value instanceof Short || value instanceof Byte) {
+            return value.toString();
+        }
+        if (value instanceof BigDecimal decimal) {
+            return decimal.toPlainString();
+        }
+        if (value instanceof Map<?, ?> map) {
+            final LinkedHashMap<String, Object> copy = new LinkedHashMap<>();
+            for (final Map.Entry<?, ?> entry : map.entrySet()) {
+                copy.put((String) entry.getKey(), entry.getValue());
+            }
+            return Json.stringify(copy);
+        }
+        if (value instanceof List<?> list) {
+            return Json.stringify(list);
+        }
+        throw new IllegalArgumentException("value is not JSON-native: " + value);
+    }
+
+    private static Map<String, Object> requireMap(final Object value, final String parameterId) {
+        if (value instanceof Map<?, ?> map) {
+            final LinkedHashMap<String, Object> copied = new LinkedHashMap<>();
+            map.forEach((key, child) -> copied.put((String) key, child));
+            return Collections.unmodifiableMap(copied);
+        }
+        throw new IllegalArgumentException(parameterId + " is not an object");
+    }
+
+    private static List<Object> requireList(final Object value, final String parameterId) {
+        if (value instanceof List<?> list) {
+            final ArrayList<Object> copied = new ArrayList<>(list.size());
+            copied.addAll(list);
+            return Collections.unmodifiableList(copied);
+        }
+        throw new IllegalArgumentException(parameterId + " is not an array");
     }
 
     private AlgorithmParameterDescriptor parameter(final String parameterId) {
@@ -173,7 +274,14 @@ public final class AutoMeshValueCodec {
 
     /** One typed parameter value, carrying the id it belongs to. */
     public sealed interface Value
-            permits Value.IntegerValue, Value.DecimalValue, Value.BooleanValue, Value.EnumValue, Value.TextValue {
+            permits Value.IntegerValue,
+                    Value.DecimalValue,
+                    Value.BooleanValue,
+                    Value.EnumValue,
+                    Value.TextValue,
+                    Value.ObjectValue,
+                    Value.ArrayValue,
+                    Value.MapValue {
 
         /** @return the parameter id this value belongs to */
         String parameterId();
@@ -192,5 +300,14 @@ public final class AutoMeshValueCodec {
 
         /** Value of an {@link AlgorithmParameterDescriptor.TextParameter}. */
         record TextValue(String parameterId, String value) implements Value {}
+
+        /** Value of an {@link AlgorithmParameterDescriptor.ObjectParameter}. */
+        record ObjectValue(String parameterId, Map<String, Object> value) implements Value {}
+
+        /** Value of an {@link AlgorithmParameterDescriptor.ArrayParameter}. */
+        record ArrayValue(String parameterId, List<Object> value) implements Value {}
+
+        /** Value of an {@link AlgorithmParameterDescriptor.MapParameter}. */
+        record MapValue(String parameterId, Map<String, Object> value) implements Value {}
     }
 }

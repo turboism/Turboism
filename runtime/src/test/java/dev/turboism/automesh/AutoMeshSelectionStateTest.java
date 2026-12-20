@@ -54,18 +54,30 @@ class AutoMeshSelectionStateTest {
     }
 
     @Test
-    void handEditedValueDropsThePresetNameAndStaysCanonical() {
+    void editingASelectedPresetUpdatesItAndKeepsSelection() {
         selection.selectPreset(algorithm, FINE.name());
         selection.setParameterValue(algorithm, "density", "9");
 
-        assertFalse(selection.selectedPresetName(algorithm.id()).isPresent());
         assertEquals(
                 Optional.of(FINE.name()),
-                selection.overwritePresetName(algorithm.id()),
-                "a hand edit keeps the overwrite target");
+                selection.selectedPresetName(algorithm.id()),
+                "an edit updates the selected preset instead of dropping to a placeholder");
+        assertEquals(Optional.of(FINE.name()), selection.overwritePresetName(algorithm.id()));
         assertEquals(Map.of("scale", "1.2", "density", "9"), selection.parameterValues(algorithm));
+        assertEquals("9", selection.presets(algorithm).get(0).values().get("density"));
         assertThrows(IllegalArgumentException.class, () -> selection.setParameterValue(algorithm, "density", "4"));
         assertThrows(IllegalArgumentException.class, () -> selection.setParameterValue(algorithm, "unknown", "1"));
+    }
+
+    @Test
+    void selectingAnAlgorithmChoosesItsFirstPresetWhenNoneWasChosen() {
+        catalog.register(algorithm, "plugin.test", 1L, () -> true);
+        final AutoMeshSelectionState session = new AutoMeshSelectionState(catalog);
+
+        session.selectAlgorithm(algorithm.id());
+
+        assertEquals(Optional.of(FINE.name()), session.selectedPresetName(algorithm.id()));
+        assertEquals(Map.of("scale", "1.2", "density", "3"), session.parameterValues(algorithm));
     }
 
     private AutoMeshAlgorithm algorithm() {
@@ -143,12 +155,12 @@ class AutoMeshSelectionStateTest {
     }
 
     @Test
-    void deletingTheOverwriteTargetAfterAHandEditRemovesIt() {
+    void deletingAnEditedSelectedPresetSelectsItsNeighbour() {
         selection.savePreset(algorithm, "Second", Map.of("density", "5"));
         selection.selectPreset(algorithm, "Second");
         selection.setParameterValue(algorithm, "density", "7");
 
-        assertFalse(selection.selectedPresetName(algorithm.id()).isPresent());
+        assertEquals(Optional.of("Second"), selection.selectedPresetName(algorithm.id()));
         assertEquals(Optional.of("Second"), selection.overwritePresetName(algorithm.id()));
         assertTrue(selection.deletePreset(algorithm, "Second"));
         assertEquals(Optional.of(FINE.name()), selection.selectedPresetName(algorithm.id()));
@@ -191,16 +203,19 @@ class AutoMeshSelectionStateTest {
     }
 
     @Test
-    void storingAWholeValueSetKeepsThePresetWhenNothingChanged() {
+    void storingAWholeValueSetWritesTheSelectedPreset() {
         selection.selectPreset(algorithm, FINE.name());
 
         selection.setParameterValues(algorithm, selection.parameterValues(algorithm));
         assertEquals(Optional.of("Fine"), selection.selectedPresetName(algorithm.id()));
 
         selection.setParameterValues(algorithm, Map.of("density", "5"));
-        assertFalse(
-                selection.selectedPresetName(algorithm.id()).isPresent(),
-                "a value set that diverges from the preset must drop the name");
+        assertEquals(
+                Optional.of("Fine"),
+                selection.selectedPresetName(algorithm.id()),
+                "a value set commit keeps the selected preset selected");
+        assertEquals(Map.of("scale", "1", "density", "5"), selection.parameterValues(algorithm));
+        assertEquals("5", selection.presets(algorithm).get(0).values().get("density"));
     }
 
     @Test
@@ -241,14 +256,14 @@ class AutoMeshSelectionStateTest {
     @Test
     void aTransientValueSetIsCurrentButWaitsForTheStoreUntilItIsPersisted() {
         final AutoMeshPresetStore store =
-                new AutoMeshPresetStore(directory.resolve("automesh-presets.properties"), message -> {});
+                new AutoMeshPresetStore(directory.resolve("automesh-presets.xml"), message -> {});
         final AutoMeshSelectionState first = new AutoMeshSelectionState(catalog, store);
 
         first.setParameterValuesTransient(algorithm, Map.of("density", "9"));
 
         assertEquals("9", first.parameterValues(algorithm).get("density"), "a run must read the live value");
         assertFalse(
-                Files.exists(directory.resolve("automesh-presets.properties")),
+                Files.exists(directory.resolve("automesh-presets.xml")),
                 "a streamed value must not force the preset file");
 
         first.setParameterValues(algorithm, Map.of("density", "9"));
@@ -262,9 +277,117 @@ class AutoMeshSelectionStateTest {
     }
 
     @Test
+    void editingASelectedPresetSurvivesASecondSession() throws Exception {
+        final AutoMeshPresetStore store =
+                new AutoMeshPresetStore(directory.resolve("automesh-presets.xml"), message -> {});
+        final AutoMeshSelectionState first = new AutoMeshSelectionState(catalog, store);
+        first.selectPreset(algorithm, FINE.name());
+        first.setParameterValues(algorithm, Map.of("scale", "1.4", "density", "7"));
+        final String xml = Files.readString(directory.resolve("automesh-presets.xml"));
+        assertTrue(
+                xml.contains("<d xs.n=\"value\">1.4</d>"),
+                "the selection state must persist descriptor-declared decimal types");
+        assertTrue(xml.contains("<i xs.n=\"value\">7</i>"));
+
+        final AutoMeshSelectionState second = new AutoMeshSelectionState(catalog, store);
+
+        assertEquals(Optional.of(FINE.name()), second.selectedPresetName(algorithm.id()));
+        assertEquals(Map.of("scale", "1.4", "density", "7"), second.parameterValues(algorithm));
+        assertEquals("7", second.presets(algorithm).get(0).values().get("density"));
+    }
+
+    @Test
+    void migratedLegacyDecimalIsRewrittenWithSchemaTypeAfterPluginsLoad() throws Exception {
+        catalog.register(algorithm, "plugin.test", 1L, () -> true);
+        final Path legacy = directory.resolve("automesh-presets.properties");
+        final Path xml = directory.resolve("automesh-presets.xml");
+        Files.writeString(
+                legacy,
+                "version=1\n"
+                        + "algorithm.mesh.customized=true\n"
+                        + "algorithm.mesh.selectedPreset=Fine\n"
+                        + "algorithm.mesh.preset.0.name=Fine\n"
+                        + "algorithm.mesh.preset.0.value.scale=1\n"
+                        + "algorithm.mesh.preset.0.value.density=3\n"
+                        + "algorithm.mesh.value.scale=1\n"
+                        + "algorithm.mesh.value.density=3\n");
+        final AutoMeshPresetStore store = new AutoMeshPresetStore(xml, legacy, message -> {});
+        final AutoMeshSelectionState state = new AutoMeshSelectionState(catalog, store);
+
+        state.flushLegacyMigration();
+
+        final String body = Files.readString(xml);
+        assertTrue(
+                body.contains("<entry><s xs.n=\"key\">scale</s><d xs.n=\"value\">1</d></entry>"),
+                "a decimal descriptor must rewrite a migrated integral value as <d>");
+        assertTrue(body.contains("<entry><s xs.n=\"key\">density</s><i xs.n=\"value\">3</i></entry>"));
+    }
+
+    @Test
+    void nestedParameterValuesPersistAsTypedXmlAndReload() throws Exception {
+        final AutoMeshAlgorithm nested = new AutoMeshAlgorithm(
+                "nested",
+                "Nested",
+                "",
+                List.of(
+                        new AlgorithmParameterDescriptor.ObjectParameter(
+                                "config",
+                                "Config",
+                                "",
+                                List.of(
+                                        new AlgorithmParameterDescriptor.IntParameter(
+                                                "threshold", "Threshold", "", 1, 10, 1, 5),
+                                        new AlgorithmParameterDescriptor.DoubleParameter(
+                                                "weight", "Weight", "", 0.0d, 10.0d, 0.1d, 1, 2.0d),
+                                        new AlgorithmParameterDescriptor.TextParameter(
+                                                "label", "Label", "", 16, "ok"))),
+                        new AlgorithmParameterDescriptor.ArrayParameter(
+                                "samples",
+                                "Samples",
+                                "",
+                                new AlgorithmParameterDescriptor.IntParameter("item", "Item", "", 0, 9, 1, 1),
+                                0,
+                                4,
+                                "[1,2]"),
+                        new AlgorithmParameterDescriptor.MapParameter(
+                                "weights",
+                                "Weights",
+                                "",
+                                new AlgorithmParameterDescriptor.DoubleParameter(
+                                        "value", "Value", "", 0.0d, 10.0d, 0.1d, 1, 1.5d),
+                                4,
+                                "{\"a\":1.5,\"b\":2.0}")),
+                List.of(new AlgorithmPreset("Base", Map.of())),
+                (request, cancellation) -> AutoMeshResult.Cancelled.INSTANCE);
+        catalog.register(nested, "plugin.test", 1L, () -> true);
+        final Path xml = directory.resolve("automesh-presets.xml");
+        final AutoMeshPresetStore store = new AutoMeshPresetStore(xml, message -> {});
+        final AutoMeshSelectionState state = new AutoMeshSelectionState(catalog, store);
+
+        state.selectAlgorithm(nested.id());
+        state.setParameterValue(nested, "config", "{\"threshold\":7}");
+
+        final String xmlText = Files.readString(xml);
+        assertTrue(xmlText.contains("<linked_map xs.n=\"value\" count=\"3\">"));
+        assertTrue(xmlText.contains("<entry><s xs.n=\"key\">threshold</s><i xs.n=\"value\">7</i></entry>"));
+        assertTrue(xmlText.contains("<entry><s xs.n=\"key\">weight</s><d xs.n=\"value\">2</d></entry>"));
+        assertTrue(xmlText.contains("<array_list xs.n=\"value\" count=\"2\">"));
+        assertTrue(xmlText.contains("<entry><s xs.n=\"key\">b</s><d xs.n=\"value\">2</d></entry>"));
+
+        final AutoMeshSelectionState reloaded = new AutoMeshSelectionState(catalog, store);
+
+        assertEquals(
+                Map.of(
+                        "config", "{\"threshold\":7,\"weight\":2,\"label\":\"ok\"}",
+                        "samples", "[1,2]",
+                        "weights", "{\"a\":1.5,\"b\":2}"),
+                reloaded.parameterValues(nested));
+    }
+
+    @Test
     void presetListAndSelectionSurviveASecondSession() {
         final AutoMeshPresetStore store =
-                new AutoMeshPresetStore(directory.resolve("automesh-presets.properties"), message -> {});
+                new AutoMeshPresetStore(directory.resolve("automesh-presets.xml"), message -> {});
         final AutoMeshSelectionState first = new AutoMeshSelectionState(catalog, store);
         first.savePreset(algorithm, "Mine", Map.of("density", "7"));
         first.selectPreset(algorithm, "Mine");

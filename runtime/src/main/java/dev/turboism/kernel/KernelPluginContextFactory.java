@@ -24,7 +24,8 @@ final class KernelPluginContextFactory implements AutoCloseable {
 
     private static final String STATE_DIRECTORY = "state";
     private static final String RUNTIME_DIRECTORY = "runtime";
-    private static final String AUTOMESH_PRESET_FILE = "automesh-presets.properties";
+    private static final String AUTOMESH_PRESET_FILE = "automesh-presets.xml";
+    private static final String AUTOMESH_LEGACY_PRESET_FILE = "automesh-presets.properties";
     private static final String AUTOMESH_LOG_COMPONENT = "automesh";
 
     private final RuntimeHostAdapterAccess hostAccess;
@@ -109,6 +110,7 @@ final class KernelPluginContextFactory implements AutoCloseable {
                 autoMeshCatalog,
                 new dev.turboism.automesh.AutoMeshPresetStore(
                         home.resolve(STATE_DIRECTORY).resolve(RUNTIME_DIRECTORY).resolve(AUTOMESH_PRESET_FILE),
+                        home.resolve(STATE_DIRECTORY).resolve(RUNTIME_DIRECTORY).resolve(AUTOMESH_LEGACY_PRESET_FILE),
                         message -> log.warn(AUTOMESH_LOG_COMPONENT, message)));
         this.fileChooserHistory = Objects.requireNonNull(fileChooserHistory, "fileChooserHistory");
         this.graalConfiguration = GraalHostConfiguration.resolve(home);

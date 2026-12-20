@@ -87,6 +87,9 @@ public final class AutoMeshParameterDialog {
     /** Restore action that returns the preset list to the declared one. */
     static final String PRESET_RESTORE_KEY = "dialog.parameters.preset.restoreDefaults";
 
+    /** Menu action that reveals the folder holding the preset store. */
+    static final String PRESET_OPEN_LOCATION_KEY = "dialog.parameters.preset.openLocation";
+
     /** Prompt that asks for the name of a new preset, shared with the inline Preset group. */
     static final String PRESET_PROMPT_KEY = "dialog.parameters.preset.promptName";
 
@@ -102,7 +105,6 @@ public final class AutoMeshParameterDialog {
     private static final int LABEL_GAP = 12;
     private static final int GROUP_GAP = 8;
     private static final int BUTTON_GAP = 6;
-    private static final int NO_PRESET_INDEX = 0;
 
     /**
      * Largest share of the usable screen one dialog edge may take.
@@ -384,8 +386,8 @@ public final class AutoMeshParameterDialog {
                 return;
             }
             final List<AlgorithmPreset> presets = controller.presets();
-            final int position = presetCombo.getSelectedIndex() - 1;
-            if (position < 0 || position >= presets.size() || !controller.selectPreset(position + 1)) {
+            final int position = presetCombo.getSelectedIndex();
+            if (position < 0 || position >= presets.size() || !controller.selectPreset(position)) {
                 updatePresetButtons();
                 return;
             }
@@ -477,7 +479,9 @@ public final class AutoMeshParameterDialog {
         }
 
         private void updatePresetButtons() {
-            final boolean presetSelected = presetCombo.getSelectedIndex() > NO_PRESET_INDEX;
+            final List<AlgorithmPreset> presets = controller.presets();
+            final int position = presetCombo.getSelectedIndex();
+            final boolean presetSelected = position >= 0 && position < presets.size();
             savePresetButton.setEnabled(presetSelected && model.valid());
             renamePresetButton.setEnabled(presetSelected);
             deletePresetButton.setEnabled(presetSelected);
@@ -486,7 +490,7 @@ public final class AutoMeshParameterDialog {
 
         private Optional<String> selectedPresetName() {
             final List<AlgorithmPreset> presets = controller.presets();
-            final int position = presetCombo.getSelectedIndex() - 1;
+            final int position = presetCombo.getSelectedIndex();
             if (position < 0 || position >= presets.size()) {
                 return Optional.empty();
             }

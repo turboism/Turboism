@@ -10,6 +10,7 @@ import dev.turboism.sdk.cubism.history.HistoryEntry;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.ModelObjectId;
+import dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot;
 import dev.turboism.sdk.cubism.model.ArtMeshGeometry;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.Drawable;
@@ -454,6 +455,54 @@ final class McpArtMeshGeometryDomainTest {
 
     @Test
     @SuppressWarnings("unchecked")
+    void applyDeclarativeSolvesInSourceBasePositionSpaceInsteadOfCurrentKeyform() {
+        final TexturePixels flowerTex = syntheticFlowerTexture(160);
+        final List<Point2> uvs = List.of(
+                new Point2(0, 0), new Point2(1, 0), new Point2(1, 1), new Point2(0, 1));
+        final List<Integer> indices = List.of(0, 1, 2, 0, 2, 3);
+        final ArtMeshGeometry current = new ArtMeshGeometry(
+                List.of(new Point2(0, 0), new Point2(160, 0), new Point2(160, 160), new Point2(0, 160)),
+                uvs,
+                indices);
+        final ArtMeshGeometry source = new ArtMeshGeometry(
+                List.of(
+                        new Point2(1000, 500),
+                        new Point2(1160, 500),
+                        new Point2(1160, 660),
+                        new Point2(1000, 660)),
+                uvs,
+                indices);
+        final FakeDrawable flower =
+                new FakeDrawable("ArtMeshFlower", current, source, true, flowerTex, false);
+        final McpToolCatalog catalog = domainFor(List.of(flower)).tools();
+
+        final Map<String, Object> result = (Map<String, Object>) catalog.call(
+                        McpArtMeshGeometryDomain.APPLY_DECLARATIVE,
+                        Map.of(
+                                "artMeshId",
+                                "ArtMeshFlower",
+                                "recipe",
+                                Map.of("schema_version", 1, "topology", "concentric_radial"),
+                                "dry_run",
+                                false))
+                .get("structuredContent");
+
+        assertEquals(Boolean.TRUE, result.get("ok"));
+        assertEquals(Boolean.TRUE, result.get("applied"));
+        assertNotNull(flower.replacedGeometry);
+        final List<Point2> positions = flower.replacedGeometry.positions();
+        final double minX = positions.stream().mapToDouble(Point2::x).min().orElseThrow();
+        final double maxX = positions.stream().mapToDouble(Point2::x).max().orElseThrow();
+        final double minY = positions.stream().mapToDouble(Point2::y).min().orElseThrow();
+        final double maxY = positions.stream().mapToDouble(Point2::y).max().orElseThrow();
+        assertTrue(
+                minX > 900.0 && maxX < 1260.0 && minY > 400.0 && maxY < 760.0,
+                "solved positions must stay in source base space, got [" + minX + "," + minY + ".." + maxX + ","
+                        + maxY + "]");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
     void inspectAndApplyDeclarativeSupportMultiSelectionBatchItemsAndApplyToAll() {
         final ArtMeshGeometry quad = new ArtMeshGeometry(
                 List.of(new Point2(0, 0), new Point2(160, 0), new Point2(160, 160), new Point2(0, 160)),
@@ -824,6 +873,7 @@ final class McpArtMeshGeometryDomainTest {
     private static final class FakeDrawable {
         private final ArtMeshId id;
         private ArtMeshGeometry geometry;
+        private ArtMeshGeometry sourceGeometry;
         private final boolean nativeAutoMeshSucceeds;
         private final TexturePixels texturePixels;
         private final boolean rejectReplace;
@@ -849,8 +899,19 @@ final class McpArtMeshGeometryDomainTest {
                 final boolean nativeAutoMeshSucceeds,
                 final TexturePixels texturePixels,
                 final boolean rejectReplace) {
+            this(id, initialGeometry, initialGeometry, nativeAutoMeshSucceeds, texturePixels, rejectReplace);
+        }
+
+        private FakeDrawable(
+                final String id,
+                final ArtMeshGeometry currentGeometry,
+                final ArtMeshGeometry sourceGeometry,
+                final boolean nativeAutoMeshSucceeds,
+                final TexturePixels texturePixels,
+                final boolean rejectReplace) {
             this.id = new ArtMeshId(id);
-            this.geometry = initialGeometry;
+            this.geometry = currentGeometry;
+            this.sourceGeometry = sourceGeometry;
             this.nativeAutoMeshSucceeds = nativeAutoMeshSucceeds;
             this.texturePixels = texturePixels;
             this.rejectReplace = rejectReplace;
@@ -863,6 +924,14 @@ final class McpArtMeshGeometryDomainTest {
                             case "id" -> id;
                             case "name" -> id.value();
                             case "geometry" -> geometry;
+                            case "authoringSnapshot" -> new ArtMeshAuthoringSnapshot(
+                                    id,
+                                    "source-guid",
+                                    sourceGeometry,
+                                    List.of(),
+                                    List.of(),
+                                    List.of(new ArtMeshAuthoringSnapshot.Form("form-0", geometry.positions(), 0)),
+                                    List.of());
                             case "parentPartId" -> Optional.empty();
                             case "parentDeformerId" -> Optional.empty();
                             case "drawOrder" -> 500;
@@ -875,6 +944,7 @@ final class McpArtMeshGeometryDomainTest {
                                 }
                                 replacedGeometry = (ArtMeshGeometry) args[0];
                                 geometry = replacedGeometry;
+                                sourceGeometry = replacedGeometry;
                                 yield null;
                             }
                             case "autoGenerateMesh" -> {

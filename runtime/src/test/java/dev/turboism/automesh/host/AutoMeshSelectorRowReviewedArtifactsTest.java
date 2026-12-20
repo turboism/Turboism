@@ -135,7 +135,7 @@ class AutoMeshSelectorRowReviewedArtifactsTest {
     private static final int PLUGIN_SETTINGS_GROUP = 4;
     private static final int NATIVE_ENTRY_INDEX = 0;
     private static final int PLUGIN_ENTRY_INDEX = 1;
-    private static final int FIRST_PRESET_INDEX = 1;
+    private static final int FIRST_PRESET_INDEX = 0;
     private static final int CONTROL_COLUMN = 1;
     private static final int TITLE_BORDER_MASK = 2;
 
@@ -146,11 +146,11 @@ class AutoMeshSelectorRowReviewedArtifactsTest {
     /** The Editor's generator plus the one registered plugin algorithm. */
     private static final int ALGORITHM_ENTRIES = 2;
 
-    /** The custom placeholder plus the one preset the plugin algorithm declares. */
-    private static final int PRESET_ENTRIES = 2;
+    /** The one preset the plugin algorithm declares. */
+    private static final int PRESET_ENTRIES = 1;
 
-    /** The Editor's own generator declares no preset, so only the custom placeholder remains. */
-    private static final int NATIVE_PRESET_ENTRIES = 1;
+    /** The Editor's own generator declares no preset, so the combo lists no entry. */
+    private static final int NATIVE_PRESET_ENTRIES = 0;
 
     /** The row carries one algorithm combo and one preset combo, in that order. */
     private static final int COMBO_COUNT = 2;

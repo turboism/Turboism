@@ -144,11 +144,13 @@ class RuntimeAutoMeshAlgorithmRegistryTest {
         assertEquals(Map.of("scale", "1.2"), registry.parameterValues("fine"));
 
         registry.setParameterValue("fine", "scale", "1.4");
-        assertTrue(registry.selectedPresetName("fine").isEmpty());
+        assertEquals(Optional.of("Fine"), registry.selectedPresetName("fine"));
         assertEquals("1.4", registry.parameterValues("fine").get("scale"));
+        assertEquals("1.4", registry.presets("fine").get(0).values().get("scale"));
 
         registry.setParameterValues("fine", Map.of("scale", "1.4"));
         assertEquals("1.4", registry.parameterValues("fine").get("scale"));
+        assertEquals(Optional.of("Fine"), registry.selectedPresetName("fine"));
         assertThrows(IllegalArgumentException.class, () -> registry.selectPreset("missing", "Fine"));
         assertThrows(
                 IllegalArgumentException.class, () -> registry.parameterValues(AutoMeshAlgorithm.NATIVE_ALGORITHM_ID));

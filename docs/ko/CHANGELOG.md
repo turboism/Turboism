@@ -12,6 +12,7 @@ Turboism의 모든 주요 변경 사항은 이 파일에 기록됩니다.
 
 - 자동 메시 SDK에 `AutoMeshCompute.computeBatch`를 추가해 하나의 알고리즘이 선택한 모든 대상을 한 번의 실행으로 조율할 수 있습니다.
 - `AutoMeshAlgorithmRegistry`에 파라미터 및 프리셋 제어 메서드 `parameterValues`, `presets`, `selectedPresetName`, `selectPreset`, `setParameterValue`, `setParameterValues`를 추가했습니다.
+- 자동 메시 SDK에 `AlgorithmParameterDescriptor.ObjectParameter`, `ArrayParameter`, `MapParameter`를 추가하여 엄격한 정규 JSON 값, 조합된 기본값, 제한된 컬렉션 크기, 타입 지정 중첩 XML 영속화를 지원합니다.
 
 ### 변경
 
@@ -30,6 +31,8 @@ Turboism의 모든 주요 변경 사항은 이 파일에 기록됩니다.
 - 소유 기록 없이 기록된 블록도 인식하여 BAT 통합을 비활성화하거나 Turboism을 제거할 때 삭제하므로, 나중에 제거해도 런처 참조가 남지 않습니다.
 - 관리 실행이 더 이상 상속된 `JAVA_TOOL_OPTIONS`, `_JAVA_OPTIONS`, `JDK_JAVA_OPTIONS`를 지우지 않습니다. Turboism 소유 토큰만 제거하므로 사용자가 설치한 에이전트가 계속 작동합니다.
 - 공식 BAT 형식을 인식할 수 없으면 Turboism은 해당 BAT를 그대로 실행하고 편집기를 차단하는 대신 `JAVA_TOOL_OPTIONS`를 통해 옵션을 주입합니다.
+- 자동 메시 프리셋은 이제 `SerializeFormatVersion:2`, `xs.n` 멤버 이름, 각 매개변수 디스크립터에서 파생한 `<i>`, `<d>`, `<b>`, `<s>` 타입 값으로 네이티브 스타일의 XML인 `automesh-presets.xml`에 저장됩니다. 기존 `automesh-presets.properties`는 자동으로 마이그레이션되며, 프리셋 메뉴의 저장 위치 열기 동작은 파일을 먼저 기록한 뒤 폴더를 엽니다.
+
 ### 제거
 
 - 미리 보기 자동 메시 SDK에서 `AutoMeshRequest.vertexTarget`, `AutoMeshRequest.hasVertexTarget`, `AutoMeshRequest.UNSPECIFIED_VERTEX_TARGET`, `AutoMeshAlgorithm.supportsMultiKeyform`을 제거했습니다. 이 파괴적 변경은 1.0 이전에 적용됩니다.
@@ -38,7 +41,8 @@ Turboism의 모든 주요 변경 사항은 이 파일에 기록됩니다.
 
 - 외부 도구가 공식 Cubism BAT를 다시 작성한 뒤 발생하는 설치 업그레이드 실패와 `ShortcutCleanupFailure`로 인한 제거 중단을 수정했습니다.
 - 상태 파일이 손상되어도 이제 제거가 완료됩니다. 관대한 읽기로 설치 루트를 복구하고 인식 가능한 블록을 제거하며, 복원할 수 없는 바로 가기는 중단하지 않고 경고만 표시합니다. README에 최후의 수단인 제거 및 재설치 절차를 추가했습니다.
-- 자동 메시 선택기 행의 프리셋 버튼이 이제 네이티브 순서와 동작에 맞춰집니다. 추가는 이름 입력을 열고, 삭제는 선택한 프리셋을 제거하며, 덮어쓰기는 현재 값을 선택한 프리셋에 저장합니다. 직접 편집해도 마지막으로 선택한 프리셋이 덮어쓰기 대상으로 유지되므로 덮어쓰기는 편집한 값을 저장하고 해당 프리셋을 다시 선택합니다. 삭제도 해당 대상을 대상으로 합니다. 덮어쓰기와 삭제는 작업 전에 대상 프리셋 이름을 표시하는 확인을 요청합니다.
+- 자동 메시 프리셋은 이제 실제 프리셋만 표시하며 '사용자 지정' 자리 표시자를 제거했습니다. 매개변수를 편집하면 현재 선택된 프리셋이 갱신·저장되고 선택 상태가 유지됩니다. 저장된 프리셋 목록·선택·값은 편집기 시작 시 불러오며, 선택 행의 프리셋 버튼은 네이티브 순서와 동작을 유지하고 덮어쓰기·삭제 전에 프리셋 이름이 포함된 확인을 표시합니다.
+- ACP 선언형 ArtMesh 배치는 이제 ArtMesh 소스 기본 위치 공간에서 계산하고 해석기 UV를 네이티브 소스 업데이트 경로로 기록하므로, 변형 및 다중 키폼 부품에서도 교체된 메시의 텍스처가 유지됩니다.
 
 ## [0.70.16] - 2026-12-18
 

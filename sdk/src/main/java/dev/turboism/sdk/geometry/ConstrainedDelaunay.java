@@ -29,6 +29,7 @@ public final class ConstrainedDelaunay {
     private static final double MIN_RING_AREA = 1.0e-12;
     private static final double COLLAPSED_LENGTH_SQ = 1.0e-24;
     private static final double COLLAPSED_HEIGHT = ON_EPS;
+    private static final double FLOAT_SLIVER_HEIGHT_ULPS = 4.0;
     private static final int EVEN_ODD_MODULUS = 2;
 
     private ConstrainedDelaunay() {}
@@ -320,9 +321,34 @@ public final class ConstrainedDelaunay {
         }
         final int u = triangle[best];
         final int v = triangle[(best + 1) % TRIANGLE_VERTEX_COUNT];
-        final double doubledArea =
-                Math.abs(orient(pts.get(u), pts.get(v), pts.get(triangle[(best + 2) % TRIANGLE_VERTEX_COUNT])));
-        return doubledArea / Math.sqrt(bestLengthSq) <= COLLAPSED_HEIGHT ? new int[] {u, v} : null;
+        final int w = triangle[(best + 2) % TRIANGLE_VERTEX_COUNT];
+        final double doubledArea = Math.abs(orient(pts.get(u), pts.get(v), pts.get(w)));
+        return doubledArea / Math.sqrt(bestLengthSq) <= collapsedHeightTolerance(pts, u, v, w)
+                ? new int[] {u, v}
+                : null;
+    }
+
+    /**
+     * Returns the sliver height below which float rounding, not geometry, decides winding.
+     *
+     * <p>Input points use 32-bit floats. At coordinates around 200 a collinear point from
+     * interpolation already carries about one float ULP of deviation, so an absolute epsilon alone
+     * lets almost-collinear boundary triangles survive and flip sign after later affine mapping.</p>
+     */
+    private static double collapsedHeightTolerance(
+            final List<Point2> pts, final int first, final int second, final int third) {
+        final Point2 a = pts.get(first);
+        final Point2 b = pts.get(second);
+        final Point2 c = pts.get(third);
+        final double scale = Math.max(
+                1.0,
+                Math.max(
+                        Math.max(Math.abs(a.x()), Math.abs(a.y())),
+                        Math.max(
+                                Math.max(Math.abs(b.x()), Math.abs(b.y())),
+                                Math.max(Math.abs(c.x()), Math.abs(c.y())))));
+        final double floatUlp = Math.ulp((float) scale);
+        return Math.max(COLLAPSED_HEIGHT, floatUlp * FLOAT_SLIVER_HEIGHT_ULPS);
     }
 
     private static double lengthSquared(final List<Point2> pts, final int u, final int v) {

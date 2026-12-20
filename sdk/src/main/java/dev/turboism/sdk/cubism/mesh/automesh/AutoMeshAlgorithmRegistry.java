@@ -101,14 +101,12 @@ public interface AutoMeshAlgorithmRegistry extends AutoCloseable {
     /**
      * Returns the preset the user or a caller selected for {@code algorithmId}.
      *
-     * <p>A hand edit of any parameter clears this value. The method then returns empty while the
-     * current values differ from the last explicitly selected preset, even though an overwrite
-     * action can still save those hand-edited values into that preset. Selecting or saving a preset
-     * restores the returned name to that preset.</p>
+     * <p>A parameter edit updates the selected preset directly and keeps it selected, so the
+     * returned name stays present across edits and Editor restarts. The value is empty only when
+     * no preset exists or no preset was chosen yet.</p>
      *
      * @param algorithmId a registered plugin algorithm id
-     * @return the chosen preset name, or empty while the values are hand-edited or no preset was
-     *     chosen
+     * @return the chosen preset name, or empty when no live preset is selected
      * @throws IllegalArgumentException when the id names no live plugin algorithm
      */
     Optional<String> selectedPresetName(String algorithmId);
@@ -130,11 +128,11 @@ public interface AutoMeshAlgorithmRegistry extends AutoCloseable {
     void selectPreset(String algorithmId, String presetName);
 
     /**
-     * Stores one hand-edited parameter value for {@code algorithmId}.
+     * Stores one edited parameter value for {@code algorithmId}.
      *
-     * <p>The runtime validates the value against its descriptor and drops the active preset name
-     * because the stored values no longer equal that preset. Any plugin with the required
-     * permission may change any registered plugin algorithm's session values, consistent with
+     * <p>The runtime validates the value against its descriptor, updates the selected preset when
+     * one is selected, and keeps that preset selected. Any plugin with the required permission may
+     * change any registered plugin algorithm's session values, consistent with
      * {@link #select(String)}.</p>
      *
      * @param algorithmId a registered plugin algorithm id
@@ -149,10 +147,10 @@ public interface AutoMeshAlgorithmRegistry extends AutoCloseable {
     /**
      * Stores a complete set of parameter values for {@code algorithmId}.
      *
-     * <p>The method accepts every declared parameter id and validates every value. The active
-     * preset name survives when the resolved values still equal that preset. Any plugin with the
-     * required permission may change any registered plugin algorithm's session values, consistent
-     * with {@link #select(String)}.</p>
+     * <p>The method accepts every declared parameter id and validates every value. When a preset is
+     * selected the runtime writes the resolved values into that preset and keeps it selected. Any
+     * plugin with the required permission may change any registered plugin algorithm's session
+     * values, consistent with {@link #select(String)}.</p>
      *
      * @param algorithmId a registered plugin algorithm id
      * @param values the values to store; every key must name a declared parameter

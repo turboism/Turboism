@@ -12,6 +12,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - The auto-mesh SDK adds `AutoMeshCompute.computeBatch`, so one algorithm can coordinate every selected target in a single run.
 - `AutoMeshAlgorithmRegistry` adds parameter and preset control methods: `parameterValues`, `presets`, `selectedPresetName`, `selectPreset`, `setParameterValue` and `setParameterValues`.
+- The auto-mesh SDK adds `AlgorithmParameterDescriptor.ObjectParameter`, `ArrayParameter` and `MapParameter`, with strict canonical JSON values, composed defaults, bounded collections and typed nested XML persistence.
 
 ### Changed
 
@@ -29,6 +30,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Blocks written by releases without ownership records are recognized and removed when BAT integration is disabled or Turboism is removed, so a later uninstall cannot leave a launcher reference behind.
 - Managed launch no longer clears inherited `JAVA_TOOL_OPTIONS`, `_JAVA_OPTIONS`, and `JDK_JAVA_OPTIONS`. Only Turboism-owned tokens are removed, so user-installed agents keep working.
 - When the official BAT shape is unrecognized, Turboism runs that BAT unchanged and injects options through `JAVA_TOOL_OPTIONS` instead of blocking the editor.
+- Auto Mesh presets now persist as native-style typed XML in `automesh-presets.xml`, using `SerializeFormatVersion:2`, `xs.n` member names and `<i>`, `<d>`, `<b>`, `<s>` value types derived from each parameter descriptor. Existing `automesh-presets.properties` files migrate automatically, and the preset menu's save-location action now opens the folder after materializing the file.
 
 ### Removed
 
@@ -38,7 +40,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - Fixed upgrade failures and uninstall aborts (`ShortcutCleanupFailure`) after an external tool rewrote the official Cubism BAT.
 - Uninstall now completes even when the state file is damaged: a lenient read recovers installation roots and cleans recognized blocks, and a shortcut that cannot be restored only warns instead of aborting. The README documents a last-resort uninstall and reinstall procedure.
-- Auto Mesh selector row preset buttons now match the native order and actions: Add opens the name prompt, Delete removes the selected preset, and Overwrite saves the current values into the selected preset. Hand edits keep the last selected preset as the overwrite target, so Overwrite saves edited values and reselects that preset; Delete also acts on that target. Overwrite and Delete ask for confirmation that names the target preset before acting.
+- Auto Mesh presets now list only real presets, without a Custom placeholder. Parameter edits update and persist the selected preset while keeping it selected, the persisted preset list, selection and values load at Editor startup, and the selector row preset buttons match the native order and actions with named confirmation before Overwrite and Delete.
+- ACP declarative ArtMesh placement now solves in the ArtMesh source base position space and writes the solver UVs through the native source-update path, so replaced meshes keep their texture on deformed and multi-keyform parts.
 
 ## [0.70.16] - 2026-12-18
 

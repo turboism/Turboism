@@ -124,6 +124,20 @@ final class ConstrainedDelaunayTest {
     }
 
     @Test
+    void dropsFloatRoundedCollinearInterpolationSlivers() {
+        final List<List<Point2>> collinearSets = List.of(
+                List.of(new Point2(183.33333f, 97f), new Point2(185.66667f, 104f), new Point2(188f, 111f)),
+                List.of(new Point2(163.33333f, 392.66666f), new Point2(178f, 362f), new Point2(170.66667f, 377.33334f)),
+                List.of(new Point2(197f, 166f), new Point2(196.2f, 159.6f), new Point2(194.6f, 146.8f)));
+        for (final List<Point2> points : collinearSets) {
+            final ConstrainedDelaunay.Result result = ConstrainedDelaunay.triangulate(points);
+            assertTrue(
+                    result.triangleIndices().isEmpty(),
+                    "float-rounded collinear interpolation points must not form a sliver triangle: " + points);
+        }
+    }
+
+    @Test
     void unconstrainedCloudsMatchExactConvexHullCountAndArea() {
         for (int seed = 0; seed < 60; seed++) {
             final Random rng = new Random(seed);

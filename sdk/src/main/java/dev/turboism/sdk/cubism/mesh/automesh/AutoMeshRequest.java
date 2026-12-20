@@ -26,8 +26,9 @@ import java.util.Optional;
  * derives every stored form from the one returned layout and writes them in one batch. A compute
  * function receives no per-keyform geometry and returns no per-keyform layout.</p>
  *
- * <p>{@link #parameterValues()} holds canonical text for every parameter the run resolved; a
- * parameter absent from the map keeps the default declared by its descriptor.</p>
+ * <p>{@link #parameterValues()} holds canonical text for every parameter the run resolved; nested
+ * object, array and map values use strict canonical JSON text, and a parameter absent from the map
+ * keeps the default declared by its descriptor.</p>
  */
 @CubismEditor
 public record AutoMeshRequest(

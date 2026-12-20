@@ -309,7 +309,7 @@ final class McpArtMeshGeometryDomain {
             if (maybeTexture.isEmpty()) {
                 return envelope(Map.of("ok", false, "error", "TEXTURE_UNAVAILABLE"));
             }
-            final ArtMeshGeometry existing = drawable.geometry();
+            final ArtMeshGeometry existing = sourceGeometry(drawable);
             final var options = new McpArtMeshTextureInspector.Options(
                     maxDimension,
                     paddingPixels,
@@ -483,7 +483,7 @@ final class McpArtMeshGeometryDomain {
                     continue;
                 }
                 try {
-                    final ArtMeshGeometry existing = drawable.geometry();
+                    final ArtMeshGeometry existing = sourceGeometry(drawable);
                     final CroppedAlphaContext alphaContext = CoordinateFrames.extract(
                             existing, maybeTexture.orElseThrow(), alphaThreshold, paddingPixels);
                     final SilhouetteSummary summary = SilhouetteAnalyzer.analyze(alphaContext);
@@ -723,7 +723,7 @@ final class McpArtMeshGeometryDomain {
                 }
                 final SolveResult solved;
                 try {
-                    final ArtMeshGeometry existing = target.drawable().geometry();
+                    final ArtMeshGeometry existing = sourceGeometry(target.drawable());
                     solved = solveDeclarativeTarget(
                             existing,
                             maybeTexture.orElseThrow(),
@@ -1180,6 +1180,17 @@ final class McpArtMeshGeometryDomain {
         return Collections.unmodifiableMap(map);
     }
 
+    /**
+     * Reads the stored base geometry every semantic write operates in.
+     *
+     * <p>The current keyform can be deformed or evaluated in another space, so a solver or UV
+     * projection based on it would write positions into the wrong space. The stored source geometry
+     * is the same base position space {@code replaceGeometry} writes.</p>
+     */
+    private static ArtMeshGeometry sourceGeometry(final Drawable drawable) {
+        return drawable.authoringSnapshot().sourceGeometry();
+    }
+
     private static String safeDrawableName(final Drawable drawable, final String fallback) {
         try {
             final String name = drawable.name();
@@ -1220,7 +1231,7 @@ final class McpArtMeshGeometryDomain {
             final var current = context.get();
             final CubismModel model = current.model();
             final Drawable drawable = model.drawables().find(new ArtMeshId(artMeshId));
-            final ArtMeshGeometry existing = drawable.geometry();
+            final ArtMeshGeometry existing = sourceGeometry(drawable);
             final List<Point2> uvs;
             final boolean uvProjected;
             if (args.containsKey("uvs") && args.get("uvs") != null) {
