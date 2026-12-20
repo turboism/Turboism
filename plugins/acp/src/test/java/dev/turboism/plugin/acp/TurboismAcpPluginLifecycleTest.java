@@ -349,6 +349,15 @@ final class TurboismAcpPluginLifecycleTest {
                 });
     }
 
+    @Test
+    void subscribesToDocumentLifecycleParentForSwitchActiveDemand() throws Exception {
+        final var method = TurboismAcpPlugin.class.getMethod(
+                "onProjectDocumentLifecycle", dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.class);
+        assertTrue(method.isAnnotationPresent(dev.turboism.sdk.event.SubscribeEvent.class));
+        assertTrue(method.getParameterTypes()[0].isAssignableFrom(
+                dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.class));
+    }
+
     private static Object field(final Object target, final String name) throws Exception {
         final var field = target.getClass().getDeclaredField(name);
         field.setAccessible(true);

@@ -110,6 +110,10 @@ final class AcpChatWindow implements AcpChatController.View {
     private static final int SETTINGS_SECTION_GAP = 14;
     private static final int SETTINGS_HEADER_GAP = 6;
     private static final int STATUS_DOT_WIDTH = 12;
+    private static final double ACTIVITY_SPINNER_PERIOD_MS = 1000.0;
+    private static final long NANOS_PER_MILLI = 1_000_000L;
+    private static final String TOOL_STATUS_PENDING = "pending";
+    private static final String TOOL_STATUS_IN_PROGRESS = "in_progress";
     private static final Pattern GRAPHEME = Pattern.compile("\\X");
     private static final Pattern MARKDOWN_IMAGE_LINE =
             Pattern.compile("^!\\[[^\\]]*\\]\\(([^\\r\\n]+)\\)$", Pattern.MULTILINE);
@@ -280,6 +284,8 @@ final class AcpChatWindow implements AcpChatController.View {
     private final JLabel agentStatus = new JLabel();
     private final java.util.function.LongSupplier taskClock;
     private final javax.swing.Timer taskTimer;
+    private final javax.swing.Timer activitySpinnerTimer;
+    private long activitySpinnerStartNanos;
     private final AcpMotion.Track scrollTrack = new AcpMotion.Track(0.0);
     private final TaskbarAttention taskbarAttention = new TaskbarAttention();
     private final AcpPlanTracker planTracker = new AcpPlanTracker();
@@ -409,6 +415,8 @@ final class AcpChatWindow implements AcpChatController.View {
         this.taskClock = Objects.requireNonNull(taskClock, "taskClock");
         this.turnMeter = new AcpTurnMeter(this.taskClock);
         taskTimer = new javax.swing.Timer(TASK_TIMER_MILLIS, event -> refreshTaskStatus());
+        activitySpinnerTimer = new javax.swing.Timer(AcpMotion.FRAME_INTERVAL_MS, event -> onActivitySpinnerTick());
+        activitySpinnerTimer.setCoalesce(true);
         this.localization = Objects.requireNonNull(localization, "localization");
         projectAccess = new ProjectAccessSwitch(localization.text(ACCESS_READ), localization.text(ACCESS_WRITE));
         projectAccess.setToolTipText(localization.text(ACCESS_HINT));
@@ -562,6 +570,11 @@ final class AcpChatWindow implements AcpChatController.View {
         return true;
     }
 
+    void showActiveProject(final String projectName) {
+        if (!acceptingEvents.get()) return;
+        titleBar.setActiveProject(projectName);
+    }
+
     void showAgentAndFront() {
         showAndFront(agentFrame, prompt);
     }
@@ -574,6 +587,7 @@ final class AcpChatWindow implements AcpChatController.View {
         if (!acceptingEvents.compareAndSet(true, false)) return;
         UIManager.removePropertyChangeListener(uiDefaultsListener);
         taskTimer.stop();
+        activitySpinnerTimer.stop();
         taskbarAttention.stop();
         submitSlot.stopAnimations();
         connectionDot.stopAnimations();
@@ -873,6 +887,7 @@ final class AcpChatWindow implements AcpChatController.View {
             resetPromptHistory();
         }
         cancelAutoScroll();
+        activitySpinnerTimer.stop();
         agentTextFade.clear();
         readingHistory = false;
         transcriptEntries.clear();
@@ -923,9 +938,10 @@ final class AcpChatWindow implements AcpChatController.View {
     @Override
     public void showPromptComplete(final String stopReason) {
         if (!acceptingEvents.get()) return;
+        final long elapsedMillis = taskState.equals(WORKING_STATE) ? elapsedTaskMillis() : -1L;
         prompting = false;
         finishTask("complete", "");
-        stampLatestAgentTimestamp();
+        stampLatestAgentTimestamp(elapsedMillis);
         final boolean resume =
                 switch (stopIntent) {
                     case NONE -> NORMAL_TURN_END.equals(stopReason);
@@ -1484,7 +1500,7 @@ final class AcpChatWindow implements AcpChatController.View {
         sessionList.setFixedCellWidth(0);
         sessionList.setBorder(BorderFactory.createEmptyBorder(0, SESSION_PADDING, 0, SESSION_PADDING));
         agentLogout.setEnabled(false);
-        transcript.setEditorKit(new AcpTranscriptEditorKit(agentTextFade));
+        transcript.setEditorKit(new AcpTranscriptEditorKit(agentTextFade, this::activitySpinnerPhase));
         transcript.setEditable(false);
         if (transcript.getCaret() instanceof javax.swing.text.DefaultCaret caret) {
             caret.setUpdatePolicy(javax.swing.text.DefaultCaret.NEVER_UPDATE);
@@ -3372,6 +3388,10 @@ final class AcpChatWindow implements AcpChatController.View {
         settingsConnectionDot.setForeground(color);
     }
 
+    private long elapsedTaskMillis() {
+        return Math.max(0L, (taskClock.getAsLong() - taskStartedNanos) / NANOS_PER_MILLI);
+    }
+
     private long elapsedTaskSeconds() {
         return taskState.equals(WORKING_STATE)
                 ? Math.max(0, (taskClock.getAsLong() - taskStartedNanos) / 1_000_000_000L)
@@ -3750,6 +3770,7 @@ final class AcpChatWindow implements AcpChatController.View {
             if (defaultCaret != null) {
                 defaultCaret.setUpdatePolicy(previousCaretPolicy);
             }
+            syncActivitySpinner();
         }
     }
 
@@ -3787,6 +3808,7 @@ final class AcpChatWindow implements AcpChatController.View {
         } catch (javax.swing.text.BadLocationException failure) {
             transcript.setText("");
         }
+        syncActivitySpinner();
     }
 
     private void renderEntry(final StyledDocument document, final TranscriptEntry entry, final int start)
@@ -3864,12 +3886,15 @@ final class AcpChatWindow implements AcpChatController.View {
         return line.length();
     }
 
-    private void stampLatestAgentTimestamp() {
+    private void stampLatestAgentTimestamp(final long elapsedMillis) {
         for (int index = transcriptEntries.size() - 1; index >= 0; index--) {
             final TranscriptEntry entry = transcriptEntries.get(index);
             if (entry.sender == Sender.USER) return;
             if (entry.sender == Sender.AGENT && !entry.attachment) {
-                final String refreshed = currentMessageTimestamp(Sender.AGENT);
+                final String base = currentMessageTimestamp(Sender.AGENT);
+                final String refreshed = elapsedMillis >= 0L
+                        ? base + AGENT_SEPARATOR + AcpTurnMeter.formatDurationMillis(elapsedMillis)
+                        : base;
                 if (!refreshed.equals(entry.timestampText)) {
                     entry.timestampText = refreshed;
                     replaceRenderedEntry(entry, entry.renderedLength);
@@ -3972,7 +3997,7 @@ final class AcpChatWindow implements AcpChatController.View {
             if (entry.sender == Sender.TOOL) {
                 if ("execute".equals(entry.kind)) commands++;
                 else otherTools++;
-                if ("pending".equals(entry.toolStatus) || "in_progress".equals(entry.toolStatus)) running++;
+                if (isToolRunningStatus(entry.toolStatus)) running++;
                 if ("failed".equals(entry.toolStatus)) failed++;
             }
         }
@@ -3995,6 +4020,52 @@ final class AcpChatWindow implements AcpChatController.View {
             if (entry.sender == Sender.TOOL && "failed".equals(entry.toolStatus)) return true;
         }
         return false;
+    }
+
+    private static boolean activityHasRunning(final List<TranscriptEntry> group) {
+        for (TranscriptEntry entry : group) {
+            if (entry.sender == Sender.TOOL && isToolRunningStatus(entry.toolStatus)) return true;
+        }
+        return false;
+    }
+
+    private static boolean isToolRunningStatus(final String status) {
+        return TOOL_STATUS_PENDING.equals(status) || TOOL_STATUS_IN_PROGRESS.equals(status);
+    }
+
+    private boolean hasRunningTool() {
+        for (TranscriptEntry entry : transcriptEntries) {
+            if (entry.sender == Sender.TOOL && isToolRunningStatus(entry.toolStatus)) return true;
+        }
+        return false;
+    }
+
+    private void syncActivitySpinner() {
+        if (acceptingEvents.get() && !AcpMotion.isReduceMotion() && hasRunningTool()) {
+            if (!activitySpinnerTimer.isRunning()) {
+                activitySpinnerStartNanos = taskClock.getAsLong();
+                activitySpinnerTimer.start();
+            }
+        } else if (activitySpinnerTimer.isRunning()) {
+            activitySpinnerTimer.stop();
+        }
+    }
+
+    private void onActivitySpinnerTick() {
+        if (!acceptingEvents.get() || AcpMotion.isReduceMotion() || !hasRunningTool()) {
+            activitySpinnerTimer.stop();
+            return;
+        }
+        if (transcript.isShowing()) {
+            transcript.repaint();
+        }
+    }
+
+    private double activitySpinnerPhase() {
+        if (AcpMotion.isReduceMotion()) return 0.0;
+        final double elapsedMs =
+                Math.max(0L, taskClock.getAsLong() - activitySpinnerStartNanos) / (double) NANOS_PER_MILLI;
+        return (elapsedMs % ACTIVITY_SPINNER_PERIOD_MS) / ACTIVITY_SPINNER_PERIOD_MS;
     }
 
     private static final class ToolPreview {
@@ -4075,8 +4146,10 @@ final class AcpChatWindow implements AcpChatController.View {
         final int beforeLength = document.getLength();
         final String summary = activitySummaryText(group);
         final boolean hasFailed = activityHasFailure(group);
+        final boolean hasRunning = activityHasRunning(group);
+        final Color summaryColor = hasFailed ? statusColor(StatusTone.ERROR) : AcpChatTheme.highlight();
         final SimpleAttributeSet style = contentAttributes(Sender.TOOL);
-        StyleConstants.setForeground(style, hasFailed ? statusColor(StatusTone.ERROR) : AcpChatTheme.highlight());
+        StyleConstants.setForeground(style, summaryColor);
         final SimpleAttributeSet link = new SimpleAttributeSet(style);
         link.addAttribute(DISCLOSURE, first);
         document.insertString(start, summary, link);
@@ -4086,7 +4159,11 @@ final class AcpChatWindow implements AcpChatController.View {
         StyleConstants.setLeftIndent(paragraph, 6F);
         StyleConstants.setSpaceAbove(paragraph, 8F);
         StyleConstants.setSpaceBelow(paragraph, first.expanded ? 4F : 8F);
-        document.setParagraphAttributes(start, summary.length(), paragraph, true);
+        final SimpleAttributeSet summaryParagraph = new SimpleAttributeSet(paragraph);
+        if (hasRunning) {
+            summaryParagraph.addAttribute(AcpTranscriptEditorKit.ACTIVITY_SPINNER_COLOR, summaryColor);
+        }
+        document.setParagraphAttributes(start, summary.length(), summaryParagraph, true);
 
         int cursor = start + summary.length();
         if (first.expanded) {
@@ -4661,6 +4738,7 @@ final class AcpChatWindow implements AcpChatController.View {
         prompt.setOpaque(false);
         openGuide.setForeground(AcpChatTheme.muted());
         openSettings.setForeground(AcpChatTheme.muted());
+        titleBar.refreshTheme();
         agentStatus.setForeground(AcpChatTheme.secondaryInk());
         composerAgent.setForeground(AcpChatTheme.foreground());
         waitToSend.setForeground(AcpChatTheme.foreground());

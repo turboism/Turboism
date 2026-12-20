@@ -1,6 +1,11 @@
 package dev.turboism.plugin.acp;
 
 import dev.turboism.sdk.action.ActionRegistry;
+import dev.turboism.sdk.cubism.DocumentSnapshot;
+import dev.turboism.sdk.cubism.ProjectSnapshot;
+import dev.turboism.sdk.cubism.event.CubismActivityChangedEvent;
+import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
+import dev.turboism.sdk.event.SubscribeEvent;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.AbstractTurboismPlugin;
 import dev.turboism.sdk.plugin.DisposableScope;
@@ -31,6 +36,7 @@ public final class TurboismAcpPlugin extends AbstractTurboismPlugin {
     // AFTER entries share one semantic anchor. Installing after Core's order 10 contribution makes
     // this later insertion land immediately left of Turboism Home while retaining the host divider.
     private static final int TOOLBAR_ORDER = 11;
+    private static final String EMPTY_PROJECT = "";
 
     private final Runnable beforeWindowConstruction;
     private PluginLocalization localization;
@@ -253,6 +259,9 @@ public final class TurboismAcpPlugin extends AbstractTurboismPlugin {
                 createdController = null;
             }
             toShow = window;
+            if (toShow != null) {
+                toShow.showActiveProject(resolveActiveProjectName());
+            }
             if (toShow != null && controller != null && target == WindowTarget.AGENT && toShow.claimAutoConnect()) {
                 autoConnect = controller;
             }
@@ -268,6 +277,58 @@ public final class TurboismAcpPlugin extends AbstractTurboismPlugin {
                 toShow.showGuide();
             }
             if (createdController != null) createdController.detectAgentsIfNeeded();
+        }
+    }
+
+    /** Refreshes the Agent window header when the active Cubism project changes. */
+    @SubscribeEvent
+    public void onCubismActivityChanged(final CubismActivityChangedEvent event) {
+        if (event == null) return;
+        scheduleActiveProjectRefresh();
+    }
+
+    /** Refreshes the Agent window header after open, create, save, close, or tab switch settles. */
+    @SubscribeEvent
+    public void onProjectDocumentLifecycle(final ProjectDocumentLifecycleEvent event) {
+        // Subscribe to the sealed parent so SelectionObservationPublisher detects demand for SWITCH_ACTIVE.
+        if (!(event instanceof ProjectDocumentLifecycleEvent.After after) || !after.succeeded()) return;
+        scheduleActiveProjectRefresh();
+    }
+
+    private void scheduleActiveProjectRefresh() {
+        final long activeGeneration;
+        final UiScheduler scheduler;
+        synchronized (this) {
+            if (!enabled || window == null || uiScheduler == null) return;
+            activeGeneration = generation;
+            scheduler = uiScheduler;
+        }
+        scheduler.runOnUiThread(() -> {
+            final AcpChatWindow currentWindow;
+            synchronized (this) {
+                if (!enabled || generation != activeGeneration || window == null) return;
+                currentWindow = window;
+            }
+            currentWindow.showActiveProject(resolveActiveProjectName());
+        });
+    }
+
+    private String resolveActiveProjectName() {
+        try {
+            final var cubism = context().cubism();
+            return cubism.activeProject()
+                    .map(ProjectSnapshot::name)
+                    .filter(name -> !name.isBlank())
+                    .or(() ->
+                            cubism.activeDocument().map(DocumentSnapshot::name).filter(name -> !name.isBlank()))
+                    .orElse(EMPTY_PROJECT);
+        } catch (ThreadDeath | VirtualMachineError fatal) {
+            throw fatal;
+        } catch (RuntimeException failure) {
+            if (logger != null) {
+                logger.warn("Turboism ACP failed to read active project name safely");
+            }
+            return EMPTY_PROJECT;
         }
     }
 

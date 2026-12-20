@@ -33,11 +33,19 @@ final class AcpTitleBar extends JPanel {
     private static final int GAP = 8;
     private static final int DOUBLE_CLICK = 2;
     private static final String NAME = "turboism-acp.title-bar";
+    private static final String PROJECT_LABEL_NAME = "turboism-acp.active-project";
+    private static final String TARGET_PROJECT_KEY = "window.target-project";
     private static final String RESTORE = "window.restore";
+    private static final String CONTROL_CHARS_REGEX = "[\\r\\n\\t]+";
+    private static final String SPACE = " ";
+    private static final String EMPTY = "";
+    private static final int PROJECT_LEFT_INSET = 4;
     private final PluginLocalization localization;
+    private final JLabel projectLabel = new JLabel();
     private final JButton minimize;
     private final JButton maximize;
     private final JButton close;
+    private boolean hasActiveProject;
 
     AcpTitleBar(final PluginLocalization localization, final JButton reload, final JButton settings) {
         super(new BorderLayout());
@@ -45,6 +53,10 @@ final class AcpTitleBar extends JPanel {
         setName(NAME);
         setBorder(BorderFactory.createEmptyBorder(0, CORNER, 0, 0));
         setPreferredSize(new Dimension(0, HEIGHT));
+        projectLabel.setName(PROJECT_LABEL_NAME);
+        projectLabel.setBorder(BorderFactory.createEmptyBorder(0, PROJECT_LEFT_INSET, 0, GAP));
+        setActiveProject(EMPTY);
+        add(projectLabel, BorderLayout.CENTER);
         final JPanel actions = new JPanel(new FlowLayout(FlowLayout.TRAILING, 0, (HEIGHT - CONTROL) / 2));
         final Dimension size = new Dimension(CONTROL, CONTROL);
         reload.setPreferredSize(size);
@@ -61,6 +73,24 @@ final class AcpTitleBar extends JPanel {
         add(actions, BorderLayout.EAST);
     }
 
+    /** Updates the target Cubism project name displayed in the title bar. */
+    void setActiveProject(final String projectName) {
+        final String cleaned = projectName == null
+                ? EMPTY
+                : projectName.replaceAll(CONTROL_CHARS_REGEX, SPACE).strip();
+        hasActiveProject = !cleaned.isEmpty();
+        final String display = hasActiveProject ? localization.format(TARGET_PROJECT_KEY, cleaned) : EMPTY;
+        projectLabel.setText(display);
+        projectLabel.setToolTipText(hasActiveProject ? display : null);
+        projectLabel.getAccessibleContext().setAccessibleName(display);
+        refreshTheme();
+    }
+
+    /** Refreshes theme-dependent colors on the title bar project indicator. */
+    void refreshTheme() {
+        projectLabel.setForeground(hasActiveProject ? AcpChatTheme.ink() : AcpChatTheme.secondaryInk());
+    }
+
     void install(final JFrame frame, final JPanel content, final Component... extraDragTargets) {
         minimize.addActionListener(event -> frame.setExtendedState(frame.getExtendedState() | Frame.ICONIFIED));
         maximize.addActionListener(event -> toggle(frame));
@@ -68,6 +98,8 @@ final class AcpTitleBar extends JPanel {
         final MouseAdapter move = new Move(frame);
         addMouseListener(move);
         addMouseMotionListener(move);
+        projectLabel.addMouseListener(move);
+        projectLabel.addMouseMotionListener(move);
         for (Component target : extraDragTargets) {
             if (target != null) {
                 target.addMouseListener(move);

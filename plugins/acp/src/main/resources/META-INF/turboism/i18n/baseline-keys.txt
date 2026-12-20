@@ -247,3 +247,4 @@ window.maximize
 window.minimize
 window.restore
 window.settings-title
+window.target-project

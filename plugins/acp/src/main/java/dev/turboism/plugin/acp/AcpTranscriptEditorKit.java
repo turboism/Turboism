@@ -5,9 +5,12 @@ import java.awt.Color;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
+import java.awt.RenderingHints;
 import java.awt.Shape;
+import java.awt.geom.Ellipse2D;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.DoubleSupplier;
 import javax.swing.text.AbstractDocument;
 import javax.swing.text.BadLocationException;
 import javax.swing.text.Element;
@@ -22,20 +25,46 @@ final class AcpTranscriptEditorKit extends StyledEditorKit {
     static final String USER_BACKGROUND = "acp.user-background";
     static final String USER_CARD_FIRST = "acp.user-card-first";
     static final String USER_CARD_LAST = "acp.user-card-last";
+    static final String ACTIVITY_SPINNER_COLOR = "acp.activity-spinner-color";
     private static final int USER_CARD_MARGIN_TOP = 8;
     private static final int USER_CARD_MARGIN_BOTTOM = 6;
     private static final int MESSAGE_ARC = 24;
     private static final int BUBBLE_PADDING = 28;
     private static final int CLIP_EDGE_PAD_PX = 2;
+    private static final int SPINNER_DOT_COUNT = 6;
+    private static final double SPINNER_COL_SPACING = 4.0;
+    private static final double SPINNER_ROW_SPACING = 3.8;
+    private static final double SPINNER_DOT_MIN_DIAMETER = 1.7;
+    private static final double SPINNER_DOT_MAX_DIAMETER = 2.5;
+    private static final double SPINNER_REDUCE_MOTION_DIAMETER_SCALE = 0.85;
+    private static final double SPINNER_DOT_MIN_ALPHA = 0.18;
+    private static final double SPINNER_DOT_MAX_ALPHA = 1.0;
+    private static final double SPINNER_REDUCE_MOTION_ALPHA = 0.72;
+    private static final double SPINNER_TEXT_GAP_PX = 6.0;
+    // Clockwise perimeter order for a 2x3 vertical rectangle of dots: (col, row) centered at (0, 0).
+    private static final double[][] SPINNER_DOT_OFFSETS = {
+        {-0.5, -1.0},
+        {0.5, -1.0},
+        {0.5, 0.0},
+        {0.5, 1.0},
+        {-0.5, 1.0},
+        {-0.5, 0.0}
+    };
 
     private final AcpTextFadeTracker fadeTracker;
+    private final DoubleSupplier spinnerPhase;
 
     AcpTranscriptEditorKit() {
-        this(null);
+        this(null, () -> 0.0);
     }
 
     AcpTranscriptEditorKit(final AcpTextFadeTracker fadeTracker) {
+        this(fadeTracker, () -> 0.0);
+    }
+
+    AcpTranscriptEditorKit(final AcpTextFadeTracker fadeTracker, final DoubleSupplier spinnerPhase) {
         this.fadeTracker = fadeTracker;
+        this.spinnerPhase = spinnerPhase == null ? () -> 0.0 : spinnerPhase;
     }
 
     @Override
@@ -44,13 +73,52 @@ final class AcpTranscriptEditorKit extends StyledEditorKit {
         return element -> {
             final String kind = element.getName();
             if (AbstractDocument.ParagraphElementName.equals(kind)) {
-                return new MessageParagraphView(element);
+                return new MessageParagraphView(element, spinnerPhase);
             }
             if (fadeTracker != null && AbstractDocument.ContentElementName.equals(kind)) {
                 return new FadingLabelView(element, fadeTracker);
             }
             return fallback.create(element);
         };
+    }
+
+    /** Paints a 2x3 vertical rectangle of dots whose highlight chases clockwise for {@code phase} in [0, 1). */
+    static void paintVerticalDotSpinner(
+            final Graphics graphics,
+            final double centerX,
+            final double centerY,
+            final Color color,
+            final double phase,
+            final boolean reduceMotion) {
+        final Graphics2D g2 = (Graphics2D) graphics.create();
+        try {
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g2.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
+            g2.setColor(color);
+            final double normalizedPhase = phase - Math.floor(phase);
+            final double head = normalizedPhase * SPINNER_DOT_COUNT;
+            final float baseAlpha = g2.getComposite() instanceof AlphaComposite existing
+                    ? existing.getAlpha()
+                    : AcpTextFadeTracker.FULL_ALPHA;
+            for (int index = 0; index < SPINNER_DOT_COUNT; index++) {
+                final double lag = (head - index + SPINNER_DOT_COUNT) % SPINNER_DOT_COUNT;
+                final double ratio = 1.0 - lag / SPINNER_DOT_COUNT;
+                final double diameter = reduceMotion
+                        ? SPINNER_DOT_MAX_DIAMETER * SPINNER_REDUCE_MOTION_DIAMETER_SCALE
+                        : AcpMotion.lerp(SPINNER_DOT_MIN_DIAMETER, SPINNER_DOT_MAX_DIAMETER, ratio);
+                final double dotAlpha = reduceMotion
+                        ? SPINNER_REDUCE_MOTION_ALPHA
+                        : AcpMotion.lerp(SPINNER_DOT_MIN_ALPHA, SPINNER_DOT_MAX_ALPHA, ratio);
+                final float combinedAlpha = (float) AcpMotion.clamp01(baseAlpha * dotAlpha);
+                g2.setComposite(AlphaComposite.SrcOver.derive(combinedAlpha));
+                final double radius = diameter * 0.5;
+                final double x = centerX + SPINNER_DOT_OFFSETS[index][0] * SPINNER_COL_SPACING - radius;
+                final double y = centerY + SPINNER_DOT_OFFSETS[index][1] * SPINNER_ROW_SPACING - radius;
+                g2.fill(new Ellipse2D.Double(x, y, diameter, diameter));
+            }
+        } finally {
+            g2.dispose();
+        }
     }
 
     private static final class FadingLabelView extends LabelView {
@@ -141,8 +209,11 @@ final class AcpTranscriptEditorKit extends StyledEditorKit {
     }
 
     private static final class MessageParagraphView extends ParagraphView {
-        private MessageParagraphView(final Element element) {
+        private final DoubleSupplier spinnerPhase;
+
+        private MessageParagraphView(final Element element, final DoubleSupplier spinnerPhase) {
             super(element);
+            this.spinnerPhase = spinnerPhase;
         }
 
         @Override
@@ -178,7 +249,27 @@ final class AcpTranscriptEditorKit extends StyledEditorKit {
                     }
                 }
             }
+            if (attrs.getAttribute(ACTIVITY_SPINNER_COLOR) instanceof Color spinnerColor) {
+                paintActivitySpinner(graphics, allocation, spinnerColor);
+            }
             super.paint(graphics, allocation);
+        }
+
+        private void paintActivitySpinner(final Graphics graphics, final Shape allocation, final Color color) {
+            final Shape anchor =
+                    getViewCount() > 0 ? getChildAllocation(0, allocation) : getInsideAllocation(allocation);
+            if (anchor == null) {
+                return;
+            }
+            final Rectangle lineBounds = anchor.getBounds();
+            if (lineBounds.height <= 0) {
+                return;
+            }
+            final double halfWidth = SPINNER_COL_SPACING * 0.5 + SPINNER_DOT_MAX_DIAMETER * 0.5;
+            final double centerX = lineBounds.x - SPINNER_TEXT_GAP_PX - halfWidth;
+            final double centerY = lineBounds.y + lineBounds.height * 0.5;
+            paintVerticalDotSpinner(
+                    graphics, centerX, centerY, color, spinnerPhase.getAsDouble(), AcpMotion.isReduceMotion());
         }
     }
 }
