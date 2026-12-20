@@ -39,7 +39,6 @@ tasks.register<Exec>("checkThrowableContainment") {
         fileTree("core/persistence/src/main/java") { include("**/*.java") },
         fileTree("core/compatibility-policy/src/main/java") { include("**/*.java") },
         fileTree("core/event-processor/src/main/java") { include("**/*.java") },
-        fileTree("graal-host/src/main/java") { include("**/*.java") },
         fileTree("runtime/src/main/java") { include("**/*.java") },
         fileTree("runtime/src/tooling/java") { include("**/*.java") },
         fileTree("bootstrap/src/main/java") { include("**/*.java") },
@@ -74,7 +73,6 @@ tasks.register<Exec>("checkCodeQuality") {
         fileTree("core/persistence/src/main/java") { include("**/*.java") },
         fileTree("core/compatibility-policy/src/main/java") { include("**/*.java") },
         fileTree("core/event-processor/src/main/java") { include("**/*.java") },
-        fileTree("graal-host/src/main/java") { include("**/*.java") },
         fileTree("plugins") { include("**/src/main/**/*.java") },
         fileTree("compatibility/cubism") { include("**/*.json") }
     )

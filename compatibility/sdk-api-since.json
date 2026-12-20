@@ -434,6 +434,7 @@
     "dev.turboism.sdk.plugin.PluginService#TEMPORARY_DEFORM_TOOLS": "0.70.4",
     "dev.turboism.sdk.runtime.PluginLifecycleEvent$Phase#DISABLE": "0.70.4",
     "dev.turboism.sdk.runtime.PluginLifecycleEvent$Phase#ENABLE": "0.70.4",
+    "dev.turboism.sdk.script.ScriptLanguage#PYTHON": "0.70.17",
     "dev.turboism.sdk.ui.BoundingBoxOverlayButton#<init>:(Ljava/lang/String;Ljava/lang/String;Ldev/turboism/sdk/ui/BoundingBoxOverlayButton$IconVariants;ILjava/lang/Runnable;Ljava/util/Set;)V": "0.70.0",
     "dev.turboism.sdk.ui.BoundingBoxOverlayButton#targetKinds:()Ljava/util/Set;": "0.70.0",
     "dev.turboism.sdk.ui.FormFieldKind#DEFORMER_COLOR": "0.70.10",

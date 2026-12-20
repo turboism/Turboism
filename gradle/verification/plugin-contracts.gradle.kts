@@ -248,7 +248,6 @@ val checkInstallerPluginSections by tasks.registering(Exec::class) {
         "packaging/windows-installer/plugin-sections.nsh",
         "packaging/release-plugins.txt",
         "packaging/forbidden-cubism-jars.txt",
-        "packaging/windows-installer/script-engine.json",
         "gradle/common-java.gradle.kts"
     )
     inputs.files(

@@ -537,7 +537,7 @@ final class KernelStartupSequence {
                         dev.turboism.runtime.env.JavaRuntimeIdentity.current().displayName(),
                         runtime.hostAccess().cubismEditorVersion().orElse(""),
                         runtime.loadReport().loaded().size(),
-                        environment.graalConfiguration().enabled(),
+                        environment.pythonConfiguration().enabled(),
                         environment.discoveredScriptCount()));
     }
 

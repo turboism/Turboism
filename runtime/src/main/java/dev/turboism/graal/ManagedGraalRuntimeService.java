@@ -65,8 +65,6 @@ public final class ManagedGraalRuntimeService implements AutoCloseable {
     /** Classpath location of the bundled managed-Graal pin (packaging/managed-graal.json). */
     private static final String MANAGED_GRAAL_RESOURCE = "/META-INF/turboism/managed-graal.json";
 
-    private static final String SCRIPT_ENGINE_MANIFEST = "script-engine.json";
-    private static final String TRUFFLE_API_JAR_PREFIX = "truffle-api-";
     private static final String JAVA_ARCHIVE_SUFFIX = ".jar";
     private static final String JAVA_VERSION_OPTION = "-version";
 
@@ -150,7 +148,7 @@ public final class ManagedGraalRuntimeService implements AutoCloseable {
         this.client = Objects.requireNonNull(client, "client");
         this.platform = platform;
         this.diagnostic = Objects.requireNonNull(diagnostic, "diagnostic");
-        this.probe = probe == null ? this::probeHost : probe;
+        this.probe = probe == null ? ManagedGraalRuntimeService::probeJava : probe;
         this.downloadTimeout = Objects.requireNonNull(downloadTimeout, "downloadTimeout");
         if (downloadTimeout.isZero() || downloadTimeout.isNegative()) {
             throw new IllegalArgumentException("downloadTimeout must be positive");
@@ -735,75 +733,6 @@ public final class ManagedGraalRuntimeService implements AutoCloseable {
         } catch (InstallFailure | IOException failure) {
             return Status.failed(
                     "GRAAL_RUNTIME_INVALID", "The Turboism-managed GraalVM runtime is incomplete or incompatible.");
-        }
-    }
-
-    private void probeHost(final Path javaExecutable) throws InstallFailure {
-        final Path libraryRoot = confined(turboismHome.resolve("graal/lib"));
-        try {
-            requireDirectoryChain(turboismHome, libraryRoot);
-        } catch (IOException failure) {
-            throw failure(
-                    "GRAAL_RUNTIME_HOST_PROBE_FAILED", "The packaged Graal host library path is unsafe.", failure);
-        }
-        if (!Files.isDirectory(libraryRoot, LinkOption.NOFOLLOW_LINKS)) {
-            throw failure("GRAAL_RUNTIME_HOST_PROBE_FAILED", "The packaged Graal host libraries are unavailable.");
-        }
-        if (Files.isRegularFile(turboismHome.resolve(SCRIPT_ENGINE_MANIFEST), LinkOption.NOFOLLOW_LINKS)
-                && Files.notExists(
-                        libraryRoot.resolve(TRUFFLE_API_JAR_PREFIX + GRAAL_VERSION + JAVA_ARCHIVE_SUFFIX),
-                        LinkOption.NOFOLLOW_LINKS)) {
-            probeJava(javaExecutable);
-            return;
-        }
-        final String classpath = libraryRoot + java.io.File.separator + "*";
-        final Process process;
-        try {
-            final ProcessBuilder builder = new ProcessBuilder(
-                    javaExecutable.toString(), "-cp", classpath, "dev.turboism.graalhost.GraalHostMain");
-            for (String key : INHERITED_JAVA_OPTIONS) builder.environment().remove(key);
-            process = builder.start();
-        } catch (IOException failure) {
-            throw failure("GRAAL_RUNTIME_HOST_PROBE_FAILED", "Could not start the isolated Graal host probe.", failure);
-        }
-        final ExecutorService probeStreams = RuntimeThreads.fixedLane(
-                PROBE_STREAM_WORKERS,
-                PROBE_STREAM_QUEUE_CAPACITY,
-                RuntimeThreads.daemonThreads(PROBE_STREAM_THREAD_PREFIX));
-        try {
-            final CompletableFuture<String> stdout = CompletableFuture.supplyAsync(
-                    () -> {
-                        try (InputStream input = process.getInputStream()) {
-                            return readBoundedLine(input, BUFFER_SIZE);
-                        } catch (IOException failure) {
-                            return "";
-                        }
-                    },
-                    probeStreams);
-            final CompletableFuture<String> stderr = CompletableFuture.supplyAsync(
-                    () -> {
-                        try (InputStream input = process.getErrorStream()) {
-                            return drainBounded(input, BUFFER_SIZE);
-                        } catch (IOException ignored) {
-                            // Process stdout/protocol state remains the authoritative result.
-                            return "";
-                        }
-                    },
-                    probeStreams);
-            final String line = stdout.get(PROBE_TIMEOUT.toMillis(), java.util.concurrent.TimeUnit.MILLISECONDS);
-            if (!isCompatibleReadyMessage(line)) {
-                stderr.getNow("");
-                throw failure(
-                        "GRAAL_RUNTIME_HOST_PROBE_FAILED", "The isolated Graal host rejected the managed runtime.");
-            }
-        } catch (InstallFailure failure) {
-            throw failure;
-        } catch (Exception failure) {
-            throw failure(
-                    "GRAAL_RUNTIME_HOST_PROBE_FAILED", "The isolated Graal host probe timed out or failed.", failure);
-        } finally {
-            destroyTree(process);
-            probeStreams.shutdownNow();
         }
     }
 

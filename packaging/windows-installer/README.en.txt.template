@@ -9,10 +9,10 @@ installation. The operation is hash-guarded, idempotent, and restored on
 uninstall. Edits another tool makes below the injected block are preserved, and
 the official BAT falls back to its original launch when this directory is gone.
 
-Optional JavaScript engine
---------------------------
-To install GraalJS, select Download GraalJS under Turboism Settings → Performance.
-Cubism starts with its bundled Java. To use GraalVM, select GraalVM on the same page
+Python SDK & optional GraalVM runtime
+-------------------------------------
+Turboism runs Python 3.10+ scripts in an isolated out-of-process worker via turboism-sdk.
+Cubism starts with its bundled Java. To use GraalVM, select GraalVM under Turboism Settings → Performance
 and choose Download and install, or point Custom GraalVM path at a local installation.
 
 1. Directory layout

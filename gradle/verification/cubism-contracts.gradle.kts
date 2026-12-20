@@ -170,7 +170,7 @@ val checkReviewedReleases by tasks.registering(Exec::class) {
                 "core/contract/src/main/**/*.java", "core/persistence/src/main/**/*.java",
                 "core/compatibility-policy/src/main/**/*.java",
                 "core/event-processor/src/main/**/*.java",
-                "graal-host/src/main/**/*.java", "buildSrc/src/main/**/*.java",
+                "buildSrc/src/main/**/*.java",
                 "packaging/java-installer/listener-src/**/*.java",
                 "plugins/*/src/main/**/*.java", "plugins/mcp/src/main/resources/META-INF/turboism/mcp-sdk-coverage.json",
                 "runtime/src/main/resources/dev/turboism/adapter/cubism/target-classes/*.json",

@@ -1,0 +1,944 @@
+"""Pure-Python core runtime, MessagePack codec, shared-memory views, and deferred transactions."""
+from __future__ import annotations
+
+import array
+import contextlib
+import io
+import mmap
+import os
+import socket
+import struct
+import sys
+import threading
+import traceback
+import weakref
+from dataclasses import fields, is_dataclass
+from pathlib import Path
+from collections.abc import Callable, Iterator
+from typing import Any
+
+PROTOCOL_VERSION = 1
+MAX_FRAME_BYTES = 16 * 1024 * 1024
+
+try:
+    import numpy as _np  # type: ignore[import-not-found]
+except ImportError:  # pragma: no cover - optional scientific runtime
+    _np = None
+
+
+# ---------------------------------------------------------------------------
+# Pure-Python MessagePack v5 Encoder / Decoder (zero third-party dependency)
+# ---------------------------------------------------------------------------
+
+
+def msgpack_encode(obj: Any) -> bytes:
+    buf = bytearray()
+    _pack(buf, obj, 0)
+    if len(buf) > MAX_FRAME_BYTES:
+        raise ValueError(f"MessagePack frame exceeds {MAX_FRAME_BYTES} bytes: {len(buf)}")
+    return bytes(buf)
+
+
+def _pack(buf: bytearray, val: Any, depth: int) -> None:
+    if depth > 64:
+        raise ValueError("MessagePack max nesting depth exceeded")
+    if val is None:
+        buf.append(0xC0)
+    elif val is True:
+        buf.append(0xC3)
+    elif val is False:
+        buf.append(0xC2)
+    elif isinstance(val, int):
+        if 0 <= val <= 0x7F:
+            buf.append(val)
+        elif -32 <= val < 0:
+            buf.append(val & 0xFF)
+        elif 0 <= val <= 0xFF:
+            buf.extend(struct.pack(">BB", 0xCC, val))
+        elif 0 <= val <= 0xFFFF:
+            buf.extend(struct.pack(">BH", 0xCD, val))
+        elif 0 <= val <= 0xFFFFFFFF:
+            buf.extend(struct.pack(">BI", 0xCE, val))
+        elif -128 <= val <= 127:
+            buf.extend(struct.pack(">Bb", 0xD0, val))
+        elif -32768 <= val <= 32767:
+            buf.extend(struct.pack(">Bh", 0xD1, val))
+        elif -2147483648 <= val <= 2147483647:
+            buf.extend(struct.pack(">Bi", 0xD2, val))
+        else:
+            buf.extend(struct.pack(">Bq", 0xD3, val))
+    elif isinstance(val, float):
+        buf.extend(struct.pack(">Bd", 0xCB, val))
+    elif isinstance(val, str):
+        raw = val.encode("utf-8")
+        n = len(raw)
+        if n <= 31:
+            buf.append(0xA0 | n)
+        elif n <= 0xFF:
+            buf.extend(struct.pack(">BB", 0xD9, n))
+        elif n <= 0xFFFF:
+            buf.extend(struct.pack(">BH", 0xDA, n))
+        else:
+            buf.extend(struct.pack(">BI", 0xDB, n))
+        buf.extend(raw)
+    elif isinstance(val, (bytes, bytearray, memoryview)):
+        raw_b = bytes(val)
+        n = len(raw_b)
+        if n <= 0xFF:
+            buf.extend(struct.pack(">BB", 0xC4, n))
+        elif n <= 0xFFFF:
+            buf.extend(struct.pack(">BH", 0xC5, n))
+        else:
+            buf.extend(struct.pack(">BI", 0xC6, n))
+        buf.extend(raw_b)
+    elif isinstance(val, (list, tuple)):
+        n = len(val)
+        if n <= 15:
+            buf.append(0x90 | n)
+        elif n <= 0xFFFF:
+            buf.extend(struct.pack(">BH", 0xDC, n))
+        else:
+            buf.extend(struct.pack(">BI", 0xDD, n))
+        for item in val:
+            _pack(buf, item, depth + 1)
+    elif isinstance(val, dict):
+        n = len(val)
+        if n <= 15:
+            buf.append(0x80 | n)
+        elif n <= 0xFFFF:
+            buf.extend(struct.pack(">BH", 0xDE, n))
+        else:
+            buf.extend(struct.pack(">BI", 0xDF, n))
+        for k, v in val.items():
+            _pack(buf, str(k), depth + 1)
+            _pack(buf, v, depth + 1)
+    else:
+        raise TypeError(f"Unsupported MessagePack type: {type(val)!r}")
+
+
+def msgpack_decode(data: bytes | memoryview) -> Any:
+    mv = memoryview(data)
+    val, pos = _unpack(mv, 0, 0)
+    if pos != len(mv):
+        raise ValueError(f"Trailing bytes in MessagePack frame: {len(mv) - pos}")
+    return val
+
+
+def _unpack(mv: memoryview, pos: int, depth: int) -> tuple[Any, int]:
+    if depth > 64:
+        raise ValueError("MessagePack max nesting depth exceeded")
+    if pos >= len(mv):
+        raise EOFError("Truncated MessagePack payload")
+    b = mv[pos]
+    pos += 1
+    if b <= 0x7F:
+        return b, pos
+    if (b & 0xF0) == 0x80:
+        return _unpack_map(mv, pos, b & 0x0F, depth + 1)
+    if (b & 0xF0) == 0x90:
+        return _unpack_array(mv, pos, b & 0x0F, depth + 1)
+    if (b & 0xE0) == 0xA0:
+        n = b & 0x1F
+        return bytes(mv[pos:pos + n]).decode("utf-8"), pos + n
+    if b >= 0xE0:
+        return b - 256, pos
+    if b == 0xC0:
+        return None, pos
+    if b == 0xC2:
+        return False, pos
+    if b == 0xC3:
+        return True, pos
+    if b == 0xC4:
+        n = mv[pos]
+        pos += 1
+        return bytes(mv[pos:pos + n]), pos + n
+    if b == 0xC5:
+        (n,) = struct.unpack_from(">H", mv, pos)
+        pos += 2
+        return bytes(mv[pos:pos + n]), pos + n
+    if b == 0xC6:
+        (n,) = struct.unpack_from(">I", mv, pos)
+        pos += 4
+        return bytes(mv[pos:pos + n]), pos + n
+    if b == 0xCA:
+        (v,) = struct.unpack_from(">f", mv, pos)
+        return float(v), pos + 4
+    if b == 0xCB:
+        (v,) = struct.unpack_from(">d", mv, pos)
+        return float(v), pos + 8
+    if b == 0xCC:
+        return mv[pos], pos + 1
+    if b == 0xCD:
+        (v,) = struct.unpack_from(">H", mv, pos)
+        return v, pos + 2
+    if b == 0xCE:
+        (v,) = struct.unpack_from(">I", mv, pos)
+        return v, pos + 4
+    if b == 0xCF:
+        (v,) = struct.unpack_from(">Q", mv, pos)
+        return v, pos + 8
+    if b == 0xD0:
+        (v,) = struct.unpack_from(">b", mv, pos)
+        return v, pos + 1
+    if b == 0xD1:
+        (v,) = struct.unpack_from(">h", mv, pos)
+        return v, pos + 2
+    if b == 0xD2:
+        (v,) = struct.unpack_from(">i", mv, pos)
+        return v, pos + 4
+    if b == 0xD3:
+        (v,) = struct.unpack_from(">q", mv, pos)
+        return v, pos + 8
+    if b == 0xD9:
+        n = mv[pos]
+        pos += 1
+        return bytes(mv[pos:pos + n]).decode("utf-8"), pos + n
+    if b == 0xDA:
+        (n,) = struct.unpack_from(">H", mv, pos)
+        pos += 2
+        return bytes(mv[pos:pos + n]).decode("utf-8"), pos + n
+    if b == 0xDB:
+        (n,) = struct.unpack_from(">I", mv, pos)
+        pos += 4
+        return bytes(mv[pos:pos + n]).decode("utf-8"), pos + n
+    if b == 0xDC:
+        (n,) = struct.unpack_from(">H", mv, pos)
+        return _unpack_array(mv, pos + 2, n, depth + 1)
+    if b == 0xDD:
+        (n,) = struct.unpack_from(">I", mv, pos)
+        return _unpack_array(mv, pos + 4, n, depth + 1)
+    if b == 0xDE:
+        (n,) = struct.unpack_from(">H", mv, pos)
+        return _unpack_map(mv, pos + 2, n, depth + 1)
+    if b == 0xDF:
+        (n,) = struct.unpack_from(">I", mv, pos)
+        return _unpack_map(mv, pos + 4, n, depth + 1)
+    raise ValueError(f"Unsupported MessagePack tag 0x{b:02X}")
+
+
+def _unpack_array(mv: memoryview, pos: int, count: int, depth: int) -> tuple[list[Any], int]:
+    out: list[Any] = []
+    for _ in range(count):
+        item, pos = _unpack(mv, pos, depth)
+        out.append(item)
+    return out, pos
+
+
+def _unpack_map(mv: memoryview, pos: int, count: int, depth: int) -> tuple[dict[str, Any], int]:
+    out: dict[str, Any] = {}
+    for _ in range(count):
+        k, pos = _unpack(mv, pos, depth)
+        v, pos = _unpack(mv, pos, depth)
+        out[str(k)] = v
+    return out, pos
+
+
+# ---------------------------------------------------------------------------
+# SDK Type System & Zero-Copy Shared Memory Views
+# ---------------------------------------------------------------------------
+
+_GENERATED_CLASSES: dict[str, type[Any]] = {}
+_THREAD_STATE = threading.local()
+
+
+def register_generated_class(binary_name: str, cls: type[Any]) -> None:
+    _GENERATED_CLASSES[binary_name] = cls
+
+
+class SdkException(RuntimeError):
+    """Base exception representing a typed host SDK failure."""
+
+    __turboism_type__ = "java.lang.Exception"
+
+    def __init__(self, message: str = "", code: str = "SDK_ERROR", java_type: str = "") -> None:
+        super().__init__(message)
+        self.code = code
+        self.java_type = java_type or self.__turboism_type__
+
+
+class SdkEnumValue:
+    """Wire-aware enum constant token."""
+
+    def __init__(self, enum_type: str, name: str) -> None:
+        self.enum_type = enum_type
+        self.name = name
+
+    def __repr__(self) -> str:
+        short = self.enum_type.rsplit(".", 1)[-1]
+        return f"{short}.{self.name}"
+
+    def __eq__(self, other: object) -> bool:
+        if isinstance(other, SdkEnumValue):
+            return self.enum_type == other.enum_type and self.name == other.name
+        if isinstance(other, str):
+            return self.name == other
+        return False
+
+    def __hash__(self) -> int:
+        return hash((self.enum_type, self.name))
+
+
+class SdkEnum:
+    """Base marker for generated SDK enum types."""
+
+    __turboism_type__ = ""
+
+
+class SdkRecord:
+    """Base marker for generated immutable SDK record dataclasses."""
+
+    __turboism_type__ = ""
+
+
+class SdkObject:
+    """Remote proxy to a stateful Java SDK object owned by a host handle bucket."""
+
+    __turboism_type__ = "java.lang.Object"
+
+    def __init__(self, handle_id: int, connection: BridgeConnection | None = None) -> None:
+        self._handle_id = int(handle_id)
+        conn = connection or _current_connection()
+        self._conn = conn
+        self._finalizer = weakref.finalize(self, conn.enqueue_release, self._handle_id)
+
+    def _invoke(self, method_id: int, args: tuple[Any, ...]) -> Any:
+        recorder = getattr(_THREAD_STATE, "tx_recorder", None)
+        if recorder is not None:
+            return recorder.record_call(method_id=method_id, handle_id=self._handle_id, args=args)
+        return self._conn.invoke_method(method_id=method_id, handle_id=self._handle_id, args=args)
+
+    def close(self) -> None:
+        """Closes AutoCloseable / Registration / Disposable handles."""
+        self._conn.invoke_overload(self.__turboism_type__, "close", self._handle_id, ())
+
+    def __enter__(self) -> Any:
+        return self
+
+    def __exit__(self, exc_type: object, exc: object, tb: object) -> None:
+        with contextlib.suppress(Exception):
+            self.close()
+
+    def __repr__(self) -> str:
+        return f"<{self.__class__.__name__} handle={self._handle_id}>"
+
+
+class SharedArrayView:
+    """Zero-copy memory-mapped numerical buffer backed by the host SharedMemoryArena."""
+
+    def __init__(self, path: str, offset: int, length: int, dtype: str, shape: list[int]) -> None:
+        self.path = path
+        self.offset = offset
+        self.length = length
+        self.dtype = dtype
+        self.shape = tuple(shape)
+        self._fd: int | None = None
+        self._mm: mmap.mmap | None = None
+
+    def _ensure_mapped(self) -> memoryview:
+        if self._mm is None:
+            fd = os.open(self.path, os.O_RDWR)
+            self._fd = fd
+            self._mm = mmap.mmap(fd, 0, access=mmap.ACCESS_WRITE)
+        mv = memoryview(self._mm)[self.offset:self.offset + self.length]
+        return mv
+
+    def as_numpy(self) -> Any:
+        """Returns a zero-copy NumPy ndarray view when numpy is installed."""
+        if _np is None:
+            raise RuntimeError("numpy is not installed in the active Python environment")
+        mv = self._ensure_mapped()
+        arr = _np.frombuffer(mv, dtype=self.dtype)
+        return arr.reshape(self.shape) if self.shape else arr
+
+    def to_list(self) -> list[Any]:
+        """Materializes the buffer into a standard Python list without requiring numpy."""
+        mv = self._ensure_mapped()
+        typecode_map = {"<f8": "d", "<f4": "f", "<i4": "i", "|u1": "B"}
+        tc = typecode_map.get(self.dtype)
+        if tc is None:
+            return list(bytes(mv))
+        arr = array.array(tc)
+        arr.frombytes(mv)
+        if sys.byteorder != "little" and arr.itemsize > 1:
+            arr.byteswap()
+        return arr.tolist()
+
+    def to_bytes(self) -> bytes:
+        return bytes(self._ensure_mapped())
+
+    def close(self) -> None:
+        if self._mm is not None:
+            self._mm.close()
+            self._mm = None
+        if self._fd is not None:
+            os.close(self._fd)
+            self._fd = None
+
+    def __len__(self) -> int:
+        return self.shape[0] if self.shape else self.length
+
+    def __iter__(self) -> Iterator[Any]:
+        return iter(self.to_list())
+
+
+def _extract_handle(obj: Any) -> int:
+    if isinstance(obj, SdkObject):
+        return obj._handle_id
+    if isinstance(obj, int):
+        return obj
+    raise TypeError(f"Expected remote SDK handle, got {obj!r}")
+
+
+def _invoke_static(method_id: int, args: tuple[Any, ...]) -> Any:
+    conn = _current_connection()
+    recorder = getattr(_THREAD_STATE, "tx_recorder", None)
+    if recorder is not None:
+        return recorder.record_call(method_id=method_id, handle_id=None, args=args)
+    return conn.invoke_method(method_id=method_id, handle_id=None, args=args)
+
+
+def _invoke_overload(owner: str, member: str, handle_id: int | None, args: tuple[Any, ...]) -> Any:
+    conn = _current_connection()
+    recorder = getattr(_THREAD_STATE, "tx_recorder", None)
+    if recorder is not None:
+        return recorder.record_overload(owner=owner, member=member, handle_id=handle_id, args=args)
+    return conn.invoke_overload(owner=owner, member=member, handle_id=handle_id, args=args)
+
+
+# ---------------------------------------------------------------------------
+# Deferred-Commit Authoring Transactions (Zero EDT Lock Holding Across IPC)
+# ---------------------------------------------------------------------------
+
+
+class DeferredAuthoringTransaction:
+    """Records SDK mutation operations locally in Python and flushes them atomically in a single
+    host ``AuthoringTransactionService.execute`` UI-thread turn upon context exit.
+    """
+
+    def __init__(self, label: str, connection: BridgeConnection | None = None) -> None:
+        if not label or not label.strip():
+            raise ValueError("Transaction label must be non-blank")
+        self.label = label.strip()
+        self._conn = connection or _current_connection()
+        self._ops: list[dict[str, Any]] = []
+        self._prev_recorder: DeferredAuthoringTransaction | None = None
+        self.result: Any = None
+
+    def record_call(self, method_id: int, handle_id: int | None, args: tuple[Any, ...]) -> None:
+        self._ops.append(
+            {
+                "kind": "id",
+                "m": method_id,
+                "h": handle_id,
+                "a": [self._conn.to_wire(a) for a in args],
+            }
+        )
+
+    def record_overload(self, owner: str, member: str, handle_id: int | None, args: tuple[Any, ...]) -> None:
+        self._ops.append(
+            {
+                "kind": "ov",
+                "o": owner,
+                "n": member,
+                "h": handle_id,
+                "a": [self._conn.to_wire(a) for a in args],
+            }
+        )
+
+    def __enter__(self) -> Any:
+        self._prev_recorder = getattr(_THREAD_STATE, "tx_recorder", None)
+        if self._prev_recorder is not None:
+            raise RuntimeError("Nested authoring_transaction blocks are not permitted")
+        _THREAD_STATE.tx_recorder = self
+        return self
+
+    def __exit__(self, exc_type: object, exc: object, tb: object) -> None:
+        _THREAD_STATE.tx_recorder = self._prev_recorder
+        if exc_type is not None:
+            self._ops.clear()
+            return
+        if not self._ops:
+            return
+        ops = list(self._ops)
+        self._ops.clear()
+        self.result = self._conn.commit_transaction_batch(self.label, ops)
+
+
+def authoring_transaction(label: str) -> DeferredAuthoringTransaction:
+    """Opens a deferred-commit authoring transaction that groups mutations into one Undo step."""
+    return DeferredAuthoringTransaction(label)
+
+
+def subscribe_event(event_type: type[Any] | str) -> Callable[[Callable[[Any], None]], Callable[[Any], None]]:
+    """Decorator marking a plugin method as an asynchronous EventBus subscriber."""
+    type_name = event_type if isinstance(event_type, str) else getattr(event_type, "__turboism_type__", "")
+    if not type_name:
+        raise ValueError(f"Invalid SDK event type: {event_type!r}")
+
+    def decorator(fn: Callable[[Any], None]) -> Callable[[Any], None]:
+        fn.__turboism_subscribe_event__ = type_name  # type: ignore[attr-defined]
+        return fn
+
+    return decorator
+
+
+def register_event_subscribers(ctx: Any, target: Any) -> list[Any]:
+    """Scans ``target`` for ``@subscribe_event`` methods and subscribes them on ``ctx.event_bus()``."""
+    bus = ctx.event_bus()
+    registrations: list[Any] = []
+    for attr_name in dir(target):
+        member = getattr(target, attr_name, None)
+        event_type_name = getattr(member, "__turboism_subscribe_event__", None)
+        if callable(member) and event_type_name:
+            reg = bus.subscribe({"$cls": event_type_name}, member)
+            registrations.append(reg)
+    return registrations
+
+
+# ---------------------------------------------------------------------------
+# Active Script / Plugin Context Accessors
+# ---------------------------------------------------------------------------
+
+
+def active_context() -> Any:
+    """Returns the ``PluginContext`` bound to the active script or plugin execution."""
+    ctx = getattr(_THREAD_STATE, "context", None)
+    if ctx is None:
+        raise RuntimeError("No active Turboism PluginContext on this thread")
+    return ctx
+
+
+def script_args() -> dict[str, str]:
+    """Returns the immutable argument dictionary passed to ``ScriptRunRequest``."""
+    args = getattr(_THREAD_STATE, "script_args", None)
+    return dict(args) if isinstance(args, dict) else {}
+
+
+def _current_connection() -> BridgeConnection:
+    conn = getattr(_THREAD_STATE, "connection", None)
+    if conn is None:
+        raise RuntimeError("No active Turboism bridge connection on this thread")
+    return conn
+
+
+# ---------------------------------------------------------------------------
+# Multiplexed Full-Duplex Binary IPC Connection
+# ---------------------------------------------------------------------------
+
+
+class BridgeConnection:
+    """Multiplexed full-duplex MessagePack frame client connected to the host JVM gateway."""
+
+    def __init__(self, reader: io.BufferedReader, writer: io.BufferedWriter) -> None:
+        self._reader = reader
+        self._writer = writer
+        self._write_lock = threading.Lock()
+        self._pending_lock = threading.Lock()
+        self._pending: dict[int, tuple[threading.Event, list[dict[str, Any]]]] = {}
+        self._next_req_id = 1
+        self._released_handles: list[int] = []
+        self._release_lock = threading.Lock()
+        self._callbacks: dict[int, Callable[..., Any]] = {}
+        self._next_cb_id = 1
+        self._cb_lock = threading.Lock()
+        self._closed = False
+        self._callback_pool_lock = threading.Lock()
+
+    def enqueue_release(self, handle_id: int) -> None:
+        if self._closed:
+            return
+        with self._release_lock:
+            self._released_handles.append(int(handle_id))
+
+    def _drain_releases(self) -> list[int]:
+        with self._release_lock:
+            if not self._released_handles:
+                return []
+            batch = self._released_handles[:256]
+            del self._released_handles[:256]
+            return batch
+
+    def register_callback(self, fn: Callable[..., Any]) -> int:
+        with self._cb_lock:
+            cid = self._next_cb_id
+            self._next_cb_id += 1
+            self._callbacks[cid] = fn
+            return cid
+
+    def send_frame(self, frame: dict[str, Any]) -> None:
+        releases = self._drain_releases()
+        if releases:
+            frame["rel"] = releases
+        payload = msgpack_encode(frame)
+        header = struct.pack(">I", len(payload))
+        with self._write_lock:
+            self._writer.write(header)
+            self._writer.write(payload)
+            self._writer.flush()
+
+    def read_frame(self) -> dict[str, Any] | None:
+        header = self._read_exact(4)
+        if not header:
+            return None
+        (length,) = struct.unpack(">I", header)
+        if length <= 0 or length > MAX_FRAME_BYTES:
+            raise ValueError(f"Invalid frame length: {length}")
+        payload = self._read_exact(length)
+        if len(payload) < length:
+            raise EOFError("Truncated frame body")
+        decoded = msgpack_decode(payload)
+        if not isinstance(decoded, dict):
+            raise TypeError("Root frame must be a MessagePack map")
+        return decoded
+
+    def _read_exact(self, n: int) -> bytes:
+        chunks = bytearray()
+        while len(chunks) < n:
+            chunk = self._reader.read(n - len(chunks))
+            if not chunk:
+                if not chunks:
+                    return b""
+                raise EOFError("Unexpected EOF reading frame")
+            chunks.extend(chunk)
+        return bytes(chunks)
+
+    def request(self, op: str, body: dict[str, Any]) -> Any:
+        evt = threading.Event()
+        box: list[dict[str, Any]] = []
+        with self._pending_lock:
+            if self._closed:
+                raise SdkException("Bridge connection is closed", code="BRIDGE_CLOSED")
+            req_id = self._next_req_id
+            self._next_req_id += 1
+            self._pending[req_id] = (evt, box)
+        frame = {"t": op, "id": req_id, **body}
+        self.send_frame(frame)
+        evt.wait()
+        if not box:
+            raise SdkException("Bridge connection closed while awaiting response", code="BRIDGE_EOF")
+        resp = box[0]
+        if resp.get("ok"):
+            return self.from_wire(resp.get("v"))
+        err = resp.get("err") or {}
+        code = str(err.get("code", "SDK_ERROR"))
+        msg = str(err.get("msg", "SDK call failed"))
+        jtype = str(err.get("type", "java.lang.RuntimeException"))
+        exc_cls = _GENERATED_CLASSES.get(jtype)
+        if isinstance(exc_cls, type) and issubclass(exc_cls, SdkException):
+            raise exc_cls(msg, code=code, java_type=jtype)
+        raise SdkException(msg, code=code, java_type=jtype)
+
+    def invoke_method(self, method_id: int, handle_id: int | None, args: tuple[Any, ...]) -> Any:
+        return self.request(
+            "INV",
+            {
+                "m": method_id,
+                "h": handle_id,
+                "a": [self.to_wire(a) for a in args],
+            },
+        )
+
+    def invoke_overload(self, owner: str, member: str, handle_id: int | None, args: tuple[Any, ...]) -> Any:
+        return self.request(
+            "OVL",
+            {
+                "o": owner,
+                "n": member,
+                "h": handle_id,
+                "a": [self.to_wire(a) for a in args],
+            },
+        )
+
+    def commit_transaction_batch(self, label: str, ops: list[dict[str, Any]]) -> Any:
+        return self.request("TXB", {"label": label, "ops": ops})
+
+    def to_wire(self, val: Any) -> Any:
+        if val is None or isinstance(val, (bool, int, float, str, bytes, bytearray)):
+            return bytes(val) if isinstance(val, bytearray) else val
+        if isinstance(val, Path):
+            return str(val)
+        if isinstance(val, SdkObject):
+            return {"$h": val._handle_id, "$t": val.__turboism_type__}
+        if isinstance(val, SdkEnumValue):
+            return {"$e": val.enum_type, "v": val.name}
+        if isinstance(val, SdkRecord) and is_dataclass(val):
+            fmap = {f.name: self.to_wire(getattr(val, f.name)) for f in fields(val)}
+            return {"$r": val.__turboism_type__, "f": fmap}
+        if isinstance(val, type) and hasattr(val, "__turboism_type__"):
+            return {"$cls": val.__turboism_type__}
+        if _np is not None and isinstance(val, _np.ndarray):
+            arr = _np.ascontiguousarray(val)
+            return {
+                "$arr": arr.tobytes(),
+                "dt": arr.dtype.str,
+                "sh": list(arr.shape),
+            }
+        if isinstance(val, SharedArrayView):
+            return {
+                "$shm": val.path,
+                "off": val.offset,
+                "len": val.length,
+                "dt": val.dtype,
+                "sh": list(val.shape),
+            }
+        if callable(val):
+            cid = self.register_callback(val)
+            return {"$cb": cid}
+        if isinstance(val, (list, tuple, set)):
+            return [self.to_wire(x) for x in val]
+        if isinstance(val, dict):
+            if "$cls" in val or "$h" in val or "$r" in val or "$e" in val:
+                return val
+            return {str(k): self.to_wire(v) for k, v in val.items()}
+        raise TypeError(f"Cannot marshal value to SDK wire format: {val!r}")
+
+    def from_wire(self, raw: Any) -> Any:
+        if raw is None or isinstance(raw, (bool, int, float, str, bytes)):
+            return raw
+        if isinstance(raw, list):
+            return [self.from_wire(x) for x in raw]
+        if isinstance(raw, dict):
+            if "$h" in raw:
+                hid = int(raw["$h"])
+                tname = str(raw.get("$t", ""))
+                cls = _GENERATED_CLASSES.get(tname)
+                if isinstance(cls, type) and issubclass(cls, SdkObject):
+                    obj = cls.__new__(cls)
+                    SdkObject.__init__(obj, hid, self)
+                    return obj
+                return SdkObject(hid, self)
+            if "$e" in raw:
+                etype = str(raw["$e"])
+                ename = str(raw["v"])
+                ecls = _GENERATED_CLASSES.get(etype)
+                if ecls is not None and hasattr(ecls, ename):
+                    return getattr(ecls, ename)
+                return SdkEnumValue(etype, ename)
+            if "$r" in raw:
+                rtype = str(raw["$r"])
+                fmap = {k: self.from_wire(v) for k, v in (raw.get("f") or {}).items()}
+                rcls = _GENERATED_CLASSES.get(rtype)
+                if rcls is not None and is_dataclass(rcls):
+                    allowed = {f.name for f in fields(rcls)}
+                    filtered = {k: v for k, v in fmap.items() if k in allowed}
+                    return rcls(**filtered)
+                return fmap
+            if "$shm" in raw:
+                view = SharedArrayView(
+                    path=str(raw["$shm"]),
+                    offset=int(raw["off"]),
+                    length=int(raw["len"]),
+                    dtype=str(raw["dt"]),
+                    shape=[int(d) for d in (raw.get("sh") or [])],
+                )
+                return view.as_numpy() if _np is not None else view
+            if "$cls" in raw:
+                cname = str(raw["$cls"])
+                return _GENERATED_CLASSES.get(cname, cname)
+            return {k: self.from_wire(v) for k, v in raw.items()}
+        return raw
+
+    def dispatch_loop(self, run_handler: Callable[[dict[str, Any]], None]) -> None:
+        try:
+            while True:
+                frame = self.read_frame()
+                if frame is None:
+                    break
+                ftype = frame.get("t")
+                if ftype == "RES":
+                    req_id = int(frame["id"])
+                    with self._pending_lock:
+                        entry = self._pending.pop(req_id, None)
+                    if entry is not None:
+                        evt, box = entry
+                        box.append(frame)
+                        evt.set()
+                elif ftype == "RUN":
+                    threading.Thread(target=run_handler, args=(frame,), daemon=True).start()
+                elif ftype == "CB":
+                    threading.Thread(target=self._handle_callback_frame, args=(frame,), daemon=True).start()
+                elif ftype == "PING":
+                    self.send_frame({"t": "PONG", "id": frame.get("id", 0)})
+                elif ftype == "SHUTDOWN":
+                    self.send_frame({"t": "BYE"})
+                    break
+        finally:
+            self._closed = True
+            with self._pending_lock:
+                waiters = list(self._pending.values())
+                self._pending.clear()
+            for evt, _box in waiters:
+                evt.set()
+
+    def _handle_callback_frame(self, frame: dict[str, Any]) -> None:
+        cb_id = int(frame["cb"])
+        req_id = frame.get("id")
+        one_way = bool(frame.get("async", True))
+        ctx_handle = frame.get("ctx")
+        with self._cb_lock:
+            fn = self._callbacks.get(cb_id)
+        if fn is None:
+            if not one_way and req_id is not None:
+                self.send_frame({"t": "CBR", "id": req_id, "ok": False, "msg": f"Unknown callback {cb_id}"})
+            return
+        _THREAD_STATE.connection = self
+        if ctx_handle is not None:
+            _THREAD_STATE.context = self.from_wire({"$h": int(ctx_handle), "$t": "dev.turboism.sdk.plugin.PluginContext"})
+        try:
+            args = [self.from_wire(a) for a in (frame.get("a") or [])]
+            res = fn(*args)
+            if not one_way and req_id is not None:
+                self.send_frame({"t": "CBR", "id": req_id, "ok": True, "v": self.to_wire(res)})
+        except Exception as exc:  # noqa: BLE001
+            if not one_way and req_id is not None:
+                self.send_frame({"t": "CBR", "id": req_id, "ok": False, "msg": f"{type(exc).__name__}: {exc}"})
+
+
+# ---------------------------------------------------------------------------
+# Companion Worker Process Entrypoint
+# ---------------------------------------------------------------------------
+
+
+def _connect_endpoint(endpoint: str) -> tuple[io.BufferedReader, io.BufferedWriter, Any]:
+    if endpoint.startswith("unix://"):
+        sock_path = endpoint[len("unix://"):]
+        sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        sock.connect(sock_path)
+        return sock.makefile("rb"), sock.makefile("wb"), sock
+    if endpoint.startswith("pipe://"):
+        pipe_path = endpoint[len("pipe://"):]
+        handle = open(pipe_path, "r+b", buffering=0)  # noqa: SIM115
+        return io.BufferedReader(handle), io.BufferedWriter(handle), handle
+    if endpoint.startswith("tcp://"):
+        host_port = endpoint[len("tcp://"):]
+        host, port_s = host_port.rsplit(":", 1)
+        sock = socket.create_connection((host, int(port_s)), timeout=15.0)
+        sock.settimeout(None)
+        return sock.makefile("rb"), sock.makefile("wb"), sock
+    raise ValueError(f"Unsupported endpoint URI: {endpoint}")
+
+
+class _ThreadIsolatedStream(io.TextIOBase):
+    """Captures print/stdout/stderr per script execution thread without cross-talk."""
+
+    def __init__(self, fallback: Any, attr: str) -> None:
+        self._fallback = fallback
+        self._attr = attr
+
+    def write(self, s: str) -> int:
+        buf = getattr(_THREAD_STATE, self._attr, None)
+        if buf is not None:
+            return buf.write(s)
+        return self._fallback.write(s)
+
+    def flush(self) -> None:
+        buf = getattr(_THREAD_STATE, self._attr, None)
+        if buf is not None:
+            buf.flush()
+
+
+def run_worker_main(endpoint: str, auth_token: str) -> int:
+    # Eagerly import top-level turboism package so generated classes register themselves
+    import turboism  # noqa: F401
+
+    reader, writer, resource = _connect_endpoint(endpoint)
+    sys.stdout = _ThreadIsolatedStream(sys.__stdout__, "stdout_buf")  # type: ignore[assignment]
+    sys.stderr = _ThreadIsolatedStream(sys.__stderr__, "stderr_buf")  # type: ignore[assignment]
+    conn = BridgeConnection(reader, writer)
+    try:
+        conn.send_frame(
+            {
+                "t": "HELLO",
+                "v": PROTOCOL_VERSION,
+                "tok": auth_token,
+                "py": sys.version.split()[0],
+                "np": _np is not None,
+            }
+        )
+
+        def execute_run(frame: dict[str, Any]) -> None:
+            exec_id = str(frame["execId"])
+            source = str(frame["src"])
+            script_path = str(frame.get("path") or f"<turboism:{frame.get('scriptId', 'script')}>")
+            ctx_handle = int(frame["ctx"])
+            args_map = dict(frame.get("args") or {})
+            out_buf = io.StringIO()
+            err_buf = io.StringIO()
+            _THREAD_STATE.connection = conn
+            _THREAD_STATE.script_args = args_map
+            _THREAD_STATE.stdout_buf = out_buf
+            _THREAD_STATE.stderr_buf = err_buf
+            ctx_obj = conn.from_wire({"$h": ctx_handle, "$t": "dev.turboism.sdk.plugin.PluginContext"})
+            _THREAD_STATE.context = ctx_obj
+            script_dir = str(Path(script_path).parent) if script_path and not script_path.startswith("<") else ""
+            if script_dir and script_dir not in sys.path:
+                sys.path.insert(0, script_dir)
+            env: dict[str, Any] = {
+                "__name__": "__main__",
+                "__file__": script_path,
+                "context": ctx_obj,
+                "ctx": ctx_obj,
+                "args": args_map,
+                "authoring_transaction": authoring_transaction,
+                "subscribe_event": subscribe_event,
+                "register_event_subscribers": register_event_subscribers,
+            }
+            try:
+                compiled = compile(source, script_path, "exec")
+                exec(compiled, env, env)  # noqa: S102
+                combined_out = out_buf.getvalue()
+                if err_buf.getvalue():
+                    combined_out = (combined_out + "\n" + err_buf.getvalue()).lstrip("\n")
+                conn.send_frame({"t": "DONE", "execId": exec_id, "ok": True, "out": combined_out[:262144]})
+            except SdkException as sdk_err:
+                combined_out = (out_buf.getvalue() + "\n" + err_buf.getvalue()).strip()
+                conn.send_frame(
+                    {
+                        "t": "DONE",
+                        "execId": exec_id,
+                        "ok": False,
+                        "code": sdk_err.code,
+                        "msg": str(sdk_err)[:2048],
+                        "out": combined_out[:262144],
+                    }
+                )
+            except BaseException as err:  # noqa: BLE001
+                tb_text = "".join(traceback.format_exception(type(err), err, err.__traceback__))
+                combined_out = (out_buf.getvalue() + "\n" + err_buf.getvalue() + "\n" + tb_text).strip()
+                conn.send_frame(
+                    {
+                        "t": "DONE",
+                        "execId": exec_id,
+                        "ok": False,
+                        "code": "PYTHON_EXECUTION_FAILED",
+                        "msg": f"{type(err).__name__}: {err}"[:2048],
+                        "out": combined_out[:262144],
+                    }
+                )
+            finally:
+                _THREAD_STATE.stdout_buf = None
+                _THREAD_STATE.stderr_buf = None
+
+        conn.dispatch_loop(execute_run)
+    finally:
+        with contextlib.suppress(Exception):
+            writer.close()
+        with contextlib.suppress(Exception):
+            reader.close()
+        with contextlib.suppress(Exception):
+            resource.close()
+    return 0
+
+
+def main() -> int:
+    if len(sys.argv) < 3:
+        print("Usage: python -m turboism._runtime <endpoint> <auth_token>", file=sys.stderr)
+        return 2
+    return run_worker_main(sys.argv[1], sys.argv[2])
+
+
+if __name__ == "__main__":
+    # Import via canonical module name so sys.modules["turboism._runtime"] is the sole singleton instance
+    import turboism._runtime as _canonical_runtime
+
+    raise SystemExit(_canonical_runtime.main())

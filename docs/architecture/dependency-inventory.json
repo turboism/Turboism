@@ -30,11 +30,6 @@
         ":sdk"
       ]
     },
-    ":graal-host": {
-      "implementation": [
-        ":sdk"
-      ]
-    },
     ":persistence-core": {
       "api": [
         ":sdk"
@@ -854,10 +849,6 @@
       ],
       [
         "dev.turboism.kernel",
-        "dev.turboism.graal"
-      ],
-      [
-        "dev.turboism.kernel",
         "dev.turboism.home"
       ],
       [
@@ -903,6 +894,10 @@
       [
         "dev.turboism.kernel",
         "dev.turboism.screenshot"
+      ],
+      [
+        "dev.turboism.kernel",
+        "dev.turboism.script"
       ],
       [
         "dev.turboism.kernel",
@@ -1082,10 +1077,6 @@
       ],
       [
         "dev.turboism.script",
-        "dev.turboism.graal"
-      ],
-      [
-        "dev.turboism.script",
         "dev.turboism.runtime"
       ],
       [
@@ -1103,10 +1094,6 @@
       [
         "dev.turboism.shell",
         "dev.turboism.distribution"
-      ],
-      [
-        "dev.turboism.shell",
-        "dev.turboism.graal"
       ],
       [
         "dev.turboism.shell",

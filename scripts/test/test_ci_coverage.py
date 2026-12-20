@@ -912,7 +912,6 @@ scripts/test/test_generate_class_pins.py
 scripts/test/test_generate_compatibility_matrix.py
 scripts/test/test_generate_verification_sources.py
 scripts/test/test_graal_preview_launcher_contract.sh
-scripts/test/test_graal_script_host_validation_dry_run.sh
 scripts/test/test_host_memory_identity.py
 scripts/test/test_host_resource_counters.py
 scripts/test/test_host_validation_env.sh
@@ -959,7 +958,7 @@ def self_test() -> None:
         member release checkNewSelfTest
         manual checkManual reason="on demand" doc="docs/gates.md:1"
         opt-in verifySelectionBrushJar reason="module check anchor"
-        orphan checkGraalHostTargetSelection reason="runs nowhere"
+        orphan checkLegacyTargetSelection reason="runs nowhere"
     '''
     manifest = parse_manifest(source, 'gates.txt')
     assert manifest.order == ('devCheck', 'release')
@@ -967,7 +966,7 @@ def self_test() -> None:
     assert manifest.aggregates['release'].members == ('devCheck', 'checkNewSelfTest')
     assert manifest.routes['checkManual'].kind == 'manual'
     assert manifest.routes['checkManual'].documentation == 'docs/gates.md:1'
-    assert manifest.is_routed('checkGraalHostTargetSelection')
+    assert manifest.is_routed('checkLegacyTargetSelection')
     assert not manifest.is_routed('checkOne')
     graph = aggregate_graph(manifest)
     assert reachable(graph, {'release'}) == {
@@ -975,12 +974,12 @@ def self_test() -> None:
     # An orphan is a tombstone, not a free pass: dropping the route line must redden the rule
     # that keeps every declared gate wired.
     inventory = {name: [] for name in ('checkOne', 'checkNewSelfTest',
-                                       'checkGraalHostTargetSelection', 'checkManual')}
+                                       'checkLegacyTargetSelection', 'checkManual')}
     assert ungated_tasks(inventory, dependency_graph(inventory) | graph, manifest) == []
     unrouted = parse_manifest(source.replace(
-        'orphan checkGraalHostTargetSelection reason="runs nowhere"', ''), 'gates.txt')
+        'orphan checkLegacyTargetSelection reason="runs nowhere"', ''), 'gates.txt')
     assert ungated_tasks(inventory, dependency_graph(inventory) | aggregate_graph(unrouted),
-                         unrouted) == ['checkGraalHostTargetSelection']
+                         unrouted) == ['checkLegacyTargetSelection']
     graph['release'].remove('devCheck')
     assert 'checkOne' not in reachable(graph, {'release'})
     full = 'aggregate devCheck group="g" owner=".github/workflows/ci.yml:1" harm="h" description="d"'

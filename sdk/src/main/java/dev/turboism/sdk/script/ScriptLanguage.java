@@ -2,7 +2,7 @@ package dev.turboism.sdk.script;
 
 /** Script languages currently supported by Turboism. */
 public enum ScriptLanguage {
-    JAVASCRIPT("js");
+    PYTHON("py");
 
     private final String id;
 
@@ -24,7 +24,7 @@ public enum ScriptLanguage {
      */
     public static ScriptLanguage fromId(final String id) {
         for (ScriptLanguage language : values()) {
-            if (language.id.equalsIgnoreCase(id)) {
+            if (language.id.equalsIgnoreCase(id) || language.name().equalsIgnoreCase(id)) {
                 return language;
             }
         }

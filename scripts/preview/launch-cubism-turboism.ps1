@@ -2,7 +2,6 @@
 param(
     [string]$CubismRoot = "",
     [string]$CubismJava = "",
-    [string]$GraalJava = "",
     [string]$ProjectPath = "",
     [switch]$ProbeOnly,
     [switch]$ProbeAgent
@@ -201,35 +200,15 @@ function Read-OfficialClassPath {
     return "app\lib\*;app\lib\jogl\*"
 }
 
-function Test-GraalLibraryClosure {
+function Test-PreviewSdkLibrary {
     param([string]$PreviewRoot)
 
     $libraryRoot = Join-Path $PreviewRoot "graal\lib"
     if (-not (Test-Path -LiteralPath $libraryRoot -PathType Container)) {
-        throw "Graal is configured but the packaged library directory is missing: $libraryRoot"
+        throw "Packaged SDK library directory is missing: $libraryRoot"
     }
-
-    # Match artifacts by role rather than their worktree classifier or a
-    # transitive dependency's exact version. The child still receives lib\*.
-    $requiredPatterns = @(
-        "graal-host-*.jar",
-        "jackson-annotations-*.jar",
-        "jackson-core-*.jar",
-        "jackson-databind-*.jar",
-        "collections-*.jar",
-        "jniutils-*.jar",
-        "js-isolate-windows-amd64-community-*.jar",
-        "nativebridge-*.jar",
-        "nativeimage-*.jar",
-        "polyglot-*.jar",
-        "truffle-api-*.jar",
-        "word-*.jar"
-    )
-    $missing = $requiredPatterns | Where-Object {
-        -not (Get-ChildItem -LiteralPath $libraryRoot -Filter $_ -File | Select-Object -First 1)
-    }
-    if ($missing.Count -gt 0) {
-        throw "Graal is configured but its packaged library closure is incomplete: $($missing -join ', ')"
+    if (-not (Get-ChildItem -LiteralPath $libraryRoot -Filter "sdk-*.jar" -File | Select-Object -First 1)) {
+        throw "Packaged Turboism SDK JAR is missing under: $libraryRoot"
     }
 }
 
@@ -263,8 +242,6 @@ else {
     }
     else { $resolved }
 }
-$graalHostJava = Resolve-GraalJava -Requested $GraalJava
-$graalClassPath = Join-Path $previewRoot "graal\lib\*"
 $hostJar = Join-Path $cubism "app\lib\Live2D_Cubism.jar"
 $agent = Join-Path $previewRoot "turboism-agent.jar"
 $plugin = Join-Path $previewRoot "plugins\project-inspector.jar"
@@ -279,21 +256,10 @@ foreach ($required in $requiredFiles) {
 Write-Host "[Turboism] Preview:     $previewRoot"
 Write-Host "[Turboism] Cubism:      $cubism"
 Write-Host "[Turboism] Cubism Java: $java"
-if ([string]::IsNullOrWhiteSpace($graalHostJava)) {
-    Write-Host "[Turboism] Graal Java:  not configured; script runtime disabled"
-}
-else {
-    Write-Host "[Turboism] Graal Java:  $graalHostJava"
-}
 
 if ($ProbeOnly) {
-    if (-not [string]::IsNullOrWhiteSpace($graalHostJava)) {
-        Test-GraalLibraryClosure -PreviewRoot $previewRoot
-        Write-Host "[Turboism] Graal library closure: valid."
-    }
-    else {
-        Write-Host "[Turboism] Graal library closure: skipped (Graal not configured)."
-    }
+    Test-PreviewSdkLibrary -PreviewRoot $previewRoot
+    Write-Host "[Turboism] Packaged SDK library: valid."
     Write-Host "[Turboism] Probe passed: launcher prerequisites only; Cubism host readiness was not checked."
     exit 0
 }
@@ -463,14 +429,6 @@ if ($previewGcMode -eq "zgc" -or $previewGcMode -eq "shenandoah") {
             }
         }
     }
-}
-if (-not [string]::IsNullOrWhiteSpace($graalHostJava)) {
-    $javaArgs += "-Dturboism.graal.enabled=true"
-    $javaArgs += "-Dturboism.graal.java=$graalHostJava"
-    $javaArgs += "-Dturboism.graal.classpath=$graalClassPath"
-}
-else {
-    $javaArgs += "-Dturboism.graal.enabled=false"
 }
 $javaArgs += "com.live2d.cubism.CECubismEditorApp"
 

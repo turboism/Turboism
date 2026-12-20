@@ -4663,56 +4663,6 @@
         "performance-host": 1
       }
     },
-    "graal-script": {
-      "description": "Isolated GraalVM script runtime host validation.",
-      "command": "scripts/preview/run-graal-script-host-validation.sh",
-      "versions": [
-        "5000",
-        "5001",
-        "5002",
-        "5003",
-        "5004",
-        "5005",
-        "5006",
-        "5100",
-        "5101",
-        "5102",
-        "5103",
-        "5200",
-        "5201",
-        "5202",
-        "5203",
-        "5300",
-        "5301",
-        "5302",
-        "5303",
-        "5304",
-        "5305"
-      ],
-      "defaultVariant": "standard",
-      "variants": {
-        "standard": [
-          "{version}",
-          "{runLabel}"
-        ],
-        "assisted": [
-          "{version}",
-          "{runLabel}",
-          "--aux-agent",
-          "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar",
-          "--jvm-option",
-          "-Dturboism.validation.startupAssistance=true",
-          "--jvm-option",
-          "-Dturboism.optimization.mesaGlThread=false",
-          "--linux-env",
-          "mesa_glthread=false"
-        ]
-      },
-      "resources": {
-        "host-slot": 1,
-        "display-input": 1
-      }
-    },
     "image-archive": {
       "description": "Image-archive reuse optimization exact-host validation across standard and atlas-workflow modes.",
       "command": "scripts/preview/run-image-archive-host-validation.sh",

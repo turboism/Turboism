@@ -163,7 +163,7 @@ final class McpPromptCatalog {
                         "Follow the end-to-end Turboism plugin development workflow using the bundled guide, official documentation and public SDK.",
                         "Read " + McpGuideResources.PLUGIN_DEVELOPMENT + " first. Read " + PLUGIN_DOCS_LLM_CONTEXT
                                 + " and " + PLUGIN_DOCS_OVERVIEW + " before you plan the plugin. "
-                                + "Confirm the requested extension path: Java plugin, GraalJS script or external automation. "
+                                + "Confirm the requested extension path: Java plugin, Python script or external automation. "
                                 + "For a Java plugin, start from " + PLUGIN_TEMPLATE + " and follow "
                                 + PLUGIN_DOCS_QUICK_START
                                 + ". Compile only against the public SDK at " + PLUGIN_DOCS_SDK_API + " and "

@@ -24,7 +24,6 @@ PRODUCTION_ROOTS = (
     "sdk/src/main/java",
     "core/contract/src/main/java",
     "core/event-processor/src/main/java",
-    "graal-host/src/main/java",
     "runtime/src/main/java",
     # Build-time review tooling compiled in :runtime but excluded from the runtime JAR; it is
     # production source for the CLI lanes and holds itself to the same policy.

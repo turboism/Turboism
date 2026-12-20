@@ -1,7 +1,6 @@
 package dev.turboism.shell;
 
 import dev.turboism.config.optimization.OptimizationCatalog;
-import dev.turboism.graal.ScriptEngineInstaller;
 import dev.turboism.internal.core.CorePluginManagement;
 import dev.turboism.internal.core.KeybindingService;
 import dev.turboism.pluginmanagement.PluginAutoUpdateControl;
@@ -15,7 +14,6 @@ import dev.turboism.ui.panel.CollapsibleSection;
 import dev.turboism.ui.settings.SettingsContributionStore;
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
-import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -48,7 +46,6 @@ final class SettingsWindows {
     private static final int STARTUP_TAB_INDEX = 300;
     private static final int MAINTENANCE_TAB_INDEX = 400;
     private static final int STARTUP_CHANNEL_ROW = 0;
-    private static final int INSTALL_SUCCEEDED = 0;
     private static final int ROW_LOG_LEVEL = 0;
     private static final int ROW_MAX_LOG_STORAGE = 1;
     private static final int ROW_LOCALE = 2;
@@ -67,11 +64,6 @@ final class SettingsWindows {
     private static final String SKIP_UPDATE_KEY = "settings.skip-update";
     private static final String SKIP_SPLASH_KEY = "settings.skip-splash";
     private static final String SKIP_INFORMATION_KEY = "settings.skip-information";
-    private static final String SCRIPT_ENGINE_LABEL = "settings.script-engine.label";
-    private static final String SCRIPT_ENGINE_DOWNLOAD = "settings.script-engine.download";
-    private static final String SCRIPT_ENGINE_DOWNLOADING = "settings.script-engine.downloading";
-    private static final String SCRIPT_ENGINE_INSTALLED = "settings.script-engine.installed";
-    private static final String SCRIPT_ENGINE_FAILED = "settings.script-engine.failed";
     private static final String WINDOW_SETTINGS_TITLE_KEY = "window.settings.title";
     private static final String COMMON_TURBOISM_KEY = "common.turboism";
     private static final String COMMON_OK_KEY = "common.ok";
@@ -94,7 +86,6 @@ final class SettingsWindows {
     private static final String SETTINGS_OPEN_HOME_FAILED_KEY = "settings.open-home-failed";
     private static final String[] LOG_LEVEL_OPTIONS = {"TRACE", "DEBUG", "INFO", "WARN", "ERROR", "FATAL"};
 
-    private final Optional<ScriptEngineInstaller> scriptEngineInstaller = ScriptEngineInstaller.discover();
     private final ShellWindowHost windowHost;
     private final PluginLocalization i18n;
     private final RuntimeSettingsService settings;
@@ -339,9 +330,6 @@ final class SettingsWindows {
             PendingSection activeSection = null;
             BooleanSupplier cubismJvmSave = null;
             int row = ShellWindowHost.nextFormRow(outer);
-            if (PERFORMANCE_TAB_ID.equals(tab.id()) && scriptEngineInstaller.isPresent()) {
-                addScriptEngineDownload(owner, outer, row++, scriptEngineInstaller.orElseThrow());
-            }
             for (SettingsSnapshot.Entry entry : tab.contributions()) {
                 final SettingsControl control = entry.contribution().control();
                 if (STARTUP_TAB_ID.equals(tab.id())
@@ -418,33 +406,6 @@ final class SettingsWindows {
         if (settingsSlot.current() == owner) {
             settingsSlot.replaceNow(createSettingsDialog());
         }
-    }
-
-    private void addScriptEngineDownload(
-            final JDialog owner, final JPanel panel, final int row, final ScriptEngineInstaller installer) {
-        final JLabel label = new JLabel(text(SCRIPT_ENGINE_LABEL));
-        final JButton download = new JButton(text(SCRIPT_ENGINE_DOWNLOAD));
-        download.addActionListener(ignored -> {
-            try {
-                final var completion = installer.install();
-                download.setEnabled(false);
-                download.setText(text(SCRIPT_ENGINE_DOWNLOADING));
-                completion.whenComplete((exitCode, failure) -> CoreDialogs.onEdt(() -> {
-                    download.setText(text(SCRIPT_ENGINE_DOWNLOAD));
-                    download.setEnabled(true);
-                    if (!windowHost.isClosed() && owner.isDisplayable()) {
-                        final boolean installed = failure == null && exitCode == INSTALL_SUCCEEDED;
-                        CoreDialogs.message(
-                                owner,
-                                text(SCRIPT_ENGINE_LABEL),
-                                text(installed ? SCRIPT_ENGINE_INSTALLED : SCRIPT_ENGINE_FAILED));
-                    }
-                }));
-            } catch (IOException failure) {
-                CoreDialogs.message(owner, text(SCRIPT_ENGINE_LABEL), text(SCRIPT_ENGINE_FAILED));
-            }
-        });
-        ShellWindowHost.addFormRow(panel, row, label, download);
     }
 
     private void flushSection(

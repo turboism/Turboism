@@ -5,13 +5,13 @@ import dev.turboism.cleanup.CleanupEvidenceCollector;
 import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.failure.RuntimeFailureCollector;
-import dev.turboism.graal.GraalHostConfiguration;
-import dev.turboism.graal.GraalHostManager;
 import dev.turboism.hostread.SharedAsyncHostReadLane;
 import dev.turboism.i18n.CubismHostLocale;
 import dev.turboism.i18n.RuntimePluginLocalization;
 import dev.turboism.kernel.context.CorePluginContext;
 import dev.turboism.kernel.context.PluginContextEnvironment;
+import dev.turboism.script.host.PythonHostConfiguration;
+import dev.turboism.script.host.PythonHostManager;
 import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.plugin.PluginDescriptor;
 import java.io.IOException;
@@ -32,8 +32,8 @@ final class KernelPluginContextFactory implements AutoCloseable {
     private final Path home;
     private final KernelPluginServicesFactory servicesFactory;
     private final KernelLog log;
-    private final GraalHostConfiguration graalConfiguration;
-    private final GraalHostManager graalHost;
+    private final PythonHostConfiguration pythonConfiguration;
+    private final PythonHostManager pythonHost;
     private final dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService fileChooserHistory;
     /**
      * Session-wide auto-mesh catalog shared by every plugin generation. The native selection lives
@@ -113,8 +113,8 @@ final class KernelPluginContextFactory implements AutoCloseable {
                         home.resolve(STATE_DIRECTORY).resolve(RUNTIME_DIRECTORY).resolve(AUTOMESH_LEGACY_PRESET_FILE),
                         message -> log.warn(AUTOMESH_LOG_COMPONENT, message)));
         this.fileChooserHistory = Objects.requireNonNull(fileChooserHistory, "fileChooserHistory");
-        this.graalConfiguration = GraalHostConfiguration.resolve(home);
-        this.graalHost = new GraalHostManager(graalConfiguration, diagnostic -> log.warn("graal", diagnostic));
+        this.pythonConfiguration = PythonHostConfiguration.resolve(home);
+        this.pythonHost = new PythonHostManager(pythonConfiguration, diagnostic -> log.warn("python", diagnostic));
         this.servicesFactory = new KernelPluginServicesFactory(
                 home,
                 scheduler,
@@ -157,8 +157,8 @@ final class KernelPluginContextFactory implements AutoCloseable {
         return hostAccess.editorUiContributions().deferReconciles();
     }
 
-    GraalHostConfiguration graalConfiguration() {
-        return graalConfiguration;
+    PythonHostConfiguration pythonConfiguration() {
+        return pythonConfiguration;
     }
 
     PluginContextBundle create(
@@ -290,7 +290,7 @@ final class KernelPluginContextFactory implements AutoCloseable {
                     home,
                     context,
                     requestedScope,
-                    graalHost,
+                    pythonHost,
                     diagnostic -> log.warn(requestedDescriptor.id(), diagnostic)));
             final var temporaryDeformTools =
                     new dev.turboism.adapter.cubism.temporarydeform.RuntimeTemporaryDeformToolRegistry(
@@ -344,7 +344,7 @@ final class KernelPluginContextFactory implements AutoCloseable {
     public synchronized void close() {
         if (cleanup == null) {
             cleanup = new dev.turboism.cleanup.RetryableCleanup(
-                    "Plugin context service cleanup failed", servicesFactory::close, graalHost::close);
+                    "Plugin context service cleanup failed", servicesFactory::close, pythonHost::close);
         }
         cleanup.close();
     }

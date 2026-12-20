@@ -436,13 +436,8 @@ class ReleaseVerifierTest(unittest.TestCase):
                          (f"TurboismInstaller-{version}-full.exe", f"TurboismInstaller-{version}.exe")):
             (dist / old).rename(dist / new)
             (dist / (old + ".sha256")).unlink()
-        pins = (ROOT / "packaging/windows-installer/script-engine.json").read_bytes()
-        (stage / "script-engine.json").write_bytes(pins)
         with zipfile.ZipFile(dist / f"turboism-{version}.zip", "a") as z:
-            z.writestr("script-engine.json", pins)
             z.writestr(f"graal/lib/sdk-{version}.jar", (stage / f"graal/lib/sdk-{version}.jar").read_bytes())
-            z.writestr(f"graal/lib/graal-host-{version}.jar", b"host")
-            z.writestr("install-script-engine.ps1", b"installer")
         for path in dist.iterdir():
             if not path.name.endswith(".sha256"):
                 sidecar(path)
@@ -486,7 +481,7 @@ class ReleaseVerifierTest(unittest.TestCase):
         with zipfile.ZipFile(path, "a") as z:
             z.writestr("graal/lib/truffle-api-25.2.4.jar", b"unexpected engine")
         sidecar(path)
-        with self.assertRaisesRegex(ValueError, "contains optional GraalJS"):
+        with self.assertRaisesRegex(ValueError, "contains retired GraalJS"):
             self.verify(fixture)
 
     def test_standard_rejects_mixed_legacy_and_missing_package(self):
@@ -689,8 +684,6 @@ class FrameworkUpdateToolTest(unittest.TestCase):
                          json.loads(framework_update.POLICY.read_text())["frameworkRootFiles"]}
         self.payloads["turboism-agent.jar"] = self.agent()
         self.payloads["graal/lib/sdk-0.68.0.jar"] = b"sdk"
-        self.payloads["graal/lib/graal-host-0.68.0.jar"] = b"host"
-        self.payloads["graal/lib/polyglot-25.2.4.jar"] = b"dependency"
         self.excluded = {"config.json": b"user-config-seed", "installed-build.json": b"installation-state",
                          "plugins/acp.jar": b"independent-catalog-plugin"}
         self.archive = self.home / "turboism-0.68.0.zip"
@@ -752,7 +745,6 @@ class FrameworkUpdateToolTest(unittest.TestCase):
         roots["config.template.json"] = (ROOT / "packaging/windows-installer/config.template.json").read_bytes()
         roster = (ROOT / "packaging/release-plugins.txt").read_text(encoding="utf-8").splitlines()
         self.excluded = {**self.excluded, **{"plugins/" + n.split(":")[-1] + ".jar": b"catalog-only" for n in roster}}
-        self.payloads["graal/lib/graal-host-0.68.0-feat-issue-50.jar"] = self.payloads.pop("graal/lib/graal-host-0.68.0.jar")
         self.assertIn("archiveClassifier.set(resolvedWorktreeId)",
                       (ROOT / "buildSrc/src/main/kotlin/turboism.java-conventions.gradle.kts").read_text(encoding="utf-8"))
         stage = self.home / "stage"
@@ -783,7 +775,7 @@ class FrameworkUpdateToolTest(unittest.TestCase):
         self.assertTrue(all(re.fullmatch(r":plugins:[a-z0-9-]+", n) for n in roster))
         self.assertIn('pluginModuleNames.map { "plugins/$it.jar" }',
                       (ROOT / "packaging/java-installer/installer.gradle.kts").read_text(encoding="utf-8"))
-        self.assertIn('implementation(project(":sdk"))', (ROOT / "graal-host/build.gradle.kts").read_text(encoding="utf-8"))
+        self.assertIn('implementation(project(":sdk"))', (ROOT / "runtime/build.gradle.kts").read_text(encoding="utf-8"))
 
     def test_protocol_rejects_java_incompatible_path_and_numeric_boundaries(self):
         for name in ("graal/lib/foo..bar.jar", "graal/lib/NUL.jar", "graal/lib/" + "a" * 230 + ".jar"):
@@ -822,8 +814,7 @@ class FrameworkUpdateToolTest(unittest.TestCase):
         self.identity = {**self.identity, "version": "0.68.1", "buildNumber": 51}
         self.archive = self.home / "turboism-0.68.1.zip"
         self.payloads["turboism-agent.jar"] = self.agent()
-        for module in ("sdk", "graal-host"):
-            self.payloads[f"graal/lib/{module}-0.68.1.jar"] = self.payloads.pop(f"graal/lib/{module}-0.68.0.jar")
+        self.payloads["graal/lib/sdk-0.68.1.jar"] = self.payloads.pop("graal/lib/sdk-0.68.0.jar")
         self.rebuild()
         self.generate(output)
         for relative, (data, timestamp) in before.items():
@@ -981,8 +972,6 @@ class PreSigningVerifyTest(unittest.TestCase):
             (stage / "graal" / "lib").mkdir(parents=True)
             roster = ROOT / "packaging/release-plugins.txt"
             version = "0.70.0-beta.4"
-            engine_manifest = json.loads((ROOT / "packaging/windows-installer/script-engine.json").read_text(encoding="utf-8"))
-            (stage / "script-engine.json").write_text(json.dumps(engine_manifest), encoding="utf-8")
             plugins = tuple(
                 line.strip().removeprefix(":plugins:")
                 for line in roster.read_text(encoding="utf-8").splitlines()
@@ -991,10 +980,7 @@ class PreSigningVerifyTest(unittest.TestCase):
             sdk_path = stage / "graal" / "lib" / f"sdk-{version}.jar"
             sdk_archive(sdk_path)
             extra = (
-                ("script-engine.json", (stage / "script-engine.json").read_bytes()),
-                ("install-script-engine.ps1", b"# ps1\n"),
                 (f"graal/lib/sdk-{version}.jar", sdk_path.read_bytes()),
-                (f"graal/lib/graal-host-{version}.jar", b"host"),
             )
             archive(dist / f"turboism-{version}.zip", version, plugins=plugins, extra=extra)
             (dist / f"turboism-sdk-{version}.jar").write_bytes(sdk_path.read_bytes())

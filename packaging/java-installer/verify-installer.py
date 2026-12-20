@@ -1513,10 +1513,7 @@ def assert_jar_layout(jar, payload, installer_xml_path):
         check("staged Windows Graal host library directory exists",
               os.path.isdir(graal_library_root), graal_library_root)
         required_graal_prefixes = (
-            "graal-host-", "jackson-annotations-", "jackson-core-",
-            "jackson-databind-", "collections-", "jniutils-",
-            "js-isolate-windows-amd64-community-", "nativebridge-",
-            "nativeimage-", "polyglot-", "truffle-api-", "word-",
+            "sdk-",
         )
         graal_libraries = sorted(
             name for name in os.listdir(graal_library_root)

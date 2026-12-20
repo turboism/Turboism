@@ -258,11 +258,9 @@ def validate_inputs(candidate: Path, receipt: Path, inventory: Path, archive: Pa
         owned[name] = item
     if not set(policy["frameworkRootFiles"]) <= owned.keys() or not any(n.startswith("graal/lib/") for n in owned):
         raise ReleaseError("Incomplete standard framework payload inventory")
-    # The SDK and Graal host are concrete build products; the resolved dependency closure is inventory-bound.
-    # java-conventions adds a worktree classifier to Graal host jars; SDK opts out.
-    host_pattern = rf"graal/lib/graal-host-{re.escape(identity['version'])}(?:-[A-Za-z0-9._-]+)?\.jar"
-    if f"graal/lib/sdk-{identity['version']}.jar" not in owned or sum(bool(re.fullmatch(host_pattern, n)) for n in owned) != 1:
-        raise ReleaseError("Inventory lacks unambiguous SDK/Graal host build products")
+    # The SDK JAR is a concrete build product staged under graal/lib for self-update layout continuity.
+    if f"graal/lib/sdk-{identity['version']}.jar" not in owned:
+        raise ReleaseError("Inventory lacks unambiguous SDK build product")
     excluded = stock["excludedPaths"]
     if not isinstance(excluded, list) or len(excluded) > MAX_ENTRIES or len(excluded) != len(set(excluded)):
         raise ReleaseError("Invalid excluded-path inventory")

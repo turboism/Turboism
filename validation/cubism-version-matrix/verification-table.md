@@ -39,7 +39,6 @@ See [inventory.json](inventory.json) for the full capability, SDK service, plugi
 - `scripts/preview/run-external-psd-edit-host-validation.sh`
 - `scripts/preview/run-float-array-host-validation.sh`
 - `scripts/preview/run-fx-host-validation.sh`
-- `scripts/preview/run-graal-script-host-validation.sh`
 - `scripts/preview/run-image-archive-host-validation.sh`
 - `scripts/preview/run-mesh-edit-host-validation.sh`
 - `scripts/preview/run-plugin-management-chooser-host-validation.sh`

@@ -1,0 +1,188 @@
+package dev.turboism.script.gateway;
+
+import dev.turboism.sdk.plugin.DisposableScope;
+import java.util.Collection;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
+
+/**
+ * Plugin-scoped registry of remote Java SDK object handles exposed to the companion Python worker.
+ *
+ * <p>Handles are bucketed by owner scope ({@code ownerId}) and tied to a {@link DisposableScope}.
+ * When a script execution or Python plugin unloads, closing its bucket deterministically releases
+ * every live SDK and Cubism adapter reference so Python worker GC latency can never leak host
+ * Editor models. During an active session, weak-reference finalization IDs piggybacked on incoming
+ * RPC frames reclaim unused handles eagerly.</p>
+ */
+public final class ObjectHandleRegistry {
+
+    /** Maximum live handles a single owner scope may hold concurrently. */
+    public static final int MAX_HANDLES_PER_OWNER = 65_536;
+
+    private final AtomicLong nextId = new AtomicLong(1L);
+    private final Map<Long, Entry> entries = new ConcurrentHashMap<>();
+    private final Map<String, OwnerBucket> owners = new ConcurrentHashMap<>();
+
+    /** Creates an empty handle registry. */
+    public ObjectHandleRegistry() {}
+
+    /**
+     * Opens a handle bucket for {@code ownerId} and binds deterministic cleanup to {@code scope}.
+     *
+     * @param ownerId unique plugin or script-execution owner identifier
+     * @param scope lifecycle scope whose closure releases every handle in this bucket
+     * @return opened owner bucket
+     */
+    public OwnerBucket openBucket(final String ownerId, final DisposableScope scope) {
+        Objects.requireNonNull(ownerId, "ownerId");
+        Objects.requireNonNull(scope, "scope");
+        final OwnerBucket bucket = new OwnerBucket(ownerId);
+        final OwnerBucket previous = owners.putIfAbsent(ownerId, bucket);
+        if (previous != null) {
+            throw new IllegalStateException("Duplicate handle owner bucket: " + ownerId);
+        }
+        scope.register(() -> releaseOwner(ownerId));
+        return bucket;
+    }
+
+    /**
+     * Registers {@code target} inside {@code ownerId}'s bucket and returns its positive handle ID.
+     *
+     * @param ownerId owner bucket identifier
+     * @param target non-null SDK object
+     * @param sdkTypeName canonical public SDK binary name exposed on the wire
+     * @return allocated positive handle ID
+     */
+    public long register(final String ownerId, final Object target, final String sdkTypeName) {
+        Objects.requireNonNull(ownerId, "ownerId");
+        Objects.requireNonNull(target, "target");
+        Objects.requireNonNull(sdkTypeName, "sdkTypeName");
+        final OwnerBucket bucket = owners.get(ownerId);
+        if (bucket == null || bucket.closed.get()) {
+            throw new IllegalStateException("Handle owner bucket is closed or unknown: " + ownerId);
+        }
+        if (bucket.handleIds.size() >= MAX_HANDLES_PER_OWNER) {
+            throw new IllegalStateException(
+                    "Handle limit exceeded (" + MAX_HANDLES_PER_OWNER + ") for owner: " + ownerId);
+        }
+        final long id = nextId.getAndIncrement();
+        final Entry entry = new Entry(id, ownerId, target, sdkTypeName);
+        entries.put(id, entry);
+        bucket.handleIds.add(id);
+        if (bucket.closed.get()) {
+            entries.remove(id);
+            bucket.handleIds.remove(id);
+            throw new IllegalStateException("Handle owner bucket closed concurrently: " + ownerId);
+        }
+        return id;
+    }
+
+    /**
+     * Resolves {@code handleId} on behalf of {@code ownerId}, rejecting cross-owner handle access.
+     *
+     * @param ownerId caller owner identifier
+     * @param handleId remote handle ID
+     * @return bound Java SDK target object
+     */
+    public Object resolve(final String ownerId, final long handleId) {
+        Objects.requireNonNull(ownerId, "ownerId");
+        final Entry entry = entries.get(handleId);
+        if (entry == null || !entry.ownerId.equals(ownerId)) {
+            throw new IllegalArgumentException("Unknown or released SDK object handle: " + handleId);
+        }
+        return entry.target;
+    }
+
+    /**
+     * Releases a batch of piggybacked finalized handle IDs belonging to {@code ownerId}.
+     *
+     * @param ownerId caller owner identifier
+     * @param handleIds finalized handle IDs reported by Python {@code weakref.finalize}
+     */
+    public void releaseMany(final String ownerId, final Collection<Long> handleIds) {
+        Objects.requireNonNull(ownerId, "ownerId");
+        if (handleIds == null || handleIds.isEmpty()) {
+            return;
+        }
+        final OwnerBucket bucket = owners.get(ownerId);
+        for (Long id : handleIds) {
+            if (id == null) {
+                continue;
+            }
+            final Entry existing = entries.get(id);
+            if (existing != null && existing.ownerId.equals(ownerId)) {
+                entries.remove(id, existing);
+                if (bucket != null) {
+                    bucket.handleIds.remove(id);
+                }
+            }
+        }
+    }
+
+    /**
+     * Deterministically releases every handle owned by {@code ownerId} and closes its bucket.
+     *
+     * @param ownerId owner identifier
+     * @return number of live handles released
+     */
+    public int releaseOwner(final String ownerId) {
+        Objects.requireNonNull(ownerId, "ownerId");
+        final OwnerBucket bucket = owners.remove(ownerId);
+        if (bucket == null) {
+            return 0;
+        }
+        bucket.closed.set(true);
+        int count = 0;
+        for (Long id : bucket.handleIds) {
+            if (entries.remove(id) != null) {
+                count++;
+            }
+        }
+        bucket.handleIds.clear();
+        return count;
+    }
+
+    /**
+     * Returns the total number of live handles currently tracked across all owners.
+     *
+     * @return live handle count
+     */
+    public int liveHandleCount() {
+        return entries.size();
+    }
+
+    private record Entry(long id, String ownerId, Object target, String sdkTypeName) {}
+
+    /** Scoped handle bucket tied to a single plugin or script-execution lifecycle. */
+    public static final class OwnerBucket {
+        private final String ownerId;
+        private final Set<Long> handleIds = ConcurrentHashMap.newKeySet();
+        private final AtomicBoolean closed = new AtomicBoolean(false);
+
+        private OwnerBucket(final String ownerId) {
+            this.ownerId = ownerId;
+        }
+
+        /**
+         * Returns the owner identifier for this bucket.
+         *
+         * @return owner identifier
+         */
+        public String ownerId() {
+            return ownerId;
+        }
+
+        /**
+         * Returns the live handle count inside this bucket.
+         *
+         * @return bucket live handle count
+         */
+        public int size() {
+            return handleIds.size();
+        }
+    }
+}

@@ -30,7 +30,7 @@ Turboism은 **Live2D Cubism Editor**를 위한 Windows 중심의 런타임 확�
 
 <p align="center">
   <img src="../assets/readme/Turboism-sidebar.gif" alt="Live2D Cubism Editor 사이드바에 표시된 Turboism 패널" width="49%">
-  <img src="../assets/readme/performance-opt.png" alt="최적화 프리셋과 GraalJS 다운로드 옵션이 표시된 Turboism 설정 성능 탭" width="49%">
+  <img src="../assets/readme/performance-opt.png" alt="최적화 프리셋과 Python 런타임 상태가 표시된 Turboism 설정 성능 탭" width="49%">
   <br>
   <img src="../assets/readme/plugin-market.png" alt="플러그인 상세 정보를 표시한 Turboism 플러그인 마켓" width="49%">
   <img src="../assets/readme/recent-board-and-worktime.png" alt="Cubism Editor의 최근 파일 보드" width="49%">
@@ -42,7 +42,7 @@ Turboism은 **Live2D Cubism Editor**를 위한 Windows 중심의 런타임 확�
 
 - **성능 조정** — 설정 → 성능에서 JVM 프로필을 선택하고 렌더링, 모델 로딩, 메시 편집, 디포머 드래그, 텍스처 아틀라스 조작 및 내보내기를 최적화할 수 있습니다.
 - **플러그인 및 업데이트** — 마켓에서 플러그인을 설치하거나 업데이트하고 비활성화할 수 있습니다. Turboism은 서명, 권한, SDK 및 Editor 호환성을 확인합니다. 서명 검증을 마친 프레임워크 업데이트는 다음에 Turboism으로 실행할 때 적용됩니다.
-- **작업 공간 및 개발 도구** — Turboism 메뉴에서 설정, 단축키 및 진단 도구를 열 수 있습니다. 개발자는 Java SDK(`dev.turboism:sdk`)를 사용하거나 별도 프로세스에서 GraalJS 스크립트를 실행할 수 있습니다.
+- **작업 공간 및 개발 도구** — Turboism 메뉴에서 설정, 단축키 및 진단 도구를 열 수 있습니다. 개발자는 Java SDK(`dev.turboism:sdk`)를 사용하거나 별도 프로세스에서 Python SDK(`turboism-sdk`)를 실행할 수 있습니다.
 
 ### 퍼스트파티 플러그인
 
@@ -60,7 +60,7 @@ Turboism은 **Live2D Cubism Editor**를 위한 Windows 중심의 런타임 확�
 | WebDAV 백업 및 보호 내보내기 | `webdav-backup`, `protected-export` |
 | 로컬 MCP 서버를 통한 편집 자동화 및 ACP 에이전트와의 대화 | `mcp`, `acp` |
 
-### GraalVM 및 JavaScript
+### GraalVM 및 Python SDK
 
 #### JVM 런타임
 
@@ -68,11 +68,11 @@ Cubism은 기본적으로 내장 Java를 사용합니다. 다른 Java 런타임�
 
 설정 → 성능에서 **GraalVM**을 선택하세요. Windows x64에서는 Turboism 전용 GraalVM을 설치하거나 기존 설치 경로를 지정할 수 있습니다. Turboism을 통해 Cubism을 다시 시작하면 설정이 적용됩니다.
 
-#### JavaScript 스크립트
+#### Python SDK 및 스크립트
 
-GraalJS는 플러그인이 반복 작업을 자동화할 때 사용하는 JavaScript 엔진입니다. 예를 들어 [현재 모델의 파라미터를 한꺼번에 읽어](../../validation/graal-script-host-probe/scripts/validation-bulk-api) 필요한 ID가 빠졌는지 확인할 수 있습니다. Turboism은 별도 프로세스에서 스크립트를 실행하고 Cubism에 접근할 때 권한을 확인합니다.
+Python SDK(`turboism-sdk`, `:sdk`에서 자동 생성)를 사용하면 `.pyi` 타입 힌트, 지연 커밋 `authoring_transaction(...)` 배치, 공유 메모리 제로카피 전송을 지원하는 Python 3.10+로 Cubism 작업을 자동화할 수 있습니다. Turboism은 별도 프로세스에서 Python 워커를 실행하고 모든 SDK 호출의 권한을 확인합니다.
 
-설정 → 성능에서 **GraalJS 다운로드**를 선택한 후 호환되는 GraalVM으로 Cubism을 다시 시작하세요. 플러그인 개발자는 Turboism의 `scripts/` 아래에 하위 폴더를 만들고 `script.json`과 `main.js`를 넣으세요. `context.scripts().run(...)`에서 스크립트 ID를 지정해 실행하세요.
+설정 → 성능에서 Python 3.10+ 상태를 확인할 수 있습니다. 플러그인 개발자는 Turboism의 `scripts/` 아래에 하위 폴더를 만들고 `script.json`(`"language": "py"`)과 `main.py`를 넣은 뒤 `context.scripts().run(...)`에서 스크립트 ID를 지정해 실행하세요.
 
 ## 플랫폼 지원
 
@@ -94,7 +94,7 @@ Turboism은 표에 나열한 **Editor 버전 21개**만 지원하며 지원하�
 
 ## 설치
 
-먼저 Cubism Editor를 종료하고 프로젝트를 백업한 뒤, [최신 GitHub Release](https://github.com/turboism/Turboism/releases/latest)에서 패키지를 내려받으세요. 표준 패키지에는 모든 공식 플러그인이 포함됩니다. GraalJS를 설치하려면 Turboism 설정의 성능 탭에서 GraalJS 다운로드를 선택하세요.
+먼저 Cubism Editor를 종료하고 프로젝트를 백업한 뒤, [최신 GitHub Release](https://github.com/turboism/Turboism/releases/latest)에서 패키지를 내려받으세요. 표준 패키지에는 모든 공식 플러그인이 포함됩니다.
 
 현재 설치 파일에는 코드 서명이 없으므로 실행 전 `.sha256` 파일로 무결성을 확인하는 것을 권장합니다:
 

@@ -14,7 +14,7 @@ turboism/
 ├── launch-cubism-turboism.bat
 ├── launch-cubism-turboism.ps1
 ├── graal/
-│   └── lib/                  # isolated Windows GraalJS host closure
+│   └── lib/                  # staged standalone Turboism SDK JAR
 ├── graalvm/                  # optional matching GraalVM 25.2.x runtime
 ├── plugins/
 ├── state/
@@ -23,17 +23,14 @@ turboism/
 
 ## Run
 
-The managed launcher keeps the two Java runtimes separate:
+The managed launcher selects the Cubism JVM cleanly:
 
-- Cubism uses GraalVM by default. Turboism Settings → Performance → Cubism JVM
+- Cubism uses GraalVM when configured. Turboism Settings → Performance → Cubism JVM
   can switch the next managed launch to Cubism's bundled Java. An explicit
   `-CubismJava` path overrides the saved choice for one launch.
-- The production managed launcher uses the same discovered GraalVM executable
-  for the isolated script-host process, but still starts it as a separate JVM
-  with the packaged Windows `graal\lib\*` closure. Discovery accepts
-  `TURBOISM_CUBISM_JAVA`, bundled `graalvm\bin\java.exe`,
-  `TURBOISM_GRAALVM_HOME`, or `GRAALVM_HOME`. A candidate is accepted only
-  when its adjacent JDK `release` metadata identifies GraalVM 25.2.x.
+- Discovery accepts `TURBOISM_CUBISM_JAVA`, managed `graal\runtime\bin\java.exe`,
+  bundled `graalvm\bin\java.exe`, `TURBOISM_GRAALVM_HOME`, or `GRAALVM_HOME`.
+  A candidate is accepted only when its adjacent JDK `release` metadata identifies GraalVM.
 
 Example:
 
@@ -43,34 +40,19 @@ launch-cubism-turboism.bat ^
   -CubismJava "C:\Java\graalvm-community-openjdk-25.0.4+8.1\bin\java.exe"
 ```
 
-The launcher passes the Graal executable and packaged `graal\lib\*` classpath
-as process-scoped `turboism.graal.*` properties. It does not replace
-`JAVA_HOME`, persist `JAVA_TOOL_OPTIONS`, or load Graal/Truffle into Cubism's
-classpath. If a saved or default GraalVM selection cannot be resolved, the
-managed launcher warns and starts Cubism with its bundled Java. Selecting
-GraalVM in Turboism Settings while it is unavailable is rejected, the previous
-selection is restored, and the dialog links to
-`https://www.graalvm.org/downloads/`. An explicit missing/invalid `-CubismJava`
-path remains an error rather than being silently ignored; a valid explicit path
-is still the advanced one-launch override and may intentionally select another
-compatible Java runtime. When no separate GraalVM is discoverable, Cubism still
-starts but the isolated script runtime is disabled.
+The launcher does not replace `JAVA_HOME` or persist `JAVA_TOOL_OPTIONS`.
+If a saved or default GraalVM selection cannot be resolved, the managed launcher
+warns and starts Cubism with its bundled Java. Selecting GraalVM in Turboism
+Settings while it is unavailable is rejected, the previous selection is
+restored, and the dialog links to `https://www.graalvm.org/downloads/`. An
+explicit missing/invalid `-CubismJava` path remains an error rather than being
+silently ignored; a valid explicit path is still the advanced one-launch
+override and may intentionally select another compatible Java runtime.
 
-The release payload currently includes the isolated Graal host library closure,
-not the full GraalVM JDK. GraalVM Community Edition is generally redistributable
-under GPLv2 with the Classpath Exception, subject to retaining applicable
-licenses/notices, satisfying source-availability obligations, and auditing the
-licenses of every bundled component. Turboism therefore treats external
-GraalVM installation plus bundled-Java fallback as the safe default until that
-release-compliance inventory is completed.
-
-Graal scripts are isolated, permission-checked automation and bulk-compute
-programs. They are not Java plugins and do not automatically accelerate
-Cubism rendering or native model evaluation. Java plugins remain the correct
-choice for full SDK access, UI/lifecycle contributions, transactions, reviewed
-host adapters, and latency-sensitive work. The public SDK Javadocs define the
-script API; use Graal scripts for isolated automation and Java plugins for full
-runtime integration.
+Python scripts execute out-of-process in Python 3.10+ workers via the generated
+`turboism-sdk` package (`ScriptLanguage.PYTHON`), with per-call permission checks,
+deferred-commit `AuthoringTransaction` batching, and zero-copy shared-memory
+array views.
 
 Run `configure_turboism.ps1` first. It checks the official `CubismEditor5.bat`,
 bundled Java launcher, and application JAR, then reads the declared Cubism

@@ -8,7 +8,6 @@ include(
     "persistence-core",
     "compatibility-policy",
     "event-processor",
-    "graal-host",
     "plugins:demo",
     "plugins:deformer-batch-rename",
     "plugins:model-import-3d",

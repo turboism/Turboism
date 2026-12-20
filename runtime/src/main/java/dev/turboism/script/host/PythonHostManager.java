@@ -1,0 +1,969 @@
+package dev.turboism.script.host;
+
+import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.runtime.exec.RuntimeThreads;
+import dev.turboism.script.gateway.GeneratedSdkDispatcher;
+import dev.turboism.script.gateway.ObjectHandleRegistry;
+import dev.turboism.script.gateway.PythonSdkGatewaySession;
+import dev.turboism.script.gateway.SdkDispatchTable;
+import dev.turboism.script.msgpack.MessagePackCodec;
+import dev.turboism.script.shm.SharedMemoryArena;
+import dev.turboism.sdk.permission.CubismPermissionException;
+import dev.turboism.sdk.plugin.DisposableScope;
+import dev.turboism.sdk.plugin.PluginContext;
+import dev.turboism.sdk.script.ScriptDescriptor;
+import dev.turboism.sdk.script.ScriptExecutionId;
+import java.io.BufferedInputStream;
+import java.io.BufferedOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.StandardProtocolFamily;
+import java.net.UnixDomainSocketAddress;
+import java.nio.ByteBuffer;
+import java.nio.channels.ServerSocketChannel;
+import java.nio.channels.SocketChannel;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.SecureRandom;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Consumer;
+
+/**
+ * Supervises the companion CPython worker process and multiplexes full-duplex MessagePack SDK
+ * invocations, shared-memory arenas, reverse async callbacks, and script executions.
+ *
+ * <p>Uses {@code AF_UNIX} domain sockets (Windows 10/11 and Linux/macOS) with automatic fallback to
+ * {@code 127.0.0.1} ephemeral loopback sockets protected by a 256-bit cryptographic one-time
+ * authentication token.</p>
+ */
+public final class PythonHostManager implements AutoCloseable {
+
+    private static final String BUNDLED_SDK_INDEX = "/META-INF/turboism/python/sdk-files.txt";
+    private static final String BUNDLED_SDK_PREFIX = "/META-INF/turboism/python/";
+    private static final int CALL_WORKER_THREADS = 4;
+    private static final int CALL_QUEUE_CAPACITY = 256;
+    private static final int CALLBACK_QUEUE_CAPACITY = 256;
+
+    private final PythonHostConfiguration configuration;
+    private final SdkDispatchTable dispatcher;
+    private final Consumer<String> diagnostics;
+    private final ObjectHandleRegistry handles = new ObjectHandleRegistry();
+    private final Map<String, ActiveExecution> executions = new ConcurrentHashMap<>();
+    private final Map<Long, PythonSdkGatewaySession> sessionsByContextHandle = new ConcurrentHashMap<>();
+    private final Map<String, PythonSdkGatewaySession> sessionsByOwner = new ConcurrentHashMap<>();
+    private final ExecutorService callPool = RuntimeThreads.fixedLane(
+            CALL_WORKER_THREADS,
+            CALL_QUEUE_CAPACITY,
+            RuntimeThreads.daemonThreads(RuntimeThreads.THREAD_NAME_PREFIX + "-python-sdk-call"));
+    private final ExecutorService writerLane = RuntimeThreads.fixedLane(
+            1,
+            CALLBACK_QUEUE_CAPACITY,
+            RuntimeThreads.daemonThreads(RuntimeThreads.THREAD_NAME_PREFIX + "-python-sdk-writer"));
+    private final AtomicLong generationCounter = new AtomicLong(1L);
+    private final AtomicBoolean closed = new AtomicBoolean(false);
+    private final SecureRandom secureRandom = new SecureRandom();
+
+    private WorkerSession activeWorker;
+    private Path materializedSdkRoot;
+
+    /**
+     * Creates a Python host manager backed by the generated SDK dispatch table.
+     *
+     * @param configuration resolved Python host configuration
+     * @param diagnostics diagnostic sink for non-fatal warnings
+     */
+    public PythonHostManager(final PythonHostConfiguration configuration, final Consumer<String> diagnostics) {
+        this(configuration, GeneratedSdkDispatcher.INSTANCE, diagnostics);
+    }
+
+    /**
+     * Creates a Python host manager with an explicit dispatch table (used by focused unit tests).
+     *
+     * @param configuration resolved Python host configuration
+     * @param dispatcher SDK dispatch table
+     * @param diagnostics diagnostic sink
+     */
+    public PythonHostManager(
+            final PythonHostConfiguration configuration,
+            final SdkDispatchTable dispatcher,
+            final Consumer<String> diagnostics) {
+        this.configuration = Objects.requireNonNull(configuration, "configuration");
+        this.dispatcher = Objects.requireNonNull(dispatcher, "dispatcher");
+        this.diagnostics = Objects.requireNonNull(diagnostics, "diagnostics");
+    }
+
+    /**
+     * Reports whether a valid Python interpreter is configured and this manager is open.
+     *
+     * @return {@code true} when ready to accept script/plugin executions
+     */
+    public boolean configured() {
+        return !closed.get() && configuration.enabled();
+    }
+
+    /**
+     * Returns the underlying host configuration.
+     *
+     * @return immutable host configuration
+     */
+    public PythonHostConfiguration configuration() {
+        return configuration;
+    }
+
+    /**
+     * Returns the live handle registry for inspection in tests and diagnostics.
+     *
+     * @return handle registry
+     */
+    public ObjectHandleRegistry handleRegistry() {
+        return handles;
+    }
+
+    /**
+     * Submits a Python script execution bound to {@code callerContext} and narrowed to
+     * {@code scriptDescriptor.permissions()}.
+     *
+     * @param scriptDescriptor discovered script metadata and declared permissions
+     * @param source UTF-8 Python source text
+     * @param sourcePath resolved path to the script entry file (or logical label)
+     * @param arguments request arguments passed to {@code script_args()}
+     * @param callerContext calling plugin's context
+     * @param callerScope calling plugin's disposable scope
+     * @return asynchronous execution handle
+     */
+    public Execution submitScript(
+            final ScriptDescriptor scriptDescriptor,
+            final String source,
+            final Path sourcePath,
+            final Map<String, String> arguments,
+            final PluginContext callerContext,
+            final DisposableScope callerScope) {
+        Objects.requireNonNull(scriptDescriptor, "scriptDescriptor");
+        Objects.requireNonNull(source, "source");
+        Objects.requireNonNull(arguments, "arguments");
+        Objects.requireNonNull(callerContext, "callerContext");
+        Objects.requireNonNull(callerScope, "callerScope");
+
+        final ScriptExecutionId executionId = new ScriptExecutionId("py-" + UUID.randomUUID());
+        final CompletableFuture<TransportResult> future = new CompletableFuture<>();
+
+        if (closed.get()) {
+            future.complete(
+                    new TransportResult(Status.REJECTED, "PYTHON_HOST_CLOSED", "Python script host is closed.", ""));
+            return new Execution(executionId, future, () -> false);
+        }
+        if (!configuration.enabled()) {
+            future.complete(new TransportResult(
+                    Status.REJECTED,
+                    "SCRIPT_RUNTIME_UNAVAILABLE",
+                    "Python runtime is not configured. Install Python 3.10+ or set -Dturboism.python.executable.",
+                    ""));
+            return new Execution(executionId, future, () -> false);
+        }
+
+        final DisposableScope executionScope = new DisposableScope();
+        final String ownerId = "exec:" + executionId.value();
+        handles.openBucket(ownerId, executionScope);
+
+        final WorkerSession worker;
+        try {
+            worker = ensureWorkerStarted();
+        } catch (IOException | RuntimeException startFailure) {
+            closeScopeQuietly(executionScope);
+            diagnostics.accept("PYTHON_HOST_START_FAILED: " + safeMessage(startFailure));
+            future.complete(
+                    new TransportResult(Status.FAILED, "PYTHON_HOST_START_FAILED", safeMessage(startFailure), ""));
+            return new Execution(executionId, future, () -> false);
+        }
+
+        final PythonSdkGatewaySession gatewaySession;
+        try {
+            gatewaySession = new PythonSdkGatewaySession(
+                    ownerId,
+                    callerContext,
+                    Set.copyOf(scriptDescriptor.permissions()),
+                    handles,
+                    dispatcher,
+                    worker.sharedMemory,
+                    (cbId, ctxHandle, wireArgs) -> worker.sendCallback(cbId, ctxHandle, wireArgs),
+                    PythonSdkGatewaySession.DEFAULT_UI_TIMEOUT);
+        } catch (CubismPermissionException denied) {
+            closeScopeQuietly(executionScope);
+            future.complete(
+                    new TransportResult(Status.REJECTED, "SCRIPT_CALLER_PERMISSION_DENIED", safeMessage(denied), ""));
+            return new Execution(executionId, future, () -> false);
+        } catch (RuntimeException failure) {
+            closeScopeQuietly(executionScope);
+            future.complete(new TransportResult(Status.FAILED, "PYTHON_SESSION_INIT_FAILED", safeMessage(failure), ""));
+            return new Execution(executionId, future, () -> false);
+        }
+
+        final long ctxHandle = gatewaySession.rootContextHandleId();
+        sessionsByOwner.put(ownerId, gatewaySession);
+        sessionsByContextHandle.put(ctxHandle, gatewaySession);
+        executionScope.register(() -> {
+            sessionsByOwner.remove(ownerId);
+            sessionsByContextHandle.remove(ctxHandle);
+        });
+
+        final ActiveExecution active = new ActiveExecution(executionId, ownerId, executionScope, future, worker);
+        executions.put(executionId.value(), active);
+        future.whenComplete((res, err) -> {
+            executions.remove(executionId.value());
+            closeScopeQuietly(executionScope);
+        });
+
+        final Map<String, Object> runFrame = new LinkedHashMap<>();
+        runFrame.put("t", "RUN");
+        runFrame.put("execId", executionId.value());
+        runFrame.put("scriptId", scriptDescriptor.id().value());
+        runFrame.put("src", source);
+        runFrame.put("path", sourcePath != null ? sourcePath.toString() : "");
+        runFrame.put("ctx", ctxHandle);
+        runFrame.put("args", Map.copyOf(arguments));
+
+        try {
+            worker.sendFrame(runFrame);
+        } catch (IOException sendError) {
+            future.complete(new TransportResult(Status.FAILED, "PYTHON_TRANSPORT_FAILED", safeMessage(sendError), ""));
+        }
+
+        return new Execution(executionId, future, () -> cancelExecution(executionId));
+    }
+
+    private boolean cancelExecution(final ScriptExecutionId id) {
+        final ActiveExecution active = executions.remove(id.value());
+        if (active == null) {
+            return false;
+        }
+        final boolean completed = active.future.complete(new TransportResult(
+                Status.CANCELLED, "SCRIPT_CANCELLED", "Python script execution was cancelled.", ""));
+        closeScopeQuietly(active.scope);
+        if (completed && executions.isEmpty()) {
+            // Restart worker if a runaway script might still be spinning inside CPython
+            synchronized (this) {
+                if (activeWorker == active.worker) {
+                    activeWorker.closeQuietly();
+                    activeWorker = null;
+                }
+            }
+        }
+        return completed;
+    }
+
+    private synchronized WorkerSession ensureWorkerStarted() throws IOException {
+        if (closed.get()) {
+            throw new IOException("Python host manager is closed");
+        }
+        if (activeWorker != null && activeWorker.isAlive()) {
+            return activeWorker;
+        }
+        if (activeWorker != null) {
+            activeWorker.closeQuietly();
+            activeWorker = null;
+        }
+        final Path sdkDir = ensureSdkMaterialized();
+        final Path workspace = configuration.pythonWorkspaceRoot();
+        Files.createDirectories(workspace);
+
+        final byte[] tokenBytes = new byte[32];
+        secureRandom.nextBytes(tokenBytes);
+        final String authToken = HexFormat.of().formatHex(tokenBytes);
+
+        final BoundListener listener = openListener(workspace);
+        final SharedMemoryArena shm = SharedMemoryArena.open(workspace, SharedMemoryArena.DEFAULT_CAPACITY_BYTES);
+        Process process = null;
+        SocketChannel channel = null;
+        try {
+            final Path pythonBin = configuration.pythonExecutable().orElseThrow();
+            final ProcessBuilder pb = new ProcessBuilder(
+                    pythonBin.toString(), "-u", "-m", "turboism._runtime", listener.endpointUri, authToken);
+            pb.environment().remove("PYTHONHOME");
+            final String existingPyPath = pb.environment().get("PYTHONPATH");
+            pb.environment()
+                    .put(
+                            "PYTHONPATH",
+                            existingPyPath == null || existingPyPath.isBlank()
+                                    ? sdkDir.toString()
+                                    : sdkDir + java.io.File.pathSeparator + existingPyPath);
+            pb.environment().put("PYTHONIOENCODING", "utf-8");
+            pb.environment().put("PYTHONDONTWRITEBYTECODE", "1");
+            process = pb.start();
+
+            final Process startedProcess = process;
+            final long genId = generationCounter.getAndIncrement();
+            drainStderrAsync(startedProcess, genId);
+
+            channel = acceptWithTimeout(listener.serverChannel, startedProcess, configuration.startupTimeout());
+            listener.closeServerOnly();
+
+            final InputStream in = new BufferedInputStream(new FullDuplexChannelInputStream(channel));
+            final OutputStream out = new BufferedOutputStream(new FullDuplexChannelOutputStream(channel));
+
+            final Object helloRaw = readHandshakeWithTimeout(in, configuration.startupTimeout());
+            if (!(helloRaw instanceof Map<?, ?> hello)
+                    || !"HELLO".equals(hello.get("t"))
+                    || !authToken.equals(hello.get("tok"))) {
+                throw new IOException("Python worker failed cryptographic handshake verification");
+            }
+
+            final WorkerSession session =
+                    new WorkerSession(genId, startedProcess, channel, in, out, shm, listener.unixSocketFile);
+            startReaderLoop(session);
+            activeWorker = session;
+            return session;
+        } catch (IOException | RuntimeException failure) {
+            listener.closeAll();
+            if (channel != null) {
+                try {
+                    channel.close();
+                } catch (IOException ignored) {
+                    // Best-effort cleanup
+                }
+            }
+            if (process != null) {
+                destroyProcessTree(process);
+            }
+            try {
+                shm.close();
+            } catch (IOException ignored) {
+                // Best-effort cleanup
+            }
+            throw failure instanceof IOException io ? io : new IOException("Failed to start Python worker", failure);
+        }
+    }
+
+    private Object readHandshakeWithTimeout(final InputStream in, final Duration timeout) throws IOException {
+        final CompletableFuture<Object> handshake = new CompletableFuture<>();
+        final Thread handshakeReader = new Thread(
+                () -> {
+                    try {
+                        handshake.complete(MessagePackCodec.readFrame(in));
+                    } catch (Throwable failure) {
+                        FatalErrors.rethrowIfFatal(failure);
+                        handshake.completeExceptionally(failure);
+                    }
+                },
+                RuntimeThreads.THREAD_NAME_PREFIX + "-python-handshake");
+        handshakeReader.setDaemon(true);
+        handshakeReader.start();
+        try {
+            return handshake.get(timeout.toMillis(), TimeUnit.MILLISECONDS);
+        } catch (Exception failure) {
+            throw new IOException("Timed out waiting for Python worker HELLO handshake", failure);
+        }
+    }
+
+    private SocketChannel acceptWithTimeout(
+            final ServerSocketChannel server, final Process process, final Duration timeout) throws IOException {
+        server.configureBlocking(false);
+        final long deadlineNanos = System.nanoTime() + timeout.toNanos();
+        while (System.nanoTime() < deadlineNanos) {
+            final SocketChannel accepted = server.accept();
+            if (accepted != null) {
+                accepted.configureBlocking(true);
+                return accepted;
+            }
+            if (!process.isAlive()) {
+                throw new IOException("Python worker exited prematurely with code " + process.exitValue());
+            }
+            try {
+                Thread.sleep(15L);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new IOException("Interrupted waiting for Python worker connection", interrupted);
+            }
+        }
+        throw new IOException("Timed out waiting for Python worker IPC connection");
+    }
+
+    private BoundListener openListener(final Path workspace) throws IOException {
+        // Use short temp path for AF_UNIX when workspace path exceeds OS sun_path limits (~104 bytes)
+        final Path shortBase = Path.of(System.getProperty("java.io.tmpdir", workspace.toString()))
+                .toAbsolutePath()
+                .normalize();
+        final Path sockFile =
+                shortBase.resolve("tpy-" + UUID.randomUUID().toString().substring(0, 12) + ".sock");
+        if (sockFile.toString().getBytes(StandardCharsets.UTF_8).length <= 96) {
+            try {
+                Files.deleteIfExists(sockFile);
+                final ServerSocketChannel unixServer = ServerSocketChannel.open(StandardProtocolFamily.UNIX);
+                unixServer.bind(UnixDomainSocketAddress.of(sockFile));
+                return new BoundListener(unixServer, "unix://" + sockFile, sockFile);
+            } catch (UnsupportedOperationException | IOException unixUnavailable) {
+                Files.deleteIfExists(sockFile);
+            }
+        }
+        final ServerSocketChannel tcpServer = ServerSocketChannel.open();
+        tcpServer.bind(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0));
+        final InetSocketAddress local = (InetSocketAddress) tcpServer.getLocalAddress();
+        return new BoundListener(tcpServer, "tcp://127.0.0.1:" + local.getPort(), null);
+    }
+
+    private void startReaderLoop(final WorkerSession worker) {
+        final Thread readerThread = new Thread(
+                () -> {
+                    try {
+                        while (!closed.get() && worker.isAlive()) {
+                            final Object raw = MessagePackCodec.readFrame(worker.in);
+                            if (raw == null) {
+                                break;
+                            }
+                            if (raw instanceof Map<?, ?> frame) {
+                                handleIncomingFrame(worker, frame);
+                            }
+                        }
+                    } catch (IOException | RuntimeException streamClosed) {
+                        if (!closed.get() && !worker.closing.get()) {
+                            diagnostics.accept("PYTHON_WORKER_DISCONNECTED: " + safeMessage(streamClosed));
+                        }
+                    } finally {
+                        onWorkerTerminated(worker);
+                    }
+                },
+                RuntimeThreads.THREAD_NAME_PREFIX + "-python-reader-" + worker.generationId);
+        readerThread.setDaemon(true);
+        readerThread.start();
+    }
+
+    private void handleIncomingFrame(final WorkerSession worker, final Map<?, ?> frame) {
+        final String type = String.valueOf(frame.get("t"));
+        if ("DONE".equals(type)) {
+            final String execId = String.valueOf(frame.get("execId"));
+            final ActiveExecution exec = executions.remove(execId);
+            if (exec == null) {
+                return;
+            }
+            processPiggybackedReleases(exec.ownerId, frame.get("rel"));
+            final boolean ok = Boolean.TRUE.equals(frame.get("ok"));
+            final String out = frame.get("out") != null ? String.valueOf(frame.get("out")) : "";
+            if (ok) {
+                exec.future.complete(new TransportResult(Status.SUCCEEDED, "", "", out));
+            } else {
+                final String code = frame.get("code") != null ? String.valueOf(frame.get("code")) : "SCRIPT_FAILED";
+                final String msg = frame.get("msg") != null ? String.valueOf(frame.get("msg")) : "Script failed";
+                final Status status = code.contains("PERMISSION") ? Status.REJECTED : Status.FAILED;
+                exec.future.complete(new TransportResult(status, code, msg, out));
+            }
+            return;
+        }
+        if ("INV".equals(type) || "OVL".equals(type) || "TXB".equals(type)) {
+            final long reqId = ((Number) frame.get("id")).longValue();
+            try {
+                callPool.execute(() -> dispatchRpcCall(worker, type, reqId, frame));
+            } catch (RejectedExecutionException saturated) {
+                sendRpcError(worker, reqId, "HOST_BUSY", "Host SDK call queue is saturated", saturated);
+            }
+        }
+    }
+
+    private void dispatchRpcCall(
+            final WorkerSession worker, final String type, final long reqId, final Map<?, ?> frame) {
+        try {
+            final PythonSdkGatewaySession session = resolveGatewaySession(frame);
+            if (session == null) {
+                sendRpcError(
+                        worker,
+                        reqId,
+                        "SESSION_EXPIRED",
+                        "No active gateway session for SDK request",
+                        new IllegalStateException("Session expired"));
+                return;
+            }
+            if (frame.get("rel") instanceof List<?> released) {
+                final List<Long> ids = new ArrayList<>(released.size());
+                for (Object item : released) {
+                    if (item instanceof Number n) {
+                        ids.add(n.longValue());
+                    }
+                }
+                for (Map.Entry<String, PythonSdkGatewaySession> entry : sessionsByOwner.entrySet()) {
+                    if (entry.getValue() == session) {
+                        handles.releaseMany(entry.getKey(), ids);
+                        break;
+                    }
+                }
+            }
+            final Object wireResult;
+            if ("INV".equals(type)) {
+                final int methodId = ((Number) frame.get("m")).intValue();
+                final Long handleId = frame.get("h") instanceof Number n ? n.longValue() : null;
+                final List<?> args = frame.get("a") instanceof List<?> l ? l : List.of();
+                wireResult = session.handleInvoke(methodId, handleId, args);
+            } else if ("OVL".equals(type)) {
+                final String owner = String.valueOf(frame.get("o"));
+                final String member = String.valueOf(frame.get("n"));
+                final Long handleId = frame.get("h") instanceof Number n ? n.longValue() : null;
+                final List<?> args = frame.get("a") instanceof List<?> l ? l : List.of();
+                wireResult = session.handleOverload(owner, member, handleId, args);
+            } else {
+                final String label = String.valueOf(frame.get("label"));
+                final List<?> ops = frame.get("ops") instanceof List<?> l ? l : List.of();
+                wireResult = session.handleTransactionBatch(label, ops);
+            }
+            final Map<String, Object> response = new LinkedHashMap<>(4);
+            response.put("t", "RES");
+            response.put("id", reqId);
+            response.put("ok", Boolean.TRUE);
+            response.put("v", wireResult);
+            worker.sendFrame(response);
+        } catch (CubismPermissionException denied) {
+            sendRpcError(worker, reqId, "SCRIPT_PERMISSION_DENIED", safeMessage(denied), denied);
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            sendRpcError(worker, reqId, "SDK_CALL_FAILED", safeMessage(failure), failure);
+        }
+    }
+
+    private PythonSdkGatewaySession resolveGatewaySession(final Map<?, ?> frame) {
+        final Object rawHandle = frame.get("h");
+        if (rawHandle instanceof Number n) {
+            final PythonSdkGatewaySession direct = sessionsByContextHandle.get(n.longValue());
+            if (direct != null) {
+                return direct;
+            }
+        }
+        for (PythonSdkGatewaySession candidate : sessionsByOwner.values()) {
+            if (rawHandle instanceof Number n) {
+                for (Map.Entry<String, PythonSdkGatewaySession> e : sessionsByOwner.entrySet()) {
+                    try {
+                        handles.resolve(e.getKey(), n.longValue());
+                        return e.getValue();
+                    } catch (RuntimeException notOwner) {
+                        // Try next owner bucket
+                    }
+                }
+            }
+            return candidate;
+        }
+        return null;
+    }
+
+    private void processPiggybackedReleases(final String ownerId, final Object rawRel) {
+        if (!(rawRel instanceof List<?> list)) {
+            return;
+        }
+        final List<Long> ids = new ArrayList<>(list.size());
+        for (Object item : list) {
+            if (item instanceof Number n) {
+                ids.add(n.longValue());
+            }
+        }
+        handles.releaseMany(ownerId, ids);
+    }
+
+    private void sendRpcError(
+            final WorkerSession worker,
+            final long reqId,
+            final String code,
+            final String message,
+            final Throwable cause) {
+        final Map<String, Object> err = new LinkedHashMap<>(4);
+        err.put("code", code);
+        err.put("msg", message);
+        err.put("type", cause != null ? cause.getClass().getName() : RuntimeException.class.getName());
+        final Map<String, Object> response = new LinkedHashMap<>(4);
+        response.put("t", "RES");
+        response.put("id", reqId);
+        response.put("ok", Boolean.FALSE);
+        response.put("err", err);
+        try {
+            worker.sendFrame(response);
+        } catch (IOException ignored) {
+            // Connection already broken
+        }
+    }
+
+    private void onWorkerTerminated(final WorkerSession worker) {
+        worker.closeQuietly();
+        synchronized (this) {
+            if (activeWorker == worker) {
+                activeWorker = null;
+            }
+        }
+        for (Map.Entry<String, ActiveExecution> entry : executions.entrySet()) {
+            final ActiveExecution exec = entry.getValue();
+            if (exec.worker == worker && executions.remove(entry.getKey(), exec)) {
+                exec.future.complete(new TransportResult(
+                        Status.FAILED,
+                        "PYTHON_WORKER_EXITED",
+                        "Companion Python worker process exited before completing execution.",
+                        ""));
+            }
+        }
+    }
+
+    private void drainStderrAsync(final Process process, final long genId) {
+        final Thread stderrReader = new Thread(
+                () -> {
+                    try (InputStream err = process.getErrorStream()) {
+                        final byte[] buf = new byte[4096];
+                        while (err.read(buf) >= 0) {
+                            // Keep stderr pipe drained so worker never blocks on OS pipe buffer
+                        }
+                    } catch (IOException ignored) {
+                        // Process exited
+                    }
+                },
+                RuntimeThreads.THREAD_NAME_PREFIX + "-python-stderr-" + genId);
+        stderrReader.setDaemon(true);
+        stderrReader.start();
+    }
+
+    private synchronized Path ensureSdkMaterialized() throws IOException {
+        if (materializedSdkRoot != null && Files.isRegularFile(materializedSdkRoot.resolve("turboism/_runtime.py"))) {
+            return materializedSdkRoot;
+        }
+        final Path targetRoot = configuration.pythonWorkspaceRoot().resolve("sdk-pkg");
+        Files.createDirectories(targetRoot);
+        try (InputStream indexStream = PythonHostManager.class.getResourceAsStream(BUNDLED_SDK_INDEX)) {
+            if (indexStream == null) {
+                throw new IOException("Bundled Python SDK resource index is missing: " + BUNDLED_SDK_INDEX);
+            }
+            final String indexText = new String(indexStream.readAllBytes(), StandardCharsets.UTF_8);
+            for (String line : indexText.split("\n")) {
+                final String rel = line.trim();
+                if (rel.isEmpty() || rel.contains("..") || rel.startsWith("/")) {
+                    continue;
+                }
+                try (InputStream res = PythonHostManager.class.getResourceAsStream(BUNDLED_SDK_PREFIX + rel)) {
+                    if (res == null) {
+                        throw new IOException("Missing bundled Python SDK file: " + rel);
+                    }
+                    final Path dest = targetRoot.resolve(rel).normalize();
+                    if (!dest.startsWith(targetRoot)) {
+                        throw new IOException("Invalid bundled Python SDK path: " + rel);
+                    }
+                    Files.createDirectories(dest.getParent());
+                    Files.write(dest, res.readAllBytes());
+                }
+            }
+        }
+        materializedSdkRoot = targetRoot;
+        return targetRoot;
+    }
+
+    private static void destroyProcessTree(final Process process) {
+        try {
+            process.toHandle().descendants().forEach(ProcessHandle::destroyForcibly);
+        } catch (RuntimeException ignored) {
+            // Fallback to direct process destroy
+        }
+        process.destroyForcibly();
+    }
+
+    private static void closeScopeQuietly(final DisposableScope scope) {
+        try {
+            scope.close();
+        } catch (Exception ignored) {
+            // Best-effort cleanup on scope teardown
+        }
+    }
+
+    private static String safeMessage(final Throwable failure) {
+        final String msg = failure.getMessage();
+        if (msg == null || msg.isBlank()) {
+            return failure.getClass().getSimpleName();
+        }
+        final String clean = msg.replace('\r', ' ').replace('\n', ' ').trim();
+        return clean.length() <= 1024 ? clean : clean.substring(0, 1024);
+    }
+
+    @Override
+    public void close() {
+        if (!closed.compareAndSet(false, true)) {
+            return;
+        }
+        final WorkerSession worker;
+        synchronized (this) {
+            worker = activeWorker;
+            activeWorker = null;
+        }
+        if (worker != null) {
+            try {
+                worker.sendFrame(Map.of("t", "SHUTDOWN"));
+            } catch (IOException ignored) {
+                // Ignore during shutdown
+            }
+            worker.closeQuietly();
+        }
+        for (ActiveExecution exec : executions.values()) {
+            exec.future.complete(
+                    new TransportResult(Status.CANCELLED, "PYTHON_HOST_CLOSED", "Python script host closed.", ""));
+            closeScopeQuietly(exec.scope);
+        }
+        executions.clear();
+        callPool.shutdownNow();
+        writerLane.shutdownNow();
+    }
+
+    /** Terminal transport status of one Python script execution. */
+    public enum Status {
+        /** Script completed normally. */
+        SUCCEEDED,
+        /** Script was cancelled before completion. */
+        CANCELLED,
+        /** Script was rejected by admission or permission policy. */
+        REJECTED,
+        /** Script timed out. */
+        TIMED_OUT,
+        /** Script raised an unhandled exception or worker crashed. */
+        FAILED
+    }
+
+    /**
+     * Terminal transport outcome returned by {@link Execution#completion()}.
+     *
+     * @param status terminal status
+     * @param code machine-readable diagnostic code
+     * @param message failure message (empty on success)
+     * @param output captured stdout/stderr text
+     */
+    public record TransportResult(Status status, String code, String message, String output) {}
+
+    /** Active out-of-process execution handle. */
+    public static final class Execution {
+        private final ScriptExecutionId id;
+        private final CompletionStage<TransportResult> completion;
+        private final java.util.function.BooleanSupplier canceller;
+
+        private Execution(
+                final ScriptExecutionId id,
+                final CompletionStage<TransportResult> completion,
+                final java.util.function.BooleanSupplier canceller) {
+            this.id = Objects.requireNonNull(id, "id");
+            this.completion = Objects.requireNonNull(completion, "completion");
+            this.canceller = Objects.requireNonNull(canceller, "canceller");
+        }
+
+        /**
+         * Returns the unique execution identifier.
+         *
+         * @return execution identifier
+         */
+        public ScriptExecutionId id() {
+            return id;
+        }
+
+        /**
+         * Returns the completion stage yielding the terminal transport result.
+         *
+         * @return completion stage
+         */
+        public CompletionStage<TransportResult> completion() {
+            return completion;
+        }
+
+        /**
+         * Cancels the execution if still running.
+         *
+         * @return {@code true} if cancelled by this call
+         */
+        public boolean cancel() {
+            return canceller.getAsBoolean();
+        }
+    }
+
+    private record ActiveExecution(
+            ScriptExecutionId id,
+            String ownerId,
+            DisposableScope scope,
+            CompletableFuture<TransportResult> future,
+            WorkerSession worker) {}
+
+    private record BoundListener(ServerSocketChannel serverChannel, String endpointUri, Path unixSocketFile) {
+        void closeServerOnly() {
+            try {
+                serverChannel.close();
+            } catch (IOException ignored) {
+                // Ignore
+            }
+        }
+
+        void closeAll() {
+            closeServerOnly();
+            if (unixSocketFile != null) {
+                try {
+                    Files.deleteIfExists(unixSocketFile);
+                } catch (IOException ignored) {
+                    // Ignore
+                }
+            }
+        }
+    }
+
+    private final class WorkerSession {
+        private final long generationId;
+        private final Process process;
+        private final SocketChannel channel;
+        private final InputStream in;
+        private final OutputStream out;
+        private final SharedMemoryArena sharedMemory;
+        private final Path unixSocketFile;
+        private final Object writeMonitor = new Object();
+        private final AtomicBoolean closing = new AtomicBoolean(false);
+
+        private WorkerSession(
+                final long generationId,
+                final Process process,
+                final SocketChannel channel,
+                final InputStream in,
+                final OutputStream out,
+                final SharedMemoryArena sharedMemory,
+                final Path unixSocketFile) {
+            this.generationId = generationId;
+            this.process = process;
+            this.channel = channel;
+            this.in = in;
+            this.out = out;
+            this.sharedMemory = sharedMemory;
+            this.unixSocketFile = unixSocketFile;
+        }
+
+        boolean isAlive() {
+            return !closing.get() && process.isAlive() && channel.isOpen();
+        }
+
+        void sendFrame(final Map<String, Object> frame) throws IOException {
+            synchronized (writeMonitor) {
+                MessagePackCodec.writeFrame(out, frame);
+            }
+        }
+
+        void sendCallback(final int callbackId, final long ctxHandleId, final List<Object> wireArgs) {
+            if (!isAlive()) {
+                return;
+            }
+            try {
+                writerLane.execute(() -> {
+                    final Map<String, Object> frame = new LinkedHashMap<>(6);
+                    frame.put("t", "CB");
+                    frame.put("cb", callbackId);
+                    frame.put("ctx", ctxHandleId);
+                    frame.put("async", Boolean.TRUE);
+                    frame.put("a", wireArgs);
+                    try {
+                        sendFrame(frame);
+                    } catch (IOException ignored) {
+                        // Stream closed
+                    }
+                });
+            } catch (RejectedExecutionException ignored) {
+                // Manager shutting down
+            }
+        }
+
+        void closeQuietly() {
+            if (!closing.compareAndSet(false, true)) {
+                return;
+            }
+            try {
+                channel.close();
+            } catch (IOException ignored) {
+                // Ignore
+            }
+            destroyProcessTree(process);
+            try {
+                sharedMemory.close();
+            } catch (IOException ignored) {
+                // Ignore
+            }
+            if (unixSocketFile != null) {
+                try {
+                    Files.deleteIfExists(unixSocketFile);
+                } catch (IOException ignored) {
+                    // Ignore
+                }
+            }
+        }
+    }
+
+    /**
+     * Direct {@link SocketChannel} reader that bypasses {@code Channels.newInputStream}'s shared
+     * {@code SelectableChannel.blockingLock()} so full-duplex writes can proceed concurrently while
+     * the reader loop blocks for incoming frames.
+     */
+    private static final class FullDuplexChannelInputStream extends InputStream {
+        private final SocketChannel channel;
+
+        private FullDuplexChannelInputStream(final SocketChannel channel) {
+            this.channel = channel;
+        }
+
+        @Override
+        public int read() throws IOException {
+            final byte[] single = new byte[1];
+            final int n = read(single, 0, 1);
+            return n == -1 ? -1 : (single[0] & 0xFF);
+        }
+
+        @Override
+        public int read(final byte[] buf, final int off, final int len) throws IOException {
+            Objects.checkFromIndexSize(off, len, buf.length);
+            if (len == 0) {
+                return 0;
+            }
+            return channel.read(ByteBuffer.wrap(buf, off, len));
+        }
+
+        @Override
+        public void close() throws IOException {
+            channel.close();
+        }
+    }
+
+    /**
+     * Direct {@link SocketChannel} writer that bypasses {@code Channels.newOutputStream}'s shared
+     * {@code SelectableChannel.blockingLock()} so full-duplex writes never contend with blocking
+     * reads on the companion socket channel.
+     */
+    private static final class FullDuplexChannelOutputStream extends OutputStream {
+        private final SocketChannel channel;
+
+        private FullDuplexChannelOutputStream(final SocketChannel channel) {
+            this.channel = channel;
+        }
+
+        @Override
+        public void write(final int b) throws IOException {
+            write(new byte[] {(byte) b}, 0, 1);
+        }
+
+        @Override
+        public void write(final byte[] buf, final int off, final int len) throws IOException {
+            Objects.checkFromIndexSize(off, len, buf.length);
+            if (len == 0) {
+                return;
+            }
+            final ByteBuffer slice = ByteBuffer.wrap(buf, off, len);
+            while (slice.hasRemaining()) {
+                channel.write(slice);
+            }
+        }
+
+        @Override
+        public void close() throws IOException {
+            channel.close();
+        }
+    }
+}

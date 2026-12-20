@@ -251,7 +251,6 @@ class SignedReceiptAndUpdateJournalCompatibilityTest {
         assertArrayEquals(oldEnvelopeBytes, Files.readAllBytes(oldEnvelope));
         assertPayloads(root, oldRelease.payloads());
         assertTrue(Files.notExists(root.resolve("graal/lib/sdk-" + NEW_VERSION + ".jar")));
-        assertTrue(Files.notExists(root.resolve("graal/lib/graal-host-" + NEW_VERSION + ".jar")));
         assertFalse(Files.exists(work.resolve(FrameworkUpdateApplier.JOURNAL)));
 
         // The restored receipt still authenticates end-to-end through the production loader.
@@ -554,7 +553,6 @@ class SignedReceiptAndUpdateJournalCompatibilityTest {
         }
         payloads.put("turboism-agent.jar", ("agent:" + version).getBytes(StandardCharsets.UTF_8));
         payloads.put("graal/lib/sdk-" + version + ".jar", ("sdk:" + version).getBytes(StandardCharsets.UTF_8));
-        payloads.put("graal/lib/graal-host-" + version + ".jar", ("host:" + version).getBytes(StandardCharsets.UTF_8));
         final List<UpdateManifestEntry> entries = payloads.entrySet().stream()
                 .map(entry -> new UpdateManifestEntry(
                         entry.getKey(), entry.getValue().length, FrameworkUpdateTaskStore.hash(entry.getValue())))

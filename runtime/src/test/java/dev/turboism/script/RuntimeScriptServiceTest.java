@@ -1,10 +1,11 @@
 package dev.turboism.script;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.turboism.graal.GraalHostConfiguration;
-import dev.turboism.graal.GraalHostManager;
+import dev.turboism.script.host.PythonHostConfiguration;
+import dev.turboism.script.host.PythonHostManager;
 import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.script.ScriptId;
@@ -14,7 +15,9 @@ import dev.turboism.sdk.script.ScriptRunStatus;
 import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -27,10 +30,11 @@ final class RuntimeScriptServiceTest {
     @Test
     void maximumLengthMissingScriptIdReturnsRejectedHandle() throws Exception {
         final ScriptId missing = new ScriptId("s".repeat(128));
-        try (GraalHostManager host = new GraalHostManager(GraalHostConfiguration.disabled(), ignored -> {})) {
+        try (PythonHostManager host = new PythonHostManager(disabledConfig(), ignored -> {})) {
             final RuntimeScriptService service =
                     new RuntimeScriptService(temporary, unusedContext(), new DisposableScope(), host, ignored -> {});
 
+            assertFalse(service.isAvailable());
             final ScriptRunResult result = service.run(new ScriptRunRequest(missing, Map.of()))
                     .completion()
                     .toCompletableFuture()
@@ -47,30 +51,28 @@ final class RuntimeScriptServiceTest {
     void sourceChangedAfterDiscoveryReturnsRejectedHandle() throws Exception {
         final Path root = temporary.resolve("scripts/source-change");
         Files.createDirectories(root);
-        Files.writeString(root.resolve("main.js"), "print('before');");
+        Files.writeString(root.resolve("main.py"), "print('before')");
         Files.writeString(root.resolve("script.json"), """
             {
               "schemaVersion": 2,
               "id": "source.change",
               "name": "Source change",
               "version": "1.0.0",
-              "language": "js",
-              "entry": "main.js",
+              "language": "py",
+              "entry": "main.py",
               "permissions": []
             }
             """);
-        try (GraalHostManager host = new GraalHostManager(GraalHostConfiguration.disabled(), ignored -> {})) {
-            final Path source = root.resolve("main.js");
+        try (PythonHostManager host = new PythonHostManager(disabledConfig(), ignored -> {})) {
+            final Path source = root.resolve("main.py");
             final ScriptRegistry registry = new ScriptRegistry(temporary, ignored -> {});
             final ScriptRegistry.InstalledScript installed =
                     registry.find(new ScriptId("source.change")).orElseThrow();
-            Files.writeString(source, "print('after and changed');");
+            Files.writeString(source, "print('after and changed')");
             final ScriptRegistry stableRegistry = new ScriptRegistry(temporary, ignored -> {}) {
                 @Override
-                java.util.Optional<InstalledScript> find(final ScriptId id) {
-                    return id.equals(installed.descriptor().id())
-                            ? java.util.Optional.of(installed)
-                            : java.util.Optional.empty();
+                Optional<InstalledScript> find(final ScriptId id) {
+                    return id.equals(installed.descriptor().id()) ? Optional.of(installed) : Optional.empty();
                 }
             };
             final RuntimeScriptService service = new RuntimeScriptService(
@@ -83,6 +85,15 @@ final class RuntimeScriptServiceTest {
             assertEquals(ScriptRunStatus.REJECTED, result.status());
             assertEquals("SCRIPT_SOURCE_INVALID", result.failure().orElseThrow().code());
         }
+    }
+
+    private PythonHostConfiguration disabledConfig() {
+        return new PythonHostConfiguration(
+                false,
+                Optional.empty(),
+                Optional.empty(),
+                temporary.resolve("state/runtime/python"),
+                Duration.ofSeconds(2));
     }
 
     private static PluginContext unusedContext() {

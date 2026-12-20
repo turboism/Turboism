@@ -1,0 +1,84 @@
+package dev.turboism.script.gateway;
+
+/**
+ * Runtime contract between the Python SDK gateway and the compile-time generated static SDK
+ * dispatch table ({@code GeneratedSdkDispatcher}).
+ *
+ * <p>Every admitted {@code dev.turboism.sdk.*} public constructor and method receives a dense
+ * non-negative {@code methodId} at build time. Invocations route through direct static switch
+ * blocks without runtime reflection lookup or arbitrary class resolution outside the SDK boundary.</p>
+ */
+public interface SdkDispatchTable {
+
+    /**
+     * Invokes the SDK method or constructor assigned to {@code methodId}.
+     *
+     * @param methodId build-time assigned method identifier
+     * @param receiver bound SDK receiver instance, or {@code null} for static methods and constructors
+     * @param args marshaled Java arguments matching the target parameter list
+     * @param bridge marshaling bridge for coercing values, callbacks, and record snapshots
+     * @return raw Java return value (or {@code null} for {@code void} methods)
+     * @throws Exception if the invoked SDK method throws or {@code methodId} is invalid
+     */
+    Object invoke(int methodId, Object receiver, Object[] args, SdkValueBridge bridge) throws Exception;
+
+    /**
+     * Returns whether {@code methodId} requires host UI / Swing EDT thread affinity.
+     *
+     * @param methodId build-time assigned method identifier
+     * @return {@code true} when execution must run on the Cubism Editor UI thread
+     */
+    boolean requiresUiThread(int methodId);
+
+    /**
+     * Returns the Java member name (or {@code "<init>"}) assigned to {@code methodId}.
+     *
+     * @param methodId build-time assigned method identifier
+     * @return Java method name, or {@code ""} when {@code methodId} is out of bounds
+     */
+    String memberName(int methodId);
+
+    /**
+     * Resolves a {@code methodId} by canonical binary owner name, Java member name, and parameter
+     * arity when dynamic overload resolution is requested.
+     *
+     * @param ownerBinaryName public SDK class binary name (e.g. {@code dev.turboism.sdk.plugin.PluginContext})
+     * @param memberName Java method name or {@code "<init>"}
+     * @param args wire arguments used to score candidate overloads
+     * @param bridge value bridge for type compatibility scoring
+     * @return resolved {@code methodId}, or {@code -1} if no matching member exists
+     */
+    int resolveMethodId(String ownerBinaryName, String memberName, Object[] args, SdkValueBridge bridge);
+
+    /**
+     * Serializes a public SDK {@link Record} value into a field map without reflection if the type
+     * is an admitted SDK record, or returns {@code null} when {@code value} is not an SDK record.
+     *
+     * @param value candidate Java object
+     * @param bridge value bridge for recursive field encoding
+     * @return wire map representation, or {@code null}
+     * @throws Exception if a record accessor fails
+     */
+    Object tryEncodeRecord(Object value, SdkValueBridge bridge) throws Exception;
+
+    /**
+     * Reconstructs a public SDK {@link Record} or {@link Enum} from its canonical binary type name
+     * and wire representation.
+     *
+     * @param binaryTypeName public SDK binary name
+     * @param wirePayload enum constant name or record field map
+     * @param bridge value bridge for recursive component decoding
+     * @return reconstructed SDK value
+     * @throws Exception if {@code binaryTypeName} is not an admitted SDK record/enum or fields are invalid
+     */
+    Object decodeValueType(String binaryTypeName, Object wirePayload, SdkValueBridge bridge) throws Exception;
+
+    /**
+     * Resolves a public SDK {@link Class} token by canonical binary name, strictly rejecting every
+     * non-SDK or window-internal class name.
+     *
+     * @param binaryTypeName requested class binary name
+     * @return admitted public SDK {@link Class} object
+     */
+    Class<?> resolveSdkClass(String binaryTypeName);
+}

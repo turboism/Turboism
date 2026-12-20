@@ -106,8 +106,6 @@ val installerTemplateFiles = listOf(
     "packaging/windows-installer/cubism-launch-common.ps1",
     "packaging/windows-installer/install-jar-payload.ps1",
     "packaging/windows-installer/install-managed-graal.ps1",
-    "packaging/windows-installer/install-script-engine.ps1",
-    "packaging/windows-installer/script-engine.json",
     "packaging/retired-plugins.txt",
     "packaging/managed-graal.json",
     "packaging/windows-installer/assets/turboism.ico",
@@ -179,14 +177,14 @@ val stageInstallerPayload by tasks.registering {
     // Task providers as inputs: the built bootstrap/plugin JARs (their outputs
     // are tracked without realizing them at configuration time).
     inputs.files(project(":bootstrap").tasks.named("jar"))
-    inputs.files(project(":graal-host").tasks.named("windowsPreviewDist"))
+    inputs.files(project(":sdk").tasks.named("jar"))
     pluginModuleNames.forEach { module ->
         inputs.files(project(":plugins:$module").tasks.named("jar"))
     }
     installerTemplateFiles.forEach { inputs.file(it) }
     outputs.dir(payloadDir)
     dependsOn(project(":bootstrap").tasks.named("jar"))
-    dependsOn(project(":graal-host").tasks.named("windowsPreviewDist"))
+    dependsOn(project(":sdk").tasks.named("jar"))
     pluginModuleNames.forEach { module -> dependsOn(project(":plugins:$module").tasks.named("jar")) }
     doLast {
         val version = requireInstallerVersion()
@@ -200,25 +198,9 @@ val stageInstallerPayload by tasks.registering {
             into(stage)
             rename { "turboism-agent.jar" }
         }
-        val graalHost = project(":graal-host").layout.buildDirectory
-            .dir("windows-preview/graal-host/lib").get().asFile
-        if (!graalHost.isDirectory) {
-            throw GradleException("Windows Graal host closure is missing: ${graalHost.absolutePath}")
-        }
-        val engineManifest = JsonSlurper().parse(file("packaging/windows-installer/script-engine.json")) as Map<*, *>
-        val engineArtifacts = (engineManifest["artifacts"] as List<*>).associate { artifact ->
-            val pin = artifact as Map<*, *>
-            pin["name"].toString() to (pin["bytes"] as Number).toLong()
-        }
-        val baseLibraries = listOf("graal-host-", "sdk-", "jackson-annotations-", "jackson-core-", "jackson-databind-")
-        val resolvedLibraries = graalHost.listFiles()?.toList().orEmpty()
-        if (engineArtifacts.any { (name, size) -> resolvedLibraries.none { it.name == name && it.length() == size } }
-            || baseLibraries.any { prefix -> resolvedLibraries.count { it.name.startsWith(prefix) && it.name.endsWith(".jar") } != 1 }
-            || resolvedLibraries.size != baseLibraries.size + engineArtifacts.size) {
-            throw GradleException("Resolved Windows Graal host closure differs from the optional engine manifest")
-        }
+        val sdkJar = (project(":sdk").tasks.named("jar").get() as org.gradle.jvm.tasks.Jar).archiveFile.get().asFile
         copy {
-            from(resolvedLibraries.filterNot { it.name in engineArtifacts })
+            from(sdkJar)
             into(stage.resolve("graal/lib"))
         }
         pluginModuleNames.forEach { module ->
@@ -269,8 +251,6 @@ val stageInstallerPayload by tasks.registering {
             from("packaging/windows-installer/cubism-launch-common.ps1")
             from("packaging/windows-installer/install-jar-payload.ps1")
             from("packaging/windows-installer/install-managed-graal.ps1")
-            from("packaging/windows-installer/install-script-engine.ps1")
-            from("packaging/windows-installer/script-engine.json")
             from("packaging/retired-plugins.txt")
             from("packaging/managed-graal.json")
             from("packaging/windows-installer/assets/turboism.ico")

@@ -30,7 +30,7 @@ Turboism 是面向 **Live2D Cubism Editor** 的运行时增强工具与插件框
 
 <p align="center">
   <img src="../assets/readme/Turboism-sidebar.gif" alt="Live2D Cubism Editor 侧边栏中的 Turboism 面板" width="49%">
-  <img src="../assets/readme/performance-opt.png" alt="Turboism 设置中的性能页，包含优化预设和 GraalJS 下载选项" width="49%">
+  <img src="../assets/readme/performance-opt.png" alt="Turboism 设置中的性能页，包含优化预设和 Python 运行环境状态" width="49%">
   <br>
   <img src="../assets/readme/plugin-market.png" alt="展示插件详情的 Turboism 插件市场" width="49%">
   <img src="../assets/readme/recent-board-and-worktime.png" alt="Cubism Editor 中的最近文件面板" width="49%">
@@ -42,7 +42,7 @@ Turboism 是面向 **Live2D Cubism Editor** 的运行时增强工具与插件框
 
 - **性能调优** — 在“设置 → 性能”中选择 JVM 配置，按需优化渲染、模型加载、网格编辑、变形器拖动、纹理图集操作和导出。
 - **插件与更新** — 通过插件市场安装、更新或停用插件。Turboism 会校验签名和权限，并检查 SDK 与 Editor 版本兼容性。框架更新通过签名校验后，在下次通过 Turboism 启动时生效。
-- **工作区与开发工具** — 从 Turboism 菜单打开设置、快捷键和诊断工具。开发者可使用 Java SDK（`dev.turboism:sdk`），也可在独立进程中运行 GraalJS 脚本。
+- **工作区与开发工具** — 从 Turboism 菜单打开设置、快捷键和诊断工具。开发者可使用 Java SDK（`dev.turboism:sdk`），也可在独立进程中使用 Python SDK（`turboism-sdk`）编写脚本与插件自动化。
 
 ### 第一方插件
 
@@ -60,7 +60,7 @@ Turboism 是面向 **Live2D Cubism Editor** 的运行时增强工具与插件框
 | WebDAV 备份与受保护导出 | `webdav-backup`, `protected-export` |
 | 通过本地 MCP 服务自动编辑，或与 ACP 智能体对话 | `mcp`, `acp` |
 
-### GraalVM 与 JavaScript
+### GraalVM 与 Python SDK
 
 #### JVM 运行环境
 
@@ -68,11 +68,11 @@ Cubism 默认使用自带的 Java 运行环境。你也可以改用 GraalVM，�
 
 在「设置 → 性能」中选择 **GraalVM**。在 Windows x64 上，可以让 Turboism 单独安装一份 GraalVM，也可以指定已有的安装路径。通过 Turboism 重启 Cubism 后生效。
 
-#### JavaScript 脚本
+#### Python SDK 与脚本
 
-GraalJS 是 JavaScript 引擎，插件可以用它自动完成重复操作。例如，脚本可以[批量读取当前模型的参数](../../validation/graal-script-host-probe/scripts/validation-bulk-api)，检查是否缺少指定的参数 ID。Turboism 在独立进程中运行脚本，并在脚本访问 Cubism 时检查权限。
+Python SDK（`turboism-sdk`，由 `:sdk` 自动生成）支持使用 Python 3.10+ 自动化处理 Live2D Cubism 建模任务，提供完整 `.pyi` 类型提示、延迟提交 `authoring_transaction(...)` 原子事务和共享内存零拷贝传输。Turboism 在独立进程中运行 Python 工作进程，并对每次 SDK 调用执行权限校验。
 
-在「设置 → 性能」中选择「下载 GraalJS」，然后使用兼容的 GraalVM 重启 Cubism。插件开发者可在 Turboism 的 `scripts/` 目录下新建子目录，放入 `script.json` 和 `main.js`，再通过 `context.scripts().run(...)` 按脚本 ID 运行。
+可在「设置 → 性能」中查看 Python 3.10+ 运行状态。开发者可在 Turboism 的 `scripts/` 目录下新建子目录，放入 `script.json`（`"language": "py"`）与 `main.py`，再通过 `context.scripts().run(...)` 按脚本 ID 运行。
 
 ## 平台支持
 
@@ -94,7 +94,7 @@ Turboism 仅支持表中的 **21 个 Editor 版本**，并自动禁用不兼容�
 
 ## 安装
 
-安装或更新前请先关闭 Cubism Editor 并备份工程，然后从[最新 GitHub Release](https://github.com/turboism/Turboism/releases/latest) 下载对应文件。标准包内置全部第一方插件。如需 GraalJS，请在 Turboism 设置的「性能」页选择「下载 GraalJS」。
+安装或更新前请先关闭 Cubism Editor 并备份工程，然后从[最新 GitHub Release](https://github.com/turboism/Turboism/releases/latest) 下载对应文件。标准包内置全部第一方插件。
 
 当前安装包尚未代码签名，运行前建议先核对 `.sha256` 校验值：
 

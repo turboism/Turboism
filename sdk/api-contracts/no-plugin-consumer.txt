@@ -73,7 +73,6 @@ dev.turboism.sdk.cubism.edit.ParameterKeyOps
 dev.turboism.sdk.cubism.edit.ParameterStructureOps
 dev.turboism.sdk.cubism.edit.PartObjectOps
 dev.turboism.sdk.cubism.edit.SelectionOps
-dev.turboism.sdk.cubism.event.CubismActivityChangedEvent
 dev.turboism.sdk.cubism.event.CubismOperation
 dev.turboism.sdk.cubism.event.CubismOperationEvent
 dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent

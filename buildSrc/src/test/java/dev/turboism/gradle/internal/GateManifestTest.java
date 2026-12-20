@@ -51,9 +51,9 @@ class GateManifestTest {
                 member devCheck :runtime:admissionUnitTests
                 %s
                 member packaging devCheck
-                manual checkGraalScriptHostValidation reason="launches a real host" doc="graal-host/build.gradle.kts"
+                manual checkSampleHostValidation reason="launches a real host" doc="gradle/verification/host-validation.gradle.kts"
                 opt-in verifySelectionBrushJar reason="module check anchor"
-                orphan checkGraalHostTargetSelection reason="runs nowhere"
+                orphan checkLegacyTargetSelection reason="runs nowhere"
                 """.formatted(DEV_CHECK, PACKAGING.replace(OWNER, VIA_OWNER)));
 
         assertEquals(List.of("devCheck", "packaging"), manifest.aggregateNames());
@@ -75,15 +75,15 @@ class GateManifestTest {
         assertEquals(List.of("devCheck"), packaging.members());
 
         assertEquals(
-                List.of("checkGraalScriptHostValidation", "verifySelectionBrushJar", "checkGraalHostTargetSelection"),
+                List.of("checkSampleHostValidation", "verifySelectionBrushJar", "checkLegacyTargetSelection"),
                 manifest.routes().stream().map(GateManifest.Route::taskName).toList());
-        assertEquals(GateManifest.Kind.MANUAL, route(manifest, "checkGraalScriptHostValidation").kind());
+        assertEquals(GateManifest.Kind.MANUAL, route(manifest, "checkSampleHostValidation").kind());
         assertEquals(GateManifest.Kind.OPT_IN, route(manifest, "verifySelectionBrushJar").kind());
-        assertEquals(GateManifest.Kind.ORPHAN, route(manifest, "checkGraalHostTargetSelection").kind());
+        assertEquals(GateManifest.Kind.ORPHAN, route(manifest, "checkLegacyTargetSelection").kind());
         assertEquals(
-                "graal-host/build.gradle.kts", route(manifest, "checkGraalScriptHostValidation").documentation());
+                "gradle/verification/host-validation.gradle.kts", route(manifest, "checkSampleHostValidation").documentation());
         assertEquals("", route(manifest, "verifySelectionBrushJar").documentation());
-        assertTrue(manifest.isRouted("checkGraalHostTargetSelection"));
+        assertTrue(manifest.isRouted("checkLegacyTargetSelection"));
         assertFalse(manifest.isRouted("checkPluginBoundaries"));
     }
 
@@ -147,7 +147,7 @@ class GateManifestTest {
     @Test
     void rejectsARouteWithoutAReason() {
         GateManifest.GateManifestException failure = assertMalformed(
-                Set.of(), PACKAGING + "\nmanual checkGraalScriptHostValidation doc=\"x.md\"\n");
+                Set.of(), PACKAGING + "\nmanual checkSampleHostValidation doc=\"x.md\"\n");
 
         assertTrue(failure.getMessage().contains("is missing reason="), failure.getMessage());
     }

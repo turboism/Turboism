@@ -28,7 +28,6 @@ val checkFrameworkUpdateTooling by tasks.registering(Exec::class) {
         ".github/workflows/framework-release-signing.yml",
         fileTree("packaging") { include("**/*") },
         "LICENSE",
-        "graal-host/build.gradle.kts",
         "buildSrc/src/main/kotlin/turboism.java-conventions.gradle.kts"
     )
     VerificationStamps.apply(this)

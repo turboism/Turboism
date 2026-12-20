@@ -592,10 +592,6 @@ $exitCode = Invoke-TurboismManagedLaunch `
     -LaunchPrepared $launchPrepared `
     -LaunchToken $launchToken `
     -LaunchAction {
-        $graalHost = Resolve-TurboismGraalHost `
-            -TurboismHome $turboismHome `
-            -PreferredJava $(if ($cubismJvm -eq "graalvm") { $javaOverride } else { "" })
-
         if ($ProbeOnly) {
             Write-Host $M.Probe
             exit 0
@@ -618,7 +614,6 @@ $exitCode = Invoke-TurboismManagedLaunch `
                 -TurboismHome $turboismHome `
                 -Agent $agent `
                 -LaunchToken $launchToken `
-                -GraalHost $graalHost `
                 -Arguments $batArguments
         }
         finally {
