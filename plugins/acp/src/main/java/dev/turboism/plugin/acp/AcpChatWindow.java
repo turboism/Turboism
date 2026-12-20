@@ -570,6 +570,11 @@ final class AcpChatWindow implements AcpChatController.View {
         return true;
     }
 
+    void showActiveProject(final String projectName) {
+        if (!acceptingEvents.get()) return;
+        titleBar.setActiveProject(projectName);
+    }
+
     void showAgentAndFront() {
         showAndFront(agentFrame, prompt);
     }
@@ -4733,6 +4738,7 @@ final class AcpChatWindow implements AcpChatController.View {
         prompt.setOpaque(false);
         openGuide.setForeground(AcpChatTheme.muted());
         openSettings.setForeground(AcpChatTheme.muted());
+        titleBar.refreshTheme();
         agentStatus.setForeground(AcpChatTheme.secondaryInk());
         composerAgent.setForeground(AcpChatTheme.foreground());
         waitToSend.setForeground(AcpChatTheme.foreground());

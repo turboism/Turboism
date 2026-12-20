@@ -2042,6 +2042,34 @@ final class AcpChatWindowRenderingTest {
         });
     }
 
+    @Test
+    void showsAndUpdatesTargetProjectInTitleBar() throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless());
+        SwingUtilities.invokeAndWait(() -> {
+            final AcpChatWindow window = new AcpChatWindow(localization(), "pi", "", "");
+            try {
+                final AcpTitleBar titleBar = component(window, "titleBar", AcpTitleBar.class);
+                final javax.swing.JLabel projectLabel = (javax.swing.JLabel)
+                        ((java.awt.BorderLayout) titleBar.getLayout()).getLayoutComponent(java.awt.BorderLayout.CENTER);
+                assertEquals("turboism-acp.active-project", projectLabel.getName());
+                assertEquals("No project open", projectLabel.getText());
+                assertEquals("No project open", projectLabel.getToolTipText());
+
+                window.showActiveProject("l2d-single-automesh.cmo3");
+                assertEquals("Project: l2d-single-automesh.cmo3", projectLabel.getText());
+                assertEquals("Project: l2d-single-automesh.cmo3", projectLabel.getToolTipText());
+
+                window.showActiveProject("L2D-Single\n.cmo3");
+                assertEquals("Project: L2D-Single .cmo3", projectLabel.getText());
+
+                window.showActiveProject("   ");
+                assertEquals("No project open", projectLabel.getText());
+            } finally {
+                window.dispose();
+            }
+        });
+    }
+
     private static <T> T component(final AcpChatWindow window, final String name, final Class<T> type) {
         try {
             final Field field = AcpChatWindow.class.getDeclaredField(name);

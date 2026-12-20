@@ -68,6 +68,16 @@
       "id": "turboism.mcp.connection.read",
       "scope": "application",
       "reason": "Reads the current authenticated loopback MCP endpoint and its credential-free stdio launch descriptor through the runtime's non-persistent connection boundary."
+    },
+    {
+      "id": "turboism.event.subscribe",
+      "scope": "application",
+      "reason": "Subscribes to active project and document lifecycle events to keep the Agent window target project label current."
+    },
+    {
+      "id": "turboism.cubism.project.read",
+      "scope": "application",
+      "reason": "Reads the active Cubism project and document name to display the target project at the top of the Agent window."
     }
   ],
   "capabilities": [
