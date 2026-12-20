@@ -368,48 +368,77 @@ _SHM_CACHE = _ShmMappingCache()
 
 
 class SharedArrayView:
-    """Zero-copy memory-mapped numerical buffer backed by the host SharedMemoryArena."""
+    """Numerical buffer transferred via SharedMemoryArena with copy-on-escape isolation."""
 
-    def __init__(self, path: str, offset: int, length: int, dtype: str, shape: list[int]) -> None:
+    def __init__(
+        self,
+        path: str,
+        offset: int,
+        length: int,
+        dtype: str,
+        shape: list[int],
+        *,
+        snapshot_immediately: bool = False,
+    ) -> None:
         self.path = path
         self.offset = offset
         self.length = length
         self.dtype = dtype
         self.shape = tuple(shape)
         self._closed = False
+        self._snapshot: bytes | None = None
+        if snapshot_immediately:
+            self._snapshot = bytes(self._map_slice())
 
-    def _ensure_mapped(self) -> memoryview:
-        if self._closed:
-            raise ValueError("SharedArrayView is closed")
+    def _map_slice(self) -> memoryview:
         mm = _SHM_CACHE.get_mmap(self.path)
         return memoryview(mm)[self.offset:self.offset + self.length]
 
+    def _ensure_bytes(self) -> memoryview:
+        if self._closed:
+            raise ValueError("SharedArrayView is closed")
+        if self._snapshot is not None:
+            return memoryview(self._snapshot)
+        return self._map_slice()
+
     def as_numpy(self) -> Any:
-        """Returns a zero-copy NumPy ndarray view when numpy is installed."""
+        """Returns an owned NumPy ndarray copy decoupled from arena resets."""
         if _np is None:
             raise RuntimeError("numpy is not installed in the active Python environment")
-        mv = self._ensure_mapped()
-        arr = _np.frombuffer(mv, dtype=self.dtype)
-        return arr.reshape(self.shape) if self.shape else arr
+        mv = self._ensure_bytes()
+        try:
+            arr = _np.frombuffer(mv, dtype=self.dtype)
+            reshaped = arr.reshape(self.shape) if self.shape else arr
+            return reshaped.copy()
+        finally:
+            mv.release()
 
     def to_list(self) -> list[Any]:
         """Materializes the buffer into a standard Python list without requiring numpy."""
-        mv = self._ensure_mapped()
-        typecode_map = {"<f8": "d", "<f4": "f", "<i4": "i", "|u1": "B"}
-        tc = typecode_map.get(self.dtype)
-        if tc is None:
-            return list(bytes(mv))
-        arr = array.array(tc)
-        arr.frombytes(mv)
-        if sys.byteorder != "little" and arr.itemsize > 1:
-            arr.byteswap()
-        return arr.tolist()
+        mv = self._ensure_bytes()
+        try:
+            typecode_map = {"<f8": "d", "<f4": "f", "<i4": "i", "|u1": "B"}
+            tc = typecode_map.get(self.dtype)
+            if tc is None:
+                return list(bytes(mv))
+            arr = array.array(tc)
+            arr.frombytes(mv)
+            if sys.byteorder != "little" and arr.itemsize > 1:
+                arr.byteswap()
+            return arr.tolist()
+        finally:
+            mv.release()
 
     def to_bytes(self) -> bytes:
-        return bytes(self._ensure_mapped())
+        mv = self._ensure_bytes()
+        try:
+            return bytes(mv)
+        finally:
+            mv.release()
 
     def close(self) -> None:
         self._closed = True
+        self._snapshot = None
 
     def __len__(self) -> int:
         return self.shape[0] if self.shape else self.length
@@ -580,6 +609,8 @@ class BridgeConnection:
         self._cb_lock = threading.Lock()
         self._handle_lock = threading.Lock()
         self._handle_proxies: weakref.WeakValueDictionary[int, SdkObject] = weakref.WeakValueDictionary()
+        self._shm_ack_lock = threading.Lock()
+        self._last_shm_acked_req_id = 0
         self._closed = False
         self._callback_pool_lock = threading.Lock()
 
@@ -658,13 +689,21 @@ class BridgeConnection:
         ctx_obj = getattr(_THREAD_STATE, "context", None)
         if isinstance(ctx_obj, SdkObject):
             frame["ctx"] = ctx_obj._handle_id
+        with self._shm_ack_lock:
+            shm_ack = self._last_shm_acked_req_id
+        if shm_ack > 0:
+            frame["shmAck"] = shm_ack
         self.send_frame(frame)
         evt.wait()
         if not box:
             raise SdkException("Bridge connection closed while awaiting response", code="BRIDGE_EOF")
         resp = box[0]
         if resp.get("ok"):
-            return self.from_wire(resp.get("v"))
+            decoded = self.from_wire(resp.get("v"))
+            with self._shm_ack_lock:
+                if req_id > self._last_shm_acked_req_id:
+                    self._last_shm_acked_req_id = req_id
+            return decoded
         err = resp.get("err") or {}
         code = str(err.get("code", "SDK_ERROR"))
         msg = str(err.get("msg", "SDK call failed"))
@@ -741,6 +780,12 @@ class BridgeConnection:
                 "sh": list(arr.shape),
             }
         if isinstance(val, SharedArrayView):
+            if val._snapshot is not None:
+                return {
+                    "$arr": val._snapshot,
+                    "dt": val.dtype,
+                    "sh": list(val.shape),
+                }
             return {
                 "$shm": val.path,
                 "off": val.offset,
@@ -803,6 +848,7 @@ class BridgeConnection:
                     length=int(raw["len"]),
                     dtype=str(raw["dt"]),
                     shape=[int(d) for d in (raw.get("sh") or [])],
+                    snapshot_immediately=(_np is None),
                 )
                 return view.as_numpy() if _np is not None else view
             if "$cls" in raw:
@@ -952,6 +998,9 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
 
         active_exec_threads: dict[str, int] = {}
         active_exec_lock = threading.Lock()
+        set_async_exc = ctypes.pythonapi.PyThreadState_SetAsyncExc
+        set_async_exc.argtypes = (ctypes.c_ulong, ctypes.py_object)
+        set_async_exc.restype = ctypes.c_int
 
         def cancel_run(exec_id: str) -> None:
             with active_exec_lock:
@@ -959,10 +1008,9 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
             if tid is None:
                 return
             with contextlib.suppress(Exception):
-                ctypes.pythonapi.PyThreadState_SetAsyncExc(
-                    ctypes.c_ulong(tid),
-                    ctypes.py_object(ScriptCancelledError),
-                )
+                modified = set_async_exc(ctypes.c_ulong(tid), ctypes.py_object(ScriptCancelledError))
+                if modified > 1:
+                    set_async_exc(ctypes.c_ulong(tid), ctypes.py_object())
 
         def execute_run(frame: dict[str, Any]) -> None:
             exec_id = str(frame["execId"])

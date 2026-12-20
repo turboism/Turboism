@@ -61,6 +61,7 @@ public final class SharedMemoryArena implements AutoCloseable {
     private final MappedByteBuffer buffer;
     private final int capacity;
     private int cursor;
+    private long writeSequence;
     private boolean closed;
 
     private SharedMemoryArena(
@@ -195,6 +196,15 @@ public final class SharedMemoryArena implements AutoCloseable {
     }
 
     /**
+     * Returns the monotonic count of slices written to this arena.
+     *
+     * @return slice write sequence number
+     */
+    public synchronized long writeSequence() {
+        return writeSequence;
+    }
+
+    /**
      * Resets the bump-pointer cursor when remaining free space falls below {@code minRemainingBytes}.
      *
      * @param minRemainingBytes minimum free-byte threshold
@@ -232,6 +242,7 @@ public final class SharedMemoryArena implements AutoCloseable {
         view.position(aligned);
         view.put(bytes);
         cursor = aligned + bytes.length;
+        writeSequence++;
         return new Slice(arenaFile.toString(), aligned, bytes.length, dtype, shape.dimensions());
     }
 
@@ -253,6 +264,7 @@ public final class SharedMemoryArena implements AutoCloseable {
         view.position(aligned);
         view.asDoubleBuffer().put(values);
         cursor = aligned + byteLength;
+        writeSequence++;
         return new Slice(arenaFile.toString(), aligned, byteLength, "<f8", new int[] {values.length});
     }
 
@@ -274,6 +286,7 @@ public final class SharedMemoryArena implements AutoCloseable {
         view.position(aligned);
         view.asFloatBuffer().put(values);
         cursor = aligned + byteLength;
+        writeSequence++;
         return new Slice(arenaFile.toString(), aligned, byteLength, "<f4", new int[] {values.length});
     }
 
@@ -295,6 +308,7 @@ public final class SharedMemoryArena implements AutoCloseable {
         view.position(aligned);
         view.asIntBuffer().put(values);
         cursor = aligned + byteLength;
+        writeSequence++;
         return new Slice(arenaFile.toString(), aligned, byteLength, "<i4", new int[] {values.length});
     }
 
@@ -410,8 +424,9 @@ public final class SharedMemoryArena implements AutoCloseable {
             PENDING_DELETION_FILES.remove(file);
         } catch (IOException deferred) {
             // Windows retains a delete lock until all OS file mappings release
-            PENDING_DELETION_FILES.add(file);
-            file.toFile().deleteOnExit();
+            if (PENDING_DELETION_FILES.add(file)) {
+                file.toFile().deleteOnExit();
+            }
         }
     }
 
