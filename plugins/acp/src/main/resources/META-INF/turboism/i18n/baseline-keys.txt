@@ -248,4 +248,3 @@ window.minimize
 window.restore
 window.settings-title
 window.target-project
-window.target-project-none

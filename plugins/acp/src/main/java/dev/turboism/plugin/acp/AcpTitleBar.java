@@ -35,7 +35,6 @@ final class AcpTitleBar extends JPanel {
     private static final String NAME = "turboism-acp.title-bar";
     private static final String PROJECT_LABEL_NAME = "turboism-acp.active-project";
     private static final String TARGET_PROJECT_KEY = "window.target-project";
-    private static final String NO_PROJECT_KEY = "window.target-project-none";
     private static final String RESTORE = "window.restore";
     private static final String CONTROL_CHARS_REGEX = "[\\r\\n\\t]+";
     private static final String SPACE = " ";
@@ -80,10 +79,9 @@ final class AcpTitleBar extends JPanel {
                 ? EMPTY
                 : projectName.replaceAll(CONTROL_CHARS_REGEX, SPACE).strip();
         hasActiveProject = !cleaned.isEmpty();
-        final String display =
-                hasActiveProject ? localization.format(TARGET_PROJECT_KEY, cleaned) : localization.text(NO_PROJECT_KEY);
+        final String display = hasActiveProject ? localization.format(TARGET_PROJECT_KEY, cleaned) : EMPTY;
         projectLabel.setText(display);
-        projectLabel.setToolTipText(display);
+        projectLabel.setToolTipText(hasActiveProject ? display : null);
         projectLabel.getAccessibleContext().setAccessibleName(display);
         refreshTheme();
     }

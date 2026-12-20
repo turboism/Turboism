@@ -2052,8 +2052,8 @@ final class AcpChatWindowRenderingTest {
                 final javax.swing.JLabel projectLabel = (javax.swing.JLabel)
                         ((java.awt.BorderLayout) titleBar.getLayout()).getLayoutComponent(java.awt.BorderLayout.CENTER);
                 assertEquals("turboism-acp.active-project", projectLabel.getName());
-                assertEquals("No project open", projectLabel.getText());
-                assertEquals("No project open", projectLabel.getToolTipText());
+                assertEquals("", projectLabel.getText());
+                assertEquals(null, projectLabel.getToolTipText());
 
                 window.showActiveProject("l2d-single-automesh.cmo3");
                 assertEquals("Project: l2d-single-automesh.cmo3", projectLabel.getText());
@@ -2063,7 +2063,8 @@ final class AcpChatWindowRenderingTest {
                 assertEquals("Project: L2D-Single .cmo3", projectLabel.getText());
 
                 window.showActiveProject("   ");
-                assertEquals("No project open", projectLabel.getText());
+                assertEquals("", projectLabel.getText());
+                assertEquals(null, projectLabel.getToolTipText());
             } finally {
                 window.dispose();
             }
