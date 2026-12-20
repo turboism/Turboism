@@ -219,6 +219,36 @@ public interface CubismModel {
     }
 
     /**
+     * Returns the model's configured target Cubism SDK version, or empty when unselected.
+     * @throws UnsupportedOperationException when the backend does not expose the target version
+     */
+    @CubismEditor(from = "5.0.00")
+    default Optional<ModelTargetVersion> targetVersion() {
+        throw new UnsupportedOperationException("Cubism model target-version state is unavailable.");
+    }
+
+    /**
+     * Returns the selectable target versions supported by the running Cubism Editor host.
+     * @throws UnsupportedOperationException when the backend does not expose supported target versions
+     */
+    @CubismEditor(from = "5.0.00")
+    default List<ModelTargetVersion> supportedTargetVersions() {
+        throw new UnsupportedOperationException("Cubism supported target versions are unavailable.");
+    }
+
+    /**
+     * Changes the model's target Cubism SDK version and refreshes the Editor toolbar and inspector.
+     *
+     * @param version target version supported by the running Cubism Editor host
+     * @throws IllegalArgumentException when the running host does not support {@code version}
+     * @throws UnsupportedOperationException when the backend does not support target-version switching
+     */
+    @CubismEditor(from = "5.0.00")
+    default void setTargetVersion(final ModelTargetVersion version) {
+        throw new UnsupportedOperationException("Cubism model target-version switching is unavailable.");
+    }
+
+    /**
      * Returns the model's immutable canvas metrics.
      * @throws UnsupportedOperationException when the backend does not expose canvas metrics
      */

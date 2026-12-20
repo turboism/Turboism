@@ -45,6 +45,7 @@ composer.suggestion.mask-import
 composer.suggestion.missing-display
 composer.target-sdk
 composer.target-sdk.auto
+composer.target-sdk.latest-no-sdk
 guide.nav.finish
 guide.nav.next
 guide.nav.previous

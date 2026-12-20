@@ -7,7 +7,7 @@ status: preview
 delivery: store-candidate
 category: integration
 tags: automation, acp, agent
-turboismApi: "[0.70.13,)"
+turboismApi: "[0.70.17,)"
 requiresCubism: true
 interface: swing
 ---
@@ -52,7 +52,7 @@ OpenCode 1.15.13 はモデル API の認証エラーを `end_turn` とゼロト�
 
 ## 要件と互換性
 
-- Turboism SDK API 範囲 `[0.70.13,)`。
+- Turboism SDK API 範囲 `[0.70.17,)`。
 - ユーザーがインストールした ACP v1 対応エージェント実行ファイル。PATH 上にあるか、**Agent を管理…** でカスタムコマンドとして設定します。
 - MCP ツールを使う場合は、同梱の `dev.turboism.plugin.mcp` プラグインが Turboism MCP サーバーを提供します。
 - インストール済みの Cubism Editor ホストが必要です。スタンドアロンプレビュー内では動作しません。
@@ -110,6 +110,8 @@ OpenCode 1.15.13 はモデル API の認証エラーを `end_turn` とゼロト�
 | `turboism.file.write` | `application` | ローカルのセッション索引とネイティブ Pi セッションを保存し、一時的な MCP 設定ファイルと拡張ファイルを作成します。 |
 | `turboism.process.run` | `application` | 選択したエージェント実行ファイルを起動・管理します。 |
 | `turboism.mcp.connection.read` | `application` | 認証情報を持たない stdio 起動記述子を含む現在の MCP 接続スナップショットを読み取り、エンドポイント変更を購読して接続済みセッションを再接続します。 |
+| `turboism.cubism.model.read` | `application` | アクティブな Cubism モデルのターゲット SDK バージョンとホスト対応バージョンを読み取り、ACP のターゲット SDK セレクターをエディターとリアルタイム同期します。 |
+| `turboism.cubism.model.write` | `application` | ACP の入力欄でターゲット SDK を切り替えたときにアクティブな Cubism モデルのターゲットバージョンを更新し、エディターのツールバーを再描画します。 |
 
 ## プライバシーとデータ
 

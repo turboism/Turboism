@@ -33,6 +33,8 @@ import dev.turboism.mapping.verification.selector.EditorModelEditLevelWriteSelec
 import dev.turboism.mapping.verification.selector.EditorModelInstanceReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorModelNameWriteSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorModelProfileSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorModelTargetVersionReadSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorModelTargetVersionWriteSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorMorphTargetSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorNativeControlAppearanceReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorNativeControlAppearanceWriteSelectorContract;
@@ -331,6 +333,14 @@ final class CapabilitySelectorDependencies {
                 result,
                 EditorModelEditLevelWriteSelectorContract.CAPABILITY_ID,
                 EditorModelEditLevelWriteSelectorContract.REQUIRED_ALIASES);
+        add(
+                result,
+                EditorModelTargetVersionReadSelectorContract.CAPABILITY_ID,
+                EditorModelTargetVersionReadSelectorContract.REQUIRED_ALIASES);
+        add(
+                result,
+                EditorModelTargetVersionWriteSelectorContract.CAPABILITY_ID,
+                EditorModelTargetVersionWriteSelectorContract.REQUIRED_ALIASES);
         add(
                 result,
                 EditorModelInstanceReadSelectorContract.CAPABILITY_ID,

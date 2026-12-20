@@ -425,6 +425,14 @@ final class AcpAgentDetectionRegressionTest {
                                     .fallback(dev.turboism.sdk.plugin.PluginServices.of((PluginContext) proxy))
                                     .build();
                         case "uiScheduler" -> ui;
+                        case "cubism" ->
+                            (dev.turboism.sdk.cubism.CubismFacade) java.lang.reflect.Proxy.newProxyInstance(
+                                    dev.turboism.sdk.cubism.CubismFacade.class.getClassLoader(),
+                                    new Class<?>[] {dev.turboism.sdk.cubism.CubismFacade.class},
+                                    (facadeProxy, facadeMethod, facadeArgs) -> "model".equals(facadeMethod.getName())
+                                            ? dev.turboism.sdk.cubism.model.CubismModelAccess.unavailable()
+                                            : null);
+                        case "tasks" -> dev.turboism.sdk.task.PluginTaskScheduler.unavailable();
                         case "toString" -> "AcpAgentDetectionTestContext";
                         case "hashCode" -> System.identityHashCode(proxy);
                         case "equals" -> proxy == (arguments == null ? null : arguments[0]);

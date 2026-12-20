@@ -88,6 +88,7 @@ public final class EditorBackedCubismModelAccess
     private final EditorParameterGroupsAccess parameterGroupsAccess;
     private final EditorDefaultKeyformLockAccess defaultKeyformLockAccess;
     private final EditorModelEditLevelAccess editLevelAccess;
+    private final EditorModelTargetVersionAccess targetVersionAccess;
     private final EditorPartOpacityAccess partOpacityAccess;
     private final EditorPartStructureAccess partStructureAccess;
     private final EditorParameterStructureAccess parameterStructureAccess;
@@ -160,6 +161,7 @@ public final class EditorBackedCubismModelAccess
         this.defaultKeyformLockAccess =
                 new EditorDefaultKeyformLockAccess(resolver, this::requireCurrent, this.authoringWriter);
         this.editLevelAccess = new EditorModelEditLevelAccess(resolver, this::requireCurrent);
+        this.targetVersionAccess = new EditorModelTargetVersionAccess(resolver, this::requireCurrent);
         this.partStructureAccess = new EditorPartStructureAccess(resolver, this::requireCurrent, this.authoringWriter);
         this.morphTargetAccess = new EditorMorphTargetAccess(resolver, this::requireCurrent, this.authoringWriter);
         this.hierarchyEditAccess = new EditorObjectHierarchyEditAccess(
@@ -960,6 +962,21 @@ public final class EditorBackedCubismModelAccess
         @Override
         public void setEditLevel(final dev.turboism.sdk.cubism.model.ModelEditLevel level) {
             editLevelAccess.setLevel(identity, model, level);
+        }
+
+        @Override
+        public Optional<dev.turboism.sdk.cubism.model.ModelTargetVersion> targetVersion() {
+            return targetVersionAccess.targetVersion(identity, source, model);
+        }
+
+        @Override
+        public List<dev.turboism.sdk.cubism.model.ModelTargetVersion> supportedTargetVersions() {
+            return targetVersionAccess.supportedTargetVersions(identity, model);
+        }
+
+        @Override
+        public void setTargetVersion(final dev.turboism.sdk.cubism.model.ModelTargetVersion version) {
+            targetVersionAccess.setTargetVersion(identity, source, model, version);
         }
 
         @Override

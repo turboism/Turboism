@@ -428,6 +428,14 @@ final class TurboismAcpPluginLifecycleTest {
                     case "actions" -> actionRegistry;
                     case "menus" -> menuRegistry;
                     case "disposableScope" -> scope;
+                    case "cubism" ->
+                        (dev.turboism.sdk.cubism.CubismFacade) java.lang.reflect.Proxy.newProxyInstance(
+                                dev.turboism.sdk.cubism.CubismFacade.class.getClassLoader(),
+                                new Class<?>[] {dev.turboism.sdk.cubism.CubismFacade.class},
+                                (facadeProxy, facadeMethod, facadeArgs) -> "model".equals(facadeMethod.getName())
+                                        ? dev.turboism.sdk.cubism.model.CubismModelAccess.unavailable()
+                                        : null);
+                    case "tasks" -> dev.turboism.sdk.task.PluginTaskScheduler.unavailable();
                     case "toString" -> "TurboismAcpPluginLifecycleTestContext";
                     case "hashCode" -> System.identityHashCode(proxy);
                     case "equals" -> proxy == (arguments == null ? null : arguments[0]);

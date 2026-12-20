@@ -242,7 +242,7 @@ public final class TurboismAcpPlugin extends AbstractTurboismPlugin {
                 created.bindExtendedControls(next::setPermissionMode);
                 created.bindSessionDeletion(next::deleteSession);
                 created.bindProjectAccess(new AcpProjectAccess(context().paths().stateDir()), next::reloadSession);
-                created.bindTargetSdkControl(next::setTargetSdk);
+                created.bindTargetSdkControl(next::setTargetSdk, next::syncTargetSdkFromEditor);
                 created.bindGuideDismissed(() -> {
                     synchronized (TurboismAcpPlugin.this) {
                         if (enabled && settings == currentSettings) {
@@ -251,12 +251,16 @@ public final class TurboismAcpPlugin extends AbstractTurboismPlugin {
                     }
                 });
                 created.showTargetSdk(currentSettings.targetSdk());
+                next.startTargetSdkSync();
                 next.openHistory();
                 window = created;
                 controller = next;
                 createdController = next;
             } else {
                 createdController = null;
+                if (controller != null) {
+                    controller.syncTargetSdkFromEditor();
+                }
             }
             toShow = window;
             if (toShow != null) {

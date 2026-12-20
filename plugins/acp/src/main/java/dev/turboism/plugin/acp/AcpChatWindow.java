@@ -351,8 +351,10 @@ final class AcpChatWindow implements AcpChatController.View {
     private Runnable onSaveSettings = () -> {};
     private Consumer<AcpChatController.PermissionMode> onSelectPermissionMode = ignored -> {};
     private Consumer<AcpTargetSdk> onSelectTargetSdk = ignored -> {};
+    private Runnable onRefreshTargetSdk = () -> {};
     private Runnable onGuideDismissed = () -> {};
     private AcpTargetSdk targetSdk = AcpTargetSdk.AUTO;
+    private List<AcpTargetSdk> targetSdkChoices = List.of(AcpTargetSdk.values());
     private boolean targetSdkControlBound;
 
     AcpChatWindow(
@@ -499,7 +501,13 @@ final class AcpChatWindow implements AcpChatController.View {
     }
 
     void bindTargetSdkControl(final Consumer<AcpTargetSdk> selectTargetSdkAction) {
+        bindTargetSdkControl(selectTargetSdkAction, () -> {});
+    }
+
+    void bindTargetSdkControl(
+            final Consumer<AcpTargetSdk> selectTargetSdkAction, final Runnable refreshTargetSdkAction) {
         onSelectTargetSdk = Objects.requireNonNull(selectTargetSdkAction, "selectTargetSdkAction");
+        onRefreshTargetSdk = Objects.requireNonNull(refreshTargetSdkAction, "refreshTargetSdkAction");
         targetSdkControlBound = true;
         updateTargetSdkSelector();
         rebuildComposerOptions(currentConfigOptions);
@@ -576,6 +584,7 @@ final class AcpChatWindow implements AcpChatController.View {
     }
 
     void showAgentAndFront() {
+        if (targetSdkControlBound) onRefreshTargetSdk.run();
         showAndFront(agentFrame, prompt);
     }
 
@@ -1224,8 +1233,20 @@ final class AcpChatWindow implements AcpChatController.View {
 
     @Override
     public void showTargetSdk(final AcpTargetSdk sdk) {
+        showTargetSdk(sdk, targetSdkChoices);
+    }
+
+    @Override
+    public void showTargetSdk(final AcpTargetSdk sdk, final List<AcpTargetSdk> availableChoices) {
         if (!acceptingEvents.get() || sdk == null) return;
+        final List<AcpTargetSdk> nextChoices = availableChoices == null || availableChoices.isEmpty()
+                ? List.of(AcpTargetSdk.values())
+                : List.copyOf(availableChoices);
+        if (sdk == targetSdk && Objects.equals(nextChoices, targetSdkChoices)) {
+            return;
+        }
         targetSdk = sdk;
+        targetSdkChoices = nextChoices;
         updateTargetSdkSelector();
         rebuildComposerOptions(currentConfigOptions);
     }
@@ -1582,8 +1603,17 @@ final class AcpChatWindow implements AcpChatController.View {
             if (menu != null) AcpThemeControls.showPopup(composerPermissionMode, menu);
         });
         composerTargetSdk.addActionListener(ignored -> {
+            if (targetSdkControlBound) onRefreshTargetSdk.run();
             final JPopupMenu menu = AcpThemeControls.attachedPopup(composerTargetSdk);
             if (menu != null) AcpThemeControls.showPopup(composerTargetSdk, menu);
+        });
+        agentFrame.addWindowListener(new java.awt.event.WindowAdapter() {
+            @Override
+            public void windowActivated(final java.awt.event.WindowEvent event) {
+                if (acceptingEvents.get() && targetSdkControlBound) {
+                    onRefreshTargetSdk.run();
+                }
+            }
         });
         todoPill.addActionListener(ignored -> AcpThemeControls.showPopup(todoPill, buildTodoPopover()));
         tpsPill.addActionListener(ignored -> AcpThemeControls.showPopup(tpsPill, buildTpsPopover()));
@@ -2258,9 +2288,12 @@ final class AcpChatWindow implements AcpChatController.View {
         AcpThemeControls.attachPopup(composerPermissionMode, menu.finish());
     }
 
+    private String targetSdkDisplayLabel(final AcpTargetSdk sdk) {
+        return sdk.labelKey().map(localization::text).orElse(sdk.label());
+    }
+
     private void updateTargetSdkSelector() {
-        final String label =
-                targetSdk == AcpTargetSdk.AUTO ? localization.text("composer.target-sdk.auto") : targetSdk.label();
+        final String label = targetSdkDisplayLabel(targetSdk);
         composerTargetSdk.setText(label);
         composerTargetSdk.setForeground(AcpChatTheme.foreground());
         composerTargetSdk.setEnabled(!prompting);
@@ -2270,13 +2303,12 @@ final class AcpChatWindow implements AcpChatController.View {
         composerTargetSdk.getAccessibleContext().setAccessibleName(tooltip);
 
         final AcpThemeControls.ThemedPopupMenu menu = new AcpThemeControls.ThemedPopupMenu();
-        for (AcpTargetSdk choice : AcpTargetSdk.values()) {
-            final String choiceLabel =
-                    choice == AcpTargetSdk.AUTO ? localization.text("composer.target-sdk.auto") : choice.label();
+        for (AcpTargetSdk choice : targetSdkChoices) {
+            final String choiceLabel = targetSdkDisplayLabel(choice);
             menu.addChoice(choiceLabel, choice == targetSdk, null, () -> {
                 targetSdk = choice;
-                onSelectTargetSdk.accept(choice);
                 updateTargetSdkSelector();
+                onSelectTargetSdk.accept(choice);
             });
         }
         AcpThemeControls.attachPopup(composerTargetSdk, menu.finish());

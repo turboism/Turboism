@@ -8,7 +8,7 @@
   "entrypoints": [
     "dev.turboism.plugin.acp.TurboismAcpPlugin"
   ],
-  "turboismApi": "[0.70.13,)",
+  "turboismApi": "[0.70.17,)",
   "authors": [
     { "name": "Turboism Contributors" }
   ],
@@ -78,6 +78,16 @@
       "id": "turboism.cubism.project.read",
       "scope": "application",
       "reason": "Reads the active Cubism project and document name to display the target project at the top of the Agent window."
+    },
+    {
+      "id": "turboism.cubism.model.read",
+      "scope": "application",
+      "reason": "Reads the active Cubism model's Target SDK version and host-supported target versions to keep the ACP Target SDK selector synced with Cubism Editor in real time."
+    },
+    {
+      "id": "turboism.cubism.model.write",
+      "scope": "application",
+      "reason": "Updates the active Cubism model's Target SDK version and refreshes the Editor toolbar when the user changes the Target SDK selector in the ACP composer."
     }
   ],
   "capabilities": [

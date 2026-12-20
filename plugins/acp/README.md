@@ -7,7 +7,7 @@ status: preview
 delivery: store-candidate
 category: integration
 tags: automation, acp, agent
-turboismApi: "[0.70.13,)"
+turboismApi: "[0.70.17,)"
 requiresCubism: true
 interface: swing
 ---
@@ -52,7 +52,7 @@ Opens an Agent conversation window and a Settings window. Drives a user-installe
 
 ## Requirements and compatibility
 
-- Turboism SDK API range `[0.70.13,)`.
+- Turboism SDK API range `[0.70.17,)`.
 - A user-installed ACP v1 compatible agent executable, reachable from PATH or configured as a custom command in **Manage agents…**.
 - The bundled `dev.turboism.plugin.mcp` plugin provides the Turboism MCP server when MCP tool access is wanted.
 - Requires an installed Cubism Editor host; the plugin does not run inside the standalone preview.
@@ -118,6 +118,8 @@ OpenCode 1.15.13 can hide a provider authentication failure behind `end_turn` an
 | `turboism.file.write` | `application` | Stores local session indexes and native Pi sessions, and creates temporary MCP configuration and extension files. |
 | `turboism.process.run` | `application` | Launches and supervises the selected agent executable. |
 | `turboism.mcp.connection.read` | `application` | Reads the current MCP connection snapshot, including the credential-free stdio launch descriptor, and subscribes to endpoint changes so attached sessions reconnect. |
+| `turboism.cubism.model.read` | `application` | Reads the active Cubism model's Target SDK version and host-supported target versions so the ACP Target SDK selector stays synced with Cubism Editor. |
+| `turboism.cubism.model.write` | `application` | Updates the active Cubism model's Target SDK version and refreshes the Editor toolbar when the user changes the Target SDK selector in ACP. |
 
 ## Privacy and data
 
