@@ -16,7 +16,14 @@ import java.util.Objects;
 public sealed interface AutoMeshResult
         permits AutoMeshResult.Success, AutoMeshResult.Rejected, AutoMeshResult.Cancelled {
 
-    /** Geometry the runtime must apply, committed as one Editor operation. */
+    /**
+     * Geometry the runtime applies as one Editor operation.
+     *
+     * <p>{@code positions()} and {@code uvs()} use the ArtMesh source base position space and UV
+     * space supplied by the request. The runtime writes both directly into the target and derives
+     * every stored keyform from that layout. The geometry must carry at least one vertex and one
+     * triangle, no degenerate triangle, and no unreferenced vertex.</p>
+     */
     record Success(ArtMeshGeometry geometry, String diagnosticSummary) implements AutoMeshResult {
 
         /** Longest accepted diagnostic summary. */

@@ -88,7 +88,6 @@ class AutoMeshDispatchNativePathTest {
                         List.of(new AlgorithmParameterDescriptor.DoubleParameter(
                                 "scale", "Scale", "", 0.0d, 2.0d, 0.1d, 2, 1.0d)),
                         List.of(),
-                        false,
                         (request, cancellation) -> new AutoMeshResult.Success(triangle(), "")),
                 PLUGIN_ID,
                 PLUGIN_GENERATION,

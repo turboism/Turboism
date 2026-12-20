@@ -43,24 +43,6 @@ class NativeAutoMeshWriteTest {
     /** Height of the ArtMesh rectangle. */
     private static final float MESH_HEIGHT = 280.0f;
 
-    /** Uvs of the two-triangle source quad. */
-    private static final float[] SOURCE_UVS = {0.0f, 0.0f, 1.0f, 0.0f, 1.0f, 1.0f, 0.0f, 1.0f};
-
-    /** Base positions of the source quad, in the same vertex order as its uvs. */
-    private static final float[] SOURCE_POSITIONS = {
-        MESH_LEFT,
-        MESH_TOP,
-        MESH_LEFT + MESH_WIDTH,
-        MESH_TOP,
-        MESH_LEFT + MESH_WIDTH,
-        MESH_TOP + MESH_HEIGHT,
-        MESH_LEFT,
-        MESH_TOP + MESH_HEIGHT
-    };
-
-    /** Triangles of the source quad. */
-    private static final int[] SOURCE_INDICES = {0, 1, 2, 0, 2, 3};
-
     /** Mesh-space tolerance far below one drawn pixel; the conversion stores 32-bit floats. */
     private static final float MESH_TOLERANCE = 1.0e-2f;
 
@@ -113,41 +95,33 @@ class NativeAutoMeshWriteTest {
     }
 
     @Test
-    void layoutUvsLandInsideTheArtMeshBasePositionsNotAtTheOrigin() {
-        // The live defect wrote every point near the canvas origin; the layout must reuse the
-        // ArtMesh base space, so a centre uv lands at the centre of the mesh rectangle.
+    void layoutPositionsAndUvsAreAppliedDirectly() {
         final AutoMeshWriteLayout layout = AutoMeshWriteLayout.of(new ArtMeshGeometry(
-                List.of(new Point2(0.0f, 0.0f), new Point2(0.0f, 0.0f), new Point2(0.0f, 0.0f)),
-                List.of(new Point2(-0.25f, 0.25f), new Point2(0.5f, 0.5f), new Point2(0.75f, 0.25f)),
+                List.of(
+                        new Point2(MESH_LEFT, MESH_TOP),
+                        new Point2(MESH_LEFT + MESH_WIDTH, MESH_TOP),
+                        new Point2(MESH_LEFT, MESH_TOP + MESH_HEIGHT)),
+                List.of(new Point2(0.25f, 0.25f), new Point2(0.75f, 0.25f), new Point2(0.25f, 0.75f)),
                 List.of(0, 1, 2)));
 
-        final AutoMeshCanvasPoints mesh = AutoMeshCanvasPoints.of(layout, SOURCE_UVS, SOURCE_POSITIONS, SOURCE_INDICES);
+        final AutoMeshCanvasPoints mesh = AutoMeshCanvasPoints.of(layout);
 
         assertArrayEquals(
-                new float[] {
-                    MESH_LEFT - MESH_WIDTH * 0.25f,
-                    MESH_TOP + MESH_HEIGHT * 0.25f,
-                    MESH_LEFT + MESH_WIDTH * 0.5f,
-                    MESH_TOP + MESH_HEIGHT * 0.5f,
-                    MESH_LEFT + MESH_WIDTH * 0.75f,
-                    MESH_TOP + MESH_HEIGHT * 0.25f
-                },
+                new float[] {MESH_LEFT, MESH_TOP, MESH_LEFT + MESH_WIDTH, MESH_TOP, MESH_LEFT, MESH_TOP + MESH_HEIGHT},
                 mesh.pointsXY(),
                 MESH_TOLERANCE,
-                "every layout uv maps through the ArtMesh uv-to-base-position correspondence");
-        assertArrayEquals(new float[] {-0.25f, 0.25f, 0.5f, 0.5f, 0.75f, 0.25f}, mesh.textureUvsFor(mesh.pointsXY()));
-        assertThrows(IllegalStateException.class, () -> mesh.textureUvsFor(SOURCE_POSITIONS));
+                "the layout positions reach the host unchanged");
+        assertArrayEquals(new float[] {0.25f, 0.25f, 0.75f, 0.25f, 0.25f, 0.75f}, mesh.textureUvsFor(mesh.pointsXY()));
+        assertThrows(IllegalStateException.class, () -> mesh.textureUvsFor(new float[] {0.0f, 0.0f}));
         assertArrayEquals(new int[] {0, 1, 1, 2, 2, 0}, mesh.edgePairs(), "each triangle side appears once");
     }
 
     @Test
-    void aSourceWithoutTrianglesCannotMapTheLayout() {
+    void aLayoutWithoutTrianglesIsRefused() {
         final AutoMeshWriteLayout layout = AutoMeshWriteLayout.of(
                 new ArtMeshGeometry(List.of(new Point2(0.0f, 0.0f)), List.of(new Point2(0.5f, 0.5f)), List.of()));
 
-        assertThrows(
-                IllegalArgumentException.class,
-                () -> AutoMeshCanvasPoints.of(layout, SOURCE_UVS, SOURCE_POSITIONS, new int[0]));
+        assertThrows(IllegalArgumentException.class, () -> AutoMeshCanvasPoints.of(layout));
     }
 
     @Test

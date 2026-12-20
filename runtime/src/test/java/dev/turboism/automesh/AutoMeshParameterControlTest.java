@@ -123,6 +123,24 @@ class AutoMeshParameterControlTest {
         }
     }
 
+    @Test
+    void aNestedDescriptorFallsBackToAPlainJsonField() {
+        final AlgorithmParameterDescriptor.ObjectParameter nested = new AlgorithmParameterDescriptor.ObjectParameter(
+                "config",
+                "Config",
+                "",
+                List.of(new AlgorithmParameterDescriptor.IntParameter("threshold", "Threshold", "", 1, 10, 1, 5)));
+
+        final AutoMeshParameterControl control =
+                AutoMeshParameterControl.of(nested, nested.canonicalDefaultValue(), edits::add);
+
+        assertTrue(control.component() instanceof JTextField);
+        assertEquals("{\"threshold\":5}", ((JTextField) control.component()).getText());
+        control.show("{\"threshold\":7}");
+        assertEquals("{\"threshold\":7}", ((JTextField) control.component()).getText());
+        assertTrue(edits.isEmpty());
+    }
+
     private static List<AlgorithmParameterDescriptor> descriptors() {
         return List.of(
                 new AlgorithmParameterDescriptor.IntParameter("density", "Density", "", 8, 128, 8, 48),
@@ -134,7 +152,27 @@ class AutoMeshParameterControlTest {
                         "",
                         List.of(new AlgorithmParameterDescriptor.EnumParameter.Option("fast", "Fast")),
                         "fast"),
-                new AlgorithmParameterDescriptor.TextParameter("tag", "Tag", "", 5, ""));
+                new AlgorithmParameterDescriptor.TextParameter("tag", "Tag", "", 5, ""),
+                new AlgorithmParameterDescriptor.ObjectParameter(
+                        "config",
+                        "Config",
+                        "",
+                        List.of(new AlgorithmParameterDescriptor.IntParameter(
+                                "threshold", "Threshold", "", 1, 10, 1, 5))),
+                new AlgorithmParameterDescriptor.ArrayParameter(
+                        "samples",
+                        "Samples",
+                        "",
+                        new AlgorithmParameterDescriptor.IntParameter("item", "Item", "", 0, 9, 1, 1),
+                        0,
+                        4),
+                new AlgorithmParameterDescriptor.MapParameter(
+                        "weights",
+                        "Weights",
+                        "",
+                        new AlgorithmParameterDescriptor.DoubleParameter(
+                                "value", "Value", "", 0.0d, 10.0d, 0.1d, 1, 1.5d),
+                        4));
     }
 
     private static List<JTextField> fieldsOf(final JPanel panel) {

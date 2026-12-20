@@ -8,6 +8,7 @@ import dev.turboism.sdk.cubism.mesh.automesh.AlgorithmParameterDescriptor;
 import dev.turboism.sdk.cubism.mesh.automesh.AlgorithmPreset;
 import dev.turboism.sdk.cubism.mesh.automesh.AutoMeshAlgorithm;
 import dev.turboism.sdk.cubism.mesh.automesh.AutoMeshResult;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -64,6 +65,63 @@ class AutoMeshValueCodecTest {
     }
 
     @Test
+    void nestedValuesCanonicalizeResolveAndBecomeTypedCarriers() {
+        final AlgorithmParameterDescriptor.ObjectParameter config = new AlgorithmParameterDescriptor.ObjectParameter(
+                "config",
+                "Config",
+                "",
+                List.of(
+                        new AlgorithmParameterDescriptor.IntParameter("threshold", "Threshold", "", 1, 10, 1, 5),
+                        new AlgorithmParameterDescriptor.DoubleParameter(
+                                "weight", "Weight", "", 0.0d, 10.0d, 0.1d, 2, 1.5d)));
+        final AlgorithmParameterDescriptor.ArrayParameter samples = new AlgorithmParameterDescriptor.ArrayParameter(
+                "samples",
+                "Samples",
+                "",
+                new AlgorithmParameterDescriptor.IntParameter("item", "Item", "", 0, 9, 1, 1),
+                0,
+                4,
+                "[1]");
+        final AlgorithmParameterDescriptor.MapParameter weights = new AlgorithmParameterDescriptor.MapParameter(
+                "weights",
+                "Weights",
+                "",
+                new AlgorithmParameterDescriptor.DoubleParameter("value", "Value", "", 0.0d, 10.0d, 0.1d, 1, 1.5d),
+                4,
+                "{\"b\":2.0,\"a\":1.5}");
+        final AutoMeshAlgorithm nestedAlgorithm = new AutoMeshAlgorithm(
+                "nested",
+                "Nested",
+                "",
+                List.of(config, samples, weights),
+                List.of(),
+                (request, cancellation) -> AutoMeshResult.Cancelled.INSTANCE);
+        final AutoMeshValueCodec nestedCodec = AutoMeshValueCodec.forAlgorithm(nestedAlgorithm);
+
+        assertEquals(
+                "{\"threshold\":7,\"weight\":2}",
+                nestedCodec.canonicalize("config", "{\"threshold\":7,\"weight\":2.0}"));
+        assertEquals(
+                Map.of(
+                        "config", "{\"threshold\":5,\"weight\":1.5}",
+                        "samples", "[1]",
+                        "weights", "{\"a\":1.5,\"b\":2}"),
+                nestedCodec.resolve(Map.of()));
+        final AutoMeshValueCodec.Value.ObjectValue configValue =
+                (AutoMeshValueCodec.Value.ObjectValue) nestedCodec.value("config", "{\"threshold\":7,\"weight\":1.5}");
+        assertEquals(7L, configValue.value().get("threshold"));
+        assertEquals(new BigDecimal("1.5"), configValue.value().get("weight"));
+        assertEquals(
+                List.of(1L, 2L), ((AutoMeshValueCodec.Value.ArrayValue) nestedCodec.value("samples", "[1,2]")).value());
+        assertEquals(
+                new BigDecimal("2"),
+                ((AutoMeshValueCodec.Value.MapValue) nestedCodec.value("weights", "{\"b\":2}"))
+                        .value()
+                        .get("b"));
+        assertThrows(IllegalArgumentException.class, () -> nestedCodec.canonicalize("config", "{\"extra\":1}"));
+    }
+
+    @Test
     void canonicalPresetsNormalizesOnlyWhenTheTextChanges() {
         final AutoMeshAlgorithm declared = algorithm(List.of(new AlgorithmPreset("Fine", Map.of("scale", "1.20"))));
         final AutoMeshAlgorithm canonical = AutoMeshValueCodec.canonicalPresets(declared);
@@ -81,7 +139,6 @@ class AutoMeshValueCodecTest {
                 "",
                 List.of(DENSITY, SCALE, FOLLOW, LAYOUT),
                 presets,
-                false,
                 (request, cancellation) -> AutoMeshResult.Cancelled.INSTANCE);
     }
 }

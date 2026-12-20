@@ -70,6 +70,66 @@ class AutoMeshAlgorithmVocabularyTest {
     }
 
     @Test
+    void nestedObjectArrayAndMapUseCanonicalStrictJsonAndBounds() {
+        final AlgorithmParameterDescriptor.ObjectParameter config = new AlgorithmParameterDescriptor.ObjectParameter(
+                "config",
+                "Config",
+                "",
+                List.of(
+                        new AlgorithmParameterDescriptor.IntParameter("threshold", "Threshold", "", 1, 100, 1, 5),
+                        new AlgorithmParameterDescriptor.DoubleParameter(
+                                "weight", "Weight", "", 0.0d, 10.0d, 0.1d, 2, 1.5d),
+                        new AlgorithmParameterDescriptor.TextParameter("label", "Label", "", 16, "ok")));
+        final AlgorithmParameterDescriptor.ArrayParameter samples = new AlgorithmParameterDescriptor.ArrayParameter(
+                "samples",
+                "Samples",
+                "",
+                new AlgorithmParameterDescriptor.IntParameter("item", "Item", "", 0, 9, 1, 0),
+                1,
+                3,
+                "[1,2]");
+        final AlgorithmParameterDescriptor.MapParameter weights = new AlgorithmParameterDescriptor.MapParameter(
+                "weights",
+                "Weights",
+                "",
+                new AlgorithmParameterDescriptor.DoubleParameter("value", "Value", "", 0.0d, 10.0d, 0.1d, 1, 1.5d),
+                2,
+                "{\"b\":2.0,\"a\":1.5}");
+
+        assertEquals("{\"threshold\":5,\"weight\":1.5,\"label\":\"ok\"}", config.canonicalDefaultValue());
+        assertEquals(
+                "{\"threshold\":7,\"weight\":2,\"label\":\"ok\"}",
+                config.canonicalize("{\"threshold\":7,\"weight\":2.0}"));
+        assertThrows(IllegalArgumentException.class, () -> config.canonicalize("{\"extra\":1}"));
+        assertThrows(IllegalArgumentException.class, () -> config.canonicalize("{\"label\":null}"));
+        assertThrows(IllegalArgumentException.class, () -> config.canonicalize("[]"));
+        assertThrows(IllegalArgumentException.class, () -> config.canonicalize("{\"threshold\":0}"));
+
+        assertEquals("[1,2]", samples.canonicalize("[1, 2]"));
+        assertThrows(IllegalArgumentException.class, () -> samples.canonicalize("[]"));
+        assertThrows(IllegalArgumentException.class, () -> samples.canonicalize("[1,2,3,4]"));
+        assertThrows(IllegalArgumentException.class, () -> samples.canonicalize("[1,10]"));
+
+        assertEquals("{\"a\":1.5,\"b\":2}", weights.canonicalize("{\"b\":2,\"a\":1.50}"));
+        assertThrows(IllegalArgumentException.class, () -> weights.canonicalize("{\"a\":1,\"b\":2,\"c\":3}"));
+        assertThrows(IllegalArgumentException.class, () -> weights.canonicalize("{\"a\":null}"));
+        assertThrows(IllegalArgumentException.class, () -> weights.canonicalize("{\"a\":\"1\"}"));
+    }
+
+    @Test
+    void nestedSchemasEnforceTheDeclaredDepthBound() {
+        AlgorithmParameterDescriptor nested =
+                new AlgorithmParameterDescriptor.TextParameter("leaf", "Leaf", "", 8, "x");
+        for (int level = 1; level < AlgorithmParameterDescriptor.MAX_NESTING_DEPTH; level++) {
+            nested = new AlgorithmParameterDescriptor.ArrayParameter("level" + level, "Level", "", nested, 0, 1);
+        }
+        final AlgorithmParameterDescriptor deepest = nested;
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new AlgorithmParameterDescriptor.ArrayParameter("tooDeep", "Too deep", "", deepest, 0, 1));
+    }
+
+    @Test
     void algorithmSchemaRejectsAmbiguousOrInconsistentDeclarations() {
         assertEquals(List.of(DENSITY, SCALE, FOLLOW, LAYOUT, TAG), algorithm().parameters());
         assertEquals(
@@ -87,7 +147,6 @@ class AutoMeshAlgorithmVocabularyTest {
                                 new AlgorithmParameterDescriptor.IntParameter(
                                         "density", "Other density", "", 1, 3, 1, 1)),
                         List.of(),
-                        false,
                         compute()));
         assertThrows(
                 IllegalArgumentException.class,
@@ -97,7 +156,6 @@ class AutoMeshAlgorithmVocabularyTest {
                         "",
                         List.of(DENSITY),
                         List.of(new AlgorithmPreset("Fine", Map.of("scale", "1.0"))),
-                        false,
                         compute()));
         assertThrows(
                 IllegalArgumentException.class,
@@ -107,35 +165,23 @@ class AutoMeshAlgorithmVocabularyTest {
                         "",
                         List.of(DENSITY),
                         List.of(new AlgorithmPreset("Fine", Map.of("density", "4"))),
-                        false,
                         compute()));
     }
 
     @Test
     void nativeAlgorithmLeadsWithoutComputeAndCannotBeDeclaredByAPlugin() {
-        final AutoMeshAlgorithm nativeAlgorithm = new AutoMeshAlgorithm(
-                AutoMeshAlgorithm.NATIVE_ALGORITHM_ID, "Native", "", List.of(), List.of(), false, null);
+        final AutoMeshAlgorithm nativeAlgorithm =
+                new AutoMeshAlgorithm(AutoMeshAlgorithm.NATIVE_ALGORITHM_ID, "Native", "", List.of(), List.of(), null);
         assertTrue(nativeAlgorithm.isNative());
         assertFalse(algorithm().isNative());
 
         assertThrows(
                 IllegalArgumentException.class,
-                () -> new AutoMeshAlgorithm("mesh", "Mesh", "", List.of(), List.of(), false, null));
+                () -> new AutoMeshAlgorithm("mesh", "Mesh", "", List.of(), List.of(), null));
         assertThrows(
                 IllegalArgumentException.class,
                 () -> new AutoMeshAlgorithm(
-                        AutoMeshAlgorithm.NATIVE_ALGORITHM_ID, "Native", "", List.of(DENSITY), List.of(), false, null));
-    }
-
-    @Test
-    void keyformCapabilityBelongsToThePluginAlgorithmsOnly() {
-        assertFalse(algorithm().supportsMultiKeyform());
-        assertTrue(new AutoMeshAlgorithm("mesh", "Mesh", "", List.of(DENSITY), List.of(), true, compute())
-                .supportsMultiKeyform());
-        assertThrows(
-                IllegalArgumentException.class,
-                () -> new AutoMeshAlgorithm(
-                        AutoMeshAlgorithm.NATIVE_ALGORITHM_ID, "Native", "", List.of(), List.of(), true, null));
+                        AutoMeshAlgorithm.NATIVE_ALGORITHM_ID, "Native", "", List.of(DENSITY), List.of(), null));
     }
 
     @Test
@@ -145,26 +191,36 @@ class AutoMeshAlgorithmVocabularyTest {
                 new ArtMeshGeometry(List.of(new Point2(0.0f, 0.0f)), List.of(new Point2(0.0f, 0.0f)), List.of()),
                 Optional.empty(),
                 2,
-                Map.of("density", "5"),
-                AutoMeshRequest.UNSPECIFIED_VERTEX_TARGET);
+                Map.of("density", "5"));
 
         assertEquals(Map.of("density", "5"), request.parameterValues());
-        assertFalse(request.hasVertexTarget());
         assertThrows(
                 UnsupportedOperationException.class,
                 () -> request.parameterValues().put("scale", "1"));
         assertThrows(
                 IllegalArgumentException.class,
-                () -> new AutoMeshRequest("ArtMesh1", request.geometry(), Optional.empty(), 0, Map.of(), 0));
+                () -> new AutoMeshRequest("ArtMesh1", request.geometry(), Optional.empty(), 0, Map.of()));
         assertThrows(
                 IllegalArgumentException.class,
-                () -> new AutoMeshRequest(" ", request.geometry(), Optional.empty(), 1, Map.of(), 0));
+                () -> new AutoMeshRequest(" ", request.geometry(), Optional.empty(), 1, Map.of()));
         assertThrows(
                 UnsupportedOperationException.class,
                 () -> AutoMeshAlgorithmRegistry.unavailable().register(algorithm()));
         assertThrows(
                 UnsupportedOperationException.class,
                 () -> AutoMeshAlgorithmRegistry.unavailable().select(AutoMeshAlgorithm.NATIVE_ALGORITHM_ID));
+        assertThrows(
+                UnsupportedOperationException.class,
+                () -> AutoMeshAlgorithmRegistry.unavailable().selectPreset("mesh", "Fine"));
+        assertThrows(
+                UnsupportedOperationException.class,
+                () -> AutoMeshAlgorithmRegistry.unavailable().setParameterValue("mesh", "scale", "1"));
+        assertTrue(
+                AutoMeshAlgorithmRegistry.unavailable().parameterValues("mesh").isEmpty());
+        assertTrue(AutoMeshAlgorithmRegistry.unavailable().presets("mesh").isEmpty());
+        assertFalse(AutoMeshAlgorithmRegistry.unavailable()
+                .selectedPresetName("mesh")
+                .isPresent());
         assertTrue(AutoMeshAlgorithmRegistry.unavailable().algorithms().isEmpty());
         assertFalse(AutoMeshAlgorithmRegistry.unavailable().isAvailable());
     }
@@ -176,7 +232,6 @@ class AutoMeshAlgorithmVocabularyTest {
                 "Places a mesh over the texture.",
                 List.of(DENSITY, SCALE, FOLLOW, LAYOUT, TAG),
                 List.of(new AlgorithmPreset("Fine", Map.of("density", "5", "layout", "fan"))),
-                false,
                 compute());
     }
 

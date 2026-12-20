@@ -3,12 +3,12 @@
   "schemaVersion": 3,
   "id": "dev.turboism.plugin.turbo-mesh",
   "name": "Turbo Mesh",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "Custom ArtMesh point placement: curvature-aware boundary resampling, autonomous region subdivision and constrained Delaunay triangulation, committed as one undoable edit.",
   "entrypoints": [
     "dev.turboism.plugin.turbomesh.TurboMeshPlugin"
   ],
-  "turboismApi": "[0.70.7,)",
+  "turboismApi": "[0.70.17,)",
   "authors": [
     { "name": "Turboism Contributors" }
   ],

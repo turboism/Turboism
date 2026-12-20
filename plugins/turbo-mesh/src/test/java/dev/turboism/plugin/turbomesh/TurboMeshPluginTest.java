@@ -54,6 +54,7 @@ import dev.turboism.test.plugin.FakePluginContext;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
@@ -666,6 +667,36 @@ class TurboMeshPluginTest {
         @Override
         public Optional<String> selectedAlgorithmId() {
             return Optional.empty();
+        }
+
+        @Override
+        public Map<String, String> parameterValues(final String algorithmId) {
+            return Map.of();
+        }
+
+        @Override
+        public List<dev.turboism.sdk.cubism.mesh.automesh.AlgorithmPreset> presets(final String algorithmId) {
+            return List.of();
+        }
+
+        @Override
+        public Optional<String> selectedPresetName(final String algorithmId) {
+            return Optional.empty();
+        }
+
+        @Override
+        public void selectPreset(final String algorithmId, final String presetName) {
+            throw new UnsupportedOperationException("preset control is not recorded by this double");
+        }
+
+        @Override
+        public void setParameterValue(final String algorithmId, final String parameterId, final String value) {
+            throw new UnsupportedOperationException("parameter control is not recorded by this double");
+        }
+
+        @Override
+        public void setParameterValues(final String algorithmId, final Map<String, String> values) {
+            throw new UnsupportedOperationException("parameter control is not recorded by this double");
         }
 
         @Override

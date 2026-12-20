@@ -2,6 +2,7 @@ package dev.turboism.automesh;
 
 import dev.turboism.internal.Requirements;
 import dev.turboism.permissions.PermissionChecker;
+import dev.turboism.sdk.cubism.mesh.automesh.AlgorithmPreset;
 import dev.turboism.sdk.cubism.mesh.automesh.AutoMeshAlgorithm;
 import dev.turboism.sdk.cubism.mesh.automesh.AutoMeshAlgorithmRegistry;
 import dev.turboism.sdk.permission.PermissionIds;
@@ -19,9 +20,11 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * Plugin-generation-owned view of the session auto-mesh catalog.
  *
  * <p>One instance backs one plugin generation and publishes into the shared {@link
- * AutoMeshAlgorithmCatalog}, which owns the Editor's generator and the session selection. Closing
- * this registry fences the generation: its liveness probe turns false, so its algorithms stop being
- * listed and resolved before the catalog bookkeeping finishes, and closing twice has no effect.</p>
+ * AutoMeshAlgorithmCatalog}, which owns the Editor's generator and the session selection. The
+ * registry also exposes the shared {@link AutoMeshSelectionState} so a plugin can read or store
+ * parameter values and presets without going through the popup widgets. Closing this registry
+ * fences the generation: its liveness probe turns false, so its algorithms stop being listed and
+ * resolved before the catalog bookkeeping finishes, and closing twice has no effect.</p>
  */
 public final class RuntimeAutoMeshAlgorithmRegistry implements AutoMeshAlgorithmRegistry {
 
@@ -33,6 +36,7 @@ public final class RuntimeAutoMeshAlgorithmRegistry implements AutoMeshAlgorithm
     private final PermissionChecker permissions;
     private final boolean capabilityGranted;
     private final AutoMeshAlgorithmCatalog catalog;
+    private final AutoMeshSelectionState selection;
     private final AtomicBoolean closed = new AtomicBoolean();
     private final Object monitor = new Object();
     private final Map<String, Registration> registrations = new HashMap<>();
@@ -43,6 +47,16 @@ public final class RuntimeAutoMeshAlgorithmRegistry implements AutoMeshAlgorithm
             final PermissionChecker permissions,
             final boolean capabilityGranted,
             final AutoMeshAlgorithmCatalog catalog) {
+        this(pluginId, pluginGeneration, permissions, capabilityGranted, catalog, new AutoMeshSelectionState(catalog));
+    }
+
+    public RuntimeAutoMeshAlgorithmRegistry(
+            final String pluginId,
+            final long pluginGeneration,
+            final PermissionChecker permissions,
+            final boolean capabilityGranted,
+            final AutoMeshAlgorithmCatalog catalog,
+            final AutoMeshSelectionState selection) {
         this.pluginId = Requirements.text(pluginId, "pluginId");
         if (pluginGeneration < 0) {
             throw new IllegalArgumentException("pluginGeneration must not be negative");
@@ -51,6 +65,7 @@ public final class RuntimeAutoMeshAlgorithmRegistry implements AutoMeshAlgorithm
         this.permissions = Objects.requireNonNull(permissions, "permissions");
         this.capabilityGranted = capabilityGranted;
         this.catalog = Objects.requireNonNull(catalog, "catalog");
+        this.selection = Objects.requireNonNull(selection, "selection");
     }
 
     /** Returns the exact plugin generation owned by this registry. */
@@ -106,6 +121,49 @@ public final class RuntimeAutoMeshAlgorithmRegistry implements AutoMeshAlgorithm
     @Override
     public Optional<String> selectedAlgorithmId() {
         return catalog.selectedAlgorithmId();
+    }
+
+    @Override
+    public Map<String, String> parameterValues(final String algorithmId) {
+        return selection.parameterValues(requirePluginAlgorithm(algorithmId));
+    }
+
+    @Override
+    public List<AlgorithmPreset> presets(final String algorithmId) {
+        return selection.presets(requirePluginAlgorithm(algorithmId));
+    }
+
+    @Override
+    public Optional<String> selectedPresetName(final String algorithmId) {
+        return selection.selectedPresetName(requirePluginAlgorithm(algorithmId).id());
+    }
+
+    @Override
+    public void selectPreset(final String algorithmId, final String presetName) {
+        requireAuthorized("autoMeshAlgorithms.selectPreset");
+        selection.selectPreset(requirePluginAlgorithm(algorithmId), presetName);
+    }
+
+    @Override
+    public void setParameterValue(final String algorithmId, final String parameterId, final String value) {
+        requireAuthorized("autoMeshAlgorithms.setParameterValue");
+        selection.setParameterValue(requirePluginAlgorithm(algorithmId), parameterId, value);
+    }
+
+    @Override
+    public void setParameterValues(final String algorithmId, final Map<String, String> values) {
+        requireAuthorized("autoMeshAlgorithms.setParameterValues");
+        selection.setParameterValues(requirePluginAlgorithm(algorithmId), values);
+    }
+
+    private AutoMeshAlgorithm requirePluginAlgorithm(final String algorithmId) {
+        final AutoMeshAlgorithm algorithm = catalog.find(algorithmId)
+                .orElseThrow(
+                        () -> new IllegalArgumentException("auto-mesh algorithm is not registered: " + algorithmId));
+        if (algorithm.isNative()) {
+            throw new IllegalArgumentException("the native generator declares no parameters or presets");
+        }
+        return algorithm;
     }
 
     @Override

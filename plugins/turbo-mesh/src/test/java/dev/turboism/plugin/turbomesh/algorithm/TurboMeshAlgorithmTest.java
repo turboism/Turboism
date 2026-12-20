@@ -370,13 +370,7 @@ class TurboMeshAlgorithmTest {
 
     private static AutoMeshRequest request(
             final Optional<TexturePixels> texture, final Map<String, String> parameterValues) {
-        return new AutoMeshRequest(
-                TARGET_ID,
-                squareGeometry(),
-                texture,
-                SINGLE_KEYFORM,
-                parameterValues,
-                AutoMeshRequest.UNSPECIFIED_VERTEX_TARGET);
+        return new AutoMeshRequest(TARGET_ID, squareGeometry(), texture, SINGLE_KEYFORM, parameterValues);
     }
 
     /** Source mesh of the run: a unit square whose uvs span the whole texture. */

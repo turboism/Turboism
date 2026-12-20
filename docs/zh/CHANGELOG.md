@@ -8,8 +8,19 @@ Turboism 的所有重要变更都记录在本文件中。
 
 ## [Unreleased]
 
+### 新增
+
+- 自动网格 SDK 新增 `AutoMeshCompute.computeBatch`，算法可在单次运行中协调所有选中目标。
+- `AutoMeshAlgorithmRegistry` 新增参数与预设控制方法：`parameterValues`、`presets`、`selectedPresetName`、`selectPreset`、`setParameterValue` 与 `setParameterValues`。
+- 自动网格 SDK 新增 `AlgorithmParameterDescriptor.ObjectParameter`、`ArrayParameter` 与 `MapParameter`，支持严格规范的 JSON 值、组合默认值、受限集合大小以及类型化嵌套 XML 持久化。
+
 ### 变更
 
+- 自动网格请求与结果现在共享 ArtMesh 源基础位置空间，非默认关键帧不再使生成网格偏移。运行时直接应用返回的位置与 UV，拒绝无顶点、无三角形、退化三角形或存在未引用顶点的几何，并从返回布局推导全部存储关键帧。
+- 自动网格计算超时现在会取消计算令牌，长时间运行会停止并释放共享计算通道。
+- Turbo Mesh 0.1.5 现在要求 Turboism API 0.70.17，新增语义声明式 ArtMesh 求解器，并使其适配源基础位置的自动网格契约。
+- 自动网格现在会在运行时无法读取目标源基础几何时拒绝该目标，生成网格不再回退到当前关键帧。
+- 被拒绝、被驳回或失败的自动网格运行现在会在状态栏通知之外显示非模态的本地化错误对话框，并复用同一个可见对话框而非叠开新窗口；已应用和已取消的运行仍只在状态栏提示。
 - 官方 Cubism BAT 集成现在承受第三方改写：注入块逐字节不变时，块后正文被收编为新的原文，旧备份改名为 `<备份>.<sha8>.previous` 保留；替换 JAR 的工具不再使安装升级失败。
 - 注入块新增存在性守卫：Turboism 目录被删除或移动后，官方 BAT 跳过委托并运行原始正文。
 - 官方 BAT 已无注入块、旁边却残留无法归属的 `.turboism-original.bak` 时不再跳过该 BAT：备份归档为 `.previous`，当前文件成为新基线，安装继续。
@@ -19,11 +30,18 @@ Turboism 的所有重要变更都记录在本文件中。
 - 未带归属记录的旧版注入块在关闭 BAT 集成或卸载时会被识别并移除，避免升级后卸载留下指向已删除目录的启动块。
 - 托管启动不再清空继承的 `JAVA_TOOL_OPTIONS`、`_JAVA_OPTIONS`、`JDK_JAVA_OPTIONS`，只剔除 Turboism 自有项，用户自装的 agent 保持生效。
 - 官方 BAT 结构无法识别时，Turboism 原样运行该 BAT 并经 `JAVA_TOOL_OPTIONS` 注入选项，编辑器不会因集成而无法启动。
+- 自动网格预设现在以原生风格的类型化 XML 持久化到 `automesh-presets.xml`，使用 `SerializeFormatVersion:2`、`xs.n` 成员名以及按参数描述符生成的 `<i>`、`<d>`、`<b>`、`<s>` 值类型。现有 `automesh-presets.properties` 会自动迁移；预设菜单的“打开设置文件的保存位置”操作会先写入文件，再打开所在文件夹。
+
+### 移除
+
+- 预览版自动网格 SDK 移除 `AutoMeshRequest.vertexTarget`、`AutoMeshRequest.hasVertexTarget`、`AutoMeshRequest.UNSPECIFIED_VERTEX_TARGET` 与 `AutoMeshAlgorithm.supportsMultiKeyform`。该破坏性变更发生在 1.0 之前。
 
 ### 修复
 
 - 修复外部工具改写官方 BAT 后安装升级报错、卸载被 `ShortcutCleanupFailure` 中止的问题。
 - 卸载在状态文件损坏时仍能完成：宽松读取取回安装根目录并清理可识别的注入块；快捷方式无法还原时只告警，不再中止卸载。README 新增「最终保底：卸载并重装」步骤。
+- 自动网格预设现在只列出真实预设，不再显示“自定义”占位项。编辑参数会更新并持久化当前所选预设且保持选中；编辑器启动时会加载持久化的预设列表、选中项和值；选择器行的预设按钮保持原生顺序与操作，覆盖和删除前会弹出指明预设名称的确认框。
+- ACP 声明式 ArtMesh 布点现在基于 ArtMesh 源基础位置空间求解，并通过原生源更新路径写入求解器 UV，使替换后的网格在变形与多关键帧部件上保持纹理。
 
 ## [0.70.16] - 2026-12-18
 

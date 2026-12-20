@@ -20,7 +20,8 @@ import java.util.function.Consumer;
  * its Undo group and its diagnostics untouched. A refusal answers "handled" and reports the
  * localized reason, because the user asked for a custom algorithm and running the native one
  * instead would silently ignore that choice. A started run answers "handled" and reports its
- * terminal result through the same status surface.</p>
+ * terminal result through the same status surface. Refused, rejected and failed outcomes also
+ * raise an error dialog through the injected popup hook.</p>
  *
  * <p>Every other failure answers "not handled" and reaches the diagnostic sink, so a broken
  * resolver, a throwing algorithm or an unreachable status surface never denies the user the
@@ -48,6 +49,7 @@ public final class AutoMeshGuardHandler implements NativeAutoMeshBridge.Handler 
             "auto mesh guard: route algorithm=%s outcome=no-editable-mesh, the native algorithm runs";
 
     private final AutoMeshNoticeSink notices;
+    private final AutoMeshErrorPopup errorPopup;
     private final Consumer<String> diagnostics;
     private final AutoMeshMessages messages;
 
@@ -57,7 +59,8 @@ public final class AutoMeshGuardHandler implements NativeAutoMeshBridge.Handler 
      * @param selection the session selection the native entry shows
      * @param targets resolves the confirmed host selection to SDK ArtMeshes
      * @param dispatch routes one confirmation to the selected algorithm
-     * @param notices reports refusals and terminal results to the user
+     * @param notices reports refusals and terminal results through the status surface
+     * @param errorPopup shows failure dialogs without blocking the guard
      * @param diagnostics receives every swallowed failure; it must not throw
      * @param messages supplies the localized texts of every notice
      */
@@ -66,14 +69,27 @@ public final class AutoMeshGuardHandler implements NativeAutoMeshBridge.Handler 
             final AutoMeshTargetResolver targets,
             final AutoMeshDispatch<AutoMeshResolvedTarget> dispatch,
             final AutoMeshNoticeSink notices,
+            final AutoMeshErrorPopup errorPopup,
             final Consumer<String> diagnostics,
             final AutoMeshMessages messages) {
         this.selection = Objects.requireNonNull(selection, "selection");
         this.targets = Objects.requireNonNull(targets, "targets");
         this.dispatch = Objects.requireNonNull(dispatch, "dispatch");
         this.notices = Objects.requireNonNull(notices, "notices");
+        this.errorPopup = Objects.requireNonNull(errorPopup, "errorPopup");
         this.diagnostics = Objects.requireNonNull(diagnostics, "diagnostics");
         this.messages = Objects.requireNonNull(messages, "messages");
+    }
+
+    /** Creates a handler that keeps failure reports on the status surface only. */
+    public AutoMeshGuardHandler(
+            final AutoMeshSelectionState selection,
+            final AutoMeshTargetResolver targets,
+            final AutoMeshDispatch<AutoMeshResolvedTarget> dispatch,
+            final AutoMeshNoticeSink notices,
+            final Consumer<String> diagnostics,
+            final AutoMeshMessages messages) {
+        this(selection, targets, dispatch, notices, AutoMeshErrorPopup.NONE, diagnostics, messages);
     }
 
     @Override
@@ -109,7 +125,7 @@ public final class AutoMeshGuardHandler implements NativeAutoMeshBridge.Handler 
         }
         if (outcome instanceof DispatchOutcome.Refused refused) {
             diagnostic(ROUTE_TRACE.formatted(selectedId.orElseThrow(), OUTCOME_REFUSED + refused.reasonCode()));
-            notice(new AutoMeshNotice(AutoMeshNotice.Severity.WARNING, refused.message()));
+            notice(new AutoMeshNotice(AutoMeshNotice.Severity.WARNING, refused.message(), true));
             return Boolean.TRUE;
         }
         final DispatchOutcome.Started started = (DispatchOutcome.Started) outcome;
@@ -144,7 +160,7 @@ public final class AutoMeshGuardHandler implements NativeAutoMeshBridge.Handler 
             if (failure != null) {
                 diagnostic("auto mesh guard: run completion failed: "
                         + failure.getClass().getName());
-                notice(new AutoMeshNotice(AutoMeshNotice.Severity.ERROR, messages.runFailed()));
+                notice(new AutoMeshNotice(AutoMeshNotice.Severity.ERROR, messages.runFailed(), true));
                 return;
             }
             diagnostic(RESULT_TRACE.formatted(
@@ -171,6 +187,20 @@ public final class AutoMeshGuardHandler implements NativeAutoMeshBridge.Handler 
             diagnostic("auto mesh guard: notice could not be shown: "
                     + failure.getClass().getName());
         }
+        if (notice.popup()) {
+            popup(notice);
+        }
+    }
+
+    /** Shows the error dialog without letting a popup fault change the outcome. */
+    private void popup(final AutoMeshNotice notice) {
+        try {
+            errorPopup.show(messages.errorDialogTitle(), notice.message());
+        } catch (RuntimeException | LinkageError failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            diagnostic("auto mesh guard: error dialog could not be shown: "
+                    + failure.getClass().getName());
+        }
     }
 
     private AutoMeshNotice noticeOf(final DispatchResult result) {
@@ -179,9 +209,10 @@ public final class AutoMeshGuardHandler implements NativeAutoMeshBridge.Handler 
                 new AutoMeshNotice(
                         AutoMeshNotice.Severity.INFO,
                         messages.applied(result.writtenTargets().size()));
-            case REJECTED -> new AutoMeshNotice(AutoMeshNotice.Severity.WARNING, messages.rejected(result.message()));
+            case REJECTED ->
+                new AutoMeshNotice(AutoMeshNotice.Severity.WARNING, messages.rejected(result.message()), true);
             case CANCELLED -> new AutoMeshNotice(AutoMeshNotice.Severity.INFO, messages.cancelled());
-            case FAILED -> new AutoMeshNotice(AutoMeshNotice.Severity.ERROR, messages.failed(result.message()));
+            case FAILED -> new AutoMeshNotice(AutoMeshNotice.Severity.ERROR, messages.failed(result.message()), true);
         };
     }
 

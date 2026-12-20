@@ -14,6 +14,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 /**
  * Runs {@link AutoMeshCompute} on an off-thread lane under a wall-clock budget and a cancellation
@@ -25,9 +26,9 @@ import java.util.concurrent.TimeUnit;
  *
  * <p>The Editor UI thread is never used for compute. The thread that waits is also never blocked:
  * {@link #submit} returns a handle whose completion settles either with one result per request, with
- * a rejection, or with a timeout. Cancellation and timeout stop the <em>waiting</em> only — a compute
- * that ignores its token keeps the lane thread until it returns, so cancellation is cooperative by
- * contract.</p>
+ * a rejection, or with a timeout. A timeout cancels the cancellation token, and explicit
+ * cancellation requests the same token; the compute lane still runs until the implementation
+ * observes the token and returns, because cancellation is cooperative by contract.</p>
  */
 public final class AutoMeshExecutor {
 
@@ -35,6 +36,8 @@ public final class AutoMeshExecutor {
     public static final Duration DEFAULT_TIMEOUT = Duration.ofSeconds(10);
 
     private static final String REASON_COMPUTE_FAILED = "compute-failed";
+
+    private static final String MESSAGE_NO_RESULT = "The algorithm returned no result.";
 
     private final Executor computeLane;
     private final Duration timeout;
@@ -80,6 +83,20 @@ public final class AutoMeshExecutor {
         final List<AutoMeshRequest> snapshot = List.copyOf(requests);
         final RuntimeCancellationToken cancellation = new RuntimeCancellationToken();
         final CompletableFuture<List<AutoMeshResult>> results = new CompletableFuture<>();
+        final CompletableFuture<List<AutoMeshResult>> bounded = new CompletableFuture<>();
+        results.whenComplete((value, failure) -> {
+            if (failure == null) {
+                bounded.complete(value);
+            } else {
+                bounded.completeExceptionally(failure);
+            }
+        });
+        CompletableFuture.delayedExecutor(timeout.toMillis(), TimeUnit.MILLISECONDS)
+                .execute(() -> {
+                    if (bounded.completeExceptionally(new TimeoutException())) {
+                        cancellation.cancel();
+                    }
+                });
         try {
             computeLane.execute(() -> {
                 if (results.isDone()) {
@@ -93,35 +110,41 @@ public final class AutoMeshExecutor {
             FatalErrors.rethrowIfFatal(refused);
             results.completeExceptionally(refused);
         }
-        return new BoundedHandle(
-                results.orTimeout(timeout.toMillis(), TimeUnit.MILLISECONDS), results, cancellation, snapshot.size());
+        return new BoundedHandle(bounded, results, cancellation, snapshot.size());
     }
 
     private static List<AutoMeshResult> computeAll(
             final AutoMeshCompute compute,
             final List<AutoMeshRequest> requests,
             final RuntimeCancellationToken cancellation) {
-        final List<AutoMeshResult> results = new ArrayList<>(requests.size());
-        for (final AutoMeshRequest request : requests) {
-            if (cancellation.isCancellationRequested()) {
-                return cancelledResults(requests.size());
-            }
-            results.add(computeOne(compute, request, cancellation));
+        if (cancellation.isCancellationRequested()) {
+            return cancelledResults(requests.size());
         }
-        return List.copyOf(results);
-    }
-
-    private static AutoMeshResult computeOne(
-            final AutoMeshCompute compute, final AutoMeshRequest request, final RuntimeCancellationToken cancellation) {
         try {
-            final AutoMeshResult result = compute.compute(request, cancellation);
-            return result == null
-                    ? new AutoMeshResult.Rejected(REASON_COMPUTE_FAILED, "The algorithm returned no result.")
-                    : result;
+            final List<AutoMeshResult> results = compute.computeBatch(requests, cancellation);
+            if (results == null) {
+                return rejectedResults(requests.size(), MESSAGE_NO_RESULT);
+            }
+            final List<AutoMeshResult> normalized = new ArrayList<>(results.size());
+            for (final AutoMeshResult result : results) {
+                normalized.add(
+                        result == null
+                                ? new AutoMeshResult.Rejected(REASON_COMPUTE_FAILED, MESSAGE_NO_RESULT)
+                                : result);
+            }
+            return List.copyOf(normalized);
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
-            return new AutoMeshResult.Rejected(REASON_COMPUTE_FAILED, AutoMeshFailures.describe(failure));
+            return rejectedResults(requests.size(), AutoMeshFailures.describe(failure));
         }
+    }
+
+    private static List<AutoMeshResult> rejectedResults(final int requestCount, final String message) {
+        final List<AutoMeshResult> results = new ArrayList<>(requestCount);
+        for (int index = 0; index < requestCount; index++) {
+            results.add(new AutoMeshResult.Rejected(REASON_COMPUTE_FAILED, message));
+        }
+        return List.copyOf(results);
     }
 
     private static List<AutoMeshResult> cancelledResults(final int requestCount) {
@@ -178,8 +201,15 @@ public final class AutoMeshExecutor {
 
         @Override
         public boolean cancel() {
+            if (results.isDone()) {
+                return false;
+            }
             cancellation.cancel();
-            return results.complete(cancelledResults(requestCount));
+            if (!bounded.complete(cancelledResults(requestCount))) {
+                return false;
+            }
+            results.complete(cancelledResults(requestCount));
+            return true;
         }
     }
 }

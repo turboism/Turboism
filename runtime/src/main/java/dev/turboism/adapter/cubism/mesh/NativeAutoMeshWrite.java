@@ -144,17 +144,6 @@ final class NativeAutoMeshWrite {
     }
 
     /**
-     * Returns the source uvs the layout maps through.
-     *
-     * @param source the ArtMesh source
-     * @return the uvs as {@code u0, v0, ...}
-     * @throws ReflectiveOperationException when the host carries no uv accessor
-     */
-    static float[] sourceUvs(final Object source) throws ReflectiveOperationException {
-        return (float[]) call(source, "getUvs", NO_PARAMS);
-    }
-
-    /**
      * Returns the source base positions, the space the editable mesh shares.
      *
      * @param source the ArtMesh source
@@ -163,17 +152,6 @@ final class NativeAutoMeshWrite {
      */
     static float[] sourcePositions(final Object source) throws ReflectiveOperationException {
         return (float[]) call(source, "getPositions", NO_PARAMS);
-    }
-
-    /**
-     * Returns the source triangle indices.
-     *
-     * @param source the ArtMesh source
-     * @return the indices, three per triangle
-     * @throws ReflectiveOperationException when the host carries no index accessor
-     */
-    static int[] sourceIndices(final Object source) throws ReflectiveOperationException {
-        return (int[]) call(source, "getIndices", NO_PARAMS);
     }
 
     /**

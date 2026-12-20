@@ -3,7 +3,7 @@ package dev.turboism.shell;
 import dev.turboism.mapping.verification.CubismEditorReleaseDetector;
 import dev.turboism.sdk.ui.window.TurboismWindowFactory;
 import dev.turboism.ui.host.EdtDispatch;
-import java.awt.Desktop;
+import dev.turboism.ui.host.SystemDirectoryOpener;
 import java.awt.Frame;
 import java.awt.GraphicsEnvironment;
 import java.awt.Rectangle;
@@ -104,12 +104,10 @@ final class CoreDialogs {
     static void openDirectory(
             final Window owner, final String title, final Path directory, final String failureMessage) {
         try {
-            if (directory == null
-                    || !Desktop.isDesktopSupported()
-                    || !Desktop.getDesktop().isSupported(Desktop.Action.OPEN)) {
-                throw new IOException("desktop unavailable");
+            if (directory == null) {
+                throw new IOException("directory unavailable");
             }
-            Desktop.getDesktop().open(directory.toFile());
+            SystemDirectoryOpener.open(directory);
         } catch (IOException | UnsupportedOperationException | IllegalArgumentException failure) {
             message(owner, title, failureMessage);
         }

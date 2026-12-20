@@ -8,7 +8,6 @@ import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -79,9 +78,10 @@ public final class NativeArtMeshTopologyWrite {
             NativeAutoMeshWrite.fireTopologyWillChange(source);
             NativeAutoMeshWrite.verifySource(source, false);
             NativeAutoMeshWrite.applyToSource(source, editableMesh, pointsXY, edgePairs);
-            if (Arrays.equals(pointsXY, NativeAutoMeshWrite.sourcePositions(source))) {
-                resolver.invoke(SET_SOURCE_UVS, source, uvs.clone());
-            }
+            // Apply the caller's UVs in the base position space the fresh mesh carries. The native
+            // source-update action remaps old UVs from its own fresh mesh and cannot know a solver's
+            // new correspondence, so skipping this step leaves old UVs alongside new topology.
+            resolver.invoke(SET_SOURCE_UVS, source, uvs.clone());
             verifyAfterReplace(source);
             NativeAutoMeshWrite.publishSourceChange(source, null);
             return true;

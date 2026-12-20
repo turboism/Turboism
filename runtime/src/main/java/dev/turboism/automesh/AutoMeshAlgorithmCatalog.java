@@ -48,7 +48,6 @@ public final class AutoMeshAlgorithmCatalog implements AutoMeshSessionAlgorithms
                 NATIVE_DESCRIPTION,
                 List.of(),
                 List.of(),
-                false,
                 null);
     }
 

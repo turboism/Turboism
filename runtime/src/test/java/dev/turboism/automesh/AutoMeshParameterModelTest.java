@@ -192,12 +192,36 @@ class AutoMeshParameterModelTest {
                         "The Editor's built-in mesh generator.",
                         List.of(),
                         List.of(),
-                        false,
                         null),
                 Map.of());
 
         assertTrue(model.rows().isEmpty(), "the native generator declares no parameter");
         assertTrue(model.valid(), "an empty model is valid");
+    }
+
+    @Test
+    void nestedDescriptorsUseFieldControlsAndCanonicalJsonValidation() {
+        final AutoMeshParameterModel model = new AutoMeshParameterModel(
+                new AutoMeshAlgorithm(
+                        "plugin.nested",
+                        "Nested",
+                        "",
+                        List.of(new AlgorithmParameterDescriptor.ObjectParameter(
+                                "config",
+                                "Config",
+                                "",
+                                List.of(new AlgorithmParameterDescriptor.IntParameter(
+                                        "threshold", "Threshold", "", 1, 10, 1, 5)))),
+                        List.of(),
+                        (request, cancellation) -> AutoMeshResult.Cancelled.INSTANCE),
+                Map.of());
+
+        assertEquals(AutoMeshParameterModel.Control.FIELD, model.rows().get(0).control());
+        assertTrue(model.set("config", "{\"threshold\":7}"));
+        assertEquals("{\"threshold\":7}", model.values().get("config"));
+        assertFalse(model.set("config", "{\"threshold\":11}"));
+        assertEquals("{\"threshold\":7}", model.values().get("config"));
+        assertTrue(rowOf(model, "config").invalid());
     }
 
     private static AutoMeshParameterModel.Row rowOf(final AutoMeshParameterModel model, final String parameterId) {
@@ -229,7 +253,6 @@ class AutoMeshParameterModelTest {
                                 "fast"),
                         new AlgorithmParameterDescriptor.TextParameter("tag", "Tag", "Free label.", 5, "")),
                 List.of(new AlgorithmPreset("Dense", Map.of("density", "96"))),
-                false,
                 (AutoMeshRequest request, CancellationToken cancellation) -> AutoMeshResult.Cancelled.INSTANCE);
     }
 }

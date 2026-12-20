@@ -8,8 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.turboism.automesh.host.AutoMeshFunnel;
 import dev.turboism.automesh.host.AutoMeshResolvedTarget;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
-import dev.turboism.sdk.cubism.id.ParameterBindingPointId;
-import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.mesh.automesh.AlgorithmParameterDescriptor;
 import dev.turboism.sdk.cubism.mesh.automesh.AlgorithmPreset;
 import dev.turboism.sdk.cubism.mesh.automesh.AutoMeshAlgorithm;
@@ -19,17 +17,11 @@ import dev.turboism.sdk.cubism.mesh.automesh.AutoMeshRequest;
 import dev.turboism.sdk.cubism.mesh.automesh.AutoMeshResult;
 import dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot;
 import dev.turboism.sdk.cubism.model.ArtMeshGeometry;
-import dev.turboism.sdk.cubism.model.ParameterBinding;
-import dev.turboism.sdk.cubism.model.ParameterBindingFamily;
-import dev.turboism.sdk.cubism.model.ParameterBindingPoint;
-import dev.turboism.sdk.cubism.model.ParameterBindingTarget;
 import dev.turboism.sdk.cubism.model.Point2;
-import dev.turboism.sdk.cubism.model.TexturePixels;
 import dev.turboism.test.fake.FakeDrawable;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -58,18 +50,12 @@ class AutoMeshDispatchTest {
     /** Algorithm sleep that outlasts the over-budget timeout of the matching test. */
     private static final Duration OVER_BUDGET_SLEEP = Duration.ofSeconds(5);
 
+    /** Deadline that stops a cancellation-observing test compute after the timeout settles. */
+    private static final Duration TOKEN_OBSERVE_BUDGET = Duration.ofSeconds(2);
+
     private static final AlgorithmParameterDescriptor.DoubleParameter SCALE =
             new AlgorithmParameterDescriptor.DoubleParameter("scale", "Scale", "", 0.0d, 2.0d, 0.1d, 2, 1.0d);
     private static final AlgorithmPreset FINE = new AlgorithmPreset("Fine", Map.of("scale", "1.2"));
-
-    /** Raster width the texture double publishes. */
-    private static final int TEXTURE_WIDTH = 64;
-
-    /** Raster height the texture double publishes. */
-    private static final int TEXTURE_HEIGHT = 32;
-
-    /** uv-to-pixel scale the texture double publishes, so the pixels differ from the uvs. */
-    private static final double TEXTURE_SCALE = 2.0d;
 
     private final AutoMeshAlgorithmCatalog catalog = new AutoMeshAlgorithmCatalog();
     private final FakeAutoMeshWrite write = new FakeAutoMeshWrite();
@@ -134,20 +120,60 @@ class AutoMeshDispatchTest {
     }
 
     @Test
-    void everyLayoutCarriesTheTextureItsOwnRequestReceived() throws Exception {
-        select(algorithm((request, cancellation) -> new AutoMeshResult.Success(request.geometry(), "")));
-        final StubDrawable textured = new StubDrawable("ArtMesh1");
-        textured.texture = Optional.of(texture());
-        final StubDrawable plain = new StubDrawable("ArtMesh2");
+    void requestAndWriteUseSourceBasePositionsInsteadOfCurrentKeyform() throws Exception {
+        final ArtMeshGeometry base = new ArtMeshGeometry(
+                List.of(new Point2(0.0f, 0.0f), new Point2(4.0f, 0.0f), new Point2(0.0f, 4.0f)),
+                triangle().uvs(),
+                List.of(0, 1, 2));
+        final List<AutoMeshRequest> received = new CopyOnWriteArrayList<>();
+        select(algorithm((request, cancellation) -> {
+            received.add(request);
+            return new AutoMeshResult.Success(request.geometry(), "one");
+        }));
+        final StubDrawable target = new StubDrawable("ArtMesh1");
+        target.currentGeometry = triangle();
+        target.sourceGeometry = base;
 
-        await(dispatch().dispatch(selection, targetsOf(textured, plain)));
+        final DispatchResult result = await(dispatch().dispatch(selection, targetsOf(target)));
 
-        final AutoMeshWrite<AutoMeshResolvedTarget> requested = write.writes().get(0);
-        final TexturePixels written = requested.layouts().get(0).texture().orElseThrow();
-        assertEquals(TEXTURE_WIDTH, written.width());
-        assertEquals(TEXTURE_HEIGHT, written.height());
-        assertEquals(TEXTURE_SCALE, written.uvToPixel()[0]);
-        assertEquals(Optional.empty(), requested.layouts().get(1).texture(), "a geometry-only run carries no texture");
+        assertEquals(DispatchResult.Status.APPLIED, result.status());
+        assertEquals(base.positions(), received.get(0).geometry().positions());
+        assertEquals(
+                base.positions(),
+                write.writes().get(0).layouts().get(0).geometry().positions());
+    }
+
+    @Test
+    void batchComputeReceivesEveryTargetInSelectionOrder() throws Exception {
+        final List<String> batchTargets = new CopyOnWriteArrayList<>();
+        select(algorithm(new AutoMeshCompute() {
+            @Override
+            public AutoMeshResult compute(
+                    final AutoMeshRequest request, final dev.turboism.sdk.plugin.CancellationToken cancellation) {
+                throw new AssertionError("the batch override must own this run");
+            }
+
+            @Override
+            public List<AutoMeshResult> computeBatch(
+                    final List<AutoMeshRequest> requests,
+                    final dev.turboism.sdk.plugin.CancellationToken cancellation) {
+                requests.forEach(request -> batchTargets.add(request.targetId()));
+                return requests.stream()
+                        .map(request -> (AutoMeshResult) new AutoMeshResult.Success(
+                                request.geometry().withVertexPosition(0, 3.0f, 4.0f), "batch"))
+                        .toList();
+            }
+        }));
+        final StubDrawable first = new StubDrawable("ArtMesh1");
+        final StubDrawable second = new StubDrawable("ArtMesh2");
+
+        final DispatchResult result = await(dispatch().dispatch(selection, targetsOf(first, second)));
+
+        assertEquals(DispatchResult.Status.APPLIED, result.status());
+        assertEquals(List.of("ArtMesh1", "ArtMesh2"), batchTargets);
+        assertEquals(
+                new Point2(3.0f, 4.0f),
+                write.writes().get(0).layouts().get(1).geometry().positions().get(0));
     }
 
     @Test
@@ -262,18 +288,19 @@ class AutoMeshDispatchTest {
     }
 
     @Test
-    void unreadableKeyformStateStillRefusesABoundTarget() {
+    void unreadableBaseGeometryRefusesTheRunBeforeCompute() {
         final RecordingAlgorithm algorithm = new RecordingAlgorithm();
         select(algorithm(algorithm.compute()));
-        final StubDrawable bound = new StubDrawable("ArtMesh1");
-        bound.authoringSnapshotUnavailable = true;
-        bound.bindings.add(binding("ArtMesh1"));
+        final StubDrawable target = new StubDrawable("ArtMesh1");
+        target.authoringSnapshotUnavailable = true;
 
         final DispatchOutcome.Refused refused =
-                assertInstanceOf(DispatchOutcome.Refused.class, dispatch().dispatch(selection, targetsOf(bound)));
+                assertInstanceOf(DispatchOutcome.Refused.class, dispatch().dispatch(selection, targetsOf(target)));
 
-        assertEquals(AutoMeshDispatch.REASON_KEYFORM_UNREADABLE, refused.reasonCode());
-        assertEquals(0, algorithm.calls.get());
+        assertEquals(AutoMeshDispatch.REASON_BASE_GEOMETRY_UNREADABLE, refused.reasonCode());
+        assertTrue(refused.message().contains("ArtMesh1"), refused.message());
+        assertEquals(0, algorithm.calls.get(), "a refused target must not start compute");
+        assertEquals(0, write.calls(), "a refused target must write nothing");
     }
 
     @Test
@@ -345,6 +372,81 @@ class AutoMeshDispatchTest {
         assertEquals(0, write.calls());
     }
 
+    @Test
+    void overBudgetAlgorithmReceivesCancellationSignal() throws Exception {
+        final CountDownLatch finished = new CountDownLatch(1);
+        select(algorithm((request, cancellation) -> {
+            final long deadline = System.nanoTime() + TOKEN_OBSERVE_BUDGET.toNanos();
+            while (!cancellation.isCancellationRequested() && System.nanoTime() < deadline) {
+                Thread.onSpinWait();
+            }
+            finished.countDown();
+            return new AutoMeshResult.Success(triangle(), "");
+        }));
+        final StubDrawable target = new StubDrawable("ArtMesh1");
+
+        final DispatchResult result = await(dispatch(Duration.ofMillis(50)).dispatch(selection, targetsOf(target)));
+
+        assertEquals(DispatchResult.Status.REJECTED, result.status());
+        assertTrue(finished.await(AWAIT_SECONDS, TimeUnit.SECONDS), "timeout must cancel the compute token");
+        assertEquals(0, write.calls());
+    }
+
+    @Test
+    void geometryWithoutTrianglesLeavesEveryTargetUntouched() throws Exception {
+        select(algorithm((request, cancellation) -> new AutoMeshResult.Success(
+                new ArtMeshGeometry(triangle().positions(), triangle().uvs(), List.of()), "")));
+        final StubDrawable target = new StubDrawable("ArtMesh1");
+
+        final DispatchResult result = await(dispatch().dispatch(selection, targetsOf(target)));
+
+        assertEquals(DispatchResult.Status.REJECTED, result.status());
+        assertTrue(result.message().contains("without triangles"), result.message());
+        assertEquals(0, write.calls());
+    }
+
+    @Test
+    void degenerateTriangleLeavesEveryTargetUntouched() throws Exception {
+        select(algorithm((request, cancellation) -> new AutoMeshResult.Success(
+                new ArtMeshGeometry(
+                        List.of(new Point2(0.0f, 0.0f), new Point2(1.0f, 0.0f), new Point2(2.0f, 0.0f)),
+                        List.of(new Point2(0.0f, 0.0f), new Point2(1.0f, 0.0f), new Point2(0.0f, 1.0f)),
+                        List.of(0, 1, 2)),
+                "")));
+        final StubDrawable target = new StubDrawable("ArtMesh1");
+
+        final DispatchResult result = await(dispatch().dispatch(selection, targetsOf(target)));
+
+        assertEquals(DispatchResult.Status.REJECTED, result.status());
+        assertTrue(result.message().contains("degenerate"), result.message());
+        assertEquals(0, write.calls());
+    }
+
+    @Test
+    void unreferencedVertexLeavesEveryTargetUntouched() throws Exception {
+        select(algorithm((request, cancellation) -> new AutoMeshResult.Success(
+                new ArtMeshGeometry(
+                        List.of(
+                                new Point2(0.0f, 0.0f),
+                                new Point2(1.0f, 0.0f),
+                                new Point2(0.0f, 1.0f),
+                                new Point2(1.0f, 1.0f)),
+                        List.of(
+                                new Point2(0.0f, 0.0f),
+                                new Point2(1.0f, 0.0f),
+                                new Point2(0.0f, 1.0f),
+                                new Point2(1.0f, 1.0f)),
+                        List.of(0, 1, 2)),
+                "")));
+        final StubDrawable target = new StubDrawable("ArtMesh1");
+
+        final DispatchResult result = await(dispatch().dispatch(selection, targetsOf(target)));
+
+        assertEquals(DispatchResult.Status.REJECTED, result.status());
+        assertTrue(result.message().contains("unreferenced"), result.message());
+        assertEquals(0, write.calls());
+    }
+
     private void select(final AutoMeshAlgorithm algorithm) {
         catalog.register(algorithm, PLUGIN_ID, PLUGIN_GENERATION, () -> true);
         catalog.select(algorithm.id());
@@ -383,7 +485,7 @@ class AutoMeshDispatchTest {
     }
 
     private static AutoMeshAlgorithm algorithm(final AutoMeshCompute compute) {
-        return new AutoMeshAlgorithm("mesh", "Mesh", "", List.of(SCALE), List.of(FINE), false, compute);
+        return new AutoMeshAlgorithm("mesh", "Mesh", "", List.of(SCALE), List.of(FINE), compute);
     }
 
     private static ArtMeshGeometry triangle() {
@@ -391,20 +493,6 @@ class AutoMeshDispatchTest {
                 List.of(new Point2(0.0f, 0.0f), new Point2(1.0f, 0.0f), new Point2(0.0f, 1.0f)),
                 List.of(new Point2(0.0f, 0.0f), new Point2(1.0f, 0.0f), new Point2(0.0f, 1.0f)),
                 List.of(0, 1, 2));
-    }
-
-    /** Texture double whose uv-to-pixel affine scales the uvs, so pixels differ from uvs. */
-    private static TexturePixels texture() {
-        final double[] uvToPixel = {TEXTURE_SCALE, 0.0d, 0.0d, 0.0d, TEXTURE_SCALE, 0.0d};
-        return new TexturePixels(TEXTURE_WIDTH, TEXTURE_HEIGHT, new int[TEXTURE_WIDTH * TEXTURE_HEIGHT], uvToPixel);
-    }
-
-    private static ParameterBinding binding(final String artMeshId) {
-        return new ParameterBinding(
-                ParameterBindingTarget.artMesh(new ArtMeshId(artMeshId)),
-                new ParameterId("ParamAngleX"),
-                ParameterBindingFamily.KEYFORM_GRID,
-                List.of(new ParameterBindingPoint(new ParameterBindingPointId("point-1"), 0.0f)));
     }
 
     private static Thread thread(final Runnable runnable, final String name) {
@@ -432,9 +520,9 @@ class AutoMeshDispatchTest {
      */
     private static final class StubDrawable extends FakeDrawable {
 
-        private final ArtMeshGeometry geometry = triangle();
+        private ArtMeshGeometry currentGeometry = triangle();
+        private ArtMeshGeometry sourceGeometry = currentGeometry;
         private boolean authoringSnapshotUnavailable;
-        private Optional<TexturePixels> texture = Optional.empty();
 
         private StubDrawable(final String id) {
             super(id);
@@ -442,12 +530,7 @@ class AutoMeshDispatchTest {
 
         @Override
         public ArtMeshGeometry geometry() {
-            return geometry;
-        }
-
-        @Override
-        public Optional<TexturePixels> texturePixels() {
-            return texture;
+            return currentGeometry;
         }
 
         @Override
@@ -458,10 +541,10 @@ class AutoMeshDispatchTest {
             return new ArtMeshAuthoringSnapshot(
                     id(),
                     "source-guid",
-                    geometry,
+                    sourceGeometry,
                     List.of(),
                     List.of(),
-                    List.of(new ArtMeshAuthoringSnapshot.Form("form-0", geometry.positions(), 0)),
+                    List.of(new ArtMeshAuthoringSnapshot.Form("form-0", currentGeometry.positions(), 0)),
                     List.of());
         }
     }

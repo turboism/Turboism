@@ -1,13 +1,13 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.turbo-mesh
-version: 0.1.4
+version: 0.1.5
 kind: feature
 status: preview
 delivery: store-candidate
 category: modeling
 tags: mesh, artmesh, editing
-turboismApi: "[0.70.7,)"
+turboismApi: "[0.70.17,)"
 requiresCubism: true
 interface: embedded
 ---
@@ -20,11 +20,11 @@ Custom ArtMesh point placement: curvature-aware boundary resampling, autonomous 
 
 | Detail | Value |
 |---|---|
-| Version | `0.1.4` |
+| Version | `0.1.5` |
 | Plugin ID | `dev.turboism.plugin.turbo-mesh` |
 | Category | `modeling` |
 | Tags | mesh, artmesh, editing |
-| Turboism API | `[0.70.7,)` |
+| Turboism API | `[0.70.17,)` |
 | Requires Cubism | Yes |
 | Interface | `embedded` |
 | License | Project License |
@@ -39,7 +39,7 @@ Custom ArtMesh point placement: curvature-aware boundary resampling, autonomous 
 
 ## Requirements and compatibility
 
-- **Turboism API:** `[0.70.7,)`.
+- **Turboism API:** `[0.70.17,)`.
 - **Cubism:** Requires Cubism. Turboism currently admits exact reviewed Editor artifacts `5.2.03`, `5.3.02`, and `5.3.03`; this plugin exposes each host-facing feature only when its declared services and capabilities are available.
 - **Interface mode:** `embedded`.
 - **Plugin dependencies:** None declared.
@@ -139,8 +139,8 @@ Plugin lifecycle and failure records can appear in Turboism's session log and Cu
 ## Status and limitations
 
 - **Status:** Preview.
-- The geometry write targets the **current keyform** only. Re-placing a mesh that is already deformed on other keyforms changes its vertex count and those keyforms do not re-map automatically — place points before deforming, or verify on a copy first.
-- The placement domain is derived from the mesh's existing UV footprint (hole-aware, topology-preserving). Texture alpha-aware placement is a planned extension once a reviewed pixel-read surface exists.
+- The context-menu re-placement targets the **current keyform** only. Re-placing a mesh that is already deformed on other keyforms changes its vertex count and those keyforms do not re-map automatically — place points before deforming, or verify on a copy first. Auto Mesh Generate algorithms write the layout through the runtime, which keeps every stored form.
+- The placement domain is derived from the mesh's existing UV footprint (hole-aware, topology-preserving). The region algorithm reads texture pixels when the host exposes them; texture alpha-aware placement in the context-menu workflow remains a planned extension once a reviewed pixel-read surface exists.
 
 ## Troubleshooting
 
@@ -151,6 +151,10 @@ Plugin lifecycle and failure records can appear in Turboism's session log and Cu
 | Nothing changes on a mesh | Confirm the mesh has a valid triangle topology and is not locked. |
 
 ## Changelog
+
+### 0.1.5
+
+- Adapt to the completed auto-mesh SDK contract: return the layout directly and keep every stored keyform through the Editor remap. Raise the API floor to `0.70.17`.
 
 ### 0.1.4
 

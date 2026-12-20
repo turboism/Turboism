@@ -100,7 +100,6 @@ public final class SemanticTopologyAlgorithm {
     private static final int MIN_SOLVE_PADDING_PX = 8;
     private static final int MARGIN_PADDING_SLACK_PX = 6;
     private static final String VIOLATION_DELIMITER = "; ";
-    private static final boolean SUPPORTS_MULTI_KEYFORM = false;
 
     private SemanticTopologyAlgorithm() {}
 
@@ -118,7 +117,6 @@ public final class SemanticTopologyAlgorithm {
                 localization.text(DESCRIPTION_KEY),
                 parameters,
                 presets(localization),
-                SUPPORTS_MULTI_KEYFORM,
                 new SemanticCompute(localization, parameters));
     }
 
@@ -296,10 +294,7 @@ public final class SemanticTopologyAlgorithm {
             final TopologyPrimitive primitive, final AlgorithmParameters values, final AutoMeshRequest request) {
         final double outerMarginPx = values.decimal(PARAMETER_OUTER_MARGIN_PX);
         final int alphaThreshold = values.integer(PARAMETER_ALPHA_THRESHOLD);
-        final int configuredMax = values.integer(PARAMETER_MAX_VERTICES);
-        final int maxVertices = request.hasVertexTarget()
-                ? Math.max(DeclarativeMeshRecipe.MIN_MAX_VERTICES, Math.min(configuredMax, request.vertexTarget()))
-                : configuredMax;
+        final int maxVertices = values.integer(PARAMETER_MAX_VERTICES);
         final ConcentricRadialSpec radialSpec = primitive == TopologyPrimitive.CONCENTRIC_RADIAL
                 ? new ConcentricRadialSpec(
                         null,

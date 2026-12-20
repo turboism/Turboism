@@ -127,6 +127,38 @@ class RuntimeAutoMeshAlgorithmRegistryTest {
     }
 
     @Test
+    void pluginReadsAndStoresPresetsAndParameterValues() {
+        final AutoMeshSelectionState selection = new AutoMeshSelectionState(catalog);
+        final RuntimeAutoMeshAlgorithmRegistry registry = new RuntimeAutoMeshAlgorithmRegistry(
+                "plugin", 1L, PermissionChecker.allowAll(), true, catalog, selection);
+        registry.register(algorithm("fine"));
+
+        assertEquals(Map.of("scale", "1"), registry.parameterValues("fine"));
+        assertEquals(
+                List.of("Fine"),
+                registry.presets("fine").stream().map(AlgorithmPreset::name).toList());
+        assertTrue(registry.selectedPresetName("fine").isEmpty());
+
+        registry.selectPreset("fine", "Fine");
+        assertEquals(Optional.of("Fine"), registry.selectedPresetName("fine"));
+        assertEquals(Map.of("scale", "1.2"), registry.parameterValues("fine"));
+
+        registry.setParameterValue("fine", "scale", "1.4");
+        assertEquals(Optional.of("Fine"), registry.selectedPresetName("fine"));
+        assertEquals("1.4", registry.parameterValues("fine").get("scale"));
+        assertEquals("1.4", registry.presets("fine").get(0).values().get("scale"));
+
+        registry.setParameterValues("fine", Map.of("scale", "1.4"));
+        assertEquals("1.4", registry.parameterValues("fine").get("scale"));
+        assertEquals(Optional.of("Fine"), registry.selectedPresetName("fine"));
+        assertThrows(IllegalArgumentException.class, () -> registry.selectPreset("missing", "Fine"));
+        assertThrows(
+                IllegalArgumentException.class, () -> registry.parameterValues(AutoMeshAlgorithm.NATIVE_ALGORITHM_ID));
+        assertThrows(IllegalArgumentException.class, () -> registry.setParameterValue("fine", "unknown", "1"));
+        assertThrows(SecurityException.class, () -> denied().setParameterValues("fine", Map.of()));
+    }
+
+    @Test
     void capabilityAndPermissionGateRegistrationAndSelection() {
         final RuntimeAutoMeshAlgorithmRegistry noCapability =
                 new RuntimeAutoMeshAlgorithmRegistry("plugin", 1L, PermissionChecker.allowAll(), false, catalog);
@@ -145,6 +177,17 @@ class RuntimeAutoMeshAlgorithmRegistryTest {
         assertEquals(List.of("native"), ids(catalog.algorithms()));
     }
 
+    private RuntimeAutoMeshAlgorithmRegistry denied() {
+        return new RuntimeAutoMeshAlgorithmRegistry(
+                "plugin",
+                3L,
+                (permission, operation) -> {
+                    throw new SecurityException(permission);
+                },
+                true,
+                catalog);
+    }
+
     private RuntimeAutoMeshAlgorithmRegistry registry(final String pluginId, final long generation) {
         return new RuntimeAutoMeshAlgorithmRegistry(pluginId, generation, PermissionChecker.allowAll(), true, catalog);
     }
@@ -160,7 +203,6 @@ class RuntimeAutoMeshAlgorithmRegistryTest {
                 "",
                 List.of(SCALE),
                 List.of(new AlgorithmPreset("Fine", Map.of("scale", "1.20"))),
-                false,
                 (request, cancellation) -> AutoMeshResult.Cancelled.INSTANCE);
     }
 }

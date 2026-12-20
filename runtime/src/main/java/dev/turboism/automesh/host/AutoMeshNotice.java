@@ -6,13 +6,20 @@ import java.util.Objects;
  * One user-facing message the guarded Auto Mesh Generate entry reports.
  *
  * <p>The guard runs inside host bytecode, so it may not touch a dialog directly. It publishes an
- * immutable notice instead, and the composition layer renders it through the Editor's own status
- * surface.</p>
+ * immutable notice instead. The composition layer renders every notice through the Editor's own
+ * status surface, and {@link #popup()} states whether the runtime must also show an error
+ * dialog.</p>
  *
  * @param severity how the host must render the notice
  * @param message the already-localized text
+ * @param popup {@code true} when the runtime must also show an error dialog
  */
-public record AutoMeshNotice(Severity severity, String message) {
+public record AutoMeshNotice(Severity severity, String message, boolean popup) {
+
+    /** Creates a status-bar-only notice. */
+    public AutoMeshNotice(final Severity severity, final String message) {
+        this(severity, message, false);
+    }
 
     public AutoMeshNotice {
         severity = Objects.requireNonNull(severity, "severity");

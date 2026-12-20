@@ -1,13 +1,13 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.turbo-mesh
-version: 0.1.4
+version: 0.1.5
 kind: feature
 status: preview
 delivery: store-candidate
 category: modeling
 tags: mesh, artmesh, editing
-turboismApi: "[0.70.7,)"
+turboismApi: "[0.70.17,)"
 requiresCubism: true
 interface: embedded
 ---
@@ -20,11 +20,11 @@ interface: embedded
 
 | 条目 | 值 |
 |---|---|
-| 版本 | `0.1.4` |
+| 版本 | `0.1.5` |
 | 插件 ID | `dev.turboism.plugin.turbo-mesh` |
 | 分类 | `modeling` |
 | 标签 | mesh, artmesh, editing |
-| Turboism API | `[0.70.7,)` |
+| Turboism API | `[0.70.17,)` |
 | 依赖 Cubism | 是 |
 | 界面模式 | `embedded` |
 | 许可证 | Project License |
@@ -39,7 +39,7 @@ interface: embedded
 
 ## 要求与兼容性
 
-- **Turboism API：**`[0.70.7,)`。
+- **Turboism API：**`[0.70.17,)`。
 - **Cubism：** 需要 Cubism。Turboism 当前仅承认经过审查的精确 Editor 工件 `5.2.03`、`5.3.02` 与 `5.3.03`；本插件只在其声明的服务与能力可用时才暴露对应宿主功能。
 - **界面模式：**`embedded`。
 - **插件依赖：** 未声明。
@@ -132,8 +132,8 @@ interface: embedded
 ## 状态与限制
 
 - **状态：** Preview。
-- 几何写入只作用于**当前 keyform**。对已在其他 keyform 上形变的网格重新布点会改变顶点数，那些 keyform 不会自动重映射——请在形变前布点，或先在副本上验证。
-- 布点域取自网格现有 UV 轮廓（支持镂空、保持拓扑）。纹理 alpha 感知布点作为后续扩展，待受审的像素读取面落地后提供。
+- 右键“重新布点”只作用于**当前 keyform**。对已在其他 keyform 上形变的网格重新布点会改变顶点数，那些 keyform 不会自动重映射——请在形变前布点，或先在副本上验证。自动网格生成算法通过运行时写回布局时，会保留所有已存储的 keyform。
+- 布点域取自网格现有 UV 轮廓（支持镂空、保持拓扑）。宿主提供纹理像素时，区域算法会读取像素；右键流程中的纹理 alpha 感知布点仍作为后续扩展，待受审的像素读取面落地后提供。
 
 ## 故障排除
 

@@ -105,7 +105,7 @@ final class AutoMeshParameterControl {
         if (descriptor instanceof AlgorithmParameterDescriptor.EnumParameter enumeration) {
             return combo(enumeration, value, onEdit);
         }
-        return field((AlgorithmParameterDescriptor.TextParameter) descriptor, value, onEdit);
+        return field(descriptor, value, onEdit);
     }
 
     private static AutoMeshParameterControl stepper(
@@ -175,11 +175,13 @@ final class AutoMeshParameterControl {
     }
 
     private static AutoMeshParameterControl field(
-            final AlgorithmParameterDescriptor.TextParameter descriptor,
-            final String value,
-            final Consumer<String> onEdit) {
+            final AlgorithmParameterDescriptor descriptor, final String value, final Consumer<String> onEdit) {
         final JTextField text = new JTextField(value, FIELD_COLUMNS);
-        text.setDocument(new BoundedPlainDocument(descriptor.maxLength()));
+        final int maxLength = descriptor instanceof AlgorithmParameterDescriptor.TextParameter textParameter
+                ? textParameter.maxLength()
+                : AlgorithmParameterDescriptor.MAX_STRUCTURED_VALUE_LENGTH;
+        text.setDocument(new BoundedPlainDocument(maxLength));
+        text.setText(value);
         final AutoMeshParameterControl[] self = new AutoMeshParameterControl[1];
         text.addActionListener(event -> self[0].report(onEdit, text.getText()));
         text.addFocusListener(new CommitOnFocusLoss(text, committed -> self[0].report(onEdit, committed)));

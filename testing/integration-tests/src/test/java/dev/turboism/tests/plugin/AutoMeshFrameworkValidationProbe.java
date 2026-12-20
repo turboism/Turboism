@@ -15,6 +15,7 @@ import dev.turboism.sdk.cubism.model.Drawable;
 import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.cubism.model.TexturePixels;
 import dev.turboism.sdk.plugin.PluginContext;
+import java.awt.Window;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -29,6 +30,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import javax.swing.JDialog;
 import javax.swing.SwingUtilities;
 
 /**
@@ -134,6 +136,10 @@ public final class AutoMeshFrameworkValidationProbe implements CubismPlugin {
     private static final String GUARD_ATTACH_KEY = "turboism.automesh.attach";
 
     private static final String FUNCTION_TYPE = "java.util.function.Function";
+
+    /** Stable window name the runtime sets on every Auto Mesh error dialog. */
+    static final String ERROR_DIALOG_MARKER = "turboism.automesh.error-dialog";
+
     private static final String ABSENT = "<absent>";
     private static final String ABSENT_SKIPPED = "<absent: skipped>";
     private static final String REVIEWED_RELEASE_CODE = "a reviewed compact release code";
@@ -332,9 +338,6 @@ public final class AutoMeshFrameworkValidationProbe implements CubismPlugin {
             result.put(
                     "algorithm" + KEY_SEPARATOR + id + ".parameters",
                     Integer.toString(found.parameters().size()));
-            result.put(
-                    "algorithm" + KEY_SEPARATOR + id + ".supportsMultiKeyform",
-                    Boolean.toString(found.supportsMultiKeyform()));
         }
         record(
                 "registry.nativeIsNative",
@@ -501,9 +504,9 @@ public final class AutoMeshFrameworkValidationProbe implements CubismPlugin {
     /**
      * Runs one custom algorithm through the real funnel and verifies its whole contract.
      *
-     * <p>The preset list is recorded rather than applied: the SDK exposes no preset-selection call,
-     * so only the selector row can change a preset. The run therefore uses the algorithm's declared
-     * default values, and the recorded preset names prove the declaration reached the SDK.</p>
+     * <p>The preset list is recorded, but this probe runs the declared default values. The
+     * recorded preset names prove the declaration reached the SDK, and the runtime tests cover
+     * preset selection through the registry.</p>
      */
     private void checkOneCustomRun(final Path dumpRoot, final AutoMeshAlgorithm algorithm) throws Exception {
         final Optional<Drawable> target = firstProbeTarget();
@@ -541,6 +544,7 @@ public final class AutoMeshFrameworkValidationProbe implements CubismPlugin {
                     "refused: " + lastHistoryLabel(),
                     AutoMeshProbeStatus.INFO);
             result.put("custom" + KEY_SEPARATOR + label + ".refused", "true");
+            dismissRefusalPopup("custom" + KEY_SEPARATOR + sanitize(label), false);
             registry().select(NATIVE_ALGORITHM_ID);
             return;
         }
@@ -677,6 +681,7 @@ public final class AutoMeshFrameworkValidationProbe implements CubismPlugin {
                 applied ? "applied" : "refused",
                 statusOf(applied));
         if (!applied) {
+            dismissRefusalPopup("multiKeyform", false);
             return;
         }
         final ArtMeshAuthoringSnapshot after = authoringOf(id);
@@ -759,6 +764,7 @@ public final class AutoMeshFrameworkValidationProbe implements CubismPlugin {
                     Integer.toString(children),
                     statusOf(children > nativeChildren));
             final NativeAutoMeshPopup.Capture capture = onUi(() -> NativeAutoMeshPopup.capture(popup, dumpRoot));
+            recordRefusalPopup("refusal", true);
             if (capture.file().isPresent()) {
                 result.put("selector.screenshot", capture.file().orElseThrow().toString());
                 record(
@@ -1178,6 +1184,93 @@ public final class AutoMeshFrameworkValidationProbe implements CubismPlugin {
         return value.isBlank() ? fallback : value;
     }
 
+    /**
+     * Reports whether one window carries the stable Auto Mesh error-dialog marker.
+     *
+     * <p>The probe cannot link runtime classes, so it matches the published window name instead of
+     * the localized dialog title.</p>
+     *
+     * @param window the window to inspect
+     * @return {@code true} when the visible dialog carries the marker
+     */
+    static boolean isTurboismErrorDialog(final Window window) {
+        return window instanceof JDialog dialog && dialog.isShowing() && isTurboismErrorDialogMarker(dialog.getName());
+    }
+
+    /**
+     * Reports whether one window name equals the stable Auto Mesh error-dialog marker.
+     *
+     * @param name the window name to inspect
+     * @return {@code true} when the name equals the published marker
+     */
+    static boolean isTurboismErrorDialogMarker(final String name) {
+        return ERROR_DIALOG_MARKER.equals(name);
+    }
+
+    /**
+     * Returns every visible window that carries the Auto Mesh error-dialog marker.
+     *
+     * @param windows the windows to inspect
+     * @return the matching windows in enumeration order
+     */
+    static List<Window> visibleTurboismErrorDialogs(final Window[] windows) {
+        final List<Window> found = new ArrayList<>();
+        for (final Window window : windows) {
+            if (isTurboismErrorDialog(window)) {
+                found.add(window);
+            }
+        }
+        return List.copyOf(found);
+    }
+
+    private int dismissErrorDialogs() throws Exception {
+        return onUi(() -> {
+            final List<Window> dialogs = visibleTurboismErrorDialogs(Window.getWindows());
+            for (final Window dialog : dialogs) {
+                dialog.dispose();
+            }
+            return dialogs.size();
+        });
+    }
+
+    /**
+     * Records and disposes one refusal popup after a step that expects a refusal.
+     *
+     * @param step the result-key suffix naming this refusal step
+     * @param expected whether the step must show the popup to pass
+     */
+    private void recordRefusalPopup(final String step, final boolean expected) throws Exception {
+        final int dismissed = dismissErrorDialogs();
+        result.put("popup" + KEY_SEPARATOR + step + ".dismissed", Integer.toString(dismissed));
+        record(
+                "popup" + KEY_SEPARATOR + step + ".shown",
+                expected ? "a visible marked Auto Mesh error dialog" : "an optional marked Auto Mesh error dialog",
+                Integer.toString(dismissed),
+                expected ? statusOf(dismissed > 0) : AutoMeshProbeStatus.INFO);
+    }
+
+    private void dismissRefusalPopup(final String step, final boolean expected) {
+        try {
+            recordRefusalPopup(step, expected);
+        } catch (Exception failure) {
+            record(
+                    "popup" + KEY_SEPARATOR + step + ".shown",
+                    "a visible marked Auto Mesh error dialog",
+                    describe(failure),
+                    AutoMeshProbeStatus.INFO);
+        }
+    }
+
+    private void dismissRemainingErrorDialogs() {
+        try {
+            final int remaining = dismissErrorDialogs();
+            result.put("popup.remaining", Integer.toString(remaining));
+            record("popup.remaining", "0", Integer.toString(remaining), AutoMeshProbeStatus.INFO);
+        } catch (Exception failure) {
+            record("popup.remaining", "0", describe(failure), AutoMeshProbeStatus.INFO);
+        }
+    }
+
     private void record(
             final String name, final String expected, final String actual, final AutoMeshProbeStatus status) {
         statuses.add(status);
@@ -1191,6 +1284,7 @@ public final class AutoMeshFrameworkValidationProbe implements CubismPlugin {
     }
 
     private void publish(final Path dumpRoot) {
+        dismissRemainingErrorDialogs();
         final boolean exitRequested = Boolean.getBoolean(EXIT_PROPERTY);
         if (exitRequested) {
             recordHostCloseReadiness();

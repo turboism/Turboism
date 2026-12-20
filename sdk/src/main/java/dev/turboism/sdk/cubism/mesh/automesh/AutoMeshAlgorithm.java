@@ -19,9 +19,8 @@ import java.util.Objects;
  * the listing: it has no parameters and no presets (those live in the native panel) and no compute
  * function, because the host performs the work.</p>
  *
- * <p>{@link #supportsMultiKeyform()} states whether the compute function itself consumes the
- * keyform data of a multi-keyform target. The runtime derives each ordinary form's positions from
- * the one returned layout, so the flag reports a compute capability and never gates a run.</p>
+ * <p>The runtime writes every stored keyform from the one returned layout. A compute function
+ * therefore declares no keyform capability and reads no per-keyform data.</p>
  */
 @CubismEditor
 public record AutoMeshAlgorithm(
@@ -30,7 +29,6 @@ public record AutoMeshAlgorithm(
         String description,
         List<AlgorithmParameterDescriptor> parameters,
         List<AlgorithmPreset> presets,
-        boolean supportsMultiKeyform,
         AutoMeshCompute compute) {
 
     /** Reserved id of the Editor's own generator; a plugin can never register it. */
@@ -85,10 +83,6 @@ public record AutoMeshAlgorithm(
         }
         if (nativeAlgorithm && (!parameters.isEmpty() || !presets.isEmpty())) {
             throw new IllegalArgumentException("the native algorithm declares no parameters and no presets");
-        }
-        if (nativeAlgorithm && supportsMultiKeyform) {
-            throw new IllegalArgumentException(
-                    "the native algorithm declares no keyform capability; the host remaps keyforms itself");
         }
     }
 
