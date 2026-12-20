@@ -289,8 +289,9 @@ public final class TurboismAcpPlugin extends AbstractTurboismPlugin {
 
     /** Refreshes the Agent window header after open, create, save, close, or tab switch settles. */
     @SubscribeEvent
-    public void onProjectDocumentLifecycle(final ProjectDocumentLifecycleEvent.After event) {
-        if (event == null || !event.succeeded()) return;
+    public void onProjectDocumentLifecycle(final ProjectDocumentLifecycleEvent event) {
+        // Subscribe to the sealed parent so SelectionObservationPublisher detects demand for SWITCH_ACTIVE.
+        if (!(event instanceof ProjectDocumentLifecycleEvent.After after) || !after.succeeded()) return;
         scheduleActiveProjectRefresh();
     }
 
