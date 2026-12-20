@@ -1,5 +1,6 @@
 package dev.turboism.script.shm;
 
+import dev.turboism.core.runtime.work.FatalErrors;
 import java.io.IOException;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -439,7 +440,8 @@ public final class SharedMemoryArena implements AutoCloseable {
         }
         try {
             BUFFER_CLEANER.clean(mapped);
-        } catch (Throwable ignored) {
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
             // Fall back to JVM Cleaner and deferred deletion
         }
     }
@@ -453,6 +455,7 @@ public final class SharedMemoryArena implements AutoCloseable {
             final Method invokeCleaner = unsafeClass.getMethod(INVOKE_CLEANER_METHOD, ByteBuffer.class);
             return target -> invokeCleaner.invoke(unsafe, target);
         } catch (Throwable unavailable) {
+            FatalErrors.rethrowIfFatal(unavailable);
             return null;
         }
     }
