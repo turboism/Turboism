@@ -110,6 +110,8 @@ OpenCode 1.15.13 はモデル API の認証エラーを `end_turn` とゼロト�
 | `turboism.file.write` | `application` | ローカルのセッション索引とネイティブ Pi セッションを保存し、一時的な MCP 設定ファイルと拡張ファイルを作成します。 |
 | `turboism.process.run` | `application` | 選択したエージェント実行ファイルを起動・管理します。 |
 | `turboism.mcp.connection.read` | `application` | 認証情報を持たない stdio 起動記述子を含む現在の MCP 接続スナップショットを読み取り、エンドポイント変更を購読して接続済みセッションを再接続します。 |
+| `turboism.event.subscribe` | `application` | アクティブなプロジェクトとドキュメントのライフサイクルイベントを購読し、Agent ウィンドウ上部の対象プロジェクト表示を最新に保ちます。 |
+| `turboism.cubism.project.read` | `application` | アクティブな Cubism プロジェクトとドキュメント名を読み取り、Agent ウィンドウ上部に表示します。 |
 | `turboism.cubism.model.read` | `application` | アクティブな Cubism モデルのターゲット SDK バージョンとホスト対応バージョンを読み取り、ACP のターゲット SDK セレクターをエディターとリアルタイム同期します。 |
 | `turboism.cubism.model.write` | `application` | ACP の入力欄でターゲット SDK を切り替えたときにアクティブな Cubism モデルのターゲットバージョンを更新し、エディターのツールバーを再描画します。 |
 

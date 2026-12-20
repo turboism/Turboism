@@ -120,6 +120,8 @@ OpenCode 1.15.13 在模型接口返回鉴权错误时，可能只返回 `end_tur
 | `turboism.file.write` | `application` | 保存本地会话索引和原生 Pi 会话，创建临时 MCP 配置与扩展文件。 |
 | `turboism.process.run` | `application` | 启动并管理所选 Agent 可执行文件。 |
 | `turboism.mcp.connection.read` | `application` | 读取当前 MCP 连接快照（含免凭据 stdio 启动描述符）并订阅端点变化，使已接入会话重连。 |
+| `turboism.event.subscribe` | `application` | 订阅当前工程与文档生命周期事件，使 Agent 窗口顶部目标工程标题保持实时更新。 |
+| `turboism.cubism.project.read` | `application` | 读取当前 Cubism 工程与文档名称，用于在 Agent 窗口顶部显示目标工程。 |
 | `turboism.cubism.model.read` | `application` | 读取当前 Cubism 模型的目标 SDK 版本与宿主支持的版本列表，使 ACP 目标 SDK 选择器与编辑器实时同步。 |
 | `turboism.cubism.model.write` | `application` | 在 ACP 输入框切换目标 SDK 时写回当前 Cubism 模型的目标版本并刷新编辑器工具栏。 |
 
