@@ -1,11 +1,19 @@
 package dev.turboism.script.gateway;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.sdk.plugin.DisposableScope;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
 final class ObjectHandleRegistryTest {
@@ -31,6 +39,8 @@ final class ObjectHandleRegistryTest {
         assertEquals(2, bucketA.size());
         assertSame(targetA1, registry.resolve("owner-a", hA1));
         assertSame(targetB1, registry.resolve("owner-b", hB1));
+        assertEquals("owner-a", registry.ownerOf(hA1));
+        assertNull(registry.ownerOf(-1L));
 
         // Cross-owner handle access or cross-owner release must be rejected / ignored
         assertThrows(IllegalArgumentException.class, () -> registry.resolve("owner-b", hA1));
@@ -50,5 +60,55 @@ final class ObjectHandleRegistryTest {
 
         scopeB.close();
         assertEquals(0, registry.liveHandleCount());
+    }
+
+    @Test
+    void enforcesMaxHandlesPerOwnerAtomicallyUnderConcurrency() throws Exception {
+        final ObjectHandleRegistry registry = new ObjectHandleRegistry();
+        final DisposableScope scope = new DisposableScope();
+        final ObjectHandleRegistry.OwnerBucket bucket = registry.openBucket("owner-cap", scope);
+        final int prefill = ObjectHandleRegistry.MAX_HANDLES_PER_OWNER - 64;
+        for (int i = 0; i < prefill; i++) {
+            registry.register("owner-cap", Integer.valueOf(i), "dev.turboism.sdk.Item");
+        }
+
+        final int threads = 8;
+        final int perThreadAttempts = 32;
+        final ExecutorService pool = Executors.newFixedThreadPool(threads);
+        final CountDownLatch start = new CountDownLatch(1);
+        final AtomicInteger succeeded = new AtomicInteger();
+        final AtomicInteger rejected = new AtomicInteger();
+        try {
+            final List<Future<?>> futures = new ArrayList<>();
+            for (int t = 0; t < threads; t++) {
+                futures.add(pool.submit(() -> {
+                    try {
+                        start.await();
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        return;
+                    }
+                    for (int i = 0; i < perThreadAttempts; i++) {
+                        try {
+                            registry.register("owner-cap", new Object(), "dev.turboism.sdk.Item");
+                            succeeded.incrementAndGet();
+                        } catch (IllegalStateException limitReached) {
+                            rejected.incrementAndGet();
+                        }
+                    }
+                }));
+            }
+            start.countDown();
+            for (Future<?> f : futures) {
+                f.get();
+            }
+            assertEquals(64, succeeded.get());
+            assertEquals(threads * perThreadAttempts - 64, rejected.get());
+            assertEquals(ObjectHandleRegistry.MAX_HANDLES_PER_OWNER, bucket.size());
+            assertTrue(registry.liveHandleCount() <= ObjectHandleRegistry.MAX_HANDLES_PER_OWNER);
+        } finally {
+            pool.shutdownNow();
+            scope.close();
+        }
     }
 }

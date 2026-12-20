@@ -7,6 +7,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -65,20 +66,43 @@ public final class ObjectHandleRegistry {
         if (bucket == null || bucket.closed.get()) {
             throw new IllegalStateException("Handle owner bucket is closed or unknown: " + ownerId);
         }
-        if (bucket.handleIds.size() >= MAX_HANDLES_PER_OWNER) {
-            throw new IllegalStateException(
-                    "Handle limit exceeded (" + MAX_HANDLES_PER_OWNER + ") for owner: " + ownerId);
-        }
+        reserveHandleSlot(bucket, ownerId);
         final long id = nextId.getAndIncrement();
         final Entry entry = new Entry(id, ownerId, target, sdkTypeName);
         entries.put(id, entry);
         bucket.handleIds.add(id);
         if (bucket.closed.get()) {
-            entries.remove(id);
-            bucket.handleIds.remove(id);
+            entries.remove(id, entry);
+            if (bucket.handleIds.remove(id)) {
+                bucket.liveCount.decrementAndGet();
+            }
             throw new IllegalStateException("Handle owner bucket closed concurrently: " + ownerId);
         }
         return id;
+    }
+
+    private static void reserveHandleSlot(final OwnerBucket bucket, final String ownerId) {
+        while (true) {
+            final int current = bucket.liveCount.get();
+            if (current >= MAX_HANDLES_PER_OWNER) {
+                throw new IllegalStateException(
+                        "Handle limit exceeded (" + MAX_HANDLES_PER_OWNER + ") for owner: " + ownerId);
+            }
+            if (bucket.liveCount.compareAndSet(current, current + 1)) {
+                return;
+            }
+        }
+    }
+
+    /**
+     * Returns the owner identifier for a live handle, or {@code null} when unknown.
+     *
+     * @param handleId remote handle ID
+     * @return owner identifier or {@code null}
+     */
+    public String ownerOf(final long handleId) {
+        final Entry entry = entries.get(handleId);
+        return entry != null ? entry.ownerId : null;
     }
 
     /**
@@ -116,8 +140,8 @@ public final class ObjectHandleRegistry {
             final Entry existing = entries.get(id);
             if (existing != null && existing.ownerId.equals(ownerId)) {
                 entries.remove(id, existing);
-                if (bucket != null) {
-                    bucket.handleIds.remove(id);
+                if (bucket != null && bucket.handleIds.remove(id)) {
+                    bucket.liveCount.decrementAndGet();
                 }
             }
         }
@@ -143,6 +167,7 @@ public final class ObjectHandleRegistry {
             }
         }
         bucket.handleIds.clear();
+        bucket.liveCount.set(0);
         return count;
     }
 
@@ -161,6 +186,7 @@ public final class ObjectHandleRegistry {
     public static final class OwnerBucket {
         private final String ownerId;
         private final Set<Long> handleIds = ConcurrentHashMap.newKeySet();
+        private final AtomicInteger liveCount = new AtomicInteger(0);
         private final AtomicBoolean closed = new AtomicBoolean(false);
 
         private OwnerBucket(final String ownerId) {
