@@ -166,7 +166,8 @@ public record PluginCatalog(
             String releaseUrl,
             Optional<String> sourceRevision,
             CatalogArtifact artifact,
-            boolean hotReload) {
+            boolean hotReload,
+            String runtime) {
         /** Stable release channel value. */
         public static final String CHANNEL_STABLE = "stable";
 
@@ -178,6 +179,12 @@ public record PluginCatalog(
 
         /** Yanked release status value. */
         public static final String STATUS_YANKED = "yanked";
+
+        /** Java JAR plugin runtime identifier. */
+        public static final String RUNTIME_JAVA = "java";
+
+        /** Python plugin runtime identifier. */
+        public static final String RUNTIME_PYTHON = "python";
 
         public CatalogRelease(
                 String version,
@@ -211,7 +218,45 @@ public record PluginCatalog(
                     releaseUrl,
                     sourceRevision,
                     artifact,
-                    false);
+                    false,
+                    inferRuntime(artifact, tags));
+        }
+
+        public CatalogRelease(
+                String version,
+                String channel,
+                String status,
+                Instant publishedAt,
+                String category,
+                List<String> tags,
+                String turboismApi,
+                boolean requiresCubism,
+                List<String> cubismVersions,
+                List<String> platforms,
+                List<CatalogDependency> dependencies,
+                List<CatalogPermission> permissions,
+                String releaseUrl,
+                Optional<String> sourceRevision,
+                CatalogArtifact artifact,
+                boolean hotReload) {
+            this(
+                    version,
+                    channel,
+                    status,
+                    publishedAt,
+                    category,
+                    tags,
+                    turboismApi,
+                    requiresCubism,
+                    cubismVersions,
+                    platforms,
+                    dependencies,
+                    permissions,
+                    releaseUrl,
+                    sourceRevision,
+                    artifact,
+                    hotReload,
+                    inferRuntime(artifact, tags));
         }
 
         public CatalogRelease {
@@ -229,6 +274,22 @@ public record PluginCatalog(
             releaseUrl = Objects.requireNonNull(releaseUrl, "releaseUrl");
             sourceRevision = Objects.requireNonNull(sourceRevision, "sourceRevision");
             artifact = Objects.requireNonNull(artifact, "artifact");
+            runtime = (runtime == null || runtime.isBlank()) ? inferRuntime(artifact, tags) : runtime;
+        }
+
+        /** Returns {@code true} when this release targets the Python plugin runtime. */
+        public boolean isPython() {
+            return RUNTIME_PYTHON.equalsIgnoreCase(runtime);
+        }
+
+        private static String inferRuntime(final CatalogArtifact artifact, final List<String> tags) {
+            if (artifact != null && artifact.isZip()) {
+                return RUNTIME_PYTHON;
+            }
+            if (tags != null && tags.stream().anyMatch(tag -> RUNTIME_PYTHON.equalsIgnoreCase(tag))) {
+                return RUNTIME_PYTHON;
+            }
+            return RUNTIME_JAVA;
         }
 
         /** Returns whether any explanatory reason was shortened while parsing the verified catalog. */
@@ -318,8 +379,10 @@ public record PluginCatalog(
      */
     public record CatalogArtifact(
             String mediaType, String fileName, String url, String sha256, String descriptorSha256, long size) {
-        /** Required archive media type. */
+        /** Required archive media type for Java JAR plugins. */
         public static final String MEDIA_TYPE = "application/java-archive";
+        /** Archive media type for Python ZIP plugins. */
+        public static final String MEDIA_TYPE_ZIP = "application/zip";
 
         public CatalogArtifact {
             mediaType = Objects.requireNonNull(mediaType, "mediaType");
@@ -330,6 +393,12 @@ public record PluginCatalog(
             if (size <= 0L) {
                 throw new IllegalArgumentException("size must be positive");
             }
+        }
+
+        /** Returns {@code true} when this artifact is a Python plugin ZIP package. */
+        public boolean isZip() {
+            return MEDIA_TYPE_ZIP.equalsIgnoreCase(mediaType)
+                    || fileName.toLowerCase(java.util.Locale.ROOT).endsWith(".zip");
         }
     }
 }

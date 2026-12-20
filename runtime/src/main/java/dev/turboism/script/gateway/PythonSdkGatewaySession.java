@@ -351,8 +351,8 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
     }
 
     private Object runOnUiThread(final Object receiver, final Callable<Object> operation) throws Exception {
-        if (receiver instanceof dev.turboism.sdk.cubism.CubismFacade) {
-            // Lightweight facade probes use direct bounded EdtDispatch to avoid exhausting plugin startup budgets
+        if (!java.awt.GraphicsEnvironment.isHeadless() || receiver instanceof dev.turboism.sdk.cubism.CubismFacade) {
+            // Direct bounded EdtDispatch avoids deadlocking with plugin scheduler admission during hotLoad/enable.
             try {
                 return EdtDispatch.callExact("python sdk gateway EDT call", uiTimeout, () -> {
                     activeUiTurn.set(Boolean.TRUE);

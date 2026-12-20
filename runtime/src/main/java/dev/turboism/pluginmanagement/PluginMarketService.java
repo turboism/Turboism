@@ -638,6 +638,23 @@ public final class PluginMarketService implements AutoCloseable {
             return OperationResult.rejected(code, "Failed to download plugin package: " + downloadError.getMessage());
         }
 
+        if (release.artifact().isZip()) {
+            try {
+                if (Thread.currentThread().isInterrupted() || !control.beginCommit()) {
+                    return cancelledInstall();
+                }
+                synchronized (PluginUpdateGate.rootLock(home)) {
+                    return managementService.installPythonZip(tempDownload);
+                }
+            } finally {
+                try {
+                    Files.deleteIfExists(tempDownload);
+                } catch (IOException ignored) {
+                    // Best-effort cleanup
+                }
+            }
+        }
+
         // Inspect and prepare staged JAR
         final LocalPluginJarPreparer preparer = new LocalPluginJarPreparer();
         final LocalPluginJarPreparer.Preparation prep = preparer.prepare(tempDownload, stagingPackages);

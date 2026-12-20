@@ -125,6 +125,11 @@ public interface CorePluginManagement extends AutoCloseable {
             String category,
             List<String> tags,
             List<Author> authors) {
+        /** Canonical runtime kind identifier for Java JAR plugins. */
+        public static final String RUNTIME_JAVA = "java";
+        /** Canonical runtime kind identifier for Python plugins. */
+        public static final String RUNTIME_PYTHON = "python";
+
         public PluginInfo {
             if (id == null || id.isBlank()) throw new IllegalArgumentException("id must not be blank");
             if (name == null || name.isBlank()) throw new IllegalArgumentException("name must not be blank");
@@ -136,6 +141,16 @@ public interface CorePluginManagement extends AutoCloseable {
             category = category == null || category.isBlank() ? "other" : category;
             tags = tags == null ? List.of() : List.copyOf(tags);
             authors = authors == null ? List.of() : List.copyOf(authors);
+        }
+
+        /** Returns {@code "python"} when this plugin runs on the Python SDK runtime, otherwise {@code "java"}. */
+        public String runtimeKind() {
+            return tags.stream().anyMatch(tag -> RUNTIME_PYTHON.equalsIgnoreCase(tag)) ? RUNTIME_PYTHON : RUNTIME_JAVA;
+        }
+
+        /** Returns {@code true} when this plugin runs on the Python SDK runtime. */
+        public boolean isPython() {
+            return RUNTIME_PYTHON.equals(runtimeKind());
         }
 
         public PluginInfo(

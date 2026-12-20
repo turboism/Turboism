@@ -24,17 +24,18 @@ import java.util.Optional;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.function.Consumer;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
+import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JDialog;
 import javax.swing.JEditorPane;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.JProgressBar;
 import javax.swing.JScrollPane;
 import javax.swing.JTabbedPane;
 import javax.swing.JTable;
@@ -124,6 +125,11 @@ final class PluginManagementWindows {
     private JTable pluginTable;
     private TableRowSorter<PluginTableModel> pluginSorter;
     private JLabel pluginStatus;
+    private JProgressBar pluginProgress;
+    private JButton installButton;
+    private JButton enableButton;
+    private JButton disableButton;
+    private JButton uninstallButton;
     private long pluginDetailsRequest;
     private long pluginRefreshRequest;
 
@@ -268,28 +274,54 @@ final class PluginManagementWindows {
 
         final JTextField filter = new JTextField(FILTER_COLUMNS);
         filter.setToolTipText(text(PLUGINS_FILTER_TOOLTIP_KEY));
+        final JComboBox<String> runtimeFilter = new JComboBox<>(
+                new String[] {text("plugins.runtime.all"), text("plugins.runtime.java"), text("plugins.runtime.python")
+                });
+        final Runnable applyPluginFilter = () -> {
+            final String value = filter.getText().trim().toLowerCase(Locale.ROOT);
+            final int runtimeIdx = runtimeFilter.getSelectedIndex();
+            if (value.isEmpty() && runtimeIdx <= 0) {
+                pluginSorter.setRowFilter(null);
+                return;
+            }
+            pluginSorter.setRowFilter(new RowFilter<>() {
+                @Override
+                public boolean include(final Entry<? extends PluginTableModel, ? extends Integer> entry) {
+                    final CorePluginManagement.PluginInfo plugin = pluginTableModel.plugin(entry.getIdentifier());
+                    if (runtimeIdx == 1 && plugin.isPython()) {
+                        return false;
+                    }
+                    if (runtimeIdx == 2 && !plugin.isPython()) {
+                        return false;
+                    }
+                    if (value.isEmpty()) {
+                        return true;
+                    }
+                    for (int col = 0; col < entry.getValueCount(); col++) {
+                        final String cell = entry.getStringValue(col);
+                        if (cell != null && cell.toLowerCase(Locale.ROOT).contains(value)) {
+                            return true;
+                        }
+                    }
+                    return false;
+                }
+            });
+        };
+        runtimeFilter.addActionListener(ignored -> applyPluginFilter.run());
         filter.getDocument().addDocumentListener(new DocumentListener() {
             @Override
             public void insertUpdate(final DocumentEvent event) {
-                filter();
+                applyPluginFilter.run();
             }
 
             @Override
             public void removeUpdate(final DocumentEvent event) {
-                filter();
+                applyPluginFilter.run();
             }
 
             @Override
             public void changedUpdate(final DocumentEvent event) {
-                filter();
-            }
-
-            private void filter() {
-                final String value = filter.getText().trim();
-                pluginSorter.setRowFilter(
-                        value.isEmpty()
-                                ? null
-                                : RowFilter.regexFilter(REGEX_CASE_INSENSITIVE_PREFIX + Pattern.quote(value)));
+                applyPluginFilter.run();
             }
         });
 
@@ -301,13 +333,20 @@ final class PluginManagementWindows {
         openMarket.setName(PLUGINS_MARKET_OPEN_KEY);
         openMarket.addActionListener(ignored -> showPluginMarket());
         final JButton install = new JButton(text(PLUGINS_INSTALL_KEY));
-        install.addActionListener(
-                ignored -> plugins.requestInstall(result -> CoreDialogs.onEdt(() -> operationCompleted(result))));
+        installButton = install;
+        install.addActionListener(ignored -> {
+            final String installText = text(PLUGINS_INSTALL_KEY);
+            setOperationBusy(true, installText.endsWith("...") ? installText : installText + "...");
+            plugins.requestInstall(result -> CoreDialogs.onEdt(() -> operationCompleted(result)));
+        });
         final JButton enable = new JButton(text(PLUGINS_ENABLE_KEY));
+        enableButton = enable;
         enable.addActionListener(ignored -> setSelectedEnabled(true));
         final JButton disable = new JButton(text(PLUGINS_DISABLE_KEY));
+        disableButton = disable;
         disable.addActionListener(ignored -> setSelectedEnabled(false));
         final JButton uninstall = new JButton(text(PLUGINS_UNINSTALL_KEY));
+        uninstallButton = uninstall;
         uninstall.addActionListener(ignored -> uninstallSelected());
         final JButton details = new JButton(text(PLUGINS_DETAILS_KEY));
         details.addActionListener(ignored -> showSelectedPluginDetails());
@@ -317,6 +356,7 @@ final class PluginManagementWindows {
         final JPanel filtering = new JPanel(new FlowLayout(FlowLayout.LEFT, BUTTON_GAP, 0));
         filtering.add(new JLabel(text(PLUGINS_FILTER_KEY)));
         filtering.add(filter);
+        filtering.add(runtimeFilter);
         filtering.add(autoUpdate);
         headerRight.add(filtering);
         // Split acquisition and per-selection actions onto separate right-aligned rows to prevent label clipping.
@@ -334,9 +374,16 @@ final class PluginManagementWindows {
         actions.add(acquire, BorderLayout.NORTH);
         actions.add(selection, BorderLayout.SOUTH);
 
+        pluginProgress = new JProgressBar();
+        pluginProgress.setIndeterminate(true);
+        pluginProgress.setVisible(false);
+        final JPanel statusRow = new JPanel(new BorderLayout(LAYOUT_GAP, 0));
+        statusRow.add(pluginStatus, BorderLayout.CENTER);
+        statusRow.add(pluginProgress, BorderLayout.EAST);
+
         final JPanel bottom = new JPanel(new BorderLayout(LAYOUT_GAP, BUTTON_GAP));
         bottom.setBorder(BorderFactory.createEmptyBorder(BORDER_SMALL, BORDER_MEDIUM, BORDER_MEDIUM, BORDER_MEDIUM));
-        bottom.add(pluginStatus, BorderLayout.NORTH);
+        bottom.add(statusRow, BorderLayout.NORTH);
         bottom.add(actions, BorderLayout.SOUTH);
         dialog.add(new JScrollPane(pluginTable), BorderLayout.CENTER);
         dialog.add(bottom, BorderLayout.SOUTH);
@@ -642,7 +689,23 @@ final class PluginManagementWindows {
         if (plugin == null || plugin.core()) {
             return;
         }
-        operationCompleted(plugins.setEnabled(plugin.id(), enabled));
+        final String actionLabel = text(enabled ? PLUGINS_ENABLE_KEY : PLUGINS_DISABLE_KEY);
+        setOperationBusy(true, actionLabel + " " + plugin.name() + "...");
+        try {
+            pluginDetailsExecutor.execute(() -> {
+                CorePluginManagement.OperationResult result;
+                try {
+                    result = plugins.setEnabled(plugin.id(), enabled);
+                } catch (RuntimeException failure) {
+                    result = CorePluginManagement.OperationResult.rejected(
+                            "PLUGIN_OPERATION_FAILED", text(PLUGINS_OPERATION_FAILED_KEY));
+                }
+                final CorePluginManagement.OperationResult finalResult = result;
+                CoreDialogs.onEdt(() -> operationCompleted(finalResult));
+            });
+        } catch (RejectedExecutionException rejected) {
+            setOperationBusy(false, text(PLUGINS_OPERATION_FAILED_KEY));
+        }
     }
 
     private void uninstallSelected() {
@@ -654,8 +717,39 @@ final class PluginManagementWindows {
                 pluginsSlot.current(),
                 text(PLUGINS_UNINSTALL_KEY),
                 i18n.format(PLUGINS_UNINSTALL_CONFIRM_KEY, plugin.name()))) {
-            operationCompleted(plugins.uninstall(plugin.id()));
+            setOperationBusy(true, text(PLUGINS_UNINSTALL_KEY) + " " + plugin.name() + "...");
+            try {
+                pluginDetailsExecutor.execute(() -> {
+                    CorePluginManagement.OperationResult result;
+                    try {
+                        result = plugins.uninstall(plugin.id());
+                    } catch (RuntimeException failure) {
+                        result = CorePluginManagement.OperationResult.rejected(
+                                "PLUGIN_OPERATION_FAILED", text(PLUGINS_OPERATION_FAILED_KEY));
+                    }
+                    final CorePluginManagement.OperationResult finalResult = result;
+                    CoreDialogs.onEdt(() -> operationCompleted(finalResult));
+                });
+            } catch (RejectedExecutionException rejected) {
+                setOperationBusy(false, text(PLUGINS_OPERATION_FAILED_KEY));
+            }
         }
+    }
+
+    private void setOperationBusy(final boolean busy, final String statusText) {
+        if (windowHost.isClosed()) {
+            return;
+        }
+        if (pluginStatus != null && statusText != null) {
+            pluginStatus.setText(statusText);
+        }
+        if (pluginProgress != null) {
+            pluginProgress.setVisible(busy);
+        }
+        if (installButton != null) installButton.setEnabled(!busy);
+        if (enableButton != null) enableButton.setEnabled(!busy);
+        if (disableButton != null) disableButton.setEnabled(!busy);
+        if (uninstallButton != null) uninstallButton.setEnabled(!busy);
     }
 
     private CorePluginManagement.PluginInfo selectedPlugin() {
@@ -664,7 +758,7 @@ final class PluginManagementWindows {
     }
 
     private void operationCompleted(final CorePluginManagement.OperationResult result) {
-        pluginStatus.setText(result.message());
+        setOperationBusy(false, result.message());
         refreshPlugins();
     }
 
@@ -706,12 +800,13 @@ final class PluginManagementWindows {
 
         private static final int COLUMN_NAME = 0;
         private static final int COLUMN_ID = 1;
-        private static final int COLUMN_AUTHOR = 2;
-        private static final int COLUMN_VERSION = 3;
-        private static final int COLUMN_STATE = 4;
-        private static final int COLUMN_DESIRED = 5;
-        private static final int COLUMN_PENDING = 6;
-        private static final int COLUMN_CATEGORY = 7;
+        private static final int COLUMN_RUNTIME = 2;
+        private static final int COLUMN_AUTHOR = 3;
+        private static final int COLUMN_VERSION = 4;
+        private static final int COLUMN_STATE = 5;
+        private static final int COLUMN_DESIRED = 6;
+        private static final int COLUMN_PENDING = 7;
+        private static final int COLUMN_CATEGORY = 8;
 
         private final PluginLocalization i18n;
         private List<CorePluginManagement.PluginInfo> rows = List.of();
@@ -722,6 +817,7 @@ final class PluginManagementWindows {
             columns = new String[] {
                 i18n.text("plugins.column.name"),
                 i18n.text("plugins.column.id"),
+                i18n.text("plugins.column.runtime"),
                 i18n.text("plugins.column.author"),
                 i18n.text("plugins.column.version"),
                 i18n.text("plugins.column.state"),
@@ -766,6 +862,8 @@ final class PluginManagementWindows {
             return switch (column) {
                 case COLUMN_NAME -> plugin.name() + (plugin.core() ? " (" + i18n.text("plugins.core") + ")" : "");
                 case COLUMN_ID -> plugin.id();
+                case COLUMN_RUNTIME ->
+                    plugin.isPython() ? i18n.text("plugins.runtime.python") : i18n.text("plugins.runtime.java");
                 case COLUMN_AUTHOR ->
                     plugin.authors().stream()
                             .map(CorePluginManagement.Author::name)

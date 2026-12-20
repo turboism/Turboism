@@ -333,6 +333,128 @@ final class PythonSdkEndToEndIntegrationTest {
     }
 
     @Test
+    void runsFullLifecyclePythonPluginWithPersistentRepeatedCallbacksAndDeterministicTeardown() throws Exception {
+        final PythonHostConfiguration config = PythonHostConfiguration.resolve(home);
+        assertTrue(config.enabled(), "Python 3.10+ interpreter is required for E2E verification");
+
+        final FakeParameter paramAngleX = new FakeParameter("ParamAngleX", "Angle X", 0.0f, -30.0f, 30.0f, 0.0f);
+        final FakeCubismModel fakeModel = new FakeCubismModel(List.of(paramAngleX), List.of());
+        final CubismFacade facade = new FakeCubismFacade(fakeModel, AuthoringTransactionService.unavailable());
+        final RecordingActionRegistry actions = new RecordingActionRegistry();
+        final List<String> perms = List.of(
+                PermissionIds.TURBOISM_CUBISM_MODEL_READ,
+                PermissionIds.TURBOISM_CUBISM_MODEL_WRITE,
+                PermissionIds.TURBOISM_CUBISM_PARAMETER_READ,
+                PermissionIds.TURBOISM_ACTION_REGISTER);
+
+        final Path classPluginDir = home.resolve("plugins/class-lifecycle");
+        Files.createDirectories(classPluginDir);
+        final Path classEntry = classPluginDir.resolve("main.py");
+        Files.writeString(classEntry, """
+                import gc
+                from turboism.action import Action
+                from turboism.cubism.id import ParameterId
+
+                class DemoPyPlugin:
+                    def init(self, ctx):
+                        self.ctx = ctx
+                        self.reg = None
+
+                    def enable(self):
+                        def on_bump(_act_ctx):
+                            p = self.ctx.cubism().model().active().parameters().find(ParameterId("ParamAngleX"))
+                            p.set_value(p.get_value() + 2.5)
+                            gc.collect()
+                        self.reg = self.ctx.actions().register(
+                            "py.lifecycle.bump",
+                            Action.of("py.lifecycle.bump", "Bump Angle X", on_bump),
+                        )
+
+                    def disable(self):
+                        if self.reg is not None:
+                            self.reg.close()
+                            self.reg = None
+
+                    def shutdown(self):
+                        self.ctx = None
+                """);
+
+        final Path modPluginDir = home.resolve("plugins/func-lifecycle");
+        Files.createDirectories(modPluginDir);
+        final Path modEntry = modPluginDir.resolve("main.py");
+        Files.writeString(modEntry, """
+                from turboism.cubism.id import ParameterId
+                _ctx = None
+
+                def init(ctx):
+                    global _ctx
+                    _ctx = ctx
+
+                def enable():
+                    p = _ctx.cubism().model().active().parameters().find(ParameterId("ParamAngleX"))
+                    p.set_value(1.0)
+
+                def disable():
+                    pass
+
+                def shutdown():
+                    global _ctx
+                    _ctx = None
+                """);
+
+        final DisposableScope classScope = new DisposableScope();
+        final DisposableScope modScope = new DisposableScope();
+        final PluginContext classCtx = FakePluginContext.builder()
+                .cubism(facade)
+                .actions(actions)
+                .disposableScope(classScope)
+                .permissions(perms.stream()
+                        .map(PythonSdkEndToEndIntegrationTest::perm)
+                        .toList())
+                .build();
+        final PluginContext modCtx = FakePluginContext.builder()
+                .cubism(facade)
+                .actions(actions)
+                .disposableScope(modScope)
+                .permissions(perms.stream()
+                        .map(PythonSdkEndToEndIntegrationTest::perm)
+                        .toList())
+                .build();
+
+        try (PythonHostManager host = new PythonHostManager(config, ignored -> {})) {
+            // 1. Module-level function entrypoint
+            final PythonHostManager.PluginSession modSession =
+                    host.initPlugin("test.py.mod", modEntry, "", java.util.Set.copyOf(perms), modCtx, modScope);
+            host.enablePlugin(modSession);
+            assertEquals(1.0f, paramAngleX.getValue(), 1e-4f);
+            host.disablePlugin(modSession);
+            host.shutdownPlugin(modSession);
+            modScope.close();
+
+            // 2. Class entrypoint with repeated reverse callbacks + forced GC between callbacks
+            final PythonHostManager.PluginSession classSession = host.initPlugin(
+                    "test.py.cls", classEntry, "DemoPyPlugin", java.util.Set.copyOf(perms), classCtx, classScope);
+            host.enablePlugin(classSession);
+            for (int i = 0; i < 3; i++) {
+                actions.execute("py.lifecycle.bump");
+                final float expected = 1.0f + (i + 1) * 2.5f;
+                final long deadline = System.currentTimeMillis() + 5_000L;
+                while (Math.abs(paramAngleX.getValue() - expected) > 1e-3f && System.currentTimeMillis() < deadline) {
+                    Thread.sleep(25L);
+                }
+                assertEquals(expected, paramAngleX.getValue(), 1e-3f, "Callback #" + (i + 1) + " must succeed");
+            }
+            host.disablePlugin(classSession);
+            host.shutdownPlugin(classSession);
+            classScope.close();
+            assertEquals(0, host.handleRegistry().liveHandleCount(), "All plugin handles must be released on teardown");
+        } finally {
+            modScope.close();
+            classScope.close();
+        }
+    }
+
+    @Test
     void verifiesStandalonePypiDistributionArtifactsAreGenerated() throws Exception {
         Path repoRoot = Path.of("").toAbsolutePath().normalize();
         if (repoRoot.getFileName() != null

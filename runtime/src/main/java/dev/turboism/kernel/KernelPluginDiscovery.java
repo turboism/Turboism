@@ -51,10 +51,15 @@ final class KernelPluginDiscovery {
         final Map<String, List<PreviewPluginCandidate>> grouped = new LinkedHashMap<>();
         try {
             final List<Path> jars = jarFiles();
+            final List<Path> pythonDirs = pythonPluginDirectories();
             // toList preserves encounter order even when parsing completes out of order.
-            final List<CandidateReadResult> results = (jars.size() > 1 ? jars.parallelStream() : jars.stream())
+            final List<CandidateReadResult> results = new ArrayList<>();
+            results.addAll((jars.size() > 1 ? jars.parallelStream() : jars.stream())
                     .map(this::readCandidateResult)
-                    .toList();
+                    .toList());
+            for (Path dir : pythonDirs) {
+                results.add(readPythonCandidateResult(dir));
+            }
             for (CandidateReadResult result : results) {
                 failures.addAll(result.failures());
                 result.logs().forEach(this::writeDiscoveryLog);
@@ -99,6 +104,64 @@ final class KernelPluginDiscovery {
         }
     }
 
+    private List<Path> pythonPluginDirectories() throws IOException {
+        Files.createDirectories(pluginDirectory);
+        try (var entries = Files.list(pluginDirectory)) {
+            return entries.filter(path -> Files.isDirectory(path, java.nio.file.LinkOption.NOFOLLOW_LINKS))
+                    .filter(path -> !Files.isSymbolicLink(path))
+                    .filter(path -> Files.isRegularFile(
+                            path.resolve(PythonPluginManifestReader.MANIFEST_FILE),
+                            java.nio.file.LinkOption.NOFOLLOW_LINKS))
+                    .sorted(Comparator.comparing(path -> path.getFileName().toString()))
+                    .toList();
+        }
+    }
+
+    private CandidateReadResult readPythonCandidateResult(final Path pluginDir) {
+        final List<LocalPluginRuntime.PluginFailure> failures = new ArrayList<>();
+        final List<DiscoveryLog> logs = new ArrayList<>();
+        final PreviewPluginCandidate candidate = readPythonCandidate(pluginDir, failures, logs::add);
+        return new CandidateReadResult(candidate, List.copyOf(failures), List.copyOf(logs));
+    }
+
+    private PreviewPluginCandidate readPythonCandidate(
+            final Path pluginDir,
+            final List<LocalPluginRuntime.PluginFailure> failures,
+            final Consumer<DiscoveryLog> logs) {
+        try {
+            final PythonPluginManifestReader.ParsedPythonPlugin parsed =
+                    PythonPluginManifestReader.read(pluginDirectory, pluginDir);
+            final PluginDescriptor descriptor = parsed.descriptor();
+            if (dev.turboism.internal.core.CorePluginManagement.CORE_PLUGIN_ID.equals(descriptor.id())) {
+                failures.add(new LocalPluginRuntime.PluginFailure(
+                        descriptor.id(),
+                        pluginDir,
+                        "PLUGIN_RESERVED_ID",
+                        "External plugin packages cannot declare the Runtime-owned core ID."));
+                return null;
+            }
+            if (!supportsCurrentApi(descriptor)) {
+                failures.add(new LocalPluginRuntime.PluginFailure(
+                        descriptor.id(),
+                        pluginDir,
+                        "TURBOISM_API_INCOMPATIBLE",
+                        "Plugin requires Turboism API " + descriptor.turboismApi() + ", runtime is "
+                                + TURBOISM_API_VERSION));
+                return null;
+            }
+            return new PreviewPluginCandidate(pluginDir.toAbsolutePath().normalize(), descriptor, parsed.spec());
+        } catch (IOException | RuntimeException failure) {
+            failures.add(new LocalPluginRuntime.PluginFailure(
+                    "<invalid-python-plugin>",
+                    pluginDir,
+                    "PYTHON_PLUGIN_MANIFEST_INVALID",
+                    failure.getMessage() != null
+                            ? failure.getMessage()
+                            : failure.getClass().getSimpleName()));
+            return null;
+        }
+    }
+
     private boolean isJar(final Path path) {
         return path.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".jar");
     }
@@ -130,6 +193,12 @@ final class KernelPluginDiscovery {
     }
 
     PreviewPluginCandidate readCandidate(final Path jar, final List<LocalPluginRuntime.PluginFailure> failures) {
+        if (Files.isDirectory(jar, java.nio.file.LinkOption.NOFOLLOW_LINKS)
+                && Files.isRegularFile(
+                        jar.resolve(PythonPluginManifestReader.MANIFEST_FILE),
+                        java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+            return readPythonCandidate(jar, failures, this::writeDiscoveryLog);
+        }
         return readCandidate(jar, failures, this::writeDiscoveryLog);
     }
 
@@ -273,4 +342,12 @@ final class KernelPluginDiscovery {
             List<DiscoveryLog> logs) {}
 }
 
-record PreviewPluginCandidate(Path jar, PluginDescriptor descriptor) {}
+record PreviewPluginCandidate(Path jar, PluginDescriptor descriptor, PythonPluginSpec pythonPlugin) {
+    PreviewPluginCandidate(final Path jar, final PluginDescriptor descriptor) {
+        this(jar, descriptor, null);
+    }
+
+    boolean isPythonPlugin() {
+        return pythonPlugin != null;
+    }
+}

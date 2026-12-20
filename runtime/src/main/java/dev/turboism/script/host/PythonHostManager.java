@@ -63,12 +63,15 @@ public final class PythonHostManager implements AutoCloseable {
     private static final int CALL_WORKER_THREADS = 4;
     private static final int CALL_QUEUE_CAPACITY = 256;
     private static final int CALLBACK_QUEUE_CAPACITY = 256;
+    private static final Duration PLUGIN_LIFECYCLE_TIMEOUT = Duration.ofSeconds(30);
 
     private final PythonHostConfiguration configuration;
     private final SdkDispatchTable dispatcher;
     private final Consumer<String> diagnostics;
     private final ObjectHandleRegistry handles = new ObjectHandleRegistry();
     private final Map<String, ActiveExecution> executions = new ConcurrentHashMap<>();
+    private final Map<Long, CompletableFuture<Void>> pendingLifecycleCalls = new ConcurrentHashMap<>();
+    private final AtomicLong lifecycleReqCounter = new AtomicLong(1L);
     private final Map<Long, PythonSdkGatewaySession> sessionsByContextHandle = new ConcurrentHashMap<>();
     private final Map<String, PythonSdkGatewaySession> sessionsByOwner = new ConcurrentHashMap<>();
     private final ExecutorService callPool = RuntimeThreads.fixedLane(
@@ -251,6 +254,146 @@ public final class PythonHostManager implements AutoCloseable {
         return new Execution(executionId, future, () -> cancelExecution(executionId));
     }
 
+    /**
+     * Initializes a full-lifecycle Python plugin bound to {@code pluginScope}.
+     *
+     * <p>Unlike one-shot scripts, the plugin's gateway session and handle bucket remain open until
+     * {@code pluginScope} closes on disable or unload, allowing persistent UI and event callbacks.</p>
+     */
+    public PluginSession initPlugin(
+            final String pluginId,
+            final Path entryPath,
+            final String entrySymbol,
+            final Set<String> permissions,
+            final PluginContext pluginContext,
+            final DisposableScope pluginScope)
+            throws Exception {
+        Objects.requireNonNull(pluginId, "pluginId");
+        Objects.requireNonNull(entryPath, "entryPath");
+        Objects.requireNonNull(permissions, "permissions");
+        Objects.requireNonNull(pluginContext, "pluginContext");
+        Objects.requireNonNull(pluginScope, "pluginScope");
+
+        if (closed.get()) {
+            throw new IllegalStateException("Python plugin host is closed");
+        }
+        if (!configuration.enabled()) {
+            throw new IllegalStateException(
+                    "Python runtime is not configured. Install Python 3.10+ or set -Dturboism.python.executable.");
+        }
+
+        final String pluginKey = pluginId + ":" + UUID.randomUUID();
+        final String ownerId = "plugin:" + pluginKey;
+        handles.openBucket(ownerId, pluginScope);
+
+        final WorkerSession worker = ensureWorkerStarted();
+        final PythonSdkGatewaySession gatewaySession = new PythonSdkGatewaySession(
+                ownerId,
+                pluginContext,
+                Set.copyOf(permissions),
+                handles,
+                dispatcher,
+                worker.sharedMemory,
+                (cbId, ctxHandle, wireArgs) -> worker.sendCallback(cbId, ctxHandle, wireArgs),
+                PythonSdkGatewaySession.DEFAULT_UI_TIMEOUT);
+
+        final long ctxHandle = gatewaySession.rootContextHandleId();
+        sessionsByOwner.put(ownerId, gatewaySession);
+        sessionsByContextHandle.put(ctxHandle, gatewaySession);
+        pluginScope.register(() -> {
+            sessionsByOwner.remove(ownerId);
+            sessionsByContextHandle.remove(ctxHandle);
+        });
+
+        final PluginSession session = new PluginSession(pluginKey, ownerId, ctxHandle, worker);
+        final Map<String, Object> frame = new LinkedHashMap<>();
+        frame.put("t", "PL_INIT");
+        frame.put("pluginKey", pluginKey);
+        frame.put("path", entryPath.toAbsolutePath().normalize().toString());
+        frame.put("symbol", entrySymbol != null ? entrySymbol : "");
+        frame.put("ctx", ctxHandle);
+        sendLifecycleCall(worker, frame);
+        return session;
+    }
+
+    /** Invokes {@code enable()} on a previously initialized full-lifecycle Python plugin. */
+    public void enablePlugin(final PluginSession session) throws Exception {
+        Objects.requireNonNull(session, "session");
+        final Map<String, Object> frame = new LinkedHashMap<>();
+        frame.put("t", "PL_ENABLE");
+        frame.put("pluginKey", session.pluginKey);
+        sendLifecycleCall(session.worker, frame);
+    }
+
+    /** Invokes {@code disable()} on an active full-lifecycle Python plugin. */
+    public void disablePlugin(final PluginSession session) throws Exception {
+        Objects.requireNonNull(session, "session");
+        if (!session.worker.isAlive()) {
+            return;
+        }
+        final Map<String, Object> frame = new LinkedHashMap<>();
+        frame.put("t", "PL_DISABLE");
+        frame.put("pluginKey", session.pluginKey);
+        sendLifecycleCall(session.worker, frame);
+    }
+
+    /** Invokes {@code shutdown()} and releases Python-side state for a full-lifecycle Python plugin. */
+    public void shutdownPlugin(final PluginSession session) throws Exception {
+        Objects.requireNonNull(session, "session");
+        if (!session.worker.isAlive()) {
+            return;
+        }
+        final Map<String, Object> frame = new LinkedHashMap<>();
+        frame.put("t", "PL_SHUTDOWN");
+        frame.put("pluginKey", session.pluginKey);
+        sendLifecycleCall(session.worker, frame);
+    }
+
+    private void sendLifecycleCall(final WorkerSession worker, final Map<String, Object> frame) throws Exception {
+        final long reqId = lifecycleReqCounter.getAndIncrement();
+        frame.put("id", reqId);
+        final CompletableFuture<Void> future = new CompletableFuture<>();
+        pendingLifecycleCalls.put(reqId, future);
+        try {
+            worker.sendFrame(frame);
+            future.get(PLUGIN_LIFECYCLE_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
+        } catch (java.util.concurrent.ExecutionException wrapped) {
+            final Throwable cause = wrapped.getCause();
+            if (cause instanceof Exception ex) {
+                throw ex;
+            }
+            throw new IllegalStateException("Python plugin lifecycle call failed", cause);
+        } finally {
+            pendingLifecycleCalls.remove(reqId);
+        }
+    }
+
+    /** Handle identifying an initialized full-lifecycle Python plugin inside the companion worker. */
+    public static final class PluginSession {
+        private final String pluginKey;
+        private final String ownerId;
+        private final long ctxHandle;
+        private final WorkerSession worker;
+
+        private PluginSession(
+                final String pluginKey, final String ownerId, final long ctxHandle, final WorkerSession worker) {
+            this.pluginKey = pluginKey;
+            this.ownerId = ownerId;
+            this.ctxHandle = ctxHandle;
+            this.worker = worker;
+        }
+
+        /** Returns the handle-registry owner bucket identifier for this plugin session. */
+        public String ownerId() {
+            return ownerId;
+        }
+
+        /** Returns the root {@code PluginContext} handle identifier bound to this plugin session. */
+        public long contextHandleId() {
+            return ctxHandle;
+        }
+    }
+
     private boolean cancelExecution(final ScriptExecutionId id) {
         final ActiveExecution active = executions.remove(id.value());
         if (active == null) {
@@ -398,20 +541,26 @@ public final class PythonHostManager implements AutoCloseable {
     }
 
     private BoundListener openListener(final Path workspace) throws IOException {
-        // Use short temp path for AF_UNIX when workspace path exceeds OS sun_path limits (~104 bytes)
-        final Path shortBase = Path.of(System.getProperty("java.io.tmpdir", workspace.toString()))
-                .toAbsolutePath()
-                .normalize();
-        final Path sockFile =
-                shortBase.resolve("tpy-" + UUID.randomUUID().toString().substring(0, 12) + ".sock");
-        if (sockFile.toString().getBytes(StandardCharsets.UTF_8).length <= 96) {
-            try {
-                Files.deleteIfExists(sockFile);
-                final ServerSocketChannel unixServer = ServerSocketChannel.open(StandardProtocolFamily.UNIX);
-                unixServer.bind(UnixDomainSocketAddress.of(sockFile));
-                return new BoundListener(unixServer, "unix://" + sockFile, sockFile);
-            } catch (UnsupportedOperationException | IOException unixUnavailable) {
-                Files.deleteIfExists(sockFile);
+        // CPython on Windows omits socket.AF_UNIX even though Java NIO supports it; use loopback TCP on Windows.
+        final boolean isWindows = System.getProperty("os.name", "")
+                .toLowerCase(java.util.Locale.ROOT)
+                .contains("win");
+        if (!isWindows) {
+            // Use short temp path for AF_UNIX when workspace path exceeds OS sun_path limits (~104 bytes)
+            final Path shortBase = Path.of(System.getProperty("java.io.tmpdir", workspace.toString()))
+                    .toAbsolutePath()
+                    .normalize();
+            final Path sockFile =
+                    shortBase.resolve("tpy-" + UUID.randomUUID().toString().substring(0, 12) + ".sock");
+            if (sockFile.toString().getBytes(StandardCharsets.UTF_8).length <= 96) {
+                try {
+                    Files.deleteIfExists(sockFile);
+                    final ServerSocketChannel unixServer = ServerSocketChannel.open(StandardProtocolFamily.UNIX);
+                    unixServer.bind(UnixDomainSocketAddress.of(sockFile));
+                    return new BoundListener(unixServer, "unix://" + sockFile, sockFile);
+                } catch (UnsupportedOperationException | IOException unixUnavailable) {
+                    Files.deleteIfExists(sockFile);
+                }
             }
         }
         final ServerSocketChannel tcpServer = ServerSocketChannel.open();
@@ -448,6 +597,23 @@ public final class PythonHostManager implements AutoCloseable {
 
     private void handleIncomingFrame(final WorkerSession worker, final Map<?, ?> frame) {
         final String type = String.valueOf(frame.get("t"));
+        if ("PL_RES".equals(type)) {
+            final long reqId = ((Number) frame.get("id")).longValue();
+            final CompletableFuture<Void> pending = pendingLifecycleCalls.remove(reqId);
+            if (pending == null) {
+                return;
+            }
+            if (Boolean.TRUE.equals(frame.get("ok"))) {
+                pending.complete(null);
+            } else {
+                final String code =
+                        frame.get("code") != null ? String.valueOf(frame.get("code")) : "PYTHON_PLUGIN_FAILED";
+                final String msg =
+                        frame.get("msg") != null ? String.valueOf(frame.get("msg")) : "Python plugin lifecycle failed";
+                pending.completeExceptionally(new IllegalStateException(code + ": " + msg));
+            }
+            return;
+        }
         if ("DONE".equals(type)) {
             final String execId = String.valueOf(frame.get("execId"));
             final ActiveExecution exec = executions.remove(execId);
@@ -536,6 +702,13 @@ public final class PythonHostManager implements AutoCloseable {
     }
 
     private PythonSdkGatewaySession resolveGatewaySession(final Map<?, ?> frame) {
+        final Object rawCtx = frame.get("ctx");
+        if (rawCtx instanceof Number ctxNum) {
+            final PythonSdkGatewaySession byCtx = sessionsByContextHandle.get(ctxNum.longValue());
+            if (byCtx != null) {
+                return byCtx;
+            }
+        }
         final Object rawHandle = frame.get("h");
         if (rawHandle instanceof Number n) {
             final PythonSdkGatewaySession direct = sessionsByContextHandle.get(n.longValue());
@@ -599,6 +772,13 @@ public final class PythonHostManager implements AutoCloseable {
         synchronized (this) {
             if (activeWorker == worker) {
                 activeWorker = null;
+            }
+        }
+        for (Map.Entry<Long, CompletableFuture<Void>> entry : pendingLifecycleCalls.entrySet()) {
+            if (pendingLifecycleCalls.remove(entry.getKey(), entry.getValue())) {
+                entry.getValue()
+                        .completeExceptionally(new IOException(
+                                "Companion Python worker process exited during plugin lifecycle call."));
             }
         }
         for (Map.Entry<String, ActiveExecution> entry : executions.entrySet()) {

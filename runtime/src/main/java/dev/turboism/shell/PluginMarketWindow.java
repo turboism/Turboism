@@ -95,6 +95,7 @@ final class PluginMarketWindow {
     private JComboBox<String> tagCombo;
     private JComboBox<String> authorCombo;
     private JComboBox<StatusTypeFilter> statusCombo;
+    private JComboBox<String> runtimeCombo;
 
     private JLabel statusLabel;
     private JPanel detailContainer;
@@ -256,6 +257,11 @@ final class PluginMarketWindow {
         });
         statusCombo.addActionListener(e -> applyFilters());
 
+        runtimeCombo = new JComboBox<>(new String[] {
+            i18n.text("plugins.runtime.all"), i18n.text("plugins.runtime.java"), i18n.text("plugins.runtime.python")
+        });
+        runtimeCombo.addActionListener(e -> applyFilters());
+
         final JButton refreshBtn = new JButton(i18n.text("common.refresh"));
         refreshBtn.addActionListener(e -> refreshCatalog(true));
 
@@ -269,6 +275,8 @@ final class PluginMarketWindow {
         topFilter.add(authorCombo);
         topFilter.add(new JLabel(i18n.text("market.filter.state")));
         topFilter.add(statusCombo);
+        topFilter.add(new JLabel(i18n.text("market.filter.runtime")));
+        topFilter.add(runtimeCombo);
         topFilter.add(refreshBtn);
 
         // Center Split Pane
@@ -446,6 +454,7 @@ final class PluginMarketWindow {
         final String selTag = (String) tagCombo.getSelectedItem();
         final String selAuthor = (String) authorCombo.getSelectedItem();
         final StatusTypeFilter selStatus = (StatusTypeFilter) statusCombo.getSelectedItem();
+        final int runtimeIdx = runtimeCombo != null ? runtimeCombo.getSelectedIndex() : 0;
         final String allText = i18n.text("market.state.all");
 
         sorter.setRowFilter(new RowFilter<>() {
@@ -471,6 +480,19 @@ final class PluginMarketWindow {
 
                 if (selStatus != null && selStatus.type != null && status.type() != selStatus.type) {
                     return false;
+                }
+                if (runtimeIdx > 0) {
+                    final boolean isPython = status.targetRelease()
+                            .map(CatalogRelease::isPython)
+                            .orElseGet(() -> plugin.releases()
+                                    .get(plugin.releases().size() - 1)
+                                    .isPython());
+                    if (runtimeIdx == 1 && isPython) {
+                        return false;
+                    }
+                    if (runtimeIdx == 2 && !isPython) {
+                        return false;
+                    }
                 }
                 if (selAuthor != null
                         && !allText.equals(selAuthor)
@@ -790,6 +812,7 @@ final class PluginMarketWindow {
     final class MarketTableModel extends AbstractTableModel {
         private final String[] columns = new String[] {
             i18n.text("plugins.details.name"),
+            i18n.text("plugins.column.runtime"),
             i18n.text("plugins.details.version"),
             i18n.text("plugins.details.category"),
             i18n.text("plugins.details.author"),
@@ -844,11 +867,17 @@ final class PluginMarketWindow {
 
             return switch (columnIndex) {
                 case 0 -> loc.name();
-                case 1 -> st.targetRelease().map(CatalogRelease::version).orElse("-");
-                case 2 -> st.targetRelease().map(CatalogRelease::category).orElse("-");
-                case 3 -> p.author();
-                case 4 -> p.isOfficial() ? i18n.text("market.official") : i18n.text("market.third-party");
-                case 5 -> formatStatusText(st);
+                case 1 ->
+                    st.targetRelease()
+                            .map(r -> r.isPython()
+                                    ? i18n.text("plugins.runtime.python")
+                                    : i18n.text("plugins.runtime.java"))
+                            .orElse(i18n.text("plugins.runtime.java"));
+                case 2 -> st.targetRelease().map(CatalogRelease::version).orElse("-");
+                case 3 -> st.targetRelease().map(CatalogRelease::category).orElse("-");
+                case 4 -> p.author();
+                case 5 -> p.isOfficial() ? i18n.text("market.official") : i18n.text("market.third-party");
+                case 6 -> formatStatusText(st);
                 default -> "";
             };
         }
