@@ -111,7 +111,7 @@ final class AcpChatWindow implements AcpChatController.View {
     private static final int SETTINGS_HEADER_GAP = 6;
     private static final int STATUS_DOT_WIDTH = 12;
     private static final double ACTIVITY_SPINNER_PERIOD_MS = 1000.0;
-    private static final double NANOS_PER_MILLI = 1_000_000.0;
+    private static final long NANOS_PER_MILLI = 1_000_000L;
     private static final String TOOL_STATUS_PENDING = "pending";
     private static final String TOOL_STATUS_IN_PROGRESS = "in_progress";
     private static final Pattern GRAPHEME = Pattern.compile("\\X");
@@ -933,9 +933,10 @@ final class AcpChatWindow implements AcpChatController.View {
     @Override
     public void showPromptComplete(final String stopReason) {
         if (!acceptingEvents.get()) return;
+        final long elapsedMillis = taskState.equals(WORKING_STATE) ? elapsedTaskMillis() : -1L;
         prompting = false;
         finishTask("complete", "");
-        stampLatestAgentTimestamp();
+        stampLatestAgentTimestamp(elapsedMillis);
         final boolean resume =
                 switch (stopIntent) {
                     case NONE -> NORMAL_TURN_END.equals(stopReason);
@@ -3382,6 +3383,10 @@ final class AcpChatWindow implements AcpChatController.View {
         settingsConnectionDot.setForeground(color);
     }
 
+    private long elapsedTaskMillis() {
+        return Math.max(0L, (taskClock.getAsLong() - taskStartedNanos) / NANOS_PER_MILLI);
+    }
+
     private long elapsedTaskSeconds() {
         return taskState.equals(WORKING_STATE)
                 ? Math.max(0, (taskClock.getAsLong() - taskStartedNanos) / 1_000_000_000L)
@@ -3876,12 +3881,15 @@ final class AcpChatWindow implements AcpChatController.View {
         return line.length();
     }
 
-    private void stampLatestAgentTimestamp() {
+    private void stampLatestAgentTimestamp(final long elapsedMillis) {
         for (int index = transcriptEntries.size() - 1; index >= 0; index--) {
             final TranscriptEntry entry = transcriptEntries.get(index);
             if (entry.sender == Sender.USER) return;
             if (entry.sender == Sender.AGENT && !entry.attachment) {
-                final String refreshed = currentMessageTimestamp(Sender.AGENT);
+                final String base = currentMessageTimestamp(Sender.AGENT);
+                final String refreshed = elapsedMillis >= 0L
+                        ? base + AGENT_SEPARATOR + AcpTurnMeter.formatDurationMillis(elapsedMillis)
+                        : base;
                 if (!refreshed.equals(entry.timestampText)) {
                     entry.timestampText = refreshed;
                     replaceRenderedEntry(entry, entry.renderedLength);
@@ -4050,7 +4058,8 @@ final class AcpChatWindow implements AcpChatController.View {
 
     private double activitySpinnerPhase() {
         if (AcpMotion.isReduceMotion()) return 0.0;
-        final double elapsedMs = Math.max(0L, taskClock.getAsLong() - activitySpinnerStartNanos) / NANOS_PER_MILLI;
+        final double elapsedMs =
+                Math.max(0L, taskClock.getAsLong() - activitySpinnerStartNanos) / (double) NANOS_PER_MILLI;
         return (elapsedMs % ACTIVITY_SPINNER_PERIOD_MS) / ACTIVITY_SPINNER_PERIOD_MS;
     }
 

@@ -2004,6 +2004,44 @@ final class AcpChatWindowRenderingTest {
         }
     }
 
+    @Test
+    void appendsElapsedReplyDurationToLatestAgentFooterWhenTurnFinishes() throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless());
+        final var clock = new java.util.concurrent.atomic.AtomicLong(1_000_000_000L);
+        SwingUtilities.invokeAndWait(() -> {
+            final AcpChatWindow window = new AcpChatWindow(localization(), "pi", "", "", clock::get);
+            try {
+                final JTextPane transcript = component(window, "transcript", JTextPane.class);
+                window.appendUser("First question");
+                window.showPrompting();
+                clock.addAndGet(12_400_000_000L);
+                window.appendAgent("First reply");
+                window.showPromptComplete("end_turn");
+                assertTrue(transcriptText(transcript).contains(" · 12.4s\n"));
+
+                window.appendUser("Long question");
+                window.showPrompting();
+                clock.addAndGet(119_600_000_000L);
+                window.appendAgent("Long reply");
+                window.showPromptComplete("end_turn");
+                final String longText = transcriptText(transcript);
+                assertTrue(longText.contains(" · 2m00s\n"));
+                assertFalse(longText.contains("1m60s"));
+
+                window.appendUser("Idle question");
+                window.appendAgent("Idle reply");
+                window.showPromptComplete("end_turn");
+                final String finalText = transcriptText(transcript);
+                final int idleLineEnd =
+                        finalText.indexOf('\n', finalText.indexOf("Idle reply") + "Idle reply".length());
+                final String idleFooter = finalText.substring(idleLineEnd + 1).strip();
+                assertFalse(idleFooter.endsWith("ms") || idleFooter.endsWith("s"));
+            } finally {
+                window.dispose();
+            }
+        });
+    }
+
     private static <T> T component(final AcpChatWindow window, final String name, final Class<T> type) {
         try {
             final Field field = AcpChatWindow.class.getDeclaredField(name);

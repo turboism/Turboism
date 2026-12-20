@@ -286,8 +286,9 @@ final class AcpTurnMeter {
         if (millis < 0L) return PLACEHOLDER;
         if (millis < 1_000L) return millis + "ms";
         if (millis < 60_000L) return String.format(Locale.ROOT, "%.1fs", millis / 1000.0);
-        final long minutes = millis / 60_000L;
-        final long seconds = Math.round((millis % 60_000L) / 1000.0);
+        final long totalSeconds = Math.round(millis / 1000.0);
+        final long minutes = totalSeconds / 60L;
+        final long seconds = totalSeconds % 60L;
         return String.format(Locale.ROOT, "%dm%02ds", minutes, seconds);
     }
 
