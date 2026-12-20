@@ -50,7 +50,10 @@ class CompleteCubismModelReadApiContractTest {
                 "setDefaultKeyformLocked",
                 "setEditLevel",
                 "setName",
+                "setTargetVersion",
                 "statistics",
+                "supportedTargetVersions",
+                "targetVersion",
                 "textures",
                 "update",
                 "warpDeformers");

@@ -149,6 +149,21 @@ final class SessionModel implements CubismModel {
     }
 
     @Override
+    public java.util.Optional<dev.turboism.sdk.cubism.model.ModelTargetVersion> targetVersion() {
+        return host.current(generation, CubismModel::targetVersion, delegate);
+    }
+
+    @Override
+    public List<dev.turboism.sdk.cubism.model.ModelTargetVersion> supportedTargetVersions() {
+        return host.current(generation, CubismModel::supportedTargetVersions, delegate);
+    }
+
+    @Override
+    public void setTargetVersion(final dev.turboism.sdk.cubism.model.ModelTargetVersion version) {
+        host.guardedVoid(generation, () -> delegate.setTargetVersion(version));
+    }
+
+    @Override
     public Parameters parameters() {
         return new SessionParameters(
                 host,

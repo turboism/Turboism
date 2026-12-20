@@ -1,8 +1,19 @@
 package dev.turboism.plugin.acp;
 
+import dev.turboism.sdk.cubism.model.CubismModel;
+import dev.turboism.sdk.cubism.model.CubismModelAccess;
+import dev.turboism.sdk.cubism.model.ModelTargetVersion;
 import dev.turboism.sdk.mcp.McpConnectionService;
 import dev.turboism.sdk.mcp.McpHttpConnection;
+import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.plugin.PluginContext;
+import dev.turboism.sdk.task.FixedDelayTaskRequest;
+import dev.turboism.sdk.task.PluginTaskKind;
+import dev.turboism.sdk.task.PluginTaskPriority;
+import dev.turboism.sdk.task.PluginTaskScheduler;
+import dev.turboism.sdk.task.TaskHandle;
+import dev.turboism.sdk.task.TaskId;
+import dev.turboism.sdk.task.TaskSubmission;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.ArrayDeque;
@@ -77,6 +88,10 @@ final class AcpChatController implements AutoCloseable, AcpListener {
                     + "If the request has no clear subject in the conversation or attachments, ask what the user means.";
     private static final String TARGET_SDK_HEADER = "Target Cubism SDK constraint";
     private static final String USER_INSTRUCTIONS_HEADER = "\n\nUser-configured initial instructions:\n";
+    private static final Duration TARGET_SDK_SYNC_INTERVAL = Duration.ofMillis(250);
+    private static final String TARGET_SDK_SYNC_TASK_PREFIX = "turboism-acp.target-sdk-sync.";
+    private static final AtomicLong TARGET_SDK_SYNC_SEQUENCE = new AtomicLong();
+    private static final List<AcpTargetSdk> DEFAULT_TARGET_SDK_CHOICES = List.of(AcpTargetSdk.values());
 
     private final PluginContext context;
     private final AcpPluginSettings settings;
@@ -115,6 +130,15 @@ final class AcpChatController implements AutoCloseable, AcpListener {
     private final AtomicBoolean detectionRequested = new AtomicBoolean();
     private final AtomicBoolean detectionRefresh = new AtomicBoolean();
     private final AtomicReference<CompletableFuture<Boolean>> detectionPass = new AtomicReference<>();
+    private final Object targetSdkLock = new Object();
+    private final AtomicReference<TaskHandle> targetSdkSyncTask = new AtomicReference<>();
+    private final AtomicBoolean targetSdkSyncQueued = new AtomicBoolean();
+    private boolean targetSdkEditorBound;
+    private AcpTargetSdk editorTargetSdk;
+    private List<AcpTargetSdk> targetSdkChoices = DEFAULT_TARGET_SDK_CHOICES;
+    private AcpTargetSdk lastPublishedTargetSdk;
+    private List<AcpTargetSdk> lastPublishedTargetSdkChoices;
+    private boolean targetSdkHostUnsupportedLogged;
 
     AcpChatController(final PluginContext context, final AcpPluginSettings settings, final View view) {
         this(context, settings, view, AcpClient::start);
@@ -427,13 +451,187 @@ final class AcpChatController implements AutoCloseable, AcpListener {
     }
 
     AcpTargetSdk targetSdk() {
+        synchronized (targetSdkLock) {
+            if (targetSdkEditorBound) {
+                return editorTargetSdk != null ? editorTargetSdk : AcpTargetSdk.AUTO;
+            }
+        }
         return settings.targetSdk();
+    }
+
+    List<AcpTargetSdk> targetSdkChoices() {
+        synchronized (targetSdkLock) {
+            return targetSdkChoices;
+        }
+    }
+
+    /** Starts real-time bidirectional synchronization with Cubism Editor's active model target version. */
+    void startTargetSdkSync() {
+        if (closed.get()) return;
+        syncTargetSdkFromEditor();
+        final PluginTaskScheduler tasks = context.tasks();
+        if (tasks == null || !tasks.isAvailable() || targetSdkSyncTask.get() != null) {
+            return;
+        }
+        final TaskId taskId = new TaskId(TARGET_SDK_SYNC_TASK_PREFIX + TARGET_SDK_SYNC_SEQUENCE.incrementAndGet());
+        final TaskSubmission submission;
+        try {
+            submission = tasks.scheduleWithFixedDelay(new FixedDelayTaskRequest(
+                    taskId,
+                    PluginTaskKind.LOW_FREQUENCY_REFRESH,
+                    PluginTaskPriority.LOW,
+                    TARGET_SDK_SYNC_INTERVAL,
+                    TARGET_SDK_SYNC_INTERVAL,
+                    ignored -> queueTargetSdkSync()));
+        } catch (RuntimeException failure) {
+            context.logger().warn("Turboism ACP target SDK sync scheduler rejected registration");
+            return;
+        }
+        if (submission == null || !submission.accepted()) {
+            if (submission != null && submission.handle() != null) {
+                submission.handle().cancel();
+            }
+            return;
+        }
+        final TaskHandle handle = submission.handle();
+        if (!targetSdkSyncTask.compareAndSet(null, handle) || closed.get()) {
+            handle.cancel();
+        }
+    }
+
+    private void queueTargetSdkSync() {
+        if (closed.get() || !targetSdkSyncQueued.compareAndSet(false, true)) {
+            return;
+        }
+        try {
+            context.uiScheduler().runOnUiThread(() -> {
+                try {
+                    if (!closed.get()) {
+                        syncTargetSdkFromEditor();
+                    }
+                } finally {
+                    targetSdkSyncQueued.set(false);
+                }
+            });
+        } catch (RuntimeException failure) {
+            targetSdkSyncQueued.set(false);
+        }
+    }
+
+    /** Reads the active Cubism model's target SDK version and updates the ACP control when it changed. */
+    void syncTargetSdkFromEditor() {
+        if (closed.get()) return;
+        final CubismModelAccess modelAccess = context.cubism().model();
+        if (modelAccess == null || !modelAccess.isAvailable()) {
+            publishTargetSdkState(false, null, DEFAULT_TARGET_SDK_CHOICES, false);
+            return;
+        }
+        try {
+            final CubismModel active = modelAccess.active();
+            final AcpTargetSdk current = active.targetVersion()
+                    .map(AcpTargetSdk::fromModelTargetVersion)
+                    .orElse(AcpTargetSdk.AUTO);
+            final List<AcpTargetSdk> choices = resolveSupportedTargetSdkChoices(active);
+            publishTargetSdkState(true, current, choices, false);
+        } catch (IllegalStateException noActiveModel) {
+            publishTargetSdkState(false, null, DEFAULT_TARGET_SDK_CHOICES, false);
+        } catch (UnsupportedOperationException | CubismPermissionException unavailable) {
+            if (!targetSdkHostUnsupportedLogged) {
+                targetSdkHostUnsupportedLogged = true;
+                context.logger()
+                        .warn("Turboism ACP target SDK sync is unavailable on this Cubism host: "
+                                + unavailable.getClass().getSimpleName()
+                                + " ("
+                                + unavailable.getMessage()
+                                + ")");
+            }
+            publishTargetSdkState(false, null, DEFAULT_TARGET_SDK_CHOICES, false);
+        } catch (RuntimeException transientFailure) {
+            // Keep the last confirmed state during transient host transitions; the next tick retries.
+        }
     }
 
     void setTargetSdk(final AcpTargetSdk sdk) {
         final AcpTargetSdk next = Objects.requireNonNull(sdk, "sdk");
+        final CubismModelAccess modelAccess = context.cubism().model();
+        if (modelAccess != null && modelAccess.isAvailable()) {
+            final java.util.Optional<ModelTargetVersion> hostVersion = next.toModelTargetVersion();
+            if (hostVersion.isPresent()) {
+                try {
+                    final CubismModel active = modelAccess.active();
+                    active.setTargetVersion(hostVersion.orElseThrow());
+                    final List<AcpTargetSdk> choices = resolveSupportedTargetSdkChoices(active);
+                    settings.writeTargetSdk(next);
+                    publishTargetSdkState(true, next, choices, true);
+                    return;
+                } catch (IllegalStateException noActiveModel) {
+                    settings.writeTargetSdk(next);
+                    publishTargetSdkState(false, null, DEFAULT_TARGET_SDK_CHOICES, true);
+                    return;
+                } catch (IllegalArgumentException | UnsupportedOperationException | CubismPermissionException failure) {
+                    context.logger()
+                            .warn("Turboism ACP could not apply target SDK to Cubism Editor: "
+                                    + failure.getClass().getSimpleName()
+                                    + " ("
+                                    + failure.getMessage()
+                                    + ")");
+                    syncTargetSdkFromEditor();
+                    final AcpTargetSdk confirmed = targetSdk();
+                    final List<AcpTargetSdk> confirmedChoices = targetSdkChoices();
+                    ui(() -> view.showTargetSdk(confirmed, confirmedChoices));
+                    return;
+                }
+            }
+            if (isTargetSdkEditorBound()) {
+                syncTargetSdkFromEditor();
+                final AcpTargetSdk confirmed = targetSdk();
+                final List<AcpTargetSdk> confirmedChoices = targetSdkChoices();
+                ui(() -> view.showTargetSdk(confirmed, confirmedChoices));
+                return;
+            }
+        }
         settings.writeTargetSdk(next);
-        ui(() -> view.showTargetSdk(next));
+        publishTargetSdkState(false, null, DEFAULT_TARGET_SDK_CHOICES, true);
+    }
+
+    private boolean isTargetSdkEditorBound() {
+        synchronized (targetSdkLock) {
+            return targetSdkEditorBound;
+        }
+    }
+
+    private static List<AcpTargetSdk> resolveSupportedTargetSdkChoices(final CubismModel active) {
+        final List<AcpTargetSdk> mapped = AcpTargetSdk.fromSupportedVersions(active.supportedTargetVersions());
+        return mapped.isEmpty() ? DEFAULT_TARGET_SDK_CHOICES : mapped;
+    }
+
+    private void publishTargetSdkState(
+            final boolean editorBound,
+            final AcpTargetSdk observedEditorSdk,
+            final List<AcpTargetSdk> availableChoices,
+            final boolean forceViewUpdate) {
+        final AcpTargetSdk effective;
+        final List<AcpTargetSdk> choices =
+                availableChoices == null || availableChoices.isEmpty() ? DEFAULT_TARGET_SDK_CHOICES : availableChoices;
+        final boolean shouldNotify;
+        synchronized (targetSdkLock) {
+            targetSdkEditorBound = editorBound;
+            editorTargetSdk = editorBound ? observedEditorSdk : null;
+            targetSdkChoices = choices;
+            effective = editorBound
+                    ? (observedEditorSdk != null ? observedEditorSdk : AcpTargetSdk.AUTO)
+                    : settings.targetSdk();
+            shouldNotify = forceViewUpdate
+                    || lastPublishedTargetSdk != effective
+                    || !Objects.equals(lastPublishedTargetSdkChoices, choices);
+            if (shouldNotify) {
+                lastPublishedTargetSdk = effective;
+                lastPublishedTargetSdkChoices = choices;
+            }
+        }
+        if (shouldNotify) {
+            ui(() -> view.showTargetSdk(effective, choices));
+        }
     }
 
     void cancel() {
@@ -1322,7 +1520,7 @@ final class AcpChatController implements AutoCloseable, AcpListener {
             return false;
         }
         initialPromptPending = false;
-        promptedTargetSdk = settings.targetSdk();
+        promptedTargetSdk = targetSdk();
         if (history == null && restored.durableSessionsAvailable()) rememberSession(restored.sessionId(), "");
         saveSessionIdSafely(restored.durableSessionsAvailable() ? restored.sessionId() : null);
         return true;
@@ -1403,7 +1601,8 @@ final class AcpChatController implements AutoCloseable, AcpListener {
         }
         final AcpSession current = session;
         if (current == null) return;
-        final AcpTargetSdk targetSdk = settings.targetSdk();
+        syncTargetSdkFromEditor();
+        final AcpTargetSdk targetSdk = targetSdk();
         String prefix = TURN_CONTEXT + USER_REQUEST_MARKER;
         if (initialPromptPending) {
             prefix = promptPrefix(settings.initialPrompt().orElse("").strip(), targetSdk);
@@ -2287,6 +2486,10 @@ final class AcpChatController implements AutoCloseable, AcpListener {
         }
         if (!closed.compareAndSet(false, true)) return;
         stopDetection();
+        final TaskHandle syncHandle = targetSdkSyncTask.getAndSet(null);
+        if (syncHandle != null) {
+            syncHandle.cancel();
+        }
         final dev.turboism.sdk.plugin.Registration subscription = mcpSubscription.getAndSet(null);
         if (subscription != null) {
             subscription.close();
@@ -2450,6 +2653,10 @@ final class AcpChatController implements AutoCloseable, AcpListener {
         default void showPermissionMode(final PermissionMode mode) {}
 
         default void showTargetSdk(final AcpTargetSdk sdk) {}
+
+        default void showTargetSdk(final AcpTargetSdk sdk, final List<AcpTargetSdk> availableChoices) {
+            showTargetSdk(sdk);
+        }
 
         PermissionDecision requestPermission(PermissionRequest request);
 

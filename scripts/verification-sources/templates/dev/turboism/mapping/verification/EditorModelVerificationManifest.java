@@ -28,6 +28,8 @@ import dev.turboism.mapping.verification.selector.EditorIntegrationSettingsDialo
 import dev.turboism.mapping.verification.selector.EditorIntegrationWebSocketSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorModelEditLevelReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorModelEditLevelWriteSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorModelTargetVersionReadSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorModelTargetVersionWriteSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorModelInstanceReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorModelProfileSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorMorphTargetSelectorContract;
@@ -351,6 +353,8 @@ public final class EditorModelVerificationManifest {
         EditorInspectorDrawableWriteSelectorContract.CAPABILITY_ID,
         EditorModelEditLevelReadSelectorContract.CAPABILITY_ID,
         EditorModelEditLevelWriteSelectorContract.CAPABILITY_ID,
+        EditorModelTargetVersionReadSelectorContract.CAPABILITY_ID,
+        EditorModelTargetVersionWriteSelectorContract.CAPABILITY_ID,
         EditorPhysicsReadSelectorContract.CAPABILITY_ID,
         EditorAutoYureReadSelectorContract.CAPABILITY_ID,
         EditorAnimationReadSelectorContract.CAPABILITY_ID,
@@ -555,6 +559,11 @@ public final class EditorModelVerificationManifest {
         "cubism.editor-model.model-source.set-default-keyform-locked",
         "cubism.editor-model.app-controller.edit-level",
         "cubism.editor-model.app-controller.set-edit-level",
+        "cubism.editor-model.app-controller.art-path-enable-check",
+        "cubism.editor-model.complete-pack.update-inspector",
+        "cubism.editor-model.main-frame.view-context-changed",
+        "cubism.editor-model.model-source.set-target-version",
+        "cubism.editor-model.target-version.values",
         "cubism.editor-model.model-source.root-parameter-group",
         "cubism.editor-model.model.class",
         "cubism.editor-model.model.parameter-set",
@@ -1231,6 +1240,8 @@ public final class EditorModelVerificationManifest {
             "cubism.editor-model.selection.read",
             "cubism.editor-model.source-triangulation.read",
             "cubism.editor-model.statistics.read",
+            "cubism.editor-model.target-version.read",
+            "cubism.editor-model.target-version.write",
             "cubism.editor-model.texture-pixels.read",
             "cubism.editor-model.texture.read",
             "cubism.editor-model.texture.register-bind",
@@ -1433,6 +1444,7 @@ public final class EditorModelVerificationManifest {
             "cubism.editor-model.animation.name",
             "cubism.editor-model.animation.scenes",
             "cubism.editor-model.animation.set-current-scene",
+            "cubism.editor-model.app-controller.art-path-enable-check",
             "cubism.editor-model.app-controller.class",
             "cubism.editor-model.app-controller.command-delete",
             "cubism.editor-model.app-controller.command-delete-deformer-and-set-param",
@@ -1538,6 +1550,7 @@ public final class EditorModelVerificationManifest {
             "cubism.editor-model.complete-pack.main-view",
             "cubism.editor-model.complete-pack.repaint-canvas",
             "cubism.editor-model.complete-pack.update-deformer-palette",
+            "cubism.editor-model.complete-pack.update-inspector",
             "cubism.editor-model.complete-pack.update-manager",
             "cubism.editor-model.complete-pack.update-parameter",
             "cubism.editor-model.complete-pack.update-part-palette",
@@ -1781,6 +1794,7 @@ public final class EditorModelVerificationManifest {
             "cubism.editor-model.main-frame.parameter-palette",
             "cubism.editor-model.main-frame.tool-buttons",
             "cubism.editor-model.main-frame.update-tool-buttons",
+            "cubism.editor-model.main-frame.view-context-changed",
             "cubism.editor-model.mesh-coordinate-converter.create",
             "cubism.editor-model.mesh-coordinate-converter.transform",
             "cubism.editor-model.mesh-edit-data.art-mesh-source",
@@ -1856,6 +1870,7 @@ public final class EditorModelVerificationManifest {
             "cubism.editor-model.model-source.root-part",
             "cubism.editor-model.model-source.set-default-keyform-locked",
             "cubism.editor-model.model-source.set-name",
+            "cubism.editor-model.model-source.set-target-version",
             "cubism.editor-model.model-source.target-version",
             "cubism.editor-model.model-source.texture-manager",
             "cubism.editor-model.model-source.update-instances",
@@ -2203,6 +2218,7 @@ public final class EditorModelVerificationManifest {
             "cubism.editor-model.selector.selected",
             "cubism.editor-model.simple-undo.create",
             "cubism.editor-model.target-version.number",
+            "cubism.editor-model.target-version.values",
             "cubism.editor-model.texture-atlas-guid",
             "cubism.editor-model.texture-atlas.atlas-version",
             "cubism.editor-model.texture-atlas.class",
@@ -3018,6 +3034,7 @@ public final class EditorModelVerificationManifest {
             EditorParameterGroupsReadSelectorContract.CAPABILITY_ID,
             EditorDefaultKeyformLockReadSelectorContract.CAPABILITY_ID,
             EditorModelEditLevelReadSelectorContract.CAPABILITY_ID,
+            EditorModelTargetVersionReadSelectorContract.CAPABILITY_ID,
             EditorParameterBindingReadSelectorContract.CAPABILITY_ID,
             EditorMorphTargetSelectorContract.READ_CAPABILITY_ID,
             EditorAnimationReadSelectorContract.CAPABILITY_ID,
@@ -3098,7 +3115,10 @@ public final class EditorModelVerificationManifest {
                             union(
                                 union(
                                     EditorDefaultKeyformLockReadSelectorContract.REQUIRED_ALIASES,
-                                    EditorModelEditLevelReadSelectorContract.REQUIRED_ALIASES
+                                    union(
+                                        EditorModelEditLevelReadSelectorContract.REQUIRED_ALIASES,
+                                        EditorModelTargetVersionReadSelectorContract.REQUIRED_ALIASES
+                                    )
                                 ),
                                 union(
                                     union(

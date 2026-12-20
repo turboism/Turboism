@@ -71,6 +71,16 @@ final class AcpChatControllerTestFixtures {
                 new java.util.concurrent.atomic.AtomicReference<>(List.of());
         final java.util.concurrent.atomic.AtomicReference<List<AcpConfigOption>> lastConfigOptions =
                 new java.util.concurrent.atomic.AtomicReference<>(List.of());
+        final java.util.concurrent.atomic.AtomicReference<AcpTargetSdk> lastTargetSdk =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        final java.util.concurrent.atomic.AtomicReference<List<AcpTargetSdk>> lastTargetSdkChoices =
+                new java.util.concurrent.atomic.AtomicReference<>(List.of());
+
+        @Override
+        public void showTargetSdk(final AcpTargetSdk sdk, final List<AcpTargetSdk> availableChoices) {
+            lastTargetSdk.set(sdk);
+            lastTargetSdkChoices.set(List.copyOf(availableChoices));
+        }
 
         void record(final String event) {
             timeline.add(event);

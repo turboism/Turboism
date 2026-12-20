@@ -171,6 +171,24 @@ public final class CoreBackedCubismModelAccess implements CubismModelAccess {
         }
 
         @Override
+        public java.util.Optional<dev.turboism.sdk.cubism.model.ModelTargetVersion> targetVersion() {
+            readGeneration(generation);
+            return CubismModel.super.targetVersion();
+        }
+
+        @Override
+        public List<dev.turboism.sdk.cubism.model.ModelTargetVersion> supportedTargetVersions() {
+            readGeneration(generation);
+            return CubismModel.super.supportedTargetVersions();
+        }
+
+        @Override
+        public void setTargetVersion(final dev.turboism.sdk.cubism.model.ModelTargetVersion version) {
+            readGeneration(generation);
+            CubismModel.super.setTargetVersion(version);
+        }
+
+        @Override
         public dev.turboism.sdk.cubism.model.ParameterGroups parameterGroups() {
             readGeneration(generation);
             return CubismModel.super.parameterGroups();

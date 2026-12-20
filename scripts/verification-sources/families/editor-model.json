@@ -58,6 +58,8 @@
   "dev/turboism/mapping/verification/selector/EditorMocExportSelectorContract.java",
   "dev/turboism/mapping/verification/selector/EditorModelEditLevelReadSelectorContract.java",
   "dev/turboism/mapping/verification/selector/EditorModelEditLevelWriteSelectorContract.java",
+  "dev/turboism/mapping/verification/selector/EditorModelTargetVersionReadSelectorContract.java",
+  "dev/turboism/mapping/verification/selector/EditorModelTargetVersionWriteSelectorContract.java",
   "dev/turboism/mapping/verification/selector/EditorModelInstanceReadSelectorContract.java",
   "dev/turboism/mapping/verification/selector/EditorModelNameWriteSelectorContract.java",
   "dev/turboism/mapping/verification/selector/EditorModelProfileSelectorContract.java",

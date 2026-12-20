@@ -7,7 +7,7 @@ status: preview
 delivery: store-candidate
 category: integration
 tags: automation, acp, agent
-turboismApi: "[0.70.13,)"
+turboismApi: "[0.70.17,)"
 requiresCubism: true
 interface: swing
 ---
@@ -52,7 +52,7 @@ OpenCode 1.15.13 はモデル API の認証エラーを `end_turn` とゼロト�
 
 ## 요구 사항 및 호환성
 
-- Turboism SDK API 範囲 `[0.70.13,)`。
+- Turboism SDK API 範囲 `[0.70.17,)`。
 - ユーザーがインストールした ACP v1 対応エージェント実行ファイル。PATH 上にあるか、**Agent を管理…** でカスタムコマンドとして設定します。
 - MCP ツールを使う場合は、同梱の `dev.turboism.plugin.mcp` プラグインが Turboism MCP サーバーを提供します。
 - インストール済みの Cubism Editor ホストが必要です。スタンドアロンプレビュー内では動作しません。
@@ -110,6 +110,10 @@ OpenCode 1.15.13 はモデル API の認証エラーを `end_turn` とゼロト�
 | `turboism.file.write` | `application` | ローカルのセッション索引とネイティブ Pi セッションを保存し、一時的な MCP 設定ファイルと拡張ファイルを作成します。 |
 | `turboism.process.run` | `application` | 選択したエージェント実行ファイルを起動・管理します。 |
 | `turboism.mcp.connection.read` | `application` | 認証情報を持たない stdio 起動記述子を含む現在の MCP 接続スナップショットを読み取り、エンドポイント変更を購読して接続済みセッションを再接続します。 |
+| `turboism.event.subscribe` | `application` | 활성 프로젝트와 문서 수명 주기 이벤트를 구독해 Agent 창 상단의 대상 프로젝트 표시를 최신 상태로 유지합니다. |
+| `turboism.cubism.project.read` | `application` | 활성 Cubism 프로젝트와 문서 이름을 읽어 Agent 창 상단에 표시합니다. |
+| `turboism.cubism.model.read` | `application` | 활성 Cubism 모델의 대상 SDK 버전과 호스트 지원 버전 목록을 읽어 ACP 대상 SDK 선택기를 에디터와 실시간으로 동기화합니다. |
+| `turboism.cubism.model.write` | `application` | ACP 입력창에서 대상 SDK를 변경하면 활성 Cubism 모델의 대상 버전을 업데이트하고 에디터 도구 모음을 새로 고칩니다. |
 
 ## 개인정보 및 데이터
 

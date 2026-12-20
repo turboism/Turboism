@@ -358,6 +358,24 @@ final class PermissionCheckedModel implements CubismModel {
     }
 
     @Override
+    public Optional<dev.turboism.sdk.cubism.model.ModelTargetVersion> targetVersion() {
+        facade.requireModelRead("model.targetVersion");
+        return delegate.targetVersion();
+    }
+
+    @Override
+    public List<dev.turboism.sdk.cubism.model.ModelTargetVersion> supportedTargetVersions() {
+        facade.requireModelRead("model.supportedTargetVersions");
+        return delegate.supportedTargetVersions();
+    }
+
+    @Override
+    public void setTargetVersion(final dev.turboism.sdk.cubism.model.ModelTargetVersion version) {
+        facade.requireModelWrite("model.setTargetVersion");
+        delegate.setTargetVersion(version);
+    }
+
+    @Override
     public dev.turboism.sdk.cubism.model.Canvas canvas() {
         facade.requireModelRead("model.canvas");
         final dev.turboism.sdk.cubism.model.Canvas canvas = delegate.canvas();
