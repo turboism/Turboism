@@ -1884,6 +1884,126 @@ final class AcpChatWindowRenderingTest {
         });
     }
 
+    @Test
+    void paintsRotatingDotsLeftOfRunningToolSummaryAndStopsWhenFinished() throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless());
+        final var clock = new java.util.concurrent.atomic.AtomicLong(0L);
+        final Boolean previousReduceMotion = null;
+        AcpMotion.setReduceMotionOverride(false);
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                final AcpChatWindow window = new AcpChatWindow(localization(), "", "", "", clock::get);
+                try {
+                    final JTextPane transcript = component(window, "transcript", JTextPane.class);
+                    final javax.swing.Timer spinnerTimer =
+                            component(window, "activitySpinnerTimer", javax.swing.Timer.class);
+
+                    window.appendThinking("Analyzing");
+                    assertFalse(spinnerTimer.isRunning());
+                    final var doc = transcript.getStyledDocument();
+                    assertEquals(
+                            null,
+                            doc.getParagraphElement(0)
+                                    .getAttributes()
+                                    .getAttribute(AcpTranscriptEditorKit.ACTIVITY_SPINNER_COLOR));
+
+                    window.appendTool("t-fail", "Broken step", "read", "failed");
+                    window.appendTool("t-run", "Active step", "read", "in_progress");
+                    assertTrue(spinnerTimer.isRunning());
+                    final String text = transcriptText(transcript);
+                    final int summaryOffset = text.indexOf("Tools: 2");
+                    assertTrue(summaryOffset >= 0);
+                    final Object spinnerColor = doc.getParagraphElement(summaryOffset)
+                            .getAttributes()
+                            .getAttribute(AcpTranscriptEditorKit.ACTIVITY_SPINNER_COLOR);
+                    assertEquals(AcpChatTheme.error(), spinnerColor);
+
+                    toggleDisclosureWithKeyboard(transcript, "Tools: 2");
+                    final int childOffset = transcriptText(transcript).indexOf("Active step");
+                    assertTrue(childOffset > summaryOffset);
+                    assertEquals(
+                            null,
+                            doc.getParagraphElement(childOffset)
+                                    .getAttributes()
+                                    .getAttribute(AcpTranscriptEditorKit.ACTIVITY_SPINNER_COLOR));
+
+                    transcript.setSize(520, 240);
+                    transcript.doLayout();
+                    final java.awt.geom.Rectangle2D lineShape;
+                    try {
+                        lineShape = transcript.modelToView2D(summaryOffset);
+                    } catch (javax.swing.text.BadLocationException failure) {
+                        throw new AssertionError(failure);
+                    }
+                    assertTrue(lineShape != null);
+                    final int textLeft = (int) Math.floor(lineShape.getX());
+                    final int gutterTop = Math.max(0, (int) Math.floor(lineShape.getY()) - 2);
+                    final int gutterBottom = Math.min(240, (int) Math.ceil(lineShape.getMaxY()) + 2);
+
+                    final var frameA =
+                            new java.awt.image.BufferedImage(520, 240, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+                    final var gA = frameA.createGraphics();
+                    transcript.paint(gA);
+                    gA.dispose();
+
+                    clock.set(250_000_000L);
+                    final var frameB =
+                            new java.awt.image.BufferedImage(520, 240, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+                    final var gB = frameB.createGraphics();
+                    transcript.paint(gB);
+                    gB.dispose();
+
+                    int bgRgb = transcript.getBackground().getRGB();
+                    int nonBgCount = 0;
+                    int changedCount = 0;
+                    for (int y = gutterTop; y < gutterBottom; y++) {
+                        for (int x = 0; x < Math.max(0, textLeft - 2); x++) {
+                            final int a = frameA.getRGB(x, y);
+                            final int b = frameB.getRGB(x, y);
+                            if (a != bgRgb) nonBgCount++;
+                            if (a != b) changedCount++;
+                        }
+                    }
+                    assertTrue(nonBgCount > 0, "Expected spinner dots left of Tools summary");
+                    assertTrue(changedCount > 0, "Expected spinner dots to rotate over time");
+
+                    AcpMotion.setReduceMotionOverride(true);
+                    window.updateTool("t-run", "in_progress", "still running");
+                    clock.set(500_000_000L);
+                    final var frameReducedA =
+                            new java.awt.image.BufferedImage(520, 240, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+                    final var gRA = frameReducedA.createGraphics();
+                    transcript.paint(gRA);
+                    gRA.dispose();
+                    clock.set(750_000_000L);
+                    final var frameReducedB =
+                            new java.awt.image.BufferedImage(520, 240, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+                    final var gRB = frameReducedB.createGraphics();
+                    transcript.paint(gRB);
+                    gRB.dispose();
+                    for (int y = gutterTop; y < gutterBottom; y++) {
+                        for (int x = 0; x < Math.max(0, textLeft - 2); x++) {
+                            assertEquals(frameReducedA.getRGB(x, y), frameReducedB.getRGB(x, y));
+                        }
+                    }
+
+                    AcpMotion.setReduceMotionOverride(false);
+                    window.updateTool("t-run", "completed", "done");
+                    assertFalse(spinnerTimer.isRunning());
+                    assertEquals(
+                            null,
+                            doc.getParagraphElement(summaryOffset)
+                                    .getAttributes()
+                                    .getAttribute(AcpTranscriptEditorKit.ACTIVITY_SPINNER_COLOR));
+                } finally {
+                    window.dispose();
+                }
+            });
+        } finally {
+            AcpMotion.setReduceMotionOverride(previousReduceMotion);
+        }
+    }
+
     private static <T> T component(final AcpChatWindow window, final String name, final Class<T> type) {
         try {
             final Field field = AcpChatWindow.class.getDeclaredField(name);
