@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -68,6 +69,24 @@ final class SharedMemoryArenaTest {
             assertThrows(IllegalArgumentException.class, () -> arena.readBytes(1000, 64));
             assertThrows(IllegalArgumentException.class, () -> arena.readDoubles(0, 7));
             assertThrows(IllegalArgumentException.class, () -> arena.readFloats(0, 5));
+        }
+    }
+
+    @Test
+    void resetsWhenBelowThresholdAndSweepsStaleArenaFilesWithoutTouchingLiveArenas() throws Exception {
+        final Path dir = tempDir.resolve("shm-sweep");
+        Files.createDirectories(dir);
+        final Path stale = Files.write(dir.resolve("turboism-shm-stale-orphan.bin"), new byte[] {1, 2, 3});
+        try (SharedMemoryArena live = SharedMemoryArena.open(dir, 4096)) {
+            assertFalse(live.resetIfBelowThreshold(1024));
+            assertNotNull(live.writeBytes(new byte[3500], "|u1", new SharedMemoryArena.ListShape(new int[] {3500})));
+            assertTrue(live.resetIfBelowThreshold(1024));
+            assertEquals(4096, live.remainingBytes());
+
+            final int swept = SharedMemoryArena.sweepStaleFiles(dir, Duration.ZERO);
+            assertEquals(1, swept);
+            assertFalse(Files.exists(stale));
+            assertTrue(Files.exists(live.path()));
         }
     }
 }

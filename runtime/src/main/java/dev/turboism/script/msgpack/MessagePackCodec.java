@@ -32,24 +32,22 @@ public final class MessagePackCodec {
     /** Maximum element count in a single array or map. */
     public static final int MAX_COLLECTION_ELEMENTS = 131_072;
 
+    private static final int INITIAL_ENCODE_BUFFER_BYTES = 256;
+
     private MessagePackCodec() {}
 
     /**
      * Encodes {@code value} into a raw MessagePack byte array.
      *
-     * @param value supported value ({@code null}, {@link Boolean}, {@link Number}, {@link String},
-     *     {@code byte[]}, {@link List}, or {@link Map})
+     * @param value supported value ({@code null}, {@link Boolean}, primitive {@link Number} wrappers,
+     *     {@link String}, {@code byte[]}, {@link List}, or {@link Map})
      * @return encoded MessagePack bytes
      * @throws IOException when {@code value} contains an unsupported type or exceeds frame bounds
      */
     public static byte[] encode(final Object value) throws IOException {
-        final ByteArrayOutputStream out = new ByteArrayOutputStream(256);
+        final BoundedByteOutput out = new BoundedByteOutput(INITIAL_ENCODE_BUFFER_BYTES, MAX_FRAME_BYTES);
         packValue(out, value, 0);
-        final byte[] bytes = out.toByteArray();
-        if (bytes.length > MAX_FRAME_BYTES) {
-            throw new IOException("Encoded MessagePack frame exceeds " + MAX_FRAME_BYTES + " bytes: " + bytes.length);
-        }
-        return bytes;
+        return out.toByteArray();
     }
 
     /**
@@ -129,15 +127,14 @@ public final class MessagePackCodec {
         }
     }
 
-    private static void packValue(final ByteArrayOutputStream out, final Object value, final int depth)
-            throws IOException {
+    private static void packValue(final BoundedByteOutput out, final Object value, final int depth) throws IOException {
         if (depth > MAX_NESTING_DEPTH) {
             throw new IOException("MessagePack encoding exceeded max nesting depth " + MAX_NESTING_DEPTH);
         }
         if (value == null) {
-            out.write(0xC0);
+            out.writeByte(0xC0);
         } else if (value instanceof Boolean bool) {
-            out.write(bool ? 0xC3 : 0xC2);
+            out.writeByte(bool ? 0xC3 : 0xC2);
         } else if (value instanceof Byte
                 || value instanceof Short
                 || value instanceof Integer
@@ -145,8 +142,9 @@ public final class MessagePackCodec {
             packLong(out, ((Number) value).longValue());
         } else if (value instanceof Float || value instanceof Double) {
             packDouble(out, ((Number) value).doubleValue());
-        } else if (value instanceof Number number) {
-            packDouble(out, number.doubleValue());
+        } else if (value instanceof Number) {
+            throw new IOException("Unsupported MessagePack Number subclass: "
+                    + value.getClass().getName());
         } else if (value instanceof String text) {
             packString(out, text);
         } else if (value instanceof byte[] binary) {
@@ -161,92 +159,91 @@ public final class MessagePackCodec {
         }
     }
 
-    private static void packLong(final ByteArrayOutputStream out, final long v) {
+    private static void packLong(final BoundedByteOutput out, final long v) throws IOException {
         if (v >= 0 && v <= 0x7FL) {
-            out.write((int) v);
+            out.writeByte((int) v);
         } else if (v >= -32L && v < 0L) {
-            out.write((int) (v & 0xFFL));
+            out.writeByte((int) (v & 0xFFL));
         } else if (v >= 0L && v <= 0xFFL) {
-            out.write(0xCC);
-            out.write((int) v);
+            out.writeByte(0xCC);
+            out.writeByte((int) v);
         } else if (v >= 0L && v <= 0xFFFFL) {
-            out.write(0xCD);
+            out.writeByte(0xCD);
             writeShort(out, (int) v);
         } else if (v >= 0L && v <= 0xFFFF_FFFFL) {
-            out.write(0xCE);
+            out.writeByte(0xCE);
             writeInt(out, (int) v);
         } else if (v >= Byte.MIN_VALUE && v <= Byte.MAX_VALUE) {
-            out.write(0xD0);
-            out.write((int) v & 0xFF);
+            out.writeByte(0xD0);
+            out.writeByte((int) v & 0xFF);
         } else if (v >= Short.MIN_VALUE && v <= Short.MAX_VALUE) {
-            out.write(0xD1);
+            out.writeByte(0xD1);
             writeShort(out, (int) v);
         } else if (v >= Integer.MIN_VALUE && v <= Integer.MAX_VALUE) {
-            out.write(0xD2);
+            out.writeByte(0xD2);
             writeInt(out, (int) v);
         } else {
-            out.write(0xD3);
+            out.writeByte(0xD3);
             writeLong(out, v);
         }
     }
 
-    private static void packDouble(final ByteArrayOutputStream out, final double v) {
-        out.write(0xCB);
+    private static void packDouble(final BoundedByteOutput out, final double v) throws IOException {
+        out.writeByte(0xCB);
         writeLong(out, Double.doubleToRawLongBits(v));
     }
 
-    private static void packString(final ByteArrayOutputStream out, final String text) throws IOException {
+    private static void packString(final BoundedByteOutput out, final String text) throws IOException {
         final byte[] utf8 = text.getBytes(StandardCharsets.UTF_8);
         if (utf8.length > MAX_FRAME_BYTES) {
             throw new IOException("MessagePack string exceeds maximum length: " + utf8.length);
         }
         final int len = utf8.length;
         if (len <= 31) {
-            out.write(0xA0 | len);
+            out.writeByte(0xA0 | len);
         } else if (len <= 0xFF) {
-            out.write(0xD9);
-            out.write(len);
+            out.writeByte(0xD9);
+            out.writeByte(len);
         } else if (len <= 0xFFFF) {
-            out.write(0xDA);
+            out.writeByte(0xDA);
             writeShort(out, len);
         } else {
-            out.write(0xDB);
+            out.writeByte(0xDB);
             writeInt(out, len);
         }
         out.writeBytes(utf8);
     }
 
-    private static void packBinary(final ByteArrayOutputStream out, final byte[] bytes) throws IOException {
+    private static void packBinary(final BoundedByteOutput out, final byte[] bytes) throws IOException {
         if (bytes.length > MAX_FRAME_BYTES) {
             throw new IOException("MessagePack binary exceeds maximum length: " + bytes.length);
         }
         final int len = bytes.length;
         if (len <= 0xFF) {
-            out.write(0xC4);
-            out.write(len);
+            out.writeByte(0xC4);
+            out.writeByte(len);
         } else if (len <= 0xFFFF) {
-            out.write(0xC5);
+            out.writeByte(0xC5);
             writeShort(out, len);
         } else {
-            out.write(0xC6);
+            out.writeByte(0xC6);
             writeInt(out, len);
         }
         out.writeBytes(bytes);
     }
 
-    private static void packArray(final ByteArrayOutputStream out, final List<?> list, final int depth)
-            throws IOException {
+    private static void packArray(final BoundedByteOutput out, final List<?> list, final int depth) throws IOException {
         final int len = list.size();
         if (len > MAX_COLLECTION_ELEMENTS) {
             throw new IOException("MessagePack array exceeds maximum element count: " + len);
         }
         if (len <= 15) {
-            out.write(0x90 | len);
+            out.writeByte(0x90 | len);
         } else if (len <= 0xFFFF) {
-            out.write(0xDC);
+            out.writeByte(0xDC);
             writeShort(out, len);
         } else {
-            out.write(0xDD);
+            out.writeByte(0xDD);
             writeInt(out, len);
         }
         for (Object item : list) {
@@ -254,19 +251,18 @@ public final class MessagePackCodec {
         }
     }
 
-    private static void packMap(final ByteArrayOutputStream out, final Map<?, ?> map, final int depth)
-            throws IOException {
+    private static void packMap(final BoundedByteOutput out, final Map<?, ?> map, final int depth) throws IOException {
         final int len = map.size();
         if (len > MAX_COLLECTION_ELEMENTS) {
             throw new IOException("MessagePack map exceeds maximum entry count: " + len);
         }
         if (len <= 15) {
-            out.write(0x80 | len);
+            out.writeByte(0x80 | len);
         } else if (len <= 0xFFFF) {
-            out.write(0xDE);
+            out.writeByte(0xDE);
             writeShort(out, len);
         } else {
-            out.write(0xDF);
+            out.writeByte(0xDF);
             writeInt(out, len);
         }
         for (Map.Entry<?, ?> entry : map.entrySet()) {
@@ -275,27 +271,57 @@ public final class MessagePackCodec {
         }
     }
 
-    private static void writeShort(final ByteArrayOutputStream out, final int v) {
-        out.write((v >>> 8) & 0xFF);
-        out.write(v & 0xFF);
+    private static void writeShort(final BoundedByteOutput out, final int v) throws IOException {
+        out.writeByte((v >>> 8) & 0xFF);
+        out.writeByte(v & 0xFF);
     }
 
-    private static void writeInt(final ByteArrayOutputStream out, final int v) {
-        out.write((v >>> 24) & 0xFF);
-        out.write((v >>> 16) & 0xFF);
-        out.write((v >>> 8) & 0xFF);
-        out.write(v & 0xFF);
+    private static void writeInt(final BoundedByteOutput out, final int v) throws IOException {
+        out.writeByte((v >>> 24) & 0xFF);
+        out.writeByte((v >>> 16) & 0xFF);
+        out.writeByte((v >>> 8) & 0xFF);
+        out.writeByte(v & 0xFF);
     }
 
-    private static void writeLong(final ByteArrayOutputStream out, final long v) {
-        out.write((int) ((v >>> 56) & 0xFFL));
-        out.write((int) ((v >>> 48) & 0xFFL));
-        out.write((int) ((v >>> 40) & 0xFFL));
-        out.write((int) ((v >>> 32) & 0xFFL));
-        out.write((int) ((v >>> 24) & 0xFFL));
-        out.write((int) ((v >>> 16) & 0xFFL));
-        out.write((int) ((v >>> 8) & 0xFFL));
-        out.write((int) (v & 0xFFL));
+    private static void writeLong(final BoundedByteOutput out, final long v) throws IOException {
+        out.writeByte((int) ((v >>> 56) & 0xFFL));
+        out.writeByte((int) ((v >>> 48) & 0xFFL));
+        out.writeByte((int) ((v >>> 40) & 0xFFL));
+        out.writeByte((int) ((v >>> 32) & 0xFFL));
+        out.writeByte((int) ((v >>> 24) & 0xFFL));
+        out.writeByte((int) ((v >>> 16) & 0xFFL));
+        out.writeByte((int) ((v >>> 8) & 0xFFL));
+        out.writeByte((int) (v & 0xFFL));
+    }
+
+    private static final class BoundedByteOutput {
+        private final ByteArrayOutputStream delegate;
+        private final int maxBytes;
+
+        private BoundedByteOutput(final int initialCapacity, final int maxBytes) {
+            this.delegate = new ByteArrayOutputStream(initialCapacity);
+            this.maxBytes = maxBytes;
+        }
+
+        private void writeByte(final int b) throws IOException {
+            ensureRemaining(1);
+            delegate.write(b);
+        }
+
+        private void writeBytes(final byte[] bytes) throws IOException {
+            ensureRemaining(bytes.length);
+            delegate.writeBytes(bytes);
+        }
+
+        private void ensureRemaining(final int additional) throws IOException {
+            if (additional < 0 || additional > maxBytes - delegate.size()) {
+                throw new IOException("Encoded MessagePack frame exceeds " + maxBytes + " bytes");
+            }
+        }
+
+        private byte[] toByteArray() {
+            return delegate.toByteArray();
+        }
     }
 
     private static Object unpackValue(final BufferCursor cursor, final int depth) throws IOException {

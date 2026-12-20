@@ -69,6 +69,11 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
     /** Maximum operations allowed inside a single deferred-commit transaction batch. */
     public static final int MAX_TRANSACTION_BATCH_OPS = 16_384;
 
+    private static final String CLOSE_MEMBER_NAME = "close";
+    private static final String CUBISM_SDK_PACKAGE_PREFIX = "dev.turboism.sdk.cubism.";
+    private static final String UI_SDK_PACKAGE_PREFIX = "dev.turboism.sdk.ui.";
+    private static final String MENU_SDK_PACKAGE_PREFIX = "dev.turboism.sdk.menu.";
+
     private final String ownerId;
     private final PluginContext effectiveContext;
     private final Set<String> grantedPermissionIds;
@@ -147,6 +152,15 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
     }
 
     /**
+     * Returns the handle-registry owner identifier bound to this gateway session.
+     *
+     * @return owner identifier
+     */
+    public String ownerId() {
+        return ownerId;
+    }
+
+    /**
      * Returns the handle ID allocated for this session's root {@link PluginContext}.
      *
      * @return positive handle ID
@@ -168,14 +182,14 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         final Object receiver = handleId == null ? null : handles.resolve(ownerId, handleId);
         checkReceiverPermissions(receiver, dispatcher.memberName(methodId));
         final Object[] args = wireArgs == null ? new Object[0] : wireArgs.toArray();
-        final Callable<Object> call = () -> {
-            final Object raw = dispatcher.invoke(methodId, receiver, args, this);
-            return toWire(unwrapAsyncIfNeeded(raw));
-        };
+        final Callable<Object> call = () -> dispatcher.invoke(methodId, receiver, args, this);
+        final Object raw;
         if (dispatcher.requiresUiThread(methodId) && !Boolean.TRUE.equals(activeUiTurn.get())) {
-            return runOnUiThread(receiver, call);
+            raw = runOnUiThread(receiver, call);
+        } else {
+            raw = call.call();
         }
-        return call.call();
+        return toWire(unwrapAsyncIfNeeded(raw));
     }
 
     /**
@@ -194,20 +208,38 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         Objects.requireNonNull(ownerBinaryName, "ownerBinaryName");
         Objects.requireNonNull(memberName, "memberName");
         final Object receiver = handleId == null ? null : handles.resolve(ownerId, handleId);
-        if ("close".equals(memberName)
-                && (wireArgs == null || wireArgs.isEmpty())
-                && receiver instanceof AutoCloseable closeable) {
-            closeable.close();
-            return null;
-        }
         checkReceiverPermissions(receiver, memberName);
         final Object[] args = wireArgs == null ? new Object[0] : wireArgs.toArray();
         final int methodId = resolveTargetMethodId(ownerBinaryName, memberName, receiver, args);
-        if (methodId < 0) {
-            throw new IllegalArgumentException(
-                    "No matching SDK overload for " + ownerBinaryName + "#" + memberName + "/" + args.length);
+        if (methodId >= 0) {
+            return handleInvoke(methodId, handleId, wireArgs);
         }
-        return handleInvoke(methodId, handleId, wireArgs);
+        if (CLOSE_MEMBER_NAME.equals(memberName) && args.length == 0 && receiver instanceof AutoCloseable closeable) {
+            final Callable<Object> closeCall = () -> {
+                closeable.close();
+                return null;
+            };
+            if (requiresUiThreadForClose(receiver) && !Boolean.TRUE.equals(activeUiTurn.get())) {
+                return runOnUiThread(receiver, closeCall);
+            }
+            return closeCall.call();
+        }
+        throw new IllegalArgumentException(
+                "No matching SDK overload for " + ownerBinaryName + "#" + memberName + "/" + args.length);
+    }
+
+    private static boolean requiresUiThreadForClose(final Object receiver) {
+        if (receiver == null) {
+            return false;
+        }
+        if (receiver instanceof dev.turboism.sdk.cubism.CubismFacade
+                || receiver instanceof dev.turboism.sdk.menu.MenuRegistry) {
+            return true;
+        }
+        final String sdkType = resolvePublicSdkTypeName(receiver.getClass());
+        return sdkType.startsWith(CUBISM_SDK_PACKAGE_PREFIX)
+                || sdkType.startsWith(UI_SDK_PACKAGE_PREFIX)
+                || sdkType.startsWith(MENU_SDK_PACKAGE_PREFIX);
     }
 
     /**
@@ -406,6 +438,9 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         if (raw instanceof CompletionStage<?> stage) {
             try {
                 return stage.toCompletableFuture().get(uiTimeout.toMillis(), TimeUnit.MILLISECONDS);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw interrupted;
             } catch (ExecutionException exec) {
                 final Throwable cause = exec.getCause();
                 if (cause instanceof Exception ex) {

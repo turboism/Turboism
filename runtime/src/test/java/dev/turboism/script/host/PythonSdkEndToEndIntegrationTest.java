@@ -1,9 +1,15 @@
 package dev.turboism.script.host;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.script.RuntimeScriptService;
+import dev.turboism.script.gateway.ObjectHandleRegistry;
+import dev.turboism.script.gateway.PythonSdkGatewaySession;
+import dev.turboism.script.gateway.SdkDispatchTable;
+import dev.turboism.script.gateway.SdkValueBridge;
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.CubismRuntimeSnapshot;
 import dev.turboism.sdk.cubism.DocumentSnapshot;
@@ -32,6 +38,7 @@ import dev.turboism.sdk.cubism.transaction.AuthoringTransactionResult;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionService;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionWork;
 import dev.turboism.sdk.event.EventBus;
+import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.permission.PluginPermission;
 import dev.turboism.sdk.plugin.DisposableScope;
@@ -48,14 +55,18 @@ import dev.turboism.test.action.RecordingActionRegistry;
 import dev.turboism.test.plugin.FakePluginContext;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
@@ -475,6 +486,162 @@ final class PythonSdkEndToEndIntegrationTest {
         assertTrue(Files.isRegularFile(pypiRoot.resolve("src/turboism/py.typed")));
         assertTrue(Files.isRegularFile(pypiRoot.resolve("src/turboism/__init__.py")));
         assertTrue(Files.isRegularFile(pypiRoot.resolve("src/turboism/__init__.pyi")));
+    }
+
+    @Test
+    void rejectsUnresolvedOrMismatchedGatewaySessionAndUnwrapsAsyncOutsideUiThread() throws Exception {
+        final ExecutorService fakeEdt = Executors.newSingleThreadExecutor();
+        final DisposableScope scope = new DisposableScope();
+        try {
+            final dev.turboism.sdk.ui.UiScheduler singleThreadUi = new dev.turboism.sdk.ui.UiScheduler() {
+                @Override
+                public Registration runOnUiThread(final Runnable work) {
+                    final var future = fakeEdt.submit(work);
+                    return () -> future.cancel(false);
+                }
+
+                @Override
+                public Registration runOnUiThreadLater(final Runnable work, final Duration delay) {
+                    return runOnUiThread(work);
+                }
+            };
+            final PluginContext context = FakePluginContext.builder()
+                    .uiScheduler(singleThreadUi)
+                    .disposableScope(scope)
+                    .permissions(List.of(perm(PermissionIds.TURBOISM_EVENT_SUBSCRIBE)))
+                    .build();
+
+            final ObjectHandleRegistry registry = new ObjectHandleRegistry();
+            registry.openBucket("owner-async", scope);
+            final SdkDispatchTable asyncDispatcher = new SdkDispatchTable() {
+                @Override
+                public Object invoke(
+                        final int methodId,
+                        final Object receiver,
+                        final Object[] wireArgs,
+                        final SdkValueBridge bridge) {
+                    final CompletableFuture<String> deferred = new CompletableFuture<>();
+                    // Complete on the same UI thread; unwrapping inside runOnUiThread would self-deadlock.
+                    singleThreadUi.runOnUiThread(() -> deferred.complete("edt-async-ok"));
+                    return deferred;
+                }
+
+                @Override
+                public int resolveMethodId(
+                        final String ownerBinaryName,
+                        final String memberName,
+                        final Object[] wireArgs,
+                        final SdkValueBridge bridge) {
+                    return -1;
+                }
+
+                @Override
+                public String memberName(final int methodId) {
+                    return "asyncUiOp";
+                }
+
+                @Override
+                public boolean requiresUiThread(final int methodId) {
+                    return true;
+                }
+
+                @Override
+                public Object decodeValueType(
+                        final String typeBinaryName, final Object wireValue, final SdkValueBridge bridge) {
+                    return wireValue;
+                }
+
+                @Override
+                public Object tryEncodeRecord(final Object recordValue, final SdkValueBridge bridge) {
+                    return null;
+                }
+
+                @Override
+                public Class<?> resolveSdkClass(final String binaryName) {
+                    return Object.class;
+                }
+            };
+
+            final PythonSdkGatewaySession session = new PythonSdkGatewaySession(
+                    "owner-async",
+                    context,
+                    java.util.Set.of(PermissionIds.TURBOISM_EVENT_SUBSCRIBE),
+                    registry,
+                    asyncDispatcher,
+                    null,
+                    (cb, ctx, args) -> {},
+                    Duration.ofSeconds(3));
+            final Object result = session.handleInvoke(1, null, List.of());
+            assertEquals("edt-async-ok", result);
+
+            final AutoCloseable unauthorizedCubism = (AutoCloseable) java.lang.reflect.Proxy.newProxyInstance(
+                    CubismFacade.class.getClassLoader(),
+                    new Class<?>[] {CubismFacade.class, AutoCloseable.class},
+                    (proxy, method, args) -> null);
+            final long cubismHandle =
+                    registry.register("owner-async", unauthorizedCubism, CubismFacade.class.getName());
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> session.handleOverload(CubismFacade.class.getName(), "close", cubismHandle, List.of()));
+
+            final PythonHostConfiguration config = PythonHostConfiguration.resolve(home);
+            try (PythonHostManager host = new PythonHostManager(config, ignored -> {})) {
+                assertNull(host.resolveGatewaySession(Map.of("t", "TXB")));
+                assertNull(host.resolveGatewaySession(Map.of("t", "INV", "owner", "exec:unknown")));
+            }
+        } finally {
+            scope.close();
+            fakeEdt.shutdownNow();
+        }
+    }
+
+    @Test
+    void cancelsOneConcurrentScriptCooperativelyWithoutDisruptingPeerScript() throws Exception {
+        final PythonHostConfiguration config = PythonHostConfiguration.resolve(home);
+        assertTrue(config.enabled(), "Python 3.10+ interpreter is required for E2E verification");
+
+        final DisposableScope pluginScope = new DisposableScope();
+        final PluginContext context = FakePluginContext.builder()
+                .disposableScope(pluginScope)
+                .permissions(List.of())
+                .build();
+
+        writeScript("long-sleep", "cancel.slow", List.of(), """
+                import time
+                for _ in range(200):
+                    time.sleep(0.05)
+                print("UNEXPECTED_FINISH")
+                """);
+        writeScript("quick-peer", "cancel.fast", List.of(), """
+                import time
+                time.sleep(0.3)
+                print("PEER_OK")
+                """);
+
+        try (PythonHostManager host = new PythonHostManager(config, ignored -> {})) {
+            final RuntimeScriptService service =
+                    new RuntimeScriptService(home, context, pluginScope, host, ignored -> {});
+
+            final ScriptRunHandle slow = service.run(new ScriptRunRequest(new ScriptId("cancel.slow"), Map.of()));
+            final ScriptRunHandle fast = service.run(new ScriptRunRequest(new ScriptId("cancel.fast"), Map.of()));
+
+            Thread.sleep(150L);
+            assertTrue(slow.cancel());
+
+            final ScriptRunResult slowResult =
+                    slow.completion().toCompletableFuture().get(10, TimeUnit.SECONDS);
+            final ScriptRunResult fastResult =
+                    fast.completion().toCompletableFuture().get(10, TimeUnit.SECONDS);
+
+            assertEquals(ScriptRunStatus.CANCELLED, slowResult.status());
+            assertEquals(
+                    ScriptRunStatus.SUCCEEDED,
+                    fastResult.status(),
+                    () -> "Peer script failed: " + fastResult.failure() + " / " + fastResult.output());
+            assertTrue(fastResult.output().contains("PEER_OK"), fastResult.output());
+        } finally {
+            pluginScope.close();
+        }
     }
 
     private static PluginPermission perm(final String id) {

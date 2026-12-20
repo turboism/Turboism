@@ -10,6 +10,8 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.EOFException;
 import java.io.IOException;
+import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -101,6 +103,17 @@ final class MessagePackCodecTest {
         }
         final Object deepGraph = nested;
         assertThrows(IOException.class, () -> MessagePackCodec.encode(deepGraph));
+    }
+
+    @Test
+    void rejectsOversizedGraphIncrementallyAndNonPrimitiveNumberSubclasses() {
+        final byte[] chunk = new byte[4 * 1024 * 1024];
+        final List<byte[]> oversized = List.of(chunk, chunk, chunk, chunk, chunk);
+        final IOException sizeErr = assertThrows(IOException.class, () -> MessagePackCodec.encode(oversized));
+        assertTrue(sizeErr.getMessage().contains("exceeds"));
+
+        assertThrows(IOException.class, () -> MessagePackCodec.encode(BigInteger.valueOf(1234567890123456789L)));
+        assertThrows(IOException.class, () -> MessagePackCodec.encode(new BigDecimal("12345.67890123456789")));
     }
 
     private static byte[] assertDoesNotThrowEncode(final Object value) {

@@ -15,8 +15,10 @@ import dev.turboism.sdk.script.ScriptDescriptor;
 import dev.turboism.sdk.script.ScriptExecutionId;
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
+import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
@@ -28,9 +30,15 @@ import java.nio.channels.SocketChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileAttribute;
+import java.nio.file.attribute.PosixFilePermission;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.time.Duration;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -45,6 +53,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 
@@ -60,9 +69,22 @@ public final class PythonHostManager implements AutoCloseable {
 
     private static final String BUNDLED_SDK_INDEX = "/META-INF/turboism/python/sdk-files.txt";
     private static final String BUNDLED_SDK_PREFIX = "/META-INF/turboism/python/";
+    private static final String ENV_AUTH_TOKEN = "TURBOISM_PYTHON_AUTH_TOKEN";
+    private static final String UNIX_SOCKET_DIR_PREFIX = "tpy-";
+    private static final String UNIX_SOCKET_FILENAME = "ipc.sock";
+    private static final String OWNER_ONLY_DIR_PERMISSIONS = "rwx------";
+    private static final String OWNER_ONLY_FILE_PERMISSIONS = "rw-------";
+    private static final int UNIX_SOCKET_DIR_HEX_LEN = 8;
+    private static final int MAX_UNIX_SOCKET_PATH_BYTES = 96;
+    private static final int AUTH_TOKEN_BYTES = 32;
     private static final int CALL_WORKER_THREADS = 4;
     private static final int CALL_QUEUE_CAPACITY = 256;
     private static final int CALLBACK_QUEUE_CAPACITY = 256;
+    private static final int SHM_LOW_WATER_DIVISOR = 4;
+    private static final int STDERR_TAIL_MAX_LINES = 32;
+    private static final int STDERR_LINE_MAX_CHARS = 512;
+    private static final long ACCEPT_POLL_INTERVAL_MS = 15L;
+    private static final long CANCEL_GRACE_MS = 1500L;
     private static final Duration PLUGIN_LIFECYCLE_TIMEOUT = Duration.ofSeconds(30);
 
     private final PythonHostConfiguration configuration;
@@ -70,6 +92,7 @@ public final class PythonHostManager implements AutoCloseable {
     private final Consumer<String> diagnostics;
     private final ObjectHandleRegistry handles = new ObjectHandleRegistry();
     private final Map<String, ActiveExecution> executions = new ConcurrentHashMap<>();
+    private final Map<String, WorkerSession> pendingCancels = new ConcurrentHashMap<>();
     private final Map<Long, CompletableFuture<Void>> pendingLifecycleCalls = new ConcurrentHashMap<>();
     private final AtomicLong lifecycleReqCounter = new AtomicLong(1L);
     private final Map<Long, PythonSdkGatewaySession> sessionsByContextHandle = new ConcurrentHashMap<>();
@@ -208,7 +231,7 @@ public final class PythonHostManager implements AutoCloseable {
                     handles,
                     dispatcher,
                     worker.sharedMemory,
-                    (cbId, ctxHandle, wireArgs) -> worker.sendCallback(cbId, ctxHandle, wireArgs),
+                    (cbId, ctxHandle, wireArgs) -> worker.sendCallback(cbId, ownerId, ctxHandle, wireArgs),
                     PythonSdkGatewaySession.DEFAULT_UI_TIMEOUT);
         } catch (CubismPermissionException denied) {
             closeScopeQuietly(executionScope);
@@ -239,6 +262,7 @@ public final class PythonHostManager implements AutoCloseable {
         final Map<String, Object> runFrame = new LinkedHashMap<>();
         runFrame.put("t", "RUN");
         runFrame.put("execId", executionId.value());
+        runFrame.put("owner", ownerId);
         runFrame.put("scriptId", scriptDescriptor.id().value());
         runFrame.put("src", source);
         runFrame.put("path", sourcePath != null ? sourcePath.toString() : "");
@@ -294,7 +318,7 @@ public final class PythonHostManager implements AutoCloseable {
                 handles,
                 dispatcher,
                 worker.sharedMemory,
-                (cbId, ctxHandle, wireArgs) -> worker.sendCallback(cbId, ctxHandle, wireArgs),
+                (cbId, ctxHandle, wireArgs) -> worker.sendCallback(cbId, ownerId, ctxHandle, wireArgs),
                 PythonSdkGatewaySession.DEFAULT_UI_TIMEOUT);
 
         final long ctxHandle = gatewaySession.rootContextHandleId();
@@ -309,6 +333,7 @@ public final class PythonHostManager implements AutoCloseable {
         final Map<String, Object> frame = new LinkedHashMap<>();
         frame.put("t", "PL_INIT");
         frame.put("pluginKey", pluginKey);
+        frame.put("owner", ownerId);
         frame.put("path", entryPath.toAbsolutePath().normalize().toString());
         frame.put("symbol", entrySymbol != null ? entrySymbol : "");
         frame.put("ctx", ctxHandle);
@@ -402,16 +427,55 @@ public final class PythonHostManager implements AutoCloseable {
         final boolean completed = active.future.complete(new TransportResult(
                 Status.CANCELLED, "SCRIPT_CANCELLED", "Python script execution was cancelled.", ""));
         closeScopeQuietly(active.scope);
-        if (completed && executions.isEmpty()) {
-            // Restart worker if a runaway script might still be spinning inside CPython
-            synchronized (this) {
-                if (activeWorker == active.worker) {
-                    activeWorker.closeQuietly();
-                    activeWorker = null;
+        if (completed) {
+            pendingCancels.put(id.value(), active.worker);
+            boolean signalSent = false;
+            if (active.worker.isAlive()) {
+                try {
+                    active.worker.sendFrame(Map.of("t", "CANCEL", "execId", id.value()));
+                    signalSent = true;
+                } catch (IOException ignored) {
+                    signalSent = false;
                 }
+            }
+            if (!signalSent) {
+                pendingCancels.remove(id.value(), active.worker);
+                restartWorkerIfIdle(active.worker);
+            } else {
+                scheduleCancelFallback(id.value(), active.worker);
             }
         }
         return completed;
+    }
+
+    private void scheduleCancelFallback(final String execId, final WorkerSession worker) {
+        final Thread watchdog = new Thread(
+                () -> {
+                    try {
+                        Thread.sleep(CANCEL_GRACE_MS);
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        return;
+                    }
+                    if (pendingCancels.remove(execId, worker)) {
+                        restartWorkerIfIdle(worker);
+                    }
+                },
+                RuntimeThreads.THREAD_NAME_PREFIX + "-python-cancel-watchdog");
+        watchdog.setDaemon(true);
+        watchdog.start();
+    }
+
+    private void restartWorkerIfIdle(final WorkerSession worker) {
+        if (!executions.isEmpty() || !sessionsByOwner.isEmpty()) {
+            return;
+        }
+        synchronized (this) {
+            if (activeWorker == worker) {
+                activeWorker.closeQuietly();
+                activeWorker = null;
+            }
+        }
     }
 
     private synchronized WorkerSession ensureWorkerStarted() throws IOException {
@@ -428,20 +492,23 @@ public final class PythonHostManager implements AutoCloseable {
         final Path sdkDir = ensureSdkMaterialized();
         final Path workspace = configuration.pythonWorkspaceRoot();
         Files.createDirectories(workspace);
+        SharedMemoryArena.sweepStaleFiles(workspace);
 
-        final byte[] tokenBytes = new byte[32];
+        final byte[] tokenBytes = new byte[AUTH_TOKEN_BYTES];
         secureRandom.nextBytes(tokenBytes);
         final String authToken = HexFormat.of().formatHex(tokenBytes);
 
         final BoundListener listener = openListener(workspace);
         final SharedMemoryArena shm = SharedMemoryArena.open(workspace, SharedMemoryArena.DEFAULT_CAPACITY_BYTES);
+        final StderrTailBuffer stderrTail = new StderrTailBuffer(STDERR_TAIL_MAX_LINES, STDERR_LINE_MAX_CHARS);
         Process process = null;
         SocketChannel channel = null;
         try {
             final Path pythonBin = configuration.pythonExecutable().orElseThrow();
-            final ProcessBuilder pb = new ProcessBuilder(
-                    pythonBin.toString(), "-u", "-m", "turboism._runtime", listener.endpointUri, authToken);
+            final ProcessBuilder pb =
+                    new ProcessBuilder(pythonBin.toString(), "-u", "-m", "turboism._runtime", listener.endpointUri);
             pb.environment().remove("PYTHONHOME");
+            pb.environment().put(ENV_AUTH_TOKEN, authToken);
             final String existingPyPath = pb.environment().get("PYTHONPATH");
             pb.environment()
                     .put(
@@ -455,9 +522,10 @@ public final class PythonHostManager implements AutoCloseable {
 
             final Process startedProcess = process;
             final long genId = generationCounter.getAndIncrement();
-            drainStderrAsync(startedProcess, genId);
+            drainStderrAsync(startedProcess, genId, stderrTail);
 
-            channel = acceptWithTimeout(listener.serverChannel, startedProcess, configuration.startupTimeout());
+            channel = acceptWithTimeout(
+                    listener.serverChannel, startedProcess, configuration.startupTimeout(), stderrTail);
             listener.closeServerOnly();
 
             final InputStream in = new BufferedInputStream(new FullDuplexChannelInputStream(channel));
@@ -466,12 +534,20 @@ public final class PythonHostManager implements AutoCloseable {
             final Object helloRaw = readHandshakeWithTimeout(in, configuration.startupTimeout());
             if (!(helloRaw instanceof Map<?, ?> hello)
                     || !"HELLO".equals(hello.get("t"))
-                    || !authToken.equals(hello.get("tok"))) {
+                    || !constantTimeTokenEquals(authToken, hello.get("tok"))) {
                 throw new IOException("Python worker failed cryptographic handshake verification");
             }
 
-            final WorkerSession session =
-                    new WorkerSession(genId, startedProcess, channel, in, out, shm, listener.unixSocketFile);
+            final WorkerSession session = new WorkerSession(
+                    genId,
+                    startedProcess,
+                    channel,
+                    in,
+                    out,
+                    shm,
+                    listener.unixSocketFile,
+                    listener.unixSocketDir,
+                    stderrTail);
             startReaderLoop(session);
             activeWorker = session;
             return session;
@@ -512,13 +588,28 @@ public final class PythonHostManager implements AutoCloseable {
         handshakeReader.start();
         try {
             return handshake.get(timeout.toMillis(), TimeUnit.MILLISECONDS);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IOException("Interrupted waiting for Python worker HELLO handshake", interrupted);
         } catch (Exception failure) {
             throw new IOException("Timed out waiting for Python worker HELLO handshake", failure);
         }
     }
 
+    private static boolean constantTimeTokenEquals(final String expected, final Object actual) {
+        if (!(actual instanceof String candidate)) {
+            return false;
+        }
+        return MessageDigest.isEqual(
+                expected.getBytes(StandardCharsets.UTF_8), candidate.getBytes(StandardCharsets.UTF_8));
+    }
+
     private SocketChannel acceptWithTimeout(
-            final ServerSocketChannel server, final Process process, final Duration timeout) throws IOException {
+            final ServerSocketChannel server,
+            final Process process,
+            final Duration timeout,
+            final StderrTailBuffer stderrTail)
+            throws IOException {
         server.configureBlocking(false);
         final long deadlineNanos = System.nanoTime() + timeout.toNanos();
         while (System.nanoTime() < deadlineNanos) {
@@ -528,10 +619,12 @@ public final class PythonHostManager implements AutoCloseable {
                 return accepted;
             }
             if (!process.isAlive()) {
-                throw new IOException("Python worker exited prematurely with code " + process.exitValue());
+                final String tail = stderrTail.formatSummary();
+                final String detail = tail.isEmpty() ? "" : " stderr: " + tail;
+                throw new IOException("Python worker exited prematurely with code " + process.exitValue() + detail);
             }
             try {
-                Thread.sleep(15L);
+                Thread.sleep(ACCEPT_POLL_INTERVAL_MS);
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
                 throw new IOException("Interrupted waiting for Python worker connection", interrupted);
@@ -546,27 +639,64 @@ public final class PythonHostManager implements AutoCloseable {
                 .toLowerCase(java.util.Locale.ROOT)
                 .contains("win");
         if (!isWindows) {
-            // Use short temp path for AF_UNIX when workspace path exceeds OS sun_path limits (~104 bytes)
             final Path shortBase = Path.of(System.getProperty("java.io.tmpdir", workspace.toString()))
                     .toAbsolutePath()
                     .normalize();
-            final Path sockFile =
-                    shortBase.resolve("tpy-" + UUID.randomUUID().toString().substring(0, 12) + ".sock");
-            if (sockFile.toString().getBytes(StandardCharsets.UTF_8).length <= 96) {
+            final String dirName = UNIX_SOCKET_DIR_PREFIX
+                    + UUID.randomUUID().toString().replace("-", "").substring(0, UNIX_SOCKET_DIR_HEX_LEN);
+            final Path sockDir = shortBase.resolve(dirName);
+            final Path sockFile = sockDir.resolve(UNIX_SOCKET_FILENAME);
+            if (sockFile.toString().getBytes(StandardCharsets.UTF_8).length <= MAX_UNIX_SOCKET_PATH_BYTES) {
                 try {
-                    Files.deleteIfExists(sockFile);
+                    createOwnerOnlyDirectory(sockDir);
                     final ServerSocketChannel unixServer = ServerSocketChannel.open(StandardProtocolFamily.UNIX);
                     unixServer.bind(UnixDomainSocketAddress.of(sockFile));
-                    return new BoundListener(unixServer, "unix://" + sockFile, sockFile);
+                    restrictOwnerOnlyFile(sockFile);
+                    return new BoundListener(unixServer, "unix://" + sockFile, sockFile, sockDir);
                 } catch (UnsupportedOperationException | IOException unixUnavailable) {
-                    Files.deleteIfExists(sockFile);
+                    deleteUnixSocketArtifacts(sockFile, sockDir);
                 }
             }
         }
         final ServerSocketChannel tcpServer = ServerSocketChannel.open();
         tcpServer.bind(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0));
         final InetSocketAddress local = (InetSocketAddress) tcpServer.getLocalAddress();
-        return new BoundListener(tcpServer, "tcp://127.0.0.1:" + local.getPort(), null);
+        return new BoundListener(tcpServer, "tcp://127.0.0.1:" + local.getPort(), null, null);
+    }
+
+    private static void createOwnerOnlyDirectory(final Path directory) throws IOException {
+        try {
+            final FileAttribute<Set<PosixFilePermission>> attrs =
+                    PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString(OWNER_ONLY_DIR_PERMISSIONS));
+            Files.createDirectory(directory, attrs);
+        } catch (UnsupportedOperationException nonPosix) {
+            Files.createDirectory(directory);
+        }
+    }
+
+    private static void restrictOwnerOnlyFile(final Path file) {
+        try {
+            Files.setPosixFilePermissions(file, PosixFilePermissions.fromString(OWNER_ONLY_FILE_PERMISSIONS));
+        } catch (UnsupportedOperationException | IOException ignored) {
+            // Best-effort on filesystems without POSIX ACL support
+        }
+    }
+
+    private static void deleteUnixSocketArtifacts(final Path sockFile, final Path sockDir) {
+        if (sockFile != null) {
+            try {
+                Files.deleteIfExists(sockFile);
+            } catch (IOException ignored) {
+                // Best-effort cleanup
+            }
+        }
+        if (sockDir != null) {
+            try {
+                Files.deleteIfExists(sockDir);
+            } catch (IOException ignored) {
+                // Best-effort cleanup
+            }
+        }
     }
 
     private void startReaderLoop(final WorkerSession worker) {
@@ -616,8 +746,12 @@ public final class PythonHostManager implements AutoCloseable {
         }
         if ("DONE".equals(type)) {
             final String execId = String.valueOf(frame.get("execId"));
+            pendingCancels.remove(execId, worker);
             final ActiveExecution exec = executions.remove(execId);
             if (exec == null) {
+                if (executions.isEmpty() && worker.activeRpcCalls.get() == 0) {
+                    worker.resetSharedMemoryQuietly();
+                }
                 return;
             }
             processPiggybackedReleases(exec.ownerId, frame.get("rel"));
@@ -630,6 +764,9 @@ public final class PythonHostManager implements AutoCloseable {
                 final String msg = frame.get("msg") != null ? String.valueOf(frame.get("msg")) : "Script failed";
                 final Status status = code.contains("PERMISSION") ? Status.REJECTED : Status.FAILED;
                 exec.future.complete(new TransportResult(status, code, msg, out));
+            }
+            if (executions.isEmpty() && worker.activeRpcCalls.get() == 0) {
+                worker.resetSharedMemoryQuietly();
             }
             return;
         }
@@ -645,7 +782,11 @@ public final class PythonHostManager implements AutoCloseable {
 
     private void dispatchRpcCall(
             final WorkerSession worker, final String type, final long reqId, final Map<?, ?> frame) {
+        final int inflight = worker.activeRpcCalls.incrementAndGet();
         try {
+            if (inflight == 1) {
+                worker.sharedMemory.resetIfBelowThreshold(worker.sharedMemory.capacity() / SHM_LOW_WATER_DIVISOR);
+            }
             final PythonSdkGatewaySession session = resolveGatewaySession(frame);
             if (session == null) {
                 sendRpcError(
@@ -656,20 +797,7 @@ public final class PythonHostManager implements AutoCloseable {
                         new IllegalStateException("Session expired"));
                 return;
             }
-            if (frame.get("rel") instanceof List<?> released) {
-                final List<Long> ids = new ArrayList<>(released.size());
-                for (Object item : released) {
-                    if (item instanceof Number n) {
-                        ids.add(n.longValue());
-                    }
-                }
-                for (Map.Entry<String, PythonSdkGatewaySession> entry : sessionsByOwner.entrySet()) {
-                    if (entry.getValue() == session) {
-                        handles.releaseMany(entry.getKey(), ids);
-                        break;
-                    }
-                }
-            }
+            processPiggybackedReleases(session.ownerId(), frame.get("rel"));
             final Object wireResult;
             if ("INV".equals(type)) {
                 final int methodId = ((Number) frame.get("m")).intValue();
@@ -698,36 +826,40 @@ public final class PythonHostManager implements AutoCloseable {
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             sendRpcError(worker, reqId, "SDK_CALL_FAILED", safeMessage(failure), failure);
+        } finally {
+            if (worker.activeRpcCalls.decrementAndGet() == 0 && executions.isEmpty()) {
+                worker.resetSharedMemoryQuietly();
+            }
         }
     }
 
-    private PythonSdkGatewaySession resolveGatewaySession(final Map<?, ?> frame) {
+    PythonSdkGatewaySession resolveGatewaySession(final Map<?, ?> frame) {
+        final Object rawOwner = frame.get("owner");
         final Object rawCtx = frame.get("ctx");
-        if (rawCtx instanceof Number ctxNum) {
-            final PythonSdkGatewaySession byCtx = sessionsByContextHandle.get(ctxNum.longValue());
-            if (byCtx != null) {
-                return byCtx;
+        if (rawOwner instanceof String owner && !owner.isEmpty()) {
+            final PythonSdkGatewaySession byOwner = sessionsByOwner.get(owner);
+            if (byOwner == null) {
+                return null;
             }
+            if (rawCtx instanceof Number ctxNum && byOwner.rootContextHandleId() != ctxNum.longValue()) {
+                return null;
+            }
+            return byOwner;
+        }
+        if (rawCtx instanceof Number ctxNum) {
+            return sessionsByContextHandle.get(ctxNum.longValue());
         }
         final Object rawHandle = frame.get("h");
         if (rawHandle instanceof Number n) {
-            final PythonSdkGatewaySession direct = sessionsByContextHandle.get(n.longValue());
+            final long handleId = n.longValue();
+            final PythonSdkGatewaySession direct = sessionsByContextHandle.get(handleId);
             if (direct != null) {
                 return direct;
             }
-        }
-        for (PythonSdkGatewaySession candidate : sessionsByOwner.values()) {
-            if (rawHandle instanceof Number n) {
-                for (Map.Entry<String, PythonSdkGatewaySession> e : sessionsByOwner.entrySet()) {
-                    try {
-                        handles.resolve(e.getKey(), n.longValue());
-                        return e.getValue();
-                    } catch (RuntimeException notOwner) {
-                        // Try next owner bucket
-                    }
-                }
+            final String handleOwner = handles.ownerOf(handleId);
+            if (handleOwner != null) {
+                return sessionsByOwner.get(handleOwner);
             }
-            return candidate;
         }
         return null;
     }
@@ -768,12 +900,18 @@ public final class PythonHostManager implements AutoCloseable {
     }
 
     private void onWorkerTerminated(final WorkerSession worker) {
+        final boolean unexpectedExit = !closed.get() && !worker.closing.get();
         worker.closeQuietly();
+        final String stderrSummary = worker.stderrTail.formatSummary();
+        if (unexpectedExit && !stderrSummary.isEmpty()) {
+            diagnostics.accept("PYTHON_WORKER_STDERR: " + stderrSummary);
+        }
         synchronized (this) {
             if (activeWorker == worker) {
                 activeWorker = null;
             }
         }
+        pendingCancels.entrySet().removeIf(entry -> entry.getValue() == worker);
         for (Map.Entry<Long, CompletableFuture<Void>> entry : pendingLifecycleCalls.entrySet()) {
             if (pendingLifecycleCalls.remove(entry.getKey(), entry.getValue())) {
                 entry.getValue()
@@ -784,22 +922,23 @@ public final class PythonHostManager implements AutoCloseable {
         for (Map.Entry<String, ActiveExecution> entry : executions.entrySet()) {
             final ActiveExecution exec = entry.getValue();
             if (exec.worker == worker && executions.remove(entry.getKey(), exec)) {
-                exec.future.complete(new TransportResult(
-                        Status.FAILED,
-                        "PYTHON_WORKER_EXITED",
-                        "Companion Python worker process exited before completing execution.",
-                        ""));
+                final String detail = stderrSummary.isEmpty()
+                        ? "Companion Python worker process exited before completing execution."
+                        : "Companion Python worker process exited before completing execution. stderr: "
+                                + stderrSummary;
+                exec.future.complete(new TransportResult(Status.FAILED, "PYTHON_WORKER_EXITED", detail, ""));
             }
         }
     }
 
-    private void drainStderrAsync(final Process process, final long genId) {
+    private void drainStderrAsync(final Process process, final long genId, final StderrTailBuffer tailBuffer) {
         final Thread stderrReader = new Thread(
                 () -> {
-                    try (InputStream err = process.getErrorStream()) {
-                        final byte[] buf = new byte[4096];
-                        while (err.read(buf) >= 0) {
-                            // Keep stderr pipe drained so worker never blocks on OS pipe buffer
+                    try (BufferedReader err = new BufferedReader(
+                            new InputStreamReader(process.getErrorStream(), StandardCharsets.UTF_8))) {
+                        String line;
+                        while ((line = err.readLine()) != null) {
+                            tailBuffer.append(line);
                         }
                     } catch (IOException ignored) {
                         // Process exited
@@ -893,6 +1032,8 @@ public final class PythonHostManager implements AutoCloseable {
             closeScopeQuietly(exec.scope);
         }
         executions.clear();
+        pendingCancels.clear();
+        SharedMemoryArena.sweepStaleFiles(configuration.pythonWorkspaceRoot());
         callPool.shutdownNow();
         writerLane.shutdownNow();
     }
@@ -971,7 +1112,8 @@ public final class PythonHostManager implements AutoCloseable {
             CompletableFuture<TransportResult> future,
             WorkerSession worker) {}
 
-    private record BoundListener(ServerSocketChannel serverChannel, String endpointUri, Path unixSocketFile) {
+    private record BoundListener(
+            ServerSocketChannel serverChannel, String endpointUri, Path unixSocketFile, Path unixSocketDir) {
         void closeServerOnly() {
             try {
                 serverChannel.close();
@@ -982,13 +1124,37 @@ public final class PythonHostManager implements AutoCloseable {
 
         void closeAll() {
             closeServerOnly();
-            if (unixSocketFile != null) {
-                try {
-                    Files.deleteIfExists(unixSocketFile);
-                } catch (IOException ignored) {
-                    // Ignore
-                }
+            deleteUnixSocketArtifacts(unixSocketFile, unixSocketDir);
+        }
+    }
+
+    private static final class StderrTailBuffer {
+        private final int maxLines;
+        private final int maxLineChars;
+        private final Deque<String> lines = new ArrayDeque<>();
+
+        private StderrTailBuffer(final int maxLines, final int maxLineChars) {
+            this.maxLines = maxLines;
+            this.maxLineChars = maxLineChars;
+        }
+
+        synchronized void append(final String rawLine) {
+            if (rawLine == null || rawLine.isBlank()) {
+                return;
             }
+            final String trimmed = rawLine.trim();
+            final String bounded = trimmed.length() <= maxLineChars ? trimmed : trimmed.substring(0, maxLineChars);
+            if (lines.size() >= maxLines) {
+                lines.removeFirst();
+            }
+            lines.addLast(bounded);
+        }
+
+        synchronized String formatSummary() {
+            if (lines.isEmpty()) {
+                return "";
+            }
+            return String.join(" | ", lines);
         }
     }
 
@@ -1000,6 +1166,9 @@ public final class PythonHostManager implements AutoCloseable {
         private final OutputStream out;
         private final SharedMemoryArena sharedMemory;
         private final Path unixSocketFile;
+        private final Path unixSocketDir;
+        private final StderrTailBuffer stderrTail;
+        private final AtomicInteger activeRpcCalls = new AtomicInteger(0);
         private final Object writeMonitor = new Object();
         private final AtomicBoolean closing = new AtomicBoolean(false);
 
@@ -1010,7 +1179,9 @@ public final class PythonHostManager implements AutoCloseable {
                 final InputStream in,
                 final OutputStream out,
                 final SharedMemoryArena sharedMemory,
-                final Path unixSocketFile) {
+                final Path unixSocketFile,
+                final Path unixSocketDir,
+                final StderrTailBuffer stderrTail) {
             this.generationId = generationId;
             this.process = process;
             this.channel = channel;
@@ -1018,10 +1189,20 @@ public final class PythonHostManager implements AutoCloseable {
             this.out = out;
             this.sharedMemory = sharedMemory;
             this.unixSocketFile = unixSocketFile;
+            this.unixSocketDir = unixSocketDir;
+            this.stderrTail = stderrTail;
         }
 
         boolean isAlive() {
             return !closing.get() && process.isAlive() && channel.isOpen();
+        }
+
+        void resetSharedMemoryQuietly() {
+            try {
+                sharedMemory.reset();
+            } catch (IllegalStateException ignored) {
+                // Arena already closed during shutdown
+            }
         }
 
         void sendFrame(final Map<String, Object> frame) throws IOException {
@@ -1030,26 +1211,33 @@ public final class PythonHostManager implements AutoCloseable {
             }
         }
 
-        void sendCallback(final int callbackId, final long ctxHandleId, final List<Object> wireArgs) {
+        void sendCallback(
+                final int callbackId, final String ownerId, final long ctxHandleId, final List<Object> wireArgs) {
             if (!isAlive()) {
                 return;
             }
             try {
                 writerLane.execute(() -> {
-                    final Map<String, Object> frame = new LinkedHashMap<>(6);
+                    final Map<String, Object> frame = new LinkedHashMap<>(8);
                     frame.put("t", "CB");
                     frame.put("cb", callbackId);
+                    frame.put("owner", ownerId);
                     frame.put("ctx", ctxHandleId);
                     frame.put("async", Boolean.TRUE);
                     frame.put("a", wireArgs);
                     try {
                         sendFrame(frame);
-                    } catch (IOException ignored) {
-                        // Stream closed
+                    } catch (IOException sendFailure) {
+                        if (!closed.get() && !closing.get()) {
+                            diagnostics.accept("PYTHON_CALLBACK_SEND_FAILED: callbackId=" + callbackId + " "
+                                    + safeMessage(sendFailure));
+                        }
                     }
                 });
-            } catch (RejectedExecutionException ignored) {
-                // Manager shutting down
+            } catch (RejectedExecutionException saturated) {
+                if (!closed.get() && !closing.get()) {
+                    diagnostics.accept("PYTHON_CALLBACK_DROPPED: callbackId=" + callbackId + " writer queue saturated");
+                }
             }
         }
 
@@ -1068,13 +1256,7 @@ public final class PythonHostManager implements AutoCloseable {
             } catch (IOException ignored) {
                 // Ignore
             }
-            if (unixSocketFile != null) {
-                try {
-                    Files.deleteIfExists(unixSocketFile);
-                } catch (IOException ignored) {
-                    // Ignore
-                }
-            }
+            deleteUnixSocketArtifacts(unixSocketFile, unixSocketDir);
         }
     }
 

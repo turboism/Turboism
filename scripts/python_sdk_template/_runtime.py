@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import array
 import contextlib
+import ctypes
 import importlib.util
 import io
 import mmap
@@ -20,6 +21,7 @@ from typing import Any
 
 PROTOCOL_VERSION = 1
 MAX_FRAME_BYTES = 16 * 1024 * 1024
+ENV_AUTH_TOKEN = "TURBOISM_PYTHON_AUTH_TOKEN"
 
 try:
     import numpy as _np  # type: ignore[import-not-found]
@@ -257,6 +259,13 @@ class SdkException(RuntimeError):
         self.java_type = java_type or self.__turboism_type__
 
 
+class ScriptCancelledError(SdkException):
+    """Raised asynchronously inside a running script thread when the host cancels it."""
+
+    def __init__(self, message: str = "Python script execution was cancelled.") -> None:
+        super().__init__(message, code="SCRIPT_CANCELLED", java_type="java.util.concurrent.CancellationException")
+
+
 class SdkEnumValue:
     """Wire-aware enum constant token."""
 
@@ -323,6 +332,41 @@ class SdkObject:
         return f"<{self.__class__.__name__} handle={self._handle_id}>"
 
 
+class _ShmMappingCache:
+    """Process-wide cache of open shared-memory file descriptors and mmaps for clean teardown."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._entries: dict[str, tuple[int, mmap.mmap]] = {}
+
+    def get_mmap(self, path: str) -> mmap.mmap:
+        with self._lock:
+            entry = self._entries.get(path)
+            if entry is not None:
+                return entry[1]
+            fd = os.open(path, os.O_RDWR)
+            try:
+                mm = mmap.mmap(fd, 0, access=mmap.ACCESS_WRITE)
+            except BaseException:
+                os.close(fd)
+                raise
+            self._entries[path] = (fd, mm)
+            return mm
+
+    def close_all(self) -> None:
+        with self._lock:
+            entries = list(self._entries.values())
+            self._entries.clear()
+        for fd, mm in entries:
+            with contextlib.suppress(Exception):
+                mm.close()
+            with contextlib.suppress(OSError):
+                os.close(fd)
+
+
+_SHM_CACHE = _ShmMappingCache()
+
+
 class SharedArrayView:
     """Zero-copy memory-mapped numerical buffer backed by the host SharedMemoryArena."""
 
@@ -332,16 +376,13 @@ class SharedArrayView:
         self.length = length
         self.dtype = dtype
         self.shape = tuple(shape)
-        self._fd: int | None = None
-        self._mm: mmap.mmap | None = None
+        self._closed = False
 
     def _ensure_mapped(self) -> memoryview:
-        if self._mm is None:
-            fd = os.open(self.path, os.O_RDWR)
-            self._fd = fd
-            self._mm = mmap.mmap(fd, 0, access=mmap.ACCESS_WRITE)
-        mv = memoryview(self._mm)[self.offset:self.offset + self.length]
-        return mv
+        if self._closed:
+            raise ValueError("SharedArrayView is closed")
+        mm = _SHM_CACHE.get_mmap(self.path)
+        return memoryview(mm)[self.offset:self.offset + self.length]
 
     def as_numpy(self) -> Any:
         """Returns a zero-copy NumPy ndarray view when numpy is installed."""
@@ -368,12 +409,7 @@ class SharedArrayView:
         return bytes(self._ensure_mapped())
 
     def close(self) -> None:
-        if self._mm is not None:
-            self._mm.close()
-            self._mm = None
-        if self._fd is not None:
-            os.close(self._fd)
-            self._fd = None
+        self._closed = True
 
     def __len__(self) -> int:
         return self.shape[0] if self.shape else self.length
@@ -535,7 +571,7 @@ class BridgeConnection:
         self._writer = writer
         self._write_lock = threading.Lock()
         self._pending_lock = threading.Lock()
-        self._pending: dict[int, tuple[threading.Event, list[dict[str, Any]]]] = {}
+        self._pending: dict[int, tuple[threading.Event, list[dict[str, Any]], str | None]] = {}
         self._next_req_id = 1
         self._released_handles: list[int] = []
         self._release_lock = threading.Lock()
@@ -608,13 +644,17 @@ class BridgeConnection:
     def request(self, op: str, body: dict[str, Any]) -> Any:
         evt = threading.Event()
         box: list[dict[str, Any]] = []
+        exec_id = getattr(_THREAD_STATE, "exec_id", None)
         with self._pending_lock:
             if self._closed:
                 raise SdkException("Bridge connection is closed", code="BRIDGE_CLOSED")
             req_id = self._next_req_id
             self._next_req_id += 1
-            self._pending[req_id] = (evt, box)
+            self._pending[req_id] = (evt, box, exec_id)
         frame = {"t": op, "id": req_id, **body}
+        owner_id = getattr(_THREAD_STATE, "owner_id", None)
+        if isinstance(owner_id, str) and owner_id:
+            frame["owner"] = owner_id
         ctx_obj = getattr(_THREAD_STATE, "context", None)
         if isinstance(ctx_obj, SdkObject):
             frame["ctx"] = ctx_obj._handle_id
@@ -629,10 +669,31 @@ class BridgeConnection:
         code = str(err.get("code", "SDK_ERROR"))
         msg = str(err.get("msg", "SDK call failed"))
         jtype = str(err.get("type", "java.lang.RuntimeException"))
+        if code == "SCRIPT_CANCELLED":
+            raise ScriptCancelledError(msg)
         exc_cls = _GENERATED_CLASSES.get(jtype)
         if isinstance(exc_cls, type) and issubclass(exc_cls, SdkException):
             raise exc_cls(msg, code=code, java_type=jtype)
         raise SdkException(msg, code=code, java_type=jtype)
+
+    def cancel_pending_for_execution(self, exec_id: str) -> None:
+        waiters: list[tuple[threading.Event, list[dict[str, Any]]]] = []
+        with self._pending_lock:
+            to_remove = [rid for rid, (_e, _b, eid) in self._pending.items() if eid == exec_id]
+            for rid in to_remove:
+                evt, box, _eid = self._pending.pop(rid)
+                waiters.append((evt, box))
+        cancel_resp = {
+            "ok": False,
+            "err": {
+                "code": "SCRIPT_CANCELLED",
+                "msg": "Python script execution was cancelled.",
+                "type": "java.util.concurrent.CancellationException",
+            },
+        }
+        for evt, box in waiters:
+            box.append(cancel_resp)
+            evt.set()
 
     def invoke_method(self, method_id: int, handle_id: int | None, args: tuple[Any, ...]) -> Any:
         return self.request(
@@ -754,6 +815,7 @@ class BridgeConnection:
         self,
         run_handler: Callable[[dict[str, Any]], None],
         plugin_handler: Callable[[dict[str, Any]], None] | None = None,
+        cancel_handler: Callable[[str], None] | None = None,
     ) -> None:
         try:
             while True:
@@ -766,11 +828,17 @@ class BridgeConnection:
                     with self._pending_lock:
                         entry = self._pending.pop(req_id, None)
                     if entry is not None:
-                        evt, box = entry
+                        evt, box, _eid = entry
                         box.append(frame)
                         evt.set()
                 elif ftype == "RUN":
                     threading.Thread(target=run_handler, args=(frame,), daemon=True).start()
+                elif ftype == "CANCEL":
+                    exec_id = str(frame.get("execId") or "")
+                    if exec_id:
+                        self.cancel_pending_for_execution(exec_id)
+                        if cancel_handler is not None:
+                            cancel_handler(exec_id)
                 elif ftype in ("PL_INIT", "PL_ENABLE", "PL_DISABLE", "PL_SHUTDOWN") and plugin_handler is not None:
                     threading.Thread(target=plugin_handler, args=(frame,), daemon=True).start()
                 elif ftype == "CB":
@@ -778,14 +846,16 @@ class BridgeConnection:
                 elif ftype == "PING":
                     self.send_frame({"t": "PONG", "id": frame.get("id", 0)})
                 elif ftype == "SHUTDOWN":
+                    _SHM_CACHE.close_all()
                     self.send_frame({"t": "BYE"})
                     break
         finally:
             self._closed = True
+            _SHM_CACHE.close_all()
             with self._pending_lock:
                 waiters = list(self._pending.values())
                 self._pending.clear()
-            for evt, _box in waiters:
+            for evt, _box, _eid in waiters:
                 evt.set()
 
     def _handle_callback_frame(self, frame: dict[str, Any]) -> None:
@@ -793,6 +863,7 @@ class BridgeConnection:
         req_id = frame.get("id")
         one_way = bool(frame.get("async", True))
         ctx_handle = frame.get("ctx")
+        owner_id = frame.get("owner")
         with self._cb_lock:
             fn = self._callbacks.get(cb_id)
         if fn is None:
@@ -800,6 +871,8 @@ class BridgeConnection:
                 self.send_frame({"t": "CBR", "id": req_id, "ok": False, "msg": f"Unknown callback {cb_id}"})
             return
         _THREAD_STATE.connection = self
+        _THREAD_STATE.exec_id = None
+        _THREAD_STATE.owner_id = str(owner_id) if isinstance(owner_id, str) and owner_id else None
         if ctx_handle is not None:
             _THREAD_STATE.context = self.from_wire({"$h": int(ctx_handle), "$t": "dev.turboism.sdk.plugin.PluginContext"})
         try:
@@ -877,8 +950,23 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
             }
         )
 
+        active_exec_threads: dict[str, int] = {}
+        active_exec_lock = threading.Lock()
+
+        def cancel_run(exec_id: str) -> None:
+            with active_exec_lock:
+                tid = active_exec_threads.get(exec_id)
+            if tid is None:
+                return
+            with contextlib.suppress(Exception):
+                ctypes.pythonapi.PyThreadState_SetAsyncExc(
+                    ctypes.c_ulong(tid),
+                    ctypes.py_object(ScriptCancelledError),
+                )
+
         def execute_run(frame: dict[str, Any]) -> None:
             exec_id = str(frame["execId"])
+            owner_id = str(frame.get("owner") or "")
             source = str(frame["src"])
             script_path = str(frame.get("path") or f"<turboism:{frame.get('scriptId', 'script')}>")
             ctx_handle = int(frame["ctx"])
@@ -886,9 +974,14 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
             out_buf = io.StringIO()
             err_buf = io.StringIO()
             _THREAD_STATE.connection = conn
+            _THREAD_STATE.exec_id = exec_id
+            _THREAD_STATE.owner_id = owner_id or None
             _THREAD_STATE.script_args = args_map
             _THREAD_STATE.stdout_buf = out_buf
             _THREAD_STATE.stderr_buf = err_buf
+            tid = threading.get_ident()
+            with active_exec_lock:
+                active_exec_threads[exec_id] = tid
             ctx_obj = conn.from_wire({"$h": ctx_handle, "$t": "dev.turboism.sdk.plugin.PluginContext"})
             _THREAD_STATE.context = ctx_obj
             script_dir = str(Path(script_path).parent) if script_path and not script_path.startswith("<") else ""
@@ -911,6 +1004,19 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                 if err_buf.getvalue():
                     combined_out = (combined_out + "\n" + err_buf.getvalue()).lstrip("\n")
                 conn.send_frame({"t": "DONE", "execId": exec_id, "ok": True, "out": combined_out[:262144]})
+            except ScriptCancelledError as cancelled:
+                combined_out = (out_buf.getvalue() + "\n" + err_buf.getvalue()).strip()
+                with contextlib.suppress(Exception):
+                    conn.send_frame(
+                        {
+                            "t": "DONE",
+                            "execId": exec_id,
+                            "ok": False,
+                            "code": "SCRIPT_CANCELLED",
+                            "msg": str(cancelled)[:2048],
+                            "out": combined_out[:262144],
+                        }
+                    )
             except SdkException as sdk_err:
                 combined_out = (out_buf.getvalue() + "\n" + err_buf.getvalue()).strip()
                 conn.send_frame(
@@ -937,10 +1043,14 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                     }
                 )
             finally:
+                with active_exec_lock:
+                    active_exec_threads.pop(exec_id, None)
+                _THREAD_STATE.exec_id = None
+                _THREAD_STATE.owner_id = None
                 _THREAD_STATE.stdout_buf = None
                 _THREAD_STATE.stderr_buf = None
 
-        plugins: dict[str, tuple[Any, Any]] = {}
+        plugins: dict[str, tuple[Any, Any, str | None]] = {}
         plugins_lock = threading.Lock()
         plugin_gen = [0]
 
@@ -967,14 +1077,17 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
             req_id = int(frame["id"])
             plugin_key = str(frame["pluginKey"])
             _THREAD_STATE.connection = conn
+            _THREAD_STATE.exec_id = None
             _THREAD_STATE.script_args = {}
             try:
                 if ftype == "PL_INIT":
                     entry_path = Path(str(frame["path"]))
                     entry_symbol = str(frame.get("symbol") or "").strip()
+                    owner_id = str(frame.get("owner") or "") or None
                     ctx_handle = int(frame["ctx"])
                     ctx_obj = conn.from_wire({"$h": ctx_handle, "$t": "dev.turboism.sdk.plugin.PluginContext"})
                     _THREAD_STATE.context = ctx_obj
+                    _THREAD_STATE.owner_id = owner_id
                     plugin_dir = str(entry_path.parent)
                     if plugin_dir and plugin_dir not in sys.path:
                         sys.path.insert(0, plugin_dir)
@@ -989,7 +1102,7 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                     spec.loader.exec_module(mod)
                     target = resolve_plugin_target(mod, entry_symbol)
                     with plugins_lock:
-                        plugins[plugin_key] = (target, ctx_obj)
+                        plugins[plugin_key] = (target, ctx_obj, owner_id)
                     init_fn = getattr(target, "init", None)
                     if callable(init_fn):
                         init_fn(ctx_obj)
@@ -999,8 +1112,9 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                         entry = plugins.get(plugin_key)
                     if entry is None:
                         raise RuntimeError(f"Python plugin is not initialized: {plugin_key}")
-                    target, ctx_obj = entry
+                    target, ctx_obj, owner_id = entry
                     _THREAD_STATE.context = ctx_obj
+                    _THREAD_STATE.owner_id = owner_id
                     enable_fn = getattr(target, "enable", None)
                     if callable(enable_fn):
                         enable_fn()
@@ -1009,8 +1123,9 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                     with plugins_lock:
                         entry = plugins.get(plugin_key)
                     if entry is not None:
-                        target, ctx_obj = entry
+                        target, ctx_obj, owner_id = entry
                         _THREAD_STATE.context = ctx_obj
+                        _THREAD_STATE.owner_id = owner_id
                         disable_fn = getattr(target, "disable", None)
                         if callable(disable_fn):
                             disable_fn()
@@ -1019,8 +1134,9 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                     with plugins_lock:
                         entry = plugins.pop(plugin_key, None)
                     if entry is not None:
-                        target, ctx_obj = entry
+                        target, ctx_obj, owner_id = entry
                         _THREAD_STATE.context = ctx_obj
+                        _THREAD_STATE.owner_id = owner_id
                         shutdown_fn = getattr(target, "shutdown", None)
                         if callable(shutdown_fn):
                             shutdown_fn()
@@ -1046,9 +1162,12 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                         "msg": f"{type(err).__name__}: {err}\n{tb_text}"[:4096],
                     }
                 )
+            finally:
+                _THREAD_STATE.owner_id = None
 
-        conn.dispatch_loop(execute_run, execute_plugin_lifecycle)
+        conn.dispatch_loop(execute_run, execute_plugin_lifecycle, cancel_run)
     finally:
+        _SHM_CACHE.close_all()
         with contextlib.suppress(Exception):
             writer.close()
         with contextlib.suppress(Exception):
@@ -1059,10 +1178,11 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
 
 
 def main() -> int:
-    if len(sys.argv) < 3:
-        print("Usage: python -m turboism._runtime <endpoint> <auth_token>", file=sys.stderr)
+    auth_token = os.environ.pop(ENV_AUTH_TOKEN, "")
+    if len(sys.argv) < 2 or not auth_token:
+        print(f"Usage: {ENV_AUTH_TOKEN}=<token> python -m turboism._runtime <endpoint>", file=sys.stderr)
         return 2
-    return run_worker_main(sys.argv[1], sys.argv[2])
+    return run_worker_main(sys.argv[1], auth_token)
 
 
 if __name__ == "__main__":
