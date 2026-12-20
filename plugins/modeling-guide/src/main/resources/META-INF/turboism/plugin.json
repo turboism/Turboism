@@ -1,0 +1,99 @@
+{
+  "format": "turboism.plugin.meta",
+  "schemaVersion": 3,
+  "id": "dev.turboism.plugin.modeling-guide",
+  "name": "Modeling Guide",
+  "version": "0.1.0",
+  "description": "Adds free-angle native modeling guides with persisted angles and a modeling-strip direction constraint for object movement.",
+  "entrypoints": [
+    "dev.turboism.plugin.modelingguide.ModelingGuidePlugin"
+  ],
+  "turboismApi": "[0.70.17,)",
+  "authors": [
+    {
+      "name": "Turboism Contributors"
+    }
+  ],
+  "license": "Project License",
+  "website": "https://turboism.dev",
+  "resources": [
+    "icons/"
+  ],
+  "i18n": {
+    "baseName": "META-INF/turboism/i18n/messages",
+    "locales": [
+      "en",
+      "ja",
+      "ko",
+      "zh-Hans",
+      "zh-Hant"
+    ]
+  },
+  "dependencies": [],
+  "permissions": [
+    {
+      "id": "turboism.event.subscribe",
+      "scope": "application",
+      "reason": "Subscribes to history and document lifecycle events for guide persistence."
+    },
+    {
+      "id": "turboism.cubism.project.read",
+      "scope": "application",
+      "reason": "Reads the active document lifecycle so guide angles load with each project."
+    },
+    {
+      "id": "turboism.cubism.model.read",
+      "scope": "application",
+      "reason": "Reads active model identity and native guide snapshots."
+    },
+    {
+      "id": "turboism.cubism.model.write",
+      "scope": "application",
+      "reason": "Updates runtime guide angles and toggles the movement direction constraint."
+    },
+    {
+      "id": "turboism.cubism.model.observe",
+      "scope": "application",
+      "reason": "Observes native history commits to persist guide creates, deletes and adjustments."
+    },
+    {
+      "id": "turboism.file.read",
+      "scope": "application",
+      "reason": "Reads persisted per-model guide angles from plugin storage when a project opens."
+    },
+    {
+      "id": "turboism.file.write",
+      "scope": "application",
+      "reason": "Writes persisted per-model guide angles to plugin storage after guide changes."
+    },
+    {
+      "id": "turboism.ui.toolbar.contribute",
+      "scope": "application",
+      "reason": "Adds the direction constraint toggle to the canvas-top control strip."
+    },
+    {
+      "id": "turboism.ui.toolbar.main.contribute",
+      "scope": "application",
+      "reason": "Admits the shared view-context strip mount for the canvas-top control strip."
+    }
+  ],
+  "capabilities": [
+    "cubism.model.read",
+    "cubism.model.write",
+    "ui.view-context-menu.contribute"
+  ],
+  "environment": {
+    "requiresCubism": true,
+    "ui": "none"
+  },
+  "lifecycle": {
+    "hotReload": true
+  },
+  "tags": [
+    "guide",
+    "modeling",
+    "angle",
+    "constraint"
+  ],
+  "category": "modeling"
+}

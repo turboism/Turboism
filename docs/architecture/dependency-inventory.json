@@ -295,6 +295,18 @@
         ":testing:test-support"
       ]
     },
+    ":plugins:modeling-guide": {
+      "annotationProcessor": [
+        ":event-processor"
+      ],
+      "compileOnly": [
+        ":sdk"
+      ],
+      "testImplementation": [
+        ":sdk",
+        ":testing:test-support"
+      ]
+    },
     ":plugins:palette-flyout": {
       "annotationProcessor": [
         ":event-processor"

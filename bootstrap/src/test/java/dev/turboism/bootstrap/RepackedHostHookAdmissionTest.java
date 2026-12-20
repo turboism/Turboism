@@ -138,6 +138,9 @@ class RepackedHostHookAdmissionTest {
                 "warp", WarpAltMirrorHookContributor.resolveProfile(artifact) instanceof ReviewedHostContract.Bound<?>);
         admitted.put(
                 "mesh", MeshMirrorHookContributor.resolveProfile(artifact) instanceof ReviewedHostContract.Bound<?>);
+        admitted.put(
+                "guides",
+                ModelingGuideHookContributor.resolveProfile(artifact) instanceof ReviewedHostContract.Bound<?>);
         return Map.copyOf(admitted);
     }
 
