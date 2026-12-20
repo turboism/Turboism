@@ -827,16 +827,14 @@ def check_managed_graal_installer_contract():
           and "341_299_924" not in service and "341299924" not in service)
     # The interface constants and the build version directory must agree with the list, and the build script must read that directory.
     jvm_settings = (INSTALLER_NSI.parents[2] / "core/contract/src/main/java/dev/turboism/internal/core/CubismJvmSettingsService.java").read_text(encoding="utf-8")
-    graal_build = (INSTALLER_NSI.parents[2] / "graal-host/build.gradle.kts").read_text(encoding="utf-8")
     catalog_graal = re.search(
         r'^graal\s*=\s*"([^"]+)"',
         (INSTALLER_NSI.parents[2] / "gradle/libs.versions.toml").read_text(encoding="utf-8"),
         re.MULTILINE,
     )
-    check("GI5b contract constants and build script versions match manifest",
+    check("GI5b contract constants and version catalog match manifest",
           ('MANAGED_GRAAL_VERSION = "%s"' % graal_manifest["graalVersion"]) in jvm_settings
           and ('MANAGED_JAVA_VERSION = "%s"' % graal_manifest["javaVersion"]) in jvm_settings
-          and "val graalVersion = libs.versions.graal.get()" in graal_build
           and catalog_graal is not None and catalog_graal.group(1) == graal_manifest["graalVersion"])
     check("GI6 installation never discovers or launches Java",
           all(token not in bridge for token in (
@@ -1221,7 +1219,6 @@ def check_jar_payload_contract():
     sha_scripts = (
         INSTALLER_NSI.parent / "install-jar-payload.ps1",
         INSTALLER_NSI.parent / "install-managed-graal.ps1",
-        INSTALLER_NSI.parent / "install-script-engine.ps1",
     )
     check("PAY11 production installer scripts use .NET SHA256 instead of Get-FileHash",
           all("Get-FileHash" not in script.read_text(encoding="utf-8")

@@ -29,7 +29,7 @@ Turboism is a Windows-first runtime enhancement tool and plugin framework for **
 
 <p align="center">
   <img src="docs/assets/readme/Turboism-sidebar.gif" alt="Turboism panels in the Live2D Cubism Editor sidebar" width="49%">
-  <img src="docs/assets/readme/performance-opt.png" alt="Turboism Settings Performance tab with optimization presets and GraalJS download option" width="49%">
+  <img src="docs/assets/readme/performance-opt.png" alt="Turboism Settings Performance tab with optimization presets and Python runtime status" width="49%">
   <br>
   <img src="docs/assets/readme/plugin-market.png" alt="Turboism Plugin Market showing plugin details" width="49%">
   <img src="docs/assets/readme/recent-board-and-worktime.png" alt="Recent Files board in Cubism Editor" width="49%">
@@ -41,7 +41,7 @@ Turboism is a Windows-first runtime enhancement tool and plugin framework for **
 
 - **Tune performance** — Choose a JVM profile and adjust rendering, model loading, mesh editing, deformer dragging, texture atlas interaction and export in Settings → Performance.
 - **Manage plugins and updates** — Install, update or disable plugins in the Marketplace. Turboism checks signatures, permissions and SDK and Editor compatibility. Signed framework updates take effect on the next managed launch.
-- **Customize the workspace** — Open settings, keybindings and diagnostics from Turboism. Developers can use the Java SDK (`dev.turboism:sdk`) or run GraalJS scripts in a separate process.
+- **Customize the workspace** — Open settings, keybindings and diagnostics from Turboism. Developers can use the Java SDK (`dev.turboism:sdk`) or the Python SDK (`turboism-sdk`) in an isolated Python process.
 
 ### First-Party Plugins
 
@@ -59,7 +59,7 @@ Standard packages include **38 first-party plugins**. Some plugins, including `p
 | Back up to WebDAV and export protected models | `webdav-backup`, `protected-export` |
 | Automate editing with a local MCP server or chat with an ACP agent | `mcp`, `acp` |
 
-### GraalVM & JavaScript
+### GraalVM & Python SDK
 
 #### JVM Runtime
 
@@ -67,11 +67,11 @@ Cubism runs on its bundled Java by default. GraalVM is an optional Java runtime 
 
 Choose **GraalVM** in **Settings → Performance**. On Windows x64, Turboism can install a private copy or use an existing installation. Restart Cubism through Turboism to apply the change.
 
-#### JavaScript Scripting
+#### Python SDK & Scripting
 
-GraalJS lets plugins automate repetitive tasks with JavaScript. For example, a script can [read model parameters in batches](validation/graal-script-host-probe/scripts/validation-bulk-api) to check for missing IDs. Turboism runs scripts in a separate process and checks permissions for each request to Cubism.
+The Python SDK (`turboism-sdk`, generated directly from `:sdk`) lets plugins and scripts automate Live2D Cubism workflows in Python 3.10+ with full `.pyi` type hints, deferred-commit `authoring_transaction(...)` batches, and zero-copy shared-memory buffers. Turboism runs Python workers in a separate process and enforces permissions for every SDK call.
 
-Select **Download GraalJS** in **Settings → Performance**, then restart Cubism with a compatible GraalVM runtime. Plugin developers can place `script.json` and `main.js` in a subfolder of Turboism’s `scripts/` directory. Call `context.scripts().run(...)` with the script ID to run it.
+Configure or verify Python 3.10+ in **Settings → Performance**. Place `script.json` (`"language": "py"`) and `main.py` in a subfolder of Turboism’s `scripts/` directory, then call `context.scripts().run(...)` with the script ID.
 
 ## Platform Support
 
@@ -93,7 +93,7 @@ Turboism supports the **21 Editor versions** listed above. It disables unsupport
 
 ## Installation
 
-Close Cubism Editor and back up your projects first, then download a package from the [latest GitHub Release](https://github.com/turboism/Turboism/releases/latest). Standard packages include all bundled first-party plugins. To install GraalJS, select Download GraalJS under Turboism Settings → Performance.
+Close Cubism Editor and back up your projects first, then download a package from the [latest GitHub Release](https://github.com/turboism/Turboism/releases/latest). Standard packages include all bundled first-party plugins.
 
 Installers are currently unsigned; verify your download against its `.sha256` file before running:
 

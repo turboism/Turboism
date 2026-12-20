@@ -34,15 +34,15 @@ public record UpdateManifestEntry(String relativePath, long bytes, String sha256
             "cubism-launch-common.ps1",
             "install-jar-payload.ps1",
             "install-managed-graal.ps1",
-            "install-script-engine.ps1",
             "launch-cubism-turboism.bat",
             "launch-cubism-turboism.ps1",
             "managed-graal.json",
             "retired-plugins.txt",
-            "script-engine.json",
             "turboism-agent.jar",
             "turboism.ico",
             "turboism.png");
+
+    static final Set<String> RETIRED_FRAMEWORK_ROOT_FILES = Set.of("install-script-engine.ps1", "script-engine.json");
 
     private static final Pattern GRAAL_LIB_PATTERN = Pattern.compile("graal/lib/[A-Za-z0-9._-]+\\.jar");
 
@@ -73,7 +73,7 @@ public record UpdateManifestEntry(String relativePath, long bytes, String sha256
     }
 
     private static void validateEligiblePath(final String relativePath) {
-        if (FRAMEWORK_ROOT_FILES.contains(relativePath)) {
+        if (FRAMEWORK_ROOT_FILES.contains(relativePath) || RETIRED_FRAMEWORK_ROOT_FILES.contains(relativePath)) {
             return;
         }
         if (GRAAL_LIB_PATTERN.matcher(relativePath).matches()) {

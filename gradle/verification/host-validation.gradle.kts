@@ -72,21 +72,9 @@ tasks.register<Exec>("checkHistoryValidationProbePackaging") {
     commandLine("bash", "scripts/test/test_history_validation_probe_packaging.sh")
 }
 
-tasks.register<Exec>("checkGraalScriptHostValidationDryRun") {
-    group = "verification"
-    description = "Verifies the Graal script host-validation wrapper uses configurable Java and packaged wildcard classpath."
-    workingDir(rootDir)
-    inputs.files(
-        "scripts/test/test_graal_script_host_validation_dry_run.sh",
-        "scripts/preview/run-graal-script-host-validation.sh"
-    )
-    VerificationStamps.apply(this)
-    commandLine("bash", "scripts/test/test_graal_script_host_validation_dry_run.sh")
-}
-
 tasks.register<Exec>("checkGraalPreviewLauncherContract") {
     group = "verification"
-    description = "Verifies ProbeOnly validates a configured Graal library closure without claiming host readiness."
+    description = "Verifies ProbeOnly validates preview launcher prerequisites without claiming host readiness."
     workingDir(rootDir)
     inputs.files(
         "scripts/test/test_graal_preview_launcher_contract.sh",
@@ -94,17 +82,6 @@ tasks.register<Exec>("checkGraalPreviewLauncherContract") {
     )
     VerificationStamps.apply(this)
     commandLine("bash", "scripts/test/test_graal_preview_launcher_contract.sh")
-}
-
-tasks.register("checkGraalScriptHostValidation") {
-    group = "verification"
-    description = "Runs offline Graal script host-validation contracts."
-    dependsOn(
-        "checkCubismHostValidationArguments",
-        "checkCubismHostValidationJavaEvidence",
-        "checkGraalScriptHostValidationDryRun",
-        "checkGraalPreviewLauncherContract"
-    )
 }
 
 val hostProbeDirectories = listOf(

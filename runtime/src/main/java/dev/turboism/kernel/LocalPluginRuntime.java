@@ -605,7 +605,7 @@ public final class LocalPluginRuntime implements AutoCloseable {
 
     StartupEnvironment startupEnvironment() {
         return new StartupEnvironment(
-                contextFactory.graalConfiguration(),
+                contextFactory.pythonConfiguration(),
                 dev.turboism.script.RuntimeScriptService.discoveredScriptCount(home));
     }
 
@@ -741,9 +741,10 @@ public final class LocalPluginRuntime implements AutoCloseable {
         }
     }
 
-    record StartupEnvironment(dev.turboism.graal.GraalHostConfiguration graalConfiguration, int discoveredScriptCount) {
+    record StartupEnvironment(
+            dev.turboism.script.host.PythonHostConfiguration pythonConfiguration, int discoveredScriptCount) {
         StartupEnvironment {
-            graalConfiguration = Objects.requireNonNull(graalConfiguration, "graalConfiguration");
+            pythonConfiguration = Objects.requireNonNull(pythonConfiguration, "pythonConfiguration");
             if (discoveredScriptCount < 0) {
                 throw new IllegalArgumentException("discoveredScriptCount must not be negative");
             }

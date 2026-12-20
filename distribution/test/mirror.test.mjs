@@ -169,9 +169,9 @@ test('new candidates have no legacy flag fallback; historical promotion requires
  await assert.rejects(()=>verifyHistoricalPromotion(record,archive),/content/);
 });
 
-test('incremental accepts actual Gradle classifier convention and rejects multiple host roles',async()=>{
- const x=incrementalSetup();resign(x,m=>{m.entries.find(e=>e.relativePath==='graal/lib/graal-host-0.68.0.jar').relativePath='graal/lib/graal-host-0.68.0-feat-issue-50.jar';});await x.run();
- const y=incrementalSetup();resign(y,m=>{const host=m.entries.find(e=>e.relativePath==='graal/lib/graal-host-0.68.0.jar');m.entries.push({...host,relativePath:'graal/lib/graal-host-0.68.0-second.jar'});m.entries.sort((a,b)=>a.relativePath<b.relativePath?-1:1);});await assert.rejects(y.run,/Incomplete/);assert.equal(y.channels.get('stable'),y.oldId);
+test('incremental requires exact versioned SDK JAR in framework payload',async()=>{
+ const x=incrementalSetup();await x.run();
+ const y=incrementalSetup();resign(y,m=>{m.entries=m.entries.filter(e=>e.relativePath!=='graal/lib/sdk-0.68.0.jar');});await assert.rejects(y.run,/Incomplete/);assert.equal(y.channels.get('stable'),y.oldId);
 });
 
 function targetCandidate(x,next){

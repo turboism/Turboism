@@ -469,53 +469,13 @@ for index, p in enumerate(plugins):
             render_plugin_readme_rtf(p, locale)
         )
 
-# Bind the on-demand engine manifest to Gradle's verified dependencies.
-engine_manifest = json.loads((stage / "script-engine.json").read_text(encoding="utf-8"))
-engine_version = engine_manifest.get("version", "")
-if (engine_manifest.get("format") != "turboism.optional-script-engine"
-        or type(engine_manifest.get("schemaVersion")) is not int
-        or engine_manifest["schemaVersion"] != 2
-        or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?", engine_version)):
-    sys.exit("error: invalid optional script engine manifest")
-expected_engine_names = {
-    f"{artifact}-{engine_version}.jar"
-    for artifact in ("js-isolate-windows-amd64-community", "truffle-api", "polyglot",
-                     "collections", "jniutils", "nativebridge", "nativeimage", "word")
-}
-engine_entries = engine_manifest.get("artifacts", [])
-if len(engine_entries) != len(expected_engine_names) or {entry.get("name") for entry in engine_entries} != expected_engine_names:
-    sys.exit("error: optional script engine inventory does not match the expected dependencies")
-for entry in engine_entries:
-    path = stage / "graal" / "lib" / entry["name"]
-    if (type(entry.get("bytes")) is not int or not 0 < entry["bytes"] <= 134217728
-            or not re.fullmatch(r"[0-9a-f]{64}", entry.get("sha256", ""))):
-        sys.exit(f"error: invalid optional script engine download pin: {path.name}")
-    if path.exists() or path.is_symlink():
-        sys.exit(f"error: standard payload contains optional script engine artifact: {path.name}")
-
-# script-engine.json is a hand-maintained list, and nothing previously guaranteed that it agreed
-# with the Gradle-generated verification-metadata.xml. This step requires every pinned artifact to
-# appear in the Gradle verification metadata under the same name and the same sha256, so a drift
-# in the hand-maintained list fails the assembly.
-import xml.etree.ElementTree as _ET
-_verification = Path(os.environ.get(
-    "TURBOISM_VERIFICATION_METADATA",
-    manifest.parent.parent / "gradle" / "verification-metadata.xml"))
-if not _verification.is_file():
-    sys.exit(f"error: Gradle verification metadata missing: {_verification}")
-_pins = {}
-for _artifact in _ET.parse(_verification).getroot().iter():
-    if not _artifact.tag.endswith("artifact"):
-        continue
-    for _child in _artifact:
-        if _child.tag.endswith("sha256"):
-            _pins[_artifact.get("name")] = _child.get("value")
-for entry in engine_entries:
-    if _pins.get(entry["name"]) != entry["sha256"]:
-        sys.exit(
-            f"error: script-engine.json pin {entry['name']} diverges from "
-            f"gradle/verification-metadata.xml ({_pins.get(entry['name'])})"
-        )
+# Reject retired GraalJS script-engine artifacts in the staging directory.
+for _retired in ("script-engine.json", "install-script-engine.ps1"):
+    if (stage / _retired).exists() or (stage / _retired).is_symlink():
+        sys.exit(f"error: standard payload contains retired script engine file: {_retired}")
+for _jar in sorted((stage / "graal" / "lib").glob("*.jar")):
+    if _jar.name.startswith(("graal-host-", "js-isolate-", "polyglot-", "truffle-api-")):
+        sys.exit(f"error: standard payload contains retired GraalJS artifact: {_jar.name}")
 core_payload = [("turboism-agent.jar", stage / "turboism-agent.jar")]
 core_payload.extend(
     (path.relative_to(stage).as_posix(), path)
@@ -529,8 +489,6 @@ core_payload.extend([
     ("configure_turboism.ps1", stage / "configure_turboism.ps1"),
     ("cubism-launch-common.ps1", stage / "cubism-launch-common.ps1"),
     ("install-managed-graal.ps1", stage / "install-managed-graal.ps1"),
-    ("install-script-engine.ps1", stage / "install-script-engine.ps1"),
-    ("script-engine.json", stage / "script-engine.json"),
     ("retired-plugins.txt", stage / "retired-plugins.txt"),
     ("managed-graal.json", stage / "managed-graal.json"),
     ("turboism.ico", stage / "turboism.ico"),
@@ -823,7 +781,7 @@ fi
 
 # ---------- 4. ZIP + sha256 ----------
 # Uses the python3 zipfile module, so no zip CLI is needed.
-# The standard ZIP carries the approved plugins and the on-demand GraalJS installer.
+# The standard ZIP carries the approved plugins and the standalone SDK artifact.
 # Its config.json comes from config.template.json of the shared payload;
 # Java-installer-only files (config.template.json, README.java-installer.txt,
 # uninstall.command) do not enter the Windows zip.

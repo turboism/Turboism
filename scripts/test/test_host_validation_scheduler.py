@@ -74,7 +74,6 @@ class HostValidationSchedulerTest(unittest.TestCase):
             "external-psd-fixture-preparation",
             "float-array",
             "fps",
-            "graal-script",
             "host-locale",
             "image-archive",
             "incremental-update",

@@ -42,10 +42,8 @@ commit. `--report` prints the fan-in/fan-out analysis without writing.
   `dependency-inventory.json`, with `:sdk` as the dependency-free sink), with 93
   non-test configuration edges (including convention-supplied `compileOnly :sdk`
   and `annotationProcessor :event-processor` edges) and 99 test-only
-  configuration edges. Two modules added after the first baseline are
-  `:event-processor` (compile-time `@SubscribeEvent` subscriber-catalog
-  generator) and `:graal-host` (standalone GraalVM Polyglot host); both depend
-  only on `:sdk`.
+  configuration edges. `:event-processor` (compile-time `@SubscribeEvent`
+  subscriber-catalog generator) depends only on `:sdk`.
 - Two extracted modules: `:persistence-core` (typed-config codec/schema/migration
   kernel) and `:compatibility-policy` (reviewed release matrix, exact
   reviewed-release predicate, `@CubismEditor` rules and selector admission), both

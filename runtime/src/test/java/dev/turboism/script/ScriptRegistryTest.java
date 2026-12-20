@@ -75,7 +75,7 @@ final class ScriptRegistryTest {
     void rejectsTopLevelScriptDirectorySymlink() throws Exception {
         final Path outside = home.resolve("outside");
         Files.createDirectories(outside);
-        Files.writeString(outside.resolve("main.js"), "print('escaped');");
+        Files.writeString(outside.resolve("main.py"), "print('escaped');");
         Files.writeString(outside.resolve("script.json"), manifest("linked.example"));
         Files.createDirectories(home.resolve("scripts"));
         try {
@@ -158,7 +158,7 @@ final class ScriptRegistryTest {
                         .replace(
                                 "\"permissions\": []",
                                 "\"sourceSha256\": \"" + "a".repeat(64) + "\",\n  \"permissions\": []"));
-        Files.writeString(root.resolve("main.js"), "print('edited after install');");
+        Files.writeString(root.resolve("main.py"), "print('edited after install');");
 
         final List<String> diagnostics = new ArrayList<>();
         final ScriptRegistry registry = new ScriptRegistry(home, diagnostics::add);
@@ -204,12 +204,12 @@ final class ScriptRegistryTest {
     @Test
     void acceptsSourceReturnedToItsOriginalContentAfterDiscovery() throws Exception {
         final Path root = writeScript("aba", "aba.example", "print('original');");
-        final Path source = root.resolve("main.js");
+        final Path source = root.resolve("main.py");
         final var directoryModified = Files.getLastModifiedTime(root);
         final ScriptRegistry registry = new ScriptRegistry(home, ignored -> {});
         final ScriptRegistry.InstalledScript script =
                 registry.find(new ScriptId("aba.example")).orElseThrow();
-        final Path parkedOriginal = source.resolveSibling("parked-original.js");
+        final Path parkedOriginal = source.resolveSibling("parked-original.py");
         Files.move(source, parkedOriginal);
         Files.writeString(source, "print('replacement');");
         Files.delete(source);
@@ -261,7 +261,7 @@ final class ScriptRegistryTest {
     void rejectsEntryThatEscapesThroughAnIntermediateSymlink() throws Exception {
         final Path outside = home.resolve("outside");
         Files.createDirectories(outside);
-        Files.writeString(outside.resolve("main.js"), "print('escaped');");
+        Files.writeString(outside.resolve("main.py"), "print('escaped');");
 
         final Path root = home.resolve("scripts/linked-entry");
         Files.createDirectories(root);
@@ -276,8 +276,8 @@ final class ScriptRegistryTest {
               "id": "linked.example",
               "name": "Linked entry",
               "version": "1.0.0",
-              "language": "js",
-              "entry": "linked/main.js",
+              "language": "py",
+              "entry": "linked/main.py",
               "permissions": []
             }
             """);
@@ -295,7 +295,7 @@ final class ScriptRegistryTest {
     void discoveryDoesNotOpenEveryScriptSourceBody() throws Exception {
         final Path first = writeScript("first", "first.example", "print('first');");
         final Path second = writeScript("second", "second.example", "print('second');");
-        final java.util.Set<Path> sources = java.util.Set.of(first.resolve("main.js"), second.resolve("main.js"));
+        final java.util.Set<Path> sources = java.util.Set.of(first.resolve("main.py"), second.resolve("main.py"));
         final AtomicInteger sourceOpens = new AtomicInteger();
         final ScriptRegistry registry = new ScriptRegistry(home, ignored -> {}, path -> {
             if (sources.contains(path)) {
@@ -312,7 +312,7 @@ final class ScriptRegistryTest {
     @Test
     void rejectsSourceRewrittenAfterDiscovery() throws Exception {
         final Path root = writeScript("rewritten", "rewritten.example", "print('before');");
-        final Path source = root.resolve("main.js");
+        final Path source = root.resolve("main.py");
         final ScriptRegistry registry = new ScriptRegistry(home, ignored -> {});
         final ScriptRegistry.InstalledScript script =
                 registry.find(new ScriptId("rewritten.example")).orElseThrow();
@@ -352,7 +352,7 @@ final class ScriptRegistryTest {
     @Test
     void rejectsSourceThatGrowsPastTheLimitWhileItIsRead() throws Exception {
         final Path root = writeScript("growing", "growing.example", "print('old');");
-        final Path source = root.resolve("main.js");
+        final Path source = root.resolve("main.py");
         final AtomicInteger opens = new AtomicInteger();
         final ScriptRegistry registry = new ScriptRegistry(home, ignored -> {}, path -> {
             if (!path.equals(source) || opens.getAndIncrement() != 0) {
@@ -370,14 +370,14 @@ final class ScriptRegistryTest {
     @Test
     void rejectsSourceReplacedWhileItIsRead() throws Exception {
         final Path root = writeScript("replaced", "replaced.example", "print('old');");
-        final Path source = root.resolve("main.js");
+        final Path source = root.resolve("main.py");
         final AtomicInteger opens = new AtomicInteger();
         final ScriptRegistry registry = new ScriptRegistry(home, ignored -> {}, path -> {
             if (!path.equals(source) || opens.getAndIncrement() != 0) {
                 return Files.newInputStream(path);
             }
             final byte[] current = Files.readAllBytes(path);
-            Files.move(path, path.resolveSibling("previous.js"));
+            Files.move(path, path.resolveSibling("previous.py"));
             Files.writeString(path, "print('replacement');");
             return new ByteArrayInputStream(current);
         });
@@ -395,7 +395,7 @@ final class ScriptRegistryTest {
             throws Exception {
         final Path root = scriptHome.resolve("scripts").resolve(directory);
         Files.createDirectories(root);
-        Files.writeString(root.resolve("main.js"), source);
+        Files.writeString(root.resolve("main.py"), source);
         Files.writeString(root.resolve("script.json"), manifest(id));
         return root;
     }
@@ -407,8 +407,8 @@ final class ScriptRegistryTest {
               "id": "%s",
               "name": "%s",
               "version": "1.0.0",
-              "language": "js",
-              "entry": "main.js",
+              "language": "py",
+              "entry": "main.py",
               "permissions": []
             }
             """.formatted(id, id);

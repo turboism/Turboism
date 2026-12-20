@@ -95,7 +95,7 @@ async function verifySnapshot(candidate,expected,trustedKeys,read,signal,objectC
   demand(!objects.has(entry.sha256)||objects.get(entry.sha256)===entry.bytes,'Conflicting object size');objects.set(entry.sha256,entry.bytes);total+=entry.bytes;
  }
  demand(total<=1073741824,'Expanded payload bounds');
- demand(layout.frameworkRootFiles.every(n=>names.has(n.toLowerCase()))&&names.has(`graal/lib/sdk-${manifest.version}.jar`)&&[...names].filter(n=>new RegExp('^graal/lib/graal-host-'+manifest.version.replaceAll('.', '\\.')+'(?:-[A-Za-z0-9._-]+)?\\.jar$').test(n)).length===1,'Incomplete framework payload');
+ demand(layout.frameworkRootFiles.every(n=>names.has(n.toLowerCase()))&&names.has(`graal/lib/sdk-${manifest.version}.jar`),'Incomplete framework payload');
  const closure=[...objects].sort(([a],[b])=>a.localeCompare(b)).map(([sha256,bytes])=>({sha256,bytes}));
  demand(await digest(encoder.encode(canonical(closure)))===candidate.objectsSha256,'Closure mismatch');
  await mapPool(closure,R2_OBJECT_CONCURRENCY,async object=>{

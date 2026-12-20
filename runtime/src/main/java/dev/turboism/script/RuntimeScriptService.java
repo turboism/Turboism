@@ -1,6 +1,6 @@
 package dev.turboism.script;
 
-import dev.turboism.graal.GraalHostManager;
+import dev.turboism.script.host.PythonHostManager;
 import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.Registration;
@@ -21,10 +21,15 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.function.Consumer;
 
-/** Plugin-scoped view of the global user script registry and shared Graal host. */
+/** Plugin-scoped view of the global user script registry and companion Python SDK host. */
 public final class RuntimeScriptService implements ScriptService {
 
-    /** Returns the current bounded count of valid installed scripts without starting GraalJS. */
+    /**
+     * Returns the current bounded count of valid installed scripts without starting Python.
+     *
+     * @param turboismHome Turboism home directory
+     * @return count of valid installed scripts
+     */
     public static int discoveredScriptCount(final Path turboismHome) {
         return new ScriptRegistry(Objects.requireNonNull(turboismHome, "turboismHome"), ignored -> {})
                 .discover()
@@ -34,14 +39,23 @@ public final class RuntimeScriptService implements ScriptService {
     private final ScriptRegistry registry;
     private final PluginContext context;
     private final DisposableScope scope;
-    private final GraalHostManager host;
+    private final PythonHostManager host;
     private final Consumer<String> diagnostics;
 
+    /**
+     * Creates a plugin-scoped script service backed by {@code host}.
+     *
+     * @param turboismHome Turboism home directory
+     * @param context calling plugin's context
+     * @param scope calling plugin's lifecycle scope
+     * @param host shared companion Python host manager
+     * @param diagnostics diagnostic sink
+     */
     public RuntimeScriptService(
             final Path turboismHome,
             final PluginContext context,
             final DisposableScope scope,
-            final GraalHostManager host,
+            final PythonHostManager host,
             final Consumer<String> diagnostics) {
         this(new ScriptRegistry(turboismHome, diagnostics), context, scope, host, diagnostics);
     }
@@ -50,7 +64,7 @@ public final class RuntimeScriptService implements ScriptService {
             final ScriptRegistry registry,
             final PluginContext context,
             final DisposableScope scope,
-            final GraalHostManager host,
+            final PythonHostManager host,
             final Consumer<String> diagnostics) {
         this.registry = Objects.requireNonNull(registry, "registry");
         this.context = Objects.requireNonNull(context, "context");
@@ -93,11 +107,8 @@ public final class RuntimeScriptService implements ScriptService {
                     "SCRIPT_SOURCE_INVALID",
                     sourceFailureMessage(failure));
         }
-        final GraalHostManager.Execution execution = host.submit(
-                script.descriptor().id().value(),
-                source,
-                request.arguments(),
-                new RuntimeScriptHostBridge(context, script.descriptor()));
+        final PythonHostManager.Execution execution = host.submitScript(
+                script.descriptor(), source, script.sourcePath(), request.arguments(), context, scope);
         final RuntimeHandle handle = new RuntimeHandle(execution);
         final Registration registration;
         try {
@@ -158,7 +169,7 @@ public final class RuntimeScriptService implements ScriptService {
         };
     }
 
-    private static ScriptRunResult map(final ScriptExecutionId id, final GraalHostManager.TransportResult result) {
+    private static ScriptRunResult map(final ScriptExecutionId id, final PythonHostManager.TransportResult result) {
         return switch (result.status()) {
             case SUCCEEDED -> ScriptRunResult.success(id, result.output());
             case CANCELLED ->
@@ -197,10 +208,10 @@ public final class RuntimeScriptService implements ScriptService {
     }
 
     private static final class RuntimeHandle implements ScriptRunHandle {
-        private final GraalHostManager.Execution execution;
+        private final PythonHostManager.Execution execution;
         private final CompletionStage<ScriptRunResult> completion;
 
-        private RuntimeHandle(final GraalHostManager.Execution execution) {
+        private RuntimeHandle(final PythonHostManager.Execution execution) {
             this.execution = Objects.requireNonNull(execution, "execution");
             this.completion = execution.completion().thenApply(result -> map(execution.id(), result));
         }

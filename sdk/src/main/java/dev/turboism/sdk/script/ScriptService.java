@@ -5,13 +5,13 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * Runtime-managed, out-of-process JavaScript discovery and execution.
+ * Runtime-managed, out-of-process Python script discovery and execution.
  *
- * <p>Scripts are bounded automation programs, not Java plugin entrypoints. They receive
- * JSON-shaped values through an explicit permission-checked bridge and pay cross-process
- * protocol costs for host calls. Prefer immutable snapshots and bulk operations; use a
- * Java plugin when code needs lifecycle hooks, UI registrations, the complete SDK, reviewed
- * host/native adaptation, or latency-sensitive/per-frame work.</p>
+ * <p>Scripts run inside a managed companion CPython worker process and interact with the host
+ * through a permission-checked, EDT-marshaled binary IPC gateway and the generated Pythonic
+ * {@code turboism} SDK. Prefer immutable snapshots, shared-memory numerical buffers, and atomic
+ * authoring transactions; use a Java plugin when code requires install-time bytecode hooks, raw
+ * JDK Swing/AWT/OpenGL components, or sub-microsecond per-frame in-JVM execution.</p>
  */
 public interface ScriptService {
 

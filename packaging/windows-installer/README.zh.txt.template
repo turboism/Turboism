@@ -7,9 +7,9 @@ BAT，使现有 Cubism 快捷方式同样加载 Turboism，可在安装选项页
 有哈希保护、可幂等升级并在卸载时恢复；第三方工具改写注入块以下的正文时保留其
 改动，本目录被删除或移动后官方 BAT 自动回退到原始启动。
 
-内置 JavaScript 脚本引擎
---------------------------
-如需 GraalJS，请在 Turboism 设置的「性能」页选择「下载 GraalJS」。Cubism 默认使用内置 Java；如需 GraalVM，请在同一页面选择 GraalVM 并点击「下载并安装」，或填写「自定义 GraalVM 路径」。
+Python SDK 与可选 GraalVM 运行环境
+----------------------------------
+Turboism 通过 turboism-sdk 在独立子进程中运行 Python 3.10+ 脚本。Cubism 默认使用内置 Java；如需 GraalVM，请在 Turboism 设置的「性能」页选择 GraalVM 并点击「下载并安装」，或填写「自定义 GraalVM 路径」。
 
 一、目录结构
 ------------

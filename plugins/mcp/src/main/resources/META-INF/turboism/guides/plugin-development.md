@@ -23,7 +23,7 @@ Use this guide to plan, build, test, and deliver a Turboism plugin. Official doc
 Choose the path before you scaffold a project:
 
 - **Java plugin**: in-process JAR with the public SDK lifecycle, manifest, permissions, and services. Use this path for a Turboism plugin by default.
-- **GraalJS script**: restricted script that a Java plugin discovers through `PluginContext.scripts()` and runs explicitly through `ScriptService`. Discovery alone does not run a script.
+- **Python script**: out-of-process Python 3.10+ script (`turboism-sdk`) that a plugin discovers through `PluginContext.scripts()` and runs explicitly through `ScriptService`. Discovery alone does not run a script.
 - **MCP**: first-party loopback server for trusted external clients. It is not an in-process plugin API.
 - **ACP**: first-party chat window that connects a user-installed agent to Turboism MCP. It is not an in-process plugin API.
 

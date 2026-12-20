@@ -42,9 +42,6 @@ resilience4j-circuitbreaker = { module = "io.github.resilience4j:resilience4j-ci
 # Tinfour constrained Delaunay triangulation; embedded into the turbo-mesh plugin jar.
 tinfour-core = { module = "org.tinfour:TinfourCore", version.ref = "tinfour" }
 
-# GraalVM
-graal-polyglot = { module = "org.graalvm.polyglot:polyglot", version.ref = "graal" }
-
 # IzPack
 izpack-api = { module = "org.codehaus.izpack:izpack-api", version.ref = "izpack" }
 izpack-installer = { module = "org.codehaus.izpack:izpack-installer", version.ref = "izpack" }

@@ -22,7 +22,7 @@ final class StartupBannerTest {
         assertTrue(banner.contains("Java      : GraalVM 25.0.4"));
         assertTrue(banner.contains("Cubism    : 5.3.03"));
         assertTrue(banner.contains("Plugins   : 25"));
-        assertTrue(banner.contains("GraalJS   : on (3 scripts)"));
+        assertTrue(banner.contains("Python    : on (3 scripts)"));
         assertFalse(banner.contains("GraalVM   :"));
         assertTrue(banner.endsWith("[Turboism] Runtime initialized."));
     }
@@ -32,7 +32,7 @@ final class StartupBannerTest {
         final String banner = StartupBanner.render(
                 new StartupBanner.Details("0.43.3", "bundled Java 17.0.3.1", "5.2.03", 4, false, 0));
 
-        assertTrue(banner.contains("GraalJS   : off"));
+        assertTrue(banner.contains("Python    : off"));
     }
 
     @Test
@@ -40,7 +40,7 @@ final class StartupBannerTest {
         final String banner =
                 StartupBanner.render(new StartupBanner.Details("0.43.3", "GraalVM 25.0.4", "5.3.03", 25, true, 1));
 
-        assertTrue(banner.contains("GraalJS   : on (1 script)"));
+        assertTrue(banner.contains("Python    : on (1 script)"));
     }
 
     @Test

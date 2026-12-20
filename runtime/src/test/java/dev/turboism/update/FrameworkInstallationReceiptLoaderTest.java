@@ -374,7 +374,6 @@ final class FrameworkInstallationReceiptLoaderTest {
                                 : oldEntry);
             }
             entries.add(Fixture.entry("graal/lib/sdk-2.0.0.jar", changed));
-            entries.add(Fixture.entry("graal/lib/graal-host-2.0.0-all.jar", changed));
             final byte[] manifest = new UpdateManifest(
                             1, "fixture", "2.0.0", "stable", 50, "a".repeat(40), "1.0.0", "windows-x64", entries)
                     .toCanonicalBytes();
@@ -537,7 +536,6 @@ final class FrameworkInstallationReceiptLoaderTest {
         final Path stage = Files.createTempDirectory(temporary, "signed-upgrade-");
         final List<String> paths = new ArrayList<>(UpdateManifestEntry.FRAMEWORK_ROOT_FILES);
         paths.add("graal/lib/sdk-" + version + ".jar");
-        paths.add("graal/lib/graal-host-" + version + "-all.jar");
         final List<UpdateManifestEntry> entries = new ArrayList<>();
         for (final String path : paths) {
             final Path installed = f.root.resolve(path);
@@ -589,7 +587,11 @@ final class FrameworkInstallationReceiptLoaderTest {
             assertEquals(version, installed.loaded().version());
             assertTrue(installed.hashes().containsKey("graal/lib/sdk-" + version + ".jar"));
             assertFalse(Files.exists(f.root.resolve("graal/lib/sdk-" + previous + ".jar")));
-            assertFalse(Files.exists(f.root.resolve("graal/lib/graal-host-" + previous + "-all.jar")));
+            if (i == 1) {
+                assertFalse(Files.exists(f.root.resolve("graal/lib/graal-host-1.0.0-all.jar")));
+                assertFalse(Files.exists(f.root.resolve("install-script-engine.ps1")));
+                assertFalse(Files.exists(f.root.resolve("script-engine.json")));
+            }
             assertTrue(applier.confirmHealthy(version, f.root.resolve("turboism-agent.jar")));
             assertEquals("user configuration", Files.readString(f.root.resolve("config.json")));
             assertEquals("user", Files.readString(f.root.resolve("plugins/acp.jar")));
@@ -1140,6 +1142,8 @@ final class FrameworkInstallationReceiptLoaderTest {
             final List<String> paths = new ArrayList<>(UpdateManifestEntry.FRAMEWORK_ROOT_FILES);
             paths.add("graal/lib/sdk-1.0.0.jar");
             paths.add("graal/lib/graal-host-1.0.0-all.jar");
+            paths.add("install-script-engine.ps1");
+            paths.add("script-engine.json");
             for (final String path : paths) {
                 final byte[] bytes = ("old:" + path).getBytes(java.nio.charset.StandardCharsets.UTF_8);
                 final Path file = root.resolve(path);

@@ -12,12 +12,10 @@ require() { grep -Fq -- "$1" "$launcher" || fail "missing launcher token: $1"; }
 require 'function Read-CubismGraalVmPath'
 require 'function Test-CompatibleGraalJava'
 require 'GRAALVM_VERSION="[^"\r\n]+"'
-require 'function Test-GraalLibraryClosure'
-require 'js-isolate-windows-amd64-community-*.jar'
-require 'Graal is configured but its packaged library closure is incomplete'
-require 'Test-GraalLibraryClosure -PreviewRoot $previewRoot'
-require 'Graal library closure: valid.'
-require 'Graal library closure: skipped (Graal not configured).'
+require 'function Test-PreviewSdkLibrary'
+require 'sdk-*.jar'
+require 'Test-PreviewSdkLibrary -PreviewRoot $previewRoot'
+require 'Packaged SDK library: valid.'
 require 'Probe passed: launcher prerequisites only; Cubism host readiness was not checked.'
 require 'this launch will use Cubism bundled Java'
 require 'https://www.graalvm.org/downloads/'
@@ -68,7 +66,7 @@ import sys
 path = sys.argv[1]
 text = open(path, encoding='utf-8').read()
 start = text.index('$java = if (')
-end = text.index('$graalHostJava = ', start)
+end = text.index('$hostJar = ', start)
 print(text[start:end])
 PY
 )"
@@ -86,7 +84,7 @@ end = text.index('if ($ProbeAgent) {', start)
 print(text[start:end])
 PY
 )"
-printf '%s\n' "$probe_block" | grep -Fq 'Test-GraalLibraryClosure' || fail 'ProbeOnly does not validate configured Graal libraries'
+printf '%s\n' "$probe_block" | grep -Fq 'Test-PreviewSdkLibrary' || fail 'ProbeOnly does not validate packaged SDK library'
 printf '%s\n' "$probe_block" | grep -Fq 'host readiness was not checked' || fail 'ProbeOnly still implies host readiness'
 
 echo 'PASS: Graal preview launcher contract'

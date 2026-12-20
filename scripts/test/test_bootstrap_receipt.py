@@ -656,7 +656,7 @@ class BootstrapReceiptExecutionTest(unittest.TestCase):
             entries.append({"relativePath": name, "bytes": f.stat().st_size, "sha256": digest})
         graal = home / "graal/lib"
         graal.mkdir(parents=True)
-        for lib in ("sdk-1.0.0.jar", "graal-host-1.0.0.jar"):
+        for lib in ("sdk-1.0.0.jar",):
             jar = graal / lib
             jar.write_bytes(f"graal-lib:{lib}\n".encode("utf-8"))
             jar_digest = hashlib.sha256(jar.read_bytes()).hexdigest()
@@ -753,7 +753,7 @@ class BootstrapReceiptExecutionTest(unittest.TestCase):
             entries.append({"relativePath": name, "bytes": f.stat().st_size, "sha256": digest})
         graal = home / "graal/lib"
         graal.mkdir(parents=True)
-        for lib in ("sdk-1.0.0.jar", "graal-host-1.0.0.jar"):
+        for lib in ("sdk-1.0.0.jar",):
             jar = graal / lib
             jar.write_bytes(f"graal-lib:{lib}\n".encode("utf-8"))
             jar_digest = hashlib.sha256(jar.read_bytes()).hexdigest()
@@ -793,7 +793,7 @@ class BootstrapReceiptExecutionTest(unittest.TestCase):
         pub_sig_v1_bytes = published_v1_sig.read_bytes()
 
         # Generate genuine signed manifest v2 (version 2.0.0) with matching layout for v2.0.0
-        for lib in ("sdk-2.0.0.jar", "graal-host-2.0.0.jar"):
+        for lib in ("sdk-2.0.0.jar",):
             jar = graal / lib
             jar.write_bytes(f"graal-lib:{lib}\n".encode("utf-8"))
 
@@ -802,7 +802,7 @@ class BootstrapReceiptExecutionTest(unittest.TestCase):
             f = home / name
             digest = hashlib.sha256(f.read_bytes()).hexdigest()
             entries_v2.append({"relativePath": name, "bytes": f.stat().st_size, "sha256": digest})
-        for lib in ("sdk-2.0.0.jar", "graal-host-2.0.0.jar"):
+        for lib in ("sdk-2.0.0.jar",):
             jar = graal / lib
             jar_digest = hashlib.sha256(jar.read_bytes()).hexdigest()
             entries_v2.append({"relativePath": f"graal/lib/{lib}", "bytes": jar.stat().st_size, "sha256": jar_digest})

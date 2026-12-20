@@ -153,7 +153,7 @@ def synthetic_test() -> None:
         names = (
             "turboism-agent.jar bootstrap-receipt.ps1 install-jar-payload.ps1 launch-cubism-turboism.bat "
             "launch-cubism-turboism.ps1 configure_turboism.ps1 cubism-launch-common.ps1 "
-            "install-managed-graal.ps1 install-script-engine.ps1 turboism.ico turboism.png "
+            "install-managed-graal.ps1 turboism.ico turboism.png "
             "retired-plugins.txt managed-graal.json "
             "README.txt README.zh.txt README.ja.txt README.ko.txt LICENSE.txt "
             "EULA.en.txt EULA.zh-Hans.txt EULA.ja.txt EULA.ko.txt config.template.json"
@@ -166,30 +166,15 @@ def synthetic_test() -> None:
                 archive.writestr("META-INF/turboism/plugin.json", json.dumps({"id": "dev.turboism.plugin." + module, "name": module, "version": "0.67.0"}))
                 for locale in ("en", "zh_Hans", "ja", "ko"):
                     archive.writestr("META-INF/turboism/i18n/messages_" + locale + ".properties", "plugin.name=" + module + "\nplugin.description=synthetic fixture\n")
-        manifest = json.loads((PACKAGE / "script-engine.json").read_text(encoding="utf-8"))
-        (stage / "script-engine.json").write_text(json.dumps(manifest))
-        # The production generator also pins the manual manifest against
-        # Gradle's verification metadata; point it at a synthetic mirror of the
-        # recomputed digests so the consistency check exercises its pass path.
         verification = work / "verification-metadata.xml"
-        verification.write_text(
-            "<verification-metadata><components>"
-            + "".join(
-                '<component><artifact name="%s"><sha256 value="%s"/></artifact></component>'
-                % (entry["name"], entry["sha256"])
-                for entry in manifest["artifacts"])
-            + "</components></verification-metadata>",
-            encoding="utf-8")
-        for name in ("sdk-0.67.0.jar", "graal-host-0.67.0.jar", "jackson-core-2.18.9.jar"):
-            (stage / "graal/lib" / name).write_bytes(b"synthetic base library")
+        verification.write_text("<verification-metadata><components/></verification-metadata>", encoding="utf-8")
+        (stage / "graal/lib" / "sdk-0.67.0.jar").write_bytes(b"synthetic base library")
         _, generated = generate(stage, work, verification)
         assert_compile_sources(generated)
         core = (generated / "payload-core.sha256").read_text(encoding="utf-8")
         extractor = (generated / "payload-extract.nsh").read_text(encoding="utf-8-sig")
-        for entry in manifest["artifacts"]:
-            assert entry["name"] not in core and entry["name"] not in extractor, "standard EXE must omit the optional engine"
-        assert "graal/lib/sdk-0.67.0.jar" in core and "graal/lib/graal-host-0.67.0.jar" in core
-        assert "install-script-engine.ps1" in core and "script-engine.json" in core
+        assert "graal-host-" not in core and "graal-host-" not in extractor
+        assert "graal/lib/sdk-0.67.0.jar" in core
         readme_dir = generated / "plugin-readmes"
         for index in range(len(modules)):
             for locale in ("eng", "chn", "jpn", "kor"):
@@ -202,8 +187,6 @@ def synthetic_test() -> None:
                         str(ROOT / "packaging/forbidden-cubism-jars.txt")],
                        input=production_blocks()[1], text=True, encoding="utf-8", check=True)
         with zipfile.ZipFile(standard) as archive:
-            for entry in manifest["artifacts"]:
-                assert "graal/lib/" + entry["name"] not in archive.namelist()
             assert any(name.startswith("plugins/") for name in archive.namelist())
             assert "graal/lib/sdk-0.67.0.jar" in archive.namelist()
             assert json.loads(archive.read("installed-build.json"))["variant"] == "full"
@@ -214,14 +197,15 @@ def synthetic_test() -> None:
         spec.loader.exec_module(verifier)
         shutil.copy2(standard, work / "turboism-0.67.0.zip")
         verifier.verify_optional_engine(work, "0.67.0", stage)
-        bad = stage / "graal/lib" / manifest["artifacts"][1]["name"]
-        bad.write_bytes(b"tampered library")
+        bad = stage / "graal/lib" / "polyglot-25.2.4.jar"
+        bad.write_bytes(b"retired library")
         failed = False
         try:
             generate(stage, work, verification)
         except subprocess.CalledProcessError:
             failed = True
-        assert failed, "packaging must reject optional engine files in staging"
+        assert failed, "packaging must reject retired GraalJS files in staging"
+        bad.unlink()
         forbidden = (
             "Live2D_Cubism.jar",
             "Live2DCubismCore.jar",
@@ -254,7 +238,6 @@ def repack(source: Path, output: Path, version: str) -> None:
     for name in (
         "configure_turboism.ps1", "cubism-launch-common.ps1", "install-jar-payload.ps1",
         "install-managed-graal.ps1", "launch-cubism-turboism.ps1", "launch-cubism-turboism.bat",
-        "install-script-engine.ps1", "script-engine.json",
     ):
         shutil.copy2(PACKAGE / name, stage / name)
     for name in ("retired-plugins.txt", "managed-graal.json"):

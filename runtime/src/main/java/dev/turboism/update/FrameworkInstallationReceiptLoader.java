@@ -314,13 +314,7 @@ public final class FrameworkInstallationReceiptLoader {
                 .map(UpdateManifestEntry::relativePath)
                 .collect(java.util.stream.Collectors.toSet());
         if (!paths.containsAll(UpdateManifestEntry.FRAMEWORK_ROOT_FILES)
-                || !paths.contains("graal/lib/sdk-" + manifest.version() + ".jar")
-                || paths.stream()
-                                .filter(p -> p.matches(
-                                        "graal/lib/graal-host-" + java.util.regex.Pattern.quote(manifest.version())
-                                                + "(?:-[A-Za-z0-9._-]+)?\\.jar"))
-                                .count()
-                        != 1) {
+                || !paths.contains("graal/lib/sdk-" + manifest.version() + ".jar")) {
             throw new IOException("Receipt lacks complete standard ZIP framework layout");
         }
     }

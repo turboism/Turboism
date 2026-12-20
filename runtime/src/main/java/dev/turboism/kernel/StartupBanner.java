@@ -42,7 +42,7 @@ final class StartupBanner {
               Java      : %s
               Cubism    : %s
               Plugins   : %d
-              GraalJS   : %s
+              Python    : %s
 
               [Turboism] Runtime initialized.
             """.formatted(

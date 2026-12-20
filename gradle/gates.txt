@@ -102,7 +102,6 @@ member checkIntegration previewBootstrapBridgeTest
 member checkIntegration :testing:integration-tests:hostValidationScriptContractTest
 member checkIntegration :bootstrap:checkBootstrapJarDependencyIsolation
 member checkIntegration :bootstrap:checkBootstrapLaunchLeasePremain
-member checkIntegration :graal-host:checkGraalHostTargetSelection
 member checkIntegration :testing:integration-tests:previewPluginRuntimeTest
 
 # --- checkCompletedCommit: everything a coherent change must survive ---------------------------
@@ -166,9 +165,7 @@ manual checkImageArchiveValidationBundle reason="builds the native PNG validator
 manual checkResourceValidationBundle reason="builds the native resource validators and therefore needs a C toolchain; kept out of every default aggregate" doc="gradle/image-archive-validation.gradle.kts"
 manual checkTextureUploadValidationBundle reason="builds the native texture validator and therefore needs a C toolchain; kept out of every default aggregate" doc="gradle/image-archive-validation.gradle.kts"
 manual checkWarpPositionValidationBundle reason="builds the native warp-position validator and therefore needs a C toolchain; kept out of every default aggregate" doc="gradle/image-archive-validation.gradle.kts"
-manual checkGraalPreviewLauncherContract reason="asserts the preview launcher's Graal closure claim offline; on demand only, no aggregate launches it" doc="scripts/preview/launch-cubism-turboism.ps1"
-manual checkGraalScriptHostValidation reason="launches a real Graal script host, which no offline gate may start" doc="graal-host/build.gradle.kts"
-manual checkGraalScriptHostValidationDryRun reason="dry-run companion of checkGraalScriptHostValidation; run together with it" doc="graal-host/build.gradle.kts"
+manual checkGraalPreviewLauncherContract reason="asserts the preview launcher's GraalVM discovery and fallback contract offline; on demand only, no aggregate launches it" doc="scripts/preview/launch-cubism-turboism.ps1"
 manual verifyStaticHostSelectors reason="needs a separately supplied host artifact and verification record; never part of a default aggregate" doc="compatibility/cubism/version-onboarding.md:91"
 manual checkBootstrapJarLicenses reason="finalizes :bootstrap:jar, so every build that produces the fat JAR runs it without being an aggregate member" doc="bootstrap/build.gradle.kts:187"
 opt-in verifySelectionBrushJar reason="module check anchor of :plugins:selection-brush, reached through checkPluginBoundaries contractTaskNames (a dynamic cross-project edge)" doc="plugins/selection-brush/build.gradle.kts:8"

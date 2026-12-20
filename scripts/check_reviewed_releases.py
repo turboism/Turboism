@@ -349,7 +349,6 @@ r2_JAVA_ROOTS = (
     "core/persistence/src/main",
     "core/compatibility-policy/src/main",
     "core/event-processor/src/main",
-    "graal-host/src/main",
     "packaging/java-installer/listener-src",
     "buildSrc/src/main",
     "scripts/verification-sources/templates",
@@ -1202,10 +1201,6 @@ r4_TASK_EXPLICIT_CAPABILITIES: dict[str, tuple[str, ...]] = {
         "cubism.editor-model.psd.raw-image.export",
         "cubism.editor-model.psd.raw-image.replace",
         "cubism.editor-model.psd.snapshot.read",
-    ),
-    "graal-script": (
-        "cubism.editor-model.read",
-        "cubism.editor-model.write",
     ),
     "host-locale": ("cubism.editor-model.read",),
     "mcp": (

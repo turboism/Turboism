@@ -28,7 +28,7 @@ private fun configurePreviewSource(task: Sync, previewDirectory: Provider<org.gr
     configurePreviewThemeJar(task)
     configureScenePaletteEnhancerJar(task)
     configurePreviewMeshJar(task)
-    configureGraalHost(task)
+    configurePreviewSdkJar(task)
     task.from("scripts/preview/launch-cubism-turboism.bat")
     task.from("scripts/preview/launch-cubism-turboism.ps1")
     task.from("scripts/preview/run-preview.bat")
@@ -100,13 +100,9 @@ private fun configurePreviewMeshJar(task: Sync) {
     }
 }
 
-private fun configureGraalHost(task: Sync) {
-    // The preview runs inside Windows Cubism (also under Proton on Linux), so
-    // its Graal closure must remain windows-amd64 even when installDist follows
-    // the developer host target.
-    task.from(project(":graal-host").tasks.named("windowsPreviewDist")) {
-        include("lib/**")
-        into("graal")
+private fun configurePreviewSdkJar(task: Sync) {
+    task.from(project(":sdk").tasks.named<Jar>("jar").flatMap { it.archiveFile }) {
+        into("graal/lib")
     }
 }
 
@@ -152,7 +148,7 @@ val previewBundle by tasks.registering(Sync::class) {
         ":plugins:selection-brush:jar",
         ":plugins:geometric-mesh-layout:jar",
         ":plugins:artmesh-mirror:jar",
-        ":graal-host:windowsPreviewDist"
+        ":sdk:jar"
     )
     configurePreviewSource(this, previewBundleDir)
     doLast {
@@ -214,23 +210,13 @@ private fun verifyPreviewBundle(root: File) {
         "run-preview.bat", "README.md", "plugins/project-inspector.jar",
         "plugins/recent-preview.jar", "plugins/recent-project-board.jar", "plugins/perf-stats.jar",
         "plugins/ui-theme.jar", "plugins/scene-palette-enhancer.jar",
-        "plugins/mesh-edit-mirror-axis-enhance.jar", "plugins/selection-brush.jar", "graal/lib/polyglot-25.2.4.jar"
+        "plugins/mesh-edit-mirror-axis-enhance.jar", "plugins/selection-brush.jar"
     )
     val missing = required.filterNot { root.resolve(it).isFile }
     if (missing.isNotEmpty()) throw GradleException("Preview bundle is missing: $missing")
     val graalLibraries = root.resolve("graal/lib").listFiles()?.map { it.name }.orEmpty()
     if (graalLibraries.none { it.startsWith("sdk-") && it.endsWith(".jar") }) {
         throw GradleException("Windows preview bundle is missing the Turboism SDK dependency")
-    }
-    val windowsIsolate = "js-isolate-windows-amd64-community-25.2.4.jar"
-    if (windowsIsolate !in graalLibraries) {
-        throw GradleException("Windows preview bundle is missing $windowsIsolate")
-    }
-    val wrongPlatformIsolates = graalLibraries.filter {
-        it.startsWith("js-isolate-") && it.endsWith("-community-25.2.4.jar") && it != windowsIsolate
-    }
-    if (wrongPlatformIsolates.isNotEmpty()) {
-        throw GradleException("Windows preview bundle contains wrong-platform GraalJS isolates: $wrongPlatformIsolates")
     }
     verifyPreviewLaunchers(root)
     verifyPreviewAgentJar(root.resolve("turboism-agent.jar"))
@@ -248,14 +234,10 @@ private fun verifyPreviewLaunchers(root: File) {
     }
     val requiredGraalLauncherTokens = listOf(
         "[string]${'$'}CubismJava",
-        "[string]${'$'}GraalJava",
         "TURBOISM_GRAAL_JAVA",
         "TURBOISM_GRAALVM_HOME",
         "GRAALVM_HOME",
-        "graalvm\\bin\\java.exe",
-        "-Dturboism.graal.java=${'$'}graalHostJava",
-        "-Dturboism.graal.classpath=${'$'}graalClassPath",
-        "-Dturboism.graal.enabled=false"
+        "graalvm\\bin\\java.exe"
     )
     val missingGraalTokens = requiredGraalLauncherTokens.filterNot(launcher::contains)
     if (missingGraalTokens.isNotEmpty()) {

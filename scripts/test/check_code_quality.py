@@ -54,7 +54,6 @@ PRODUCTION_ROOTS = (
     "core/persistence/src/main/java",
     "core/compatibility-policy/src/main/java",
     "core/event-processor/src/main/java",
-    "graal-host/src/main/java",
     # Generated verification manifests/contracts are authored as templates here;
     # scanning them keeps Javadoc and naming coverage on the production source
     # of truth instead of the byte-identical build output.

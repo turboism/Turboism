@@ -548,7 +548,6 @@ public static class SyntheticLeaseHost {
                     "-Duser.dir=$chainRoot",
                     "-Dturboism.home=$chainHome",
                     "-javaagent:$(Join-Path $chainHome 'turboism-agent.jar')=timeoutSeconds=120;launchToken=$chainToken",
-                    '-Dturboism.graal.enabled=false',
                     '-Djava.locale.providers=CLDR,SPI',
                     # The saved edge-index setting defaults to on, so premain ownership
                     # is claimed by default; #278 dropped this token by accident.

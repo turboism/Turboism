@@ -840,16 +840,7 @@ public static class SyntheticCubismProbe {
     Assert-ManagedLaunch ((Find-CubismGraalJava -TurboismHome $turboismHome) -eq [System.IO.Path]::GetFullPath($javaOverride)) "custom GraalVM path is used after automatic discovery is exhausted"
     $graalLibraryRoot = Join-Path $turboismHome "graal\lib"
     New-Item -ItemType Directory -Path $graalLibraryRoot -Force | Out-Null
-    foreach ($library in @(
-        "graal-host-fixture.jar", "jackson-annotations-fixture.jar",
-        "jackson-core-fixture.jar", "jackson-databind-fixture.jar",
-        "collections-fixture.jar", "jniutils-fixture.jar",
-        "js-isolate-windows-amd64-community-fixture.jar",
-        "nativebridge-fixture.jar", "nativeimage-fixture.jar",
-        "polyglot-fixture.jar", "truffle-api-fixture.jar", "word-fixture.jar"
-    )) {
-        [System.IO.File]::WriteAllBytes((Join-Path $graalLibraryRoot $library), [byte[]](21, 22, 23))
-    }
+    [System.IO.File]::WriteAllBytes((Join-Path $graalLibraryRoot "sdk-fixture.jar"), [byte[]](21, 22, 23))
     Assert-ManagedLaunch ((Read-CubismJvmPreference -TurboismHome $turboismHome) -eq "graalvm") "persisted default selects GraalVM for Cubism"
     $bundledConfig = [ordered]@{
         format = "turboism.runtime.config"
@@ -885,9 +876,6 @@ public static class SyntheticCubismProbe {
         ($defaultConfig | ConvertTo-Json -Depth 4 -Compress),
         (New-Object System.Text.UTF8Encoding($false))
     )
-    $graalHostFixture = Resolve-TurboismGraalHost -TurboismHome $turboismHome -PreferredJava $javaOverride
-    Assert-ManagedLaunch ($graalHostFixture.Java -eq [System.IO.Path]::GetFullPath($javaOverride)) "Graal child host uses the selected GraalVM Java"
-    Assert-ManagedLaunch ($graalHostFixture.ClassPath -eq (Join-Path $graalLibraryRoot "*")) "Graal child host uses the packaged isolated classpath"
     $rootEntriesBeforeOverride = @(
         Get-ChildItem -LiteralPath $root53 -Force | ForEach-Object { $_.Name } | Sort-Object
     )
@@ -925,7 +913,6 @@ public static class SyntheticCubismProbe {
             -CubismRoot $root53 `
             -TurboismHome $turboismHome `
             -Agent $agent `
-            -GraalHost $graalHostFixture `
             -Arguments @("fixture argument")
         Assert-ManagedLaunch ($exitCode -eq 23) "official normal BAT exit code is propagated"
         Assert-ManagedLaunch ((Get-ManagedLaunchMarkerText $marker) -match 'NORMAL=1') "normal launch invokes the official BAT"
@@ -941,9 +928,7 @@ public static class SyntheticCubismProbe {
         Assert-ManagedLaunch (([regex]::Matches($markerText, '-Djava\.locale\.providers=CLDR,SPI')).Count -eq 1) "supported locale providers are attached exactly once"
         Assert-ManagedLaunch ($markerText -notmatch 'java\.locale\.providers=COMPAT') "removed COMPAT locale provider is not emitted"
         Assert-ManagedLaunch ($markerText -notmatch 'old-home') "stale Turboism home option is removed"
-        Assert-ManagedLaunch ($markerText -notmatch 'old-java|old-classpath') "stale Graal child-host options are removed"
-        Assert-ManagedLaunch (([regex]::Matches($markerText, '-Dturboism\.graal\.enabled=true')).Count -eq 1) "packaged Graal child host is enabled exactly once"
-        Assert-ManagedLaunch (([regex]::Matches($markerText, '-Dturboism\.graal\.java=')).Count -eq 1) "packaged Graal child Java replaces stale inherited values"
+        Assert-ManagedLaunch ($markerText -notmatch 'old-java|old-classpath|turboism\.graal\.') "stale Graal child-host options are removed"
         Assert-ManagedLaunch ($markerText -match [regex]::Escape("-Dturboism.home=$turboismHome")) "space-containing Turboism home remains one direct JVM argument"
         Assert-ManagedLaunch ($markerText -match [regex]::Escape("-Duser.dir=$(ConvertTo-CubismCanonicalRoot $root53)")) "Cubism user.dir is pinned to the selected installation root"
         Assert-ManagedLaunch ((Get-ManagedLaunchMarkerText $marker) -match 'ARG1=fixture argument') "arguments with spaces reach the official BAT"
@@ -1009,8 +994,7 @@ public static class SyntheticCubismProbe {
             -OfficialBat $stagedOverride `
             -CubismRoot $root53 `
             -TurboismHome $turboismHome `
-            -Agent $agent `
-            -GraalHost $graalHostFixture
+            -Agent $agent
         Assert-ManagedLaunch ($overrideExit -eq 23) "staged GraalVM override propagates the official BAT exit code"
         $overrideMarker = Get-ManagedLaunchMarkerText $marker
         Assert-ManagedLaunch ($overrideMarker -match 'NORMAL=1') "staged GraalVM override preserves official BAT behavior"
@@ -1018,9 +1002,6 @@ public static class SyntheticCubismProbe {
         Assert-ManagedLaunch ($overrideMarker -match ('CWD=' + [regex]::Escape((ConvertTo-CubismCanonicalRoot $root53)))) "staged GraalVM override preserves the Cubism working directory"
         $ownedOptionsRoot = Join-Path $turboismHome "state\managed-launch"
         Assert-ManagedLaunch ($overrideMarker -match ('(?im)^SCRIPT=' + [regex]::Escape($ownedOptionsRoot) + '[\\/]\.turboism-options-[0-9]+-[0-9a-f]{32}\.bat\s*$')) "staged GraalVM override executes the home-bound Turboism options wrapper"
-        Assert-ManagedLaunch (([regex]::Matches($overrideMarker, '-Dturboism\.graal\.enabled=true')).Count -eq 1) "Graal child host is enabled exactly once"
-        Assert-ManagedLaunch (([regex]::Matches($overrideMarker, '-Dturboism\.graal\.java=')).Count -eq 1) "Graal child host Java is passed process-locally"
-        Assert-ManagedLaunch (([regex]::Matches($overrideMarker, '-Dturboism\.graal\.classpath=')).Count -eq 1) "isolated Graal child classpath is passed without changing Cubism classpath"
     }
     finally {
         if (Test-Path -LiteralPath $stagedOverride -PathType Leaf) {

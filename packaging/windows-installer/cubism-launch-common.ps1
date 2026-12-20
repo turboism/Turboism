@@ -3022,92 +3022,6 @@ function Resolve-CubismGraalJava {
     return $resolved
 }
 
-function Resolve-TurboismGraalHost {
-    param([string]$TurboismHome, [string]$PreferredJava = "")
-    $java = $PreferredJava
-    if (-not [string]::IsNullOrWhiteSpace($java)) {
-        try { $java = [System.IO.Path]::GetFullPath($java) }
-        catch { throw "Graal child-host Java path is invalid" }
-        if (-not (Test-CubismNormalFile $java)) {
-            throw "Graal child-host Java executable is unavailable: $java"
-        }
-    }
-    else {
-        try { $java = Resolve-CubismGraalJava -TurboismHome $TurboismHome }
-        catch { return $null }
-    }
-    $engineManifest = $null
-    $optionalManifest = Join-Path $TurboismHome 'script-engine.json'
-    if (Test-Path -LiteralPath $optionalManifest) {
-        # Keep scripting disabled until the optional engine passes validation.
-        try {
-            $engineHelper = Join-Path $TurboismHome 'install-script-engine.ps1'
-            if (-not (Test-CubismNormalFile $engineHelper)) { throw 'optional script engine helper is missing' }
-            . $engineHelper -HomePath $TurboismHome
-            $engineState = Get-TurboismScriptEngineStatus -HomePath $TurboismHome
-            if ($engineState.Status -eq 'Absent') { return $null }
-            if ($engineState.Status -ne 'Ready') {
-                Write-Warning 'Turboism GraalJS files did not pass validation. Use the GraalJS download action in Turboism Settings.'
-                return $null
-            }
-            $engineManifest = $engineState.Manifest
-        }
-        catch {
-            Write-Warning ("Turboism JavaScript engine validation failed; scripting is disabled: " + $_.Exception.Message)
-            return $null
-        }
-    }
-    $libraryRoot = Join-Path $TurboismHome "graal\lib"
-    if (-not (Test-CubismNormalDirectory $libraryRoot)) { return $null }
-    $libraries = @(
-        Get-ChildItem -LiteralPath $libraryRoot -File -Force -ErrorAction SilentlyContinue |
-            Where-Object {
-                ($_.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -eq 0 -and
-                $_.Name -match '(?i)\.jar$'
-            }
-    )
-    if ($libraries.Count -eq 0) { return $null }
-    $requiredPatterns = @(
-        "graal-host-*.jar",
-        "jackson-annotations-*.jar",
-        "jackson-core-*.jar",
-        "jackson-databind-*.jar",
-        "collections-*.jar",
-        "jniutils-*.jar",
-        "js-isolate-windows-amd64-community-*.jar",
-        "nativebridge-*.jar",
-        "nativeimage-*.jar",
-        "polyglot-*.jar",
-        "truffle-api-*.jar",
-        "word-*.jar"
-    )
-    $missing = @()
-    foreach ($pattern in $requiredPatterns) {
-        if (@($libraries | Where-Object { $_.Name -like $pattern }).Count -eq 0) {
-            $missing += $pattern
-        }
-    }
-    if ($missing.Count -gt 0) {
-        throw "Turboism Graal host library closure is incomplete: $($missing -join ', ')"
-    }
-    $classPath = Join-Path $libraryRoot "*"
-    if ($null -ne $engineManifest -and $engineManifest.schemaVersion -eq 2) {
-        # Use the pinned engine files so old downloads cannot shadow the current version.
-        $basePatterns = @('graal-host-*.jar', 'sdk-*.jar', 'jackson-annotations-*.jar', 'jackson-core-*.jar', 'jackson-databind-*.jar')
-        $basePaths = foreach ($pattern in $basePatterns) {
-            $libraries | Where-Object { $_.Name -like $pattern } | Select-Object -ExpandProperty FullName
-        }
-        $enginePaths = foreach ($entry in $engineManifest.artifacts) {
-            Join-Path $libraryRoot $entry.name
-        }
-        $classPath = (@($basePaths) + @($enginePaths)) -join [IO.Path]::PathSeparator
-    }
-    return [pscustomobject]@{
-        Java = [System.IO.Path]::GetFullPath($java)
-        ClassPath = $classPath
-    }
-}
-
 function Get-CubismStagedBatEncoding {
     # cmd.exe parses a batch file with the *active console output code page*, not with the system ANSI
     # code page and not with the console input code page. Proven by a control experiment: the same
@@ -3232,8 +3146,7 @@ function Get-CubismManagedBatJvmOptionTokens {
         [string]$CubismRoot,
         [string]$TurboismHome,
         [string]$Agent,
-        [string]$LaunchToken = "",
-        [object]$GraalHost = $null
+        [string]$LaunchToken = ""
     )
     # One token list feeds both injection paths: direct BAT arguments, and the JVM
     # option environment used when the official BAT shape is unknown.
@@ -3252,14 +3165,6 @@ function Get-CubismManagedBatJvmOptionTokens {
         "-Dturboism.home=$canonicalHome",
         "-javaagent:$Agent=$agentOptions"
     )
-    if ($null -ne $GraalHost) {
-        $managedOptions += @(
-            "-Dturboism.graal.enabled=true",
-            "-Dturboism.graal.java=$($GraalHost.Java)",
-            "-Dturboism.graal.classpath=$($GraalHost.ClassPath)"
-        )
-    }
-    else { $managedOptions += "-Dturboism.graal.enabled=false" }
     $managedOptions += @(Get-CubismManagedJdkOptionTokens -TurboismHome $canonicalHome)
     if (@($managedOptions | Where-Object { $_ -match '[\r\n"&|<>^%!`]' }).Count -gt 0) {
         throw "managed Cubism JVM option contains an unsupported BAT character"
@@ -3274,7 +3179,6 @@ function New-CubismManagedOptionsBat {
         [string]$TurboismHome,
         [string]$Agent,
         [string]$LaunchToken = "",
-        [object]$GraalHost = $null,
         [System.Text.Encoding]$SourceEncoding = $null
     )
     $root = ConvertTo-CubismCanonicalRoot $CubismRoot
@@ -3284,7 +3188,7 @@ function New-CubismManagedOptionsBat {
         -not (Test-CubismNormalFile $source) -or -not (Test-CubismNormalFile $Agent)) {
         throw "managed Cubism launch input is invalid"
     }
-    $managedOptions = @(Get-CubismManagedBatJvmOptionTokens -CubismRoot $root -TurboismHome $canonicalHome -Agent $Agent -LaunchToken $LaunchToken -GraalHost $GraalHost)
+    $managedOptions = @(Get-CubismManagedBatJvmOptionTokens -CubismRoot $root -TurboismHome $canonicalHome -Agent $Agent -LaunchToken $LaunchToken)
 
     $directory = Get-CubismLaunchStageDirectory -TurboismHome $canonicalHome
     $temporary = Join-Path $directory (".turboism-options-$PID-$([guid]::NewGuid().ToString('N')).bat")
@@ -3415,7 +3319,6 @@ function Invoke-CubismOfficialBat {
         [string]$TurboismHome,
         [string]$Agent,
         [string]$LaunchToken = "",
-        [object]$GraalHost = $null,
         [string[]]$Arguments = @()
     )
     if ([string]::IsNullOrWhiteSpace($TurboismHome) -or [string]::IsNullOrWhiteSpace($Agent) -or
@@ -3428,19 +3331,6 @@ function Invoke-CubismOfficialBat {
         throw "Turboism launch home or agent is invalid"
     }
     try { $official = [System.IO.Path]::GetFullPath($OfficialBat) } catch { }
-    if ($null -ne $GraalHost) {
-        $graalJava = if ($null -eq $GraalHost.Java) { "" } else { [string]$GraalHost.Java }
-        $graalClassPath = if ($null -eq $GraalHost.ClassPath) { "" } else { [string]$GraalHost.ClassPath }
-        $expectedClassPath = Join-Path (Join-Path $canonicalHome "graal") "lib\*"
-        $graalJavaLength = if ($null -eq $graalJava) { 0 } else { $graalJava.Length }
-        $graalClassPathLength = if ($null -eq $graalClassPath) { 0 } else { $graalClassPath.Length }
-        if ($graalJavaLength -gt $script:CubismMaxStateFieldLength -or
-            $graalClassPathLength -gt $script:CubismMaxStateFieldLength -or
-            -not (Test-CubismNormalFile $graalJava) -or
-            $graalClassPath -ine $expectedClassPath) {
-            throw "Graal child-host configuration is invalid"
-        }
-    }
     $officialDirectory = if ($null -eq $official) { "" } else { [System.IO.Path]::GetDirectoryName($official).TrimEnd('\', '/') }
     $officialName = if ($null -eq $official) { "" } else { [System.IO.Path]::GetFileName($official) }
     $rootEntry = $officialDirectory -ieq $root -and $officialName -match '(?i)^CubismEditor5(?:[-_]?D3D)?\.bat$'
@@ -3481,14 +3371,13 @@ function Invoke-CubismOfficialBat {
                 -TurboismHome $canonicalHome `
                 -Agent $Agent `
                 -LaunchToken $LaunchToken `
-                -GraalHost $GraalHost `
                 -SourceEncoding $sourceEncoding
         }
         catch {
             # An unrecognized BAT shape must not stop the editor. Run the user's own
             # body and let the JVM read the agent from its option environment.
             $stagingError = $_.Exception.Message
-            $fallbackOptions = @(Get-CubismManagedBatJvmOptionTokens -CubismRoot $root -TurboismHome $canonicalHome -Agent $Agent -LaunchToken $LaunchToken -GraalHost $GraalHost)
+            $fallbackOptions = @(Get-CubismManagedBatJvmOptionTokens -CubismRoot $root -TurboismHome $canonicalHome -Agent $Agent -LaunchToken $LaunchToken)
             $fallbackText = [System.IO.File]::ReadAllText($official, $sourceEncoding)
             if (Test-CubismBatExplicitHeapLimit -Text $fallbackText) {
                 $fallbackOptions = @($fallbackOptions | Where-Object {

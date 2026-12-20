@@ -164,26 +164,12 @@ class Workspace:
         payload = {
             name: b"payload:" + name.encode("ascii") + b"\n"
             for name in POLICY["frameworkRootFiles"]
-            if name != "script-engine.json"
         }
         payload["turboism-agent.jar"] = self.agent
-        for name in (
-            "sdk-%s.jar" % VERSION,
-            "graal-host-%s-test-worktree.jar" % VERSION,
-        ):
-            payload["graal/lib/" + name] = b"lib:" + name.encode("ascii") + b"\n"
-        # Match the release assembler's manifest and dependency verification contract.
-        engine = json.loads((ROOT / "packaging/windows-installer/script-engine.json").read_bytes())
-        payload["script-engine.json"] = canonical_bytes(engine) + b"\n"
-        pins = "".join(
-            '    <artifact name="%s">\n      <sha256 value="%s"/>\n    </artifact>\n'
-            % (item["name"], item["sha256"])
-            for item in engine["artifacts"]
-        )
+        sdk_name = "sdk-%s.jar" % VERSION
+        payload["graal/lib/" + sdk_name] = b"lib:" + sdk_name.encode("ascii") + b"\n"
         (self.root / "gradle/verification-metadata.xml").write_text(
-            '<verification-metadata>\n  <components>\n    <component group="fixture" name="engine">\n'
-            + pins
-            + "    </component>\n  </components>\n</verification-metadata>\n",
+            "<verification-metadata>\n  <components/>\n</verification-metadata>\n",
             encoding="utf-8",
         )
         plugins = {"plugins/%s.jar" % module: plugin_jar(module) for module in ROSTER}

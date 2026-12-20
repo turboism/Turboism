@@ -154,9 +154,64 @@ val generateCorePublicApiSelectorContract by tasks.registering(Exec::class) {
     }
 }
 
+
+val generatedPythonSdkJavaRoot = layout.buildDirectory.dir(
+    "generated/sources/python-sdk/java/main"
+)
+val generatedPythonSdkJavaFile = generatedPythonSdkJavaRoot.map {
+    it.file("dev/turboism/script/gateway/GeneratedSdkDispatcher.java")
+}
+val generatedPythonSdkResourceRoot = layout.buildDirectory.dir(
+    "generated/resources/python-sdk"
+)
+val generatedPythonSdkPackageDir = generatedPythonSdkResourceRoot.map {
+    it.dir("META-INF/turboism/python")
+}
+val generatedPythonSdkPypiDistDir = rootProject.layout.buildDirectory.dir("python-sdk-dist")
+
+val generatePythonSdkBindings by tasks.registering(Exec::class) {
+    group = "build"
+    description = "Generates the zero-reflection Java SDK dispatch table and Pythonic turboism SDK + .pyi stubs + PyPI package."
+    val sdkClasses = project(":sdk").extensions.getByType<SourceSetContainer>().named("main").map { it.output.classesDirs }
+    val sdkVersion = rootProject.extra["turboismFrameworkVersion"] as String
+    dependsOn(":sdk:classes")
+    inputs.files(
+        rootProject.file("scripts/generate_python_sdk.py"),
+        fileTree(rootProject.file("scripts/sdk-api")) { include("*.py") },
+        rootProject.file("scripts/python_sdk_template/_runtime.py"),
+        sdkClasses
+    )
+    inputs.property("sdkVersion", sdkVersion)
+    outputs.file(generatedPythonSdkJavaFile)
+    outputs.dir(generatedPythonSdkResourceRoot)
+    outputs.dir(generatedPythonSdkPypiDistDir)
+    outputs.cacheIf { true }
+    doFirst {
+        generatedPythonSdkJavaFile.get().asFile.parentFile.mkdirs()
+        generatedPythonSdkPackageDir.get().asFile.mkdirs()
+        generatedPythonSdkPypiDistDir.get().asFile.mkdirs()
+        commandLine(
+            "python3",
+            rootProject.file("scripts/generate_python_sdk.py").absolutePath,
+            "--sdk-input",
+            sdkClasses.get().singleFile.absolutePath,
+            "--java-output",
+            generatedPythonSdkJavaFile.get().asFile.absolutePath,
+            "--python-output-dir",
+            generatedPythonSdkPackageDir.get().asFile.absolutePath,
+            "--pypi-dist-dir",
+            generatedPythonSdkPypiDistDir.get().asFile.absolutePath,
+            "--version",
+            sdkVersion
+        )
+    }
+}
+
 sourceSets.named("main") {
     java.srcDir(generatedCoreCatalogRoot)
     java.srcDir(generatedVerificationRoot)
+    java.srcDir(generatedPythonSdkJavaRoot)
+    resources.srcDir(generatedPythonSdkResourceRoot)
 }
 
 // Test fixtures are a second published-shape JAR, so it carries the same worktree classifier
@@ -197,7 +252,8 @@ val generateFrameworkVersionResource by tasks.registering {
 }
 
 tasks.named<ProcessResources>("processResources") {
-    dependsOn(generateFrameworkVersionResource)
+    dependsOn(generateFrameworkVersionResource, generatePythonSdkBindings)
+    duplicatesStrategy = org.gradle.api.file.DuplicatesStrategy.INCLUDE
     from(frameworkVersionResource) {
         into("META-INF/turboism")
     }
@@ -231,7 +287,8 @@ tasks.named("compileJava") {
     dependsOn(
         generateCorePublicApiCatalog,
         generateCorePublicApiSelectorContract,
-        generateVerificationSources
+        generateVerificationSources,
+        generatePythonSdkBindings
     )
 }
 
