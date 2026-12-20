@@ -383,10 +383,12 @@ public final class PythonHostManager implements AutoCloseable {
             this.worker = worker;
         }
 
+        /** Returns the handle-registry owner bucket identifier for this plugin session. */
         public String ownerId() {
             return ownerId;
         }
 
+        /** Returns the root {@code PluginContext} handle identifier bound to this plugin session. */
         public long contextHandleId() {
             return ctxHandle;
         }

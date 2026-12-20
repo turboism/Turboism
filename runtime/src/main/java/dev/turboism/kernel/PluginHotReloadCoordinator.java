@@ -409,13 +409,7 @@ public final class PluginHotReloadCoordinator {
      * @param code machine-readable outcome code
      * @param message human-readable detail message
      */
-    private static boolean isPythonPluginDir(final Path path) {
-        return Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)
-                && !Files.isSymbolicLink(path)
-                && Files.isRegularFile(
-                        path.resolve(PythonPluginManifestReader.MANIFEST_FILE), LinkOption.NOFOLLOW_LINKS);
-    }
-
+    /** Outcome of a hot-load, hot-unload, hot-reload, or hot-replace operation. */
     public record HotReloadResult(boolean succeeded, boolean rolledBack, String code, String message) {
         /**
          * @return successful hot reload result
@@ -450,5 +444,12 @@ public final class PluginHotReloadCoordinator {
         public static HotReloadResult rejected(final String code, final String message) {
             return new HotReloadResult(false, false, code, message);
         }
+    }
+
+    private static boolean isPythonPluginDir(final Path path) {
+        return Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)
+                && !Files.isSymbolicLink(path)
+                && Files.isRegularFile(
+                        path.resolve(PythonPluginManifestReader.MANIFEST_FILE), LinkOption.NOFOLLOW_LINKS);
     }
 }

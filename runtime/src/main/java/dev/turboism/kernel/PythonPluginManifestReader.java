@@ -57,6 +57,14 @@ public final class PythonPluginManifestReader {
 
     private PythonPluginManifestReader() {}
 
+    /**
+     * Reads and validates {@code plugin.json} for a Python plugin directory under {@code pluginRoot}.
+     *
+     * @param pluginRoot confined plugins root directory
+     * @param pluginDir candidate Python plugin directory
+     * @return parsed descriptor and entrypoint specification
+     * @throws IOException when the manifest cannot be read
+     */
     public static ParsedPythonPlugin read(final Path pluginRoot, final Path pluginDir) throws IOException {
         final Path root = pluginRoot.toAbsolutePath().normalize();
         final Path dir = pluginDir.toAbsolutePath().normalize();
@@ -312,5 +320,6 @@ public final class PythonPluginManifestReader {
 
     private record EntryTarget(Path file, String symbol) {}
 
+    /** Validated descriptor and entrypoint specification for a full-lifecycle Python plugin. */
     public record ParsedPythonPlugin(PluginDescriptor descriptor, PythonPluginSpec spec) {}
 }
