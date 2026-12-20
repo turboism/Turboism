@@ -107,9 +107,9 @@ public final class PluginCatalogVerifier {
     private static final Pattern KEBAB_PATTERN = Pattern.compile("[a-z0-9]+(?:-[a-z0-9]+)*");
     private static final Pattern SOURCE_REVISION_PATTERN = Pattern.compile("[0-9a-f]{40}");
     private static final Pattern HOST_VERSION_PATTERN = Pattern.compile("[0-9]+\\.[0-9]+\\.[0-9]+");
-    private static final Pattern FILE_NAME_PATTERN = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]*\\.jar");
+    private static final Pattern FILE_NAME_PATTERN = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]*\\.(?:jar|zip)");
     private static final Pattern ARTIFACT_URL_PATTERN = Pattern.compile(
-            "https://github\\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/releases/download/[^/?#]+/([A-Za-z0-9][A-Za-z0-9._-]*\\.jar)");
+            "https://github\\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/releases/download/[^/?#]+/([A-Za-z0-9][A-Za-z0-9._-]*\\.(?:jar|zip))");
     private static final Pattern UTC_DATETIME_PATTERN =
             Pattern.compile("(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2}):(\\d{2}):(\\d{2})Z");
 
@@ -165,7 +165,8 @@ public final class PluginCatalogVerifier {
             "subscribedEvents",
             "embeddedContracts",
             "artifact",
-            "hotReload");
+            "hotReload",
+            "runtime");
     private static final Set<String> ARTIFACT_REQUIRED_KEYS =
             Set.of("mediaType", "fileName", "url", "sha256", "descriptorSha256", "size");
     private static final Set<String> ARTIFACT_ALLOWED_KEYS = Set.of(
@@ -728,6 +729,15 @@ public final class PluginCatalogVerifier {
         final CatalogArtifact artifact = parseArtifact(node.get("artifact"), path + ".artifact");
         final boolean hotReload =
                 node.has("hotReload") ? requireBoolean(node, "hotReload", path + ".hotReload") : false;
+        final String runtime;
+        if (node.has("runtime")) {
+            runtime = requireString(node, "runtime", 4, 16, "PLUGIN_CATALOG_SCHEMA_INVALID");
+            if (!CatalogRelease.RUNTIME_JAVA.equals(runtime) && !CatalogRelease.RUNTIME_PYTHON.equals(runtime)) {
+                throw reject("PLUGIN_CATALOG_SCHEMA_INVALID", path + ".runtime must be java or python");
+            }
+        } else {
+            runtime = artifact.isZip() ? CatalogRelease.RUNTIME_PYTHON : CatalogRelease.RUNTIME_JAVA;
+        }
         return new CatalogRelease(
                 version,
                 channel,
@@ -744,7 +754,8 @@ public final class PluginCatalogVerifier {
                 releaseUrl,
                 sourceRevision,
                 artifact,
-                hotReload);
+                hotReload,
+                runtime);
     }
 
     private static CatalogDependency parseDependency(final JsonNode item, final String path) {
@@ -806,12 +817,17 @@ public final class PluginCatalogVerifier {
         requireKeysOnly(node, ARTIFACT_ALLOWED_KEYS, "PLUGIN_CATALOG_SCHEMA_INVALID", path);
         requireKeysPresent(node, ARTIFACT_REQUIRED_KEYS, "PLUGIN_CATALOG_SCHEMA_INVALID", path);
         final String mediaType = requireString(node, "mediaType", 1, 100, "PLUGIN_CATALOG_SCHEMA_INVALID");
-        if (!CatalogArtifact.MEDIA_TYPE.equals(mediaType)) {
+        final boolean isJarMedia = CatalogArtifact.MEDIA_TYPE.equals(mediaType);
+        final boolean isZipMedia = CatalogArtifact.MEDIA_TYPE_ZIP.equals(mediaType);
+        if (!isJarMedia && !isZipMedia) {
             throw reject("PLUGIN_CATALOG_SCHEMA_INVALID", path + ".mediaType is invalid: " + mediaType);
         }
         final String fileName = requireString(node, "fileName", 5, 255, "PLUGIN_CATALOG_SCHEMA_INVALID");
         if (!FILE_NAME_PATTERN.matcher(fileName).matches()) {
             throw reject("PLUGIN_CATALOG_SCHEMA_INVALID", path + ".fileName is invalid: " + fileName);
+        }
+        if ((isJarMedia && !fileName.endsWith(".jar")) || (isZipMedia && !fileName.endsWith(".zip"))) {
+            throw reject("PLUGIN_CATALOG_SCHEMA_INVALID", path + ".fileName extension does not match mediaType");
         }
         final String url = requireString(node, "url", 1, 2048, "PLUGIN_CATALOG_SCHEMA_INVALID");
         final Matcher urlMatcher = ARTIFACT_URL_PATTERN.matcher(url);

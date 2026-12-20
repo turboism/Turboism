@@ -161,6 +161,10 @@ final class KernelPluginContextFactory implements AutoCloseable {
         return pythonConfiguration;
     }
 
+    PythonHostManager pythonHost() {
+        return pythonHost;
+    }
+
     PluginContextBundle create(
             final PluginDescriptor descriptor, final ClassLoader pluginClassLoader, final DisposableScope scope)
             throws IOException {

@@ -41,10 +41,11 @@ class RuntimePluginManagementInstallWorkflowTest {
         final javax.swing.filechooser.FileNameExtensionFilter filter =
                 org.junit.jupiter.api.Assertions.assertInstanceOf(
                         javax.swing.filechooser.FileNameExtensionFilter.class, chooser.getFileFilter());
-        assertEquals("Turboism plugin JAR (*.jar)", filter.getDescription());
-        org.junit.jupiter.api.Assertions.assertArrayEquals(new String[] {"jar"}, filter.getExtensions());
+        assertEquals("Turboism plugin (*.jar, *.zip)", filter.getDescription());
+        org.junit.jupiter.api.Assertions.assertArrayEquals(new String[] {"jar", "zip"}, filter.getExtensions());
         assertFalse(chooser.isAcceptAllFileFilterUsed());
         assertTrue(filter.accept(Path.of("sample.JAR").toFile()));
+        assertTrue(filter.accept(Path.of("sample.ZIP").toFile()));
         assertFalse(filter.accept(Path.of("sample.tplugin").toFile()));
     }
 

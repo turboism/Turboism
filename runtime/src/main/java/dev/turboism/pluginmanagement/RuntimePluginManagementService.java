@@ -451,7 +451,11 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
         if (selected.isEmpty()) {
             return OperationResult.rejected("PLUGIN_INSTALL_CANCELLED", "Plugin installation was cancelled.");
         }
-        final PendingPluginOperations.StagedInstall result = pending.stage(selected.orElseThrow());
+        final Path chosen = selected.orElseThrow();
+        if (PythonPluginZipInstaller.isZipFile(chosen)) {
+            return installPythonZip(chosen);
+        }
+        final PendingPluginOperations.StagedInstall result = pending.stage(chosen);
         if (result.accepted()) {
             return OperationResult.accepted(
                     result.code(), "Plugin installation is pending; restart Cubism to apply it.");
@@ -459,6 +463,31 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
         return result.code().equals("PLUGIN_PENDING_RECOVERY_REQUIRED")
                 ? pendingRecoveryRequired()
                 : OperationResult.rejected(result.code(), "Plugin package was rejected safely.");
+    }
+
+    synchronized OperationResult installPythonZip(final Path zipPath) {
+        final PythonPluginZipInstaller.InstallResult installed =
+                PythonPluginZipInstaller.installZip(zipPath, pluginsDirectory);
+        if (!installed.accepted()) {
+            return OperationResult.rejected(installed.code(), installed.message());
+        }
+        installedSummaryCache.clear();
+        if (hotReloadCoordinator != null && installed.hotReload()) {
+            if (hotReloadCoordinator.isLoaded(installed.pluginId())) {
+                hotReloadCoordinator.hotUnload(installed.pluginId());
+            }
+            final var hotResult = hotReloadCoordinator.hotLoad(installed.installedDir());
+            if (hotResult.succeeded()) {
+                return OperationResult.accepted(
+                        "PLUGIN_HOT_APPLIED",
+                        "Python plugin " + installed.pluginId() + " (" + installed.version()
+                                + ") was installed and enabled immediately.");
+            }
+        }
+        return OperationResult.accepted(
+                "PLUGIN_INSTALLED",
+                "Python plugin " + installed.pluginId() + " (" + installed.version()
+                        + ") was installed; restart Cubism to activate it.");
     }
 
     private static OperationResult cancelledInstall() {
@@ -495,6 +524,19 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
             final List<Path> archives = installedPaths(pluginId);
             if (archives.isEmpty()) {
                 return OperationResult.rejected("PLUGIN_NOT_INSTALLED", "Plugin is not installed.");
+            }
+            if (PythonPluginZipInstaller.isPythonPluginDirectory(archives.get(0))) {
+                if (hotReloadCoordinator != null && hotReloadCoordinator.isLoaded(pluginId)) {
+                    hotReloadCoordinator.hotUnload(pluginId);
+                }
+                try {
+                    PythonPluginZipInstaller.uninstallById(pluginsDirectory, pluginId);
+                    installedSummaryCache.clear();
+                    return OperationResult.accepted("PLUGIN_HOT_APPLIED", "Python plugin was uninstalled immediately.");
+                } catch (IOException failure) {
+                    return OperationResult.rejected(
+                            "PLUGIN_UNINSTALL_FAILED", "Python plugin directory could not be removed.");
+                }
             }
             final boolean hotEligible = archives.size() == 1 && !hasPendingOperation(pluginId);
             if (hotEligible && hotReloadCoordinator != null && hotReloadCoordinator.isLoaded(pluginId)) {
@@ -674,17 +716,18 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
         }
         final List<PluginInfo> result = new ArrayList<>();
         final Locale locale = metadataLocale.get();
-        final List<Path> jars;
+        final List<Path> entries;
         try (var files = Files.list(pluginsDirectory)) {
-            jars = files.filter(candidate -> Files.isRegularFile(candidate, LinkOption.NOFOLLOW_LINKS))
-                    .filter(candidate -> candidate.getFileName().toString().endsWith(".jar"))
+            entries = files.filter(candidate -> (Files.isRegularFile(candidate, LinkOption.NOFOLLOW_LINKS)
+                                    && candidate.getFileName().toString().endsWith(".jar"))
+                            || PythonPluginZipInstaller.isPythonPluginDirectory(candidate))
                     .sorted()
                     .toList();
         } catch (Exception ignored) {
             return List.of();
         }
-        installedSummaryCache.keySet().retainAll(jars);
-        for (Path path : jars) {
+        installedSummaryCache.keySet().retainAll(entries);
+        for (Path path : entries) {
             final Optional<PluginInfo> summary = readCachedInstalledSummary(path, locale);
             summary.ifPresent(result::add);
         }
@@ -738,8 +781,9 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
     private List<Path> installedPaths(final String pluginId) {
         if (!Files.isDirectory(pluginsDirectory, LinkOption.NOFOLLOW_LINKS)) return List.of();
         try (var files = Files.list(pluginsDirectory)) {
-            return files.filter(candidate -> Files.isRegularFile(candidate, LinkOption.NOFOLLOW_LINKS))
-                    .filter(candidate -> candidate.getFileName().toString().endsWith(".jar"))
+            return files.filter(candidate -> (Files.isRegularFile(candidate, LinkOption.NOFOLLOW_LINKS)
+                                    && candidate.getFileName().toString().endsWith(".jar"))
+                            || PythonPluginZipInstaller.isPythonPluginDirectory(candidate))
                     .filter(candidate -> PluginArchiveMetadata.read(candidate)
                             .map(PluginArchiveMetadata::id)
                             .filter(pluginId::equals)
@@ -904,7 +948,7 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
         chooser.setDialogTitle("Install Turboism plugin");
         chooser.resetChoosableFileFilters();
         chooser.setAcceptAllFileFilterUsed(false);
-        chooser.setFileFilter(new FileNameExtensionFilter("Turboism plugin JAR (*.jar)", "jar"));
+        chooser.setFileFilter(new FileNameExtensionFilter("Turboism plugin (*.jar, *.zip)", "jar", "zip"));
     }
 
     private static Optional<Path> choosePluginPackage() {

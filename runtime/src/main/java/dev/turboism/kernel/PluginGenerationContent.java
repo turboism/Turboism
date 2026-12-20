@@ -119,14 +119,20 @@ final class PluginGenerationContent implements AdmittedGeneration.Content<LocalP
             runtime.transitionTo(PluginLifecycleState.CLASSLOADER_CREATED);
             profileMark("classloader");
 
-            entrypoints.addAll(instantiateAll(descriptor, classLoader));
+            shared.scope = new DisposableScope();
+            final List<EventSubscriberDescriptor> eventSubscribers;
+            if (candidate.isPythonPlugin()) {
+                entrypoints.add(new PythonPluginBridge(
+                        contextFactory.pythonHost(), descriptor, candidate.pythonPlugin(), shared.scope));
+                eventSubscribers = List.of();
+            } else {
+                entrypoints.addAll(instantiateAll(descriptor, classLoader));
+                eventSubscribers = new GeneratedSubscriberCatalogLoader().inspect(entrypoints, classLoader);
+            }
             runtime.setEntrypoints(entrypoints);
-            final List<EventSubscriberDescriptor> eventSubscribers =
-                    new GeneratedSubscriberCatalogLoader().inspect(entrypoints, classLoader);
             runtime.transitionTo(PluginLifecycleState.CONSTRUCTED);
             profileMark("construct");
 
-            shared.scope = new DisposableScope();
             contextBundle =
                     contextFactory.create(descriptor, classLoader, shared.scope, () -> !shared.guard.isFenced());
             shared.eventOwner = contextBundle.eventOwner();

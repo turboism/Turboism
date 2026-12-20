@@ -83,6 +83,9 @@ record PluginArchiveMetadata(
             final boolean includeDetails) {
         Objects.requireNonNull(locale, "locale");
         Objects.requireNonNull(diagnostics, "diagnostics");
+        if (PythonPluginZipInstaller.isPythonPluginDirectory(path)) {
+            return PythonPluginZipInstaller.readMetadata(path, locale, includeDetails);
+        }
         URLClassLoader loader = null;
         try {
             if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(path)) {

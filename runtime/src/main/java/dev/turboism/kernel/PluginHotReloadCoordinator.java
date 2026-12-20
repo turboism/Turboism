@@ -57,7 +57,8 @@ public final class PluginHotReloadCoordinator {
      * @return {@code true} only when all safety assertions hold
      */
     public boolean isHotReloadSafe(final Path jarPath) {
-        if (jarPath == null || !Files.isRegularFile(jarPath, LinkOption.NOFOLLOW_LINKS)) {
+        if (jarPath == null
+                || (!Files.isRegularFile(jarPath, LinkOption.NOFOLLOW_LINKS) && !isPythonPluginDir(jarPath))) {
             return false;
         }
         final List<LocalPluginRuntime.PluginFailure> failures = new ArrayList<>();
@@ -69,17 +70,18 @@ public final class PluginHotReloadCoordinator {
     }
 
     /**
-     * Checks descriptor and JAR structural safety rules.
+     * Checks descriptor and JAR/Python-directory structural safety rules.
      *
      * @param descriptor parsed plugin descriptor
-     * @param jarPath path to the plugin JAR
-     * @return {@code true} if descriptor and JAR satisfy fail-closed hot-reload criteria
+     * @param jarPath path to the plugin JAR or Python plugin directory
+     * @return {@code true} if descriptor and package satisfy fail-closed hot-reload criteria
      */
     public boolean isHotReloadSafe(final PluginDescriptor descriptor, final Path jarPath) {
-        if (descriptor == null
-                || CORE_ID.equals(descriptor.id())
-                || jarPath == null
-                || !Files.isRegularFile(jarPath, LinkOption.NOFOLLOW_LINKS)) {
+        if (descriptor == null || CORE_ID.equals(descriptor.id()) || jarPath == null) {
+            return false;
+        }
+        final boolean isPyDir = isPythonPluginDir(jarPath);
+        if (!isPyDir && !Files.isRegularFile(jarPath, LinkOption.NOFOLLOW_LINKS)) {
             return false;
         }
         if (!descriptor.hotReload()) {
@@ -89,6 +91,9 @@ public final class PluginHotReloadCoordinator {
             if (UNSAFE_CAPABILITIES.contains(capability)) {
                 return false;
             }
+        }
+        if (isPyDir) {
+            return true;
         }
         try (JarFile jar = new JarFile(jarPath.toFile())) {
             if (jar.getJarEntry("META-INF/turboism/hooks") != null) {
@@ -114,7 +119,8 @@ public final class PluginHotReloadCoordinator {
      * @return the hot-load outcome
      */
     public synchronized HotReloadResult hotLoad(final Path jarPath) {
-        if (jarPath == null || !Files.isRegularFile(jarPath, LinkOption.NOFOLLOW_LINKS)) {
+        if (jarPath == null
+                || (!Files.isRegularFile(jarPath, LinkOption.NOFOLLOW_LINKS) && !isPythonPluginDir(jarPath))) {
             return HotReloadResult.rejected("HOT_RELOAD_UNSAFE", "Plugin is not admitted for hot loading.");
         }
         final List<LocalPluginRuntime.PluginFailure> failures = new ArrayList<>();
@@ -403,6 +409,13 @@ public final class PluginHotReloadCoordinator {
      * @param code machine-readable outcome code
      * @param message human-readable detail message
      */
+    private static boolean isPythonPluginDir(final Path path) {
+        return Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)
+                && !Files.isSymbolicLink(path)
+                && Files.isRegularFile(
+                        path.resolve(PythonPluginManifestReader.MANIFEST_FILE), LinkOption.NOFOLLOW_LINKS);
+    }
+
     public record HotReloadResult(boolean succeeded, boolean rolledBack, String code, String message) {
         /**
          * @return successful hot reload result

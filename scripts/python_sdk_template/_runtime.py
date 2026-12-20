@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import array
 import contextlib
+import importlib.util
 import io
 import mmap
 import os
@@ -541,6 +542,8 @@ class BridgeConnection:
         self._callbacks: dict[int, Callable[..., Any]] = {}
         self._next_cb_id = 1
         self._cb_lock = threading.Lock()
+        self._handle_lock = threading.Lock()
+        self._handle_proxies: weakref.WeakValueDictionary[int, SdkObject] = weakref.WeakValueDictionary()
         self._closed = False
         self._callback_pool_lock = threading.Lock()
 
@@ -612,6 +615,9 @@ class BridgeConnection:
             self._next_req_id += 1
             self._pending[req_id] = (evt, box)
         frame = {"t": op, "id": req_id, **body}
+        ctx_obj = getattr(_THREAD_STATE, "context", None)
+        if isinstance(ctx_obj, SdkObject):
+            frame["ctx"] = ctx_obj._handle_id
         self.send_frame(frame)
         evt.wait()
         if not box:
@@ -701,12 +707,18 @@ class BridgeConnection:
             if "$h" in raw:
                 hid = int(raw["$h"])
                 tname = str(raw.get("$t", ""))
-                cls = _GENERATED_CLASSES.get(tname)
-                if isinstance(cls, type) and issubclass(cls, SdkObject):
-                    obj = cls.__new__(cls)
-                    SdkObject.__init__(obj, hid, self)
+                with self._handle_lock:
+                    existing = self._handle_proxies.get(hid)
+                    if existing is not None:
+                        return existing
+                    cls = _GENERATED_CLASSES.get(tname)
+                    if isinstance(cls, type) and issubclass(cls, SdkObject):
+                        obj = cls.__new__(cls)
+                        SdkObject.__init__(obj, hid, self)
+                    else:
+                        obj = SdkObject(hid, self)
+                    self._handle_proxies[hid] = obj
                     return obj
-                return SdkObject(hid, self)
             if "$e" in raw:
                 etype = str(raw["$e"])
                 ename = str(raw["v"])
@@ -738,7 +750,11 @@ class BridgeConnection:
             return {k: self.from_wire(v) for k, v in raw.items()}
         return raw
 
-    def dispatch_loop(self, run_handler: Callable[[dict[str, Any]], None]) -> None:
+    def dispatch_loop(
+        self,
+        run_handler: Callable[[dict[str, Any]], None],
+        plugin_handler: Callable[[dict[str, Any]], None] | None = None,
+    ) -> None:
         try:
             while True:
                 frame = self.read_frame()
@@ -755,6 +771,8 @@ class BridgeConnection:
                         evt.set()
                 elif ftype == "RUN":
                     threading.Thread(target=run_handler, args=(frame,), daemon=True).start()
+                elif ftype in ("PL_INIT", "PL_ENABLE", "PL_DISABLE", "PL_SHUTDOWN") and plugin_handler is not None:
+                    threading.Thread(target=plugin_handler, args=(frame,), daemon=True).start()
                 elif ftype == "CB":
                     threading.Thread(target=self._handle_callback_frame, args=(frame,), daemon=True).start()
                 elif ftype == "PING":
@@ -792,6 +810,9 @@ class BridgeConnection:
         except Exception as exc:  # noqa: BLE001
             if not one_way and req_id is not None:
                 self.send_frame({"t": "CBR", "id": req_id, "ok": False, "msg": f"{type(exc).__name__}: {exc}"})
+            else:
+                traceback.print_exc(file=sys.__stderr__)
+                sys.__stderr__.flush()
 
 
 # ---------------------------------------------------------------------------
@@ -919,7 +940,114 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                 _THREAD_STATE.stdout_buf = None
                 _THREAD_STATE.stderr_buf = None
 
-        conn.dispatch_loop(execute_run)
+        plugins: dict[str, tuple[Any, Any]] = {}
+        plugins_lock = threading.Lock()
+        plugin_gen = [0]
+
+        def resolve_plugin_target(mod: Any, symbol: str) -> Any:
+            if symbol:
+                if not hasattr(mod, symbol):
+                    raise AttributeError(f"Python plugin entrypoint symbol not found: {symbol}")
+                attr = getattr(mod, symbol)
+                return attr() if callable(attr) else attr
+            if any(callable(getattr(mod, hook, None)) for hook in ("init", "enable", "disable", "shutdown")):
+                return mod
+            factory = getattr(mod, "create_plugin", None)
+            if callable(factory):
+                return factory()
+            plugin_cls = getattr(mod, "Plugin", None)
+            if isinstance(plugin_cls, type):
+                return plugin_cls()
+            raise ValueError(
+                "Python plugin module must define init/enable/disable/shutdown functions, create_plugin(), or a Plugin class"
+            )
+
+        def execute_plugin_lifecycle(frame: dict[str, Any]) -> None:
+            ftype = str(frame["t"])
+            req_id = int(frame["id"])
+            plugin_key = str(frame["pluginKey"])
+            _THREAD_STATE.connection = conn
+            _THREAD_STATE.script_args = {}
+            try:
+                if ftype == "PL_INIT":
+                    entry_path = Path(str(frame["path"]))
+                    entry_symbol = str(frame.get("symbol") or "").strip()
+                    ctx_handle = int(frame["ctx"])
+                    ctx_obj = conn.from_wire({"$h": ctx_handle, "$t": "dev.turboism.sdk.plugin.PluginContext"})
+                    _THREAD_STATE.context = ctx_obj
+                    plugin_dir = str(entry_path.parent)
+                    if plugin_dir and plugin_dir not in sys.path:
+                        sys.path.insert(0, plugin_dir)
+                    with plugins_lock:
+                        plugin_gen[0] += 1
+                        mod_name = f"_turboism_pyplugin_{plugin_gen[0]}"
+                    spec = importlib.util.spec_from_file_location(mod_name, str(entry_path))
+                    if spec is None or spec.loader is None:
+                        raise ImportError(f"Could not load Python plugin module: {entry_path}")
+                    mod = importlib.util.module_from_spec(spec)
+                    sys.modules[mod_name] = mod
+                    spec.loader.exec_module(mod)
+                    target = resolve_plugin_target(mod, entry_symbol)
+                    with plugins_lock:
+                        plugins[plugin_key] = (target, ctx_obj)
+                    init_fn = getattr(target, "init", None)
+                    if callable(init_fn):
+                        init_fn(ctx_obj)
+                    conn.send_frame({"t": "PL_RES", "id": req_id, "ok": True})
+                elif ftype == "PL_ENABLE":
+                    with plugins_lock:
+                        entry = plugins.get(plugin_key)
+                    if entry is None:
+                        raise RuntimeError(f"Python plugin is not initialized: {plugin_key}")
+                    target, ctx_obj = entry
+                    _THREAD_STATE.context = ctx_obj
+                    enable_fn = getattr(target, "enable", None)
+                    if callable(enable_fn):
+                        enable_fn()
+                    conn.send_frame({"t": "PL_RES", "id": req_id, "ok": True})
+                elif ftype == "PL_DISABLE":
+                    with plugins_lock:
+                        entry = plugins.get(plugin_key)
+                    if entry is not None:
+                        target, ctx_obj = entry
+                        _THREAD_STATE.context = ctx_obj
+                        disable_fn = getattr(target, "disable", None)
+                        if callable(disable_fn):
+                            disable_fn()
+                    conn.send_frame({"t": "PL_RES", "id": req_id, "ok": True})
+                elif ftype == "PL_SHUTDOWN":
+                    with plugins_lock:
+                        entry = plugins.pop(plugin_key, None)
+                    if entry is not None:
+                        target, ctx_obj = entry
+                        _THREAD_STATE.context = ctx_obj
+                        shutdown_fn = getattr(target, "shutdown", None)
+                        if callable(shutdown_fn):
+                            shutdown_fn()
+                    conn.send_frame({"t": "PL_RES", "id": req_id, "ok": True})
+            except SdkException as sdk_err:
+                conn.send_frame(
+                    {
+                        "t": "PL_RES",
+                        "id": req_id,
+                        "ok": False,
+                        "code": sdk_err.code,
+                        "msg": str(sdk_err)[:2048],
+                    }
+                )
+            except BaseException as err:  # noqa: BLE001
+                tb_text = "".join(traceback.format_exception(type(err), err, err.__traceback__))
+                conn.send_frame(
+                    {
+                        "t": "PL_RES",
+                        "id": req_id,
+                        "ok": False,
+                        "code": "PYTHON_PLUGIN_LIFECYCLE_FAILED",
+                        "msg": f"{type(err).__name__}: {err}\n{tb_text}"[:4096],
+                    }
+                )
+
+        conn.dispatch_loop(execute_run, execute_plugin_lifecycle)
     finally:
         with contextlib.suppress(Exception):
             writer.close()
