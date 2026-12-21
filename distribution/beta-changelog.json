@@ -1,5 +1,20 @@
 [
   {
+    "version": "0.70.17-beta.3",
+    "date": "2026-12-21",
+    "previousVersion": "0.70.17-beta.2",
+    "sections": {
+      "added": [
+        {
+          "en": "The Plugin Market shows download and like counts shared with the Turboism web directory. Desktop installs and updates report downloads asynchronously, and the heart button toggles a persistent like for each installation.",
+          "zh": "插件市场现在显示与 Turboism 网页插件目录共享的下载量和点赞数。桌面端安装与更新插件时会异步上报下载量，点击爱心按钮可为当前安装切换持久点赞状态。",
+          "ja": "プラグインマーケットが Turboism の Web ディレクトリと共有するダウンロード数といいね数を表示するようになりました。デスクトップでのプラグインのインストールと更新はダウンロード数を非同期で報告し、ハートボタンを押すと現在のインストールのいいねを切り替えて保持します。",
+          "ko": "플러그인 마켓이 Turboism 웹 디렉터리와 공유하는 다운로드 수와 좋아요 수를 표시합니다. 데스크톱 플러그인 설치 및 업데이트는 다운로드 수를 비동기로 보고하며, 하트 버튼을 누르면 현재 설치의 좋아요 상태를 전환해 유지합니다."
+        }
+      ]
+    }
+  },
+  {
     "version": "0.70.17-beta.2",
     "date": "2026-12-21",
     "previousVersion": "0.70.17-beta.1",
