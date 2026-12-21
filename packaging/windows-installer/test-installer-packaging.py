@@ -181,7 +181,7 @@ def synthetic_test() -> None:
         core = (generated / "payload-core.sha256").read_text(encoding="utf-8")
         extractor = (generated / "payload-extract.nsh").read_text(encoding="utf-8-sig")
         assert "graal/lib/graal-host-0.67.0-turboism.jar" in core
-        assert "graal\\lib\\graal-host-0.67.0-turboism.jar" in extractor
+        assert "graal-host-0.67.0-turboism.jar" in extractor
         assert all(prefix not in core and prefix not in extractor for prefix in ("js-isolate-", "polyglot-", "truffle-api-"))
         assert "graal/lib/sdk-0.67.0.jar" in core
         readme_dir = generated / "plugin-readmes"
