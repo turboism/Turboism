@@ -76,6 +76,31 @@ def sdk_archive(path: Path) -> None:
         output.writestr("dev/turboism/sdk/plugin/TurboismPlugin.class", b"class")
 
 
+def compatibility_entries(version: str) -> tuple[tuple[str, bytes], ...]:
+    shim = io.BytesIO()
+    with zipfile.ZipFile(shim, "w") as jar:
+        jar.writestr(
+            "META-INF/MANIFEST.MF",
+            "Manifest-Version: 1.0\r\nTurboism-Framework-Layout-Shim: true\r\n\r\n",
+        )
+    return (
+        (
+            "install-script-engine.ps1",
+            (
+                ROOT
+                / "packaging/windows-installer/compatibility/install-script-engine.ps1"
+            ).read_bytes(),
+        ),
+        (
+            "script-engine.json",
+            (
+                ROOT / "packaging/windows-installer/compatibility/script-engine.json"
+            ).read_bytes(),
+        ),
+        (f"graal/lib/graal-host-{version}-turboism.jar", shim.getvalue()),
+    )
+
+
 def event_processor_archive(path: Path) -> None:
     """Minimal developer event-processor JAR carrying the annotation processor."""
     with zipfile.ZipFile(path, "w") as output:
@@ -438,6 +463,8 @@ class ReleaseVerifierTest(unittest.TestCase):
             (dist / (old + ".sha256")).unlink()
         with zipfile.ZipFile(dist / f"turboism-{version}.zip", "a") as z:
             z.writestr(f"graal/lib/sdk-{version}.jar", (stage / f"graal/lib/sdk-{version}.jar").read_bytes())
+            for name, content in compatibility_entries(version):
+                z.writestr(name, content)
         for path in dist.iterdir():
             if not path.name.endswith(".sha256"):
                 sidecar(path)
@@ -474,6 +501,31 @@ class ReleaseVerifierTest(unittest.TestCase):
         receipt["buildNumber"] = 41
         with self.assertRaisesRegex(ValueError, "differs from allocated"):
             verify_receipt(Ledger(), stage, dist.parent, "0.42.0", source, "123", 1)
+
+    def test_standard_rejects_incomplete_or_unmarked_compatibility_shims(self):
+        for case in ("missing-script", "invalid-script", "missing-host", "invalid-host"):
+            with self.subTest(case=case):
+                fixture = self.standard_fixture()
+                path = fixture[0] / "turboism-0.42.0.zip"
+                with zipfile.ZipFile(path) as source:
+                    entries = {name: source.read(name) for name in source.namelist()}
+                if case == "missing-script":
+                    entries.pop("install-script-engine.ps1")
+                elif case == "invalid-script":
+                    entries["install-script-engine.ps1"] = b"# real engine installer\n"
+                elif case == "missing-host":
+                    entries.pop("graal/lib/graal-host-0.42.0-turboism.jar")
+                else:
+                    shim = io.BytesIO()
+                    with zipfile.ZipFile(shim, "w") as jar:
+                        jar.writestr("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\r\n\r\n")
+                    entries["graal/lib/graal-host-0.42.0-turboism.jar"] = shim.getvalue()
+                with zipfile.ZipFile(path, "w") as target:
+                    for name, content in entries.items():
+                        target.writestr(name, content)
+                sidecar(path)
+                with self.assertRaisesRegex(ValueError, "compatibility"):
+                    self.verify(fixture)
 
     def test_standard_rejects_bundled_engine_even_with_updated_outer_checksum(self):
         fixture = self.standard_fixture()
@@ -680,8 +732,9 @@ class FrameworkUpdateToolTest(unittest.TestCase):
         public = framework_update.openssl(["pkey", "-in", str(self.key), "-pubout", "-outform", "DER"])
         self.keyring = self.home / "public-keys.json"
         self.keyring.write_text(json.dumps({"offline-test": base64.b64encode(public).decode("ascii")}))
+        policy = json.loads(framework_update.POLICY.read_text())
         self.payloads = {name: (name + "\n").encode("ascii") for name in
-                         json.loads(framework_update.POLICY.read_text())["frameworkRootFiles"]}
+                         [*policy["frameworkRootFiles"], *policy.get("compatibilityRootFiles", [])]}
         self.payloads["turboism-agent.jar"] = self.agent()
         self.payloads["graal/lib/sdk-0.68.0.jar"] = b"sdk"
         self.excluded = {"config.json": b"user-config-seed", "installed-build.json": b"installation-state",
@@ -763,8 +816,11 @@ class FrameworkUpdateToolTest(unittest.TestCase):
                              if n not in self.excluded}
             self.excluded = {n: actual.read(n) for n in self.excluded}
             self.assertTrue(all(not i.extra and not i.is_dir() for i in actual.infolist()))
-        self.assertEqual(set(self.payloads) - {n for n in self.payloads if n.startswith("graal/lib/")},
-                         set(json.loads(framework_update.POLICY.read_text())["frameworkRootFiles"]))
+        policy = json.loads(framework_update.POLICY.read_text())
+        self.assertEqual(
+            set(self.payloads) - {n for n in self.payloads if n.startswith("graal/lib/")},
+            set(policy["frameworkRootFiles"]) | set(policy.get("compatibilityRootFiles", [])),
+        )
         original = self.archive.read_bytes()
         self.rebuild()  # Write matching inventory/receipt; restore REAL ZIP bytes afterwards.
         self.archive.write_bytes(original)
@@ -981,6 +1037,7 @@ class PreSigningVerifyTest(unittest.TestCase):
             sdk_archive(sdk_path)
             extra = (
                 (f"graal/lib/sdk-{version}.jar", sdk_path.read_bytes()),
+                *compatibility_entries(version),
             )
             archive(dist / f"turboism-{version}.zip", version, plugins=plugins, extra=extra)
             (dist / f"turboism-sdk-{version}.jar").write_bytes(sdk_path.read_bytes())

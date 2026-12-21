@@ -25,6 +25,10 @@
     "turboism.ico",
     "turboism.png"
   ],
+  "compatibilityRootFiles": [
+    "install-script-engine.ps1",
+    "script-engine.json"
+  ],
   "excludedStateFiles": [
     "config.json",
     "installed-build.json"

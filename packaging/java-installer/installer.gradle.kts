@@ -110,6 +110,8 @@ val installerTemplateFiles = listOf(
     "packaging/managed-graal.json",
     "packaging/windows-installer/assets/turboism.ico",
     "packaging/windows-installer/assets/turboism.png",
+    "packaging/windows-installer/compatibility/install-script-engine.ps1",
+    "packaging/windows-installer/compatibility/script-engine.json",
     "packaging/java-installer/uninstall.command",
     "packaging/java-installer/README.java-installer.txt"
 )
@@ -255,9 +257,24 @@ val stageInstallerPayload by tasks.registering {
             from("packaging/managed-graal.json")
             from("packaging/windows-installer/assets/turboism.ico")
             from("packaging/windows-installer/assets/turboism.png")
+            from("packaging/windows-installer/compatibility/install-script-engine.ps1")
+            from("packaging/windows-installer/compatibility/script-engine.json")
             from("packaging/java-installer/uninstall.command")
             from("packaging/java-installer/README.java-installer.txt")
             into(stage)
+        }
+        // Previous-release self-update helpers require the retired GraalJS layout names in
+        // the signed manifest. These inert placeholders keep that upgrade path compatible.
+        val layoutShim = stage.resolve("graal/lib/graal-host-${version}-turboism.jar")
+        java.util.zip.ZipOutputStream(layoutShim.outputStream()).use { stream ->
+            val entry = java.util.zip.ZipEntry("META-INF/MANIFEST.MF")
+            entry.time = 315532800000L
+            stream.putNextEntry(entry)
+            stream.write(
+                ("Manifest-Version: 1.0\r\n" +
+                    "Turboism-Framework-Layout-Shim: true\r\n\r\n").toByteArray(StandardCharsets.UTF_8)
+            )
+            stream.closeEntry()
         }
         logger.lifecycle("staged payload: ${stage.absolutePath}")
     }
@@ -284,13 +301,14 @@ val writeFrameworkPayloadInventory by tasks.registering {
         }
         val policy = JsonSlurper().parse(frameworkUpdateLayout) as Map<*, *>
         val roots = (policy["frameworkRootFiles"] as List<*>).map { it.toString() }
+        val compatibilityRoots = (policy["compatibilityRootFiles"] as? List<*>)?.map { it.toString() } ?: emptyList()
         val stage = payloadDir.get().asFile
         val closure = stage.resolve("graal/lib").listFiles()?.toList()
             ?: throw GradleException("Missing staged Graal host libraries")
         if (closure.any { !it.isFile || java.nio.file.Files.isSymbolicLink(it.toPath()) || !it.name.endsWith(".jar") }) {
             throw GradleException("Unsafe Graal build output")
         }
-        val paths = roots + closure.map { "graal/lib/${it.name}" }
+        val paths = roots + compatibilityRoots + closure.map { "graal/lib/${it.name}" }
         val entries = paths.sorted().map { relative ->
             val source = stage.resolve(relative)
             if (!source.isFile || java.nio.file.Files.isSymbolicLink(source.toPath())) {

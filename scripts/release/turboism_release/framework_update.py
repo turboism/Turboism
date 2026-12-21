@@ -239,6 +239,8 @@ def validate_inputs(candidate: Path, receipt: Path, inventory: Path, archive: Pa
     if not integer(artifact.get("size"), MAX_ARCHIVE, 1) or attrs.st_size != artifact["size"] or sha_file(archive, MAX_ARCHIVE) != artifact.get("sha256"):
         raise ReleaseError("Candidate archive digest/size mismatch")
     policy = document(POLICY)
+    compatibility_roots = set(policy.get("compatibilityRootFiles", []))
+    allowed_roots = set(policy["frameworkRootFiles"]) | compatibility_roots
     stock = document(inventory)
     if set(stock) != {"format", "schemaVersion", "layout", "identity", "files", "excludedPaths"} or stock.get("format") != "turboism.framework-payload-inventory" or type(stock.get("schemaVersion")) is not int or stock["schemaVersion"] != 1 or stock.get("layout") != policy["layout"] or stock.get("identity") != identity or not integer(stock.get("identity", {}).get("buildNumber"), 9007199254740991, 1):
         raise ReleaseError("Build inventory identity/layout mismatch")
@@ -251,12 +253,13 @@ def validate_inputs(candidate: Path, receipt: Path, inventory: Path, archive: Pa
             raise ReleaseError("Malformed build inventory entry")
         name = item["relativePath"]
         path_name(name)
-        if name not in policy["frameworkRootFiles"] and not re.fullmatch(r"graal/lib/[A-Za-z0-9._-]+\.jar", name):
+        if name not in allowed_roots and not re.fullmatch(r"graal/lib/[A-Za-z0-9._-]+\.jar", name):
             raise ReleaseError("Inventory cannot authorize unknown framework paths")
         if name in owned or not integer(item["bytes"], MAX_FILE) or not isinstance(item["sha256"], str) or not re.fullmatch(r"[a-f0-9]{64}", item["sha256"]):
             raise ReleaseError("Invalid or duplicate build inventory entry")
         owned[name] = item
-    if not set(policy["frameworkRootFiles"]) <= owned.keys() or not any(n.startswith("graal/lib/") for n in owned):
+    required_roots = set(policy["frameworkRootFiles"]) | compatibility_roots
+    if not required_roots <= owned.keys() or not any(n.startswith("graal/lib/") for n in owned):
         raise ReleaseError("Incomplete standard framework payload inventory")
     # The SDK JAR is a concrete build product staged under graal/lib for self-update layout continuity.
     if f"graal/lib/sdk-{identity['version']}.jar" not in owned:
