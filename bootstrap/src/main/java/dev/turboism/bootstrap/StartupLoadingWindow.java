@@ -58,17 +58,23 @@ import java.util.jar.Manifest;
 final class StartupLoadingWindow implements AutoCloseable {
 
     enum Phase {
-        WAITING(0.18f),
-        INITIALIZING(0.46f),
-        PLUGINS(0.74f),
-        INTERFACE(0.95f),
-        FAILED(1.0f),
-        TIMED_OUT(1.0f);
+        WAITING(0.18f, "startup.status.waiting", "Starting Cubism…"),
+        INITIALIZING(0.46f, "startup.status.initializing", "Initializing Turboism…"),
+        PLUGINS(0.74f, "startup.status.plugins", "Loading plugins…"),
+        INTERFACE(0.95f, "startup.status.interface", "Preparing the interface…"),
+        FAILED(1.0f, "startup.status.failed", "Turboism failed to load. Check the startup log."),
+        TIMED_OUT(1.0f, "startup.status.timed-out", "Startup wait timed out. Check the startup log.");
 
         final float progress;
+        /** Catalog key whose value this phase shows, resolved from {@link StartupStatusText#BUNDLE}. */
+        final String key;
+        /** English baseline shown when the catalog is absent, unreadable or missing the key. */
+        final String baseline;
 
-        Phase(final float progress) {
+        Phase(final float progress, final String key, final String baseline) {
             this.progress = progress;
+            this.key = key;
+            this.baseline = baseline;
         }
     }
 
@@ -320,7 +326,6 @@ final class StartupLoadingWindow implements AutoCloseable {
     private static final float MIN_FADE_ALPHA = 0.02f;
     private static final float FULL_ALPHA = 1f;
     private static final String WINDOW_NAME = "turboism-startup-loading";
-    private static final String CHINESE_LANGUAGE = "zh";
     private static final String DESKTOP_FONT_HINTS_PROPERTY = "awt.font.desktophints";
     private static final BuildIdentity DETECTED_IDENTITY = BuildIdentity.detect();
 
@@ -330,8 +335,9 @@ final class StartupLoadingWindow implements AutoCloseable {
     private final String motto;
 
     private final BuildIdentity identity;
-    private final boolean chinese =
-            Locale.getDefault(Locale.Category.DISPLAY).getLanguage().equals(CHINESE_LANGUAGE);
+    /** Chosen once per launch, so the progress text never changes language while the window runs. */
+    private final StartupStatusText statusText;
+
     private final long startedAt = System.nanoTime();
     private volatile Phase phase = Phase.WAITING;
     private volatile long terminalAt;
@@ -362,8 +368,13 @@ final class StartupLoadingWindow implements AutoCloseable {
     }
 
     private StartupLoadingWindow(final String motto, final BuildIdentity identity) {
+        this(motto, identity, StartupStatusText.resolve());
+    }
+
+    private StartupLoadingWindow(final String motto, final BuildIdentity identity, final StartupStatusText statusText) {
         this.motto = motto;
         this.identity = identity;
+        this.statusText = statusText;
     }
 
     static StartupLoadingWindow open() {
@@ -378,6 +389,11 @@ final class StartupLoadingWindow implements AutoCloseable {
     /** Test seam: fixes motto, version, and channel so channel styling is reproducible under test. */
     static StartupLoadingWindow openWith(final String motto, final String version, final String channel) {
         return open(new StartupLoadingWindow(motto, BuildIdentity.from(version, channel)));
+    }
+
+    /** Test seam: fixes the locale so the progress text is reproducible on any machine locale. */
+    static StartupLoadingWindow openWithLocale(final String motto, final Locale locale) {
+        return open(new StartupLoadingWindow(motto, DETECTED_IDENTITY, StartupStatusText.forLocale(locale)));
     }
 
     private static StartupLoadingWindow open(final StartupLoadingWindow loading) {
@@ -899,14 +915,7 @@ final class StartupLoadingWindow implements AutoCloseable {
     }
 
     private String message(final Phase current) {
-        return switch (current) {
-            case WAITING -> chinese ? "正在启动 Cubism…" : "Starting Cubism…";
-            case INITIALIZING -> chinese ? "正在初始化 Turboism…" : "Initializing Turboism…";
-            case PLUGINS -> chinese ? "正在加载插件…" : "Loading plugins…";
-            case INTERFACE -> chinese ? "正在准备界面…" : "Preparing the interface…";
-            case FAILED -> chinese ? "Turboism 加载失败，请查看启动日志" : "Turboism failed to load. Check the startup log.";
-            case TIMED_OUT -> chinese ? "启动等待超时，请查看启动日志" : "Startup wait timed out. Check the startup log.";
-        };
+        return statusText.text(current.key, current.baseline);
     }
 
     @Override

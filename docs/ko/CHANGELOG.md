@@ -32,6 +32,7 @@ Turboism의 모든 주요 변경 사항은 이 파일에 기록됩니다.
 - 관리 실행이 더 이상 상속된 `JAVA_TOOL_OPTIONS`, `_JAVA_OPTIONS`, `JDK_JAVA_OPTIONS`를 지우지 않습니다. Turboism 소유 토큰만 제거하므로 사용자가 설치한 에이전트가 계속 작동합니다.
 - 공식 BAT 형식을 인식할 수 없으면 Turboism은 해당 BAT를 그대로 실행하고 편집기를 차단하는 대신 `JAVA_TOOL_OPTIONS`를 통해 옵션을 주입합니다.
 - 자동 메시 프리셋은 이제 `SerializeFormatVersion:2`, `xs.n` 멤버 이름, 각 매개변수 디스크립터에서 파생한 `<i>`, `<d>`, `<b>`, `<s>` 타입 값으로 네이티브 스타일의 XML인 `automesh-presets.xml`에 저장됩니다. 기존 `automesh-presets.properties`는 자동으로 마이그레이션되며, 프리셋 메뉴의 저장 위치 열기 동작은 파일을 먼저 기록한 뒤 폴더를 엽니다.
+- 시작 로딩 창의 진행 문구가 해석된 로캘을 따릅니다. 일본어·한국어·번체 중국어 문구도 각각 제공하며, `turboism.locale` 속성을 포함해 편집기와 동일한 언어 소스를 참조합니다.
 
 ### 제거
 

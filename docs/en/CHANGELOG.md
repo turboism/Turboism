@@ -31,6 +31,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Managed launch no longer clears inherited `JAVA_TOOL_OPTIONS`, `_JAVA_OPTIONS`, and `JDK_JAVA_OPTIONS`. Only Turboism-owned tokens are removed, so user-installed agents keep working.
 - When the official BAT shape is unrecognized, Turboism runs that BAT unchanged and injects options through `JAVA_TOOL_OPTIONS` instead of blocking the editor.
 - Auto Mesh presets now persist as native-style typed XML in `automesh-presets.xml`, using `SerializeFormatVersion:2`, `xs.n` member names and `<i>`, `<d>`, `<b>`, `<s>` value types derived from each parameter descriptor. Existing `automesh-presets.properties` files migrate automatically, and the preset menu's save-location action now opens the folder after materializing the file.
+- The startup loading window's progress text now follows the resolved locale: Japanese, Korean and Traditional Chinese ship their own wording, and the window honors the same language sources as the editor, including the `turboism.locale` property.
 
 ### Removed
 

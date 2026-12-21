@@ -23,6 +23,9 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class FrameworkCatalogCompletenessTest {
 
+    /** Framework modules that ship localization catalogs the gate must verify. */
+    private static final List<String> FRAMEWORK_CATALOG_MODULES = List.of("runtime", "bootstrap");
+
     private static final Path PANEL = Path.of("dev/turboism/ui/panel");
     private static final String ALIAS = "messages_zh.properties";
 
@@ -35,19 +38,23 @@ class FrameworkCatalogCompletenessTest {
     void verifiesShippedFrameworkMessageCatalogs() {
         Path projectRoot = Path.of(System.getProperty("projectRoot"));
 
-        assertDoesNotThrow(() -> OfficialPluginCatalogCompleteness.verifyFrameworkCatalogs(
-                projectRoot.resolve("runtime/src/main/resources")));
+        for (String module : FRAMEWORK_CATALOG_MODULES) {
+            assertDoesNotThrow(
+                    () -> OfficialPluginCatalogCompleteness.verifyFrameworkCatalogs(
+                            projectRoot.resolve(module + "/src/main/resources")),
+                    module);
+        }
     }
 
     /**
-     * The gate is only as wide as the modules it is pointed at, so a framework module that starts
-     * shipping catalogs must be added to it. These two ship none today.
+     * The gate is only as wide as the modules it is pointed at, so a framework module that ships a
+     * catalog must be added to {@link #FRAMEWORK_CATALOG_MODULES}. The SDK ships none today.
      */
     @Test
     void frameworkModulesOutsideTheGateShipNoMessageCatalogs() throws Exception {
         Path projectRoot = Path.of(System.getProperty("projectRoot"));
 
-        for (String module : List.of("sdk", "bootstrap")) {
+        for (String module : List.of("sdk")) {
             Path resources = projectRoot.resolve(module + "/src/main/resources");
             assertTrue(
                     messageCatalogsUnder(resources).isEmpty(),
