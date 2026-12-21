@@ -34,7 +34,7 @@ final class AcpPluginSettingsTest {
         final MemoryConfig config = new MemoryConfig();
         final var custom = new AcpQuickCommands.Command("Review", "Check angles\nCheck \"physics\"");
         try (var settings = new AcpPluginSettings(config, logger())) {
-            assertEquals(5, settings.quickCommands().size());
+            assertEquals(7, settings.quickCommands().size());
             assertTrue(settings.saveQuickCommands(List.of(custom)));
         }
         try (var settings = new AcpPluginSettings(config, logger())) {
@@ -59,7 +59,23 @@ final class AcpPluginSettingsTest {
         assertTrue(body.contains("https://turboism.dev/docs/en/build-a-plugin/quick-start"));
         assertTrue(body.contains("https://github.com/turboism/turboism-plugin-template"));
         assertTrue(body.contains("https://turboism.dev/docs/en/reference/sdk-api"));
+        assertTrue(body.contains("Python plugin"));
+        assertTrue(body.contains("Python script"));
+        assertTrue(body.contains("plugin.json"));
+        assertTrue(body.contains("Manage Plugins"));
+        assertTrue(body.contains("https://turboism.dev/plugins/submit"));
         assertEquals("quick.plugin", AcpQuickCommands.decode(null).get(4).name());
+        assertEquals(
+                "quick.plugin.install", AcpQuickCommands.decode(null).get(5).name());
+        assertEquals("quick.plugin.submit", AcpQuickCommands.decode(null).get(6).name());
+        final String installBody = properties.getProperty("quick.plugin.install.body");
+        assertNotNull(installBody);
+        assertTrue(installBody.contains("Manage Plugins"));
+        assertTrue(installBody.contains("<turboism.home>/plugins/"));
+        final String submitBody = properties.getProperty("quick.plugin.submit.body");
+        assertNotNull(submitBody);
+        assertTrue(submitBody.contains("https://turboism.dev/plugins/submit"));
+        assertTrue(submitBody.contains("SHA-256"));
     }
 
     @Test

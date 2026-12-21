@@ -47,7 +47,7 @@ interface: swing
 - 直接接入原版 `claude`、`codex`、`pi`，无需另装 ACP 适配器；Gemini CLI、OpenCode、Devin CLI 使用各自 ACP 模式，Antigravity 使用 `agy-acp`。已有 ACP 适配器和自定义 ACP 命令继续兼容。
 - 按 ACP v1 契约驱动 `initialize`、`authenticate`、`session/new`、`session/load`、`session/resume`、`session/prompt`、`session/cancel`、`session/close`、`session/list`、`session/update`、`session/request_permission`、`session/set_config_option` 与 `logout`。
 - 将 Turboism MCP 服务器作为 ACP stdio MCP 服务器接入，使 Agent 可以使用 Cubism 工具。HTTP 端点保留为只读回退，用于仅声明 HTTP MCP 支持的 Agent。
-- 提供可编辑的快捷指令，其中 **创建新插件** 指向 Turboism 官方插件文档、插件模板与公开 SDK。
+- 提供可编辑的快捷指令，包括 **创建新插件**、**安装并启用插件** 与 **提交插件**，覆盖 Java 插件、Python 插件和 Python 脚本，并链接官方插件文档、Python SDK、打包、本地启用及插件目录提交向导。
 - 在 PATH 与常见安装目录中检测 Agent 可执行文件，未配置时自动选择首个可用 ACP Agent；持久化插件自有状态（已选 Agent、自定义命令、持久会话 ID、初始指令）并保留用户自定义配置。
 - 区分原生协议与 ACP：Claude Code 使用 stream-json、Codex 使用 app-server、Pi 使用 RPC；检测时检查原生模式或 ACP 握手，harness 选择菜单只显示可用项。
 - 支持安全命令启动探测（验证 OS 级可执行性并兼容 Windows `.cmd`/`.bat` shim），并在窗口打开及连接失败时提供明确的不可用原因与日志输出。
@@ -77,7 +77,16 @@ interface: swing
 3. 在输入框中选择模型和思考程度。点击输入框左上角的按钮切换工程权限。绿色 **读** 会阻止通过 ACP 桥接修改工程，橙色 **写** 允许创建参数、绑定变形器等操作。新会话会沿用上次选择。
 4. 点击 **＋** 选择文件或图片，也可用 Ctrl/Cmd+V 粘贴剪贴板图片与文件。普通文字复制、剪切与粘贴保持原有行为。附件先显示为可移除的草稿标签，也支持不输入文字、直接发送附件。
 5. 在读写按钮右侧的菜单中选择 Agent 审批方式。点击右上角齿轮可登录和设置初始提示词。首次打开 Agent 窗口时会显示新手教程。点击状态栏或设置页底部的 **新手教程** 可重新打开，第 2 页介绍界面操作与工程读写权限。
-6. 使用 **快捷指令** 处理常见建模任务。**创建新插件** 会发起 Turboism 插件开发请求，并让 Agent 参考内置插件开发指南、官方文档、插件模板与公开 SDK。
+6. 使用 **快捷指令** 处理常见建模任务。**创建新插件** 会为 Java 插件、Python 插件或 Python 脚本发起 Turboism 扩展开发请求。**安装并启用插件** 负责打包并指导本地安装与启用。**提交插件** 运行提交前检查并准备上传到插件目录。
+
+### 插件编写、启用与上传
+
+- **通过 ACP 编写**：使用 **创建新插件**，或直接向 Agent 描述需求。Agent 会阅读 `turboism://guides/plugin-development`，遵循官方文档与公开 SDK，并在本地项目文件夹中写入文件。Java 插件以 `compileOnly` 方式针对 `dev.turboism:sdk` 编译。Python 插件与脚本使用 Python 3.10+ 及生成的 `turboism-sdk`。
+- **Python 清单**：Python 插件使用 `plugin.json`，其中包含 `"schemaVersion": 2`、`"language": "py"`，以及相对 `entry` 文件或 `entry: "file.py:Symbol"`。Python 脚本使用位于 `<turboism.home>/scripts/<script-dir>/` 的 `script.json`，其中包含 `"schemaVersion": 2`。
+- **打包结果**：Java 插件通过模板 Gradle 构建生成 JAR。Python 插件生成 ZIP，`plugin.json` 位于根目录或唯一顶层文件夹内。运行时会在安装前校验清单、权限、API 范围与入口文件，并拒绝不安全的 ZIP 路径。
+- **启用插件**：打开 **Turboism → 插件管理…**，选择 **安装** 并选中 JAR 或 ZIP 文件，确认本地／未验证来源提示。声明 `hotReload` 的插件可立即生效，其余插件需重启 Cubism。使用 **启用** 或 **禁用** 修改目标状态，并在重启后确认实际状态。经用户批准的手动 Python 备用方式：将完整插件文件夹复制到 `<turboism.home>/plugins/<plugin-dir>/`，确认 `disabledPlugins` 中没有该插件 ID，然后重启 Cubism。脚本无需启用操作，将脚本文件夹放入 `<turboism.home>/scripts/` 并通过 `ScriptService` 调用即可。
+- **提交或上传插件**：使用 **提交插件** 对 ID、版本、清单、语言、权限、许可证、README、兼容性和测试证据进行提交前检查。通过[插件目录提交页面](https://turboism.dev/plugins/submit)的直接上传或 GitHub Release 导入提交包。向导会运行预检并打开审核 PR。插件目录采用审核制，提交不保证收录。若向导不接受某种 Python 包类型，请在 Turboism GitHub 仓库中提交候选议题，附上包与源码链接。
+- **审批边界**：Agent 在项目外写入文件、启用本地插件或向外部服务上传包之前必须先征求用户确认。ACP 永远不会从浏览器登录中获取 GitHub 凭据。
 
 ### 图片与文件
 
