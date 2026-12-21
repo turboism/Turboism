@@ -31,6 +31,7 @@ Turboism 的所有重要变更都记录在本文件中。
 - 托管启动不再清空继承的 `JAVA_TOOL_OPTIONS`、`_JAVA_OPTIONS`、`JDK_JAVA_OPTIONS`，只剔除 Turboism 自有项，用户自装的 agent 保持生效。
 - 官方 BAT 结构无法识别时，Turboism 原样运行该 BAT 并经 `JAVA_TOOL_OPTIONS` 注入选项，编辑器不会因集成而无法启动。
 - 自动网格预设现在以原生风格的类型化 XML 持久化到 `automesh-presets.xml`，使用 `SerializeFormatVersion:2`、`xs.n` 成员名以及按参数描述符生成的 `<i>`、`<d>`、`<b>`、`<s>` 值类型。现有 `automesh-presets.properties` 会自动迁移；预设菜单的“打开设置文件的保存位置”操作会先写入文件，再打开所在文件夹。
+- 启动加载窗口的进度文案现在按解析出的语言显示：日语、韩语与繁体中文各有自己的措辞，并与编辑器遵循同一套语言来源（含 `turboism.locale` 属性）。
 
 ### 移除
 

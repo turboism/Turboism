@@ -129,6 +129,12 @@
           "zh": "自动网格预设现在以原生风格的类型化 XML 持久化到 `automesh-presets.xml`，使用 `SerializeFormatVersion:2`、`xs.n` 成员名以及按参数描述符生成的 `<i>`、`<d>`、`<b>`、`<s>` 值类型。现有 `automesh-presets.properties` 会自动迁移；预设菜单的“打开设置文件的保存位置”操作会先写入文件，再打开所在文件夹。",
           "ja": "オートメッシュのプリセットは、`SerializeFormatVersion:2`、`xs.n` メンバー名、各パラメーター記述子から導出した `<i>`・`<d>`・`<b>`・`<s>` の型付き値を使うネイティブ風の XML として `automesh-presets.xml` に保存されるようになりました。既存の `automesh-presets.properties` は自動的に移行され、プリセットメニューの保存先を開く操作はファイルを書き出してからフォルダーを開きます。",
           "ko": "자동 메시 프리셋은 이제 `SerializeFormatVersion:2`, `xs.n` 멤버 이름, 각 매개변수 디스크립터에서 파생한 `<i>`, `<d>`, `<b>`, `<s>` 타입 값으로 네이티브 스타일의 XML인 `automesh-presets.xml`에 저장됩니다. 기존 `automesh-presets.properties`는 자동으로 마이그레이션되며, 프리셋 메뉴의 저장 위치 열기 동작은 파일을 먼저 기록한 뒤 폴더를 엽니다."
+        },
+        {
+          "en": "The startup loading window's progress text now follows the resolved locale: Japanese, Korean and Traditional Chinese ship their own wording, and the window honors the same language sources as the editor, including the `turboism.locale` property.",
+          "zh": "启动加载窗口的进度文案现在按解析出的语言显示：日语、韩语与繁体中文各有自己的措辞，并与编辑器遵循同一套语言来源（含 `turboism.locale` 属性）。",
+          "ja": "起動中のローディング画面の進捗テキストが解決済みのロケールに従うようになりました。日本語・韓国語・繁体字中国語にもそれぞれの言葉を用意し、`turboism.locale` プロパティを含めエディターと同じ言語ソースを参照します。",
+          "ko": "시작 로딩 창의 진행 문구가 해석된 로캘을 따릅니다. 일본어·한국어·번체 중국어 문구도 각각 제공하며, `turboism.locale` 속성을 포함해 편집기와 동일한 언어 소스를 참조합니다."
         }
       ],
       "removed": [

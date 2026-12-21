@@ -91,7 +91,10 @@ final class OfficialPluginCatalogCompleteness {
             "transcript.system",
             "transcript.tool",
             "settings.cubism-jvm.gc.zgc",
-            "settings.cubism-jvm.gc.shenandoah");
+            "settings.cubism-jvm.gc.shenandoah",
+            // Runtime badges name the execution environment, so every catalog keeps them verbatim.
+            "plugins.runtime.java",
+            "plugins.runtime.python");
 
     private OfficialPluginCatalogCompleteness() {}
 

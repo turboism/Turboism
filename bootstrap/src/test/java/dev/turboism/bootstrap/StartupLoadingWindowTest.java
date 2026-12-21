@@ -22,6 +22,8 @@ import java.awt.event.WindowEvent;
 import java.awt.image.BufferedImage;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -40,7 +42,7 @@ class StartupLoadingWindowTest {
 
     @Test
     void successfulStartupDisposesTheNonModalWindow() throws Exception {
-        try (StartupLoadingWindow loading = StartupLoadingWindow.open()) {
+        try (StartupLoadingWindow loading = StartupLoadingWindow.openWithLocale("Wake up, samurai.", Locale.ENGLISH)) {
             final Dialog window = awaitWindow();
             EventQueue.invokeAndWait(() -> {
                 assertTrue(window.isUndecorated());
@@ -49,9 +51,31 @@ class StartupLoadingWindowTest {
                 if (window.isAlwaysOnTopSupported()) assertTrue(window.isAlwaysOnTop());
             });
             loading.phase(StartupLoadingWindow.Phase.PLUGINS);
-            awaitDescription(window, "插件", "plugins");
+            awaitDescription(window, "Loading plugins");
         }
         assertNoWindow();
+    }
+
+    /**
+     * Every shipped language renders its own wording: Japanese, Korean and Traditional Chinese
+     * operators previously read the Simplified Chinese or English progress text.
+     */
+    @Test
+    void progressTextFollowsTheWindowLocale() throws Exception {
+        final List<Map.Entry<Locale, String>> expected = List.of(
+                Map.entry(Locale.forLanguageTag("ja"), "プラグインを読み込んでいます…"),
+                Map.entry(Locale.forLanguageTag("ko"), "플러그인을 불러오는 중…"),
+                Map.entry(Locale.forLanguageTag("zh-Hans"), "正在加载插件…"),
+                Map.entry(Locale.forLanguageTag("zh-Hant"), "正在載入外掛…"));
+        for (final Map.Entry<Locale, String> entry : expected) {
+            try (StartupLoadingWindow loading =
+                    StartupLoadingWindow.openWithLocale("Wake up, samurai.", entry.getKey())) {
+                final Dialog window = awaitWindow();
+                loading.phase(StartupLoadingWindow.Phase.PLUGINS);
+                awaitDescription(window, entry.getValue());
+            }
+            assertNoWindow();
+        }
     }
 
     @Test
@@ -75,11 +99,11 @@ class StartupLoadingWindowTest {
 
     @Test
     void hostDetectionTimeoutRemainsVisibleUntilDismissed() throws Exception {
-        try (StartupLoadingWindow loading = StartupLoadingWindow.open()) {
+        try (StartupLoadingWindow loading = StartupLoadingWindow.openWithLocale("Wake up, samurai.", Locale.ENGLISH)) {
             final Dialog window = awaitWindow();
             loading.phase(StartupLoadingWindow.Phase.TIMED_OUT);
             loading.phase(StartupLoadingWindow.Phase.INITIALIZING);
-            awaitDescription(window, "超时", "timed out");
+            awaitDescription(window, "Startup wait timed out");
             EventQueue.invokeAndWait(() -> assertTrue(window.isShowing()));
         }
         assertNoWindow();
@@ -87,11 +111,11 @@ class StartupLoadingWindowTest {
 
     @Test
     void failureStopsProgressAndUserCanDismissWithoutStoppingBootstrap() throws Exception {
-        try (StartupLoadingWindow loading = StartupLoadingWindow.open()) {
+        try (StartupLoadingWindow loading = StartupLoadingWindow.openWithLocale("Wake up, samurai.", Locale.ENGLISH)) {
             final Dialog window = awaitWindow();
             loading.phase(StartupLoadingWindow.Phase.FAILED);
             loading.phase(StartupLoadingWindow.Phase.PLUGINS);
-            awaitDescription(window, "失败", "failed");
+            awaitDescription(window, "failed to load");
             EventQueue.invokeAndWait(() -> window.dispatchEvent(new WindowEvent(window, WindowEvent.WINDOW_CLOSING)));
             loading.phase(StartupLoadingWindow.Phase.INTERFACE);
             assertNoWindow();
@@ -206,13 +230,13 @@ class StartupLoadingWindowTest {
 
     @Test
     void terminalMessageKeepsTheWindowCentered() throws Exception {
-        try (StartupLoadingWindow loading = StartupLoadingWindow.open()) {
+        try (StartupLoadingWindow loading = StartupLoadingWindow.openWithLocale("Wake up, samurai.", Locale.ENGLISH)) {
             final Dialog window = awaitWindow();
             // Placement is a request to the window server and may land after the map, so sample the
             // window only once it reports the centred bounds the constructor asks for.
             final Rectangle before = awaitCentered(window, INITIAL_PLACEMENT_MINIMUM_WIDTH);
             loading.phase(StartupLoadingWindow.Phase.FAILED);
-            awaitDescription(window, "失败", "failed");
+            awaitDescription(window, "failed to load");
             final Rectangle after = awaitCentered(window, before.width);
             assertEquals(
                     before.getCenterX(), after.getCenterX(), 1.0, "A terminal message must keep the window centered");
@@ -444,18 +468,19 @@ class StartupLoadingWindowTest {
         return found.get();
     }
 
-    private static void awaitDescription(final Dialog window, final String chinese, final String english)
-            throws Exception {
+    private static void awaitDescription(final Dialog window, final String expected) throws Exception {
         final AtomicReference<String> description = new AtomicReference<>("");
         final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
         while (System.nanoTime() < deadline) {
             EventQueue.invokeAndWait(
                     () -> description.set(window.getAccessibleContext().getAccessibleDescription()));
             final String value = description.get();
-            if (value != null && (value.contains(chinese) || value.contains(english))) return;
+            if (value != null && value.contains(expected)) return;
             Thread.sleep(20);
         }
-        assertEquals(english, description.get(), "Expected startup phase was not rendered");
+        assertTrue(
+                description.get() != null && description.get().contains(expected),
+                "Expected the startup phase text to contain \"" + expected + "\", saw " + description.get());
     }
 
     /**
