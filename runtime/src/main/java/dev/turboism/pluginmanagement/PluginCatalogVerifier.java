@@ -102,6 +102,9 @@ public final class PluginCatalogVerifier {
     /** Trusted production key ID for the official Plugin Directory v2 catalog. */
     public static final String PRODUCTION_KEY_ID = "turboism-official-v1";
 
+    /** Pre-trusted rotation key ID for zero-downtime migration to v2 catalog signing. */
+    public static final String PRODUCTION_KEY_ID_V2 = "turboism-official-v2";
+
     private static final Pattern KEY_ID_PATTERN = Pattern.compile("[a-z0-9]+(?:-[a-z0-9]+)*");
     private static final Pattern PLUGIN_ID_PATTERN = Pattern.compile("[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)+");
     private static final Pattern KEBAB_PATTERN = Pattern.compile("[a-z0-9]+(?:-[a-z0-9]+)*");

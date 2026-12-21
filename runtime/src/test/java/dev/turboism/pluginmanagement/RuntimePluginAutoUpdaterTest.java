@@ -70,6 +70,7 @@ final class RuntimePluginAutoUpdaterTest {
     void bundledProductionKeyVerifiesSignedProductionCatalogAndTamperedSignatureIsRejected() throws Exception {
         final PluginCatalogVerifier productionVerifier = new PluginCatalogVerifier();
         assertTrue(productionVerifier.trustedKeys().containsKey(PluginCatalogVerifier.PRODUCTION_KEY_ID));
+        assertTrue(productionVerifier.trustedKeys().containsKey(PluginCatalogVerifier.PRODUCTION_KEY_ID_V2));
 
         final byte[] prodCatalog =
                 "{\"format\":\"turboism.plugin.catalog\",\"schemaVersion\":2,\"catalogVersion\":1,\"publishedAt\":\"2026-08-16T08:48:40Z\",\"plugins\":[]}"
