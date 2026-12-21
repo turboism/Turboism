@@ -108,6 +108,7 @@ public final class AutoMeshFrameworkValidationProbe implements CubismPlugin {
 
     /** Validation-only algorithm that appends one vertex no triangle references. */
     static final String ORPHAN_ALGORITHM_ID = "probe.orphan-vertex";
+
     static final String NATIVE_ALGORITHM_ID = AutoMeshAlgorithm.NATIVE_ALGORITHM_ID;
 
     /**
@@ -788,7 +789,8 @@ public final class AutoMeshFrameworkValidationProbe implements CubismPlugin {
                     original.positions().toString(),
                     geometry.positions().subList(0, original.positions().size()).toString(),
                     statusOf(original.positions()
-                            .equals(geometry.positions().subList(0, original.positions().size()))));
+                            .equals(geometry.positions()
+                                    .subList(0, original.positions().size()))));
             final ArtMeshAuthoringSnapshot after = authoringOf(id);
             final List<String> counts = vertexCounts(after);
             record(
@@ -805,8 +807,7 @@ public final class AutoMeshFrameworkValidationProbe implements CubismPlugin {
                     "orphan.undoRestores",
                     AutoMeshGeometryDigest.of(original),
                     AutoMeshGeometryDigest.of(awaitGeometry(id, AutoMeshGeometryDigest.of(original))),
-                    statusOf(AutoMeshGeometryDigest.of(geometryOf(id))
-                            .equals(AutoMeshGeometryDigest.of(original))));
+                    statusOf(AutoMeshGeometryDigest.of(geometryOf(id)).equals(AutoMeshGeometryDigest.of(original))));
         } finally {
             registration.close();
             restoreGeometry(id, original);
@@ -837,7 +838,8 @@ public final class AutoMeshFrameworkValidationProbe implements CubismPlugin {
         }
         return onUi(() -> {
             try {
-                for (final Drawable drawable : context.cubism().model().active().drawables().all()) {
+                for (final Drawable drawable :
+                        context.cubism().model().active().drawables().all()) {
                     if (!drawable.geometry().triangleIndices().isEmpty()) {
                         return Optional.of(drawable);
                     }
@@ -867,8 +869,7 @@ public final class AutoMeshFrameworkValidationProbe implements CubismPlugin {
                     positions.add(triangleCentroid(source.positions(), source.triangleIndices()));
                     uvs.add(triangleCentroid(source.uvs(), source.triangleIndices()));
                     return new AutoMeshResult.Success(
-                            new ArtMeshGeometry(positions, uvs, source.triangleIndices()),
-                            "one unreferenced vertex");
+                            new ArtMeshGeometry(positions, uvs, source.triangleIndices()), "one unreferenced vertex");
                 });
     }
 
@@ -877,9 +878,7 @@ public final class AutoMeshFrameworkValidationProbe implements CubismPlugin {
         final Point2 first = points.get(indices.get(0));
         final Point2 second = points.get(indices.get(1));
         final Point2 third = points.get(indices.get(2));
-        return new Point2(
-                (first.x() + second.x() + third.x()) / 3.0f,
-                (first.y() + second.y() + third.y()) / 3.0f);
+        return new Point2((first.x() + second.x() + third.x()) / 3.0f, (first.y() + second.y() + third.y()) / 3.0f);
     }
 
     // --- g. Selector row ---------------------------------------------------
