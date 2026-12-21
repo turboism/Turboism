@@ -15,6 +15,7 @@ Turboism 的所有重要变更都记录在本文件中。
 - 自动网格 SDK 新增 `AutoMeshCompute.computeBatch`，算法可在单次运行中协调所有选中目标。
 - `AutoMeshAlgorithmRegistry` 新增参数与预设控制方法：`parameterValues`、`presets`、`selectedPresetName`、`selectPreset`、`setParameterValue` 与 `setParameterValues`。
 - 自动网格 SDK 新增 `AlgorithmParameterDescriptor.ObjectParameter`、`ArrayParameter` 与 `MapParameter`，支持严格规范的 JSON 值、组合默认值、受限集合大小以及类型化嵌套 XML 持久化。
+- 插件市场现在显示与 Turboism 网页插件目录共享的下载量和点赞数。桌面端安装与更新插件时会异步上报下载量，点击爱心按钮可为当前安装切换持久点赞状态。
 
 ### 变更
 
