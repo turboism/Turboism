@@ -55,6 +55,8 @@ SYNTHETIC_STAGE_FILES = (
     "turboism.ico",
     "turboism.png",
     "retired-plugins.txt",
+    "install-script-engine.ps1",
+    "script-engine.json",
     "managed-graal.json",
     "README.txt",
     "README.zh.txt",

@@ -469,12 +469,13 @@ for index, p in enumerate(plugins):
             render_plugin_readme_rtf(p, locale)
         )
 
-# Reject retired GraalJS script-engine artifacts in the staging directory.
-for _retired in ("script-engine.json", "install-script-engine.ps1"):
-    if (stage / _retired).exists() or (stage / _retired).is_symlink():
-        sys.exit(f"error: standard payload contains retired script engine file: {_retired}")
+# Retired script-engine root names stay as signed compatibility shims; real GraalJS libraries are rejected.
+for _compat in ("script-engine.json", "install-script-engine.ps1"):
+    _path = stage / _compat
+    if not _path.is_file() or _path.is_symlink():
+        sys.exit(f"error: standard payload is missing compatibility shim: {_compat}")
 for _jar in sorted((stage / "graal" / "lib").glob("*.jar")):
-    if _jar.name.startswith(("graal-host-", "js-isolate-", "polyglot-", "truffle-api-")):
+    if _jar.name.startswith(("js-isolate-", "polyglot-", "truffle-api-")):
         sys.exit(f"error: standard payload contains retired GraalJS artifact: {_jar.name}")
 core_payload = [("turboism-agent.jar", stage / "turboism-agent.jar")]
 core_payload.extend(
@@ -490,6 +491,8 @@ core_payload.extend([
     ("cubism-launch-common.ps1", stage / "cubism-launch-common.ps1"),
     ("install-managed-graal.ps1", stage / "install-managed-graal.ps1"),
     ("retired-plugins.txt", stage / "retired-plugins.txt"),
+    ("install-script-engine.ps1", stage / "install-script-engine.ps1"),
+    ("script-engine.json", stage / "script-engine.json"),
     ("managed-graal.json", stage / "managed-graal.json"),
     ("turboism.ico", stage / "turboism.ico"),
     ("turboism.png", stage / "turboism.png"),

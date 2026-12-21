@@ -59,6 +59,16 @@ def client_policy(enabled: bool = True, endpoint: str = ENDPOINT) -> dict:
     return {"schemaVersion": 1, "enabled": enabled, "endpoint": endpoint}
 
 
+def compatibility_shim_jar() -> bytes:
+    data = io.BytesIO()
+    with zipfile.ZipFile(data, "w") as jar:
+        jar.writestr(
+            "META-INF/MANIFEST.MF",
+            "Manifest-Version: 1.0\r\nTurboism-Framework-Layout-Shim: true\r\n\r\n",
+        )
+    return data.getvalue()
+
+
 def agent_jar(
     public: bytes, policy: dict | None = None, keyring: dict | None = None
 ) -> bytes:
@@ -165,9 +175,14 @@ class Workspace:
             name: b"payload:" + name.encode("ascii") + b"\n"
             for name in POLICY["frameworkRootFiles"]
         }
+        for name in POLICY.get("compatibilityRootFiles", []):
+            payload[name] = (
+                ROOT / "packaging/windows-installer/compatibility" / name
+            ).read_bytes()
         payload["turboism-agent.jar"] = self.agent
         sdk_name = "sdk-%s.jar" % VERSION
         payload["graal/lib/" + sdk_name] = b"lib:" + sdk_name.encode("ascii") + b"\n"
+        payload["graal/lib/graal-host-%s-turboism.jar" % VERSION] = compatibility_shim_jar()
         (self.root / "gradle/verification-metadata.xml").write_text(
             "<verification-metadata>\n  <components/>\n</verification-metadata>\n",
             encoding="utf-8",

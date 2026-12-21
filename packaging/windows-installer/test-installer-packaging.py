@@ -169,11 +169,20 @@ def synthetic_test() -> None:
         verification = work / "verification-metadata.xml"
         verification.write_text("<verification-metadata><components/></verification-metadata>", encoding="utf-8")
         (stage / "graal/lib" / "sdk-0.67.0.jar").write_bytes(b"synthetic base library")
+        for name in ("install-script-engine.ps1", "script-engine.json"):
+            (stage / name).write_bytes((PACKAGE / "compatibility" / name).read_bytes())
+        with zipfile.ZipFile(stage / "graal/lib/graal-host-0.67.0-turboism.jar", "w") as shim:
+            shim.writestr(
+                "META-INF/MANIFEST.MF",
+                "Manifest-Version: 1.0\r\nTurboism-Framework-Layout-Shim: true\r\n\r\n",
+            )
         _, generated = generate(stage, work, verification)
         assert_compile_sources(generated)
         core = (generated / "payload-core.sha256").read_text(encoding="utf-8")
         extractor = (generated / "payload-extract.nsh").read_text(encoding="utf-8-sig")
-        assert "graal-host-" not in core and "graal-host-" not in extractor
+        assert "graal/lib/graal-host-0.67.0-turboism.jar" in core
+        assert "graal-host-0.67.0-turboism.jar" in extractor
+        assert all(prefix not in core and prefix not in extractor for prefix in ("js-isolate-", "polyglot-", "truffle-api-"))
         assert "graal/lib/sdk-0.67.0.jar" in core
         readme_dir = generated / "plugin-readmes"
         for index in range(len(modules)):

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import io
 import json
 import os
 import re
@@ -225,25 +226,55 @@ def verify(
     verify_event_processor_jar(dist / f"turboism-event-processor-{version}.jar")
 
 
+COMPAT_SCRIPT_ENGINE_SCRIPT_MARKER = "# turboism-retired-script-engine-compatibility-shim"
+COMPAT_SCRIPT_ENGINE_MANIFEST = {
+    "format": "turboism.retired-script-engine",
+    "schemaVersion": 1,
+    "retired": True,
+}
+GRAAL_HOST_SHIM_MANIFEST_LINE = "Turboism-Framework-Layout-Shim: true"
+
+
 def verify_optional_engine(dist: Path, version: str, windows_stage: Path | None = None) -> None:
-    """Verify standard ZIP SDK payload integrity and absence of retired GraalJS script engine files."""
+    """Verify SDK payload integrity and retired-GraalJS self-update compatibility shims."""
     del windows_stage
     retired_prefixes = (
-        "graal/lib/graal-host-",
         "graal/lib/js-isolate-",
         "graal/lib/polyglot-",
         "graal/lib/truffle-api-",
     )
-    with zipfile.ZipFile(dist / f"turboism-{version}.zip") as standard:
+    archive = dist / f"turboism-{version}.zip"
+    with zipfile.ZipFile(archive) as standard:
         names = standard.namelist()
         if len(names) != len(set(names)):
             raise ValueError("standard ZIP contains duplicate entries")
-        if "script-engine.json" in names or "install-script-engine.ps1" in names:
-            raise ValueError("standard package contains retired GraalJS engine installer files")
         if any(name.startswith(retired_prefixes) for name in names):
             raise ValueError("standard package contains retired GraalJS host artifacts")
         if f"graal/lib/sdk-{version}.jar" not in names:
             raise ValueError(f"standard package is missing graal/lib/sdk-{version}.jar")
+        for shim in ("install-script-engine.ps1", "script-engine.json"):
+            if shim not in names:
+                raise ValueError(f"standard package is missing compatibility shim: {shim}")
+        script_lines = standard.read("install-script-engine.ps1").decode("utf-8").splitlines()
+        if not script_lines or script_lines[0] != COMPAT_SCRIPT_ENGINE_SCRIPT_MARKER:
+            raise ValueError("standard package contains invalid script-engine compatibility script")
+        try:
+            manifest = json.loads(standard.read("script-engine.json").decode("utf-8"))
+        except (UnicodeError, ValueError) as failure:
+            raise ValueError("standard package contains invalid script-engine compatibility manifest") from failure
+        if manifest != COMPAT_SCRIPT_ENGINE_MANIFEST:
+            raise ValueError("standard package contains invalid script-engine compatibility manifest")
+        expected_shim = f"graal/lib/graal-host-{version}-turboism.jar"
+        host_entries = [name for name in names if name.startswith("graal/lib/graal-host-")]
+        if host_entries != [expected_shim]:
+            raise ValueError(f"standard package is missing compatibility shim: {expected_shim}")
+        try:
+            with zipfile.ZipFile(io.BytesIO(standard.read(expected_shim))) as shim_jar:
+                manifest_text = shim_jar.read("META-INF/MANIFEST.MF").decode("utf-8")
+        except (KeyError, UnicodeError, zipfile.BadZipFile) as failure:
+            raise ValueError("standard package contains invalid Graal host compatibility shim") from failure
+        if GRAAL_HOST_SHIM_MANIFEST_LINE not in manifest_text.replace("\r\n", "\n").splitlines():
+            raise ValueError("standard package contains invalid Graal host compatibility shim")
 
 
 def artifact_manifest(
