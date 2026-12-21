@@ -8,6 +8,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+
+- Auto Mesh now writes the geometry an algorithm returns as it is and no longer rejects a degenerate triangle or an unreferenced vertex. Only a layout without vertices or without triangles stops the write, so the shape, coverage and deformation quality of a generated mesh belong to the algorithm.
+
 ## [0.70.17] - 2026-12-21
 
 ### Added

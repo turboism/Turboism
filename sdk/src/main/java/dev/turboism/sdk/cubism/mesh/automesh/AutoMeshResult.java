@@ -22,7 +22,10 @@ public sealed interface AutoMeshResult
      * <p>{@code positions()} and {@code uvs()} use the ArtMesh source base position space and UV
      * space supplied by the request. The runtime writes both directly into the target and derives
      * every stored keyform from that layout. The geometry must carry at least one vertex and one
-     * triangle, no degenerate triangle, and no unreferenced vertex.</p>
+     * triangle; triangle shape, vertex coverage and every other property of the result belong to
+     * the algorithm, and the runtime writes them as returned. The write passes the returned points
+     * and unique triangle edges to the Editor, which derives the final triangulation; an
+     * unreferenced interior point therefore joins the surface instead of staying disconnected.</p>
      */
     record Success(ArtMeshGeometry geometry, String diagnosticSummary) implements AutoMeshResult {
 
