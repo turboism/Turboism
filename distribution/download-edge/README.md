@@ -76,7 +76,7 @@ Do not enable until all deployment gates pass.
 - Check the existing `/files` endpoint is byte-for-byte compatible and the
   legacy updater still passes its contract tests.
 - Confirm exactly one official download start through the 302, with the same
-  30-minute dedup rules; direct CDN GETs **do not increment** the counter.
+  24-hour dedup rules; direct CDN GETs **do not increment** the counter.
 - Withdraw a canary release and verify **new cache MISSes deny it** immediately;
   use a **Worker-cache purge by tag** (e.g. `turboism-stable-<sha256>`)
   or exact URL/path prefix for cached bytes and confirm cached HITs are

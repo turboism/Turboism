@@ -34,7 +34,7 @@ Updates. Official counters survive deployments in the existing SQLite registry.
 A successful full GET or a 206 starting at byte zero counts as a request start,
 not a completed download or a unique user. HEAD, 304, failed requests, checksum
 files and nonzero resume ranges are excluded. Repeated starts for the same asset,
-Cloudflare-provided IP and user agent within a sliding 30-minute window count
+Cloudflare-provided IP and user agent within a fixed 24-hour window from the first start count
 once. Same-network/same-UA clients can be grouped; deliberate abuse is not fully
 prevented. This is a request statistic, not a licensing or security mechanism.
 

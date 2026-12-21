@@ -45,12 +45,12 @@ API. Drafts and plugin tags are excluded; prerelease flags must match tags.
 ## Synchronization and security
 
 A SQLite-backed Durable Object persists snapshots and coalesces refreshes.
-Cloudflare Cron checks for stale data every 15 minutes. First use initializes the registry.
+Cloudflare Cron checks hourly. Public reads refresh after one hour. Failed fallback
+attempts back off in memory for 10, 20, 40, then 60 minutes without persisting failed snapshots. First use initializes the registry.
 GitHub's `notify-release-api.yml` requests an immediate refresh after release
 publication/changes or after the protected publisher finishes. The notification
 uses verified GitHub OIDC (repository ID, audience, workflow, ref, expiry and RSA
-signature), so no shared API secret is needed. The notifier also runs every ten
-minutes and lends its short-lived, `contents: read` job token to that refresh's
+signature), so no shared API secret is needed. The notifier also runs hourly and lends its short-lived, `contents: read` job token to that refresh's
 fixed GitHub API requests. The token is never persisted, included in mirror
 downloads or forwarded through redirects. This avoids relying on anonymous
 Cloudflare egress quotas; anonymous refresh remains a fallback. An optional Worker
