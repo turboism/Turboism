@@ -85,7 +85,10 @@ jobs:
       channel: ${{ needs.preflight.outputs.channel }}
       version: ${{ needs.preflight.outputs.version }}
   build:
-    needs: [preflight, allocate-build, windows-release-verification]
+    # Native Windows verification reads the source, not the candidate payload, so it
+    # runs beside this job instead of in front of it. Publication and promotion wait
+    # for it; see sign-framework-update, verify-release-candidate and publish-nightly.
+    needs: [preflight, allocate-build]
     permissions:
       contents: read
     env:
@@ -94,6 +97,7 @@ jobs:
       TURBOISM_BUILD_VERSION: ${{ needs.allocate-build.outputs.build_version }}
       TURBOISM_BUILD_CHANNEL: ${{ needs.allocate-build.outputs.build_channel }}
       ORG_GRADLE_PROJECT_turboismRelease: 'true'
+      ORG_GRADLE_PROJECT_runtimeTestForks: '2'
     if: needs.preflight.outputs.should_build == 'true' && needs.preflight.outputs.build_mode == 'full'
     runs-on: ubuntu-22.04
     timeout-minutes: 60
@@ -174,7 +178,7 @@ jobs:
           path: |
             ~/.gradle/caches/build-cache-1
             ~/.gradle/caches/turboism-sdk-reference-v1
-          key: turboism-gradle-build-cache-v1-${{ github.workflow }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: turboism-gradle-build-cache-v1-${{ github.workflow }}-${{ github.sha }}
           restore-keys: |
             turboism-gradle-build-cache-v1-${{ github.workflow }}-${{ github.sha }}-
             turboism-gradle-build-cache-v1-Unified build channel checks-release-gates-${{ github.sha }}-
@@ -214,6 +218,16 @@ jobs:
           else
             FRAMEWORK_UPDATES_ENABLED=false python3 scripts/release/prepare-framework-client.py --output-dir "$resource_dir"
           fi
+
+      - name: Verify bundled plugin versions
+        run: |
+          ./gradlew --no-daemon stageInstallerPayload \
+            -PinstallerVersion="${{ steps.version.outputs.version }}" \
+            -PturboismRelease=true \
+            --console=plain
+          python3 scripts/release/prepare-market-release.py \
+            --verify-bundled build/windows-installer/staging/plugins \
+            --catalog https://plugin.turboism.dev/api/v2/catalog.json
 
       - name: Run release verification
         run: |
@@ -257,12 +271,6 @@ jobs:
             --windows-stage build/windows-installer/staging \
             --manifest-output build/release-orchestrator/framework-artifacts.json \
             "${skip_args[@]}"
-
-      - name: Verify bundled plugin versions
-        run: |
-          python3 scripts/release/prepare-market-release.py \
-            --verify-bundled build/windows-installer/staging/plugins \
-            --catalog https://plugin.turboism.dev/api/v2/catalog.json
 
       - name: Generate deterministic release candidate
         if: needs.preflight.outputs.channel == 'stable'
@@ -441,7 +449,7 @@ jobs:
           path: |
             ~/.gradle/caches/build-cache-1
             ~/.gradle/caches/turboism-sdk-reference-v1
-          key: turboism-gradle-build-cache-v1-${{ github.workflow }}-fast-stable-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: turboism-gradle-build-cache-v1-${{ github.workflow }}-fast-stable-${{ github.sha }}
           restore-keys: |
             turboism-gradle-build-cache-v1-${{ github.workflow }}-${{ github.sha }}-
             turboism-gradle-build-cache-v1-Unified build channel checks-release-gates-${{ github.sha }}-
@@ -580,7 +588,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   sign-framework-update:
-    needs: [preflight, allocate-build, build, build-fast-stable]
+    needs: [preflight, allocate-build, build, build-fast-stable, windows-release-verification]
     # Off by default: without the repository variable the candidate build is byte-identical to today.
     # Only Stable and Beta are signed; Nightly keeps the full-package path because the feed admission
     # only accepts workflow_dispatch/release events from release-github-only.yml.
@@ -604,7 +612,7 @@ jobs:
       payload_artifact: turboism-release-payload-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
 
   verify-release-candidate:
-    needs: [preflight, allocate-build, build, build-fast-stable, sign-framework-update]
+    needs: [preflight, allocate-build, build, build-fast-stable, sign-framework-update, windows-release-verification]
     if: >-
       !failure() && !cancelled() &&
       needs.preflight.result == 'success' &&
@@ -697,8 +705,11 @@ jobs:
             -WorkRoot (Join-Path $env:RUNNER_TEMP 'release-gate-work')
 
   publish-nightly:
-    needs: [preflight, allocate-build, build]
-    if: needs.preflight.outputs.channel == 'nightly' && needs.build.result == 'success'
+    needs: [preflight, allocate-build, build, windows-release-verification]
+    if: >-
+      needs.preflight.outputs.channel == 'nightly' &&
+      needs.build.result == 'success' &&
+      needs.windows-release-verification.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     permissions:

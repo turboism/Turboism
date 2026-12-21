@@ -25,6 +25,8 @@ jobs:
   dev-check:
     name: devCheck
     runs-on: ubuntu-22.04
+    env:
+      ORG_GRADLE_PROJECT_runtimeTestForks: '2'
     steps:
       - name: Check out exact event commit
         uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a
@@ -45,7 +47,7 @@ jobs:
           path: |
             ~/.gradle/caches/build-cache-1
             ~/.gradle/caches/turboism-sdk-reference-v1
-          key: turboism-gradle-build-cache-v1-${{ github.workflow }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: turboism-gradle-build-cache-v1-${{ github.workflow }}-${{ github.sha }}
           restore-keys: |
             turboism-gradle-build-cache-v1-${{ github.workflow }}-${{ github.sha }}-
             turboism-gradle-build-cache-v1-Unified build channel checks-release-gates-${{ github.sha }}-
