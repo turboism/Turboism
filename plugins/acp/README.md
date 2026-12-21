@@ -47,7 +47,7 @@ Opens an Agent conversation window and a Settings window. Drives a user-installe
 - Launches Claude Code, Codex, and Pi through native adapters. Gemini CLI, OpenCode, Devin CLI, Antigravity, DeepSeek Harness, and custom commands use ACP.
 - Drives `initialize`, `authenticate`, `session/new`, `session/load`, `session/resume`, `session/prompt`, `session/cancel`, `session/close`, `session/list`, `session/update`, `session/request_permission`, `session/set_config_option`, and `logout` per the ACP v1 contract.
 - Attaches the Turboism MCP server as an ACP stdio MCP server so the agent can use the Cubism tools. The HTTP endpoint remains a read-only fallback for agents that only advertise HTTP MCP support.
-- Provides editable quick commands, including **Create a plugin** with links to official Turboism plugin documentation, the plugin template, and the public SDK.
+- Provides editable quick commands including **Create a plugin**, **Install and enable a plugin**, and **Submit a plugin** for Java plugins, Python plugins, and Python scripts, with links to official Turboism plugin documentation, the Python SDK, packaging, local enablement, and the Plugin Directory submission wizard.
 - Detects the agent executable on PATH and in common install locations, and persists a small amount of plugin-owned state (selected agent, custom command, durable session id, initial instructions).
 
 ## Requirements and compatibility
@@ -75,7 +75,16 @@ Full matrix: [compatibility matrix](../../compatibility/cubism/plugins.md)
 3. Select the model and reasoning effort in the composer. Use the switch above it to control project access. Green **Read** blocks edits through the ACP bridge. Orange **Write** allows edits such as parameter binding. ACP remembers this choice across sessions.
 4. Use **+** to select files or images, or paste clipboard images/files with Ctrl/Cmd+V. Plain text paste and copy/cut keep their normal behavior. Review or remove attachment chips before sending; attachment-only prompts are supported.
 5. Use the menu next to **Read/Write** to choose when the agent asks for approval. Open Settings for sign-in and initial instructions. The guide opens on first use. Select **Guide** in the status bar or Settings footer to reopen it. Page 2 explains the controls and project access.
-6. Use **Quick commands** for common modeling tasks. **Create a plugin** starts a Turboism plugin development request that directs the agent to the bundled plugin guide, official documentation, the plugin template, and the public SDK.
+6. Use **Quick commands** for common modeling tasks. **Create a plugin** starts a Turboism extension request for a Java plugin, Python plugin, or Python script. **Install and enable a plugin** packages and guides local installation and enablement. **Submit a plugin** runs submission preflight and prepares the Plugin Directory upload.
+
+### Plugin authoring, enablement, and upload
+
+- **Write with ACP**: Use **Create a plugin** or ask the agent directly. The agent reads `turboism://guides/plugin-development`, follows the official documentation and public SDK, and writes files in a local project folder. Java plugins build against `dev.turboism:sdk` with `compileOnly`. Python plugins and scripts use Python 3.10+ and the generated `turboism-sdk`.
+- **Python manifests**: A Python plugin uses `plugin.json` with `"schemaVersion": 2`, `"language": "py"`, and a relative `entry` file or `entry: "file.py:Symbol"`. A Python script uses `script.json` with `"schemaVersion": 2` under `<turboism.home>/scripts/<script-dir>/`.
+- **Package the result**: Java plugins produce a JAR from the template Gradle build. Python plugins produce a ZIP with `plugin.json` at the root or inside one top-level folder. The runtime validates the manifest, permissions, API range, and entry file before installation and rejects unsafe ZIP paths.
+- **Enable the plugin**: Open **Turboism → Manage Plugins…** and choose **Install** to select the JAR or ZIP. Confirm the local/unverified-source prompt. A plugin that declares `hotReload` can apply immediately; other plugins require a Cubism restart. Use **Enable** or **Disable** to change the desired state and confirm the effective state after restart. For a user-approved manual Python fallback, copy the complete plugin folder under `<turboism.home>/plugins/<plugin-dir>/`, ensure the plugin ID is not in `disabledPlugins`, and restart Cubism. Scripts need no enablement action; place the script folder under `<turboism.home>/scripts/` and invoke it through `ScriptService`.
+- **Submit or upload the plugin**: Use **Submit a plugin** to run preflight checks for ID, version, manifest, language, permissions, license, README, compatibility, and test evidence. Upload the package at [the Plugin Directory submission page](https://turboism.dev/plugins/submit) with direct package upload or GitHub Release import. The wizard runs preflight and opens a review pull request. The directory is curated; submission does not guarantee listing. For a Python package type that the wizard does not accept, open a candidate issue in the Turboism GitHub repository with the package and source link.
+- **Approval boundary**: The agent must ask before it writes outside the project, enables a local plugin, or uploads a package to an external service. ACP never receives GitHub credentials from the browser sign-in.
 
 ### Images and files
 
@@ -148,6 +157,7 @@ OpenCode 1.15.13 can hide a provider authentication failure behind `end_turn` an
 
 ### 0.68.30
 
+- Add **Install and enable a plugin** and **Submit a plugin** quick commands and update **Create a plugin** for Java plugins, Python plugins, Python scripts, packaging, Manage Plugins enablement, and Plugin Directory submission.
 - Sync the ACP Target SDK selector bidirectionally with Cubism Editor and show the active target project in the window title bar.
 - Show a running-tool spinner and elapsed reply duration in the transcript.
 - Split the animated session list, transcript pane, attachment strip, and status indicator into dedicated components with hardened EDT and lifecycle behavior.

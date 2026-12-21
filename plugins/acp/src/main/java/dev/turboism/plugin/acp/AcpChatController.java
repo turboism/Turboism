@@ -72,12 +72,18 @@ final class AcpChatController implements AutoCloseable, AcpListener {
     private static final String PLUGIN_DOCS_OVERVIEW = "https://turboism.dev/docs/en/build-a-plugin/overview";
     private static final String PLUGIN_DOCS_SDK_API = "https://turboism.dev/docs/en/reference/sdk-api";
     private static final String PLUGIN_TEMPLATE = "https://github.com/turboism/turboism-plugin-template";
+    private static final String PLUGIN_SUBMIT_URL = "https://turboism.dev/plugins/submit";
     private static final String SESSION_GUIDANCE =
             "For Cubism tasks, use Turboism MCP to inspect the active document and model as needed. "
                     + "For rigging guidance, read turboism://guides/modeling-reference when available. "
                     + "For Turboism plugin development, read " + PLUGIN_DEVELOPMENT_GUIDE
                     + " when available. Follow " + PLUGIN_DOCS_OVERVIEW + " and " + PLUGIN_TEMPLATE
                     + ". Compile only against the public SDK at " + PLUGIN_DOCS_SDK_API + ". "
+                    + "Use Python 3.10+ and turboism-sdk for Python plugins and scripts. "
+                    + "Package Java plugins as JARs and Python plugins as ZIPs with plugin.json. "
+                    + "Install and enable plugins through Turboism Manage Plugins and confirm the pending or hot-reload state. "
+                    + "Submit packages at " + PLUGIN_SUBMIT_URL
+                    + " after preflight and ask for user confirmation before uploading. "
                     + "Calibrate motion to neutral proportions and visible attachments. Verify endpoint travel, physics and atlas layout. "
                     + "Use turboism.render.interpolation when available to inspect between-key occlusion and confirm parameter restoration. "
                     + "Keep private reference identifiers out of reusable guidance. "

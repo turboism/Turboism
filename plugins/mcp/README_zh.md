@@ -253,7 +253,7 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism://guides/live2d-concepts` | 内置 Live2D Cubism 核心概念参考，涵盖文件、模型对象、变形器、参数、融合变形、插值、物理、动画与 SDK 契约（`text/markdown`）。 |
 | `turboism://guides/cubism5-advanced-features` | 内置 Cubism 5 高级功能指南，涵盖胶水、蒙皮、应用 3D 旋转表现、AI 生成器、5.2 形状工具、5.3 笔刷、离屏绘制、混合模式与 VTuber SDK 5.0 限制（`text/markdown`）。 |
 | `turboism://guides/live2d-animation-reference` | 内置 Live2D 动画指南，涵盖输出路线、场景设置、关键帧、洋葱皮、曲线编辑器、跟随动作、无缝循环、物理与口型烘焙及导出（`text/markdown`）。 |
-| `turboism://guides/plugin-development` | 内置 Turboism 插件开发教程与流程，包含官方文档、公开 SDK 和插件模板链接（`text/markdown`）。 |
+| `turboism://guides/plugin-development` | 内置 Turboism 插件开发指南，涵盖 Java 插件、Python 插件与 Python 脚本、Python SDK、清单、生命周期、打包、安装、启用、插件目录提交和官方文档链接（`text/markdown`）。 |
 
 资源是某一时刻的快照。服务器当前不声明订阅或资源更新通知。
 

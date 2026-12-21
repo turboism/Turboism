@@ -143,6 +143,10 @@ quick.performance
 quick.performance.body
 quick.plugin
 quick.plugin.body
+quick.plugin.install
+quick.plugin.install.body
+quick.plugin.submit
+quick.plugin.submit.body
 quick.prompt
 quick.remove
 quick.save

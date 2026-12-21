@@ -510,6 +510,9 @@ final class AcpChatControllerTest {
             assertTrue(text.contains("turboism://guides/plugin-development"));
             assertTrue(text.contains("https://turboism.dev/docs/en/build-a-plugin/overview"));
             assertTrue(text.contains("https://turboism.dev/docs/en/reference/sdk-api"));
+            assertTrue(text.contains("turboism-sdk"));
+            assertTrue(text.contains("Python plugins"));
+            assertTrue(text.contains("https://turboism.dev/plugins/submit"));
             assertFalse(text.contains("Head_XY_Rot"));
             assertFalse(text.contains("local_fold"));
             assertTrue(text.endsWith("rename the object"));

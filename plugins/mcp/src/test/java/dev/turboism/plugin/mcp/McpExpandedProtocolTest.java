@@ -356,6 +356,10 @@ final class McpExpandedProtocolTest {
         assertTrue(pluginPromptText.contains(McpGuideResources.PLUGIN_DEVELOPMENT));
         assertTrue(pluginPromptText.contains("https://turboism.dev/docs/en/build-a-plugin/overview"));
         assertTrue(pluginPromptText.contains("https://turboism.dev/docs/en/reference/sdk-api"));
+        assertTrue(pluginPromptText.contains("Python plugin"));
+        assertTrue(pluginPromptText.contains("Python script"));
+        assertTrue(pluginPromptText.contains("plugin.json"));
+        assertTrue(pluginPromptText.contains("https://turboism.dev/plugins/submit"));
 
         final Map<String, Object> animationPrompt =
                 result(protocol.handle(request(67, "prompts/get", Map.of("name", "animate_live2d_model"))));
@@ -402,6 +406,11 @@ final class McpExpandedProtocolTest {
         assertTrue(pluginGuideText.contains("https://github.com/turboism/turboism-plugin-template"));
         assertTrue(pluginGuideText.contains("https://turboism.dev/docs/en/reference/sdk-api"));
         assertTrue(pluginGuideText.contains("compileOnly"));
+        assertTrue(pluginGuideText.contains("Python SDK"));
+        assertTrue(pluginGuideText.contains("Python plugin"));
+        assertTrue(pluginGuideText.contains("Python script"));
+        assertTrue(pluginGuideText.contains("script.json"));
+        assertTrue(pluginGuideText.contains("https://turboism.dev/plugins/submit"));
 
         final Map<String, Object> animationRead = result(guideProtocol.handle(
                 request(68, "resources/read", Map.of("uri", McpGuideResources.LIVE2D_ANIMATION_REFERENCE))));

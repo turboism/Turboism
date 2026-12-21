@@ -58,7 +58,7 @@ final class McpGuideResources {
     private static final String LIVE2D_ANIMATION_REFERENCE_DESCRIPTION =
             "Live2D animation reference for output-route selection, scene setup, keyframing, Onion Skin, Graph Editor curves, follow-through, seamless loops, physics and lip-sync baking, and export.";
     private static final String PLUGIN_DEVELOPMENT_DESCRIPTION =
-            "Turboism plugin development tutorial and workflow with official documentation, public SDK, template setup, manifest, permissions, lifecycle, tasks, tests and installation links.";
+            "Turboism plugin development workflow for Java plugins, Python plugins and Python scripts with Python SDK generation, manifests, lifecycle, packaging, installation, enablement, submission and official documentation links.";
     private static final String MIME_TYPE_MARKDOWN = "text/markdown";
 
     private static final String KEY_URI = "uri";

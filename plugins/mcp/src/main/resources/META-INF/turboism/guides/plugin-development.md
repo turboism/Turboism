@@ -1,90 +1,408 @@
 # Turboism Plugin Development Guide (Turboism MCP)
 
-Use this guide to plan, build, test, and deliver a Turboism plugin. Official documentation and the public SDK are authoritative. Read the linked official pages before you fix API details, versions, or manifests. If this summary and an official source disagree, follow the official source.
+Use this guide to choose, write, package, test, install, enable, and submit a Turboism plugin.
+Official documentation and the public SDK are authoritative. The repository runtime source defines Python runtime behavior when the public documentation site does not cover it.
+Read the linked official pages before you fix API details, versions, or manifests.
 
 ## Official sources
 
 | Source | Use |
 |---|---|
-| [Build a plugin overview](https://turboism.dev/docs/en/build-a-plugin/overview) | Entry page for extension paths and the six-step first-plugin tutorial. |
-| [LLM coding context](https://turboism.dev/docs/en/build-a-plugin/llm-coding-context) | Vendor-neutral brief, project boundaries, and verification expectations for LLM-assisted work. |
-| [Quick start](https://turboism.dev/docs/en/build-a-plugin/quick-start) | Standalone template setup, Java 17 build, and minimal plugin skeleton. |
-| [Build your first plugin](https://turboism.dev/docs/en/build-a-plugin/first-plugin) | Guided tutorial from template to installed, tested plugin. |
+| [Build a plugin overview](https://turboism.dev/docs/en/build-a-plugin/overview) | Entry page for extension paths and the first-plugin tutorial. |
+| [LLM coding context](https://turboism.dev/docs/en/build-a-plugin/llm-coding-context) | Vendor-neutral brief, project boundaries, and verification expectations. |
+| [Quick start](https://turboism.dev/docs/en/build-a-plugin/quick-start) | Standalone Java plugin template setup and minimal skeleton. |
+| [Build your first plugin](https://turboism.dev/docs/en/build-a-plugin/first-plugin) | Guided Java plugin tutorial from template to installed, tested plugin. |
 | [Plugin interfaces](https://turboism.dev/docs/en/build-a-plugin/plugin-interfaces) | Services, actions, menus, settings, and events. |
-| [Plugin manifest and packaging](https://turboism.dev/docs/en/build-a-plugin/manifest) | Descriptor schema, permissions, resources, i18n, packaging, and installation. |
-| [Key mechanisms](https://turboism.dev/docs/en/build-a-plugin/key-mechanisms/lifecycle-and-cleanup) | Lifecycle and cleanup, permissions and availability, threads and tasks, and load failures. |
+| [Plugin manifest and packaging](https://turboism.dev/docs/en/build-a-plugin/manifest) | Java plugin descriptor schema, permissions, resources, i18n, and packaging. |
+| [Key mechanisms](https://turboism.dev/docs/en/build-a-plugin/key-mechanisms/lifecycle-and-cleanup) | Lifecycle, cleanup, permissions, availability, threads, tasks, and load failures. |
 | [SDK API guide](https://turboism.dev/docs/en/reference/sdk-api) | Public SDK architecture, object model, and version admission. |
-| [Generated API reference](https://turboism.dev/docs/en/reference/generated-api) | Current public API signatures. |
-| [Plugin template](https://github.com/turboism/turboism-plugin-template) | Official standalone project template and setup scripts. |
-| [SDK source and plugin author guide](https://github.com/turboism/Turboism/tree/main/sdk) | Public SDK modules, contracts, and the repository [Plugin Author Guide](https://github.com/turboism/Turboism/blob/main/sdk/plugin-author-guide.md). |
+| [Plugin template](https://github.com/turboism/turboism-plugin-template) | Standalone Java plugin project template. |
+| [SDK source and plugin author guide](https://github.com/turboism/Turboism/tree/main/sdk) | Public SDK modules, contracts, and repository annotations. |
+| [Python SDK and scripting setup](https://github.com/turboism/Turboism/blob/main/docs/en/README.md#python-sdk--scripting) | Python 3.10+ setup and script entry rules. |
+| [Plugin Directory submission](https://turboism.dev/plugins/submit) | Direct package upload or GitHub Release import with preflight and review. |
+| [Plugin Directory](https://turboism.dev/plugins) | Curated plugin catalog and listing policy. |
 
-## 1. Confirm the extension path
+## 1. Choose the extension path
 
-Choose the path before you scaffold a project:
+Confirm the requested path before you scaffold a project.
 
-- **Java plugin**: in-process JAR with the public SDK lifecycle, manifest, permissions, and services. Use this path for a Turboism plugin by default.
-- **Python script**: out-of-process Python 3.10+ script (`turboism-sdk`) that a plugin discovers through `PluginContext.scripts()` and runs explicitly through `ScriptService`. Discovery alone does not run a script.
-- **MCP**: first-party loopback server for trusted external clients. It is not an in-process plugin API.
-- **ACP**: first-party chat window that connects a user-installed agent to Turboism MCP. It is not an in-process plugin API.
+| Path | Runtime model | Use it for |
+| :--- | :--- | :--- |
+| Java plugin | In-process Java 17 JAR with the public SDK lifecycle, manifest, permissions, and services. | Deep in-process integration, Java services, Swing/AWT UI contributions, per-frame hooks, and event subscribers. |
+| Python plugin | Out-of-process Python 3.10+ lifecycle worker with full `.pyi` stubs and the `turboism` SDK. | Fast local plugin development, automation, editable Python packages, and services with persistent callbacks. |
+| Python script | One-shot out-of-process Python execution managed by a host plugin. | Bounded project automation and repeatable tasks that a plugin invokes through `ScriptService.run`. |
+| MCP | First-party loopback server for trusted external clients. | External agent and tool access. It is not an in-process plugin API. |
+| ACP | First-party agent chat window that connects a user-installed agent to Turboism MCP. | Conversation and workflow control. It is not an in-process plugin API. |
 
-Do not substitute one path for another. Ask the user to confirm the target when the request is ambiguous.
+- Do not substitute one path for another. Ask the user to choose when the request is ambiguous.
+- Python workers run in a separate CPython process. Every SDK call passes a permission check in the host.
+- Discovery alone never runs a script or plugin callback.
 
-## 2. Read the current contract
+## 2. Python SDK and runtime
 
-Read the official LLM coding context and the relevant official pages before planning code. Inspect the current public SDK and template instead of relying on memory or old examples. Follow this repository's contribution guidance when you work inside Turboism itself.
+### 2.1 Runtime setup
 
-Keep these hard boundaries:
+- Use Python 3.10 or later. Configure or verify the interpreter in **Settings → Performance**.
+- The runtime resolves the interpreter in this order:
+  1. The `turboism.python.executable` system property.
+  2. The managed interpreter under `<turboism.home>/python/runtime/` or `<turboism.home>/python/venv/`.
+  3. The `TURBOISM_PYTHON_EXECUTABLE` environment variable.
+  4. `python3` or `python` on the system `PATH`.
+- Set `-Dturboism.python.enabled=false` to disable the Python host.
+- Run one worker process for Python operations. Workers use authenticated local IPC, MessagePack frames, and shared-memory arrays.
+- Python objects use snake_case wrappers over the generated Java SDK. Install the generated package for full type hints in an external editor.
 
-- Target Java 17.
-- Compile only against the public SDK (`sdk/`).
-- Declare the SDK dependency as `compileOnly`. Put the event processor on `annotationProcessor`. Do not bundle either JAR.
-- Do not depend on runtime internals, `com.live2d.*` classes, another plugin's private implementation, reflection bridges, or native handles.
-- Verify version ranges, capabilities, permissions, and session state separately. One check does not prove another.
+### 2.2 Install the Python SDK
 
-## 3. Scaffold the project
+- For an external Python project, install the published package:
 
-1. Start from the [official template](https://github.com/turboism/turboism-plugin-template) with **Use this template** or `git clone`.
-2. Run the setup script for the target channel:
-   - Linux or macOS: `./scripts/setup.sh --channel stable`
-   - Windows: `.\scripts\setup.ps1 -Channel stable`
-3. Enter the reverse-domain plugin ID, display name, package name, and author. The script renames the scaffold, writes `META-INF/turboism/cubism-versions.json`, and downloads and verifies `turboism-sdk-<version>.jar` and `turboism-event-processor-<version>.jar` into `libs/`.
-4. Confirm the downloaded SDK version in `gradle.properties` and in the JAR filenames.
-5. For an in-repository module, add `include("plugins:my-plugin")` to `settings.gradle.kts` and follow [Quick start](https://turboism.dev/docs/en/build-a-plugin/quick-start).
+```bash
+python -m pip install turboism-sdk
+```
 
-Do not create a plugin by renaming an arbitrary JAR or ZIP. Build the JAR with Gradle.
+- Add the optional scientific extra for zero-copy NumPy shared-memory views:
 
-## 4. Implement the plugin
+```bash
+python -m pip install "turboism-sdk[scientific]"
+```
 
-Follow the official [manifest](https://turboism.dev/docs/en/build-a-plugin/manifest), [interfaces](https://turboism.dev/docs/en/build-a-plugin/plugin-interfaces), and [key mechanisms](https://turboism.dev/docs/en/build-a-plugin/key-mechanisms/lifecycle-and-cleanup) pages for the complete rules. Keep these checks:
+- Inside this repository, generate the Python package and PEP 621 distribution layout:
 
-- **Descriptor**: Provide `META-INF/turboism/plugin.json` with `format: "turboism.plugin.meta"`. Use a supported schema version and the fields required by that schema. Keep `id`, entrypoint class names, resource roots, localization catalogs, and Cubism sidecar identity consistent.
-- **Entrypoint**: Use a public class with a public no-argument constructor that implements `TurboismPlugin` or a subinterface. Define lifecycle methods `init`, `enable`, `disable`, and `shutdown`.
-- **Lifecycle and cleanup**: Register contributions on enable and close them on disable. Enroll returned `Registration` handles in `context.disposableScope()`. Re-enable must register them again.
-- **Permissions**: Declare only the permissions that called SDK services need. Include the correct scope and a concrete reason. Use the canonical SDK permission catalog and the official manifest page.
-- **Services and availability**: Resolve optional services through `PluginContext.services()` and `PluginServiceDirectory`. Handle `find` returning an empty value, `require` failure, and the `unavailable()` sentinel. Do not assume presence proves every version-routed call works.
-- **Threads and tasks**: Lifecycle calls run on a worker lane, not the Swing event dispatch thread. Synchronize shared state. Use `UiScheduler` for UI work, `PluginTaskScheduler` for background work, and `AsyncHostReadService` for host reads. Do not wait for futures or perform blocking I/O on the event dispatch thread.
-- **Cubism versions**: Declare `supportedVersions` and `fullFeatureVersions` in `META-INF/turboism/cubism-versions.json`. Use `@CubismEditor` annotations as SDK declarations, not as proof of host availability. Probe availability and catch `CubismEditorApiUnavailableException` at feature boundaries.
-- **API range**: Set `turboismApi` to the minimum framework API that supplies every SDK member you use. Follow the official manifest docs for the valid range grammar.
-- **UI**: Support light and dark themes for every UI contribution. Check icon contrast, hover, pressed, selected, on, off, and disabled states.
-- **Events**: Use the public event bus or `@SubscribeEvent` with the annotation processor. Respect sync callback scopes for mutable before events and keep permissions and lifecycle cleanup intact.
+```bash
+./gradlew :runtime:generatePythonSdkBindings
+```
 
-When this guide and the official docs or SDK source disagree, follow the official docs and SDK source. Report uncertainty instead of inventing an API, permission ID, version, or manifest field.
+- Read the generated distribution under `build/python-sdk-dist/`. The runtime also embeds the generated `turboism` package for plugin and script workers.
+- The package includes `.pyi` stubs, `authoring_transaction`, `subscribe_event`, permission-checked SDK calls, and shared-memory views.
 
-## 5. Build, test, and verify
+### 2.3 Python SDK example
 
-- Test plugin logic without a live host through SDK interfaces and plugin-owned fakes. Cover disable/re-enable cleanup, denied permissions, absent services, unsupported versions, rejected tasks, storage or configuration errors, and event threading.
-- Build with `./gradlew build` (`gradlew.bat build` on Windows). Keep the SDK on the test runtime classpath when the build uses `compileOnly`.
-- For an in-repository module, run the focused plugin tests and metadata check:
-  `./gradlew :plugins:my-plugin:test :plugins:my-plugin:jar validatePluginMeta --console=plain`
-- In this repository, use `./gradlew devCheck` for production example compilation and metadata checks. Use `./gradlew checkExternalPluginTemplate` for the external template consumer check. Run `./gradlew checkCompletedCommit` for final acceptance when the repository expects it.
-- Install the built JAR through Turboism Plugin Management. Copy it to `<turboism.home>/plugins/` only for local debugging. Restart Cubism unless the plugin declares `lifecycle.hotReload` and meets the official prerequisites.
-- Verify real behavior in an authorized Cubism Editor environment that matches the declared versions. Compilation and unit tests do not prove host behavior. Record the environment, versions, steps, results, and missing host checks. Never modify a host installation as a shortcut for development or testing.
+```python
+from turboism import active_context, authoring_transaction
+from turboism.cubism.id import ParameterId
 
-## 6. Delivery checklist
+ctx = active_context()
+model = ctx.cubism().model().active()
+parameter = model.parameters().find(ParameterId("ParamAngleX"))
+if parameter is not None:
+    with authoring_transaction("Set test angle"):
+        parameter.set_value(15.0)
+```
 
-- The plugin uses only the public SDK with `compileOnly` and does not bundle SDK classes.
-- The descriptor, entrypoint, permissions, resources, i18n, and Cubism version sidecar match the official contracts.
-- Enable, disable, re-enable, and shutdown release every registration.
-- Tests and builds pass, and the report lists each command and result.
-- The report clearly identifies pending real-host verification and any unverified claims.
-- Official documentation and SDK links are cited instead of copied into the plugin as stale documentation.
+- Use `authoring_transaction(...)` for grouped writes that need one host transaction boundary.
+- Keep callbacks short. Use supported immutable snapshots and shared-memory arrays for bulk numerical data.
+- Declare every SDK permission that your code uses. The runtime rejects undeclared calls.
+
+## 3. Write a Python plugin
+
+### 3.1 Package layout and manifest
+
+Place a full-lifecycle Python plugin directory at `<turboism.home>/plugins/<plugin-dir>/`.
+The directory must contain a regular `plugin.json` at its root.
+
+```text
+my-python-plugin/
+  plugin.json
+  main.py
+  README.md
+  helpers.py
+```
+
+The manifest must be UTF-8 JSON with `schemaVersion: 2`.
+Use only the fields below. The manifest parser rejects unknown fields.
+
+| Field | Required | Type and rules |
+| :--- | :--- | :--- |
+| `schemaVersion` | Yes | Integer `2`. |
+| `id` | Yes | Stable dotted plugin identifier, 1–128 characters. Use reverse-domain style, such as `dev.example.angle-tools`. |
+| `name` | Yes | Display name, 1–256 characters. |
+| `version` | Yes | Plugin version string, 1–128 characters. Use SemVer for releases. |
+| `language` | Yes | `"py"`. |
+| `entry` | Yes | Relative path to the entry `.py` file. Append `:Symbol` to select an entry attribute. |
+| `description` | No | Short description, up to 2048 characters. |
+| `turboismApi` | No | API range. Default is `[0.70.0,1.0.0)`. Use the minimum API that provides every member you call. |
+| `authors` | No | List of strings or `{name, email}` objects. |
+| `license` | No | License text or identifier. Default is `Unspecified`. |
+| `website` | No | Project URL, up to 1024 characters. |
+| `permissions` | No | List of permission IDs or `{id, scope, reason}` objects. |
+| `dependencies` | No | List of `{id, versionRange, optional}` objects. |
+| `hotReload` | No | Boolean. Default is `false`. |
+| `environment` | No | `{requiresCubism, ui}` object. Default is `{requiresCubism: true, ui: "swing"}`. |
+
+- Use canonical permission IDs only. The runtime validates each ID against the public permission catalog.
+- Put `id` values in `dependencies` in the standard dotted plugin-ID form.
+- Set `hotReload: true` only when repeated `init`/`enable`/`disable`/`shutdown` cycles release every registration.
+- Keep the manifest at or below `64 KiB`.
+
+### 3.2 Entrypoints and hooks
+
+- With `entry: "main.py"`, the loader accepts one of these module forms:
+  - Module-level functions `init(context)`, `enable()`, `disable()`, and `shutdown()`.
+  - A `create_plugin()` factory that returns the plugin object.
+  - A class named `Plugin`; the loader instantiates it.
+- With `entry: "main.py:DemoPlugin"`, the loader reads `DemoPlugin`. It calls the attribute when it is callable.
+- Provide callable `init(ctx)`, `enable()`, `disable()`, and `shutdown()` hooks on the target as needed.
+- `init(ctx)` runs once during plugin initialization. Save `ctx` for later lifecycle calls.
+- `enable()` runs when the plugin starts. Register actions, menus, event subscriptions, and tasks here.
+- `disable()` runs before teardown. Close registrations and stop optional work here.
+- `shutdown()` releases plugin-owned resources. Do not use `ctx` after shutdown.
+- Register cleanup handles in the plugin context scope or close them explicitly during `disable()`.
+- Python callbacks run off the Swing event dispatch thread. Use the SDK UI and task services for UI and long work.
+
+### 3.3 Minimal Python plugin example
+
+`plugin.json`:
+
+```json
+{
+  "schemaVersion": 2,
+  "id": "dev.example.angle-tools",
+  "name": "Angle Tools",
+  "version": "1.0.0",
+  "description": "Bump the active model angle from an action.",
+  "language": "py",
+  "entry": "main.py:AngleToolsPlugin",
+  "turboismApi": "[0.70.17,1.0.0)",
+  "authors": ["Your Name"],
+  "license": "MIT",
+  "permissions": [
+    "turboism.cubism.model.read",
+    "turboism.cubism.model.write",
+    "turboism.cubism.parameter.read",
+    "turboism.action.register"
+  ]
+}
+```
+
+`main.py`:
+
+```python
+from turboism.action import Action
+from turboism.cubism.id import ParameterId
+
+
+class AngleToolsPlugin:
+    def init(self, ctx):
+        self.ctx = ctx
+        self.registration = None
+
+    def enable(self):
+        def bump(_action_context):
+            model = self.ctx.cubism().model().active()
+            parameter = model.parameters().find(ParameterId("ParamAngleX"))
+            if parameter is not None:
+                parameter.set_value(parameter.get_value() + 5.0)
+
+        self.registration = self.ctx.actions().register(
+            "example.angle.bump",
+            Action.of("example.angle.bump", "Bump Angle X", bump),
+        )
+
+    def disable(self):
+        if self.registration is not None:
+            self.registration.close()
+            self.registration = None
+
+    def shutdown(self):
+        self.ctx = None
+```
+
+- Check that permission IDs and SDK method names exist in the installed SDK version.
+- Test repeated enable/disable cycles and shutdown cleanup. The runtime logs unhandled callback exceptions.
+- Do not depend on runtime internals, host windows, reflection bridges, or another plugin's private classes.
+
+## 4. Package and install a Python plugin
+
+### 4.1 Build the ZIP package
+
+Include `plugin.json`, the entry file, helper modules, and optional `README.md`.
+
+```bash
+# Linux or macOS
+zip -r angle-tools.zip my-python-plugin
+
+# Windows PowerShell
+Compress-Archive -Path .\my-python-plugin -DestinationPath .\angle-tools.zip
+```
+
+- Put `plugin.json` at the ZIP root or inside one top-level folder. The installer unwraps one top-level folder.
+- Keep the ZIP at or below `16 MiB`. Keep the uncompressed size at or below `64 MiB` and the entry count at or below `512`.
+- Exclude `.git`, `.venv`, `__pycache__`, editor state, and build caches.
+- The ZIP must contain UTF-8 safe relative paths only. Reject traversal, absolute paths, duplicate names, and symlinks.
+- The ZIP installer validates `language`, `plugin.json`, `turboismApi`, and the entry file before install.
+- Include `README.md` when the Plugin Details view should show usage notes. Supported names include `README_zh.md`, `README.md`, `readme.md`, and `README.txt`.
+
+### 4.2 Install, enable, and verify
+
+- In Cubism Editor, open **Turboism → Manage Plugins…**.
+- Choose **Install** and select a `.jar` or `.zip` file.
+- Confirm the local/unverified-source prompt. Managed installs stage a pending change unless the plugin declares `hotReload`.
+- Restart Cubism through the same Turboism home when the install is pending.
+- Open **Manage Plugins…** and check the runtime kind (`Python` or `Java`), version, effective state, and runtime logs.
+- Use the enable or disable action to change the desired state. The runtime stores disabled IDs in `config.json` under `disabledPlugins`. The change applies on the next launch unless hot reload applies it immediately.
+- You cannot disable the framework core component.
+- For a manual Python fallback, close Cubism and place the complete plugin folder under `<turboism.home>/plugins/<plugin-dir>/`. Remove the plugin ID from `disabledPlugins` when present. Start Cubism again.
+- The default Windows installer home is `%LOCALAPPDATA%\Turboism`. A custom installation uses its selected Turboism home.
+- Do not place a symlink in `plugins/` and do not create nested plugin JAR folders.
+- Hot reload can apply install, enable, disable, and replacement without a restart. This requires `hotReload: true` and an active hot-reload coordinator. Verify cleanup and state after each hot reload.
+
+### 4.3 Use ACP to write and enable a plugin
+
+- Open **Turboism → Agent** and use the **Create a plugin** quick command.
+- Describe the task. The ACP agent reads this guide and chooses the Java plugin, Python plugin, or Python script path. It writes files in a local project folder and runs the package or test commands.
+- For Python plugins, ask the agent to include `plugin.json`, the entry module, permissions, and a ZIP package.
+- For Python scripts, ask the agent to create `script.json` and the entry file in a script folder.
+- Ask the agent to prepare the install package and report the exact path. Install managed Java JAR and Python ZIP packages with **Manage Plugins… → Install**.
+- With user-approved file access, the agent can copy a complete Python plugin directory to `<turboism.home>/plugins/`. It can also copy a script directory to `<turboism.home>/scripts/`.
+- Restart Cubism after a non-hot-reload install. Confirm that the plugin shows the enabled state in **Manage Plugins…**.
+- The agent must ask for approval before it changes files outside the project. It must also ask before it enables a local plugin or uploads a package.
+
+## 5. Python scripts
+
+### 5.1 Script directory and manifest
+
+Place each script in its own subdirectory under `<turboism.home>/scripts/`.
+
+```text
+scripts/
+  batch-angle-check/
+    script.json
+    main.py
+```
+
+`script.json` must be UTF-8 JSON with `schemaVersion: 2`.
+
+| Field | Required | Type and rules |
+| :--- | :--- | :--- |
+| `schemaVersion` | Yes | Integer `2`. |
+| `id` | Yes | Stable script ID, 1–128 characters. |
+| `name` | Yes | Display name, 1–256 characters. |
+| `version` | Yes | Version string, 1–128 characters. |
+| `language` | Yes | `"py"`. |
+| `entry` | Yes | Relative path to the entry `.py` file. |
+| `permissions` | No | List of canonical permission IDs. Scripts accept a narrower permission set than plugins. |
+| `sourceSha256` | No | Legacy field admitted for compatibility. The runtime does not require it. |
+
+- The manifest parser rejects unknown fields and duplicate script IDs.
+- Keep the manifest at or below `64 KiB` and the entry source at or below `384 KiB`.
+- The runtime admits at most `256` scripts and inspects at most `4096` directory entries.
+- Do not use absolute entry paths, symlinks, or entries outside the script directory.
+
+### 5.2 Script example
+
+`script.json`:
+
+```json
+{
+  "schemaVersion": 2,
+  "id": "demo.batch-angle-check",
+  "name": "Batch Angle Check",
+  "version": "1.0.0",
+  "language": "py",
+  "entry": "main.py",
+  "permissions": [
+    "turboism.cubism.model.read",
+    "turboism.cubism.parameter.read"
+  ]
+}
+```
+
+`main.py`:
+
+```python
+from turboism import authoring_transaction
+from turboism.cubism.id import ParameterId
+
+ctx = context
+args = args
+
+angle = float(args.get("angle", "15"))
+model = ctx.cubism().model().active()
+parameter = model.parameters().find(ParameterId("ParamAngleX"))
+if parameter is not None:
+    with authoring_transaction("Set angle from script"):
+        parameter.set_value(angle)
+    print("updated ParamAngleX")
+```
+
+- Scripts receive `context` (also available as `ctx`), `args`, `authoring_transaction`, and event subscription helpers.
+- A host plugin lists scripts through `context.scripts().list()` and invokes one through `context.scripts().run(ScriptRunRequest)`.
+- Discovery never runs a script. The host must call `run`.
+- Check the returned handle status: `SUCCEEDED`, `CANCELLED`, `REJECTED`, `TIMED_OUT`, or `FAILED`.
+- The runtime bounds script stdout and stderr. Use one-shot scripts for bounded automation and Java plugins for high-frequency in-process hooks.
+- Scripts have no enable/disable state. Remove or replace the script directory to update them.
+- Package a script as a directory or ZIP in the source repository. There is no managed script installer; copy the directory under `<turboism.home>/scripts/`.
+
+## 6. Java plugin workflow
+
+### 6.1 Scaffold and implement
+
+1. Start from the [standalone template](https://github.com/turboism/turboism-plugin-template) or create a module under `plugins/<name>`.
+2. Run `./scripts/setup.sh --channel stable` on Linux or macOS, or `.\scripts\setup.ps1 -Channel stable` on Windows.
+3. Enter the reverse-domain plugin ID, display name, package name, and author.
+4. Verify the downloaded SDK JAR version and `gradle.properties`.
+5. For an in-repository module, add `include("plugins:my-plugin")` to `settings.gradle.kts`.
+
+Keep these Java contracts:
+
+- **Descriptor**: Provide `META-INF/turboism/plugin.json` with format `turboism.plugin.meta`, schema version, ID, entrypoint classes, API range, permissions, and metadata.
+- **Compile scope**: Use `compileOnly` for `dev.turboism:sdk` and put `turboism-event-processor` on `annotationProcessor`. Do not bundle either JAR.
+- **Lifecycle**: Implement `TurboismPlugin` or a subinterface. Register contributions during `enable` and close them during `disable`. Enroll `Registration` handles in `context.disposableScope()`.
+- **Services**: Use `PluginContext.services()` and handle missing services with `find`, `require`, and `unavailable()`.
+- **Threads**: Keep blocking work off the Swing event dispatch thread. Use the SDK UI and task schedulers.
+- **Cubism versions**: Declare `supportedVersions` and `fullFeatureVersions` in `META-INF/turboism/cubism-versions.json`. Catch `CubismEditorApiUnavailableException` at feature boundaries.
+- **UI**: Support light and dark themes. Check icon states and keyboard access.
+
+### 6.2 Build and install
+
+- Build the JAR with `./gradlew build` or `.\gradlew.bat build`.
+- Keep the SDK on the test runtime classpath. Test disable/re-enable cleanup, denied permissions, absent services, unsupported versions, and event threading.
+- For an in-repository module, run `./gradlew :plugins:my-plugin:test :plugins:my-plugin:jar validatePluginMeta --console=plain`.
+- Install the JAR through **Manage Plugins… → Install**. Restart Cubism unless the manifest declares `hotReload` and the runtime applies it immediately.
+- Copy a JAR directly into `<turboism.home>/plugins/` only for local debugging. Do not nest JARs in subfolders or use symlinks.
+
+## 7. Submit or upload a plugin
+
+### 7.1 Preflight before submission
+
+- Confirm the plugin ID, version, descriptor, language, entrypoint, and permissions.
+- Confirm the `turboismApi` range and every supported Cubism Editor version.
+- Test the package with a clean build and a clean install.
+- Remove caches, secrets, local paths, and test artifacts.
+- Include a README, license, source repository URL, and support URL.
+- Record the tested Turboism version, Cubism Editor versions, steps, and results.
+
+### 7.2 Upload with the Plugin Directory wizard
+
+1. Open [the Plugin Directory submission page](https://turboism.dev/plugins/submit).
+2. Sign in with GitHub.
+3. Choose a submission mode:
+   - **Direct package upload**: Upload a supported `.jar` or `.zip` package, or drop an unpacked plugin folder. The wizard normalizes the package and continues to preflight.
+   - **GitHub Release import**: Select a source repository and a published release asset.
+4. Run preflight and review all findings. Resolve metadata, permission, compatibility, or bytecode findings before you submit.
+5. Submit the review pull request. The Plugin Directory team reviews the pull request and the artifact.
+6. Track the review status in the submission page or the pull request.
+
+### 7.3 Submit a Python plugin or feedback candidate
+
+- A Python plugin package is a ZIP with `plugin.json` at the root or in one top-level folder.
+- Keep the ZIP, source repository, `README.md`, license, and test evidence together.
+- Follow the wizard instructions for the current accepted package types.
+- When the wizard does not accept a Python package type, open a candidate issue in the [Turboism repository](https://github.com/turboism/Turboism/issues). Include the source link, release ZIP, manifest, permissions, and test evidence.
+- The Plugin Directory uses curated review. Submission does not guarantee listing, endorsement, or security certification.
+- For first-party plugins in this repository, use [docs/RELEASING.md](../../docs/RELEASING.md) and the Plugin Directory publication workflow.
+- Ask the user for confirmation before uploading a package to an external service.
+
+## 8. Delivery checklist
+
+- The chosen path matches the job: Java plugin, Python plugin, or Python script.
+- The manifest uses the correct schema and fields.
+- Every permission is necessary and declared with a reason.
+- Python code uses Python 3.10+ and the generated `turboism` SDK.
+- The Python plugin handles `init`, `enable`, `disable`, and `shutdown` cleanly.
+- The package passes build, startup, enable/disable, reload, and failure tests that apply.
+- The package contains no SDK classes, secrets, caches, symlinks, or local paths.
+- Install the plugin through **Manage Plugins…** or the documented manual fallback.
+- Verify the effective state after install and after restart.
+- Submission preflight passes before upload.
+- Real-host tests report the environment, versions, steps, and any pending checks.

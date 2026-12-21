@@ -383,7 +383,7 @@ Single property and BlendShape reads return fields directly. Use `targets` for a
 | `turboism://guides/live2d-concepts` | Bundled Live2D Cubism concepts reference for files, model objects, deformers, parameters, Blend Shapes, interpolation, physics, animation, and SDK contracts (`text/markdown`). |
 | `turboism://guides/cubism5-advanced-features` | Bundled Cubism 5 advanced-feature guide for Glue, Skinning, Apply 3D Rotation Expression, AI generators, 5.2 shape tools, 5.3 brushes, Offscreen Drawing, Blend Modes, and VTuber SDK 5.0 limits (`text/markdown`). |
 | `turboism://guides/live2d-animation-reference` | Bundled Live2D animation guide for output routes, scene setup, keyframing, Onion Skin, Graph Editor curves, follow-through, seamless loops, physics and lip-sync baking, and export (`text/markdown`). |
-| `turboism://guides/plugin-development` | Bundled Turboism plugin development tutorial and workflow with links to official documentation, the public SDK, and the plugin template (`text/markdown`). |
+| `turboism://guides/plugin-development` | Bundled Turboism plugin development guide for Java plugins, Python plugins and Python scripts with the Python SDK, manifests, lifecycle, packaging, installation, enablement, Plugin Directory submission and official documentation links (`text/markdown`). |
 
 Resources are point-in-time snapshots. The server does not currently declare subscriptions or resource-update notifications.
 
@@ -501,6 +501,7 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 
 - Publish bundled advanced-rigging and Live2D concepts guide resources and route the `rig_live2d_model` prompt to them.
 - Publish the bundled plugin-development guide resource and add the `develop_turboism_plugin` workflow prompt with official documentation and public SDK links.
+- Expand the plugin-development guide and prompt with Python SDK, Python plugin, Python script, packaging, Manage Plugins enablement and Plugin Directory submission workflows.
 
 ### 0.68.23
 
