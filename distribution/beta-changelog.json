@@ -1,5 +1,20 @@
 [
   {
+    "version": "0.70.17-beta.2",
+    "date": "2026-12-21",
+    "previousVersion": "0.70.17-beta.1",
+    "sections": {
+      "changed": [
+        {
+          "en": "Auto Mesh now writes the geometry an algorithm returns as it is and no longer rejects a degenerate triangle or an unreferenced vertex. Only a layout without vertices or without triangles stops the write, so the shape, coverage and deformation quality of a generated mesh belong to the algorithm.",
+          "zh": "自动网格现在原样写回算法返回的几何，不再拒绝退化三角形或未被引用的顶点。只有缺少顶点或缺少三角形的布局会停止写回，因此生成网格的形状、覆盖范围与变形质量由算法自己负责。",
+          "ja": "オートメッシュはアルゴリズムが返したジオメトリをそのまま書き戻すようになり、縮退三角形や参照されない頂点を拒否しなくなりました。頂点なし・三角形なしのレイアウトだけが書き戻しを止めるため、生成メッシュの形状・被覆・変形品質はアルゴリズム自身の責任になります。",
+          "ko": "자동 메시는 알고리즘이 반환한 지오메트리를 그대로 기록하며 퇴화 삼각형이나 참조되지 않은 정점을 더 이상 거부하지 않습니다. 정점이 없거나 삼각형이 없는 레이아웃만 기록을 중단하므로 생성 메시의 형태·포함 범위·변형 품질은 알고리즘의 책임입니다."
+        }
+      ]
+    }
+  },
+  {
     "version": "0.70.17-beta.1",
     "date": "2026-12-21",
     "previousVersion": "0.70.16",
