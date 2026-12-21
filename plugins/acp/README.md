@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.acp
-version: 0.68.29
+version: 0.68.30
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Opens an Agent conversation window and a Settings window. Drives a user-installe
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.29` |
+| Version | `0.68.30` |
 | Plugin ID | `dev.turboism.plugin.acp` |
 | Category | `integration` |
 | Tags | automation, acp, agent |
@@ -145,6 +145,12 @@ OpenCode 1.15.13 can hide a provider authentication failure behind `end_turn` an
 - **Session could not be loaded**: the stored durable session may be stale; the plugin automatically falls back to a new session.
 
 ## Changelog
+
+### 0.68.30
+
+- Sync the ACP Target SDK selector bidirectionally with Cubism Editor and show the active target project in the window title bar.
+- Show a running-tool spinner and elapsed reply duration in the transcript.
+- Split the animated session list, transcript pane, attachment strip, and status indicator into dedicated components with hardened EDT and lifecycle behavior.
 
 ### 0.68.29
 
