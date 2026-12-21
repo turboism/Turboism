@@ -8,10 +8,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-### Changed
-
-- Auto Mesh now writes the geometry an algorithm returns as it is and no longer rejects a degenerate triangle or an unreferenced vertex. Only a layout without vertices or without triangles stops the write, so the shape, coverage and deformation quality of a generated mesh belong to the algorithm.
-
 ## [0.70.17] - 2026-12-21
 
 ### Added
@@ -38,6 +34,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - When the official BAT shape is unrecognized, Turboism runs that BAT unchanged and injects options through `JAVA_TOOL_OPTIONS` instead of blocking the editor.
 - Auto Mesh presets now persist as native-style typed XML in `automesh-presets.xml`, using `SerializeFormatVersion:2`, `xs.n` member names and `<i>`, `<d>`, `<b>`, `<s>` value types derived from each parameter descriptor. Existing `automesh-presets.properties` files migrate automatically, and the preset menu's save-location action now opens the folder after materializing the file.
 - The startup loading window's progress text now follows the resolved locale: Japanese, Korean and Traditional Chinese ship their own wording, and the window honors the same language sources as the editor, including the `turboism.locale` property.
+- Auto Mesh now writes the geometry an algorithm returns as it is and no longer rejects a degenerate triangle or an unreferenced vertex. Only a layout without vertices or without triangles stops the write, so the shape, coverage and deformation quality of a generated mesh belong to the algorithm.
 
 ### Removed
 
