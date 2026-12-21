@@ -824,10 +824,10 @@ public final class AutoMeshFrameworkValidationProbe implements CubismPlugin {
      * Resolves the mesh the unreferenced-vertex step runs on.
      *
      * <p>The configured probe ids name the private Auto Mesh fixture. A substitute model has other
-     * ids, so this step alone falls back to the first drawable of the open document: the step proves
-     * a write contract, and any ArtMesh with triangles carries it.</p>
+     * ids, so this step alone falls back to the first drawable with triangles in the open document:
+     * the step proves a write contract, and any ArtMesh with triangles carries it.</p>
      *
-     * @return the configured probe mesh, the first drawable, or empty when the document has none
+     * @return the configured probe mesh, the first drawable with triangles, or empty when none exists
      * @throws Exception when the host refuses a read
      */
     private Optional<Drawable> orphanTarget() throws Exception {
@@ -838,7 +838,9 @@ public final class AutoMeshFrameworkValidationProbe implements CubismPlugin {
         return onUi(() -> {
             try {
                 for (final Drawable drawable : context.cubism().model().active().drawables().all()) {
-                    return Optional.of(drawable);
+                    if (!drawable.geometry().triangleIndices().isEmpty()) {
+                        return Optional.of(drawable);
+                    }
                 }
             } catch (IllegalStateException | UnsupportedOperationException unavailable) {
                 return Optional.<Drawable>empty();
