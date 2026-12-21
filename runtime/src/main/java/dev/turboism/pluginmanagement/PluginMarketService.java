@@ -19,6 +19,7 @@ import dev.turboism.pluginmanagement.PluginCatalogVerifier.PluginCatalogVerifica
 import dev.turboism.runtime.exec.RuntimeThreads;
 import dev.turboism.update.UpdateFileSupport;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -49,6 +50,10 @@ public final class PluginMarketService implements AutoCloseable {
 
     /** Default bounded queue capacity for market executor submissions. */
     private static final int DEFAULT_QUEUE_CAPACITY = 64;
+
+    private static final int METRICS_WORKERS = 2;
+    private static final int METRICS_QUEUE_CAPACITY = 16;
+    private static final String METRICS_THREAD_PREFIX = "Turboism-PluginMetrics";
 
     private static final String JAR_SUFFIX = ".jar";
 
@@ -118,7 +123,9 @@ public final class PluginMarketService implements AutoCloseable {
     private final Path pluginsDirectory;
     private final Path stagingPackages;
     private final PluginCatalogClient client;
+    private final PluginMetricsClient metricsClient;
     private final PluginCatalogVerifier verifier;
+    private volatile String cachedMetricsClientId;
     private final PluginCatalogStateStore stateStore;
     private final PendingPluginOperations pending;
     private final RuntimePluginManagementService managementService;
@@ -127,6 +134,7 @@ public final class PluginMarketService implements AutoCloseable {
     private volatile Supplier<FrameworkBuildInfo.Channel> frameworkChannelSupplier;
     private final Consumer<String> logSink;
     private final ExecutorService marketExecutor;
+    private final ExecutorService metricsExecutor;
     private final BlockingQueue<Runnable> taskQueue;
 
     private final Object lifecycleLock = new Object();
@@ -161,6 +169,33 @@ public final class PluginMarketService implements AutoCloseable {
                         home, FrameworkBuildInfo.current().channel()),
                 logSink,
                 DEFAULT_QUEUE_CAPACITY);
+    }
+
+    PluginMarketService(
+            final Path home,
+            final PluginCatalogClient client,
+            final PluginCatalogVerifier verifier,
+            final PluginCatalogStateStore stateStore,
+            final PendingPluginOperations pending,
+            final RuntimePluginManagementService managementService,
+            final Supplier<Optional<String>> cubismVersionSupplier,
+            final PluginVersion turboismApiVersion,
+            final Consumer<String> logSink,
+            final PluginMetricsClient metricsClient) {
+        this(
+                home,
+                client,
+                verifier,
+                stateStore,
+                pending,
+                managementService,
+                cubismVersionSupplier,
+                turboismApiVersion,
+                () -> dev.turboism.update.UpdatePreferencesStore.effectiveFrameworkChannel(
+                        home, FrameworkBuildInfo.current().channel()),
+                logSink,
+                DEFAULT_QUEUE_CAPACITY,
+                metricsClient);
     }
 
     PluginMarketService(
@@ -228,10 +263,39 @@ public final class PluginMarketService implements AutoCloseable {
             final Supplier<FrameworkBuildInfo.Channel> frameworkChannelSupplier,
             final Consumer<String> logSink,
             final int queueCapacity) {
+        this(
+                home,
+                client,
+                verifier,
+                stateStore,
+                pending,
+                managementService,
+                cubismVersionSupplier,
+                turboismApiVersion,
+                frameworkChannelSupplier,
+                logSink,
+                queueCapacity,
+                new PluginMetricsClient());
+    }
+
+    PluginMarketService(
+            final Path home,
+            final PluginCatalogClient client,
+            final PluginCatalogVerifier verifier,
+            final PluginCatalogStateStore stateStore,
+            final PendingPluginOperations pending,
+            final RuntimePluginManagementService managementService,
+            final Supplier<Optional<String>> cubismVersionSupplier,
+            final PluginVersion turboismApiVersion,
+            final Supplier<FrameworkBuildInfo.Channel> frameworkChannelSupplier,
+            final Consumer<String> logSink,
+            final int queueCapacity,
+            final PluginMetricsClient metricsClient) {
         this.home = Objects.requireNonNull(home, "home").toAbsolutePath().normalize();
         this.pluginsDirectory = this.home.resolve("plugins");
         this.stagingPackages = this.home.resolve("state/runtime/plugin-management/packages");
         this.client = Objects.requireNonNull(client, "client");
+        this.metricsClient = Objects.requireNonNull(metricsClient, "metricsClient");
         this.verifier = Objects.requireNonNull(verifier, "verifier");
         this.stateStore = Objects.requireNonNull(stateStore, "stateStore");
         this.pending = Objects.requireNonNull(pending, "pending");
@@ -246,6 +310,8 @@ public final class PluginMarketService implements AutoCloseable {
         this.taskQueue = RuntimeThreads.arrayQueue(queueCapacity);
         this.marketExecutor = RuntimeThreads.serialLane(
                 this.taskQueue, RuntimeThreads.daemonThreadsWithFixedName("Turboism-PluginMarket"));
+        this.metricsExecutor = RuntimeThreads.fixedLane(
+                METRICS_WORKERS, METRICS_QUEUE_CAPACITY, RuntimeThreads.daemonThreads(METRICS_THREAD_PREFIX));
     }
 
     /** Returns the number of tasks currently waiting in the executor queue. */
@@ -307,6 +373,65 @@ public final class PluginMarketService implements AutoCloseable {
     public CompletionStage<Optional<String>> loadReadme(final String pluginId) {
         Objects.requireNonNull(pluginId, "pluginId");
         return submitTask(() -> managementService.details(pluginId).flatMap(PluginDetails::readme), null);
+    }
+
+    /**
+     * Loads aggregate download and like counts plus desktop-client liked plugin IDs.
+     * Network failures complete exceptionally so callers can keep their last snapshot.
+     */
+    public CompletionStage<PluginMetricsClient.MetricsSnapshot> loadMetrics() {
+        return submitMetrics(() -> {
+            try {
+                return metricsClient.fetchMetrics(resolveMetricsClientId());
+            } catch (IOException failure) {
+                throw new UncheckedIOException(failure);
+            }
+        });
+    }
+
+    /** Toggles like state for one plugin on behalf of the current desktop installation. */
+    public CompletionStage<PluginMetricsClient.LikeToggleResult> toggleLike(final String pluginId) {
+        Objects.requireNonNull(pluginId, "pluginId");
+        return submitMetrics(() -> {
+            try {
+                return metricsClient.toggleLike(pluginId, resolveMetricsClientId());
+            } catch (IOException failure) {
+                throw new UncheckedIOException(failure);
+            }
+        });
+    }
+
+    private <T> CompletionStage<T> submitMetrics(final Supplier<T> task) {
+        try {
+            return CompletableFuture.supplyAsync(task, metricsExecutor);
+        } catch (RejectedExecutionException rejected) {
+            return CompletableFuture.failedFuture(rejected);
+        }
+    }
+
+    private synchronized String resolveMetricsClientId() {
+        String id = cachedMetricsClientId;
+        if (id == null) {
+            id = PluginMetricsClient.loadOrCreateClientId(home);
+            cachedMetricsClientId = id;
+        }
+        return id;
+    }
+
+    private void reportDownloadAsync(final String pluginId) {
+        try {
+            CompletableFuture.runAsync(
+                    () -> {
+                        try {
+                            metricsClient.recordDownload(pluginId);
+                        } catch (IOException | RuntimeException ignored) {
+                            // Metrics reporting must never fail or delay plugin installation.
+                        }
+                    },
+                    metricsExecutor);
+        } catch (RejectedExecutionException ignored) {
+            // A saturated or closed metrics lane drops reports instead of affecting installs.
+        }
     }
 
     /** Persists the desired enabled state off the UI thread. */
@@ -627,6 +752,7 @@ public final class PluginMarketService implements AutoCloseable {
 
         try {
             client.downloadArtifact(release.artifact(), tempDownload, control, progress);
+            reportDownloadAsync(plugin.id());
         } catch (IOException downloadError) {
             try {
                 Files.deleteIfExists(tempDownload);
@@ -865,6 +991,7 @@ public final class PluginMarketService implements AutoCloseable {
         }
 
         marketExecutor.shutdown();
+        metricsExecutor.shutdown();
     }
 
     private final class MarketTask<T> implements Runnable {

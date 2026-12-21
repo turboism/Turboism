@@ -28,6 +28,9 @@ public final class TurboismEndpoints {
     public static final String CHANGELOG_URL = API_ORIGIN + "/v1/changelog";
     public static final String PLUGIN_CATALOG_URL = PLUGIN_ORIGIN + "/api/v2/catalog.json";
     public static final String PLUGIN_CATALOG_SIGNATURE_URL = PLUGIN_ORIGIN + "/api/v2/catalog.json.sig";
+    public static final String PLUGIN_METRICS_URL = PLUGIN_ORIGIN + "/api/v2/metrics";
+    public static final String PLUGIN_METRICS_DOWNLOAD_URL = PLUGIN_ORIGIN + "/api/v2/metrics/download";
+    public static final String PLUGIN_METRICS_LIKE_URL = PLUGIN_ORIGIN + "/api/v2/metrics/like";
     public static final String PLUGIN_ARTIFACTS_API_PREFIX = API_ORIGIN + "/v1/plugins/artifacts/";
     public static final String PLUGIN_ARTIFACTS_CDN_PREFIX = DOWNLOAD_ORIGIN + "/plugins/";
 
