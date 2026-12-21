@@ -477,10 +477,18 @@ def check_fast_stable_promotion(workflow: dict) -> None:
 
 
 def check_windows_release_gate(workflow: dict) -> None:
-    """Keep native file locking and installer cases on the candidate build path."""
+    """Keep native file locking and installer cases on every publication path."""
     name = 'windows-release-verification'
     jobs = workflow['jobs']
-    assert name in jobs['build']['needs'], 'candidate packaging must depend on native Windows verification'
+    # The gate reads the source, never the candidate payload, so it belongs beside the
+    # Linux build rather than in front of it. Publication and promotion must wait for it.
+    assert name not in jobs['build']['needs'], \
+        'native Windows verification must not serialize the candidate build'
+    for gated in ('sign-framework-update', 'verify-release-candidate', 'publish-nightly'):
+        assert name in jobs[gated]['needs'], f'{gated} must wait for native Windows verification'
+        condition = jobs[gated].get('if', '')
+        assert '!failure()' in condition or f'needs.{name}.result' in condition, \
+            f'{gated} must fail closed when native Windows verification fails'
     assert 'always()' not in jobs['build'].get('if', ''), 'candidate packaging must not ignore gate failure'
     job = jobs[name]
     assert job['runs-on'].startswith('windows-'), 'native release verification requires Windows'

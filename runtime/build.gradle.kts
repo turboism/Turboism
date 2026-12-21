@@ -447,15 +447,16 @@ val frameworkUpdateToolingFiles = files(
     rootProject.file("packaging/framework-update-layout.json")
 )
 
+// Enables optional test-JVM parallelism for isolated runtime test suites.
+// Serial lanes pin maxParallelForks = 1 on their own tasks.
+val runtimeTestParallelForks = (findProperty("runtimeTestForks") as String?)?.toInt()?.coerceAtLeast(1) ?: 1
+
 tasks.named<Test>("test") {
     inputs.files(frameworkUpdateToolingFiles)
     @Suppress("UNCHECKED_CAST")
     val buildMetadata = rootProject.extra["turboismBuildMetadata"] as Map<String, String>
     systemProperty("turboism.expectedFrameworkVersion", buildMetadata.getValue("version"))
-    // Optional test-JVM parallelism for the big runtime suite. Off (1) by default;
-    // CI enables it via -PruntimeTestForks=2 after the isolation audit. Lanes that
-    // must stay serial pin maxParallelForks on their own tasks and are unaffected.
-    maxParallelForks = (findProperty("runtimeTestForks") as String?)?.toInt()?.coerceAtLeast(1) ?: 1
+    maxParallelForks = runtimeTestParallelForks
     // Host-structure AST inspection and 128 MiB user-file tests exceed Gradle's 512 MiB default heap.
     maxHeapSize = "2g"
     // Optional real-host evidence paths for gated sample tests; absent means skip.
@@ -494,6 +495,7 @@ val admissionUnitTests by tasks.registering(Test::class) {
     testClassesDirs = sourceSets.test.get().output.classesDirs
     classpath = sourceSets.test.get().runtimeClasspath
     useJUnitPlatform()
+    maxParallelForks = runtimeTestParallelForks
     // Host-structure AST inspection and CanonicalRgbaImage large-image tests exceed Gradle's 512 MiB default heap.
     maxHeapSize = "2g"
     systemProperty("turboism.expectedFrameworkVersion", buildMetadata.getValue("version"))

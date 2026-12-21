@@ -19,3 +19,10 @@ tasks.test {
         events("failed", "skipped")
     }
 }
+
+// Match gradle/common-java.gradle.kts so the plugin-development jar is byte-stable
+// across builds and its task output becomes shareable through the build cache.
+tasks.withType<Jar>().configureEach {
+    isPreserveFileTimestamps = false
+    isReproducibleFileOrder = true
+}

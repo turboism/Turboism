@@ -25,7 +25,7 @@
 # routed, so a gate cannot shrink without a diff.
 
 # --- devCheck: the daily slice gate -------------------------------------------------------------
-aggregate devCheck group="verification" owner=".github/workflows/ci.yml:73" description="Fast production compilation, permanent structural boundaries, and the focused admission unit-test suites for an implementation slice." harm="a boundary, boundary-scan or code-quality regression reaches main through a daily slice because the fast gate never ran, and is found only at release time"
+aggregate devCheck group="verification" owner=".github/workflows/ci.yml:75" description="Fast production compilation, permanent structural boundaries, and the focused admission unit-test suites for an implementation slice." harm="a boundary, boundary-scan or code-quality regression reaches main through a daily slice because the fast gate never ran, and is found only at release time"
 member devCheck @matching:checkGeneratedSubscriberCatalogs
 member devCheck checkPluginBoundaries
 member devCheck checkPluginPermissionAudit
@@ -105,7 +105,7 @@ member checkIntegration :bootstrap:checkBootstrapLaunchLeasePremain
 member checkIntegration :testing:integration-tests:previewPluginRuntimeTest
 
 # --- checkCompletedCommit: everything a coherent change must survive ---------------------------
-aggregate checkCompletedCommit group="verification" owner=".github/workflows/ci.yml:85" description="Runs the complete automated repository gate for a coherent completed change." harm="a change lands with a failing module suite, unformatted sources, a stale SDK API baseline or an unexecuted test corpus, so a green main stops meaning the repository is releasable"
+aggregate checkCompletedCommit group="verification" owner=".github/workflows/ci.yml:87" description="Runs the complete automated repository gate for a coherent completed change." harm="a change lands with a failing module suite, unformatted sources, a stale SDK API baseline or an unexecuted test corpus, so a green main stops meaning the repository is releasable"
 member checkCompletedCommit checkIntegration
 member checkCompletedCommit @all-module-tests
 member checkCompletedCommit :sdk:javadoc
@@ -148,7 +148,7 @@ member checkReleasePackaging checkInstallerLocalization
 member checkReleasePackaging checkWindowsInstaller
 
 # --- checkRelease: the formal candidate gate ---------------------------------------------------
-aggregate checkRelease group="verification" owner=".github/workflows/release.yml:220" description="Runs completed-commit verification plus supply-chain and historical release audits." harm="a release candidate ships with a supply-chain, SDK API or installer regression that the completed-commit gate alone does not cover" release-flags require-xvfb
+aggregate checkRelease group="verification" owner=".github/workflows/release.yml:234" description="Runs completed-commit verification plus supply-chain and historical release audits." harm="a release candidate ships with a supply-chain, SDK API or installer regression that the completed-commit gate alone does not cover" release-flags require-xvfb
 member checkRelease checkCompletedCommit
 member checkRelease checkReleasePackaging
 # Registered by gradle/architecture-governance.gradle.kts and reachable through

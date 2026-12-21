@@ -130,7 +130,7 @@ jobs:
           path: |
             ~/.gradle/caches/build-cache-1
             ~/.gradle/caches/turboism-sdk-reference-v1
-          key: turboism-gradle-build-cache-v1-${{ github.workflow }}-release-gates-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: turboism-gradle-build-cache-v1-${{ github.workflow }}-release-gates-${{ github.sha }}
           restore-keys: |
             turboism-gradle-build-cache-v1-${{ github.workflow }}-release-gates-${{ github.sha }}-
             turboism-gradle-build-cache-v1-${{ github.workflow }}-release-gates-
@@ -210,7 +210,7 @@ jobs:
           path: |
             ~/.gradle/caches/build-cache-1
             ~/.gradle/caches/turboism-sdk-reference-v1
-          key: turboism-gradle-pkg-cache-v1-${{ github.workflow }}-${{ matrix.channel }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: turboism-gradle-pkg-cache-v1-${{ github.workflow }}-${{ matrix.channel }}-${{ github.sha }}
           restore-keys: |
             turboism-gradle-pkg-cache-v1-${{ github.workflow }}-${{ matrix.channel }}-${{ github.sha }}-
             turboism-gradle-pkg-cache-v1-${{ github.workflow }}-${{ matrix.channel }}-
