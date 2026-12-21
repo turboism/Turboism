@@ -9,11 +9,12 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 
-/** Exposes bundled read-only modeling, Cubism feature, animation, and plugin development guides as static MCP resources. */
+/** Exposes bundled read-only modeling, face refinement, Cubism feature, animation, and plugin development guides as static MCP resources. */
 final class McpGuideResources {
 
     static final String MODELING_REFERENCE = "turboism://guides/modeling-reference";
     static final String ADVANCED_RIGGING_REFERENCE = "turboism://guides/advanced-rigging-reference";
+    static final String FACE_HEAD_REFINEMENT_REFERENCE = "turboism://guides/face-head-refinement-reference";
     static final String LIVE2D_CONCEPTS = "turboism://guides/live2d-concepts";
     static final String CUBISM5_ADVANCED_FEATURES = "turboism://guides/cubism5-advanced-features";
     static final String LIVE2D_ANIMATION_REFERENCE = "turboism://guides/live2d-animation-reference";
@@ -22,6 +23,8 @@ final class McpGuideResources {
     private static final String MODELING_REFERENCE_PATH = "/META-INF/turboism/modeling-reference.md";
     private static final String ADVANCED_RIGGING_REFERENCE_PATH =
             "/META-INF/turboism/guides/advanced-rigging-reference.md";
+    private static final String FACE_HEAD_REFINEMENT_REFERENCE_PATH =
+            "/META-INF/turboism/guides/face-head-refinement-reference.md";
     private static final String LIVE2D_CONCEPTS_PATH = "/META-INF/turboism/guides/live2d-concepts.md";
     private static final String CUBISM5_ADVANCED_FEATURES_PATH =
             "/META-INF/turboism/guides/cubism5-advanced-features.md";
@@ -30,12 +33,14 @@ final class McpGuideResources {
     private static final String PLUGIN_DEVELOPMENT_PATH = "/META-INF/turboism/guides/plugin-development.md";
     private static final String MODELING_REFERENCE_NAME = "modeling-reference";
     private static final String ADVANCED_RIGGING_REFERENCE_NAME = "advanced-rigging-reference";
+    private static final String FACE_HEAD_REFINEMENT_REFERENCE_NAME = "face-head-refinement-reference";
     private static final String LIVE2D_CONCEPTS_NAME = "live2d-concepts";
     private static final String CUBISM5_ADVANCED_FEATURES_NAME = "cubism5-advanced-features";
     private static final String LIVE2D_ANIMATION_REFERENCE_NAME = "live2d-animation-reference";
     private static final String PLUGIN_DEVELOPMENT_NAME = "plugin-development";
     private static final String MODELING_REFERENCE_TITLE = "Live2D Modeling Reference";
     private static final String ADVANCED_RIGGING_REFERENCE_TITLE = "Advanced Rigging Reference";
+    private static final String FACE_HEAD_REFINEMENT_REFERENCE_TITLE = "Face and Head Refinement Reference";
     private static final String LIVE2D_CONCEPTS_TITLE = "Live2D Cubism Concepts";
     private static final String CUBISM5_ADVANCED_FEATURES_TITLE = "Cubism 5 Advanced Features Reference";
     private static final String LIVE2D_ANIMATION_REFERENCE_TITLE = "Live2D Animation Reference";
@@ -44,6 +49,8 @@ final class McpGuideResources {
             "Live2D rigging guide for connected-layer deformation, proportion-based head and body motion, hair coverage, blink lash grids, optional bindings, physics and texture atlas packing.";
     private static final String ADVANCED_RIGGING_REFERENCE_DESCRIPTION =
             "Advanced Live2D rigging reference for deformer planning, Reversed Masks, head refinement, chest and garment physics, joint helpers, facial micro-motion and final verification.";
+    private static final String FACE_HEAD_REFINEMENT_REFERENCE_DESCRIPTION =
+            "Face and head refinement reference for artwork layers, chin-line Reversed Masks, pose-driven shadow handoff, nose-bridge alignment, corner correction, closed-eye QA, dense mouth grids and eye symmetry.";
     private static final String LIVE2D_CONCEPTS_DESCRIPTION =
             "Live2D Cubism concepts reference for file formats, model objects, deformers, parameters, Blend Shapes, interpolation, physics, animation and SDK runtime contracts.";
     private static final String CUBISM5_ADVANCED_FEATURES_DESCRIPTION =
@@ -76,6 +83,12 @@ final class McpGuideResources {
                     ADVANCED_RIGGING_REFERENCE_TITLE,
                     ADVANCED_RIGGING_REFERENCE_DESCRIPTION,
                     loadBundledText(ADVANCED_RIGGING_REFERENCE_PATH)),
+            new Guide(
+                    FACE_HEAD_REFINEMENT_REFERENCE,
+                    FACE_HEAD_REFINEMENT_REFERENCE_NAME,
+                    FACE_HEAD_REFINEMENT_REFERENCE_TITLE,
+                    FACE_HEAD_REFINEMENT_REFERENCE_DESCRIPTION,
+                    loadBundledText(FACE_HEAD_REFINEMENT_REFERENCE_PATH)),
             new Guide(
                     LIVE2D_CONCEPTS,
                     LIVE2D_CONCEPTS_NAME,

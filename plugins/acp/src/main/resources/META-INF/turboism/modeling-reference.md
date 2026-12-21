@@ -2,6 +2,7 @@
 
 Read `turboism://guides/live2d-concepts` for file formats, object definitions, Parameter ranges, interpolation, physics-model rules, animation, and SDK contracts.
 Read `turboism://guides/advanced-rigging-reference` for deformer planning, Reversed Masks, head refinement, chest and garment physics, Glue helpers, and facial micro-motion.
+Read `turboism://guides/face-head-refinement-reference` for face artwork layers, chin-line masks, pose shadows, nose alignment, corner QA, and eye symmetry.
 Read `turboism://guides/cubism5-advanced-features` for Glue, Skinning, 3D Rotation Expression, AI generators, and Cubism 5.2/5.3 tool procedures.
 Read `turboism://guides/live2d-animation-reference` for scene setup, keyframing, curves, seamless loops, physics and lip-sync baking, and export.
 

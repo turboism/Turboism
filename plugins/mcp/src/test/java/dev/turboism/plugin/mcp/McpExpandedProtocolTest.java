@@ -42,6 +42,7 @@ final class McpExpandedProtocolTest {
         assertTrue(instructions.contains("turboism://active/model/overview"));
         assertTrue(instructions.contains(McpGuideResources.MODELING_REFERENCE));
         assertTrue(instructions.contains(McpGuideResources.ADVANCED_RIGGING_REFERENCE));
+        assertTrue(instructions.contains(McpGuideResources.FACE_HEAD_REFINEMENT_REFERENCE));
         assertTrue(instructions.contains(McpGuideResources.LIVE2D_CONCEPTS));
         assertTrue(instructions.contains(McpGuideResources.CUBISM5_ADVANCED_FEATURES));
         assertTrue(instructions.contains(McpGuideResources.LIVE2D_ANIMATION_REFERENCE));
@@ -343,6 +344,7 @@ final class McpExpandedProtocolTest {
                         .get("text");
         assertTrue(rigText.contains(McpGuideResources.MODELING_REFERENCE));
         assertTrue(rigText.contains(McpGuideResources.ADVANCED_RIGGING_REFERENCE));
+        assertTrue(rigText.contains(McpGuideResources.FACE_HEAD_REFINEMENT_REFERENCE));
         assertTrue(rigText.contains(McpGuideResources.LIVE2D_CONCEPTS));
         assertTrue(rigText.contains(McpGuideResources.CUBISM5_ADVANCED_FEATURES));
 
@@ -421,6 +423,16 @@ final class McpExpandedProtocolTest {
         assertTrue(featuresText.contains("Depth Estimation"));
         assertTrue(featuresText.contains("Paste Inverted Shape"));
         assertTrue(featuresText.contains("VTube Studio"));
+
+        final Map<String, Object> faceRead = result(guideProtocol.handle(
+                request(70, "resources/read", Map.of("uri", McpGuideResources.FACE_HEAD_REFINEMENT_REFERENCE))));
+        final Map<String, Object> faceContent =
+                object(list(faceRead.get("contents")).get(0));
+        assertEquals("text/markdown", faceContent.get("mimeType"));
+        final String faceText = (String) faceContent.get("text");
+        assertTrue(faceText.contains("Face_Line_Underfill"));
+        assertTrue(faceText.contains("Chin_Erase_Mask"));
+        assertTrue(faceText.contains("Nose_XY"));
 
         final Map<String, Object> prompt =
                 result(protocol.handle(request(4, "prompts/get", Map.of("name", "inspect_active_document"))));
