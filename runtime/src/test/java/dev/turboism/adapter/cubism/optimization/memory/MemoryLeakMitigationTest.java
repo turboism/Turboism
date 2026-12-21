@@ -624,7 +624,85 @@ class MemoryLeakMitigationTest {
             assertFalse(tree3 == tree2);
             firstPart.getClass().getField("locked").setBoolean(firstPart, true);
             panelCls.getMethod("b", boolean.class, boolean.class).invoke(panel, false, false);
-            assertFalse(panelCls.getField("b").get(panel) == tree3);
+            final Object tree4 = panelCls.getField("b").get(panel);
+            assertFalse(tree4 == tree3);
+
+            // CPartsTreeTable nodes cache calculated draw order on construction, so changing
+            // either a Part or ArtMesh draw order must invalidate the fingerprint and rebuild.
+            final int initialDrawOrder = 500;
+            final int updatedPartDrawOrder = 638;
+            final int updatedMeshDrawOrder = 720;
+            final Object firstPartGuid =
+                    firstPart.getClass().getMethod("getGuid").invoke(firstPart);
+            final Object partInstance = host.load("com/live2d/cubism/doc/model/parts/CPart")
+                    .getConstructor()
+                    .newInstance();
+            partInstance.getClass().getField("drawOrder").setInt(partInstance, initialDrawOrder);
+            @SuppressWarnings("unchecked")
+            final Map<Object, Object> partByGuid = (Map<Object, Object>)
+                    model.getClass().getField("partByGuid").get(model);
+            partByGuid.put(firstPartGuid, partInstance);
+
+            final Object meshChild = host.load("com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource")
+                    .getConstructor()
+                    .newInstance();
+            final Object meshGuid =
+                    host.load("com/live2d/type/CGuid").getConstructor().newInstance();
+            meshChild.getClass().getField("guid").set(meshChild, meshGuid);
+            meshChild.getClass().getField("id").set(meshChild, meshGuid);
+            final Object drawableInstance = host.load("com/live2d/cubism/doc/model/drawable/ACDrawable")
+                    .getConstructor()
+                    .newInstance();
+            drawableInstance.getClass().getField("drawOrder").setInt(drawableInstance, initialDrawOrder);
+            @SuppressWarnings("unchecked")
+            final Map<Object, Object> drawableByGuid = (Map<Object, Object>)
+                    model.getClass().getField("drawableByGuid").get(model);
+            drawableByGuid.put(meshGuid, drawableInstance);
+            final Object aliasChild = host.load("com/live2d/cubism/doc/model/alias/CAliasSource")
+                    .getConstructor()
+                    .newInstance();
+            final Object aliasGuid = aliasChild.getClass().getMethod("getGuid").invoke(aliasChild);
+            final Object aliasInstance = host.load("com/live2d/cubism/doc/model/alias/CAlias")
+                    .getConstructor()
+                    .newInstance();
+            aliasInstance.getClass().getField("drawOrder").setInt(aliasInstance, initialDrawOrder);
+            @SuppressWarnings("unchecked")
+            final Map<Object, Object> aliasByGuid = (Map<Object, Object>)
+                    model.getClass().getField("aliasByGuid").get(model);
+            aliasByGuid.put(aliasGuid, aliasInstance);
+            @SuppressWarnings("unchecked")
+            final List<Object> firstPartChildren =
+                    (List<Object>) firstPart.getClass().getMethod("getChildren").invoke(firstPart);
+            firstPartChildren.add(meshChild);
+            firstPartChildren.add(aliasChild);
+
+            panelCls.getMethod("b", boolean.class, boolean.class).invoke(panel, false, false);
+            final Object tree5 = panelCls.getField("b").get(panel);
+            assertFalse(tree5 == tree4);
+            panelCls.getMethod("b", boolean.class, boolean.class).invoke(panel, false, false);
+            assertSame(tree5, panelCls.getField("b").get(panel));
+
+            partInstance.getClass().getField("drawOrder").setInt(partInstance, updatedPartDrawOrder);
+            panelCls.getMethod("b", boolean.class, boolean.class).invoke(panel, false, false);
+            final Object tree6 = panelCls.getField("b").get(panel);
+            assertFalse(tree6 == tree5);
+            panelCls.getMethod("b", boolean.class, boolean.class).invoke(panel, false, false);
+            assertSame(tree6, panelCls.getField("b").get(panel));
+
+            drawableInstance.getClass().getField("drawOrder").setInt(drawableInstance, updatedMeshDrawOrder);
+            panelCls.getMethod("b", boolean.class, boolean.class).invoke(panel, false, false);
+            final Object tree7 = panelCls.getField("b").get(panel);
+            assertFalse(tree7 == tree6);
+            panelCls.getMethod("b", boolean.class, boolean.class).invoke(panel, false, false);
+            assertSame(tree7, panelCls.getField("b").get(panel));
+
+            final int updatedAliasDrawOrder = 810;
+            aliasInstance.getClass().getField("drawOrder").setInt(aliasInstance, updatedAliasDrawOrder);
+            panelCls.getMethod("b", boolean.class, boolean.class).invoke(panel, false, false);
+            final Object tree8 = panelCls.getField("b").get(panel);
+            assertFalse(tree8 == tree7);
+            panelCls.getMethod("b", boolean.class, boolean.class).invoke(panel, false, false);
+            assertSame(tree8, panelCls.getField("b").get(panel));
 
             // Closing parts panel detaches the remaining tree's KeyListener and resets init flag B before nulling b.
             panelCls.getMethod("y").invoke(panel);
@@ -2173,9 +2251,22 @@ class MemoryLeakMitigationTest {
             addSimpleClass(
                     "com/live2d/cubism/doc/model/drawable/ACDrawable",
                     null,
-                    new String[0],
+                    new String[] {"drawOrder:I:I"},
                     false,
-                    "isClipper:()Z:false");
+                    "isClipper:()Z:false",
+                    "getDrawOrder:()I:field:drawOrder");
+            addSimpleClass(
+                    "com/live2d/cubism/doc/model/parts/CPart",
+                    null,
+                    new String[] {"drawOrder:I:I"},
+                    false,
+                    "getDrawOrder:()I:field:drawOrder");
+            addSimpleClass(
+                    "com/live2d/cubism/doc/model/alias/CAlias",
+                    null,
+                    new String[] {"drawOrder:I:I"},
+                    false,
+                    "getDrawOrder:()I:field:drawOrder");
             addSimpleClass(
                     "com/live2d/cubism/doc/model/ACParameterControllableSource",
                     null,
@@ -2418,7 +2509,6 @@ class MemoryLeakMitigationTest {
             emitReturnNull(am, "getAlphaComposition", "()Ljava/lang/Object;");
             emitReturnNewList(am, "getClipGuidList");
             emitBooleanGetter(am, "getInvertClippingMask", false);
-            emitReturnNull(am, "getGuid", "()Lcom/live2d/type/CGuid;");
             am.visitEnd();
             rawClasses.put("com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource", am.toByteArray());
 
@@ -2430,6 +2520,12 @@ class MemoryLeakMitigationTest {
                     .visitEnd();
             cm.visitField(ACC_PUBLIC, "artPaths", "Ljava/util/List;", null, null)
                     .visitEnd();
+            cm.visitField(ACC_PUBLIC, "drawableByGuid", "Ljava/util/Map;", null, null)
+                    .visitEnd();
+            cm.visitField(ACC_PUBLIC, "partByGuid", "Ljava/util/Map;", null, null)
+                    .visitEnd();
+            cm.visitField(ACC_PUBLIC, "aliasByGuid", "Ljava/util/Map;", null, null)
+                    .visitEnd();
             final MethodVisitor cmc = cm.visitMethod(ACC_PUBLIC, "<init>", "()V", null, null);
             cmc.visitCode();
             cmc.visitVarInsn(ALOAD, 0);
@@ -2440,6 +2536,13 @@ class MemoryLeakMitigationTest {
                 cmc.visitInsn(DUP);
                 cmc.visitMethodInsn(INVOKESPECIAL, "java/util/ArrayList", "<init>", "()V", false);
                 cmc.visitFieldInsn(PUTFIELD, "com/live2d/cubism/doc/model/CModel", lst, "Ljava/util/List;");
+            }
+            for (final String mapField : List.of("drawableByGuid", "partByGuid", "aliasByGuid")) {
+                cmc.visitVarInsn(ALOAD, 0);
+                cmc.visitTypeInsn(NEW, "java/util/HashMap");
+                cmc.visitInsn(DUP);
+                cmc.visitMethodInsn(INVOKESPECIAL, "java/util/HashMap", "<init>", "()V", false);
+                cmc.visitFieldInsn(PUTFIELD, "com/live2d/cubism/doc/model/CModel", mapField, "Ljava/util/Map;");
             }
             cmc.visitInsn(RETURN);
             cmc.visitMaxs(0, 0);
@@ -2457,10 +2560,44 @@ class MemoryLeakMitigationTest {
                     null,
                     null);
             gd.visitCode();
-            gd.visitInsn(ACONST_NULL);
+            gd.visitVarInsn(ALOAD, 0);
+            gd.visitFieldInsn(GETFIELD, "com/live2d/cubism/doc/model/CModel", "drawableByGuid", "Ljava/util/Map;");
+            gd.visitVarInsn(ALOAD, 1);
+            gd.visitMethodInsn(INVOKEINTERFACE, "java/util/Map", "get", "(Ljava/lang/Object;)Ljava/lang/Object;", true);
+            gd.visitTypeInsn(CHECKCAST, "com/live2d/cubism/doc/model/drawable/ACDrawable");
             gd.visitInsn(ARETURN);
             gd.visitMaxs(0, 0);
             gd.visitEnd();
+            final MethodVisitor gp = cm.visitMethod(
+                    ACC_PUBLIC,
+                    "getPart",
+                    "(Lcom/live2d/type/CGuid;)Lcom/live2d/cubism/doc/model/parts/CPart;",
+                    null,
+                    null);
+            gp.visitCode();
+            gp.visitVarInsn(ALOAD, 0);
+            gp.visitFieldInsn(GETFIELD, "com/live2d/cubism/doc/model/CModel", "partByGuid", "Ljava/util/Map;");
+            gp.visitVarInsn(ALOAD, 1);
+            gp.visitMethodInsn(INVOKEINTERFACE, "java/util/Map", "get", "(Ljava/lang/Object;)Ljava/lang/Object;", true);
+            gp.visitTypeInsn(CHECKCAST, "com/live2d/cubism/doc/model/parts/CPart");
+            gp.visitInsn(ARETURN);
+            gp.visitMaxs(0, 0);
+            gp.visitEnd();
+            final MethodVisitor ga = cm.visitMethod(
+                    ACC_PUBLIC,
+                    "getAlias",
+                    "(Lcom/live2d/type/CGuid;)Lcom/live2d/cubism/doc/model/alias/CAlias;",
+                    null,
+                    null);
+            ga.visitCode();
+            ga.visitVarInsn(ALOAD, 0);
+            ga.visitFieldInsn(GETFIELD, "com/live2d/cubism/doc/model/CModel", "aliasByGuid", "Ljava/util/Map;");
+            ga.visitVarInsn(ALOAD, 1);
+            ga.visitMethodInsn(INVOKEINTERFACE, "java/util/Map", "get", "(Ljava/lang/Object;)Ljava/lang/Object;", true);
+            ga.visitTypeInsn(CHECKCAST, "com/live2d/cubism/doc/model/alias/CAlias");
+            ga.visitInsn(ARETURN);
+            ga.visitMaxs(0, 0);
+            ga.visitEnd();
             cm.visitEnd();
             rawClasses.put("com/live2d/cubism/doc/model/CModel", cm.toByteArray());
 
@@ -4916,6 +5053,14 @@ class MemoryLeakMitigationTest {
             for (final String mSpec : extra) {
                 if ("isClipper:()Z:false".equals(mSpec)) {
                     emitBooleanGetter(w, "isClipper", false);
+                } else if ("getDrawOrder:()I:field:drawOrder".equals(mSpec)) {
+                    final MethodVisitor gm = w.visitMethod(ACC_PUBLIC, "getDrawOrder", "()I", null, null);
+                    gm.visitCode();
+                    gm.visitVarInsn(ALOAD, 0);
+                    gm.visitFieldInsn(GETFIELD, owner, "drawOrder", "I");
+                    gm.visitInsn(IRETURN);
+                    gm.visitMaxs(0, 0);
+                    gm.visitEnd();
                 }
             }
             w.visitEnd();

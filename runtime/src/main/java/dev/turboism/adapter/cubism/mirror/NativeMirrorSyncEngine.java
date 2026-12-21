@@ -374,10 +374,12 @@ final class NativeMirrorSyncEngine {
                     }
                 }
                 if (mutatedAny) {
-                    ModelInstanceCoalesceBridge.invalidateCurrentThread();
-                    handles.modelSourceUpdateModelInstances.invokeExact(modelSource);
                     if (createdParams) {
+                        ModelInstanceCoalesceBridge.invalidateCurrentThread();
+                        handles.modelSourceUpdateModelInstances.invokeExact(modelSource);
                         schedulePaletteRefresh(false, false, true);
+                    } else {
+                        operations.updateModelInstancesPreservingParamVersion(modelSource);
                     }
                 }
                 return false;

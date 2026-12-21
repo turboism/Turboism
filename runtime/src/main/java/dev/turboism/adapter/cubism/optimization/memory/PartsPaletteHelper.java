@@ -30,8 +30,17 @@ final class PartsPaletteHelper {
     private static final String MODEL_SOURCE_CLASS = "com/live2d/cubism/doc/model/CModelSource";
     private static final String CONTROLLABLE_CLASS = "com/live2d/cubism/doc/model/ACParameterControllableSource";
     private static final String PART_SOURCE_CLASS = "com/live2d/cubism/doc/model/parts/CPartSource";
+    private static final String PART_SOURCE_CLASS_NAME = "com.live2d.cubism.doc.model.parts.CPartSource";
     private static final String ART_MESH_CLASS = "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource";
+    private static final String ART_MESH_CLASS_NAME = "com.live2d.cubism.doc.model.drawable.artMesh.CArtMeshSource";
+    private static final String ART_PATH_CLASS_NAME = "com.live2d.cubism.doc.model.drawable.artPath.CArtPathSource";
+    private static final String ALIAS_SOURCE_CLASS = "com/live2d/cubism/doc/model/alias/CAliasSource";
+    private static final String ALIAS_SOURCE_CLASS_NAME = "com.live2d.cubism.doc.model.alias.CAliasSource";
     private static final String DRAWABLE_CLASS = "com/live2d/cubism/doc/model/drawable/ACDrawable";
+    private static final String GET_GUID_METHOD = "getGuid";
+    private static final String GET_PART_METHOD = "getPart";
+    private static final String GET_ALIAS_METHOD = "getAlias";
+    private static final String GET_DRAW_ORDER_METHOD = "getDrawOrder";
     private static final String VIEW_CONTEXT_CLASS = "com/live2d/cubism/view/context/CEViewContext";
     private static final String COMPLETE_PACK_CLASS = "com/live2d/cubism/pack/CECompletePack";
     private static final String UPDATE_MANAGER_CLASS = "com/live2d/cubism/CEUpdateManager";
@@ -93,19 +102,27 @@ final class PartsPaletteHelper {
     private final MethodHandle updateMgrSelectionGuids;
     private final MethodHandle updateMgrExpandParts;
     private final MethodHandle modelGetDrawable;
+    private final MethodHandle modelGetPart;
     private final MethodHandle controllableGetId;
+    private final MethodHandle controllableGetGuid;
     private final MethodHandle idGetString;
     private final MethodHandle controllableGetName;
     private final MethodHandle controllableIsVisible;
     private final MethodHandle controllableIsLocked;
     private final MethodHandle controllableIsLockedInHierarchy;
     private final MethodHandle partGetChildren;
+    private final MethodHandle partGetGuid;
+    private final MethodHandle partGetDrawOrder;
+    private final MethodHandle modelGetAlias;
+    private final MethodHandle aliasGetGuid;
+    private final MethodHandle aliasGetDrawOrder;
     private final MethodHandle artMeshGetAlphaComp;
     private final MethodHandle artMeshGetColorComp;
     private final MethodHandle artMeshGetClipGuids;
     private final MethodHandle artMeshGetInvertMask;
     private final MethodHandle artMeshGetGuid;
     private final MethodHandle drawableIsClipper;
+    private final MethodHandle drawableGetDrawOrder;
     private final MethodHandle textFieldGetText;
     private final MethodHandle twoStateGetState;
     private final MethodHandle checkBoxIsSelected;
@@ -254,6 +271,12 @@ final class PartsPaletteHelper {
         final Method getIdMethod = TreeTableSupport.findNoArgMethod(controllableClass, "getId");
         controllableGetId =
                 HostHandles.unreflect(getIdMethod).asType(MethodType.methodType(Object.class, Object.class));
+        final Method controllableGuidMethod =
+                TreeTableSupport.findOptionalNoArgMethod(controllableClass, GET_GUID_METHOD);
+        controllableGetGuid = controllableGuidMethod == null
+                ? null
+                : HostHandles.unreflect(controllableGuidMethod)
+                        .asType(MethodType.methodType(Object.class, Object.class));
         idGetString = HostHandles.virtual(
                 getIdMethod.getReturnType(),
                 "getIdString",
@@ -274,6 +297,53 @@ final class PartsPaletteHelper {
                 controllableClass, "isLockedInHierarchy", "()Z", MethodType.methodType(boolean.class, Object.class));
         partGetChildren = HostHandles.virtual(
                 partSourceClass, "getChildren", "()Ljava/util/List;", MethodType.methodType(List.class, Object.class));
+        final Method partGuidMethod = TreeTableSupport.findOptionalNoArgMethod(partSourceClass, GET_GUID_METHOD);
+        partGetGuid = partGuidMethod == null
+                ? null
+                : HostHandles.unreflect(partGuidMethod).asType(MethodType.methodType(Object.class, Object.class));
+        Method getPartMethod = null;
+        if (partGuidMethod != null) {
+            try {
+                getPartMethod = cModelClass.getMethod(GET_PART_METHOD, partGuidMethod.getReturnType());
+            } catch (final NoSuchMethodException ignored) {
+                getPartMethod = null;
+            }
+        }
+        modelGetPart = getPartMethod == null
+                ? null
+                : HostHandles.unreflect(getPartMethod)
+                        .asType(MethodType.methodType(Object.class, Object.class, Object.class));
+        final Method partDrawOrderMethod = getPartMethod == null
+                ? null
+                : TreeTableSupport.findOptionalNoArgMethod(getPartMethod.getReturnType(), GET_DRAW_ORDER_METHOD);
+        partGetDrawOrder = partDrawOrderMethod == null
+                ? null
+                : HostHandles.unreflect(partDrawOrderMethod).asType(MethodType.methodType(int.class, Object.class));
+        final Class<?> aliasSourceClass = findOptionalClass(loader, ALIAS_SOURCE_CLASS);
+        final Method aliasGuidMethod = aliasSourceClass == null
+                ? null
+                : TreeTableSupport.findOptionalNoArgMethod(aliasSourceClass, GET_GUID_METHOD);
+        aliasGetGuid = aliasGuidMethod == null
+                ? null
+                : HostHandles.unreflect(aliasGuidMethod).asType(MethodType.methodType(Object.class, Object.class));
+        Method getAliasMethod = null;
+        if (aliasGuidMethod != null) {
+            try {
+                getAliasMethod = cModelClass.getMethod(GET_ALIAS_METHOD, aliasGuidMethod.getReturnType());
+            } catch (final NoSuchMethodException ignored) {
+                getAliasMethod = null;
+            }
+        }
+        modelGetAlias = getAliasMethod == null
+                ? null
+                : HostHandles.unreflect(getAliasMethod)
+                        .asType(MethodType.methodType(Object.class, Object.class, Object.class));
+        final Method aliasDrawOrderMethod = getAliasMethod == null
+                ? null
+                : TreeTableSupport.findOptionalNoArgMethod(getAliasMethod.getReturnType(), GET_DRAW_ORDER_METHOD);
+        aliasGetDrawOrder = aliasDrawOrderMethod == null
+                ? null
+                : HostHandles.unreflect(aliasDrawOrderMethod).asType(MethodType.methodType(int.class, Object.class));
 
         final Method alphaMethod = TreeTableSupport.findOptionalNoArgMethod(artMeshClass, "getAlphaComposition");
         artMeshGetAlphaComp = alphaMethod == null
@@ -288,7 +358,7 @@ final class PartsPaletteHelper {
                 HostHandles.unreflect(clipListMethod).asType(MethodType.methodType(Collection.class, Object.class));
         artMeshGetInvertMask = HostHandles.virtual(
                 artMeshClass, "getInvertClippingMask", "()Z", MethodType.methodType(boolean.class, Object.class));
-        final Method artGuidMethod = TreeTableSupport.findNoArgMethod(artMeshClass, "getGuid");
+        final Method artGuidMethod = TreeTableSupport.findNoArgMethod(artMeshClass, GET_GUID_METHOD);
         artMeshGetGuid = HostHandles.unreflect(artGuidMethod).asType(MethodType.methodType(Object.class, Object.class));
         modelGetDrawable = HostHandles.virtual(
                 cModelClass,
@@ -297,6 +367,11 @@ final class PartsPaletteHelper {
                 MethodType.methodType(Object.class, Object.class, Object.class));
         drawableIsClipper = HostHandles.virtual(
                 drawableClass, "isClipper", "()Z", MethodType.methodType(boolean.class, Object.class));
+        final Method drawableDrawOrderMethod =
+                TreeTableSupport.findOptionalNoArgMethod(drawableClass, GET_DRAW_ORDER_METHOD);
+        drawableGetDrawOrder = drawableDrawOrderMethod == null
+                ? null
+                : HostHandles.unreflect(drawableDrawOrderMethod).asType(MethodType.methodType(int.class, Object.class));
 
         textFieldGetText = HostHandles.virtual(
                 textFieldClass, "getText", "()Ljava/lang/String;", MethodType.methodType(String.class, Object.class));
@@ -519,10 +594,18 @@ final class PartsPaletteHelper {
 
             final Class<?> cls = node.getClass();
             final String clsName = cls.getName();
-            if (clsName.equals("com.live2d.cubism.doc.model.parts.CPartSource")) {
+            if (clsName.equals(PART_SOURCE_CLASS_NAME)) {
+                // CPartsTreeTable nodes cache calculated draw order on construction.
+                if (model != null && partGetGuid != null && modelGetPart != null && partGetDrawOrder != null) {
+                    final Object guid = (Object) partGetGuid.invokeExact(node);
+                    final Object part = guid == null ? null : (Object) modelGetPart.invokeExact(model, guid);
+                    if (part != null) {
+                        h = TreeTableSupport.mix(h, (int) partGetDrawOrder.invokeExact(part));
+                    }
+                }
                 final List<?> sub = (List<?>) partGetChildren.invokeExact(node);
                 h = mixNodeList(h, sub, model);
-            } else if (clsName.equals("com.live2d.cubism.doc.model.drawable.artMesh.CArtMeshSource")) {
+            } else if (clsName.equals(ART_MESH_CLASS_NAME)) {
                 if (artMeshGetAlphaComp != null) {
                     final Object alpha = (Object) artMeshGetAlphaComp.invokeExact(node);
                     h = TreeTableSupport.mix(h, System.identityHashCode(alpha));
@@ -535,16 +618,45 @@ final class PartsPaletteHelper {
                 h = TreeTableSupport.mix(h, clips == null ? 0L : clips.size());
                 final boolean inv = (boolean) artMeshGetInvertMask.invokeExact(node);
                 h = TreeTableSupport.mix(h, inv ? 1L : 0L);
-                boolean clipper = false;
+                final Object drawable;
                 if (model != null) {
                     final Object guid = (Object) artMeshGetGuid.invokeExact(node);
-                    final Object drawable = guid == null ? null : (Object) modelGetDrawable.invokeExact(model, guid);
-                    clipper = drawable != null && (boolean) drawableIsClipper.invokeExact(drawable);
+                    drawable = guid == null ? null : (Object) modelGetDrawable.invokeExact(model, guid);
+                } else {
+                    drawable = null;
                 }
+                final boolean clipper = drawable != null && (boolean) drawableIsClipper.invokeExact(drawable);
                 h = TreeTableSupport.mix(h, clipper ? 1L : 0L);
+                if (drawable != null && drawableGetDrawOrder != null) {
+                    h = TreeTableSupport.mix(h, (int) drawableGetDrawOrder.invokeExact(drawable));
+                }
+            } else if (clsName.equals(ART_PATH_CLASS_NAME)) {
+                if (model != null && controllableGetGuid != null && drawableGetDrawOrder != null) {
+                    final Object guid = (Object) controllableGetGuid.invokeExact(node);
+                    final Object drawable = guid == null ? null : (Object) modelGetDrawable.invokeExact(model, guid);
+                    if (drawable != null) {
+                        h = TreeTableSupport.mix(h, (int) drawableGetDrawOrder.invokeExact(drawable));
+                    }
+                }
+            } else if (clsName.equals(ALIAS_SOURCE_CLASS_NAME)) {
+                if (model != null && aliasGetGuid != null && modelGetAlias != null && aliasGetDrawOrder != null) {
+                    final Object guid = (Object) aliasGetGuid.invokeExact(node);
+                    final Object alias = guid == null ? null : (Object) modelGetAlias.invokeExact(model, guid);
+                    if (alias != null) {
+                        h = TreeTableSupport.mix(h, (int) aliasGetDrawOrder.invokeExact(alias));
+                    }
+                }
             }
         }
         return h;
+    }
+
+    private static Class<?> findOptionalClass(final ClassLoader loader, final String internalName) {
+        try {
+            return Class.forName(internalName.replace('/', '.'), false, loader);
+        } catch (final ClassNotFoundException absent) {
+            return null;
+        }
     }
 
     private static HostHandles.HostField findOptionalFieldByPackagePrefix(
