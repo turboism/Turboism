@@ -31,6 +31,7 @@ const demand=(ok,message)=>{if(!ok)throw new Error(message);};
 const integer=(n,max,min=0)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
 const sha=value=>typeof value==='string'&&/^[a-f0-9]{64}$/.test(value);
 const keys=(value,names)=>value&&typeof value==='object'&&!Array.isArray(value)&&Object.keys(value).length===names.length&&names.every(k=>Object.hasOwn(value,k));
+const frameworkRootFiles=new Set([...(layout.frameworkRootFiles??[]),...(layout.compatibilityRootFiles??[])]);
 function active(signal){signal?.throwIfAborted();}
 function document(bytes,limit){
  demand(bytes instanceof Uint8Array&&bytes.length>0&&bytes.length<=limit,'Document bounds');
@@ -49,7 +50,7 @@ function identity(value){
 function pathName(name){
  demand(typeof name==='string'&&name.length<=240&&!name.includes('..')&&/^[A-Za-z0-9._/-]+$/.test(name),'Unsafe path');
  demand(name.split('/').every(s=>s&&!s.endsWith('.')&&!/^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(s.split('.')[0])),'Unsafe path segment');
- demand(layout.frameworkRootFiles.includes(name)||/^graal\/lib\/[A-Za-z0-9._-]+\.jar$/.test(name),'Unknown ownership');
+ demand(frameworkRootFiles.has(name)||/^graal\/lib\/[A-Za-z0-9._-]+\.jar$/.test(name),'Unknown ownership');
 }
 async function checkedRead(read,key,size,hash,signal){
  active(signal);const raw=await read(key,size);active(signal);
