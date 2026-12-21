@@ -4,6 +4,7 @@ Use this reference to interpret Cubism documents, file formats, object types, pa
 Read it before planning edits that depend on version support or runtime export.
 The baseline workflow in `turboism://guides/modeling-reference` gives the procedure.
 `turboism://guides/advanced-rigging-reference` gives advanced modeling patterns.
+Read `turboism://guides/face-head-refinement-reference` for face artwork layers, chin-line masks, pose shadows, nose alignment, corner QA, and eye symmetry.
 Read `turboism://guides/cubism5-advanced-features` for Glue, Skinning, 3D Rotation Expression, AI generators, and Cubism 5.2/5.3 tool procedures.
 Read `turboism://guides/live2d-animation-reference` for scene setup, keyframing, curves, seamless loops, physics and lip-sync baking, and export.
 Use one term for one object throughout a task.
@@ -400,7 +401,7 @@ Pre-processing technologies share mask render textures. High-definition mask mod
 | Target | Default mask handling | Mask texture sharing | Draw ordering | Platform notes |
 | :--- | :--- | :--- | :--- | :--- |
 | Unity R5+ (URP) | High-definition masks in R5. Default `36` masks in R6 and later. High-definition mode removes the limit. | Shared inside a model, or shared through a high-definition single mask texture. | Draw Order or Z value, ascending or descending. Dynamic batching, with external sprite interleaving. | Windows, macOS, Linux, iOS, Android, WebGL, HarmonyOS, and consoles. |
-| Unity R4 (BiRP) | `64` masks with the Subdivisions method. Adjustable from `4` to `1024`. The multi-mask method uses `36`. | Shared per `CubismMaskController` mask texture across models. Release textures to prevent leaks. | Draw Order or Z value, ascending or descending. | Same as Unity R5. |
+| Unity R4 (BiRP) | `64` masks with the Subdivisions method. Adjustable from `4` to `1024`. The multi-mask method uses `36`. | Shared through a `GlobalMaskTexture` or `CubismMaskController` mask texture across models. Release AssetBundle textures to prevent leaks. | Draw Order or Z value, ascending or descending. | Same as Unity R5. |
 | Native C++ | Default `36` masks. `_useHighPrecisionMask` removes the limit. | Per model. | Model Draw Order, ascending. | Windows, macOS, Linux, iOS, Android, WebGL, HarmonyOS, and consoles. |
 | Web TypeScript | Default `36` masks. High-definition mask mode removes the limit. | Per model. | Model Draw Order, ascending. | Web browsers. Supports multiple canvases on one page. |
 | Java | Default `36` masks. High-definition mask mode removes the limit. | Per model. | Model Draw Order, ascending. | Android. |

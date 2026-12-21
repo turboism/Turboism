@@ -23,7 +23,9 @@ final class McpProtocol {
                     + "Use turboism://active/document?view=full only for a full snapshot. "
                     + "For rigging guidance, read " + McpGuideResources.MODELING_REFERENCE
                     + " for the baseline workflow, " + McpGuideResources.ADVANCED_RIGGING_REFERENCE
-                    + " for advanced masks, clothing, chest and joint physics, and "
+                    + " for advanced masks, clothing, chest and joint physics, "
+                    + McpGuideResources.FACE_HEAD_REFINEMENT_REFERENCE
+                    + " for face artwork layers, chin masks, pose shadows, nose alignment and corner QA, and "
                     + McpGuideResources.LIVE2D_CONCEPTS
                     + " for file, parameter, interpolation, physics and SDK concepts "
                     + "when advertised. For Glue, Skinning, Apply 3D Rotation Expression, AI generation and Cubism 5.2/5.3 tools, read "

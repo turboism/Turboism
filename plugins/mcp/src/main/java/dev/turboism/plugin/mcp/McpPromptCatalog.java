@@ -125,12 +125,14 @@ final class McpPromptCatalog {
                 prompt(
                         "rig_live2d_model",
                         "Rig a Live2D model",
-                        "Follow the end-to-end Live2D Cubism rigging workflow using the bundled modeling, advanced-rigging and concepts references.",
+                        "Follow the end-to-end Live2D Cubism rigging workflow using the bundled modeling, advanced-rigging, face-refinement and concepts references.",
                         "Read "
                                 + McpGuideResources.MODELING_REFERENCE
                                 + ", turboism://active/document, and turboism.authoring.spatial_summary.read before "
                                 + "mutating the model. Read " + McpGuideResources.ADVANCED_RIGGING_REFERENCE
                                 + " before Reversed Masks, chest or garment physics, Glue helpers and multi-stage follow-through. "
+                                + "Read " + McpGuideResources.FACE_HEAD_REFINEMENT_REFERENCE
+                                + " for face artwork layers, chin-line masks, pose shadows, nose alignment, corner correction and eye symmetry. "
                                 + "Read " + McpGuideResources.LIVE2D_CONCEPTS
                                 + " for file-format, parameter, interpolation, physics or SDK questions. "
                                 + "Read " + McpGuideResources.CUBISM5_ADVANCED_FEATURES

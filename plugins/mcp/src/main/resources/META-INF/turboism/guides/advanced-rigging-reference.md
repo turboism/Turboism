@@ -2,6 +2,7 @@
 
 Use this reference after the baseline workflow in `turboism://guides/modeling-reference`.
 Read `turboism://guides/live2d-concepts` for Cubism object, parameter, file, and SDK definitions.
+Read `turboism://guides/face-head-refinement-reference` for face artwork layers, chin-line masks, pose shadows, nose alignment, corner QA, and eye symmetry.
 Read `turboism://guides/cubism5-advanced-features` for Glue, Skinning, 3D Rotation Expression, AI generators, and Cubism 5.2/5.3 tool procedures.
 Apply these techniques only when the artwork and the requested expression need them.
 Keep every connected layer connected. Verify each milestone with `turboism.validation.check` and `turboism.render.pose_grid`.
@@ -58,17 +59,17 @@ Verify the mask at neutral, endpoints, and intermediate poses. A mask that works
 
 ### 2.1 Erase the chin outline during pitch and yaw
 
-1. Separate `Face Base` skin and `Face Line` outline into two ArtMeshes.
-2. Copy the skin mesh to `Face Line`. Keep identical vertex positions.
+1. Separate `Face_Base` skin and `Face_Line` outline into two ArtMeshes.
+2. Copy the skin mesh to `Face_Line`. Keep identical vertex positions.
 3. Select both meshes and run `Glue` with `100%` weight. The outline and skin must move together.
 4. Create `Chin_Erase_Mask` as a small solid ArtMesh. Place it under a parent Warp Deformer.
 5. Set the parent deformer opacity to `0%`. This prevents a sudden mask flash when a keyframe misses opacity.
-6. Set the `Clipping ID` of `Face Line` to `Chin_Erase_Mask`. Select `Reverse mask`.
+6. Set the `Clipping ID` of `Face_Line` to `Chin_Erase_Mask`. Select `Reverse mask`.
 7. At `ParamAngleY = 0` and `-30`, move the mask away from the chin. Keep the full outline visible.
 8. At `ParamAngleY = +30`, move the mask over the chin tip. Hide the line gradually.
 9. At `ParamAngleX = ±30`, cover the jaw corner with the same mask. Shape the mask for each direction.
 10. Verify the line fade at `±15` and `±30`. Check the neck and cheek boundary.
-11. To remove a light edge seam, duplicate `Face Line` below the shadow. Disable `Reverse mask` on this copy.
+11. To remove a light edge seam, duplicate `Face_Line` below the shadow as `Face_Line_Underfill`. Disable `Reverse mask` on this copy.
 12. Set `Multiply Color` to black. Sample `Screen Color` from the shadow.
 13. Check the neutral render against the source artwork. Confirm that the seam is gone.
 
@@ -77,7 +78,7 @@ Verify the mask at neutral, endpoints, and intermediate poses. A mask that works
 Draw Order keys can flash during interpolation. Avoid them for ear depth changes.
 
 1. Place both ear ArtMeshes above the face skin and outline in Draw Order.
-2. Duplicate a bound `Face Base` ArtMesh as `Ear_Clip_Mask`. Set its opacity to `0%`.
+2. Duplicate a bound `Face_Base` ArtMesh as `Ear_Clip_Mask`. Set its opacity to `0%`.
 3. Enable `Reverse mask` on both ears. Set their `Clipping ID` to `Ear_Clip_Mask`.
 4. At neutral pose, the invisible face mask hides the overlapped ear area. The visible ear reads behind the face.
 5. At `ParamAngleX = +30`, push the left edge of `Ear_Clip_Mask` inward. Reveal the near ear in front of the cheek.

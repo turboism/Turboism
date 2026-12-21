@@ -284,6 +284,7 @@ The Part first composites all child layers into a separate memory texture. Then 
 | `Disjoint` | Adds alpha values. Use it to close a 1-pixel white seam between line art and fill layers. |
 
 - Check overlapping polygons in advanced blend modes. A self-overlap can flicker.
+- Enable `Highlight overlapping polygons` to locate mesh folds that can flicker in advanced blend modes.
 - Confirm that the target runtime supports Cubism 5.3 and the chosen blend modes. Do not use Cubism 5.3 render features in a `SDK 5.0` VTuber model for VTube Studio.
 - Transparent WebM export is available in the video route. Do not add video-only layers to an embedded motion scene.
 - For a VTuber model, set Target SDK to `SDK 5.0` and verify the exported files in VTube Studio.

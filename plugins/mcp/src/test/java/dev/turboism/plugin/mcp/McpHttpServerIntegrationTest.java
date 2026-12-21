@@ -453,7 +453,7 @@ final class McpHttpServerIntegrationTest {
                     true,
                     sessionId,
                     Map.of("jsonrpc", "2.0", "id", 4, "method", "resources/list"));
-            assertEquals(22, array(result(resources).get("resources")).size());
+            assertEquals(23, array(result(resources).get("resources")).size());
             final HttpResponse<byte[]> guide = request(
                     server.endpoint(),
                     bearer(),
@@ -1449,7 +1449,7 @@ final class McpHttpServerIntegrationTest {
                     true,
                     sessionId,
                     Map.of("jsonrpc", "2.0", "id", 10, "method", "resources/list"));
-            assertEquals(22, array(result(listed).get("resources")).size());
+            assertEquals(23, array(result(listed).get("resources")).size());
 
             final Map<String, Object> workspaceResource =
                     readResourceJson(server, sessionId, 100, McpDiagnosticsDomain.WORKSPACE);
