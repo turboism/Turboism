@@ -1245,4 +1245,26 @@ class FrameworkUpdatesWindowTest {
             assertTrue(f.window.releaseNotesPane().getText().contains("Range change between"));
         }
     }
+
+    @Test
+    void failureFormatterMapsLocalCachePermissionDiskVerificationAndBusyErrors() {
+        assertEquals(
+                "updates.error.permission",
+                UpdateFailureFormatter.formatMessage(
+                        I18N, "Cache is not private: resources (owner=HOST\\User, principal=Everyone)"));
+        assertEquals(
+                "updates.error.permission",
+                UpdateFailureFormatter.format(I18N, new java.nio.file.AccessDeniedException("resources")));
+        assertEquals(
+                "updates.error.cache",
+                UpdateFailureFormatter.formatMessage(I18N, "Unsafe cache file (missing): owner"));
+        assertEquals(
+                "updates.error.disk_space",
+                UpdateFailureFormatter.formatMessage(
+                        I18N, "Cache quota or disk space exhausted; pinned/unknown data preserved"));
+        assertEquals(
+                "updates.error.verification",
+                UpdateFailureFormatter.formatMessage(I18N, "Trusted old installation evidence no longer matches"));
+        assertEquals("updates.error.busy", UpdateFailureFormatter.formatMessage(I18N, "Cache writer already active"));
+    }
 }

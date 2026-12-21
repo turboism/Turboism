@@ -468,6 +468,87 @@ final class FrameworkUpdateDownloaderTest {
     }
 
     @Test
+    void emptiedManagedCacheRootReinitializesWhileNonEmptyUnknownRootFailsClosed() throws Exception {
+        try (Fixture f = new Fixture()) {
+            Files.createDirectory(f.cache);
+            final var downloaded = f.download(ignored -> {}).get(5, TimeUnit.SECONDS);
+            assertArrayEquals(f.payload, Files.readAllBytes(downloaded.objects().get(f.hash)));
+
+            final Path foreign = temporary.resolve("foreign-cache");
+            Files.createDirectory(foreign);
+            Files.writeString(foreign.resolve("stranger.txt"), "keep");
+            final var foreignDownloader = new FrameworkUpdateDownloader(foreign, f.source, f.verifier, f.io, f.timer);
+            assertThrows(
+                    ExecutionException.class,
+                    () -> foreignDownloader
+                            .download(f.candidate, f.context, f.install, ignored -> {})
+                            .get(5, TimeUnit.SECONDS));
+            assertEquals("keep", Files.readString(foreign.resolve("stranger.txt")));
+        }
+    }
+
+    @Test
+    void windowsOwnedCacheRepairsWidenedAclsAndEvictsExposedEntries() throws Exception {
+        try (Fixture f = new Fixture()) {
+            if (Files.getFileStore(f.cache.getParent()).supportsFileAttributeView("posix")) {
+                return;
+            }
+            final Path stalePart;
+            try (FrameworkUpdateCache cache = new FrameworkUpdateCache(f.cache)) {
+                stalePart = cache.path("object", f.hash, "part");
+                cache.create(stalePart);
+                Files.writeString(stalePart, "exposed");
+            }
+            makeReadableByOthers(f.cache);
+            makeReadableByOthers(f.cache.resolve("owner"));
+            makeReadableByOthers(f.cache.resolve("writer.lock"));
+            makeReadableByOthers(stalePart);
+
+            final var downloaded = f.download(ignored -> {}).get(5, TimeUnit.SECONDS);
+            assertArrayEquals(f.payload, Files.readAllBytes(downloaded.objects().get(f.hash)));
+            assertFalse(Files.exists(stalePart));
+        }
+    }
+
+    @Test
+    void ephemeralFallbackCompletesUpdateWhenPrimaryCacheIsUnavailableButNeverBypassesActiveLock() throws Exception {
+        try (Fixture f = new Fixture()) {
+            // Primary cache path blocked by a regular file cannot be repaired.
+            final Path blockedPrimary = temporary.resolve("blocked-cache-file");
+            Files.writeString(blockedPrimary, "not a directory");
+            final Path ephemeralRoot = temporary.resolve("ephemeral-fallback/run-1");
+            final var fallbackDownloader = FrameworkUpdateDownloader.withEphemeralFallback(
+                    blockedPrimary, f.source, f.verifier, f.io, f.timer, ignored -> List.of(ephemeralRoot));
+
+            final var downloaded = fallbackDownloader
+                    .stage(f.candidate, f.context, f.install, ignored -> {})
+                    .get(5, TimeUnit.SECONDS);
+            assertArrayEquals(f.payload, Files.readAllBytes(downloaded.objects().get(f.hash)));
+            assertTrue(Files.exists(ephemeralRoot));
+
+            final Path stageDir = temporary.resolve("stage-from-ephemeral");
+            FrameworkUpdateStage.materialize(downloaded, stageDir);
+            assertArrayEquals(f.payload, Files.readAllBytes(stageDir.resolve("files/turboism-agent.jar")));
+
+            fallbackDownloader.cleanupEphemeralCaches();
+            assertFalse(Files.exists(ephemeralRoot));
+
+            // Active cache writer lock must never be bypassed via ephemeral fallback.
+            final Path unusedFallback = temporary.resolve("ephemeral-fallback/run-2");
+            try (FrameworkUpdateCache activeLock = new FrameworkUpdateCache(f.cache)) {
+                final var lockedDownloader = FrameworkUpdateDownloader.withEphemeralFallback(
+                        f.cache, f.source, f.verifier, f.io, f.timer, ignored -> List.of(unusedFallback));
+                assertThrows(
+                        ExecutionException.class,
+                        () -> lockedDownloader
+                                .stage(f.candidate, f.context, f.install, ignored -> {})
+                                .get(5, TimeUnit.SECONDS));
+            }
+            assertFalse(Files.exists(unusedFallback));
+        }
+    }
+
+    @Test
     void persistentStageRecoversOnNewInstanceWithFreshAuthorityAndRealAggregateProgress() throws Exception {
         try (Fixture f = new Fixture()) {
             final List<FrameworkUpdateDownloader.Progress> updates = new ArrayList<>();

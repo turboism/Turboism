@@ -35,6 +35,7 @@ public final class RuntimeFrameworkUpdates implements CoreFrameworkUpdates, Auto
     private java.util.function.BooleanSupplier capability = () -> true;
     private Registration discoverySubscription = () -> {};
     private Runnable ownedShutdown = () -> {};
+    private volatile Consumer<String> diagnosticSink = ignored -> {};
 
     public RuntimeFrameworkUpdates(
             final RuntimeUpdateService discovery,
@@ -81,6 +82,14 @@ public final class RuntimeFrameworkUpdates implements CoreFrameworkUpdates, Auto
 
     private static final String DISABLED_IN_BUILD_REASON = "Framework self-update is disabled in this build";
     private static final String DIAGNOSTIC_PREFIX = "FRAMEWORK_INSTALL_UNAVAILABLE: ";
+    private static final String FAILURE_DIAGNOSTIC_PREFIX = "FRAMEWORK_UPDATE_FAILED: ";
+    private static final String RESOURCES_DIRECTORY = "resources";
+    private static final String STAGES_DIRECTORY = "stages";
+    private static final String EPHEMERAL_DIRECTORY = "ephemeral";
+    private static final String TEMP_AREA_DIRECTORY = "turboism-self-update";
+    private static final String TEMP_EPHEMERAL_DIRECTORY = "turboism-self-update-ephemeral";
+    private static final String EPHEMERAL_RUN_PREFIX = "run-";
+    private static final String TEMP_DIR_PROPERTY = "java.io.tmpdir";
 
     /** Production startup seam: absence of release activation or dedicated keys leaves installation unavailable. */
     public static CoreFrameworkUpdates createConfigured(
@@ -104,20 +113,22 @@ public final class RuntimeFrameworkUpdates implements CoreFrameworkUpdates, Auto
             if (!root.resolve("turboism-agent.jar").equals(agent) || (!standardCi && !standardLocal)) {
                 throw new java.io.IOException("Numbered source-bound standard installation required");
             }
-            final java.nio.file.Path area = FrameworkUpdatePaths.selfUpdateArea();
-            if (area.startsWith(root) || root.startsWith(area)) {
-                throw new java.io.IOException("Update cache must be outside the installation");
-            }
-            java.nio.file.Files.createDirectories(area);
+            final java.nio.file.Path area = prepareSelfUpdateArea(root);
+            sweepStaleEphemeralCaches(area);
             worker = RuntimeThreads.serialLane(RuntimeThreads.daemonThreadsWithFixedName("turboism-framework-update"));
             timer = RuntimeThreads.serialTimer(
                     RuntimeThreads.daemonThreadsWithFixedName("turboism-framework-update-timeout"));
             final var verifier = new UpdateManifestVerifier(keys);
-            final var downloader =
-                    new FrameworkUpdateDownloader(area.resolve("resources"), policy.source(), verifier, worker, timer);
+            final var downloader = FrameworkUpdateDownloader.withEphemeralFallback(
+                    area.resolve(RESOURCES_DIRECTORY),
+                    policy.source(),
+                    verifier,
+                    worker,
+                    timer,
+                    installation -> ephemeralFallbackCandidates(area, installation));
             final var coordinator = new FrameworkUpdateCoordinator(
                     root,
-                    area.resolve("stages"),
+                    area.resolve(STAGES_DIRECTORY),
                     FrameworkUpdateHealth.workDirectory(root),
                     agent,
                     FrameworkUpdatePaths.launcher(),
@@ -126,11 +137,15 @@ public final class RuntimeFrameworkUpdates implements CoreFrameworkUpdates, Auto
                     () -> ProcessHandle.current().pid());
             final var result = new RuntimeFrameworkUpdates(
                     discovery, new FrameworkInstallationReceiptLoader(root, verifier), downloader, coordinator, worker);
+            if (diagnostic != null) {
+                result.diagnosticSink = diagnostic;
+            }
             final var ownedWorker = worker;
             final var ownedTimer = timer;
             result.ownedShutdown = () -> {
                 ownedWorker.shutdownNow();
                 ownedTimer.shutdownNow();
+                downloader.cleanupEphemeralCaches();
             };
             return result;
         } catch (Exception unavailable) {
@@ -251,13 +266,28 @@ public final class RuntimeFrameworkUpdates implements CoreFrameworkUpdates, Auto
     }
 
     private void publish(final Snapshot next) {
+        final Snapshot previous = state;
         state = next;
+        if (next.phase() == Phase.FAILED
+                && (previous.phase() != Phase.FAILED || !next.detail().equals(previous.detail()))) {
+            emitFailureDiagnostic(next);
+        }
         for (final Consumer<Snapshot> listener : listeners) {
             try {
                 listener.accept(snapshot());
             } catch (RuntimeException ignored) {
                 /* UI must not break the transfer. */
             }
+        }
+    }
+
+    private void emitFailureDiagnostic(final Snapshot failed) {
+        try {
+            final String version = failed.version().isBlank() ? "unknown" : failed.version();
+            final String detail = failed.detail().isBlank() ? "unknown" : failed.detail();
+            diagnosticSink.accept(FAILURE_DIAGNOSTIC_PREFIX + "version=" + version + " reason=" + detail);
+        } catch (RuntimeException ignored) {
+            // Diagnostics must never interrupt state publication.
         }
     }
 
@@ -287,5 +317,83 @@ public final class RuntimeFrameworkUpdates implements CoreFrameworkUpdates, Auto
             ownedShutdown.run();
         }
         listeners.clear();
+    }
+
+    /** Prepares the preferred self-update area, falling back to system temp if the home cache is unwritable. */
+    private static java.nio.file.Path prepareSelfUpdateArea(final java.nio.file.Path installationRoot)
+            throws java.io.IOException {
+        final java.nio.file.Path preferred = FrameworkUpdatePaths.selfUpdateArea();
+        if (preferred.startsWith(installationRoot) || installationRoot.startsWith(preferred)) {
+            throw new java.io.IOException("Update cache must be outside the installation");
+        }
+        try {
+            java.nio.file.Files.createDirectories(preferred);
+            return preferred;
+        } catch (java.io.IOException primaryFailure) {
+            final java.nio.file.Path fallback = resolveTempDirectory().resolve(TEMP_AREA_DIRECTORY);
+            if (fallback.startsWith(installationRoot) || installationRoot.startsWith(fallback)) {
+                throw primaryFailure;
+            }
+            try {
+                java.nio.file.Files.createDirectories(fallback);
+                return fallback;
+            } catch (java.io.IOException fallbackFailure) {
+                primaryFailure.addSuppressed(fallbackFailure);
+                throw primaryFailure;
+            }
+        }
+    }
+
+    /** Returns ordered ephemeral cache root candidates when the persistent resource cache is unavailable. */
+    private static java.util.List<java.nio.file.Path> ephemeralFallbackCandidates(
+            final java.nio.file.Path area, final java.nio.file.Path installationRoot) {
+        final String runName = EPHEMERAL_RUN_PREFIX + java.util.UUID.randomUUID();
+        final java.util.List<java.nio.file.Path> candidates = new java.util.ArrayList<>(2);
+        addRealCandidate(candidates, area, EPHEMERAL_DIRECTORY, runName, installationRoot);
+        final String tempDir = System.getProperty(TEMP_DIR_PROPERTY);
+        if (tempDir != null && !tempDir.isBlank()) {
+            addRealCandidate(
+                    candidates, java.nio.file.Path.of(tempDir), TEMP_EPHEMERAL_DIRECTORY, runName, installationRoot);
+        }
+        return java.util.List.copyOf(candidates);
+    }
+
+    private static void addRealCandidate(
+            final java.util.List<java.nio.file.Path> candidates,
+            final java.nio.file.Path base,
+            final String bucket,
+            final String runName,
+            final java.nio.file.Path installationRoot) {
+        try {
+            final java.nio.file.Path normalized = base.toAbsolutePath().normalize();
+            final java.nio.file.Path resolvedBase =
+                    java.nio.file.Files.exists(normalized) ? normalized.toRealPath() : normalized;
+            final java.nio.file.Path candidate = resolvedBase
+                    .resolve(bucket)
+                    .resolve(runName)
+                    .toAbsolutePath()
+                    .normalize();
+            if (!candidate.startsWith(installationRoot)
+                    && !installationRoot.startsWith(candidate)
+                    && !candidates.contains(candidate)) {
+                candidates.add(candidate);
+            }
+        } catch (java.io.IOException ignored) {
+            // Skip unreachable candidate bases so later candidates can still succeed.
+        }
+    }
+
+    private static java.nio.file.Path resolveTempDirectory() throws java.io.IOException {
+        final String tempDir = System.getProperty(TEMP_DIR_PROPERTY);
+        if (tempDir == null || tempDir.isBlank()) {
+            throw new java.io.IOException("System temporary directory is unavailable");
+        }
+        final java.nio.file.Path base =
+                java.nio.file.Path.of(tempDir).toAbsolutePath().normalize();
+        return java.nio.file.Files.exists(base) ? base.toRealPath() : base;
+    }
+
+    private static void sweepStaleEphemeralCaches(final java.nio.file.Path area) {
+        FrameworkUpdateCache.deleteTreeQuietly(area.resolve(EPHEMERAL_DIRECTORY));
     }
 }
