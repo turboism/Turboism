@@ -12,6 +12,8 @@ import dev.turboism.pluginmanagement.PluginMarketService.CatalogPluginLocalized;
 import dev.turboism.pluginmanagement.PluginMarketService.MarketSnapshot;
 import dev.turboism.pluginmanagement.PluginMarketService.PluginMarketStatus;
 import dev.turboism.pluginmanagement.PluginMarketService.StatusType;
+import dev.turboism.pluginmanagement.PluginMetricsClient;
+import dev.turboism.pluginmanagement.PluginMetricsClient.MetricCounts;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.ui.panel.WrapFlowLayout;
 import java.awt.BorderLayout;
@@ -26,9 +28,11 @@ import java.awt.GridBagLayout;
 import java.awt.Insets;
 import java.net.URI;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -72,6 +76,9 @@ final class PluginMarketWindow {
     private static final int DETAIL_META_VGAP = 2;
     private static final int DETAIL_ACTIONS_HGAP = 6;
     private static final int DETAIL_ACTIONS_VGAP = 4;
+    private static final Color LIKE_ACTIVE_FOREGROUND = new Color(190, 18, 60);
+    private static final Color LIKE_ACTIVE_BACKGROUND = new Color(255, 241, 242);
+    private static final Color METRIC_MUTED_FOREGROUND = new Color(90, 96, 110);
 
     private enum QuickStatusFilter {
         ALL,
@@ -109,6 +116,9 @@ final class PluginMarketWindow {
     private DownloadControl currentDownload;
     private JButton cancelDownload;
     private final Set<String> activeOperations = new HashSet<>();
+    private final Map<String, MetricCounts> metricsById = new HashMap<>();
+    private final Set<String> likedPluginIds = new HashSet<>();
+    private final Set<String> togglingLikes = new HashSet<>();
 
     PluginMarketWindow(
             final PluginLocalization i18n,
@@ -330,6 +340,7 @@ final class PluginMarketWindow {
     private void refreshCatalog(final boolean forceNetwork) {
         final long generation = ++refreshGeneration;
         statusLabel.setText(i18n.text("market.status.loading"));
+        refreshMetrics(generation);
         marketService
                 .loadSnapshot(forceNetwork)
                 .thenAccept(value -> CoreDialogs.onEdt(() -> {
@@ -585,6 +596,12 @@ final class PluginMarketWindow {
         metaRow.add(categoryLabel);
         metaRow.add(hotReloadBadge);
 
+        final MetricCounts counts = metricsById.getOrDefault(plugin.id(), MetricCounts.ZERO);
+        final JLabel downloadsMetricLabel = new JLabel("\u2193 " + PluginMetricsClient.formatCompactCount(counts.downloads()));
+        downloadsMetricLabel.setForeground(METRIC_MUTED_FOREGROUND);
+        downloadsMetricLabel.setBorder(BorderFactory.createEmptyBorder(2, 6, 2, 4));
+        metaRow.add(downloadsMetricLabel);
+
         final JLabel summaryLabel =
                 new JLabel("<html><body style='width: 320px;'>" + ShellHtml.escape(loc.summary()) + "</body></html>");
         summaryLabel.setBorder(BorderFactory.createEmptyBorder(4, 2, 6, 2));
@@ -678,10 +695,21 @@ final class PluginMarketWindow {
             toggleBtn.setEnabled(false);
         }
 
+        final boolean isLiked = likedPluginIds.contains(plugin.id());
+        final JButton likeBtn = new JButton(
+                (isLiked ? "\u2665 " : "\u2661 ") + PluginMetricsClient.formatCompactCount(counts.likes()));
+        if (isLiked) {
+            likeBtn.setForeground(LIKE_ACTIVE_FOREGROUND);
+            likeBtn.setBackground(LIKE_ACTIVE_BACKGROUND);
+        }
+        likeBtn.setEnabled(!togglingLikes.contains(plugin.id()));
+        likeBtn.addActionListener(e -> togglePluginLike(plugin));
+
         actions.add(installOrUpdateBtn);
         if (isInstalled) {
             actions.add(uninstallBtn);
         }
+        actions.add(likeBtn);
         actions.add(browserBtn);
 
         // BoxLayout aligns children by alignmentX; JLabel defaults to LEFT but JPanel to CENTER,
@@ -791,6 +819,60 @@ final class PluginMarketWindow {
         gbc.fill = GridBagConstraints.HORIZONTAL;
         gbc.weightx = 1.0;
         panel.add(new JLabel(value != null && !value.isBlank() ? value : "-"), gbc);
+    }
+
+    private void refreshMetrics(final long generation) {
+        final long window = windowGeneration;
+        marketService
+                .loadMetrics()
+                .whenComplete((loaded, failure) -> CoreDialogs.onEdt(() -> {
+                    if (failure != null || window != windowGeneration || generation != refreshGeneration || loaded == null) {
+                        return;
+                    }
+                    metricsById.clear();
+                    metricsById.putAll(loaded.metrics());
+                    likedPluginIds.clear();
+                    likedPluginIds.addAll(loaded.likedIds());
+                    if (selectedPlugin != null) {
+                        updateDetailPane(selectedPlugin);
+                    }
+                }));
+    }
+
+    private void togglePluginLike(final CatalogPlugin plugin) {
+        if (!togglingLikes.add(plugin.id())) return;
+        final boolean wasLiked = likedPluginIds.contains(plugin.id());
+        if (wasLiked) {
+            likedPluginIds.remove(plugin.id());
+        } else {
+            likedPluginIds.add(plugin.id());
+        }
+        final MetricCounts current = metricsById.getOrDefault(plugin.id(), MetricCounts.ZERO);
+        metricsById.put(
+                plugin.id(),
+                new MetricCounts(current.downloads(), Math.max(0L, current.likes() + (wasLiked ? -1L : 1L))));
+        if (selectedPlugin != null && selectedPlugin.id().equals(plugin.id())) {
+            updateDetailPane(selectedPlugin);
+        }
+        final long window = windowGeneration;
+        marketService
+                .toggleLike(plugin.id())
+                .whenComplete((result, failure) -> CoreDialogs.onEdt(() -> {
+                    togglingLikes.remove(plugin.id());
+                    if (window != windowGeneration) return;
+                    if (failure == null && result != null) {
+                        if (result.liked()) likedPluginIds.add(plugin.id());
+                        else likedPluginIds.remove(plugin.id());
+                        metricsById.put(plugin.id(), new MetricCounts(result.downloads(), result.likes()));
+                    } else {
+                        if (wasLiked) likedPluginIds.add(plugin.id());
+                        else likedPluginIds.remove(plugin.id());
+                        metricsById.put(plugin.id(), current);
+                    }
+                    if (selectedPlugin != null && selectedPlugin.id().equals(plugin.id())) {
+                        updateDetailPane(selectedPlugin);
+                    }
+                }));
     }
 
     private static void openUrl(final String url) {

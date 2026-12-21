@@ -118,7 +118,9 @@ public final class PluginMarketService implements AutoCloseable {
     private final Path pluginsDirectory;
     private final Path stagingPackages;
     private final PluginCatalogClient client;
+    private final PluginMetricsClient metricsClient = new PluginMetricsClient();
     private final PluginCatalogVerifier verifier;
+    private volatile String cachedMetricsClientId;
     private final PluginCatalogStateStore stateStore;
     private final PendingPluginOperations pending;
     private final RuntimePluginManagementService managementService;
@@ -307,6 +309,48 @@ public final class PluginMarketService implements AutoCloseable {
     public CompletionStage<Optional<String>> loadReadme(final String pluginId) {
         Objects.requireNonNull(pluginId, "pluginId");
         return submitTask(() -> managementService.details(pluginId).flatMap(PluginDetails::readme), null);
+    }
+
+    /** Loads aggregate download and like counts plus desktop-client liked plugin IDs. */
+    public CompletionStage<PluginMetricsClient.MetricsSnapshot> loadMetrics() {
+        return CompletableFuture.supplyAsync(() -> {
+            try {
+                return metricsClient.fetchMetrics(resolveMetricsClientId());
+            } catch (IOException ignored) {
+                return PluginMetricsClient.MetricsSnapshot.EMPTY;
+            }
+        });
+    }
+
+    /** Toggles like state for one plugin on behalf of the current desktop installation. */
+    public CompletionStage<PluginMetricsClient.LikeToggleResult> toggleLike(final String pluginId) {
+        Objects.requireNonNull(pluginId, "pluginId");
+        return CompletableFuture.supplyAsync(() -> {
+            try {
+                return metricsClient.toggleLike(pluginId, resolveMetricsClientId());
+            } catch (IOException failure) {
+                throw new RuntimeException(failure.getMessage(), failure);
+            }
+        });
+    }
+
+    private String resolveMetricsClientId() {
+        String id = cachedMetricsClientId;
+        if (id == null) {
+            id = PluginMetricsClient.loadOrCreateClientId(home);
+            cachedMetricsClientId = id;
+        }
+        return id;
+    }
+
+    private void reportDownloadAsync(final String pluginId) {
+        CompletableFuture.runAsync(() -> {
+            try {
+                metricsClient.recordDownload(pluginId);
+            } catch (IOException ignored) {
+                // Metrics reporting must never fail or delay plugin installation.
+            }
+        });
     }
 
     /** Persists the desired enabled state off the UI thread. */
@@ -627,6 +671,7 @@ public final class PluginMarketService implements AutoCloseable {
 
         try {
             client.downloadArtifact(release.artifact(), tempDownload, control, progress);
+            reportDownloadAsync(plugin.id());
         } catch (IOException downloadError) {
             try {
                 Files.deleteIfExists(tempDownload);
