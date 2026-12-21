@@ -8,6 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.70.17] - 2026-12-21
+
 ### Added
 
 - The auto-mesh SDK adds `AutoMeshCompute.computeBatch`, so one algorithm can coordinate every selected target in a single run.
@@ -43,6 +45,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Uninstall now completes even when the state file is damaged: a lenient read recovers installation roots and cleans recognized blocks, and a shortcut that cannot be restored only warns instead of aborting. The README documents a last-resort uninstall and reinstall procedure.
 - Auto Mesh presets now list only real presets, without a Custom placeholder. Parameter edits update and persist the selected preset while keeping it selected, the persisted preset list, selection and values load at Editor startup, and the selector row preset buttons match the native order and actions with named confirmation before Overwrite and Delete.
 - ACP declarative ArtMesh placement now solves in the ArtMesh source base position space and writes the solver UVs through the native source-update path, so replaced meshes keep their texture on deformed and multi-keyform parts.
+- Mirror pose evaluation and non-parameter mirror synchronization now restore `CParameterSet.updateVersion` after model instance refresh, so the active bounding box does not reset. The Parts palette fingerprint now includes live Part, ArtMesh, ArtPath and Alias draw order, so draw-order edits refresh without restarting.
 
 ## [0.70.16] - 2026-12-18
 
