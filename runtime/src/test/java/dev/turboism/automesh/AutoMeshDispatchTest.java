@@ -406,45 +406,43 @@ class AutoMeshDispatchTest {
     }
 
     @Test
-    void degenerateTriangleLeavesEveryTargetUntouched() throws Exception {
-        select(algorithm((request, cancellation) -> new AutoMeshResult.Success(
-                new ArtMeshGeometry(
-                        List.of(new Point2(0.0f, 0.0f), new Point2(1.0f, 0.0f), new Point2(2.0f, 0.0f)),
-                        List.of(new Point2(0.0f, 0.0f), new Point2(1.0f, 0.0f), new Point2(0.0f, 1.0f)),
-                        List.of(0, 1, 2)),
-                "")));
+    void degenerateTriangleReachesTheWriteUnchanged() throws Exception {
+        final ArtMeshGeometry layout = new ArtMeshGeometry(
+                List.of(new Point2(0.0f, 0.0f), new Point2(1.0f, 0.0f), new Point2(2.0f, 0.0f)),
+                List.of(new Point2(0.0f, 0.0f), new Point2(1.0f, 0.0f), new Point2(0.0f, 1.0f)),
+                List.of(0, 1, 2));
+        select(algorithm((request, cancellation) -> new AutoMeshResult.Success(layout, "")));
         final StubDrawable target = new StubDrawable("ArtMesh1");
 
         final DispatchResult result = await(dispatch().dispatch(selection, targetsOf(target)));
 
-        assertEquals(DispatchResult.Status.REJECTED, result.status());
-        assertTrue(result.message().contains("degenerate"), result.message());
-        assertEquals(0, write.calls());
+        assertEquals(DispatchResult.Status.APPLIED, result.status());
+        assertEquals(1, write.calls(), "the algorithm owns the triangle shape");
+        assertEquals(layout, write.writes().get(0).layouts().get(0).geometry());
     }
 
     @Test
-    void unreferencedVertexLeavesEveryTargetUntouched() throws Exception {
-        select(algorithm((request, cancellation) -> new AutoMeshResult.Success(
-                new ArtMeshGeometry(
-                        List.of(
-                                new Point2(0.0f, 0.0f),
-                                new Point2(1.0f, 0.0f),
-                                new Point2(0.0f, 1.0f),
-                                new Point2(1.0f, 1.0f)),
-                        List.of(
-                                new Point2(0.0f, 0.0f),
-                                new Point2(1.0f, 0.0f),
-                                new Point2(0.0f, 1.0f),
-                                new Point2(1.0f, 1.0f)),
-                        List.of(0, 1, 2)),
-                "")));
+    void unreferencedVertexReachesTheWriteUnchanged() throws Exception {
+        final ArtMeshGeometry layout = new ArtMeshGeometry(
+                List.of(
+                        new Point2(0.0f, 0.0f),
+                        new Point2(1.0f, 0.0f),
+                        new Point2(0.0f, 1.0f),
+                        new Point2(1.0f, 1.0f)),
+                List.of(
+                        new Point2(0.0f, 0.0f),
+                        new Point2(1.0f, 0.0f),
+                        new Point2(0.0f, 1.0f),
+                        new Point2(1.0f, 1.0f)),
+                List.of(0, 1, 2));
+        select(algorithm((request, cancellation) -> new AutoMeshResult.Success(layout, "")));
         final StubDrawable target = new StubDrawable("ArtMesh1");
 
         final DispatchResult result = await(dispatch().dispatch(selection, targetsOf(target)));
 
-        assertEquals(DispatchResult.Status.REJECTED, result.status());
-        assertTrue(result.message().contains("unreferenced"), result.message());
-        assertEquals(0, write.calls());
+        assertEquals(DispatchResult.Status.APPLIED, result.status());
+        assertEquals(1, write.calls(), "an unreferenced vertex is the algorithm's own decision");
+        assertEquals(layout, write.writes().get(0).layouts().get(0).geometry());
     }
 
     private void select(final AutoMeshAlgorithm algorithm) {

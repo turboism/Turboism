@@ -6,7 +6,6 @@ import dev.turboism.sdk.cubism.mesh.automesh.AutoMeshAlgorithm;
 import dev.turboism.sdk.cubism.mesh.automesh.AutoMeshRequest;
 import dev.turboism.sdk.cubism.mesh.automesh.AutoMeshResult;
 import dev.turboism.sdk.cubism.model.ArtMeshGeometry;
-import dev.turboism.sdk.cubism.model.Point2;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -76,20 +75,9 @@ public final class AutoMeshDispatch<T extends AutoMeshTarget> {
             "Finish the current Editor operation before generating a mesh.";
     private static final String MESSAGE_GEOMETRY_EMPTY = "The algorithm produced a mesh without vertices.";
     private static final String MESSAGE_GEOMETRY_NO_TRIANGLES = "The algorithm produced a mesh without triangles.";
-    private static final String MESSAGE_DEGENERATE_TRIANGLE = "The algorithm produced a degenerate triangle.";
-    private static final String MESSAGE_UNREFERENCED_VERTEX = "The algorithm produced an unreferenced vertex.";
     private static final String MESSAGE_TIMEOUT = "The algorithm exceeded its time limit.";
     private static final String MESSAGE_RESULT_MISMATCH = "The algorithm returned an unexpected number of results.";
     private static final String MESSAGE_UI_REJECTED = "The Editor refused the auto-mesh result.";
-
-    /** Vertices one triangle names; every triangle block consumes this many indices. */
-    private static final int TRIANGLE_VERTEX_STRIDE = 3;
-
-    /** Factor that converts a triangle's parallelogram area into its triangle area. */
-    private static final double TRIANGLE_AREA_FACTOR = 0.5d;
-
-    /** Smallest triangle area, in mesh position units squared, that counts as a real triangle. */
-    private static final double DEGENERATE_TRIANGLE_AREA = 1.0e-9;
 
     private final AutoMeshRequestBuilder requestBuilder;
     private final AutoMeshExecutor executor;
@@ -237,35 +225,11 @@ public final class AutoMeshDispatch<T extends AutoMeshTarget> {
     }
 
     private static String geometryRejection(final ArtMeshGeometry geometry) {
-        final List<Point2> positions = geometry.positions();
-        if (positions.isEmpty()) {
+        if (geometry.positions().isEmpty()) {
             return MESSAGE_GEOMETRY_EMPTY;
         }
-        final List<Integer> indices = geometry.triangleIndices();
-        if (indices.isEmpty()) {
+        if (geometry.triangleIndices().isEmpty()) {
             return MESSAGE_GEOMETRY_NO_TRIANGLES;
-        }
-        final boolean[] referenced = new boolean[positions.size()];
-        for (int block = 0; block < indices.size(); block += TRIANGLE_VERTEX_STRIDE) {
-            final int first = indices.get(block);
-            final int second = indices.get(block + 1);
-            final int third = indices.get(block + 2);
-            referenced[first] = true;
-            referenced[second] = true;
-            referenced[third] = true;
-            final Point2 a = positions.get(first);
-            final Point2 b = positions.get(second);
-            final Point2 c = positions.get(third);
-            final double area = Math.abs((b.x() - a.x()) * (c.y() - a.y()) - (c.x() - a.x()) * (b.y() - a.y()))
-                    * TRIANGLE_AREA_FACTOR;
-            if (area <= DEGENERATE_TRIANGLE_AREA) {
-                return MESSAGE_DEGENERATE_TRIANGLE;
-            }
-        }
-        for (final boolean used : referenced) {
-            if (!used) {
-                return MESSAGE_UNREFERENCED_VERTEX;
-            }
         }
         return null;
     }

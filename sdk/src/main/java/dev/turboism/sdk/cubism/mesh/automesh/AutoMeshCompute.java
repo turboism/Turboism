@@ -17,8 +17,8 @@ import java.util.Objects;
  * result is applied.</p>
  *
  * <p>The returned positions and uvs are applied directly in the target ArtMesh base position space
- * and UV space supplied by the request. The runtime rejects a geometry with no vertices, no
- * triangles, a degenerate triangle, or an unreferenced vertex.</p>
+ * and UV space supplied by the request. The runtime rejects only a geometry with no vertices or no
+ * triangles; the shape and coverage of the returned mesh are the algorithm's own responsibility.</p>
  */
 @FunctionalInterface
 @CubismEditor

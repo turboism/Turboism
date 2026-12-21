@@ -100,8 +100,9 @@ final class AutoMeshGeometryDigest {
     /**
      * Counts vertices no triangle references.
      *
-     * <p>An unreferenced vertex is invisible in the Editor but still occupies the mesh, so it is a
-     * geometry fault rather than a cosmetic detail.</p>
+     * <p>An unreferenced vertex is invisible in the Editor but still occupies the mesh. The runtime
+     * writes it as returned, so the count measures the algorithm's own output rather than a host
+     * admission rule.</p>
      *
      * @param geometry the geometry to inspect
      * @return the number of vertices no triangle index names

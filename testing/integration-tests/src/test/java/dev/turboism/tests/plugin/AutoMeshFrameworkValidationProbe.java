@@ -9,12 +9,14 @@ import dev.turboism.sdk.cubism.history.HistoryEntry;
 import dev.turboism.sdk.cubism.mesh.automesh.AlgorithmPreset;
 import dev.turboism.sdk.cubism.mesh.automesh.AutoMeshAlgorithm;
 import dev.turboism.sdk.cubism.mesh.automesh.AutoMeshAlgorithmRegistry;
+import dev.turboism.sdk.cubism.mesh.automesh.AutoMeshResult;
 import dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot;
 import dev.turboism.sdk.cubism.model.ArtMeshGeometry;
 import dev.turboism.sdk.cubism.model.Drawable;
 import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.cubism.model.TexturePixels;
 import dev.turboism.sdk.plugin.PluginContext;
+import dev.turboism.sdk.plugin.Registration;
 import java.awt.Window;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -103,6 +105,9 @@ public final class AutoMeshFrameworkValidationProbe implements CubismPlugin {
 
     static final String REGION_ALGORITHM_ID = "turbo-mesh.region";
     static final String ADAPTIVE_ALGORITHM_ID = "turbo-mesh.adaptive";
+
+    /** Validation-only algorithm that appends one vertex no triangle references. */
+    static final String ORPHAN_ALGORITHM_ID = "probe.orphan-vertex";
     static final String NATIVE_ALGORITHM_ID = AutoMeshAlgorithm.NATIVE_ALGORITHM_ID;
 
     /**
@@ -202,6 +207,7 @@ public final class AutoMeshFrameworkValidationProbe implements CubismPlugin {
             checkNativePathDeterministic(dumpRoot);
             checkCustomPath(dumpRoot);
             checkMultiKeyformBank();
+            checkOrphanVertexWrite();
             checkSelectorRow(dumpRoot);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
@@ -713,6 +719,165 @@ public final class AutoMeshFrameworkValidationProbe implements CubismPlugin {
                 "the original geometry and stored forms",
                 "reverted",
                 statusOf(before.equals(authoringOf(id))));
+    }
+
+    // --- f. Unreferenced vertex -------------------------------------------
+
+    /**
+     * Proves the runtime writes a layout that carries a vertex no triangle references.
+     *
+     * <p>The runtime owns only the write: an algorithm decides the shape, the density and whether a
+     * point deforms without a triangle. This step registers an algorithm that returns the source
+     * layout plus one unreferenced vertex, drives the real native funnel, and reads the stored mesh
+     * back. A host that refused such a mesh would surface here, in the one place that can tell a
+     * native limitation apart from a plugin fault.</p>
+     *
+     * <p>The host derives the triangulation from the editable mesh's edges, so it triangulates the
+     * returned points itself: an interior point becomes a vertex of the surface instead of staying
+     * loose. The step therefore asserts the write contract (every point stored, every stored form
+     * carrying it, one Undo entry, Undo restoring the source) and records the resulting
+     * triangulation as evidence.</p>
+     *
+     * @throws Exception when the host refuses a read
+     */
+    private void checkOrphanVertexWrite() throws Exception {
+        final Optional<Drawable> target = orphanTarget();
+        if (target.isEmpty()) {
+            record("orphan.target", "a probe ArtMesh", ABSENT_SKIPPED, AutoMeshProbeStatus.INFO);
+            return;
+        }
+        final String id = target.orElseThrow().id().value();
+        result.put("orphan.mesh", id);
+        final ArtMeshGeometry original = geometryOf(id);
+        if (original.triangleIndices().isEmpty()) {
+            record("orphan.triangles", "a source mesh with triangles", "<none>", AutoMeshProbeStatus.INFO);
+            return;
+        }
+        final int historyBefore = historySize();
+        final String earlierInvocation = result.get("funnel.invocation");
+        final String earlierCompletion = result.get("funnel.completion");
+        final Registration registration = registry().register(orphanVertexAlgorithm());
+        try {
+            registry().select(ORPHAN_ALGORITHM_ID);
+            final Optional<ArtMeshGeometry> applied = runFunnel(id, true);
+            if (applied.isEmpty()) {
+                record(
+                        "orphan.applied",
+                        "a layout with one unreferenced vertex",
+                        ABSENT_SKIPPED,
+                        AutoMeshProbeStatus.INFO);
+                return;
+            }
+            final ArtMeshGeometry geometry = applied.orElseThrow();
+            final int expectedVertices = original.positions().size() + 1;
+            record(
+                    "orphan.vertexCount",
+                    Integer.toString(expectedVertices),
+                    Integer.toString(geometry.positions().size()),
+                    statusOf(geometry.positions().size() == expectedVertices));
+            final int unreferenced = AutoMeshGeometryDigest.unreferencedVertices(geometry);
+            result.put("orphan.returnedTriangles", original.triangleIndices().toString());
+            result.put("orphan.storedTriangles", geometry.triangleIndices().toString());
+            record(
+                    "orphan.storedTriangulation",
+                    "the host triangulates the returned points",
+                    unreferenced + " unreferenced vertices in the stored mesh",
+                    AutoMeshProbeStatus.INFO);
+            record(
+                    "orphan.positionsKept",
+                    original.positions().toString(),
+                    geometry.positions().subList(0, original.positions().size()).toString(),
+                    statusOf(original.positions()
+                            .equals(geometry.positions().subList(0, original.positions().size()))));
+            final ArtMeshAuthoringSnapshot after = authoringOf(id);
+            final List<String> counts = vertexCounts(after);
+            record(
+                    "orphan.keyforms",
+                    "every stored form carries " + expectedVertices + " vertices",
+                    counts.toString(),
+                    statusOf(after.forms().isEmpty()
+                            || after.forms().stream()
+                                    .allMatch(form -> form.positions().size() == expectedVertices)));
+            final int addedEntries = historySize() - historyBefore;
+            record("orphan.undoEntries", "1", Integer.toString(addedEntries), statusOf(addedEntries == 1));
+            executeCommand("orphan.undo", EditorCommand.UNDO);
+            record(
+                    "orphan.undoRestores",
+                    AutoMeshGeometryDigest.of(original),
+                    AutoMeshGeometryDigest.of(awaitGeometry(id, AutoMeshGeometryDigest.of(original))),
+                    statusOf(AutoMeshGeometryDigest.of(geometryOf(id))
+                            .equals(AutoMeshGeometryDigest.of(original))));
+        } finally {
+            registration.close();
+            restoreGeometry(id, original);
+            registry().select(NATIVE_ALGORITHM_ID);
+            if (earlierInvocation != null) {
+                result.put("funnel.invocation", earlierInvocation);
+            }
+            if (earlierCompletion != null) {
+                result.put("funnel.completion", earlierCompletion);
+            }
+        }
+    }
+
+    /**
+     * Resolves the mesh the unreferenced-vertex step runs on.
+     *
+     * <p>The configured probe ids name the private Auto Mesh fixture. A substitute model has other
+     * ids, so this step alone falls back to the first drawable of the open document: the step proves
+     * a write contract, and any ArtMesh with triangles carries it.</p>
+     *
+     * @return the configured probe mesh, the first drawable, or empty when the document has none
+     * @throws Exception when the host refuses a read
+     */
+    private Optional<Drawable> orphanTarget() throws Exception {
+        final Optional<Drawable> configured = firstProbeTarget();
+        if (configured.isPresent()) {
+            return configured;
+        }
+        return onUi(() -> {
+            try {
+                for (final Drawable drawable : context.cubism().model().active().drawables().all()) {
+                    return Optional.of(drawable);
+                }
+            } catch (IllegalStateException | UnsupportedOperationException unavailable) {
+                return Optional.<Drawable>empty();
+            }
+            return Optional.<Drawable>empty();
+        });
+    }
+
+    /** Builds the validation-only algorithm: the request layout plus one unreferenced vertex. */
+    private static AutoMeshAlgorithm orphanVertexAlgorithm() {
+        return new AutoMeshAlgorithm(
+                ORPHAN_ALGORITHM_ID,
+                "Probe Orphan Vertex",
+                "Validation only: returns the source layout with one vertex no triangle references.",
+                List.of(),
+                List.of(),
+                (request, cancellation) -> {
+                    if (cancellation.isCancellationRequested()) {
+                        return AutoMeshResult.Cancelled.INSTANCE;
+                    }
+                    final ArtMeshGeometry source = request.geometry();
+                    final List<Point2> positions = new ArrayList<>(source.positions());
+                    final List<Point2> uvs = new ArrayList<>(source.uvs());
+                    positions.add(triangleCentroid(source.positions(), source.triangleIndices()));
+                    uvs.add(triangleCentroid(source.uvs(), source.triangleIndices()));
+                    return new AutoMeshResult.Success(
+                            new ArtMeshGeometry(positions, uvs, source.triangleIndices()),
+                            "one unreferenced vertex");
+                });
+    }
+
+    /** Returns the centroid of the first triangle of a point list. */
+    private static Point2 triangleCentroid(final List<Point2> points, final List<Integer> indices) {
+        final Point2 first = points.get(indices.get(0));
+        final Point2 second = points.get(indices.get(1));
+        final Point2 third = points.get(indices.get(2));
+        return new Point2(
+                (first.x() + second.x() + third.x()) / 3.0f,
+                (first.y() + second.y() + third.y()) / 3.0f);
     }
 
     // --- g. Selector row ---------------------------------------------------
