@@ -39,7 +39,7 @@ async function setup(t) {
     throw new Error('Unexpected upstream path');
   };
   registry.snapshot = await synchronize(null, {}, async (url, init) => new URL(url).pathname.endsWith('/releases') ? reply([old]) : metadata(url, init));
-  registry.snapshot.syncedAt = new Date(Date.now() - 20 * 60 * 1000).toISOString();
+  registry.snapshot.syncedAt = new Date(Date.now() - 61 * 60 * 1000).toISOString();
   registry.save();
   const env = {REGISTRY: {idFromName: () => 'registry', get: () => registry}};
   const refresh = async (changes = {}) => worker.fetch(new Request('https://api.turboism.dev/v1/sync', {method: 'POST', headers: {Authorization: 'Bearer ' + await identity(changes), 'Content-Type': 'application/json'}, body: JSON.stringify({githubToken: TOKEN})}), env);
@@ -124,7 +124,7 @@ test('a configured sync credential authenticates stale refreshes without persist
     seen.push(new Headers(init.headers).get('Authorization'));
     return x.metadata(url, init);
   });
-  x.registry.snapshot.syncedAt = new Date(Date.now() - 20 * 60 * 1000).toISOString();
+  x.registry.snapshot.syncedAt = new Date(Date.now() - 61 * 60 * 1000).toISOString();
   const health = await x.registry.fetch(new Request('https://api.turboism.dev/health'));
   assert.equal((await health.json()).status, 'ready');
   assert.ok(seen.includes('Bearer ' + secret));
@@ -162,4 +162,32 @@ test('upstream credentials never enter mirror downloads, and channel fallback is
   x.registry.snapshot.syncedAt = new Date().toISOString();
   x.registry.snapshot.errors.beta = 'GitHub HTTP 403';
   assert.equal((await (await x.registry.fetch(new Request('https://api.turboism.dev/health'))).json()).status, 'degraded');
+});
+
+for (const configured of [false,true]) test(`fallback backoff after 403, configured=${configured}`, async t => {
+  const {registry, db} = await setup(t);
+  if (configured) registry.env.GITHUB_SYNC_TOKEN = 'offline';
+  let now = Date.now(), calls = 0;
+  t.mock.method(Date, 'now', () => now);
+  t.mock.method(globalThis, 'fetch', async () => {calls++; return new Response(null, {status:403});});
+  const changes = () => db.prepare('SELECT total_changes() AS n').get().n;
+  const before = changes();
+  for (const minutes of [10,20,40,60,60]) {
+    await registry.refresh();
+    const attempts = calls;
+    now += minutes*60000-1;
+    await registry.refresh();
+    assert.equal(calls, attempts);
+    now++;
+  }
+  assert.equal(calls, 5);
+  assert.equal(changes(), before);
+});
+
+test('public reads do not refresh a 30-minute-old snapshot', async t => {
+  const {registry} = await setup(t);
+  registry.snapshot.syncedAt = new Date(Date.now() - 30 * 60000).toISOString();
+  const upstream = t.mock.method(globalThis, 'fetch', async () => new Response(null, {status:403}));
+  await registry.fetch(new Request('https://api.turboism.dev/health'));
+  assert.equal(upstream.mock.callCount(), 0);
 });

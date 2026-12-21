@@ -25,7 +25,7 @@ export async function beginEdgeDownload(request,env,snapshot,counter){
  try{stored=await env.DOWNLOADS.head(key);}catch{return failure(503);}
  if(!hasVerifiedBytes(stored,asset))return failure(503);
  // A start is not a completed download. Existing dedup logic excludes automated
- // verification, prefetches, and starts from the same client within 30 minutes.
+ // verification, prefetches, and starts from the same client within 24 hours.
  try{await counter?.record(request,new Response(null,{status:200}),asset);}catch(error){console.error('Download start counter failed',error);}
  const url=`https://dl.turboism.dev/${channel}/${key}`;
  return new Response(null,{status:302,headers:{

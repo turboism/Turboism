@@ -1,6 +1,6 @@
 import baselineOverrides from './download-count-baselines.json' with {type: 'json'};
 /** Optional request analytics; independent from release verification and binary integrity. */
-export const DEDUP_WINDOW_SECONDS = 1800;
+export const DEDUP_WINDOW_SECONDS = 86400;
 const WINDOW_MS = DEDUP_WINDOW_SECONDS * 1000;
 const validCount = n => Number.isSafeInteger(n) && n >= 0;
 const iso = ms => new Date(ms).toISOString();
@@ -40,7 +40,7 @@ export class DownloadCounter {
     const now = this.now();
     if (now < this.nextPrune) return;
     this.sql.exec('DELETE FROM download_seen WHERE expires_at<=?', now);
-    this.nextPrune = now + 60000;
+    this.nextPrune = now + 3600000;
   }
   async record(request, response, asset) {
     if (!eligibleStart(request, response, asset)) return false;

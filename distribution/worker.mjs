@@ -8,8 +8,8 @@ import { verifyGitHubIdentity } from './identity.mjs';
 import { FrameworkAuthority,RESOURCE_RE,forwardPublisher,serveFramework,withIncremental } from './framework.mjs';
 import { handleChangelogRequest } from './changelog.mjs';
 const registry=env=>env.REGISTRY.get(env.REGISTRY.idFromName('turboism'));
-// Anonymous retries back off for ten minutes so failed GitHub fetches stay inside the hourly API budget.
-const ANONYMOUS_REFRESH_RETRY_MS=10*60*1000;
+// Bound fallback attempts, including reads authenticated by a configured secret.
+const INITIAL_RETRY_MS=10*60*1000;
 const REGISTRY_R2_STATE_KEY='state/release-registry.json';
 function isQuotaError(error){return /rows written|Durable Objects free tier|no such table/i.test(String(error?.message??error??''));}
 async function syncCredential(request){
@@ -53,7 +53,7 @@ export default {
 export { FrameworkAuthority };
 export class ReleaseRegistry {
  constructor(ctx,env){
-  this.ctx=ctx;this.env=env;this.snapshot=null;this.refreshing=null;this.refreshAuthenticated=false;this.lastAttempt=0;this.persistedKnown=new Map();
+  this.ctx=ctx;this.env=env;this.snapshot=null;this.refreshing=null;this.refreshAuthenticated=false;this.retryAt=0;this.retryDelay=INITIAL_RETRY_MS;this.persistedKnown=new Map();
   this.ready=ctx.blockConcurrencyWhile(async()=>{
    const sql=ctx.storage.sql;
    // Probe existing tables with reads first; DDL must not block startup when the daily row-write quota is exhausted.
@@ -115,9 +115,8 @@ export class ReleaseRegistry {
    await this.refreshing;
    if(!token||authenticated)return;
   }
-  // A trusted notification or configured sync credential can recover immediately after an upstream failure.
-  if(!credential&&Date.now()-this.lastAttempt<ANONYMOUS_REFRESH_RETRY_MS&&this.snapshot)return;
-  this.lastAttempt=Date.now();
+  // Only an explicit trusted notification with its own token bypasses backoff.
+  if(!token&&Date.now()<this.retryAt)return;
   this.refreshAuthenticated=Boolean(token);
   this.refreshing=(async()=>{
    try{this.counts?.prune();}catch{console.error('Download analytics cleanup failed');}
@@ -127,9 +126,13 @@ export class ReleaseRegistry {
    catch(error){
     if(previous?.syncedAt&&Array.isArray(previous.releases)&&previous.releases.length){this.snapshot={...previous,refreshError:'SYNC_UNAVAILABLE'};delete this.snapshot.error;}
     else this.snapshot={...(previous??{}),error:'SYNC_UNAVAILABLE',refreshError:'SYNC_UNAVAILABLE'};
+    // In-memory only: an upstream failure must not spend SQLite or R2 writes.
+    this.retryAt=Date.now()+this.retryDelay;
+    this.retryDelay=Math.min(2*this.retryDelay,SNAPSHOT_REFRESH_MS);
     console.error('Release refresh failed:',error?.message??error);
     return;
    }
+   this.retryAt=0;this.retryDelay=INITIAL_RETRY_MS;
    this.snapshot={...next,refreshError:null};
    await this.persistSnapshot();
   })().finally(()=>{this.refreshing=null;});return this.refreshing;

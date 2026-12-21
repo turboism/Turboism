@@ -50,16 +50,16 @@ test('official starts persist; full/retry/range starts deduplicate without retai
  const restored=new DownloadCounter(s,()=>time);restored.initialize();assert.equal(restored.read([binary]).count,2);
  assert.equal(restored.read([binary]).since,new Date(baseTime).toISOString());
  assert.doesNotMatch(JSON.stringify(s.sql.exec('SELECT * FROM download_seen').toArray()),/192\.0\.2|Test browser/);
- time+=1800001;assert.equal(await restored.record(request(),response(),binary),true);assert.equal(restored.read([binary]).count,3);
+ time+=86400001;assert.equal(await restored.record(request(),response(),binary),true);assert.equal(restored.read([binary]).count,3);
 });
 test('repeats inside the dedup window write no rows and do not extend the window',async()=>{
  const {DownloadCounter}=await implementation(),s=realStorage();let time=baseTime;const c=new DownloadCounter(s,()=>time);c.initialize();
  const changes=()=>s.sql.exec('SELECT total_changes() AS n').toArray()[0].n;
  assert.equal(await c.record(request(),response(),binary),true);
  const afterFirst=changes();
- time+=1200001;assert.equal(await c.record(request(),response(),binary),false);
+ time+=23*3600000;assert.equal(await c.record(request(),response(),binary),false);
  assert.equal(changes(),afterFirst,'repeat hits must not write SQLite rows');
- time+=1000001;assert.equal(await c.record(request(),response(),binary),true,'window must expire from the first hit, not slide');
+ time+=3600000;assert.equal(await c.record(request(),response(),binary),true,'window must expire from the first hit, not slide');
  assert.equal(c.read([binary]).count,2);
 });
 test('HEAD, sidecars, nonzero resumes, failures, validation/prefetch requests do not count',async()=>{
@@ -113,7 +113,7 @@ test('concurrent duplicate starts increment once and expired fingerprints are pr
  const {DownloadCounter}=await implementation(),s=realStorage();let time=baseTime;const c=new DownloadCounter(s,()=>time);c.initialize();
  await Promise.all(Array.from({length:20},()=>c.record(request(),response(),binary)));
  assert.equal(c.read([binary]).count,1);assert.equal(s.sql.exec('SELECT COUNT(*) AS n FROM download_seen').toArray()[0].n,1);
- time+=1800001;c.prune();assert.equal(s.sql.exec('SELECT COUNT(*) AS n FROM download_seen').toArray()[0].n,0);assert.equal(c.read([binary]).count,1);
+ time+=86400001;c.prune();assert.equal(s.sql.exec('SELECT COUNT(*) AS n FROM download_seen').toArray()[0].n,0);assert.equal(c.read([binary]).count,1);
 });
 test('first mirror sync captures immutable post-pull baseline in R2 marker and subtracts internal downloads',async()=>{
  const {countsDocument,DownloadCounter}=await implementation(),s=realStorage(),c=new DownloadCounter(s,()=>baseTime);c.initialize();

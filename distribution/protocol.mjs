@@ -4,7 +4,7 @@ import compatibilityOverrides from './release-compatibility-overrides.json' with
 export const REPOSITORY='turboism/Turboism';
 export const ORIGIN='https://api.turboism.dev';
 export const CHANNELS=['stable','beta','nightly'];
-export const SNAPSHOT_REFRESH_MS=15*60*1000;
+export const SNAPSHOT_REFRESH_MS=60*60*1000;
 export const SNAPSHOT_MAX_STALE_MS=24*60*60*1000;
 const sha=/^[a-f0-9]{64}$/;
 const cubismVersion=/^5\.\d{1,2}\.\d{2}$/;
