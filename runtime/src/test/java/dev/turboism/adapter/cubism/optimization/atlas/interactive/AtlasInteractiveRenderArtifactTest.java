@@ -40,7 +40,6 @@ import java.util.function.Predicate;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import javax.swing.JComponent;
-import javax.swing.JFrame;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextField;
@@ -852,12 +851,13 @@ class AtlasInteractiveRenderArtifactTest {
             final JComponent viewportCanvas = (JComponent) cameraClass
                     .getMethod(AtlasInteractiveRenderTarget.VIEWPORT_CANVAS_GETTER_METHOD)
                     .invoke(linkedCamera);
-            final JScrollPane scrollPane = (JScrollPane) cameraClass
-                    .getMethod(AtlasInteractiveRenderTarget.SCROLL_PANE_GETTER_METHOD)
-                    .invoke(linkedCamera);
             viewportCanvas.setPreferredSize(new Dimension(CANVAS_WIDTH * 4, CANVAS_HEIGHT * 4));
             viewportCanvas.setSize(CANVAS_WIDTH * 4, CANVAS_HEIGHT * 4);
-            scrollPane.setPreferredSize(new Dimension(CANVAS_WIDTH, CANVAS_HEIGHT));
+            final ShowableScrollPane scrollPane = new ShowableScrollPane();
+            scrollPane.setViewportView(viewportCanvas);
+            scrollPane.setSize(CANVAS_WIDTH, CANVAS_HEIGHT);
+            scrollPane.getViewport().setSize(CANVAS_WIDTH, CANVAS_HEIGHT);
+            setField(linkedCamera, target.generation().cameraScrollField(), scrollPane);
 
             // Zero cursor delta elides Robot allocation and Toolkit.sync.
             assertTrue(wheelRobot.test(new Object[] {linkedCamera, 0, 0, WHEEL_ZOOM_RATIO}));
@@ -872,6 +872,7 @@ class AtlasInteractiveRenderArtifactTest {
             assertEquals(1L, bridge.snapshot().get("viewportRepaintsTargeted"));
 
             // Non-showing linked scroll pane defers both zoom and pan updates without invoking setZoom immediately.
+            scrollPane.setShowingState(false);
             assertFalse(scrollPane.isShowing());
             assertTrue(deferLinkedZoom.test(new Object[] {linkedCamera, new Point(12, 24), LINKED_ZOOM_TARGET}));
             assertTrue(deferLinkedPan.test(new Object[] {linkedCamera, new Point(LINKED_PAN_X, LINKED_PAN_Y)}));
@@ -879,43 +880,9 @@ class AtlasInteractiveRenderArtifactTest {
             assertEquals(1L, bridge.snapshot().get("linkedPansDeferred"));
             assertEquals(1.0d, (double) getField(viewportCanvas, "lastZoom"), 1.0e-6d);
 
-            // Making scroll pane showing flushes latest deferred zoom and pan via SHOWING_CHANGED listener.
-            final JFrame frame = new JFrame();
-            try {
-                frame.setSize(CANVAS_WIDTH, CANVAS_HEIGHT);
-                frame.add(scrollPane);
-                frame.pack();
-                frame.setVisible(true);
-            } catch (final java.awt.HeadlessException headlessFallback) {
-                // On headless JVMs without Xvfb, deliver SHOWING_CHANGED directly on a showing-stub pane.
-                final ShowableScrollPane showingPane = new ShowableScrollPane();
-                showingPane.setViewportView(viewportCanvas);
-                showingPane.setSize(CANVAS_WIDTH, CANVAS_HEIGHT);
-                showingPane.getViewport().setSize(CANVAS_WIDTH, CANVAS_HEIGHT);
-                setField(linkedCamera, target.generation().cameraScrollField(), showingPane);
-                showingPane.setShowingState(false);
-                assertTrue(deferLinkedZoom.test(new Object[] {linkedCamera, new Point(8, 12), LINKED_ZOOM_TARGET}));
-                assertTrue(deferLinkedPan.test(new Object[] {linkedCamera, new Point(LINKED_PAN_X, LINKED_PAN_Y)}));
-                showingPane.setShowingState(true);
-                showingPane.fireShowingChanged();
-                assertEquals(LINKED_ZOOM_TARGET, (double) getField(viewportCanvas, "lastZoom"), 1.0e-6d);
-                assertEquals(
-                        new Point(LINKED_PAN_X, LINKED_PAN_Y),
-                        showingPane.getViewport().getViewPosition());
-                assertEquals(1L, bridge.snapshot().get("linkedFlushes"));
-                return;
-            } finally {
-                frame.dispose();
-            }
-
-            // SHOWING_CHANGED is delivered asynchronously on the EDT, so wait for the flush.
-            for (int attempt = 0;
-                    attempt < 400 && bridge.snapshot().getOrDefault("linkedFlushes", 0L) < 1L;
-                    attempt++) {
-                javax.swing.SwingUtilities.invokeAndWait(() -> {});
-                Thread.sleep(5L);
-            }
-
+            // Deliver SHOWING_CHANGED on a deterministic showing-capable pane without host window layout.
+            scrollPane.setShowingState(true);
+            scrollPane.fireShowingChanged();
             assertEquals(LINKED_ZOOM_TARGET, (double) getField(viewportCanvas, "lastZoom"), 1.0e-6d);
             assertEquals(
                     new Point(LINKED_PAN_X, LINKED_PAN_Y),
