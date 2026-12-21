@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.24
+version: 0.68.25
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.24` |
+| Version | `0.68.25` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
 | Public catalog | 83 tools · 23 resources · 2 templates · 11 prompts |
 | Requires Cubism | Yes |
@@ -491,12 +491,15 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 
 ## Changelog
 
+### 0.68.25
+
+- Publish the bundled Live2D animation, Cubism 5 advanced-features, and face and head refinement guide resources, add the `animate_live2d_model` workflow prompt, and route the `rig_live2d_model` prompt to them.
+- Expose semantic declarative ArtMesh tools (`inspect_silhouette` and `apply_declarative`) with selection, batch, whole-model, and Undoable transaction support.
+- Align ArtMesh geometry tools with the 0.70.17 source-base Auto Mesh contract and document Python script plugins in the plugin-development guide.
+
 ### 0.68.24
 
 - Publish bundled advanced-rigging and Live2D concepts guide resources and route the `rig_live2d_model` prompt to them.
-- Publish the bundled Live2D animation guide resource and add the `animate_live2d_model` workflow prompt.
-- Publish the bundled Cubism 5 advanced-features guide resource and route the `rig_live2d_model` workflow prompt to it.
-- Publish the bundled face and head refinement guide resource and route the `rig_live2d_model` workflow prompt to it.
 - Publish the bundled plugin-development guide resource and add the `develop_turboism_plugin` workflow prompt with official documentation and public SDK links.
 
 ### 0.68.23
