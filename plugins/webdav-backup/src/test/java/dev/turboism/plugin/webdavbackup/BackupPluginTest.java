@@ -62,7 +62,7 @@ final class BackupPluginTest {
         final java.nio.file.Path backupDir = java.nio.file.Files.createTempDirectory("host-backup-lifecycle-");
         context.hostBackupDir = backupDir;
         java.nio.file.Files.writeString(backupDir.resolve("model_backup2026_08_08_120500.cmo3"), "host-artifact");
-        plugin.applySavedConfig(autoConfig());
+        applyConfig(context, plugin, autoConfig());
 
         // A lifecycle On state announces discovered artifacts; the plugin resolves the
         // runtime handles and uploads the ones it has not seen yet.
@@ -88,11 +88,13 @@ final class BackupPluginTest {
     }
 
     private void handleMockWebDav(final HttpExchange exchange) throws IOException {
+        // Drain the request before responding: a server that closes with an unread
+        // body resets the connection and the client reports an IOException.
+        exchange.getRequestBody().readAllBytes();
         switch (exchange.getRequestMethod()) {
             case "MKCOL" -> exchange.sendResponseHeaders(405, -1); // collection exists
             case "PROPFIND" -> exchange.sendResponseHeaders(207, -1);
             case "PUT" -> {
-                exchange.getRequestBody().readAllBytes();
                 final java.util.concurrent.CountDownLatch gate = putGate;
                 if (gate != null) {
                     try {
@@ -168,17 +170,17 @@ final class BackupPluginTest {
     }
 
     @Test
-    void applySavedConfigBuildsTheTargetDeterministically() throws Exception {
+    void settingsContributionBuildsTheTargetDeterministically() throws Exception {
         FakeContext context = new FakeContext();
         BackupPlugin plugin =
                 new BackupPlugin(new BackupPlugin.RetryPolicy(List.of(Duration.ofMillis(50), Duration.ofHours(1))));
         plugins.add(plugin);
         plugin.init(context);
-        plugin.enable(); // registerSchema stays pending: read-driven construction never succeeds
-        plugin.applySavedConfig(savedConfig());
+        plugin.enable();
+        applyConfig(context, plugin, savedConfig());
         assertTrue(
                 context.awaitLog("WEBDAV_TARGET_READY", Duration.ofSeconds(2)),
-                "the dialog-persisted config must build the target without any binding read");
+                "the persisted settings must build the target from the stored keys");
         final java.nio.file.Path artifact = java.nio.file.Files.createTempFile("turboism-backup-test-", ".cmo3");
         java.nio.file.Files.writeString(artifact, "backup");
         context.backupArtifacts = List.of(TestBackupArtifactHandle.of(artifact));
@@ -207,7 +209,7 @@ final class BackupPluginTest {
         plugins.add(plugin);
         plugin.init(context);
         plugin.enable();
-        plugin.applySavedConfig(savedConfig());
+        applyConfig(context, plugin, savedConfig());
         assertTrue(context.awaitLog("WEBDAV_TARGET_READY", Duration.ofSeconds(2)));
         final java.nio.file.Path artifact = java.nio.file.Files.createTempFile("turboism-backup-rejected-", ".cmo3");
         java.nio.file.Files.writeString(artifact, "backup");
@@ -225,16 +227,20 @@ final class BackupPluginTest {
     }
 
     @Test
-    void onBackupCompletedLazilyRebuildsTheTargetFromTheLastSavedConfig() throws Exception {
+    void uploadRebuildsANulledTargetFromTheLastSavedConfig() throws Exception {
         FakeContext context = new FakeContext();
         BackupPlugin plugin =
                 new BackupPlugin(new BackupPlugin.RetryPolicy(List.of(Duration.ofMillis(50), Duration.ofHours(1))));
         plugins.add(plugin);
         plugin.init(context);
         plugin.enable();
-        plugin.applySavedConfig(savedConfig());
-        // The first retry clears the uninitialized target and schedules the next attempt.
-        assertTrue(context.awaitLog("WEBDAV_TARGET_RETRY attempt=2", Duration.ofSeconds(2)));
+        applyConfig(context, plugin, savedConfig());
+        assertTrue(context.awaitLog("WEBDAV_TARGET_READY", Duration.ofSeconds(2)));
+        // An unreadable store clears the target; the next save must still upload by
+        // rebuilding from the last configuration the plugin observed.
+        context.registry.failReads = true;
+        plugin.refreshTarget();
+        assertFalse(context.hasLog("WEBDAV_SYNC_SKIPPED"), "clearing the target alone must not run an upload");
         final java.nio.file.Path artifact = java.nio.file.Files.createTempFile("turboism-backup-lazy-", ".cmo3");
         java.nio.file.Files.writeString(artifact, "backup");
         context.backupArtifacts = List.of(TestBackupArtifactHandle.of(artifact));
@@ -252,14 +258,14 @@ final class BackupPluginTest {
     }
 
     @Test
-    void applySavedConfigLogsTheTriggerModeAndAutoModeIgnoresEvents() throws Exception {
+    void storedTriggerModeIsLoggedAndAutoModeIgnoresEvents() throws Exception {
         FakeContext context = new FakeContext();
         BackupPlugin plugin =
                 new BackupPlugin(new BackupPlugin.RetryPolicy(List.of(Duration.ofMillis(50), Duration.ofHours(1))));
         plugins.add(plugin);
         plugin.init(context);
         plugin.enable();
-        plugin.applySavedConfig(autoConfig());
+        applyConfig(context, plugin, autoConfig());
         assertTrue(
                 context.awaitLog("WEBDAV_TRIGGER_MODE mode=AUTO_BACKUP_SYNC", Duration.ofSeconds(2)),
                 "the trigger mode must be logged");
@@ -282,7 +288,7 @@ final class BackupPluginTest {
         java.nio.file.Path backupDir = java.nio.file.Files.createTempDirectory("host-backup-");
         context.hostBackupDir = backupDir;
         java.nio.file.Files.writeString(backupDir.resolve("model_backup2026_08_08_120000.cmo3"), "host-artifact");
-        plugin.applySavedConfig(autoConfig());
+        applyConfig(context, plugin, autoConfig());
         plugin.scanOnce();
         assertTrue(
                 context.awaitLog("WEBDAV_SYNC_UPLOAD file=model_backup2026_08_08_120000.cmo3", Duration.ofSeconds(2)),
@@ -336,7 +342,7 @@ final class BackupPluginTest {
         plugins.add(plugin);
         plugin.init(context);
         plugin.enable();
-        plugin.applySavedConfig(savedConfig());
+        applyConfig(context, plugin, savedConfig());
         java.nio.file.Path tempDir = java.nio.file.Files.createTempDirectory("turboism-backup-");
         java.nio.file.Path artifact = tempDir.resolve("model_backup2026_08_08_120000.cmo3");
         java.nio.file.Files.writeString(artifact, "temp-content");
@@ -361,7 +367,7 @@ final class BackupPluginTest {
         plugins.add(plugin);
         plugin.init(context);
         plugin.enable();
-        plugin.applySavedConfig(savedConfig());
+        applyConfig(context, plugin, savedConfig());
         java.nio.file.Path tempDir = java.nio.file.Files.createTempDirectory("turboism-backup-");
         java.nio.file.Path artifact = tempDir.resolve("model_backup2026_08_08_120000.cmo3");
         java.nio.file.Files.writeString(artifact, "temp-content");
@@ -398,7 +404,7 @@ final class BackupPluginTest {
         plugins.add(plugin);
         plugin.init(context);
         plugin.enable();
-        plugin.applySavedConfig(savedConfig());
+        applyConfig(context, plugin, savedConfig());
         assertTrue(context.awaitLog("WEBDAV_TARGET_READY", Duration.ofSeconds(2)));
         // A completed upload guarantees the reader pool spawned its threads.
         java.nio.file.Path artifact = java.nio.file.Files.createTempFile("turboism-backup-threads-", ".cmo3");
@@ -423,22 +429,59 @@ final class BackupPluginTest {
     }
 
     @Test
-    void menuFailureDuringEnableRollsBackActionAndWorkers() throws Exception {
+    void settingsContributionFailureDuringEnableRollsBackTheActionAndWorkers() throws Exception {
         final java.util.concurrent.atomic.AtomicInteger actionsRevoked =
                 new java.util.concurrent.atomic.AtomicInteger();
         final dev.turboism.sdk.action.ActionRegistry actionRegistry = (id, action) -> actionsRevoked::incrementAndGet;
-        final dev.turboism.sdk.menu.MenuRegistry failingMenu = contribution -> {
-            throw new IllegalStateException("fixture menu failure");
-        };
-        final FakeContext context = new FakeContext(actionRegistry, failingMenu);
+        // RecordingUiHost keeps the SDK default contributeSettings, which rejects every
+        // contribution: the settings surface refuses the plugin's controls.
+        final FakeContext context = new FakeContext(actionRegistry, new dev.turboism.test.ui.RecordingUiHost());
         final BackupPlugin plugin =
                 new BackupPlugin(new BackupPlugin.RetryPolicy(List.of(Duration.ofMillis(50), Duration.ofHours(1))));
         plugins.add(plugin);
         plugin.init(context);
 
-        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class, plugin::enable);
+        org.junit.jupiter.api.Assertions.assertThrows(UnsupportedOperationException.class, plugin::enable);
         assertFalse(plugin.isEnabled(), "plugin must not remain enabled on failure");
         assertEquals(1, actionsRevoked.get(), "action must be revoked on partial enable failure");
+    }
+
+    @Test
+    void connectionTestProbesTheStoredEndpointAndReportsThroughTheRuntimeDialog() throws Exception {
+        final SettingsHost ui = new SettingsHost();
+        final FakeContext context = new FakeContext(null, ui);
+        final BackupPlugin plugin =
+                new BackupPlugin(new BackupPlugin.RetryPolicy(List.of(Duration.ofMillis(50), Duration.ofHours(1))));
+        plugins.add(plugin);
+        plugin.init(context);
+        plugin.enable();
+        applyConfig(context, plugin, savedConfig());
+        assertEquals(15, ui.settings.size(), "the plugin must contribute its Plugin Settings controls");
+
+        plugin.testConnection(ui);
+
+        assertTrue(awaitDialog(ui), "the connection result must reach the runtime dialog");
+        assertEquals(BackupPlugin.CONNECTION_DIALOG_ID, ui.dialogs.get(0).id());
+        assertEquals(
+                "settings.test-result.connected",
+                ui.dialogs.get(0).body(),
+                "a reachable endpoint reports the connected text");
+    }
+
+    @Test
+    void connectionTestReportsAnUnreadableConfigurationInsteadOfProbing() throws Exception {
+        final SettingsHost ui = new SettingsHost();
+        final FakeContext context = new FakeContext(null, ui);
+        final BackupPlugin plugin =
+                new BackupPlugin(new BackupPlugin.RetryPolicy(List.of(Duration.ofMillis(50), Duration.ofHours(1))));
+        plugins.add(plugin);
+        plugin.init(context);
+        plugin.enable(); // registerSchema stays pending: no readable endpoint exists yet
+
+        plugin.testConnection(ui);
+
+        assertTrue(awaitDialog(ui), "the unavailable result must still reach the dialog");
+        assertEquals("settings.test-result.unavailable", ui.dialogs.get(0).body());
     }
 
     /** Live threads owned by plugin worker executors. */
@@ -472,6 +515,39 @@ final class BackupPluginTest {
                 return;
             }
             thread.join(remainingMillis);
+        }
+    }
+
+    /** Stores {@code config} through the fake registry and rebuilds the plugin target from it. */
+    private static void applyConfig(
+            final FakeContext context,
+            final BackupPlugin plugin,
+            final dev.turboism.plugin.webdavbackup.webdav.WebDavConfig config) {
+        context.seed(config);
+        plugin.refreshTarget();
+    }
+
+    private static boolean awaitDialog(final SettingsHost ui) throws InterruptedException {
+        final long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+        while (System.nanoTime() < deadline) {
+            if (!ui.dialogs.isEmpty()) {
+                return true;
+            }
+            Thread.sleep(20L);
+        }
+        return !ui.dialogs.isEmpty();
+    }
+
+    /** UI host that accepts settings contributions and records runtime dialogs. */
+    private static final class SettingsHost extends dev.turboism.test.ui.RecordingUiHost {
+        final List<dev.turboism.sdk.ui.settings.SettingsContribution> settings =
+                new java.util.concurrent.CopyOnWriteArrayList<>();
+
+        @Override
+        public dev.turboism.sdk.plugin.Registration contributeSettings(
+                final dev.turboism.sdk.ui.settings.SettingsContribution contribution) {
+            settings.add(contribution);
+            return () -> settings.remove(contribution);
         }
     }
 

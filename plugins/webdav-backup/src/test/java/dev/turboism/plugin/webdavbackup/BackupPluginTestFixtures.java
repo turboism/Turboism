@@ -1,10 +1,18 @@
 package dev.turboism.plugin.webdavbackup;
 
+import dev.turboism.plugin.webdavbackup.application.WebDavConfigSchema;
+import dev.turboism.sdk.config.ConfigError;
+import dev.turboism.sdk.config.ConfigErrorCode;
+import dev.turboism.sdk.config.ConfigKey;
+import dev.turboism.sdk.config.ConfigReadResult;
+import dev.turboism.sdk.config.ConfigValue;
+import dev.turboism.sdk.config.ConfigValueSource;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.test.config.InMemoryConfigRegistry;
 import dev.turboism.test.event.RecordingEventBus;
 import dev.turboism.test.plugin.FakePluginContext;
 import dev.turboism.test.plugin.RecordingPluginLogger;
+import dev.turboism.test.ui.RecordingUiHost;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
@@ -29,15 +37,15 @@ final class BackupPluginTestFixtures {
         List<dev.turboism.sdk.cubism.backup.BackupArtifactHandle> backupArtifacts = List.of();
         CompletionStage<dev.turboism.sdk.cubism.backup.BackupRunResult> backupAfterSave;
         final List<dev.turboism.sdk.task.PluginTaskKind> submittedTaskKinds = new CopyOnWriteArrayList<>();
+        final RecordingUiHost uiHost;
         volatile boolean rejectTasks;
 
         FakeContext() {
             this(new RecordingPluginLogger(), new GatedRegistry(), new RecordingEventBus());
         }
 
-        FakeContext(
-                final dev.turboism.sdk.action.ActionRegistry actions, final dev.turboism.sdk.menu.MenuRegistry menus) {
-            this(new RecordingPluginLogger(), new GatedRegistry(), new RecordingEventBus(), actions, menus);
+        FakeContext(final dev.turboism.sdk.action.ActionRegistry actions, final RecordingUiHost uiHost) {
+            this(new RecordingPluginLogger(), new GatedRegistry(), new RecordingEventBus(), actions, uiHost);
         }
 
         private FakeContext(
@@ -50,16 +58,37 @@ final class BackupPluginTestFixtures {
                 final GatedRegistry registry,
                 final RecordingEventBus bus,
                 final dev.turboism.sdk.action.ActionRegistry actions,
-                final dev.turboism.sdk.menu.MenuRegistry menus) {
+                final RecordingUiHost uiHost) {
             super(FakePluginContext.builder()
                     .logger(logger)
                     .config(registry)
                     .eventBus(bus)
                     .actions(actions)
-                    .menus(menus));
+                    .uiHost(uiHost)
+                    .localization(FakePluginContext.passThroughLocalization(java.util.Locale.ENGLISH)));
             this.logger = logger;
             this.registry = registry;
             this.bus = bus;
+            this.uiHost = uiHost;
+        }
+
+        /**
+         * Completes the gated schema registration and stores {@code config} in the registry,
+         * so a following {@link #refreshTarget()} read observes exactly that endpoint.
+         */
+        void seed(final dev.turboism.plugin.webdavbackup.webdav.WebDavConfig config) {
+            registry.completeSchema();
+            registry.set(WebDavConfigSchema.ENABLED, config.enabled());
+            registry.set(WebDavConfigSchema.URL, config.url().toString());
+            registry.set(WebDavConfigSchema.USERNAME, config.username());
+            registry.set(WebDavConfigSchema.PASSWORD, config.password());
+            registry.set(WebDavConfigSchema.REMOTE_PATH, config.remotePath());
+            registry.set(WebDavConfigSchema.VERIFY_TLS, config.verifyTls());
+            registry.set(WebDavConfigSchema.RETRY_MAX, config.retryMax());
+            registry.set(WebDavConfigSchema.RETRY_BASE_DELAY_MS, (int) config.retryBaseDelayMs());
+            registry.set(WebDavConfigSchema.TIMEOUT_SECONDS, config.timeoutSeconds());
+            registry.set(
+                    WebDavConfigSchema.REMOTE_TRIGGER, config.remoteTrigger().name());
         }
 
         @Override
@@ -181,9 +210,13 @@ final class BackupPluginTestFixtures {
 
         @Override
         public dev.turboism.sdk.plugin.PluginServiceDirectory services() {
-            return dev.turboism.sdk.plugin.PluginServices.builder()
-                    .supply(dev.turboism.sdk.cubism.backup.EditorAutoBackupService.class, () -> this.backup())
-                    .fallback(dev.turboism.sdk.plugin.PluginServices.of(this))
+            final dev.turboism.sdk.plugin.PluginServices.Builder builder =
+                    dev.turboism.sdk.plugin.PluginServices.builder()
+                            .supply(dev.turboism.sdk.cubism.backup.EditorAutoBackupService.class, () -> this.backup());
+            if (uiHost != null) {
+                builder.install(dev.turboism.sdk.ui.UiHostCapabilityService.class, uiHost);
+            }
+            return builder.fallback(dev.turboism.sdk.plugin.PluginServices.of(this))
                     .build();
         }
     }
@@ -191,6 +224,9 @@ final class BackupPluginTestFixtures {
     /** Registry whose registerSchema completes only when the test says so. */
     static final class GatedRegistry extends InMemoryConfigRegistry {
         final CompletableFuture<Void> gate = new CompletableFuture<>();
+
+        /** When set, every typed read reports an unavailable store instead of a value. */
+        volatile boolean failReads;
 
         void completeSchema() {
             gate.complete(null);
@@ -202,6 +238,17 @@ final class BackupPluginTestFixtures {
                 final List<dev.turboism.sdk.config.ConfigMigration> migrations) {
             super.registerSchema(schema, migrations);
             return gate;
+        }
+
+        @Override
+        public <T> CompletionStage<ConfigReadResult<T>> read(final ConfigKey<T> key) {
+            if (failReads) {
+                return CompletableFuture.completedFuture(new ConfigReadResult<>(
+                        new ConfigValue<>(key.defaultValue(), ConfigValueSource.DEFAULT_UNAVAILABLE, revision()),
+                        Optional.of(new ConfigError(
+                                ConfigErrorCode.RUNTIME_UNAVAILABLE, "store unavailable", key.name()))));
+            }
+            return super.read(key);
         }
     }
 }
