@@ -424,16 +424,8 @@ class AutoMeshDispatchTest {
     @Test
     void unreferencedVertexReachesTheWriteUnchanged() throws Exception {
         final ArtMeshGeometry layout = new ArtMeshGeometry(
-                List.of(
-                        new Point2(0.0f, 0.0f),
-                        new Point2(1.0f, 0.0f),
-                        new Point2(0.0f, 1.0f),
-                        new Point2(1.0f, 1.0f)),
-                List.of(
-                        new Point2(0.0f, 0.0f),
-                        new Point2(1.0f, 0.0f),
-                        new Point2(0.0f, 1.0f),
-                        new Point2(1.0f, 1.0f)),
+                List.of(new Point2(0.0f, 0.0f), new Point2(1.0f, 0.0f), new Point2(0.0f, 1.0f), new Point2(1.0f, 1.0f)),
+                List.of(new Point2(0.0f, 0.0f), new Point2(1.0f, 0.0f), new Point2(0.0f, 1.0f), new Point2(1.0f, 1.0f)),
                 List.of(0, 1, 2));
         select(algorithm((request, cancellation) -> new AutoMeshResult.Success(layout, "")));
         final StubDrawable target = new StubDrawable("ArtMesh1");
