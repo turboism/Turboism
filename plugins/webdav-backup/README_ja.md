@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.webdav
-version: 0.68.5
+version: 0.68.6
 kind: feature
 status: preview
 delivery: store-candidate
@@ -9,7 +9,7 @@ category: workflow
 tags: backup, webdav, automation
 turboismApi: "[0.70.4,)"
 requiresCubism: true
-interface: swing
+interface: none
 ---
 
 # WebDAV 自動バックアップ同期プラグイン
@@ -20,25 +20,25 @@ Cubism のバックアップ成果物を、ユーザーが設定した WebDAV �
 
 | 詳細 | 値 |
 |---|---|
-| バージョン | `0.68.5` |
+| バージョン | `0.68.6` |
 | プラグイン ID | `dev.turboism.plugin.webdav` |
 | カテゴリ | `workflow` |
 | タグ | backup, webdav, automation |
 | Cubism が必要 | はい |
-| インターフェース | `swing` |
+| インターフェース | `none` |
 | ライセンス | プロジェクトライセンス |
 
 ## 機能概要
 
-- WebDAV バックアップ設定とエンドポイントテスト用の Turboism メニュー項目を追加します。
+- エンドポイントの設定項目を共有の**プラグイン設定**ウィンドウに提供し、Turboism メニュー項目は追加しません。
 - 保存トリガーまたはホストの自動バックアップによって生成された `.cmo3` 成果物を、制限付きの再試行でアップロードできます。
-- JDK `HttpClient` を使用します。資格情報は、表示される設定および診断情報から除外されます。
+- JDK `HttpClient` を使用します。資格情報は設定ウィンドウに表示されず、診断情報からも除外されます。
 
 ## 要件と互換性
 
 - **SDK API 範囲:** `[0.70.4,)`。
 - **Cubism:** Cubism が必要です。Turboism は現在、レビュー済みの厳密な Editor 成果物 `5.0.00` から `5.3.04` を受け入れます。このプラグインは、宣言されたサービスと機能が利用可能な場合にのみ、各ホスト向け機能を公開します。
-- **インターフェースモード:** `swing`。
+- **インターフェースモード:** `none`（設定項目は共有のプラグイン設定ウィンドウが描画します）。
 - **プラグインの依存関係:** 宣言されていません。
 
 <!-- compatibility:begin -->
@@ -56,9 +56,10 @@ Cubism のバックアップ成果物を、ユーザーが設定した WebDAV �
 
 ## 使い方
 
-1. **Turboism → WebDAV バックアップ設定** を開きます。
-2. HTTP(S) エンドポイント、リモートパス、任意のユーザー名とパスワード、トリガーモード、タイムアウト、TLS、再試行設定を入力し、保存前にエンドポイントをテストします。
-3. 同期を有効にします。設定されたトリガーが発生すると、該当するバックアップ成果物がアップロードされます。
+1. **プラグイン設定**を開き、**WebDAV バックアップ**タブを選択します（**プラグイン管理**の該当エントリからも同じページを開けます）。
+2. HTTP(S) エンドポイント、リモートパス、任意のユーザー名とパスワード、トリガーモード、タイムアウト、TLS、再試行設定を入力します。保存済みのパスワードはプレースホルダーで隠され、新しい値を入力したときだけ置き換わります。
+3. 同期を有効にして**OK**で保存すると、同期ターゲットが即座に再構築されます。
+4. **WebDAV 接続テスト**コマンド（コマンドパレットなど）で保存済みエンドポイントを確認できます。結果はランタイムのダイアログに表示されます。
 
 ## 機能
 
@@ -71,9 +72,10 @@ Cubism のバックアップ成果物を、ユーザーが設定した WebDAV �
 | `turboism.config.plugin.read` | `application` | backup/webdav.cfg のエンドポイント設定を読み取ります。 |
 | `turboism.event.subscribe` | `application` | 新しいバックアップ成果物をアップロードするために BackupCompletedEvent を購読します。 |
 | `turboism.cubism.backup.observe` | `application` | バックアップ完了の事実を監視し、権限ゲート付きの `BackupArtifactHandle` 経由でランタイム発行の成果物バイトを読み取ります。一時成果物は同じハンドルで破棄します。 |
-| `turboism.config.plugin.write` | `application` | 読み戻し確認付きの backup/webdav.cfg 書き込みパスを通じて、WebDAV エンドポイント設定を永続化します。 |
-| `turboism.action.register` | `application` | Turboism メニュー項目の背後にある backup.webdav.settings.open アクションを登録します。 |
-| `turboism.ui.menu.contribute` | `application` | Turboism メニューを通じて WebDAV バックアップ設定 ダイアログを公開します。 |
+| `turboism.config.plugin.write` | `application` | プラグイン設定で編集した WebDAV エンドポイント設定を backup/webdav.cfg の型付きキーへ永続化します。 |
+| `turboism.action.register` | `application` | 保存済みエンドポイントを確認する backup.webdav.test-connection コマンドを登録します。 |
+| `turboism.ui.settings.contribute` | `application` | WebDAV エンドポイントの設定項目を共有のプラグイン設定ウィンドウに提供します。 |
+| `turboism.ui.dialog.contribute` | `application` | 接続テストの結果をランタイムが描画するダイアログで通知します。 |
 | `turboism.cubism.model.observe` | `application` | 保存トリガー型バックアップを開始するため、モデルとアニメーションの保存ライフサイクルを監視します。 |
 | `turboism.network.fetch` | `application` | JDK HttpClient（MKCOL/PROPFIND/PUT/DELETE）でバックアップ成果物をユーザー設定の WebDAV エンドポイントへアップロードします。リダイレクトは一切追随しません。 |
 
@@ -85,7 +87,7 @@ Cubism のバックアップ成果物を、ユーザーが設定した WebDAV �
 
 ### ローカルデータ
 
-エンドポイント設定と資格情報を `backup/webdav.cfg` のプラグイン設定に保存します。パスワードは平文で保存されます——設定ストアに資格情報ボールトはなく、所有者限定のファイル権限が保護境界です。パスワード値はダイアログではマスクされ、ログおよびオブジェクトレンダリングからは編集除去されます。プラグインはアップロードするために、対象となるバックアップファイルを読み取ります。
+エンドポイント設定と資格情報を `backup/webdav.cfg` のプラグイン設定に保存します。パスワードは平文で保存されます——設定ストアに資格情報ボールトはなく、所有者限定のファイル権限が保護境界です。プラグイン設定はパスワードを表示しません（保存済みの値はプレースホルダーで表されます）。ログおよびオブジェクトレンダリングからは編集除去されます。プラグインはアップロードするために、対象となるバックアップファイルを読み取ります。
 
 ### テレメトリー
 
@@ -103,7 +105,7 @@ Cubism のバックアップ成果物を、ユーザーが設定した WebDAV �
 
 | 症状 | 確認事項 |
 |---|---|
-| エンドポイントテストに失敗する | URL、リモートパス、資格情報、TLS 設定、およびサーバーの WebDAV サポートを確認してください。 |
+| エンドポイントテストに失敗する | **WebDAV 接続テスト**を実行し、URL、リモートパス、資格情報、TLS 設定、およびサーバーの WebDAV サポートを確認してください。 |
 | バックアップがアップロードされない | 同期が有効であること、トリガーモードがイベントに一致することを確認し、プラグインスコープのログ記録を調べてください。 |
 | サーバーエラーが繰り返される | HTTP ステータスと再試行設定を確認してください。プラグインが再試行するのは、上限のある一時的な失敗のみです。 |
 | アップグレード後に WebDAV 項目が 2 つ表示される | プラグインは `plugins/webdav-backup.jar` に改名されました。管理アップグレードは改名前の `backup.jar` を埋め込みプラグイン id で削除し、旧 id `dev.turboism.plugin.backup` はランタイムが拒否します。ロックされたファイルをインストーラーが削除できなかった場合のみ、残った `backup.jar` を手動で削除してください。 |

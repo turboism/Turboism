@@ -1,143 +1,168 @@
 package dev.turboism.plugin.webdavbackup.application;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 import dev.turboism.plugin.webdavbackup.webdav.WebDavConfig;
+import dev.turboism.sdk.config.ConfigError;
+import dev.turboism.sdk.config.ConfigErrorCode;
 import dev.turboism.sdk.config.ConfigKey;
+import dev.turboism.sdk.config.ConfigMigration;
 import dev.turboism.sdk.config.ConfigReadResult;
+import dev.turboism.sdk.config.ConfigRegistrationError;
+import dev.turboism.sdk.config.ConfigRegistrationException;
 import dev.turboism.sdk.config.ConfigSchema;
 import dev.turboism.sdk.config.ConfigValue;
 import dev.turboism.sdk.config.ConfigValueSource;
-import dev.turboism.sdk.config.ConfigWriteResult;
 import dev.turboism.sdk.config.PluginConfigException;
 import dev.turboism.sdk.config.PluginConfigRegistry;
 import dev.turboism.sdk.plugin.Registration;
 import java.net.URI;
-import java.util.ArrayDeque;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Queue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import org.junit.jupiter.api.Test;
 
+/** Read-path coverage: the binding only ever turns stored keys into one validated config. */
 final class WebDavSettingsBindingTest {
 
     @Test
-    void updatePersistsEveryKeyAndConfirmsByReadback() {
+    void readFailsClosedBeforeTheBindingIsEnabled() {
         final FakeRegistry registry = new FakeRegistry();
-        registry.values.put("url", "http://old.example");
-        registry.revision = 3;
         final WebDavSettingsBinding binding = new WebDavSettingsBinding();
         binding.init(registry).toCompletableFuture().join();
-        binding.enable();
-        binding.read().toCompletableFuture().join();
 
-        final WebDavConfig target = new WebDavConfig(
-                true,
-                URI.create("https://dav.example/remote.php/webdav"),
-                "alice",
-                "s3cret!",
-                "/turboism-backup",
-                true,
-                2,
-                800,
-                45);
-        assertEquals(
-                ConfigBindingResult.APPLIED,
-                binding.update(target).toCompletableFuture().join());
-
-        final WebDavConfig readback = binding.read().toCompletableFuture().join();
-        assertEquals(target, readback, "the write path must be confirmed by readback");
-        assertEquals(target, binding.confirmed());
-        assertEquals(10, registry.writes.size(), "every key must be written exactly once");
-        assertEquals(3, registry.writes.get(0).expected, "the chain must start from the observed revision");
+        assertNull(binding.read().toCompletableFuture().join(), "reads stay closed until enable()");
     }
 
     @Test
-    void updateShortCircuitsWhenTheTargetEqualsTheConfirmedValues() {
+    void readMapsEveryStoredKeyIntoTheConfig() {
         final FakeRegistry registry = new FakeRegistry();
+        registry.values.put("enabled", true);
+        registry.values.put("url", "https://dav.example/remote.php/webdav");
+        registry.values.put("username", "alice");
+        registry.values.put("password", "s3cret!");
+        registry.values.put("remote.path", "/turboism-backup");
+        registry.values.put("verify.tls", false);
+        registry.values.put("retry.max", 2);
+        registry.values.put("retry.base-delay-ms", 800);
+        registry.values.put("timeout.seconds", 45);
+        registry.values.put("remote.trigger", WebDavConfig.RemoteTrigger.AUTO_BACKUP_SYNC.name());
         final WebDavSettingsBinding binding = new WebDavSettingsBinding();
         binding.init(registry).toCompletableFuture().join();
         binding.enable();
-        final WebDavConfig current = binding.read().toCompletableFuture().join();
+
         assertEquals(
-                ConfigBindingResult.UNCHANGED,
-                binding.update(current).toCompletableFuture().join());
-        assertEquals(0, registry.writes.size(), "no write for an identical target");
+                new WebDavConfig(
+                        true,
+                        URI.create("https://dav.example/remote.php/webdav"),
+                        "alice",
+                        "s3cret!",
+                        "/turboism-backup",
+                        false,
+                        2,
+                        800,
+                        45,
+                        WebDavConfig.RemoteTrigger.AUTO_BACKUP_SYNC),
+                binding.read().toCompletableFuture().join());
     }
 
     @Test
-    void updateReportsPartialPersistenceWhenTheReadbackDoesNotConfirm() {
+    void readDefaultsAnUnknownTriggerToSaveTriggered() {
         final FakeRegistry registry = new FakeRegistry();
+        registry.values.put("remote.trigger", "SOMETHING_ELSE");
         final WebDavSettingsBinding binding = new WebDavSettingsBinding();
         binding.init(registry).toCompletableFuture().join();
         binding.enable();
-        binding.read().toCompletableFuture().join();
-        registry.readOverride = Optional.of(new ConfigReadResult<>(
-                new ConfigValue<>("http://other.example", ConfigValueSource.STORED, 99), Optional.empty()));
-        final WebDavConfig target =
-                new WebDavConfig(true, URI.create("https://dav.example"), "", "", "/x", true, 1, 100, 30);
-        assertEquals(
-                ConfigBindingResult.PARTIAL_PERSISTENCE,
-                binding.update(target).toCompletableFuture().join(),
-                "an unconfirmed readback must not be reported as applied");
+
+        final WebDavConfig config = binding.read().toCompletableFuture().join();
+        assertEquals(WebDavConfig.RemoteTrigger.SAVE_TRIGGERED, config.remoteTrigger());
     }
 
     @Test
-    void updateFailsClosedWhenDisabled() {
+    void readFailsClosedWhenOneKeyReportsAnError() {
         final FakeRegistry registry = new FakeRegistry();
+        registry.unreadableKey = "url";
         final WebDavSettingsBinding binding = new WebDavSettingsBinding();
         binding.init(registry).toCompletableFuture().join();
-        final WebDavConfig target =
-                new WebDavConfig(true, URI.create("https://dav.example"), "", "", "/x", true, 1, 100, 30);
-        assertEquals(
-                ConfigBindingResult.DISABLED,
-                binding.update(target).toCompletableFuture().join());
-        assertEquals(0, registry.writes.size());
+        binding.enable();
+
+        assertNull(
+                binding.read().toCompletableFuture().join(),
+                "an unreadable key must disable the target instead of uploading elsewhere");
     }
 
-    /** In-memory registry mirroring the typed read/write contract (revision-chained). */
+    @Test
+    void readFailsClosedOnAnUnsupportedUrl() {
+        final FakeRegistry registry = new FakeRegistry();
+        registry.values.put("url", "ftp://dav.example");
+        final WebDavSettingsBinding binding = new WebDavSettingsBinding();
+        binding.init(registry).toCompletableFuture().join();
+        binding.enable();
+
+        assertNull(binding.read().toCompletableFuture().join());
+    }
+
+    @Test
+    void shutdownReleasesTheRegistrySoLaterReadsFailClosed() {
+        final FakeRegistry registry = new FakeRegistry();
+        registry.values.put("enabled", true);
+        final WebDavSettingsBinding binding = new WebDavSettingsBinding();
+        binding.init(registry).toCompletableFuture().join();
+        binding.enable();
+
+        binding.shutdown();
+
+        assertNull(binding.read().toCompletableFuture().join());
+    }
+
+    @Test
+    void initReportsPermissionDeniedWhenSchemaRegistrationIsRefused() {
+        final FakeRegistry registry = new FakeRegistry();
+        registry.registrationFailure = new ConfigRegistrationException(ConfigRegistrationError.PERMISSION_DENIED);
+        final WebDavSettingsBinding binding = new WebDavSettingsBinding();
+
+        assertEquals(
+                ConfigBindingResult.PERMISSION_DENIED,
+                binding.init(registry).toCompletableFuture().join());
+    }
+
+    /** In-memory registry mirroring the typed read contract, with injectable failures. */
     private static final class FakeRegistry implements PluginConfigRegistry {
-        static final ConfigWriteResult SUCCESS = new ConfigWriteResult(true, 1, Optional.empty());
         final Map<String, Object> values = new HashMap<>();
-        final List<Write> writes = new java.util.ArrayList<>();
-        final Queue<ConfigWriteResult> writeResults = new ArrayDeque<>();
-        long revision;
-        Optional<ConfigReadResult<?>> readOverride = Optional.empty();
+        String unreadableKey;
+        RuntimeException registrationFailure;
+        long revision = 1L;
 
         @Override
-        public CompletionStage<Void> registerSchema(
-                final ConfigSchema schema, final List<dev.turboism.sdk.config.ConfigMigration> migrations) {
+        public CompletionStage<Void> registerSchema(final ConfigSchema schema, final List<ConfigMigration> migrations) {
+            if (registrationFailure != null) {
+                return CompletableFuture.failedFuture(registrationFailure);
+            }
             return CompletableFuture.completedFuture(null);
         }
 
         @Override
         @SuppressWarnings("unchecked")
         public <T> CompletionStage<ConfigReadResult<T>> read(final ConfigKey<T> key) {
-            if (readOverride.isPresent() && "url".equals(key.name())) {
-                return CompletableFuture.completedFuture((ConfigReadResult<T>) readOverride.get());
+            if (key.name().equals(unreadableKey)) {
+                return CompletableFuture.completedFuture(new ConfigReadResult<>(
+                        new ConfigValue<>(key.defaultValue(), ConfigValueSource.DEFAULT_UNAVAILABLE, revision),
+                        Optional.of(new ConfigError(
+                                ConfigErrorCode.RUNTIME_UNAVAILABLE, "store unavailable", key.name()))));
             }
-            final T value = (T) values.getOrDefault(key.name(), key.defaultValue());
+            final T stored = (T) values.getOrDefault(key.name(), key.defaultValue());
             return CompletableFuture.completedFuture(new ConfigReadResult<>(
-                    new ConfigValue<>(value, ConfigValueSource.STORED, revision), Optional.empty()));
+                    new ConfigValue<>(stored, ConfigValueSource.STORED, revision), Optional.empty()));
         }
 
         @Override
-        public <T> CompletionStage<ConfigWriteResult> write(
-                final ConfigKey<T> key, final T value, final long expected) {
-            writes.add(new Write(key.name(), expected));
-            if (!writeResults.isEmpty()) {
-                final ConfigWriteResult queued = writeResults.remove();
-                if (queued != SUCCESS) {
-                    return CompletableFuture.completedFuture(queued);
-                }
-            }
-            values.put(key.name(), value);
-            revision = expected + 1;
-            return CompletableFuture.completedFuture(new ConfigWriteResult(true, revision, Optional.empty()));
+        public <T> CompletionStage<dev.turboism.sdk.config.ConfigWriteResult> write(
+                final ConfigKey<T> key, final T value, final long expectedRevision) {
+            throw new AssertionError("the read-only binding must never write");
         }
 
         @Override
@@ -160,7 +185,5 @@ final class WebDavSettingsBindingTest {
                 throws PluginConfigException {
             throw new PluginConfigException("not supported");
         }
-
-        record Write(String key, long expected) {}
     }
 }

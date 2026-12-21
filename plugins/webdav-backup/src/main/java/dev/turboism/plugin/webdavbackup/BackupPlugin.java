@@ -1,8 +1,9 @@
 package dev.turboism.plugin.webdavbackup;
 
 import dev.turboism.plugin.webdavbackup.application.ConfigBindingResult;
+import dev.turboism.plugin.webdavbackup.application.WebDavConfigSchema;
 import dev.turboism.plugin.webdavbackup.application.WebDavSettingsBinding;
-import dev.turboism.plugin.webdavbackup.application.WebDavSettingsDialog;
+import dev.turboism.plugin.webdavbackup.application.WebDavSettingsContribution;
 import dev.turboism.plugin.webdavbackup.webdav.WebDavConfig;
 import dev.turboism.plugin.webdavbackup.webdav.WebDavSyncTarget;
 import dev.turboism.sdk.action.ActionRegistry;
@@ -16,7 +17,6 @@ import dev.turboism.sdk.cubism.hook.AnimationFileHooks;
 import dev.turboism.sdk.cubism.hook.ModelFileHooks;
 import dev.turboism.sdk.event.CancellableEvent;
 import dev.turboism.sdk.event.SubscribeEvent;
-import dev.turboism.sdk.menu.MenuRegistry;
 import dev.turboism.sdk.plugin.AbstractTurboismPlugin;
 import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.plugin.PluginContext;
@@ -27,6 +27,9 @@ import dev.turboism.sdk.task.PluginTaskPriority;
 import dev.turboism.sdk.task.PluginTaskRequest;
 import dev.turboism.sdk.task.TaskId;
 import dev.turboism.sdk.task.TaskSubmission;
+import dev.turboism.sdk.ui.DialogRequest;
+import dev.turboism.sdk.ui.UiHostCapabilityService;
+import dev.turboism.sdk.ui.settings.SettingsContribution;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -43,17 +46,15 @@ import java.util.function.Consumer;
  * and uploads the new backup artifacts through the JDK-only
  * {@link WebDavSyncTarget}; observes model/animation saves and triggers the
  * save-triggered backup through {@link EditorAutoBackupService#backupAfterSave};
- * and exposes the endpoint settings through the {@code Turboism/WebDAV Backup Settings}
- * menu dialog. Configuration comes from {@code backup/webdav.cfg}; credentials
- * are never written to logs.
+ * and contributes the endpoint settings to the shared Plugin Settings window.
+ * The connection check stays available as the
+ * {@code backup.webdav.test-connection} command. Configuration comes from
+ * {@code backup/webdav.cfg}; credentials are never written to logs.
  */
 public final class BackupPlugin extends AbstractTurboismPlugin implements ModelFileHooks, AnimationFileHooks {
 
-    static final String OPEN_SETTINGS_ACTION_ID = "backup.webdav.settings.open";
-    static final String MENU_ROOT = "Turboism";
-    static final String MENU_LABEL_KEY = "backup.menu.settings-label";
-    static final String MENU_LABEL = "WebDAV Backup Settings";
-    static final int MENU_ORDER = 100;
+    static final String TEST_CONNECTION_ACTION_ID = "backup.webdav.test-connection";
+    static final String CONNECTION_DIALOG_ID = "backup.webdav.test-connection.result";
 
     /** Immutable target-rebuild retry delays, in attempt order.
      * @param delays positive retry delays
@@ -139,7 +140,7 @@ public final class BackupPlugin extends AbstractTurboismPlugin implements ModelF
             startWorkers();
             binding.enable();
             refreshTarget();
-            registerMenuAndAction();
+            registerSettingsAndAction();
             enabled = true;
         } catch (RuntimeException | Error failure) {
             // @containment-exempt: DisposableScope.close cleans up and rethrows fatal failure with priority
@@ -199,7 +200,9 @@ public final class BackupPlugin extends AbstractTurboismPlugin implements ModelF
      * Rebuilds the sync target from the bound config (fail closed when
      * unavailable). A null config means the binding is not initialized yet
      * (async registerSchema) or broken: schedule a bounded retry with backoff
-     * so the init/enable race cannot leave the plugin without a target.
+     * so the init/enable race cannot leave the plugin without a target. A
+     * Plugin Settings save reaches this path through the runtime's
+     * config-changed event, so the persisted endpoint becomes the live target.
      */
     void refreshTarget() {
         final PluginContext current = currentContext();
@@ -224,28 +227,12 @@ public final class BackupPlugin extends AbstractTurboismPlugin implements ModelF
             if (target == null) {
                 return; // the plugin workers are stopped — nothing can upload
             }
+            lastSavedConfig = config;
             logger.info("WEBDAV_TARGET_READY url=" + sanitizedUrl(config)
                     + " remotePath=" + config.remotePath()
                     + " enabled=" + config.enabled());
             syncTriggerMode(config);
         });
-    }
-
-    /**
-     * Deterministic target construction from the exact config the dialog just
-     * persisted — no async binding read involved. Remembered in
-     * {@link #lastSavedConfig} so a later event can rebuild the target lazily.
-     */
-    void applySavedConfig(final WebDavConfig config) {
-        Objects.requireNonNull(config, "config");
-        lastSavedConfig = config;
-        target = buildTarget(config);
-        requireContext()
-                .logger()
-                .info("WEBDAV_TARGET_READY url=" + sanitizedUrl(config)
-                        + " remotePath=" + config.remotePath()
-                        + " enabled=" + config.enabled());
-        syncTriggerMode(config);
     }
 
     /**
@@ -486,53 +473,113 @@ public final class BackupPlugin extends AbstractTurboismPlugin implements ModelF
         }
     }
 
-    /** Localized label for the Turboism menu entry and its action; English literal as fallback. */
-    private String menuLabel() {
-        final PluginContext active = currentContext();
-        if (active == null) {
-            return MENU_LABEL;
+    /**
+     * Registers the connection-check command and contributes the endpoint
+     * controls to the shared Plugin Settings window. Both registrations live in
+     * the plugin disposal scope, so disabling the plugin withdraws them.
+     */
+    private void registerSettingsAndAction() {
+        final PluginContext active = requireContext();
+        final UiHostCapabilityService ui = uiHost(active);
+        if (ui == null) {
+            active.logger().warn("WEBDAV_SETTINGS_UNAVAILABLE reason=ui-host");
+            return;
         }
-        return active.localization().text(MENU_LABEL_KEY, MENU_LABEL);
-    }
-
-    private void registerMenuAndAction() {
-        final Registration action = requireContext()
-                .actions()
-                .register(OPEN_SETTINGS_ACTION_ID, new ActionRegistry.Action() {
-                    @Override
-                    public String id() {
-                        return OPEN_SETTINGS_ACTION_ID;
-                    }
-
-                    @Override
-                    public String label() {
-                        return menuLabel();
-                    }
-
-                    @Override
-                    public Consumer<ActionRegistry.ActionContext> handler() {
-                        return ignored -> WebDavSettingsDialog.open(
-                                requireContext(), binding, BackupPlugin.this::applySavedConfig);
-                    }
-                });
-        disposalScope().register(action);
-        final Registration menu = requireContext().menus().contribute(new MenuRegistry.MenuContribution() {
+        final Registration action = active.actions().register(TEST_CONNECTION_ACTION_ID, new ActionRegistry.Action() {
             @Override
-            public String menuPath() {
-                return MENU_ROOT + "/" + menuLabel();
+            public String id() {
+                return TEST_CONNECTION_ACTION_ID;
             }
 
             @Override
-            public String actionId() {
-                return OPEN_SETTINGS_ACTION_ID;
+            public String label() {
+                return active.localization().text("settings.test-connection", "Test WebDAV connection");
             }
 
             @Override
-            public int order() {
-                return MENU_ORDER;
+            public Consumer<ActionRegistry.ActionContext> handler() {
+                return ignored -> testConnection(ui);
             }
         });
-        disposalScope().register(menu);
+        disposalScope().register(action);
+        for (SettingsContribution contribution :
+                WebDavSettingsContribution.build(active.localization(), active.config())) {
+            disposalScope().register(ui.contributeSettings(contribution));
+        }
+    }
+
+    /** The runtime UI host, or {@code null} when this runtime contributes no settings surface. */
+    private static UiHostCapabilityService uiHost(final PluginContext active) {
+        try {
+            return active.services()
+                    .find(UiHostCapabilityService.class)
+                    .filter(UiHostCapabilityService::isAvailable)
+                    .orElse(null);
+        } catch (RuntimeException unavailable) {
+            return null;
+        }
+    }
+
+    /**
+     * Probes the saved endpoint on the long-task lane and reports the outcome
+     * through a runtime-rendered dialog. The check never blocks the action
+     * caller and never renders credentials.
+     */
+    void testConnection(final UiHostCapabilityService ui) {
+        final PluginContext active = currentContext();
+        if (active == null || ui == null) {
+            return;
+        }
+        final TaskSubmission submission = active.tasks()
+                .submit(new PluginTaskRequest(
+                        new TaskId("webdav-verify-" + uploadSequence.incrementAndGet()),
+                        PluginTaskKind.LONG_RUNNING,
+                        PluginTaskPriority.NORMAL,
+                        token -> reportConnectionTest(active, ui, describeConnection(active))));
+        if (!submission.accepted()) {
+            active.logger()
+                    .warn("WEBDAV_VERIFY_REJECTED reason="
+                            + submission.rejectionReason().map(Enum::name).orElse("UNKNOWN"));
+        }
+    }
+
+    private void reportConnectionTest(final PluginContext active, final UiHostCapabilityService ui, final String body) {
+        try {
+            ui.openDialog(new DialogRequest(
+                    CONNECTION_DIALOG_ID, active.localization().text("settings.test-connection"), body));
+        } catch (ThreadDeath | VirtualMachineError fatal) {
+            throw fatal;
+        } catch (RuntimeException | Error failure) {
+            active.logger()
+                    .warn("WEBDAV_VERIFY_DIALOG_FAILED " + failure.getClass().getSimpleName());
+        }
+    }
+
+    /** Runs the endpoint probe and returns the localized outcome text. */
+    private String describeConnection(final PluginContext active) {
+        final WebDavConfig probe;
+        try {
+            probe = binding.read().toCompletableFuture().join();
+        } catch (ThreadDeath | VirtualMachineError fatal) {
+            throw fatal;
+        } catch (RuntimeException | Error failure) {
+            return active.localization().text("settings.test-result.unavailable");
+        }
+        if (probe == null) {
+            return active.localization().text("settings.test-result.unavailable");
+        }
+        try {
+            new WebDavSyncTarget(probe, reason -> active.logger().warn("webdav-verify " + reason)).verify();
+            return active.localization().text("settings.test-result.connected");
+        } catch (ThreadDeath | VirtualMachineError fatal) {
+            throw fatal;
+        } catch (RuntimeException | Error failure) {
+            final String message = failure.getMessage();
+            final String reason = message == null || message.isBlank()
+                    ? failure.getClass().getSimpleName()
+                    : message.length() > 160 ? message.substring(0, 160) : message;
+            return active.localization().format("settings.test-result.failed", reason);
+        }
     }
 
     /** Observes completed backups and records save-triggered remote-backup activity. */
@@ -582,7 +629,7 @@ public final class BackupPlugin extends AbstractTurboismPlugin implements ModelF
         if (!(event instanceof PluginConfigChangedEvent.After after) || !after.succeeded()) {
             return;
         }
-        if (!WebDavSettingsBinding.CONFIG_PATH.equals(after.documentPath())) {
+        if (!WebDavConfigSchema.CONFIG_PATH.equals(after.documentPath())) {
             return;
         }
         refreshTarget();

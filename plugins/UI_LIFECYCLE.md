@@ -30,7 +30,6 @@ means the path needs a separate change; it does not claim a reproduced host bug.
 | frame-animation-import | **Follow-up:** action queues creation of modal `FrameAnimationDialog`; enabled is checked before dispatch, not at queued creation. Dialog is local to the action, not closed by disable. |
 | parameter-batch-transfer | **Follow-up:** action prepares a session then queues modal `BatchTransferDialog`; review stale prepared-session admission and give active dialog a lifecycle owner. |
 | model-import-3d | **Partial equivalent guarantee:** `ModelImportPlugin` captures `epoch` for queued starts and asynchronous completions; `active(token)` prevents stale starts/continuations. **Follow-up:** modal chooser/import/viewer surfaces have local ownership; epoch invalidation alone is not synchronous window teardown. |
-| webdav-backup | **Follow-up:** `WebDavSettingsDialog.open` queues a local modal settings dialog via Swing; disable shuts down workers/settings binding but owns no dialog cleanup handle. Review stale opens and in-flight connection-test UI completions. |
 
 ## Contributions and non-window plugins
 
@@ -62,6 +61,7 @@ not replacement of component-local Swing calls with window teardown.
 | selection-brush | Existing host brush/settings contributions; no top-level window. |
 | texture-atlas-stats | Existing attached host label; queued text updates are component updates, no top-level window. |
 | ui-theme | Existing theme service/settings contributions; no top-level window. |
+| webdav-backup | Existing Plugin Settings/sync contributions plus a runtime-rendered connection-test dialog; the registrations are scope-owned and no plugin-owned top-level window exists. |
 | warp-deformer-alt-symmetry | Existing host action/hook workflow; no top-level window. |
 
 ## Rechecking the inventory
