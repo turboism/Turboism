@@ -15,6 +15,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - The auto-mesh SDK adds `AutoMeshCompute.computeBatch`, so one algorithm can coordinate every selected target in a single run.
 - `AutoMeshAlgorithmRegistry` adds parameter and preset control methods: `parameterValues`, `presets`, `selectedPresetName`, `selectPreset`, `setParameterValue` and `setParameterValues`.
 - The auto-mesh SDK adds `AlgorithmParameterDescriptor.ObjectParameter`, `ArrayParameter` and `MapParameter`, with strict canonical JSON values, composed defaults, bounded collections and typed nested XML persistence.
+- The Plugin Market shows download and like counts shared with the Turboism web directory. Desktop installs and updates report downloads asynchronously, and the heart button toggles a persistent like for each installation.
 
 ### Changed
 

@@ -15,6 +15,7 @@ Turboism의 모든 주요 변경 사항은 이 파일에 기록됩니다.
 - 자동 메시 SDK에 `AutoMeshCompute.computeBatch`를 추가해 하나의 알고리즘이 선택한 모든 대상을 한 번의 실행으로 조율할 수 있습니다.
 - `AutoMeshAlgorithmRegistry`에 파라미터 및 프리셋 제어 메서드 `parameterValues`, `presets`, `selectedPresetName`, `selectPreset`, `setParameterValue`, `setParameterValues`를 추가했습니다.
 - 자동 메시 SDK에 `AlgorithmParameterDescriptor.ObjectParameter`, `ArrayParameter`, `MapParameter`를 추가하여 엄격한 정규 JSON 값, 조합된 기본값, 제한된 컬렉션 크기, 타입 지정 중첩 XML 영속화를 지원합니다.
+- 플러그인 마켓이 Turboism 웹 디렉터리와 공유하는 다운로드 수와 좋아요 수를 표시합니다. 데스크톱 플러그인 설치 및 업데이트는 다운로드 수를 비동기로 보고하며, 하트 버튼을 누르면 현재 설치의 좋아요 상태를 전환해 유지합니다.
 
 ### 변경
 

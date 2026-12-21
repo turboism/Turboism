@@ -15,6 +15,7 @@ Turboism のすべての重要な変更はこのファイルに記録されて�
 - オートメッシュ SDK に `AutoMeshCompute.computeBatch` を追加し、1 つのアルゴリズムが選択したすべてのターゲットを 1 回の実行でまとめて処理できるようにしました。
 - `AutoMeshAlgorithmRegistry` にパラメーターとプリセットの制御メソッド `parameterValues`、`presets`、`selectedPresetName`、`selectPreset`、`setParameterValue`、`setParameterValues` を追加しました。
 - オートメッシュ SDK に `AlgorithmParameterDescriptor.ObjectParameter`、`ArrayParameter`、`MapParameter` を追加し、厳格な正規 JSON 値、組み合わせ既定値、上限付きコレクション、型付きネスト XML 永続化に対応しました。
+- プラグインマーケットが Turboism の Web ディレクトリと共有するダウンロード数といいね数を表示するようになりました。デスクトップでのプラグインのインストールと更新はダウンロード数を非同期で報告し、ハートボタンを押すと現在のインストールのいいねを切り替えて保持します。
 
 ### 変更
 
