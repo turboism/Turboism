@@ -32,6 +32,9 @@ class PluginTableModelTest {
                 case "plugin.category.other" -> "Other";
                 case "plugins.core" -> "Core";
                 case "plugins.column.id" -> "ID";
+                case "plugins.column.runtime" -> "Runtime";
+                case "plugins.runtime.java" -> "Java";
+                case "plugins.runtime.python" -> "Python";
                 default -> "?" + key;
             };
         }
@@ -87,14 +90,16 @@ class PluginTableModelTest {
         final PluginManagementWindows.PluginTableModel model = new PluginManagementWindows.PluginTableModel(I18N);
         model.setPlugins(List.of(row("a.plugin", "Localized A", "modeling", List.of("parameter"), false)));
 
-        assertEquals(9, model.getColumnCount());
+        assertEquals(10, model.getColumnCount());
         assertEquals("ID", model.getColumnName(1));
-        assertEquals("Author", model.getColumnName(2));
-        assertEquals("Category", model.getColumnName(7));
-        assertEquals("Tags", model.getColumnName(8));
+        assertEquals("Runtime", model.getColumnName(2));
+        assertEquals("Author", model.getColumnName(3));
+        assertEquals("Category", model.getColumnName(8));
+        assertEquals("Tags", model.getColumnName(9));
         assertEquals("Localized A", model.getValueAt(0, 0));
         assertEquals("a.plugin", model.getValueAt(0, 1));
-        assertEquals("First Author, Second Author", model.getValueAt(0, 2));
+        assertEquals("Java", model.getValueAt(0, 2));
+        assertEquals("First Author, Second Author", model.getValueAt(0, 3));
     }
 
     @Test
@@ -105,12 +110,12 @@ class PluginTableModelTest {
                 row("b.plugin", "B", "workflow", List.of("backup"), false),
                 row("c.plugin", "C", "other", List.of(), false)));
 
-        assertEquals("Modeling", model.getValueAt(0, 7));
-        assertEquals("Workflow", model.getValueAt(1, 7));
-        assertEquals("Other", model.getValueAt(2, 7));
-        assertEquals("parameter", model.getValueAt(0, 8));
-        assertEquals("backup", model.getValueAt(1, 8));
-        assertEquals("", model.getValueAt(2, 8));
+        assertEquals("Modeling", model.getValueAt(0, 8));
+        assertEquals("Workflow", model.getValueAt(1, 8));
+        assertEquals("Other", model.getValueAt(2, 8));
+        assertEquals("parameter", model.getValueAt(0, 9));
+        assertEquals("backup", model.getValueAt(1, 9));
+        assertEquals("", model.getValueAt(2, 9));
     }
 
     @Test
@@ -150,6 +155,6 @@ class PluginTableModelTest {
                 List.of("mcp"),
                 List.of(new CorePluginManagement.Author("Turboism", Optional.empty())))));
 
-        assertEquals("UPDATE (0.2.0)", model.getValueAt(0, 6));
+        assertEquals("UPDATE (0.2.0)", model.getValueAt(0, 7));
     }
 }
