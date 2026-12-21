@@ -2061,15 +2061,17 @@ final class NativeMirrorOperations {
                 return;
             }
             poseMutated = false;
-            restoreParameterValuesAndVersion(
+            restoreParameterValuesAndRefresh(
                     paramSet,
                     savedUpdateVersion,
                     runtimeParams,
                     savedValues,
                     handles.runtimeParamSetValue,
-                    handles.runtimeParamSetSetUpdateVersion);
-            ModelInstanceCoalesceBridge.invalidateCurrentThread();
-            handles.modelSourceUpdateModelInstances.invokeExact(modelSource);
+                    handles.runtimeParamSetSetUpdateVersion,
+                    () -> {
+                        ModelInstanceCoalesceBridge.invalidateCurrentThread();
+                        handles.modelSourceUpdateModelInstances.invokeExact(modelSource);
+                    });
         }
 
         private void applyOverrides(final Map<String, Float> overrides) throws Throwable {
@@ -2086,26 +2088,57 @@ final class NativeMirrorOperations {
         }
     }
 
+    @FunctionalInterface
+    interface ThrowingAction {
+        void run() throws Throwable;
+    }
+
     /**
-     * Restores temporarily overridden runtime parameter values and resets {@code CParameterSet.updateVersion}
-     * so {@code CBoundingBox_forModel.resetBoundingBoxIfNeed} does not discard the active bounding box transform.
+     * Refreshes model instances while preserving {@code CParameterSet.updateVersion} so
+     * {@code CModel.reinitModelInstance} does not reset the active bounding box transform.
      */
-    static void restoreParameterValuesAndVersion(
+    void updateModelInstancesPreservingParamVersion(final Object modelSource) throws Throwable {
+        final Object model = handles.modelSourceGetCurrentInstance.invokeExact(modelSource);
+        final Object paramSet = model == null ? null : handles.modelGetParameterSet.invokeExact(model);
+        final int savedUpdateVersion =
+                paramSet == null ? 0 : (int) handles.runtimeParamSetGetUpdateVersion.invokeExact(paramSet);
+        try {
+            ModelInstanceCoalesceBridge.invalidateCurrentThread();
+            handles.modelSourceUpdateModelInstances.invokeExact(modelSource);
+        } finally {
+            if (paramSet != null) {
+                handles.runtimeParamSetSetUpdateVersion.invokeExact(paramSet, savedUpdateVersion);
+            }
+        }
+    }
+
+    /**
+     * Restores temporarily overridden parameter values, refreshes model instances, and resets
+     * {@code CParameterSet.updateVersion} after reinitialization so the bounding box stays intact.
+     */
+    static void restoreParameterValuesAndRefresh(
             final Object paramSet,
             final int savedUpdateVersion,
             final Map<String, Object> runtimeParams,
             final Map<String, Float> savedValues,
             final MethodHandle setValueHandle,
-            final MethodHandle setUpdateVersionHandle)
+            final MethodHandle setUpdateVersionHandle,
+            final ThrowingAction refreshModelInstances)
             throws Throwable {
-        for (final Map.Entry<String, Float> entry : savedValues.entrySet()) {
-            final Object param = runtimeParams.get(entry.getKey());
-            if (param != null) {
-                setValueHandle.invokeExact(param, entry.getValue().floatValue());
+        try {
+            for (final Map.Entry<String, Float> entry : savedValues.entrySet()) {
+                final Object param = runtimeParams.get(entry.getKey());
+                if (param != null) {
+                    setValueHandle.invokeExact(param, entry.getValue().floatValue());
+                }
             }
-        }
-        if (paramSet != null) {
-            setUpdateVersionHandle.invokeExact(paramSet, savedUpdateVersion);
+            if (refreshModelInstances != null) {
+                refreshModelInstances.run();
+            }
+        } finally {
+            if (paramSet != null) {
+                setUpdateVersionHandle.invokeExact(paramSet, savedUpdateVersion);
+            }
         }
     }
 

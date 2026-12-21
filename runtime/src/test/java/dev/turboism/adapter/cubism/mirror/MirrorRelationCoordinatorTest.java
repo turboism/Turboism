@@ -171,11 +171,12 @@ final class MirrorRelationCoordinatorTest {
     }
 
     @Test
-    void restoreParameterValuesAndVersionRestoresUpdateVersionAfterTemporaryOverrides() throws Throwable {
+    void restoreParameterValuesAndRefreshRestoresUpdateVersionAfterModelReinit() throws Throwable {
         final String paramGuid = "param-angle-z";
         final float initialValue = -30.0f;
         final float overrideValue = 0.0f;
         final int initialUpdateVersion = 17;
+        final int reinitParamCount = 5;
         final StubParameterSet paramSet = new StubParameterSet(initialUpdateVersion);
         final StubParameter param = new StubParameter(paramSet, initialValue);
         final MethodHandles.Lookup lookup = MethodHandles.lookup();
@@ -191,13 +192,18 @@ final class MirrorRelationCoordinatorTest {
         assertEquals(overrideValue, param.value);
         assertEquals(initialUpdateVersion + 1, paramSet.updateVersion);
 
-        NativeMirrorOperations.restoreParameterValuesAndVersion(
+        NativeMirrorOperations.restoreParameterValuesAndRefresh(
                 paramSet,
                 initialUpdateVersion,
                 Map.of(paramGuid, param),
                 Map.of(paramGuid, initialValue),
                 setValue,
-                setVersion);
+                setVersion,
+                () -> {
+                    // Simulate CModel.reinitModelInstance rebuilding CParameterSet via add().
+                    assertEquals(initialValue, param.value);
+                    paramSet.updateVersion += reinitParamCount;
+                });
 
         assertEquals(initialValue, param.value);
         assertEquals(initialUpdateVersion, paramSet.updateVersion);
