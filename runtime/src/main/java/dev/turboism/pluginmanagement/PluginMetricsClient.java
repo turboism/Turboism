@@ -15,7 +15,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Locale;
@@ -23,6 +22,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 /**
  * HTTPS client for shared plugin download and like metrics across the web
@@ -36,6 +36,12 @@ public final class PluginMetricsClient {
 
     static final String CLIENT_ID_HEADER = "X-Turboism-Client-Id";
     private static final String CLIENT_ID_FILENAME = "plugin-metrics-client-id";
+    private static final String CLIENT_ID_RELATIVE_PATH = "state/runtime/plugin-management/" + CLIENT_ID_FILENAME;
+    private static final String CLIENT_ID_PREFIX = "desktop-";
+    private static final int CLIENT_ID_MIN_LENGTH = 4;
+    private static final int CLIENT_ID_MAX_LENGTH = 128;
+    private static final Pattern CLIENT_ID_PATTERN =
+            Pattern.compile("[A-Za-z0-9._:-]{" + CLIENT_ID_MIN_LENGTH + "," + CLIENT_ID_MAX_LENGTH + "}");
     private static final String CLIENT_SOURCE_VALUE = "client";
     private static final String JSON_CONTENT_TYPE = "application/json";
     private static final int CONNECT_TIMEOUT_MS = (int) Duration.ofSeconds(6).toMillis();
@@ -66,6 +72,13 @@ public final class PluginMetricsClient {
     /** Pluggable HTTP connection factory used by unit tests. */
     @FunctionalInterface
     public interface ConnectionFactory {
+        /**
+         * Opens an unconnected HTTP connection for one metrics endpoint.
+         *
+         * @param uri absolute endpoint URI
+         * @return an HTTP connection that the client configures and executes
+         * @throws IOException if the connection cannot be created
+         */
         HttpURLConnection open(URI uri) throws IOException;
     }
 
@@ -89,10 +102,7 @@ public final class PluginMetricsClient {
 
     /** Creates a metrics client with custom endpoints and connection factory for testing. */
     public PluginMetricsClient(
-            final URI metricsUri,
-            final URI downloadUri,
-            final URI likeUri,
-            final ConnectionFactory connectionFactory) {
+            final URI metricsUri, final URI downloadUri, final URI likeUri, final ConnectionFactory connectionFactory) {
         this.metricsUri = Objects.requireNonNull(metricsUri, "metricsUri");
         this.downloadUri = Objects.requireNonNull(downloadUri, "downloadUri");
         this.likeUri = Objects.requireNonNull(likeUri, "likeUri");
@@ -118,23 +128,24 @@ public final class PluginMetricsClient {
 
     /** Loads or creates a persistent anonymous installation identifier under {@code home}. */
     public static String loadOrCreateClientId(final Path home) {
+        final String generated = CLIENT_ID_PREFIX + UUID.randomUUID();
         if (home == null) {
-            return "desktop-" + UUID.randomUUID();
+            return generated;
         }
-        final Path idFile = home.resolve(CLIENT_ID_FILENAME);
+        final Path idFile = home.resolve(CLIENT_ID_RELATIVE_PATH);
         try {
             if (Files.isRegularFile(idFile)) {
-                final String existing = Files.readString(idFile, StandardCharsets.UTF_8).trim();
-                if (existing.length() >= 4 && existing.length() <= 128) {
+                final String existing =
+                        Files.readString(idFile, StandardCharsets.UTF_8).trim();
+                if (CLIENT_ID_PATTERN.matcher(existing).matches()) {
                     return existing;
                 }
             }
-            Files.createDirectories(home);
-            final String generated = "desktop-" + UUID.randomUUID();
+            Files.createDirectories(idFile.getParent());
             Files.writeString(idFile, generated + "\n", StandardCharsets.UTF_8);
             return generated;
         } catch (IOException ignored) {
-            return "desktop-" + UUID.randomUUID();
+            return generated;
         }
     }
 
@@ -170,7 +181,7 @@ public final class PluginMetricsClient {
                     }
                 }
             }
-            return new MetricsSnapshot(Collections.unmodifiableMap(metrics), Collections.unmodifiableSet(likedIds));
+            return new MetricsSnapshot(metrics, likedIds);
         } finally {
             conn.disconnect();
         }
@@ -204,7 +215,6 @@ public final class PluginMetricsClient {
         Objects.requireNonNull(clientId, "clientId");
         final ObjectNode payload = JSON.createObjectNode();
         payload.put("pluginId", pluginId);
-        payload.put("clientId", clientId);
         final HttpURLConnection conn = openConnection(likeUri, "POST", clientId);
         try {
             writeJsonBody(conn, payload);

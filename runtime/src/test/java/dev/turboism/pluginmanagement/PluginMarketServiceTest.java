@@ -48,6 +48,13 @@ class PluginMarketServiceTest {
         Files.write(pluginsDir.resolve(pluginId + ".jar"), jar);
     }
 
+    private static PluginMetricsClient offlineMetricsClient() {
+        final java.net.URI endpoint = java.net.URI.create("https://metrics.invalid/api/v2/metrics");
+        return new PluginMetricsClient(endpoint, endpoint, endpoint, uri -> {
+            throw new java.io.IOException("metrics offline in test");
+        });
+    }
+
     @Test
     void repeatedMarketDownloadStagesOneValidPackageThatAppliesAfterRestart() throws Exception {
         final byte[] jar = PluginManagementPackageFixture.pluginJarBytes("dev.market", "1.0.0");
@@ -116,6 +123,15 @@ class PluginMarketServiceTest {
                     }
                 });
         final PendingPluginOperations pending = new PendingPluginOperations(home);
+        final CountDownLatch metricsReported = new CountDownLatch(2);
+        final AtomicInteger metricsReports = new AtomicInteger();
+        final java.net.URI metricsEndpoint = java.net.URI.create("https://metrics.invalid/api/v2/metrics");
+        final PluginMetricsClient metricsClient =
+                new PluginMetricsClient(metricsEndpoint, metricsEndpoint, metricsEndpoint, uri -> {
+                    metricsReports.incrementAndGet();
+                    metricsReported.countDown();
+                    throw new java.io.IOException("metrics offline");
+                });
         try (var mgmt = new RuntimePluginManagementService(home, Optional::empty, List::of);
                 var market = new PluginMarketService(
                         home,
@@ -126,7 +142,8 @@ class PluginMarketServiceTest {
                         mgmt,
                         Optional::empty,
                         dev.turboism.core.FrameworkBuildInfo.current().apiVersion(),
-                        ignored -> {})) {
+                        ignored -> {},
+                        metricsClient)) {
             for (int i = 0; i < 2; i++) {
                 final var result = market.installOrUpdate(plugin, release)
                         .toCompletableFuture()
@@ -142,6 +159,9 @@ class PluginMarketServiceTest {
                     .get(5, TimeUnit.SECONDS);
             assertEquals("PLUGIN_DOWNLOAD_CANCELLED", cancelledResult.code());
             assertFalse(cancelledResult.accepted());
+            assertTrue(
+                    metricsReported.await(5, TimeUnit.SECONDS), "Successful installs must report downloads off-thread");
+            assertEquals(2, metricsReports.get(), "Only completed downloads report metrics");
             assertEquals(1, pending.operations().size());
             assertTrue(java.nio.file.Files.exists(
                     Path.of(pending.operations().get(0).stagedJar())));
@@ -951,7 +971,8 @@ class PluginMarketServiceTest {
                         mgmt,
                         Optional::empty,
                         dev.turboism.core.FrameworkBuildInfo.current().apiVersion(),
-                        ignored -> {})) {
+                        ignored -> {},
+                        offlineMetricsClient())) {
 
             final DownloadControl control = new DownloadControl();
             try {
@@ -1083,7 +1104,8 @@ class PluginMarketServiceTest {
                         mgmt,
                         Optional::empty,
                         dev.turboism.core.FrameworkBuildInfo.current().apiVersion(),
-                        ignored -> {})) {
+                        ignored -> {},
+                        offlineMetricsClient())) {
 
             final DownloadControl control = new DownloadControl();
             try {

@@ -1,6 +1,7 @@
 package dev.turboism.pluginmanagement;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayInputStream;
@@ -11,8 +12,8 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -39,6 +40,20 @@ final class PluginMetricsClientTest {
     }
 
     @Test
+    void loadOrCreateClientIdReplacesMalformedStoredIdentifier() throws Exception {
+        final String first = PluginMetricsClient.loadOrCreateClientId(tempHome);
+        final Path idFile = tempHome.resolve("state/runtime/plugin-management/plugin-metrics-client-id");
+        Files.writeString(idFile, "bad id with spaces", StandardCharsets.UTF_8);
+
+        final String regenerated = PluginMetricsClient.loadOrCreateClientId(tempHome);
+
+        assertNotEquals(first, regenerated);
+        assertTrue(regenerated.startsWith("desktop-"));
+        assertEquals(
+                regenerated, Files.readString(idFile, StandardCharsets.UTF_8).trim());
+    }
+
+    @Test
     void fetchRecordAndToggleLikeRoundTripJsonPayloads() throws Exception {
         final AtomicReference<String> lastBody = new AtomicReference<>();
         final AtomicReference<String> lastClientHeader = new AtomicReference<>();
@@ -50,16 +65,20 @@ final class PluginMetricsClientTest {
 
         final PluginMetricsClient.MetricsSnapshot snapshot = client.fetchMetrics("desktop-test-1");
         assertEquals("desktop-test-1", lastClientHeader.get());
-        assertEquals(new PluginMetricsClient.MetricCounts(5L, 2L), snapshot.metrics().get("com.acme.demo"));
+        assertEquals(
+                new PluginMetricsClient.MetricCounts(5L, 2L), snapshot.metrics().get("com.acme.demo"));
         assertTrue(snapshot.likedIds().contains("com.acme.demo"));
 
         final PluginMetricsClient.MetricCounts afterDownload = client.recordDownload("com.acme.demo");
         assertEquals(6L, afterDownload.downloads());
         assertTrue(lastBody.get().contains("\"source\":\"client\""));
 
+        lastClientHeader.set(null);
         final PluginMetricsClient.LikeToggleResult toggled = client.toggleLike("com.acme.demo", "desktop-test-1");
         assertTrue(toggled.liked());
         assertEquals(3L, toggled.likes());
+        assertEquals("desktop-test-1", lastClientHeader.get());
+        assertTrue(lastBody.get().contains("\"pluginId\":\"com.acme.demo\""));
     }
 
     private static final class StubHttpConnection extends HttpURLConnection {
@@ -109,7 +128,8 @@ final class PluginMetricsClientTest {
             } else if (path.endsWith("/like")) {
                 json = "{\"ok\":true,\"pluginId\":\"com.acme.demo\",\"liked\":true,\"downloads\":6,\"likes\":3}";
             } else {
-                json = "{\"metrics\":{\"com.acme.demo\":{\"downloads\":5,\"likes\":2}},\"likedIds\":[\"com.acme.demo\"]}";
+                json =
+                        "{\"metrics\":{\"com.acme.demo\":{\"downloads\":5,\"likes\":2}},\"likedIds\":[\"com.acme.demo\"]}";
             }
             return new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8));
         }

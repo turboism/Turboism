@@ -597,7 +597,8 @@ final class PluginMarketWindow {
         metaRow.add(hotReloadBadge);
 
         final MetricCounts counts = metricsById.getOrDefault(plugin.id(), MetricCounts.ZERO);
-        final JLabel downloadsMetricLabel = new JLabel("\u2193 " + PluginMetricsClient.formatCompactCount(counts.downloads()));
+        final JLabel downloadsMetricLabel =
+                new JLabel("\u2193 " + PluginMetricsClient.formatCompactCount(counts.downloads()));
         downloadsMetricLabel.setForeground(METRIC_MUTED_FOREGROUND);
         downloadsMetricLabel.setBorder(BorderFactory.createEmptyBorder(2, 6, 2, 4));
         metaRow.add(downloadsMetricLabel);
@@ -696,8 +697,8 @@ final class PluginMarketWindow {
         }
 
         final boolean isLiked = likedPluginIds.contains(plugin.id());
-        final JButton likeBtn = new JButton(
-                (isLiked ? "\u2665 " : "\u2661 ") + PluginMetricsClient.formatCompactCount(counts.likes()));
+        final JButton likeBtn =
+                new JButton((isLiked ? "\u2665 " : "\u2661 ") + PluginMetricsClient.formatCompactCount(counts.likes()));
         if (isLiked) {
             likeBtn.setForeground(LIKE_ACTIVE_FOREGROUND);
             likeBtn.setBackground(LIKE_ACTIVE_BACKGROUND);
@@ -826,7 +827,10 @@ final class PluginMarketWindow {
         marketService
                 .loadMetrics()
                 .whenComplete((loaded, failure) -> CoreDialogs.onEdt(() -> {
-                    if (failure != null || window != windowGeneration || generation != refreshGeneration || loaded == null) {
+                    if (failure != null
+                            || window != windowGeneration
+                            || generation != refreshGeneration
+                            || loaded == null) {
                         return;
                     }
                     metricsById.clear();
