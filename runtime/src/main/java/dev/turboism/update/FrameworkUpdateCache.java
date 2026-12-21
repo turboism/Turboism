@@ -48,6 +48,25 @@ final class FrameworkUpdateCache implements AutoCloseable {
     private static final String ETAG_TEMP_FILE_NAME = "etag-writing";
     private static final String POSIX_DIRECTORY_PERMISSIONS = "rwx------";
     private static final String POSIX_FILE_PERMISSIONS = "rw-------";
+    private static final String CACHE_NOT_PRIVATE_PREFIX = "Cache is not private: ";
+    private static final String UNSAFE_CACHE_FILE_MISSING_PREFIX = "Unsafe cache file (missing): ";
+    private static final String UNSAFE_CACHE_FILE_NON_REGULAR_PREFIX = "Unsafe cache file (non-regular): ";
+    private static final String CACHE_WRITER_ACTIVE_MESSAGE = "Cache writer already active";
+    private static final List<String> CACHE_UNAVAILABLE_PREFIXES = List.of(
+            CACHE_NOT_PRIVATE_PREFIX,
+            UNSAFE_CACHE_FILE_MISSING_PREFIX,
+            UNSAFE_CACHE_FILE_NON_REGULAR_PREFIX,
+            "Hard-linked cache file",
+            "Cache file owner mismatch",
+            "Unrecognized cache ownership",
+            "Unsafe cache ancestor",
+            "Cache parent missing",
+            "Too many cache entries",
+            "Cache entry limit reached",
+            "Cache record missing or oversized",
+            "Oversized cache validator",
+            "Cache quota or disk space exhausted",
+            "Private cache requires POSIX permissions or ACL support");
     private static final Pattern TASK_NAME_PATTERN = Pattern.compile("task-[a-f0-9]{64}\\.(json|writing)");
     private static final Pattern CACHE_ENTRY_PATTERN =
             Pattern.compile("(document|object)-[a-f0-9]{64}\\.(part|etag|verified)");
@@ -95,6 +114,9 @@ final class FrameworkUpdateCache implements AutoCloseable {
             Files.write(ownerPath, MARKER, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS);
         }
         directoryChain(root);
+        if (existing != null && !posix) {
+            repairWindowsCachePermissionsIfOwned(ownerPath);
+        }
         privatePermissions(root, true);
         file(ownerPath);
         if (Files.size(ownerPath) != MARKER.length || !Arrays.equals(readMarker(ownerPath), MARKER)) {
@@ -106,12 +128,19 @@ final class FrameworkUpdateCache implements AutoCloseable {
             forceDirectory(root.getParent());
         }
         final Path lockPath = root.resolve(WRITER_LOCK_FILE_NAME);
-        if (attributes(lockPath) == null) create(lockPath);
+        if (attributes(lockPath) == null) {
+            create(lockPath);
+        } else if (!posix) {
+            repairWindowsControlFileIfOwned(lockPath);
+        }
         file(lockPath);
         try {
             lock = FrameworkUpdateLock.acquireFile(lockPath);
         } catch (IOException failure) {
-            throw new IOException("Cache writer already active", failure);
+            throw new IOException(CACHE_WRITER_ACTIVE_MESSAGE, failure);
+        }
+        if (existing != null && !posix) {
+            evictNonPrivateWindowsCacheEntries();
         }
     }
 
@@ -130,6 +159,90 @@ final class FrameworkUpdateCache implements AutoCloseable {
             if (!a.isDirectory() || a.isSymbolicLink() || a.isOther()) {
                 throw new IOException("Unsafe installation ancestor");
             }
+        }
+    }
+
+    /**
+     * Deletes an emptied managed cache root so the cache constructor can reinitialize it cleanly.
+     *
+     * <p>External disk cleaners can remove files inside the dedicated self-update cache while leaving
+     * the directory behind without its ownership marker. Non-empty, foreign-owned, or non-directory
+     * paths are left untouched so {@link FrameworkUpdateCache} still fails closed.</p>
+     */
+    static void pruneEmptyManagedRoot(final Path requested) throws IOException {
+        final Path normalized = requested.toAbsolutePath().normalize();
+        final Path parent = normalized.getParent();
+        directoryChain(parent);
+        final BasicFileAttributes a = attributes(normalized);
+        if (a == null || !a.isDirectory() || a.isSymbolicLink() || a.isOther()) {
+            return;
+        }
+        final boolean isPosix = Files.getFileStore(parent).supportsFileAttributeView("posix");
+        final UserPrincipal parentOwner = Files.getOwner(parent, LinkOption.NOFOLLOW_LINKS);
+        final UserPrincipal rootOwner = Files.getOwner(normalized, LinkOption.NOFOLLOW_LINKS);
+        final Optional<UserPrincipal> parentAdminActiveUser =
+                isPosix ? Optional.empty() : PrivateAclSupport.currentUserIfOwnerIsAdministrators(parent, parentOwner);
+        if (!PrivateAclSupport.isCompatibleChildOwner(isPosix, rootOwner, parentOwner, parentAdminActiveUser)) {
+            return;
+        }
+        try (var entries = Files.newDirectoryStream(normalized)) {
+            if (entries.iterator().hasNext()) {
+                return;
+            }
+        }
+        Files.deleteIfExists(normalized);
+    }
+
+    /** Returns true when {@code failure} indicates another writer currently holds the cache lock. */
+    static boolean isActiveWriterFailure(final IOException failure) {
+        return failure != null && CACHE_WRITER_ACTIVE_MESSAGE.equals(failure.getMessage());
+    }
+
+    /**
+     * Returns true when {@code failure} indicates local cache storage, permissions, or integrity
+     * prevented using the cache rather than a network, verification, or active-lock failure.
+     */
+    static boolean isCacheUnavailableFailure(final IOException failure) {
+        if (failure == null || isActiveWriterFailure(failure)) {
+            return false;
+        }
+        if (failure instanceof java.nio.file.AccessDeniedException
+                || failure instanceof java.nio.file.FileSystemException) {
+            return true;
+        }
+        final String message = failure.getMessage();
+        if (message == null || message.isBlank()) {
+            return false;
+        }
+        for (final String prefix : CACHE_UNAVAILABLE_PREFIXES) {
+            if (message.startsWith(prefix)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Removes a temporary ephemeral cache directory tree without propagating cleanup errors. */
+    static void deleteTreeQuietly(final Path directory) {
+        if (directory == null) {
+            return;
+        }
+        try {
+            final BasicFileAttributes a = attributes(directory);
+            if (a == null || a.isSymbolicLink() || a.isOther()) {
+                return;
+            }
+            if (!a.isDirectory()) {
+                Files.deleteIfExists(directory);
+                return;
+            }
+            try (var stream = Files.walk(directory)) {
+                for (final Path entry : stream.sorted(Comparator.reverseOrder()).toList()) {
+                    Files.deleteIfExists(entry);
+                }
+            }
+        } catch (IOException ignored) {
+            // Ephemeral cache cleanup is best-effort.
         }
     }
 
@@ -363,8 +476,12 @@ final class FrameworkUpdateCache implements AutoCloseable {
         requireOwnedPath(path);
         directoryChain(root);
         final BasicFileAttributes a = attributes(path);
-        if (a == null || !a.isRegularFile() || a.isSymbolicLink() || a.isOther())
-            throw new IOException("Unsafe cache file");
+        if (a == null) {
+            throw new IOException(UNSAFE_CACHE_FILE_MISSING_PREFIX + path.getFileName());
+        }
+        if (!a.isRegularFile() || a.isSymbolicLink() || a.isOther()) {
+            throw new IOException(UNSAFE_CACHE_FILE_NON_REGULAR_PREFIX + path.getFileName());
+        }
         if (!singleLink(path)) throw new IOException("Hard-linked cache file");
         privatePermissions(path, false);
         final UserPrincipal rootOwner = Files.getOwner(root, LinkOption.NOFOLLOW_LINKS);
@@ -374,6 +491,103 @@ final class FrameworkUpdateCache implements AutoCloseable {
                 posix, Files.getOwner(path, LinkOption.NOFOLLOW_LINKS), rootOwner, adminOwnerActiveUser)) {
             throw new IOException("Cache file owner mismatch");
         }
+    }
+
+    /** Tightens Windows ACLs on an existing owned cache root and marker file after external inheritance drift. */
+    private void repairWindowsCachePermissionsIfOwned(final Path ownerPath) throws IOException {
+        if (!isSafeRegularChild(ownerPath)) {
+            return;
+        }
+        if (Files.size(ownerPath) != MARKER.length || !Arrays.equals(readMarker(ownerPath), MARKER)) {
+            return;
+        }
+        final Path parent = root.getParent();
+        final UserPrincipal parentOwner = Files.getOwner(parent, LinkOption.NOFOLLOW_LINKS);
+        final UserPrincipal rootOwner = Files.getOwner(root, LinkOption.NOFOLLOW_LINKS);
+        final Optional<UserPrincipal> parentAdminActiveUser =
+                PrivateAclSupport.currentUserIfOwnerIsAdministrators(parent, parentOwner);
+        if (!PrivateAclSupport.isCompatibleChildOwner(false, rootOwner, parentOwner, parentAdminActiveUser)) {
+            return;
+        }
+        final Optional<UserPrincipal> rootAdminActiveUser =
+                PrivateAclSupport.currentUserIfOwnerIsAdministrators(root, rootOwner);
+        if (!PrivateAclSupport.isCompatibleChildOwner(
+                false, Files.getOwner(ownerPath, LinkOption.NOFOLLOW_LINKS), rootOwner, rootAdminActiveUser)) {
+            return;
+        }
+        if (!hasPrivateWindowsAcl(root)) {
+            restrictAcl(root);
+        }
+        if (!hasPrivateWindowsAcl(ownerPath)) {
+            restrictAcl(ownerPath);
+        }
+    }
+
+    /** Tightens Windows ACLs on an existing owned control file before locking it. */
+    private void repairWindowsControlFileIfOwned(final Path path) throws IOException {
+        if (!isSafeRegularChild(path)) {
+            return;
+        }
+        final UserPrincipal rootOwner = Files.getOwner(root, LinkOption.NOFOLLOW_LINKS);
+        final Optional<UserPrincipal> rootAdminActiveUser =
+                PrivateAclSupport.currentUserIfOwnerIsAdministrators(root, rootOwner);
+        if (!PrivateAclSupport.isCompatibleChildOwner(
+                false, Files.getOwner(path, LinkOption.NOFOLLOW_LINKS), rootOwner, rootAdminActiveUser)) {
+            return;
+        }
+        if (!hasPrivateWindowsAcl(path)) {
+            restrictAcl(path);
+        }
+    }
+
+    /** Evicts known cache entries that lost private Windows ACLs rather than trusting previously exposed bytes. */
+    private void evictNonPrivateWindowsCacheEntries() throws IOException {
+        final UserPrincipal rootOwner = Files.getOwner(root, LinkOption.NOFOLLOW_LINKS);
+        final Optional<UserPrincipal> rootAdminActiveUser =
+                PrivateAclSupport.currentUserIfOwnerIsAdministrators(root, rootOwner);
+        try (var directory = Files.newDirectoryStream(root)) {
+            int seen = 0;
+            for (final Path entry : directory) {
+                if (++seen > MAX_CACHE_ENTRIES) {
+                    return;
+                }
+                final String name = entry.getFileName().toString();
+                if (!isEvictableCacheEntry(name) || !isSafeRegularChild(entry)) {
+                    continue;
+                }
+                if (!PrivateAclSupport.isCompatibleChildOwner(
+                        false, Files.getOwner(entry, LinkOption.NOFOLLOW_LINKS), rootOwner, rootAdminActiveUser)) {
+                    continue;
+                }
+                if (!hasPrivateWindowsAcl(entry)) {
+                    Files.deleteIfExists(entry);
+                }
+            }
+        }
+    }
+
+    private static boolean isSafeRegularChild(final Path path) throws IOException {
+        final BasicFileAttributes a = attributes(path);
+        return a != null && a.isRegularFile() && !a.isSymbolicLink() && !a.isOther() && singleLink(path);
+    }
+
+    private static boolean isEvictableCacheEntry(final String name) {
+        return CACHE_ENTRY_PATTERN.matcher(name).matches()
+                || TASK_NAME_PATTERN.matcher(name).matches()
+                || ETAG_TEMP_FILE_NAME.equals(name);
+    }
+
+    private static boolean hasPrivateWindowsAcl(final Path path) throws IOException {
+        final var view = Files.getFileAttributeView(path, AclFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
+        final UserPrincipal owner = Files.getOwner(path, LinkOption.NOFOLLOW_LINKS);
+        final var adminOwnerActiveUser = PrivateAclSupport.currentUserIfOwnerIsAdministrators(path, owner);
+        for (final AclEntry entry : view.getAcl()) {
+            if (entry.type() == AclEntryType.ALLOW
+                    && !PrivateAclSupport.isTrustedPrivatePrincipal(entry.principal(), owner, adminOwnerActiveUser)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** Replace the DACL with owner-only access (plus active user when admin-owned, SYSTEM, and Administrators). */
@@ -410,15 +624,26 @@ final class FrameworkUpdateCache implements AutoCloseable {
                 if (entry.type() == AclEntryType.ALLOW
                         && !PrivateAclSupport.isTrustedPrivatePrincipal(
                                 entry.principal(), owner, adminOwnerActiveUser)) {
-                    throw new IOException("Cache is not private");
+                    throw new IOException(CACHE_NOT_PRIVATE_PREFIX
+                            + path.getFileName()
+                            + " (owner="
+                            + owner.getName()
+                            + ", principal="
+                            + entry.principal().getName()
+                            + ")");
                 }
             }
             return;
         }
         final var expected =
                 PosixFilePermissions.fromString(directory ? POSIX_DIRECTORY_PERMISSIONS : POSIX_FILE_PERMISSIONS);
-        if (!Files.getPosixFilePermissions(path, LinkOption.NOFOLLOW_LINKS).equals(expected)) {
-            throw new IOException("Cache is not private");
+        final var actual = Files.getPosixFilePermissions(path, LinkOption.NOFOLLOW_LINKS);
+        if (!actual.equals(expected)) {
+            throw new IOException(CACHE_NOT_PRIVATE_PREFIX
+                    + path.getFileName()
+                    + " (permissions="
+                    + PosixFilePermissions.toString(actual)
+                    + ")");
         }
     }
 

@@ -19,6 +19,7 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -142,6 +143,12 @@ public final class FrameworkUpdateDownloader {
         }
     }
 
+    @FunctionalInterface
+    interface EphemeralCacheSupplier {
+        /** Returns candidate ephemeral cache roots outside {@code installation} in priority order. */
+        List<Path> candidates(Path installation) throws IOException;
+    }
+
     private final Path cacheRoot;
     private final FrameworkUpdateSource source;
     private final UpdateManifestVerifier verifier;
@@ -150,6 +157,9 @@ public final class FrameworkUpdateDownloader {
     private final Duration deadline;
     private final long quota;
     private final FrameworkUpdateCache.Faults faults;
+    private final EphemeralCacheSupplier fallbackCaches;
+    private final java.util.concurrent.CopyOnWriteArrayList<Path> ephemeralRoots =
+            new java.util.concurrent.CopyOnWriteArrayList<>();
 
     public FrameworkUpdateDownloader(
             final Path cacheRoot,
@@ -158,6 +168,25 @@ public final class FrameworkUpdateDownloader {
             final ExecutorService io,
             final ScheduledExecutorService timer) {
         this(cacheRoot, source, verifier, io, timer, DEFAULT_SESSION_DEADLINE);
+    }
+
+    static FrameworkUpdateDownloader withEphemeralFallback(
+            final Path cacheRoot,
+            final FrameworkUpdateSource source,
+            final UpdateManifestVerifier verifier,
+            final ExecutorService io,
+            final ScheduledExecutorService timer,
+            final EphemeralCacheSupplier fallbackCaches) {
+        return new FrameworkUpdateDownloader(
+                cacheRoot,
+                source,
+                verifier,
+                io,
+                timer,
+                DEFAULT_SESSION_DEADLINE,
+                FrameworkUpdateCache.DEFAULT_QUOTA,
+                ignored -> {},
+                Objects.requireNonNull(fallbackCaches, "fallbackCaches"));
     }
 
     FrameworkUpdateDownloader(
@@ -179,6 +208,19 @@ public final class FrameworkUpdateDownloader {
             final Duration deadline,
             final long quota,
             final FrameworkUpdateCache.Faults faults) {
+        this(cacheRoot, source, verifier, io, timer, deadline, quota, faults, null);
+    }
+
+    private FrameworkUpdateDownloader(
+            final Path cacheRoot,
+            final FrameworkUpdateSource source,
+            final UpdateManifestVerifier verifier,
+            final ExecutorService io,
+            final ScheduledExecutorService timer,
+            final Duration deadline,
+            final long quota,
+            final FrameworkUpdateCache.Faults faults,
+            final EphemeralCacheSupplier fallbackCaches) {
         this.quota = quota;
         this.faults = Objects.requireNonNull(faults, "faults");
         this.cacheRoot = cacheRoot.toAbsolutePath().normalize();
@@ -187,8 +229,17 @@ public final class FrameworkUpdateDownloader {
         this.io = Objects.requireNonNull(io, "io");
         this.timer = Objects.requireNonNull(timer, "timer");
         this.deadline = Objects.requireNonNull(deadline, "deadline");
+        this.fallbackCaches = fallbackCaches;
         if (deadline.isZero() || deadline.isNegative() || deadline.compareTo(DEFAULT_SESSION_DEADLINE) > 0) {
             throw new IllegalArgumentException("Invalid session deadline");
+        }
+    }
+
+    /** Deletes ephemeral fallback cache directories created during this downloader's lifetime. */
+    void cleanupEphemeralCaches() {
+        for (final Path root : List.copyOf(ephemeralRoots)) {
+            ephemeralRoots.remove(root);
+            FrameworkUpdateCache.deleteTreeQuietly(root);
         }
     }
 
@@ -327,193 +378,8 @@ public final class FrameworkUpdateDownloader {
                 if (SwingUtilities.isEventDispatchThread()) throw new IOException("Download IO cannot run on EDT");
                 active();
                 context.revalidate();
-                final Downloaded downloaded;
                 FrameworkUpdateCache.installationAncestors(installation);
-                try (FrameworkUpdateCache cache = new FrameworkUpdateCache(cacheRoot, quota, faults)) {
-                    cache.pin("document", capability.manifest().sha256());
-                    cache.pin("document", capability.envelope().sha256());
-                    if (task != null) task.begin(cache, recovery);
-                    validateInstalledEvidence();
-                    final Path manifest = fetch(
-                            cache,
-                            "document",
-                            capability.manifest().sha256(),
-                            capability.manifest().bytes());
-                    final Path envelope = fetch(
-                            cache,
-                            "document",
-                            capability.envelope().sha256(),
-                            capability.envelope().bytes());
-                    active();
-                    final TrustedUpdateManifest trusted = verifier.verify(
-                            documentBytes(manifest, capability.manifest().bytes()),
-                            documentBytes(envelope, capability.envelope().bytes()),
-                            context,
-                            Instant.now());
-                    final Map<String, Long> closure = new java.util.TreeMap<>();
-                    long total = 0;
-                    for (final UpdateManifestEntry entry : trusted.entries()) {
-                        total += entry.bytes();
-                        final Long old = closure.putIfAbsent(entry.sha256(), entry.bytes());
-                        if (old != null && old != entry.bytes()) throw new IOException("Conflicting object lengths");
-                    }
-                    if (total > MAX_SESSION_EXPANDED_BYTES)
-                        throw new IOException("Manifest expanded size exceeds session budget");
-                    final ArrayNode inventory = UpdateFileSupport.JSON.createArrayNode();
-                    closure.forEach((hash, bytes) ->
-                            inventory.addObject().put("bytes", bytes).put("sha256", hash));
-                    if (!Sha256.hex(UpdateFileSupport.JSON.writeValueAsBytes(inventory))
-                            .equals(capability.objectsSha256())) {
-                        throw new IOException("Discovery object closure mismatch");
-                    }
-                    closure.keySet().forEach(hash -> cache.pin("object", hash));
-                    if (task != null) task.references(cache, closure);
-                    final FrameworkDeltaPlanner.Plan plan = FrameworkDeltaPlanner.plan(installation, trusted);
-                    targetPlan = plan;
-                    taskTotal = total;
-                    reusedBytes = 0L;
-                    verifiedNonReuseBytes = 0L;
-                    completedDownloadBytes = 0L;
-                    nonReuseBytesByHash.clear();
-                    final Map<String, Long> needed = new LinkedHashMap<>();
-                    final Map<String, LocalCopySource> localCopies = new LinkedHashMap<>();
-                    final Map<String, String> deltaBasePaths = new LinkedHashMap<>();
-                    for (final FrameworkDeltaPlanner.Decision decision : plan.decisions()) {
-                        final UpdateManifestEntry entry = decision.entry();
-                        if (decision.action() == FrameworkDeltaPlanner.Action.REUSE) {
-                            reusedBytes += entry.bytes();
-                        } else {
-                            nonReuseBytesByHash.merge(entry.sha256(), entry.bytes(), Long::sum);
-                        }
-                        if (decision.action() == FrameworkDeltaPlanner.Action.DOWNLOAD) {
-                            needed.put(entry.sha256(), entry.bytes());
-                            if (entry.relativePath().endsWith(JAR_SUFFIX)
-                                    && context.installedFrameworkHashes().containsKey(entry.relativePath())) {
-                                deltaBasePaths.putIfAbsent(entry.sha256(), entry.relativePath());
-                            }
-                        } else if (decision.action() == FrameworkDeltaPlanner.Action.COPY_LOCAL) {
-                            localCopies.putIfAbsent(
-                                    entry.sha256(),
-                                    new LocalCopySource(
-                                            entry.bytes(),
-                                            decision.sourceRelativePath().orElseThrow()));
-                        }
-                    }
-                    plannedDownloadBytes.putAll(needed);
-                    emit(Phase.TASK, "", 0, 0);
-                    final Map<String, Long> requiredObjects = new LinkedHashMap<>();
-                    localCopies.forEach((hash, sourceItem) -> requiredObjects.put(hash, sourceItem.bytes()));
-                    requiredObjects.putAll(needed);
-                    final Map<String, Path> objects = new LinkedHashMap<>();
-                    long growth = 0;
-                    for (final var item : requiredObjects.entrySet()) {
-                        final String hash = item.getKey();
-                        final long size = item.getValue();
-                        final Path verified = cache.path(OBJECT_KIND, hash, "verified");
-                        if (cache.verified(verified, size, hash)) {
-                            objects.put(hash, verified);
-                            plannedDownloadBytes.remove(hash);
-                            emit(Phase.VERIFIED, hash, size, size);
-                        } else {
-                            growth += additional(cache, OBJECT_KIND, hash, size);
-                        }
-                    }
-                    cache.preflight(growth);
-                    for (final var item : localCopies.entrySet()) {
-                        final String hash = item.getKey();
-                        plannedDownloadBytes.remove(hash);
-                        if (!objects.containsKey(hash)) {
-                            objects.put(
-                                    hash,
-                                    seedLocalObject(
-                                            cache,
-                                            hash,
-                                            item.getValue().bytes(),
-                                            item.getValue().sourceRelativePath()));
-                        }
-                    }
-                    // A delta can fall back to a full object until its reconstructed digest matches.
-                    for (final var item : deltaBasePaths.entrySet()) {
-                        final String hash = item.getKey();
-                        if (objects.containsKey(hash)) continue;
-                        tryFetchObjectDelta(cache, hash, needed.get(hash), item.getValue())
-                                .ifPresent(path -> objects.put(hash, path));
-                    }
-                    recomputeDownloadTotal();
-                    emit(Phase.TASK, "", 0, 0);
-                    for (final var item : needed.entrySet()) {
-                        if (!objects.containsKey(item.getKey())) {
-                            objects.put(item.getKey(), fetch(cache, OBJECT_KIND, item.getKey(), item.getValue()));
-                        }
-                    }
-                    // Rehash every result before returning; no local status marker can bypass this.
-                    for (final var item : requiredObjects.entrySet()) {
-                        active();
-                        if (!cache.verified(objects.get(item.getKey()), item.getValue(), item.getKey())) {
-                            throw new IOException("Cached object changed during session");
-                        }
-                    }
-                    active();
-                    emit(Phase.TASK, "", 0, 0);
-                    completed = new Downloaded(manifest, envelope, plan, objects, Optional.empty(), totalDownloadBytes);
-                    if (task != null) {
-                        // Rebuild everything from exact documents/current installation, never serialized actions or
-                        // paths.
-                        final TrustedUpdateManifest finalTrusted = verifier.verify(
-                                documentBytes(manifest, capability.manifest().bytes()),
-                                documentBytes(envelope, capability.envelope().bytes()),
-                                context,
-                                Instant.now());
-                        if (!cache.verified(
-                                        manifest,
-                                        capability.manifest().bytes(),
-                                        capability.manifest().sha256())
-                                || !cache.verified(
-                                        envelope,
-                                        capability.envelope().bytes(),
-                                        capability.envelope().sha256())
-                                || !FrameworkDeltaPlanner.plan(installation, finalTrusted)
-                                        .equals(plan)) {
-                            throw new IOException("Documents or installation changed before staging");
-                        }
-                        faults.hit("before-stage-prepare");
-                        final Path prepared = task.prepare(cache);
-                        faults.hit("before-commit-claim");
-                        if (!cache.verified(
-                                        manifest,
-                                        capability.manifest().bytes(),
-                                        capability.manifest().sha256())
-                                || !cache.verified(
-                                        envelope,
-                                        capability.envelope().bytes(),
-                                        capability.envelope().sha256())) {
-                            throw new IOException("Signed documents changed during commit preparation");
-                        }
-                        validateInstalledEvidence();
-                        if (!FrameworkDeltaPlanner.plan(installation, finalTrusted)
-                                .equals(plan)) {
-                            throw new IOException("Installation changed during commit preparation");
-                        }
-                        for (final var item : requiredObjects.entrySet()) {
-                            if (!cache.verified(objects.get(item.getKey()), item.getValue(), item.getKey())) {
-                                throw new IOException("Object changed during commit preparation");
-                            }
-                        }
-                        context.revalidate();
-                        context.claimCommit(() -> {
-                            synchronized (control) {
-                                active();
-                                committing =
-                                        true; // Admission/cancellation claim; filesystem visibility is rename below.
-                            }
-                        });
-                        cache.replace(
-                                prepared, FrameworkUpdateTaskStore.path(cache, task.id, false), () -> published = true);
-                        durable = true;
-                        completed = stagedResult();
-                    }
-                    downloaded = completed;
-                }
+                final Downloaded downloaded = runWithOptionalFallback();
                 synchronized (control) {
                     active();
                     result.complete(downloaded);
@@ -526,6 +392,285 @@ public final class FrameworkUpdateDownloader {
                 if (timeout != null) timeout.cancel(false);
                 closeResponse();
             }
+        }
+
+        private Downloaded runWithOptionalFallback()
+                throws IOException, InterruptedException, UpdateManifestVerifier.UpdateManifestVerificationException {
+            boolean primaryOpened = false;
+            try {
+                FrameworkUpdateCache.pruneEmptyManagedRoot(cacheRoot);
+                try (FrameworkUpdateCache cache = new FrameworkUpdateCache(cacheRoot, quota, faults)) {
+                    primaryOpened = true;
+                    return executeInCache(cache, task != null);
+                }
+            } catch (IOException primaryFailure) {
+                if (!shouldFallback(primaryFailure, primaryOpened)) {
+                    throw primaryFailure;
+                }
+                return runOnEphemeralFallback(primaryFailure);
+            }
+        }
+
+        private boolean shouldFallback(final IOException failure, final boolean primaryOpened) {
+            if (fallbackCaches == null || recovery || cancelled || published) {
+                return false;
+            }
+            if (FrameworkUpdateCache.isActiveWriterFailure(failure)) {
+                return false;
+            }
+            return !primaryOpened || FrameworkUpdateCache.isCacheUnavailableFailure(failure);
+        }
+
+        private Downloaded runOnEphemeralFallback(final IOException primaryFailure)
+                throws IOException, InterruptedException, UpdateManifestVerifier.UpdateManifestVerificationException {
+            final List<Path> candidates;
+            try {
+                candidates = fallbackCaches.candidates(installation);
+            } catch (IOException supplierFailure) {
+                primaryFailure.addSuppressed(supplierFailure);
+                throw primaryFailure;
+            }
+            for (final Path rawCandidate : candidates) {
+                active();
+                if (rawCandidate == null) {
+                    continue;
+                }
+                final Path candidate = rawCandidate.toAbsolutePath().normalize();
+                if (candidate.startsWith(installation) || installation.startsWith(candidate)) {
+                    continue;
+                }
+                resetAttemptState();
+                try {
+                    final Path parent = candidate.getParent();
+                    if (parent != null) {
+                        Files.createDirectories(parent);
+                    }
+                    try (FrameworkUpdateCache cache = new FrameworkUpdateCache(candidate, quota, faults)) {
+                        final Downloaded downloaded = executeInCache(cache, false);
+                        ephemeralRoots.add(candidate);
+                        return downloaded;
+                    }
+                } catch (IOException fallbackFailure) {
+                    FrameworkUpdateCache.deleteTreeQuietly(candidate);
+                    if (!FrameworkUpdateCache.isCacheUnavailableFailure(fallbackFailure)) {
+                        fallbackFailure.addSuppressed(primaryFailure);
+                        throw fallbackFailure;
+                    }
+                    primaryFailure.addSuppressed(fallbackFailure);
+                } catch (InterruptedException
+                        | UpdateManifestVerifier.UpdateManifestVerificationException
+                        | RuntimeException
+                        | Error abort) {
+                    FrameworkUpdateCache.deleteTreeQuietly(candidate);
+                    throw abort;
+                }
+            }
+            throw primaryFailure;
+        }
+
+        private void resetAttemptState() {
+            closeResponse();
+            verifiedObjects.clear();
+            nonReuseBytesByHash.clear();
+            plannedDownloadBytes.clear();
+            completedDownloads.clear();
+            targetPlan = null;
+            taskTotal = 0L;
+            reusedBytes = 0L;
+            verifiedNonReuseBytes = 0L;
+            completedDownloadBytes = 0L;
+            totalDownloadBytes = 0L;
+            activeDownloadHash = "";
+            activeDownloadReceived = 0L;
+            lastEmittedReceivingHash = "";
+            lastEmittedReceivingBytes = -1L;
+            lastEmittedReceivingNanos = 0L;
+            completed = null;
+            durable = false;
+            published = false;
+            committing = false;
+        }
+
+        private Downloaded executeInCache(final FrameworkUpdateCache cache, final boolean persistTask)
+                throws IOException, InterruptedException, UpdateManifestVerifier.UpdateManifestVerificationException {
+            cache.pin("document", capability.manifest().sha256());
+            cache.pin("document", capability.envelope().sha256());
+            if (persistTask) task.begin(cache, recovery);
+            validateInstalledEvidence();
+            final Path manifest = fetch(
+                    cache,
+                    "document",
+                    capability.manifest().sha256(),
+                    capability.manifest().bytes());
+            final Path envelope = fetch(
+                    cache,
+                    "document",
+                    capability.envelope().sha256(),
+                    capability.envelope().bytes());
+            active();
+            final TrustedUpdateManifest trusted = verifier.verify(
+                    documentBytes(manifest, capability.manifest().bytes()),
+                    documentBytes(envelope, capability.envelope().bytes()),
+                    context,
+                    Instant.now());
+            final Map<String, Long> closure = new java.util.TreeMap<>();
+            long total = 0;
+            for (final UpdateManifestEntry entry : trusted.entries()) {
+                total += entry.bytes();
+                final Long old = closure.putIfAbsent(entry.sha256(), entry.bytes());
+                if (old != null && old != entry.bytes()) throw new IOException("Conflicting object lengths");
+            }
+            if (total > MAX_SESSION_EXPANDED_BYTES)
+                throw new IOException("Manifest expanded size exceeds session budget");
+            final ArrayNode inventory = UpdateFileSupport.JSON.createArrayNode();
+            closure.forEach(
+                    (hash, bytes) -> inventory.addObject().put("bytes", bytes).put("sha256", hash));
+            if (!Sha256.hex(UpdateFileSupport.JSON.writeValueAsBytes(inventory)).equals(capability.objectsSha256())) {
+                throw new IOException("Discovery object closure mismatch");
+            }
+            closure.keySet().forEach(hash -> cache.pin("object", hash));
+            if (persistTask) task.references(cache, closure);
+            final FrameworkDeltaPlanner.Plan plan = FrameworkDeltaPlanner.plan(installation, trusted);
+            targetPlan = plan;
+            taskTotal = total;
+            reusedBytes = 0L;
+            verifiedNonReuseBytes = 0L;
+            completedDownloadBytes = 0L;
+            nonReuseBytesByHash.clear();
+            final Map<String, Long> needed = new LinkedHashMap<>();
+            final Map<String, LocalCopySource> localCopies = new LinkedHashMap<>();
+            final Map<String, String> deltaBasePaths = new LinkedHashMap<>();
+            for (final FrameworkDeltaPlanner.Decision decision : plan.decisions()) {
+                final UpdateManifestEntry entry = decision.entry();
+                if (decision.action() == FrameworkDeltaPlanner.Action.REUSE) {
+                    reusedBytes += entry.bytes();
+                } else {
+                    nonReuseBytesByHash.merge(entry.sha256(), entry.bytes(), Long::sum);
+                }
+                if (decision.action() == FrameworkDeltaPlanner.Action.DOWNLOAD) {
+                    needed.put(entry.sha256(), entry.bytes());
+                    if (entry.relativePath().endsWith(JAR_SUFFIX)
+                            && context.installedFrameworkHashes().containsKey(entry.relativePath())) {
+                        deltaBasePaths.putIfAbsent(entry.sha256(), entry.relativePath());
+                    }
+                } else if (decision.action() == FrameworkDeltaPlanner.Action.COPY_LOCAL) {
+                    localCopies.putIfAbsent(
+                            entry.sha256(),
+                            new LocalCopySource(
+                                    entry.bytes(), decision.sourceRelativePath().orElseThrow()));
+                }
+            }
+            plannedDownloadBytes.putAll(needed);
+            emit(Phase.TASK, "", 0, 0);
+            final Map<String, Long> requiredObjects = new LinkedHashMap<>();
+            localCopies.forEach((hash, sourceItem) -> requiredObjects.put(hash, sourceItem.bytes()));
+            requiredObjects.putAll(needed);
+            final Map<String, Path> objects = new LinkedHashMap<>();
+            long growth = 0;
+            for (final var item : requiredObjects.entrySet()) {
+                final String hash = item.getKey();
+                final long size = item.getValue();
+                final Path verified = cache.path(OBJECT_KIND, hash, "verified");
+                if (cache.verified(verified, size, hash)) {
+                    objects.put(hash, verified);
+                    plannedDownloadBytes.remove(hash);
+                    emit(Phase.VERIFIED, hash, size, size);
+                } else {
+                    growth += additional(cache, OBJECT_KIND, hash, size);
+                }
+            }
+            cache.preflight(growth);
+            for (final var item : localCopies.entrySet()) {
+                final String hash = item.getKey();
+                plannedDownloadBytes.remove(hash);
+                if (!objects.containsKey(hash)) {
+                    objects.put(
+                            hash,
+                            seedLocalObject(
+                                    cache,
+                                    hash,
+                                    item.getValue().bytes(),
+                                    item.getValue().sourceRelativePath()));
+                }
+            }
+            // A delta can fall back to a full object until its reconstructed digest matches.
+            for (final var item : deltaBasePaths.entrySet()) {
+                final String hash = item.getKey();
+                if (objects.containsKey(hash)) continue;
+                tryFetchObjectDelta(cache, hash, needed.get(hash), item.getValue())
+                        .ifPresent(path -> objects.put(hash, path));
+            }
+            recomputeDownloadTotal();
+            emit(Phase.TASK, "", 0, 0);
+            for (final var item : needed.entrySet()) {
+                if (!objects.containsKey(item.getKey())) {
+                    objects.put(item.getKey(), fetch(cache, OBJECT_KIND, item.getKey(), item.getValue()));
+                }
+            }
+            // Rehash every result before returning; no local status marker can bypass this.
+            for (final var item : requiredObjects.entrySet()) {
+                active();
+                if (!cache.verified(objects.get(item.getKey()), item.getValue(), item.getKey())) {
+                    throw new IOException("Cached object changed during session");
+                }
+            }
+            active();
+            emit(Phase.TASK, "", 0, 0);
+            completed = new Downloaded(manifest, envelope, plan, objects, Optional.empty(), totalDownloadBytes);
+            if (persistTask) {
+                // Rebuild everything from exact documents/current installation, never serialized actions or
+                // paths.
+                final TrustedUpdateManifest finalTrusted = verifier.verify(
+                        documentBytes(manifest, capability.manifest().bytes()),
+                        documentBytes(envelope, capability.envelope().bytes()),
+                        context,
+                        Instant.now());
+                if (!cache.verified(
+                                manifest,
+                                capability.manifest().bytes(),
+                                capability.manifest().sha256())
+                        || !cache.verified(
+                                envelope,
+                                capability.envelope().bytes(),
+                                capability.envelope().sha256())
+                        || !FrameworkDeltaPlanner.plan(installation, finalTrusted)
+                                .equals(plan)) {
+                    throw new IOException("Documents or installation changed before staging");
+                }
+                faults.hit("before-stage-prepare");
+                final Path prepared = task.prepare(cache);
+                faults.hit("before-commit-claim");
+                if (!cache.verified(
+                                manifest,
+                                capability.manifest().bytes(),
+                                capability.manifest().sha256())
+                        || !cache.verified(
+                                envelope,
+                                capability.envelope().bytes(),
+                                capability.envelope().sha256())) {
+                    throw new IOException("Signed documents changed during commit preparation");
+                }
+                validateInstalledEvidence();
+                if (!FrameworkDeltaPlanner.plan(installation, finalTrusted).equals(plan)) {
+                    throw new IOException("Installation changed during commit preparation");
+                }
+                for (final var item : requiredObjects.entrySet()) {
+                    if (!cache.verified(objects.get(item.getKey()), item.getValue(), item.getKey())) {
+                        throw new IOException("Object changed during commit preparation");
+                    }
+                }
+                context.revalidate();
+                context.claimCommit(() -> {
+                    synchronized (control) {
+                        active();
+                        committing = true; // Admission/cancellation claim; filesystem visibility is rename below.
+                    }
+                });
+                cache.replace(prepared, FrameworkUpdateTaskStore.path(cache, task.id, false), () -> published = true);
+                durable = true;
+                completed = stagedResult();
+            }
+            return completed;
         }
 
         private void validateInstalledEvidence() throws IOException, InterruptedException {
