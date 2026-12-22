@@ -2,10 +2,14 @@ package dev.turboism.adapter.cubism.optimization.save;
 
 import static org.objectweb.asm.Opcodes.ALOAD;
 import static org.objectweb.asm.Opcodes.ASM9;
+import static org.objectweb.asm.Opcodes.DUP;
+import static org.objectweb.asm.Opcodes.ICONST_0;
 import static org.objectweb.asm.Opcodes.ICONST_1;
 import static org.objectweb.asm.Opcodes.IFEQ;
+import static org.objectweb.asm.Opcodes.IFLE;
 import static org.objectweb.asm.Opcodes.INVOKESTATIC;
 import static org.objectweb.asm.Opcodes.IRETURN;
+import static org.objectweb.asm.Opcodes.POP;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
@@ -24,9 +28,9 @@ public final class UtImagePngPatcher {
     public static final String TARGET = OptimizationHostNames.UT_IMAGE_PNG_TARGET;
 
     private static final String BRIDGE_OWNER = "dev/turboism/adapter/cubism/optimization/save/ImageSaveFastPngSupport";
-    private static final String TRY_SAVE_PNG_NAME = "trySavePng";
-    private static final String TRY_SAVE_PNG_DESC =
-            "(Ljava/awt/image/BufferedImage;Ljava/lang/Object;Ljava/lang/String;)Z";
+    private static final String TRY_SAVE_PNG_STATUS_NAME = "trySavePngStatus";
+    private static final String TRY_SAVE_PNG_STATUS_DESC =
+            "(Ljava/awt/image/BufferedImage;Ljava/lang/Object;Ljava/lang/String;)I";
 
     private static final String SAVE_IMAGE_EXE_NAME = "saveImage_exe";
     private static final String SAVE_IMAGE_EXE_DESC = OptimizationHostNames.SAVE_IMAGE_EXE_DESC;
@@ -69,14 +73,25 @@ public final class UtImagePngPatcher {
                             @Override
                             public void visitCode() {
                                 super.visitCode();
+                                final Label notWritten = new Label();
                                 final Label fallback = new Label();
                                 super.visitVarInsn(ALOAD, 0);
                                 super.visitVarInsn(ALOAD, 1);
                                 super.visitVarInsn(ALOAD, 2);
                                 super.visitMethodInsn(
-                                        INVOKESTATIC, BRIDGE_OWNER, TRY_SAVE_PNG_NAME, TRY_SAVE_PNG_DESC, false);
-                                super.visitJumpInsn(IFEQ, fallback);
+                                        INVOKESTATIC,
+                                        BRIDGE_OWNER,
+                                        TRY_SAVE_PNG_STATUS_NAME,
+                                        TRY_SAVE_PNG_STATUS_DESC,
+                                        false);
+                                super.visitInsn(DUP);
+                                super.visitJumpInsn(IFLE, notWritten);
+                                super.visitInsn(POP);
                                 super.visitInsn(ICONST_1);
+                                super.visitInsn(IRETURN);
+                                super.visitLabel(notWritten);
+                                super.visitJumpInsn(IFEQ, fallback);
+                                super.visitInsn(ICONST_0);
                                 super.visitInsn(IRETURN);
                                 super.visitLabel(fallback);
                                 modified[0] = true;
