@@ -23,7 +23,6 @@ import java.nio.file.Path;
 import java.nio.file.attribute.AclEntry;
 import java.nio.file.attribute.AclFileAttributeView;
 import java.nio.file.attribute.BasicFileAttributes;
-import java.nio.file.attribute.FileTime;
 import java.nio.file.attribute.PosixFileAttributeView;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
@@ -91,9 +90,9 @@ final class TypedConfigDocumentStore {
             if (attributes.size() > MAX_DOCUMENT_BYTES) {
                 throw new IOException("typed config document exceeds size limit");
             }
-            final FileFingerprint fingerprint = FileFingerprint.from(attributes);
+            final ConfigFileFingerprint fingerprint = ConfigFileFingerprint.observe(attributes);
             final CachedDocument cached = documentCache.get(relativePath);
-            if (cached != null && cached.fingerprint().equals(fingerprint)) {
+            if (cached != null && cached.fingerprint().matchesSettled(fingerprint)) {
                 return Optional.of(cached.document());
             }
             final byte[] bytes = readDocumentBytes(path);
@@ -130,7 +129,8 @@ final class TypedConfigDocumentStore {
             final BasicFileAttributes attributes =
                     Files.readAttributes(target, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
             if (attributes.isRegularFile() && attributes.size() == bytes.length) {
-                documentCache.put(relativePath, new CachedDocument(FileFingerprint.from(attributes), document));
+                documentCache.put(
+                        relativePath, new CachedDocument(ConfigFileFingerprint.observe(attributes), document));
             } else {
                 documentCache.remove(relativePath);
             }
@@ -139,13 +139,7 @@ final class TypedConfigDocumentStore {
         }
     }
 
-    private record FileFingerprint(FileTime lastModifiedTime, long size, Object fileKey) {
-        private static FileFingerprint from(final BasicFileAttributes attributes) {
-            return new FileFingerprint(attributes.lastModifiedTime(), attributes.size(), attributes.fileKey());
-        }
-    }
-
-    private record CachedDocument(FileFingerprint fingerprint, StoredDocument document) {}
+    private record CachedDocument(ConfigFileFingerprint fingerprint, StoredDocument document) {}
 
     /**
      * Captures the bytes a document holds on disk right now as the recovery point that must exist

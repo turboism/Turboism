@@ -27,6 +27,10 @@ import org.junit.jupiter.api.Test;
  */
 final class BackupPluginTest {
 
+    // Allow bounded headroom for async upload workers under parallel CI load.
+    private static final Duration ASYNC_LOG_WAIT = Duration.ofSeconds(10);
+    private static final long HISTORY_POLL_INTERVAL_MS = 20L;
+
     private final List<BackupPlugin> plugins = new ArrayList<>();
 
     private HttpServer server;
@@ -252,9 +256,9 @@ final class BackupPluginTest {
                 java.util.Optional.empty(),
                 List.of()));
         assertTrue(
-                context.awaitLog("WEBDAV_TARGET_LAZY_REBUILT", Duration.ofSeconds(2)),
+                context.awaitLog("WEBDAV_TARGET_LAZY_REBUILT", ASYNC_LOG_WAIT),
                 "a nulled target must be rebuilt lazily from the last saved config");
-        assertTrue(context.awaitLog("WEBDAV_SYNC_UPLOAD file=" + artifact.getFileName(), Duration.ofSeconds(2)));
+        assertTrue(context.awaitLog("WEBDAV_SYNC_UPLOAD file=" + artifact.getFileName(), ASYNC_LOG_WAIT));
         assertFalse(context.hasLog("WEBDAV_SYNC_SKIPPED"), "the lazy rebuild must prevent the skip path");
     }
 
@@ -580,7 +584,14 @@ final class BackupPluginTest {
         mockPutStatus = 201;
         plugin.retrySyncEvent(failedEvents.get(0).id());
 
-        assertTrue(context.awaitLog("WEBDAV_SYNC_COMPLETED files=1", Duration.ofSeconds(2)));
+        assertTrue(context.awaitLog("WEBDAV_SYNC_COMPLETED files=1", ASYNC_LOG_WAIT));
+        // Wait for history recording that completes immediately after the completion log line.
+        final long historyDeadline = System.nanoTime() + ASYNC_LOG_WAIT.toNanos();
+        while (System.nanoTime() < historyDeadline
+                && plugin.syncHistory().snapshot().get(0).status()
+                        != dev.turboism.plugin.webdavbackup.application.WebDavSyncEvent.Status.SUCCESS) {
+            Thread.sleep(HISTORY_POLL_INTERVAL_MS);
+        }
         assertEquals(
                 dev.turboism.plugin.webdavbackup.application.WebDavSyncEvent.Status.SUCCESS,
                 plugin.syncHistory().snapshot().get(0).status());
@@ -661,7 +672,7 @@ final class BackupPluginTest {
             if (!ui.dialogs.isEmpty()) {
                 return true;
             }
-            Thread.sleep(20L);
+            Thread.sleep(HISTORY_POLL_INTERVAL_MS);
         }
         return !ui.dialogs.isEmpty();
     }

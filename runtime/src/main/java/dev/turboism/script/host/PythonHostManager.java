@@ -259,7 +259,8 @@ public final class PythonHostManager implements AutoCloseable {
 
         final ActiveExecution active = new ActiveExecution(executionId, ownerId, executionScope, future, worker);
         executions.put(executionId.value(), active);
-        future.whenComplete((res, err) -> {
+        // Release execution state and handle bucket before completing the caller-visible future.
+        final CompletableFuture<TransportResult> completion = future.whenComplete((res, err) -> {
             executions.remove(executionId.value());
             closeScopeQuietly(executionScope);
         });
@@ -280,7 +281,7 @@ public final class PythonHostManager implements AutoCloseable {
             future.complete(new TransportResult(Status.FAILED, "PYTHON_TRANSPORT_FAILED", safeMessage(sendError), ""));
         }
 
-        return new Execution(executionId, future, () -> cancelExecution(executionId));
+        return new Execution(executionId, completion, () -> cancelExecution(executionId));
     }
 
     /**

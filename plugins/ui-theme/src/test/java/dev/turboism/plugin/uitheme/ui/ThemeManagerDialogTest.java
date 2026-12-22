@@ -251,7 +251,9 @@ class ThemeManagerDialogTest {
                 "Invalid theme package: Archive contains too many files or unsupported directories. "
                         + "Please repackage the theme with at most five files and try importing again.");
         assertBannerWrapsAtMinimumWidth(
-                ZH_HANS, "无效的主题包：压缩包包含过多文件或不支持的目录结构。请确保主题压缩包内只包含主题定义与配色文件，并控制单个文件大小不超过 512 KB 后重新导入。");
+                ZH_HANS,
+                "无效的主题包：压缩包包含过多文件或不支持的目录结构。请确保主题压缩包内只包含主题定义与配色文件，并控制单个文件大小不超过 512 KB 后重新导入。"
+                        + "如果问题持续存在，请核对清单字段、配色键名以及压缩包根目录层级，确认没有多余嵌套目录、临时缓存或损坏的 JSON 文件后再试一次。");
     }
 
     @Test
