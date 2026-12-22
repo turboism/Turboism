@@ -1,22 +1,27 @@
 package dev.turboism.adapter.cubism.optimization;
 
-import dev.turboism.adapter.cubism.optimization.modelupdate.ModelUpdateSkipBridge;
 import java.util.Objects;
 import java.util.Properties;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * Reference-counted coordinator for the shared {@link ModelUpdateSkipBridge#MUTATION_VERSION_PROPERTY}
+ * Reference-counted coordinator for the shared {@link #PROPERTY}
  * {@link AtomicLong} slot in {@link System#getProperties()}.
  *
- * <p>Any producer or consumer bridge ({@link ModelUpdateSkipBridge},
+ * <p>Any producer or consumer bridge ({@code ModelUpdateSkipBridge},
  * {@code InspectorPropertyBypassBridge}, {@code IncrementalUpdateBridge}, or
  * {@code EditSubtreeBridge}) acquires the slot on install and releases it on close so external
- * mutation signals remain active even when {@link ModelUpdateSkipBridge} is disabled. Pre-existing
+ * mutation signals remain active even when {@code ModelUpdateSkipBridge} is disabled. Pre-existing
  * {@link AtomicLong} instances (for example, injected by unit tests) are adopted without taking
  * ownership and are left intact when the reference count drops to zero.</p>
  */
 public final class ExternalMutationVersion {
+
+    /**
+     * System property key for the shared {@link AtomicLong} incremented by external mutation hooks
+     * (such as {@code CColorChooser} live previews and inspector shader swaps).
+     */
+    public static final String PROPERTY = "turboism.model-update-skip.mutation-version";
 
     private static Properties activeProperties;
     private static AtomicLong activeCounter;
@@ -80,13 +85,13 @@ public final class ExternalMutationVersion {
 
     /** Returns the current external mutation version, or {@code 0L} when no counter is published. */
     public static long read() {
-        final Object slot = System.getProperties().get(ModelUpdateSkipBridge.MUTATION_VERSION_PROPERTY);
+        final Object slot = System.getProperties().get(PROPERTY);
         return slot instanceof AtomicLong counter ? counter.get() : 0L;
     }
 
     /** Increments the published external mutation version counter if one is present. */
     public static void bump() {
-        final Object slot = System.getProperties().get(ModelUpdateSkipBridge.MUTATION_VERSION_PROPERTY);
+        final Object slot = System.getProperties().get(PROPERTY);
         if (slot instanceof AtomicLong counter) {
             counter.incrementAndGet();
         }
@@ -94,10 +99,10 @@ public final class ExternalMutationVersion {
 
     @SuppressWarnings("ReferenceEquality")
     private static synchronized AtomicLong acquireLocked(final Properties properties) {
-        final Object existing = properties.get(ModelUpdateSkipBridge.MUTATION_VERSION_PROPERTY);
+        final Object existing = properties.get(PROPERTY);
         if (existing == null) {
             final AtomicLong created = new AtomicLong();
-            properties.put(ModelUpdateSkipBridge.MUTATION_VERSION_PROPERTY, created);
+            properties.put(PROPERTY, created);
             activeProperties = properties;
             activeCounter = created;
             owned = true;
@@ -126,7 +131,7 @@ public final class ExternalMutationVersion {
         refCount--;
         if (refCount == 0) {
             if (owned && activeProperties != null && activeCounter != null) {
-                activeProperties.remove(ModelUpdateSkipBridge.MUTATION_VERSION_PROPERTY, activeCounter);
+                activeProperties.remove(PROPERTY, activeCounter);
             }
             activeProperties = null;
             activeCounter = null;

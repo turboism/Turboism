@@ -59,7 +59,7 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
      * hooks (such as {@code CColorChooser}) that mutate model forms without updating the document
      * modification timestamp.
      */
-    public static final String MUTATION_VERSION_PROPERTY = "turboism.model-update-skip.mutation-version";
+    public static final String MUTATION_VERSION_PROPERTY = ExternalMutationVersion.PROPERTY;
     /** Probe mode: decided skips still run native and diff drawable digests. */
     public static final String PROBE_PROPERTY = "turboism.model-update-skip.probe";
     /** Probe mismatch report path (JSON lines, appended). */
