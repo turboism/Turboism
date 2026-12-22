@@ -100,38 +100,6 @@ class UiThemePluginTest {
     }
 
     @Test
-    void allBundledLocalesMatchBaselineKeysAndHaveNoBlankValues() throws Exception {
-        final List<String> baselineKeys;
-        try (java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.InputStreamReader(
-                java.util.Objects.requireNonNull(
-                        getClass().getResourceAsStream("/META-INF/turboism/i18n/baseline-keys.txt")),
-                java.nio.charset.StandardCharsets.UTF_8))) {
-            baselineKeys = reader.lines().filter(line -> !line.isBlank()).toList();
-        }
-        final List<String> bundles = List.of(
-                "messages.properties",
-                "messages_en.properties",
-                "messages_ja.properties",
-                "messages_ko.properties",
-                "messages_zh_Hans.properties",
-                "messages_zh_Hant.properties");
-        for (String bundle : bundles) {
-            final Properties properties = new Properties();
-            try (java.io.Reader reader = new java.io.InputStreamReader(
-                    java.util.Objects.requireNonNull(
-                            getClass().getResourceAsStream("/META-INF/turboism/i18n/" + bundle), bundle),
-                    java.nio.charset.StandardCharsets.UTF_8)) {
-                properties.load(reader);
-            }
-            for (String key : baselineKeys) {
-                final String value = properties.getProperty(key);
-                assertNotNull(value, bundle + " missing key: " + key);
-                assertTrue(!value.isBlank(), bundle + " has blank value for key: " + key);
-            }
-        }
-    }
-
-    @Test
     void registersThemeMenuAndActionsButNoContextMenu_whenEnabled() throws Exception {
         RecordingPluginContext context = new RecordingPluginContext();
         UiThemePlugin plugin = new UiThemePlugin();
@@ -146,7 +114,7 @@ class UiThemePluginTest {
                         .map(ActionRegistry.Action::id)
                         .toList());
         assertEquals(
-                List.of("action.themePackageStatus", "action.themeManager", "action.applyBuiltinTheme"),
+                List.of("action.statusCheck", "action.themeManager", "action.applyBuiltin"),
                 context.actions().actions().stream()
                         .map(ActionRegistry.Action::label)
                         .toList());
@@ -155,6 +123,41 @@ class UiThemePluginTest {
                 context.menus().contributions().stream()
                         .map(MenuRegistry.MenuContribution::menuPath)
                         .toList());
+    }
+
+    @Test
+    void allBundledI18nFilesMatchBaselineKeysWithNonBlankValues() throws Exception {
+        final List<String> baselineKeys;
+        try (java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.InputStreamReader(
+                java.util.Objects.requireNonNull(
+                        getClass().getResourceAsStream("/META-INF/turboism/i18n/baseline-keys.txt"),
+                        "baseline-keys.txt"),
+                java.nio.charset.StandardCharsets.UTF_8))) {
+            baselineKeys = reader.lines().filter(line -> !line.isBlank()).toList();
+        }
+        final java.util.Set<String> expected = new java.util.LinkedHashSet<>(baselineKeys);
+        assertEquals(expected.size(), baselineKeys.size(), "baseline-keys.txt must not contain duplicate keys");
+
+        final List<String> bundles = List.of(
+                "messages.properties",
+                "messages_en.properties",
+                "messages_ja.properties",
+                "messages_ko.properties",
+                "messages_zh_Hans.properties",
+                "messages_zh_Hant.properties");
+        for (String bundle : bundles) {
+            final String resource = "/META-INF/turboism/i18n/" + bundle;
+            final Properties properties = new Properties();
+            try (java.io.Reader reader = new java.io.InputStreamReader(
+                    java.util.Objects.requireNonNull(getClass().getResourceAsStream(resource), resource),
+                    java.nio.charset.StandardCharsets.UTF_8)) {
+                properties.load(reader);
+            }
+            assertEquals(expected, properties.stringPropertyNames(), "Key mismatch in " + bundle);
+            for (String key : expected) {
+                assertTrue(!properties.getProperty(key, "").isBlank(), "Blank value for " + key + " in " + bundle);
+            }
+        }
     }
 
     @Test

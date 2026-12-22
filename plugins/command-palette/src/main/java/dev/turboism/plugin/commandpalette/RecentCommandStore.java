@@ -1,0 +1,177 @@
+package dev.turboism.plugin.commandpalette;
+
+import dev.turboism.sdk.plugin.PluginLogger;
+import dev.turboism.sdk.storage.PluginStorage;
+import dev.turboism.sdk.storage.StorageErrorCode;
+import dev.turboism.sdk.storage.StoragePath;
+import dev.turboism.sdk.storage.StorageReadResult;
+import dev.turboism.sdk.storage.StorageRoot;
+import dev.turboism.sdk.storage.StorageWriteResult;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+
+/**
+ * Persists up to {@link #MAX_RECENT} recently executed command or action IDs asynchronously
+ * via {@link PluginStorage}. Degrades cleanly to in-memory history when storage is unavailable.
+ */
+final class RecentCommandStore {
+
+    static final int MAX_RECENT = 8;
+    static final StoragePath STORAGE_PATH = new StoragePath(StorageRoot.STATE, "recent-commands.txt");
+    private static final String FORMAT_HEADER = "# turboism.command-palette.recent v1";
+    private static final int MAX_BYTES = 16 * 1024;
+
+    private final PluginStorage storage;
+    private final PluginLogger logger;
+    private final Object lock = new Object();
+    private final List<String> recentIds = new ArrayList<>();
+    private CompletionStage<Void> writeTail = CompletableFuture.completedStage(null);
+
+    RecentCommandStore(final PluginStorage storage, final PluginLogger logger) {
+        this.storage = Objects.requireNonNull(storage, "storage");
+        this.logger = Objects.requireNonNull(logger, "logger");
+    }
+
+    /** Returns an immutable snapshot of recent IDs, most recent first. Never blocks on I/O. */
+    List<String> snapshot() {
+        synchronized (lock) {
+            return List.copyOf(recentIds);
+        }
+    }
+
+    /**
+     * Loads persisted recent IDs asynchronously and merges them behind any IDs already recorded
+     * in memory during this session.
+     */
+    CompletionStage<List<String>> loadAsync() {
+        if (!storage.isAvailable()) {
+            return CompletableFuture.completedStage(snapshot());
+        }
+        final CompletionStage<StorageReadResult<String>> read;
+        try {
+            read = storage.readUtf8(STORAGE_PATH, MAX_BYTES);
+        } catch (RuntimeException failure) {
+            logger.warn("Command Palette could not load recent history: " + failure.getMessage());
+            return CompletableFuture.completedStage(snapshot());
+        }
+        if (read == null) {
+            return CompletableFuture.completedStage(snapshot());
+        }
+        return read.handle((result, failure) -> {
+            if (failure != null) {
+                logger.warn("Command Palette could not load recent history: " + failure.getMessage());
+                return snapshot();
+            }
+            if (result == null) {
+                return snapshot();
+            }
+            if (result.error().isPresent()) {
+                if (result.error().get().code() != StorageErrorCode.NOT_FOUND) {
+                    logger.warn("Command Palette could not load recent history: "
+                            + result.error().get().message());
+                }
+                return snapshot();
+            }
+            final List<String> loaded = parse(result.value().orElse(""));
+            synchronized (lock) {
+                final Set<String> merged = new LinkedHashSet<>(recentIds);
+                for (final String id : loaded) {
+                    if (merged.size() >= MAX_RECENT) {
+                        break;
+                    }
+                    merged.add(id);
+                }
+                recentIds.clear();
+                recentIds.addAll(merged);
+                return List.copyOf(recentIds);
+            }
+        });
+    }
+
+    /**
+     * Records a successfully executed command or action ID at the head of recent history and
+     * persists the updated list asynchronously when storage is available.
+     */
+    CompletionStage<Void> record(final String id) {
+        if (id == null || id.isBlank()) {
+            return CompletableFuture.completedStage(null);
+        }
+        final String trimmed = id.trim();
+        final String serialized;
+        synchronized (lock) {
+            recentIds.remove(trimmed);
+            recentIds.add(0, trimmed);
+            while (recentIds.size() > MAX_RECENT) {
+                recentIds.remove(recentIds.size() - 1);
+            }
+            if (!storage.isAvailable()) {
+                return CompletableFuture.completedStage(null);
+            }
+            serialized = serialize(recentIds);
+            final CompletionStage<Void> next =
+                    writeTail.handle((ignored, err) -> null).thenCompose(ignored -> writeAsync(serialized));
+            writeTail = next;
+            return next;
+        }
+    }
+
+    private CompletionStage<Void> writeAsync(final String content) {
+        final CompletionStage<StorageWriteResult> write;
+        try {
+            write = storage.writeUtf8Atomic(STORAGE_PATH, content);
+        } catch (RuntimeException failure) {
+            logger.warn("Command Palette could not persist recent history: " + failure.getMessage());
+            return CompletableFuture.completedStage(null);
+        }
+        if (write == null) {
+            return CompletableFuture.completedStage(null);
+        }
+        return write.handle((result, failure) -> {
+            if (failure != null) {
+                logger.warn("Command Palette could not persist recent history: " + failure.getMessage());
+            } else if (result != null && result.error().isPresent()) {
+                logger.warn("Command Palette could not persist recent history: "
+                        + result.error().get().message());
+            }
+            return null;
+        });
+    }
+
+    static List<String> parse(final String content) {
+        if (content == null || content.isBlank()) {
+            return List.of();
+        }
+        final Set<String> parsed = new LinkedHashSet<>();
+        for (final String rawLine : content.split("\\R")) {
+            final String line = rawLine.trim();
+            if (line.isEmpty() || line.startsWith("#")) {
+                continue;
+            }
+            parsed.add(line);
+            if (parsed.size() >= MAX_RECENT) {
+                break;
+            }
+        }
+        return List.copyOf(parsed);
+    }
+
+    static String serialize(final List<String> ids) {
+        final StringBuilder out = new StringBuilder(FORMAT_HEADER).append('\n');
+        int count = 0;
+        for (final String id : ids) {
+            if (id == null || id.isBlank()) {
+                continue;
+            }
+            out.append(id.trim()).append('\n');
+            if (++count >= MAX_RECENT) {
+                break;
+            }
+        }
+        return out.toString();
+    }
+}

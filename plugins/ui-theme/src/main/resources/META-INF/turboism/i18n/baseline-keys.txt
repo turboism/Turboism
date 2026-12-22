@@ -1,6 +1,6 @@
-action.applyBuiltinTheme
+action.applyBuiltin
+action.statusCheck
 action.themeManager
-action.themePackageStatus
 menu.themeManager
 plugin.description
 plugin.name
@@ -67,7 +67,7 @@ theme.native.label
 theme.notice
 theme.package.deleteBuiltin
 theme.package.deleteCanceled
-theme.package.deleteConfirm.message
+theme.package.deleteConfirm.body
 theme.package.deleteConfirm.title
 theme.package.deleteFailed
 theme.package.deleteFailedDetail
@@ -77,9 +77,9 @@ theme.package.exportCanceled
 theme.package.exportFailed
 theme.package.exportNoSelection
 theme.package.exported
-theme.package.import.confirmMessage
+theme.package.import.confirmBody
 theme.package.import.confirmTitle
-theme.package.import.dialogTitle
+theme.package.import.fileTitle
 theme.package.import.started
 theme.package.importCanceled
 theme.package.importConflict

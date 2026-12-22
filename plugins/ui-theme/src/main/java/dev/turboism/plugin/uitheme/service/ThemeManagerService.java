@@ -397,7 +397,7 @@ public final class ThemeManagerService {
         final boolean confirmed = uiHost.confirmDialog(new DialogRequest(
                 "ui-theme.package.delete.confirm",
                 localization.text("theme.package.deleteConfirm.title"),
-                localization.format("theme.package.deleteConfirm.message", displayName)));
+                localization.format("theme.package.deleteConfirm.body", displayName)));
         if (!confirmed) {
             notify("ui-theme.package.delete.canceled", "INFO", localization.text("theme.package.deleteCanceled"));
             return;

@@ -69,7 +69,7 @@ public final class ThemePackageStatusService {
     public void handleThemePackageImport() {
         uiHost.requestFile(new FileChooserRequest(
                         "ui-theme.package.import.file",
-                        localization.text("theme.package.import.dialogTitle"),
+                        localization.text("theme.package.import.fileTitle"),
                         List.of("zip")))
                 .filter(this::confirmImport)
                 .ifPresent(packagePath -> uiHost.notifyStatus(new StatusNotification(
@@ -82,7 +82,7 @@ public final class ThemePackageStatusService {
         return uiHost.confirmDialog(new DialogRequest(
                 "ui-theme.package.import.confirm",
                 localization.text("theme.package.import.confirmTitle"),
-                localization.format("theme.package.import.confirmMessage", packagePath)));
+                localization.format("theme.package.import.confirmBody", packagePath)));
     }
 
     /**

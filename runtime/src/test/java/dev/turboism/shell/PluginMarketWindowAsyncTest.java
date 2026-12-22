@@ -56,21 +56,20 @@ class PluginMarketWindowAsyncTest {
     }
 
     @Test
-    void rejectedOperationRetainsErrorCodeInsteadOfClaimingRestartWillApplyIt() throws Exception {
+    void rejectedOperationFormatsFailureViaActionFeedbackInsteadOfClaimingRestartWillApplyIt() throws Exception {
         try (var management = new RuntimePluginManagementService(home, Optional::empty, List::of)) {
-            final var window =
-                    new PluginMarketWindow(localization(), management.marketService(), management, Locale.ENGLISH);
-            final JLabel feedback = new JLabel();
+            final PluginLocalization i18n = localization();
+            final var window = new PluginMarketWindow(i18n, management.marketService(), management, Locale.ENGLISH);
+            final ActionFeedback feedback = new ActionFeedback(i18n);
             SwingUtilities.invokeAndWait(() -> {
-                set(window, "statusLabel", feedback);
+                set(window, "actionFeedback", feedback);
                 invoke(
                         window,
                         "handleOperationResult",
                         OperationResult.class,
                         OperationResult.rejected("PLUGIN_DOWNLOAD_FAILED", "Read timed out"));
-                assertTrue(feedback.getText().contains("PLUGIN_DOWNLOAD_FAILED"));
-                assertTrue(feedback.getText().contains("Read timed out"));
-                assertFalse(feedback.getText().contains("restart-required"));
+                assertTrue(feedback.statusText().contains("updates.error.timeout"));
+                assertFalse(feedback.statusText().contains("restart-required"));
             });
         }
     }

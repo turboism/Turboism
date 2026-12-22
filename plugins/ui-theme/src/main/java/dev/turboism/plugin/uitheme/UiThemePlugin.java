@@ -86,14 +86,14 @@ public final class UiThemePlugin implements TurboismPlugin {
     public void enable() {
         registerAction(
                 STATUS_ACTION_ID,
-                context.localization().text("action.themePackageStatus"),
+                context.localization().text("action.statusCheck"),
                 ignored -> themePackageStatusService.checkThemeStatus());
         themeCacheInitialized = false;
         registerAction(
                 MANAGER_ACTION_ID, context.localization().text("action.themeManager"), ignored -> openThemeManager());
         registerAction(
                 APPLY_BUILTIN_ACTION_ID,
-                context.localization().text("action.applyBuiltinTheme"),
+                context.localization().text("action.applyBuiltin"),
                 ignored -> builtinThemeAppearanceService.applyDefault());
         // The Turboism top-level menu keeps a single theme entry; all theme
         // workflows (apply/import/export/delete) live inside the manager window.

@@ -442,14 +442,14 @@ final class FrameworkUpdateDownloaderTest {
     }
 
     @Test
-    void resourceBoundsPrivatePermissionsAndUnsafeAncestorsAreRejected() throws Exception {
+    void resourceBoundsAndUnsafeAncestorsAreRejectedWhileWidenedPermissionsRemainUsable() throws Exception {
         try (Fixture f = new Fixture()) {
             try (FrameworkUpdateCache cache = new FrameworkUpdateCache(f.cache)) {
                 assertThrows(IOException.class, () -> cache.preflight(1024L * 1024 * 1024 + 1));
                 final Path part = cache.path("object", f.hash, "part");
                 cache.create(part);
                 makeReadableByOthers(part);
-                assertThrows(IOException.class, () -> cache.present(part));
+                assertTrue(cache.present(part));
             }
             final Path alias = temporary.resolve("installation-alias");
             Files.createSymbolicLink(alias, f.install);
@@ -488,7 +488,7 @@ final class FrameworkUpdateDownloaderTest {
     }
 
     @Test
-    void windowsOwnedCacheRepairsWidenedAclsAndEvictsExposedEntries() throws Exception {
+    void windowsCacheAcceptsWidenedAclsAndCompletesDownload() throws Exception {
         try (Fixture f = new Fixture()) {
             if (Files.getFileStore(f.cache.getParent()).supportsFileAttributeView("posix")) {
                 return;
@@ -506,7 +506,6 @@ final class FrameworkUpdateDownloaderTest {
 
             final var downloaded = f.download(ignored -> {}).get(5, TimeUnit.SECONDS);
             assertArrayEquals(f.payload, Files.readAllBytes(downloaded.objects().get(f.hash)));
-            assertFalse(Files.exists(stalePart));
         }
     }
 

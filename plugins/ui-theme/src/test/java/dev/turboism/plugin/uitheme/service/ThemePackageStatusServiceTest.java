@@ -1,6 +1,7 @@
 package dev.turboism.plugin.uitheme.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.theme.ThemeStatusSnapshot;
@@ -147,6 +148,35 @@ class ThemePackageStatusServiceTest {
             }
         };
     }
+
+    @Test
+    void nonEnglishLocalesRenderLocalizedStatusAndImportPrompts() {
+        final List<LocaleCase> locales = List.of(
+                new LocaleCase("/META-INF/turboism/i18n/messages_ja.properties", Locale.JAPANESE),
+                new LocaleCase("/META-INF/turboism/i18n/messages_ko.properties", Locale.KOREAN),
+                new LocaleCase("/META-INF/turboism/i18n/messages_zh_Hans.properties", Locale.SIMPLIFIED_CHINESE),
+                new LocaleCase("/META-INF/turboism/i18n/messages_zh_Hant.properties", Locale.TRADITIONAL_CHINESE));
+        for (LocaleCase localeCase : locales) {
+            final PluginLocalization localization = loadBundle(localeCase.resource(), localeCase.locale());
+            final RecordingUiHost uiHost = new RecordingUiHost(Optional.of("themes/aurora.zip"), true);
+            final ThemePackageStatusService availableService = new ThemePackageStatusService(
+                    new AvailableThemeStatusReader("aurora", "Aurora"), uiHost, localization);
+            availableService.checkThemeStatus();
+            final ThemePackageStatusService unavailableService =
+                    new ThemePackageStatusService(new UnavailableThemeStatusReader(), uiHost, localization);
+            unavailableService.checkThemeStatus();
+            unavailableService.handleThemePackageImport();
+
+            assertFalse(uiHost.notifications().get(0).message().contains("Theme package available"));
+            assertFalse(uiHost.notifications().get(1).message().contains("Theme package is not available"));
+            assertFalse(uiHost.fileRequests().get(0).title().equals("Import theme package"));
+            assertFalse(uiHost.dialogs().get(0).title().equals("Import theme package?"));
+            assertFalse(uiHost.dialogs().get(0).body().contains("Import theme package"));
+            assertFalse(uiHost.notifications().get(2).message().contains("Theme package import started"));
+        }
+    }
+
+    private record LocaleCase(String resource, Locale locale) {}
 
     private record AvailableThemeStatusReader(String themeId, String displayName)
             implements ThemePackageStatusService.ThemeStatusReadCapability {
