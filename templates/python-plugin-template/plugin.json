@@ -7,18 +7,11 @@
   "language": "py",
   "entry": "main.py:StarterPlugin",
   "turboismApi": "[0.70.17,)",
-  "authors": [
-    {
-      "name": "Your Name"
-    }
-  ],
+  "authors": [ {
+    "name": "Your Name"
+  } ],
   "license": "MIT",
-  "permissions": [
-    "turboism.cubism.model.read",
-    "turboism.cubism.model.write",
-    "turboism.cubism.parameter.read",
-    "turboism.action.register"
-  ],
+  "permissions": [ "turboism.cubism.model.read", "turboism.cubism.model.write", "turboism.cubism.parameter.read", "turboism.action.register" ],
   "hotReload": true,
   "python": {
     "requiresPython": ">=3.10",
