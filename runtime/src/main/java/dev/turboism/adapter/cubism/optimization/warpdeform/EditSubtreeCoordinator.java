@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.warpdeform;
 
+import dev.turboism.adapter.cubism.optimization.ExternalMutationVersion;
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.util.ArrayDeque;
@@ -192,7 +193,8 @@ final class EditSubtreeCoordinator {
                 fallbackModelUpdates.increment();
                 return false;
             }
-            if (!cache.parametersUnchanged(paramSet, h)
+            if (ExternalMutationVersion.read() != cache.lastExternalMutationVersion
+                    || !cache.parametersUnchanged(paramSet, h)
                     || !cache.matchesTopologyAndGlobals(
                             model, modelSource, doc, viewCtx, updCtx, ctx5, visibleMeshesList, h)) {
                 cache.validBaseline = false;
@@ -265,6 +267,7 @@ final class EditSubtreeCoordinator {
             final long startGridEpoch = gridMutationEpoch.get();
             final long startLocalMeshEpoch = localMeshEpoch.get();
             final long startDirectMeshEpoch = directLocalMeshEpoch.get();
+            final long startExternalMutationVersion = ExternalMutationVersion.read();
             cache.captureFullBaseline(
                     model,
                     modelSource,
@@ -282,6 +285,7 @@ final class EditSubtreeCoordinator {
             cache.lastGridMutationEpoch = startGridEpoch;
             cache.lastLocalMeshEpoch = startLocalMeshEpoch;
             cache.lastDirectLocalMeshEpoch = startDirectMeshEpoch;
+            cache.lastExternalMutationVersion = startExternalMutationVersion;
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             final EditModelTopologyCache cache = latestCache;

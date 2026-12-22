@@ -147,6 +147,10 @@ public enum CubismOperation {
     MOVE_DEFORMER("cubism.model.deformer.move"),
     /** Changes an ArtMesh color. */
     SET_DRAWABLE_COLOR("cubism.model.art-mesh.set-color"),
+    /** Creates an absolute transform blend key on a Rotation Deformer. */
+    CREATE_ROTATION_MORPH_KEYFORM("cubism.model.rotation-deformer.morph-keyform.create"),
+    /** Creates an absolute opacity blend key on a Rotation Deformer. */
+    CREATE_ROTATION_OPACITY_MORPH_KEYFORM("cubism.model.rotation-deformer.opacity-morph-keyform.create"),
     /** Updates model physics settings or simulator physics configuration. */
     UPDATE_PHYSICS_SETTINGS("cubism.model.physics.update");
 

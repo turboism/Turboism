@@ -33,6 +33,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CopyOnWriteArrayList;
 import javax.swing.JDialog;
+import javax.swing.JMenuItem;
 import javax.swing.SwingUtilities;
 
 /**
@@ -64,13 +65,12 @@ final class NativePhysicsWindowController {
     private static final String VIEWER_PANEL_TABS_GETTER = hostSymbol("viewerPanelTabsGetter");
     private static final String VIEWER_PANEL_PHYSICS_GETTER = hostSymbol("viewerPanelPhysicsGetter");
     private static final String VIEWER_STATE_GETTER = hostSymbol("viewerStateGetter");
+    private static final String VIEWER_MENU_BAR_GETTER = hostSymbol("viewerMenuBarGetter");
     private static final String VIEWER_FPS_COMBO_FIELD = hostSymbol("viewerFpsComboField");
     private static final String VIEWER_MOTION_MANAGER_GETTER = hostSymbol("viewerMotionManagerGetter");
     private static final String VIEWER_PREVIEW_MODE_FIELD = hostSymbol("viewerPreviewModeField");
     private static final String VIEWER_PREVIEW_ZOOM_FIELD = hostSymbol("viewerPreviewZoomField");
-    private static final String VIEWER_RANDOM_POSE_ACTION = hostSymbol("viewerRandomPoseAction");
     private static final String VIEWER_DIALOGS_GETTER = hostSymbol("viewerDialogsGetter");
-    private static final String MOTION_MANAGER_PLAYING_READ = hostSymbol("motionManagerPlayingRead");
     private static final String MOTION_MANAGER_SHUFFLE_GETTER = hostSymbol("motionManagerShuffleGetter");
     private static final String SHUFFLE_STATE_READ = hostSymbol("shuffleStateRead");
     private static final String SHUFFLE_STATE_WRITE = hostSymbol("shuffleStateWrite");
@@ -80,6 +80,7 @@ final class NativePhysicsWindowController {
 
     private static final String FLAG_PHYSICS_GETTER = hostSymbol("flagPhysicsGetter");
     private static final String FLAG_PHYSICS_SETTER = hostSymbol("flagPhysicsSetter");
+    private static final String FLAG_PLAYING_GETTER = hostSymbol("flagPlayingGetter");
     private static final String FLAG_CURSOR_GETTER = hostSymbol("flagCursorGetter");
     private static final String FLAG_CURSOR_SETTER = hostSymbol("flagCursorSetter");
     private static final String FLAG_AUTO_BLINK_GETTER = hostSymbol("flagAutoBlinkGetter");
@@ -150,6 +151,12 @@ final class NativePhysicsWindowController {
     private static final String REDO_ACTION = "redo";
     private static final String OUTPUT_ROWS_COPY = hostSymbol("outputRowsCopy");
     private static final String OUTPUT_ROWS_PASTE = hostSymbol("outputRowsPaste");
+    private static final String RANDOM_POSE_LABEL_KEY = "CUB3-3266";
+
+    private static final String MESSAGE_BUNDLE_CLASS = hostSymbol("nativePhysicsWindowController.messageBundleClass");
+    private static final String MESSAGE_BUNDLE_INSTANCE_FIELD =
+            hostSymbol("nativePhysicsWindowController.messageBundleInstanceField");
+    private static final String MESSAGE_BUNDLE_LOOKUP = hostSymbol("nativePhysicsWindowController.messageBundleLookup");
 
     private static final String CONFIG_CLASS = "com.live2d.util.UUConfig";
     private static final String CONFIG_SINGLETON_FIELD =
@@ -745,20 +752,59 @@ final class NativePhysicsWindowController {
     }
 
     /**
-     * Triggers the simulator's random-pose action through the verified host symbol selector.
-     * Fails closed with {@link UnsupportedOperationException} when the host does not expose it.
+     * Triggers the simulator random-pose menu item resolved from the host message bundle.
+     * Fails closed with {@link UnsupportedOperationException} when the menu item is absent.
      */
     static void triggerRandomPose(final ViewerWindow window) {
-        final Object viewer = window == null ? null : window.viewer();
-        if (viewer == null || VIEWER_RANDOM_POSE_ACTION == null || VIEWER_RANDOM_POSE_ACTION.isBlank()) {
+        if (window == null || window.viewer() == null) {
             throw new UnsupportedOperationException(ERR_UNSUPPORTED_ACTION);
         }
-        try {
-            viewer.getClass().getMethod(VIEWER_RANDOM_POSE_ACTION);
-        } catch (NoSuchMethodException missing) {
-            throw new UnsupportedOperationException(ERR_UNSUPPORTED_ACTION, missing);
+        clickMenuItem(window, RANDOM_POSE_LABEL_KEY);
+    }
+
+    /** Clicks the simulator menu item whose localized label matches the requested host key. */
+    private static void clickMenuItem(final ViewerWindow window, final String labelKey) {
+        final String label = localizedLabel(window.viewer().getClass().getClassLoader(), labelKey);
+        final Object menuBar = ReflectAccess.tryInvokeZeroArg(window.viewer(), VIEWER_MENU_BAR_GETTER);
+        final JMenuItem item = findMenuItem(menuBar, label);
+        if (item == null) {
+            throw new UnsupportedOperationException(ERR_UNSUPPORTED_ACTION);
         }
-        invoke(viewer, VIEWER_RANDOM_POSE_ACTION);
+        item.doClick();
+    }
+
+    private static JMenuItem findMenuItem(final Object menuBar, final String label) {
+        if (menuBar == null) {
+            return null;
+        }
+        final Object swingMenuBar = ReflectAccess.tryInvokeZeroArg(menuBar, "getJMenuBar");
+        if (!(swingMenuBar instanceof javax.swing.JMenuBar bar)) {
+            return null;
+        }
+        for (int menuIndex = 0; menuIndex < bar.getMenuCount(); menuIndex++) {
+            final javax.swing.JMenu menu = bar.getMenu(menuIndex);
+            if (menu == null) {
+                continue;
+            }
+            for (int itemIndex = 0; itemIndex < menu.getItemCount(); itemIndex++) {
+                final JMenuItem item = menu.getItem(itemIndex);
+                if (item != null && label != null && label.equals(item.getText())) {
+                    return item;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static String localizedLabel(final ClassLoader loader, final String key) {
+        try {
+            final Object bundle = NativePhysicsSimulatorBridge.getStaticField(
+                    type(loader, MESSAGE_BUNDLE_CLASS), MESSAGE_BUNDLE_INSTANCE_FIELD);
+            final Object text = invoke(bundle, MESSAGE_BUNDLE_LOOKUP, key, new String[0]);
+            return text instanceof String resolved ? resolved : key;
+        } catch (RuntimeException | LinkageError failure) {
+            return key;
+        }
     }
 
     private static void applyPlaylistMutation(
@@ -983,7 +1029,7 @@ final class NativePhysicsWindowController {
                 settingFps(context),
                 readFloat(readFieldOrNull(viewer, VIEWER_PREVIEW_ZOOM_FIELD), NEUTRAL_ZOOM),
                 previewModeOf(readInt(readFieldOrNull(viewer, VIEWER_PREVIEW_MODE_FIELD), PREVIEW_MODE_A_INDEX)),
-                readPlayingState(motionManager),
+                readPlayingState(viewerState),
                 readBoolean(invoke(viewerState, FLAG_LOOP_GETTER), false),
                 readBoolean(invoke(shuffle, SHUFFLE_STATE_READ), false),
                 readFadeType(viewer),
@@ -993,11 +1039,11 @@ final class NativePhysicsWindowController {
                 settings == null ? "" : guidText(invoke(settings, SELECTED_SCENE_GROUP_GETTER)));
     }
 
-    private static boolean readPlayingState(final Object motionManager) {
-        if (motionManager == null) {
+    private static boolean readPlayingState(final Object viewerState) {
+        if (viewerState == null) {
             return false;
         }
-        return readBoolean(ReflectAccess.tryInvokeZeroArg(motionManager, MOTION_MANAGER_PLAYING_READ), false);
+        return readBoolean(ReflectAccess.tryInvokeZeroArg(viewerState, FLAG_PLAYING_GETTER), false);
     }
 
     private static PhysicsSimulatorService.FadeType readFadeType(final Object viewer) {
