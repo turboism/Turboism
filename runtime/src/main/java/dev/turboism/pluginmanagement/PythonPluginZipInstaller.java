@@ -1,13 +1,17 @@
 package dev.turboism.pluginmanagement;
 
 import dev.turboism.core.FrameworkBuildInfo;
+import dev.turboism.core.plugin.PluginJarContract;
 import dev.turboism.core.version.VersionRange;
+import dev.turboism.i18n.RuntimePluginLocalization;
 import dev.turboism.internal.core.CorePluginManagement;
 import dev.turboism.kernel.PythonPluginManifestReader;
 import dev.turboism.sdk.plugin.PluginDescriptor;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -35,8 +39,7 @@ final class PythonPluginZipInstaller {
     private static final int MAX_ENTRIES = 512;
     private static final int COPY_BUFFER_BYTES = 8192;
     private static final String STAGING_PREFIX = ".py-staging-";
-    private static final List<String> README_CANDIDATES =
-            List.of("README_zh.md", "README.md", "readme.md", "README.txt");
+    private static final List<String> README_CANDIDATES = List.of("README.md", "readme.md", "README.txt");
 
     private PythonPluginZipInstaller() {}
 
@@ -80,6 +83,16 @@ final class PythonPluginZipInstaller {
                 final PluginDescriptor descriptor = parsed.descriptor();
                 if (CorePluginManagement.CORE_PLUGIN_ID.equals(descriptor.id())) {
                     return InstallResult.rejected("PLUGIN_RESERVED_ID", "Python plugin cannot use reserved core ID.");
+                }
+                if (!descriptor.eventContracts().isEmpty()) {
+                    return InstallResult.rejected(
+                            "PLUGIN_CONTRACT_ARTIFACTS_REMOVED",
+                            "Embedded public-event-contract artifacts were never shipped and are not supported.");
+                }
+                if (PluginJarContract.RETIRED_PLUGIN_IDS.contains(descriptor.id())) {
+                    return InstallResult.rejected(
+                            "PLUGIN_RETIRED_ID",
+                            "Plugin id " + descriptor.id() + " is retired and must not be installed.");
                 }
                 if (!VersionRange.parse(descriptor.turboismApi())
                         .contains(FrameworkBuildInfo.current().apiVersion())) {
@@ -145,12 +158,33 @@ final class PythonPluginZipInstaller {
         try {
             final var parsed = PythonPluginManifestReader.read(parent, normalized);
             final PluginDescriptor d = parsed.descriptor();
+            if (PluginJarContract.RETIRED_PLUGIN_IDS.contains(d.id())) {
+                return Optional.empty();
+            }
+            String displayName = d.name();
+            String displayDescription = d.description();
+            if (!d.i18n().baseName().isBlank()) {
+                final Locale effectiveLocale = locale != null ? locale : Locale.ROOT;
+                try (URLClassLoader loader = new URLClassLoader(
+                        new URL[] {normalized.toUri().toURL()}, PythonPluginZipInstaller.class.getClassLoader())) {
+                    final RuntimePluginLocalization localization = RuntimePluginLocalization.create(
+                            d.id(),
+                            loader,
+                            d.i18n(),
+                            effectiveLocale.toLanguageTag(),
+                            effectiveLocale,
+                            effectiveLocale,
+                            diagnostic -> {});
+                    displayName = localized(localization, "plugin.name", d.name());
+                    displayDescription = localized(localization, "plugin.description", d.description());
+                }
+            }
             final Optional<String> readme = includeDetails ? readReadme(normalized, locale) : Optional.empty();
             return Optional.of(new PluginArchiveMetadata(
                     d.id(),
-                    d.name(),
+                    displayName,
                     d.version(),
-                    d.description(),
+                    displayDescription,
                     d.category(),
                     d.tags(),
                     d.turboismApi(),
@@ -173,8 +207,18 @@ final class PythonPluginZipInstaller {
                     d.resources(),
                     d.i18n().baseName(),
                     d.i18n().locales(),
-                    List.of(),
-                    List.of(),
+                    d.eventExports().stream()
+                            .map(exported -> new CorePluginManagement.EventExport(
+                                    exported.id(), exported.contractVersion(), exported.eventType()))
+                            .toList(),
+                    d.eventImports().stream()
+                            .map(imported -> new CorePluginManagement.EventImport(
+                                    imported.providerId(),
+                                    imported.eventId(),
+                                    imported.contractVersion(),
+                                    imported.eventType(),
+                                    imported.required()))
+                            .toList(),
                     readme,
                     d.hotReload(),
                     Optional.empty()));
@@ -246,8 +290,15 @@ final class PythonPluginZipInstaller {
 
     private static Optional<String> readReadme(final Path pluginDir, final Locale locale) {
         final List<String> candidates = new ArrayList<>();
-        if (locale != null && "zh".equalsIgnoreCase(locale.getLanguage())) {
-            candidates.add("README_zh.md");
+        if (locale != null) {
+            final String language = locale.getLanguage();
+            if ("zh".equalsIgnoreCase(language)) {
+                candidates.add("README_zh.md");
+            } else if ("ja".equalsIgnoreCase(language)) {
+                candidates.add("README_ja.md");
+            } else if ("ko".equalsIgnoreCase(language)) {
+                candidates.add("README_ko.md");
+            }
         }
         candidates.addAll(README_CANDIDATES);
         for (String name : candidates) {
@@ -265,6 +316,15 @@ final class PythonPluginZipInstaller {
             }
         }
         return Optional.empty();
+    }
+
+    private static String localized(
+            final RuntimePluginLocalization localization, final String key, final String fallback) {
+        if (!localization.contains(key)) {
+            return fallback;
+        }
+        final String text = localization.text(key);
+        return text == null || text.isBlank() ? fallback : text;
     }
 
     private static String sanitizeDirName(final String pluginId) {

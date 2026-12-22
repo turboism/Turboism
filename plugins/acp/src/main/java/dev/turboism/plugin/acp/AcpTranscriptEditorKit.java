@@ -26,6 +26,11 @@ final class AcpTranscriptEditorKit extends StyledEditorKit {
     static final String USER_CARD_FIRST = "acp.user-card-first";
     static final String USER_CARD_LAST = "acp.user-card-last";
     static final String ACTIVITY_SPINNER_COLOR = "acp.activity-spinner-color";
+    static final String TABLE_GRID_OFFSETS = "acp.table-grid-offsets";
+    static final String TABLE_GRID_CAP = "acp.table-grid-cap";
+    static final int TABLE_GRID_CAP_NONE = 0;
+    static final int TABLE_GRID_CAP_TOP = 1;
+    static final int TABLE_GRID_CAP_BOTTOM = 2;
     private static final int USER_CARD_MARGIN_TOP = 8;
     private static final int USER_CARD_MARGIN_BOTTOM = 6;
     private static final int MESSAGE_ARC = 24;
@@ -249,10 +254,44 @@ final class AcpTranscriptEditorKit extends StyledEditorKit {
                     }
                 }
             }
+            paintTableGrid(graphics, allocation, attrs);
             if (attrs.getAttribute(ACTIVITY_SPINNER_COLOR) instanceof Color spinnerColor) {
                 paintActivitySpinner(graphics, allocation, spinnerColor);
             }
             super.paint(graphics, allocation);
+        }
+
+        private void paintTableGrid(
+                final Graphics graphics, final Shape allocation, final javax.swing.text.AttributeSet attrs) {
+            if (!(attrs.getAttribute(TABLE_GRID_OFFSETS) instanceof int[] offsets) || offsets.length == 0) {
+                return;
+            }
+            final Rectangle bounds = allocation.getBounds();
+            int top = bounds.y + getTopInset();
+            int bottom = bounds.y + bounds.height - getBottomInset();
+            if (bottom <= top) {
+                return;
+            }
+            final Object capValue = attrs.getAttribute(TABLE_GRID_CAP);
+            final int cap = capValue instanceof Integer value ? value : TABLE_GRID_CAP_NONE;
+            final int center = top + (bottom - top) / 2;
+            if (cap == TABLE_GRID_CAP_TOP) {
+                top = center;
+            } else if (cap == TABLE_GRID_CAP_BOTTOM) {
+                bottom = center;
+            }
+            final int height = Math.max(1, bottom - top);
+            final int left = bounds.x + getLeftInset();
+            final Graphics2D g2 = (Graphics2D) graphics.create();
+            try {
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
+                g2.setColor(AcpChatTheme.muted());
+                for (int offset : offsets) {
+                    g2.fillRect(left + offset, top, 1, height);
+                }
+            } finally {
+                g2.dispose();
+            }
         }
 
         private void paintActivitySpinner(final Graphics graphics, final Shape allocation, final Color color) {

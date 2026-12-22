@@ -1,27 +1,44 @@
-"""Pure-Python core runtime, MessagePack codec, shared-memory views, and deferred transactions."""
+"""Pure-Python core runtime, MessagePack codec, shared-memory views, live transactions, and async futures.
+
+Bridge Protocol v2 Wire Envelopes & Frames:
+- ``{"$h": id, "$t": type}``: Remote host SDK object handle.
+- ``{"$tx_ref": op_index}``: Symbolic reference to a prior mutation result inside a ``TXB`` batch.
+- ``{"$map": [[k, v], ...]}``: Typed map entry-pair envelope preserving non-string keys (int, bool, enum, record).
+- ``{"$err": type, "msg": text, ...}``: Marshaled ``Throwable`` / ``SdkException`` envelope.
+- ``{"$fut": handle_id, "done": bool, ...}``: Non-blocking handle-backed ``CompletionStage`` future.
+- ``FUT_DONE`` (host -> worker): Asynchronous completion notification for a pending ``$fut`` handle.
+- ``FUT_CANCEL`` (worker -> host): Request to cancel a pending ``$fut`` handle on the host.
+"""
 from __future__ import annotations
 
 import array
+import asyncio
 import contextlib
 import ctypes
+import functools
 import importlib.util
 import io
 import mmap
 import os
+import re
 import socket
 import struct
 import sys
 import threading
 import traceback
+import types
 import weakref
+from collections.abc import Callable, Iterator
 from dataclasses import fields, is_dataclass
 from pathlib import Path
-from collections.abc import Callable, Iterator
 from typing import Any
 
-PROTOCOL_VERSION = 1
+PROTOCOL_VERSION = 2
 MAX_FRAME_BYTES = 16 * 1024 * 1024
 ENV_AUTH_TOKEN = "TURBOISM_PYTHON_AUTH_TOKEN"
+_RESERVED_WIRE_TAGS = frozenset(
+    {"$h", "$t", "$e", "$r", "$cls", "$cb", "$cbm", "$shm", "$arr", "$err", "$map", "$tx_ref", "$fut"}
+)
 
 try:
     import numpy as _np  # type: ignore[import-not-found]
@@ -113,7 +130,7 @@ def _pack(buf: bytearray, val: Any, depth: int) -> None:
         else:
             buf.extend(struct.pack(">BI", 0xDF, n))
         for k, v in val.items():
-            _pack(buf, str(k), depth + 1)
+            _pack(buf, k, depth + 1)
             _pack(buf, v, depth + 1)
     else:
         raise TypeError(f"Unsupported MessagePack type: {type(val)!r}")
@@ -227,12 +244,12 @@ def _unpack_array(mv: memoryview, pos: int, count: int, depth: int) -> tuple[lis
     return out, pos
 
 
-def _unpack_map(mv: memoryview, pos: int, count: int, depth: int) -> tuple[dict[str, Any], int]:
-    out: dict[str, Any] = {}
+def _unpack_map(mv: memoryview, pos: int, count: int, depth: int) -> tuple[dict[Any, Any], int]:
+    out: dict[Any, Any] = {}
     for _ in range(count):
         k, pos = _unpack(mv, pos, depth)
         v, pos = _unpack(mv, pos, depth)
-        out[str(k)] = v
+        out[k] = v
     return out, pos
 
 
@@ -306,19 +323,124 @@ class SdkObject:
     __turboism_type__ = "java.lang.Object"
 
     def __init__(self, handle_id: int, connection: BridgeConnection | None = None) -> None:
-        self._handle_id = int(handle_id)
+        self._handle_id: int | None = int(handle_id)
         conn = connection or _current_connection()
         self._conn = conn
-        self._finalizer = weakref.finalize(self, conn.enqueue_release, self._handle_id)
+        self._finalizer: weakref.finalize | None = weakref.finalize(self, conn.enqueue_release, self._handle_id)
+        self._tx_ref: int | None = None
+        self._tx_owner: DeferredAuthoringTransaction | None = None
 
-    def _invoke(self, method_id: int, args: tuple[Any, ...]) -> Any:
+    @classmethod
+    def _create_pending(cls, tx_ref: int, tx_owner: DeferredAuthoringTransaction) -> SdkObject:
+        obj = cls.__new__(cls)
+        obj._handle_id = None
+        obj._conn = tx_owner._conn
+        obj._finalizer = None
+        obj._tx_ref = tx_ref
+        obj._tx_owner = tx_owner
+        return obj
+
+    def _bind_committed_handle(self, handle_id: int, connection: BridgeConnection) -> None:
+        self._handle_id = int(handle_id)
+        self._conn = connection
+        self._tx_ref = None
+        self._tx_owner = None
+        self._finalizer = weakref.finalize(self, connection.enqueue_release, self._handle_id)
+
+    def _is_uncommitted_tx_handle(self) -> bool:
+        return self._tx_ref is not None and self._handle_id is None
+
+    def _invoke(
+        self,
+        method_id: int,
+        args: tuple[Any, ...],
+        *,
+        read_only: bool = False,
+        return_type: str = "",
+    ) -> Any:
         recorder = getattr(_THREAD_STATE, "tx_recorder", None)
-        if recorder is not None:
-            return recorder.record_call(method_id=method_id, handle_id=self._handle_id, args=args)
+        if self._is_uncommitted_tx_handle():
+            if read_only:
+                raise SdkException(
+                    "Cannot read from uncommitted transaction handle before authoring_transaction exits and commits.",
+                    code="UNCOMMITTED_TX_HANDLE",
+                )
+            if recorder is None or recorder is not self._tx_owner:
+                raise SdkException(
+                    "Cannot invoke uncommitted transaction handle outside its authoring_transaction block.",
+                    code="UNCOMMITTED_TX_HANDLE",
+                )
+            return recorder.record_call(
+                method_id=method_id,
+                handle_id={"$tx_ref": self._tx_ref},
+                args=args,
+                return_type=return_type,
+            )
+        if recorder is not None and not read_only:
+            return recorder.record_call(
+                method_id=method_id,
+                handle_id=self._handle_id,
+                args=args,
+                return_type=return_type,
+            )
+        _assert_no_uncommitted_tx_ref(args)
         return self._conn.invoke_method(method_id=method_id, handle_id=self._handle_id, args=args)
+
+    def _invoke_overload(
+        self,
+        owner: str,
+        member: str,
+        args: tuple[Any, ...],
+        *,
+        read_only: bool = False,
+        return_type: str = "",
+    ) -> Any:
+        recorder = getattr(_THREAD_STATE, "tx_recorder", None)
+        if self._is_uncommitted_tx_handle():
+            if read_only:
+                raise SdkException(
+                    "Cannot read from uncommitted transaction handle before authoring_transaction exits and commits.",
+                    code="UNCOMMITTED_TX_HANDLE",
+                )
+            if recorder is None or recorder is not self._tx_owner:
+                raise SdkException(
+                    "Cannot invoke uncommitted transaction handle outside its authoring_transaction block.",
+                    code="UNCOMMITTED_TX_HANDLE",
+                )
+            return recorder.record_overload(
+                owner=owner,
+                member=member,
+                handle_id={"$tx_ref": self._tx_ref},
+                args=args,
+                return_type=return_type,
+            )
+        if recorder is not None and not read_only:
+            return recorder.record_overload(
+                owner=owner,
+                member=member,
+                handle_id=self._handle_id,
+                args=args,
+                return_type=return_type,
+            )
+        _assert_no_uncommitted_tx_ref(args)
+        return self._conn.invoke_overload(owner=owner, member=member, handle_id=self._handle_id, args=args)
 
     def close(self) -> None:
         """Closes AutoCloseable / Registration / Disposable handles."""
+        if self._is_uncommitted_tx_handle():
+            recorder = getattr(_THREAD_STATE, "tx_recorder", None)
+            if recorder is not None and recorder is self._tx_owner:
+                recorder.record_overload(
+                    owner=self.__turboism_type__,
+                    member="close",
+                    handle_id={"$tx_ref": self._tx_ref},
+                    args=(),
+                )
+                return
+            raise SdkException(
+                "Cannot close uncommitted transaction handle outside its authoring_transaction block.",
+                code="UNCOMMITTED_TX_HANDLE",
+            )
         self._conn.invoke_overload(self.__turboism_type__, "close", self._handle_id, ())
 
     def __enter__(self) -> Any:
@@ -329,7 +451,173 @@ class SdkObject:
             self.close()
 
     def __repr__(self) -> str:
+        if self._is_uncommitted_tx_handle():
+            return f"<{self.__class__.__name__} tx_ref={self._tx_ref}>"
         return f"<{self.__class__.__name__} handle={self._handle_id}>"
+
+
+class SdkFuture:
+    """Non-blocking handle-backed proxy for an asynchronous Java ``CompletionStage``."""
+
+    def __init__(self, handle_id: int, connection: BridgeConnection) -> None:
+        self._handle_id = int(handle_id)
+        self._conn = connection
+        self._finalizer = weakref.finalize(self, connection.enqueue_release, self._handle_id)
+        self._lock = threading.Lock()
+        self._event = threading.Event()
+        self._done = False
+        self._cancelled = False
+        self._has_error = False
+        self._result: Any = None
+        self._error: BaseException | None = None
+        self._callbacks: list[Callable[[SdkFuture], Any]] = []
+
+    def done(self) -> bool:
+        """Returns ``True`` if the future completed normally, failed, or was cancelled."""
+        with self._lock:
+            return self._done
+
+    def cancelled(self) -> bool:
+        """Returns ``True`` if the future was cancelled."""
+        with self._lock:
+            return self._cancelled
+
+    def result(self, timeout: float | None = None) -> Any:
+        """Waits up to ``timeout`` seconds for completion and returns the decoded result."""
+        if not self._event.wait(timeout):
+            raise TimeoutError(f"SdkFuture(handle={self._handle_id}) timed out after {timeout}s")
+        with self._lock:
+            if self._has_error:
+                assert self._error is not None
+                raise self._error
+            return self._result
+
+    def exception(self, timeout: float | None = None) -> BaseException | None:
+        """Waits up to ``timeout`` seconds and returns the raised exception, or ``None``."""
+        if not self._event.wait(timeout):
+            raise TimeoutError(f"SdkFuture(handle={self._handle_id}) timed out after {timeout}s")
+        with self._lock:
+            return self._error if self._has_error else None
+
+    def cancel(self) -> bool:
+        """Requests cancellation of the underlying Java ``CompletableFuture``."""
+        with self._lock:
+            if self._done:
+                return False
+        cancelled = bool(self._conn.cancel_future(self._handle_id))
+        if cancelled:
+            self._complete_err(
+                {
+                    "code": "FUTURE_CANCELLED",
+                    "msg": "Async SDK future was cancelled.",
+                    "type": "java.util.concurrent.CancellationException",
+                }
+            )
+        return cancelled
+
+    def add_done_callback(self, fn: Callable[[SdkFuture], Any]) -> None:
+        """Registers a callback invoked with this ``SdkFuture`` when it completes."""
+        invoke_now = False
+        with self._lock:
+            if self._done:
+                invoke_now = True
+            else:
+                self._callbacks.append(fn)
+        if invoke_now:
+            fn(self)
+
+    def _complete_ok(self, wire_val: Any) -> None:
+        try:
+            decoded = self._conn.from_wire(wire_val)
+        except BaseException as exc:  # noqa: BLE001
+            self._complete_exception(exc, cancelled=False)
+            return
+        with self._lock:
+            if self._done:
+                return
+            self._result = decoded
+            self._done = True
+            callbacks = list(self._callbacks)
+            self._callbacks.clear()
+        self._event.set()
+        for cb in callbacks:
+            with contextlib.suppress(Exception):
+                cb(self)
+
+    def _complete_err(self, err: dict[str, Any]) -> None:
+        code = str(err.get("code", "SDK_ERROR"))
+        msg = str(err.get("msg", "Async SDK call failed"))
+        jtype = str(err.get("type", "java.lang.RuntimeException"))
+        is_cancelled = code in ("FUTURE_CANCELLED", "SCRIPT_CANCELLED") or jtype.endswith("CancellationException")
+        exc = _build_sdk_exception(code=code, msg=msg, jtype=jtype)
+        self._complete_exception(exc, cancelled=is_cancelled)
+
+    def _complete_exception(self, exc: BaseException, *, cancelled: bool) -> None:
+        with self._lock:
+            if self._done:
+                return
+            self._has_error = True
+            self._error = exc
+            self._cancelled = cancelled
+            self._done = True
+            callbacks = list(self._callbacks)
+            self._callbacks.clear()
+        self._event.set()
+        for cb in callbacks:
+            with contextlib.suppress(Exception):
+                cb(self)
+
+    def __await__(self) -> Iterator[Any]:
+        loop = asyncio.get_running_loop()
+        py_fut: asyncio.Future[Any] = loop.create_future()
+
+        def _resolve(sdk_fut: SdkFuture) -> None:
+            if py_fut.done():
+                return
+            try:
+                val = sdk_fut.result(timeout=0)
+            except BaseException as exc:  # noqa: BLE001
+                loop.call_soon_threadsafe(py_fut.set_exception, exc)
+            else:
+                loop.call_soon_threadsafe(py_fut.set_result, val)
+
+        self.add_done_callback(_resolve)
+        return py_fut.__await__()
+
+    def __repr__(self) -> str:
+        state = "done" if self.done() else "pending"
+        return f"<SdkFuture handle={self._handle_id} {state}>"
+
+
+def _build_sdk_exception(code: str, msg: str, jtype: str) -> SdkException:
+    if code == "SCRIPT_CANCELLED":
+        return ScriptCancelledError(msg)
+    exc_cls = _GENERATED_CLASSES.get(jtype)
+    if isinstance(exc_cls, type) and issubclass(exc_cls, SdkException):
+        return exc_cls(msg, code=code, java_type=jtype)
+    return SdkException(msg, code=code, java_type=jtype)
+
+
+def _contains_uncommitted_tx_ref(val: Any) -> bool:
+    if isinstance(val, SdkObject):
+        return val._is_uncommitted_tx_handle()
+    if isinstance(val, (list, tuple, set)):
+        return any(_contains_uncommitted_tx_ref(x) for x in val)
+    if isinstance(val, dict):
+        if "$tx_ref" in val:
+            return True
+        return any(_contains_uncommitted_tx_ref(k) or _contains_uncommitted_tx_ref(v) for k, v in val.items())
+    if isinstance(val, SdkRecord) and is_dataclass(val):
+        return any(_contains_uncommitted_tx_ref(getattr(val, f.name)) for f in fields(val))
+    return False
+
+
+def _assert_no_uncommitted_tx_ref(args: tuple[Any, ...]) -> None:
+    if any(_contains_uncommitted_tx_ref(a) for a in args):
+        raise SdkException(
+            "Cannot pass uncommitted transaction handle to a live read call before authoring_transaction exits and commits.",
+            code="UNCOMMITTED_TX_HANDLE",
+        )
 
 
 class _ShmMappingCache:
@@ -449,36 +737,83 @@ class SharedArrayView:
 
 def _extract_handle(obj: Any) -> int:
     if isinstance(obj, SdkObject):
-        return obj._handle_id
+        if obj._handle_id is None:
+            raise SdkException(
+                "Cannot extract live handle from uncommitted transaction handle before authoring_transaction exits and commits.",
+                code="UNCOMMITTED_TX_HANDLE",
+            )
+        hid = obj._handle_id
+        finalizer = getattr(obj, "_finalizer", None)
+        if finalizer is not None:
+            finalizer.detach()
+            obj._finalizer = None
+        obj._released = True
+        return hid
     if isinstance(obj, int):
         return obj
     raise TypeError(f"Expected remote SDK handle, got {obj!r}")
 
 
-def _invoke_static(method_id: int, args: tuple[Any, ...]) -> Any:
+def _invoke_static(
+    method_id: int,
+    args: tuple[Any, ...],
+    *,
+    read_only: bool = False,
+    return_type: str = "",
+) -> Any:
     conn = _current_connection()
     recorder = getattr(_THREAD_STATE, "tx_recorder", None)
-    if recorder is not None:
-        return recorder.record_call(method_id=method_id, handle_id=None, args=args)
+    if recorder is not None and not read_only:
+        return recorder.record_call(method_id=method_id, handle_id=None, args=args, return_type=return_type)
+    _assert_no_uncommitted_tx_ref(args)
     return conn.invoke_method(method_id=method_id, handle_id=None, args=args)
 
 
-def _invoke_overload(owner: str, member: str, handle_id: int | None, args: tuple[Any, ...]) -> Any:
+def _invoke_overload(
+    owner: str,
+    member: str,
+    handle_id: int | dict[str, Any] | None,
+    args: tuple[Any, ...],
+    *,
+    read_only: bool = False,
+    return_type: str = "",
+) -> Any:
     conn = _current_connection()
     recorder = getattr(_THREAD_STATE, "tx_recorder", None)
-    if recorder is not None:
-        return recorder.record_overload(owner=owner, member=member, handle_id=handle_id, args=args)
+    if isinstance(handle_id, dict) and "$tx_ref" in handle_id:
+        if read_only or recorder is None:
+            raise SdkException(
+                "Cannot read from uncommitted transaction handle before authoring_transaction exits and commits.",
+                code="UNCOMMITTED_TX_HANDLE",
+            )
+        return recorder.record_overload(
+            owner=owner,
+            member=member,
+            handle_id=handle_id,
+            args=args,
+            return_type=return_type,
+        )
+    if recorder is not None and not read_only:
+        return recorder.record_overload(
+            owner=owner,
+            member=member,
+            handle_id=handle_id,
+            args=args,
+            return_type=return_type,
+        )
+    _assert_no_uncommitted_tx_ref(args)
     return conn.invoke_overload(owner=owner, member=member, handle_id=handle_id, args=args)
 
 
 # ---------------------------------------------------------------------------
-# Deferred-Commit Authoring Transactions (Zero EDT Lock Holding Across IPC)
+# Read-Through Deferred-Commit Authoring Transactions (Zero EDT Lock Holding)
 # ---------------------------------------------------------------------------
 
 
 class DeferredAuthoringTransaction:
-    """Records SDK mutation operations locally in Python and flushes them atomically in a single
-    host ``AuthoringTransactionService.execute`` UI-thread turn upon context exit.
+    """Executes read-only calls live while recording mutating SDK operations locally in Python,
+    returning typed symbolic ``$tx_ref`` handles for chained writes, and flushing the recorded
+    batch atomically in a single host ``AuthoringTransactionService.execute`` UI-thread turn.
     """
 
     def __init__(self, label: str, connection: BridgeConnection | None = None) -> None:
@@ -487,10 +822,28 @@ class DeferredAuthoringTransaction:
         self.label = label.strip()
         self._conn = connection or _current_connection()
         self._ops: list[dict[str, Any]] = []
+        self._pending_handles: list[tuple[int, SdkObject]] = []
         self._prev_recorder: DeferredAuthoringTransaction | None = None
         self.result: Any = None
 
-    def record_call(self, method_id: int, handle_id: int | None, args: tuple[Any, ...]) -> None:
+    def _make_pending_handle(self, op_index: int, return_type: str) -> Any:
+        if not return_type:
+            return None
+        cls = _GENERATED_CLASSES.get(return_type)
+        target_cls = cls if isinstance(cls, type) and issubclass(cls, SdkObject) else SdkObject
+        pending = target_cls._create_pending(op_index, self)
+        self._pending_handles.append((op_index, pending))
+        return pending
+
+    def record_call(
+        self,
+        method_id: int,
+        handle_id: int | dict[str, Any] | None,
+        args: tuple[Any, ...],
+        *,
+        return_type: str = "",
+    ) -> Any:
+        op_index = len(self._ops)
         self._ops.append(
             {
                 "kind": "id",
@@ -499,8 +852,18 @@ class DeferredAuthoringTransaction:
                 "a": [self._conn.to_wire(a) for a in args],
             }
         )
+        return self._make_pending_handle(op_index, return_type)
 
-    def record_overload(self, owner: str, member: str, handle_id: int | None, args: tuple[Any, ...]) -> None:
+    def record_overload(
+        self,
+        owner: str,
+        member: str,
+        handle_id: int | dict[str, Any] | None,
+        args: tuple[Any, ...],
+        *,
+        return_type: str = "",
+    ) -> Any:
+        op_index = len(self._ops)
         self._ops.append(
             {
                 "kind": "ov",
@@ -510,6 +873,7 @@ class DeferredAuthoringTransaction:
                 "a": [self._conn.to_wire(a) for a in args],
             }
         )
+        return self._make_pending_handle(op_index, return_type)
 
     def __enter__(self) -> Any:
         self._prev_recorder = getattr(_THREAD_STATE, "tx_recorder", None)
@@ -522,12 +886,23 @@ class DeferredAuthoringTransaction:
         _THREAD_STATE.tx_recorder = self._prev_recorder
         if exc_type is not None:
             self._ops.clear()
+            self._pending_handles.clear()
             return
         if not self._ops:
+            self._pending_handles.clear()
             return
         ops = list(self._ops)
+        pending = list(self._pending_handles)
         self._ops.clear()
+        self._pending_handles.clear()
         self.result = self._conn.commit_transaction_batch(self.label, ops)
+        batch_values = getattr(self.result, "value", None)
+        if isinstance(batch_values, list):
+            for op_idx, handle_obj in pending:
+                if op_idx < len(batch_values):
+                    resolved = batch_values[op_idx]
+                    if isinstance(resolved, SdkObject) and resolved._handle_id is not None:
+                        handle_obj._bind_committed_handle(resolved._handle_id, self._conn)
 
 
 def authoring_transaction(label: str) -> DeferredAuthoringTransaction:
@@ -535,14 +910,176 @@ def authoring_transaction(label: str) -> DeferredAuthoringTransaction:
     return DeferredAuthoringTransaction(label)
 
 
-def subscribe_event(event_type: type[Any] | str) -> Callable[[Callable[[Any], None]], Callable[[Any], None]]:
-    """Decorator marking a plugin method as an asynchronous EventBus subscriber."""
+_EVENT_PRIORITY_TYPE = "dev.turboism.sdk.event.EventPriority"
+_VALID_EVENT_PRIORITIES = frozenset({"HIGHEST", "HIGH", "NORMAL", "LOW", "LOWEST"})
+_CAMEL_BOUNDARY_RE = re.compile(r"(?<=[a-z0-9])([A-Z])")
+
+_CUBISM_HOOK_JAVA_NAMES: tuple[str, ...] = (
+    # ParameterHooks (3)
+    "beforeSetParameterValue",
+    "onParameterValueChanged",
+    "afterSetParameterValue",
+    # PartHooks (6)
+    "beforeSetPartName",
+    "onPartNameChanged",
+    "afterSetPartName",
+    "beforeSetPartOpacity",
+    "onPartOpacityChanged",
+    "afterSetPartOpacity",
+    # DrawableHooks (12)
+    "beforeSetDrawableOpacity",
+    "onDrawableOpacityChanged",
+    "afterSetDrawableOpacity",
+    "beforeSetDrawableVisible",
+    "onDrawableVisibilityChanged",
+    "afterSetDrawableVisible",
+    "beforeSetDrawableLocked",
+    "onDrawableLockChanged",
+    "afterSetDrawableLocked",
+    "beforeReplaceDrawableGeometry",
+    "onDrawableGeometryChanged",
+    "afterReplaceDrawableGeometry",
+    # DeformerHooks (18)
+    "beforeSetDeformerOpacity",
+    "onDeformerOpacityChanged",
+    "afterSetDeformerOpacity",
+    "beforeSetDeformerVisible",
+    "onDeformerVisibilityChanged",
+    "afterSetDeformerVisible",
+    "beforeSetDeformerLocked",
+    "onDeformerLockChanged",
+    "afterSetDeformerLocked",
+    "beforeReplaceWarpDeformerGrid",
+    "onWarpDeformerGridChanged",
+    "afterReplaceWarpDeformerGrid",
+    "beforeSetRotationDeformerBaseAngle",
+    "onRotationDeformerBaseAngleChanged",
+    "afterSetRotationDeformerBaseAngle",
+    "beforeReplaceRotationDeformerForm",
+    "onRotationDeformerFormChanged",
+    "afterReplaceRotationDeformerForm",
+    # ModelFileHooks (12)
+    "beforeCreateModel",
+    "onModelCreated",
+    "afterCreateModel",
+    "beforeOpenModel",
+    "onModelOpened",
+    "afterOpenModel",
+    "beforeSaveModel",
+    "onModelSaved",
+    "afterSaveModel",
+    "beforeCloseModel",
+    "onModelClosed",
+    "afterCloseModel",
+    # AnimationFileHooks (12)
+    "beforeCreateAnimation",
+    "onAnimationCreated",
+    "afterCreateAnimation",
+    "beforeOpenAnimation",
+    "onAnimationOpened",
+    "afterOpenAnimation",
+    "beforeSaveAnimation",
+    "onAnimationSaved",
+    "afterSaveAnimation",
+    "beforeCloseAnimation",
+    "onAnimationClosed",
+    "afterCloseAnimation",
+    # EditorLifecycleHooks (6)
+    "beforeEditorStartup",
+    "onEditorStarted",
+    "afterEditorStartup",
+    "beforeEditorExit",
+    "onEditorExiting",
+    "afterEditorExit",
+    # SemanticOperationHooks (3)
+    "beforeCubismOperation",
+    "onCubismOperationConfirmed",
+    "afterCubismOperation",
+)
+
+
+def _camel_to_snake(name: str) -> str:
+    return _CAMEL_BOUNDARY_RE.sub(r"_\1", name).lower()
+
+
+def _snake_to_camel(name: str) -> str:
+    parts = [p for p in name.split("_") if p]
+    if not parts:
+        return name
+    return parts[0] + "".join(p[:1].upper() + p[1:] for p in parts[1:])
+
+
+def _is_user_defined_member(target: Any, attr_name: str) -> bool:
+    """Returns True if ``attr_name`` is defined by user code rather than a generated SdkObject stub."""
+    if isinstance(target, types.ModuleType):
+        return callable(getattr(target, attr_name, None))
+    inst_dict = getattr(target, "__dict__", None)
+    if isinstance(inst_dict, dict) and attr_name in inst_dict:
+        return callable(inst_dict[attr_name])
+    for cls in type(target).__mro__:
+        if attr_name in cls.__dict__:
+            if cls is object or hasattr(cls, "__turboism_type__"):
+                return False
+            return callable(getattr(target, attr_name, None))
+    return False
+
+
+def _discover_declared_hooks(target: Any) -> dict[str, Callable[..., Any]]:
+    """Discovers user-declared CubismPlugin hook methods on ``target`` keyed by Java method name."""
+    discovered: dict[str, Callable[..., Any]] = {}
+    for java_name in _CUBISM_HOOK_JAVA_NAMES:
+        snake_name = _camel_to_snake(java_name)
+        if _is_user_defined_member(target, snake_name):
+            discovered[java_name] = getattr(target, snake_name)
+        elif _is_user_defined_member(target, java_name):
+            discovered[java_name] = getattr(target, java_name)
+    return discovered
+
+
+def _discover_subscribed_events(target: Any) -> list[tuple[Callable[..., Any], str, SdkEnumValue]]:
+    """Scans ``target`` for ``@subscribe_event`` methods in deterministic order."""
+    found: list[tuple[Callable[..., Any], str, SdkEnumValue]] = []
+    for attr_name in dir(target):
+        if attr_name.startswith("__"):
+            continue
+        member = getattr(target, attr_name, None)
+        event_type_name = getattr(member, "__turboism_subscribe_event__", None)
+        if callable(member) and event_type_name:
+            priority = getattr(member, "__turboism_subscribe_priority__", None)
+            if not isinstance(priority, SdkEnumValue):
+                priority = SdkEnumValue(_EVENT_PRIORITY_TYPE, "NORMAL")
+            found.append((member, str(event_type_name), priority))
+    return found
+
+
+def _normalize_event_priority(priority: Any) -> SdkEnumValue:
+    if priority is None:
+        return SdkEnumValue(_EVENT_PRIORITY_TYPE, "NORMAL")
+    if isinstance(priority, SdkEnumValue):
+        if priority.enum_type != _EVENT_PRIORITY_TYPE or priority.name not in _VALID_EVENT_PRIORITIES:
+            raise ValueError(f"Invalid EventPriority: {priority!r}")
+        return priority
+    if isinstance(priority, str):
+        upper = priority.strip().upper()
+        if upper not in _VALID_EVENT_PRIORITIES:
+            raise ValueError(f"Invalid EventPriority: {priority!r}")
+        return SdkEnumValue(_EVENT_PRIORITY_TYPE, upper)
+    raise ValueError(f"Invalid EventPriority: {priority!r}")
+
+
+def subscribe_event(
+    event_type: type[Any] | str,
+    priority: Any = None,
+) -> Callable[[Callable[..., None]], Callable[..., None]]:
+    """Decorator marking a plugin method as an EventBus subscriber with optional ``EventPriority``."""
     type_name = event_type if isinstance(event_type, str) else getattr(event_type, "__turboism_type__", "")
     if not type_name:
         raise ValueError(f"Invalid SDK event type: {event_type!r}")
+    resolved_priority = _normalize_event_priority(priority)
 
-    def decorator(fn: Callable[[Any], None]) -> Callable[[Any], None]:
+    def decorator(fn: Callable[..., None]) -> Callable[..., None]:
         fn.__turboism_subscribe_event__ = type_name  # type: ignore[attr-defined]
+        fn.__turboism_subscribe_priority__ = resolved_priority  # type: ignore[attr-defined]
         return fn
 
     return decorator
@@ -550,14 +1087,22 @@ def subscribe_event(event_type: type[Any] | str) -> Callable[[Callable[[Any], No
 
 def register_event_subscribers(ctx: Any, target: Any) -> list[Any]:
     """Scans ``target`` for ``@subscribe_event`` methods and subscribes them on ``ctx.event_bus()``."""
+    subscribers = _discover_subscribed_events(target)
+    if not subscribers:
+        return []
     bus = ctx.event_bus()
     registrations: list[Any] = []
-    for attr_name in dir(target):
-        member = getattr(target, attr_name, None)
-        event_type_name = getattr(member, "__turboism_subscribe_event__", None)
-        if callable(member) and event_type_name:
+    for member, event_type_name, priority in subscribers:
+        if isinstance(bus, SdkObject):
+            reg = _invoke_overload(
+                "dev.turboism.sdk.event.EventBus",
+                "subscribe",
+                bus._handle_id,
+                ({"$cls": event_type_name}, priority, member),
+            )
+        else:
             reg = bus.subscribe({"$cls": event_type_name}, member)
-            registrations.append(reg)
+        registrations.append(reg)
     return registrations
 
 
@@ -604,11 +1149,15 @@ class BridgeConnection:
         self._next_req_id = 1
         self._released_handles: list[int] = []
         self._release_lock = threading.Lock()
-        self._callbacks: dict[int, Callable[..., Any]] = {}
+        self._callbacks: dict[int, Any] = {}
+        self._owner_callbacks: dict[str, set[int]] = {}
         self._next_cb_id = 1
         self._cb_lock = threading.Lock()
         self._handle_lock = threading.Lock()
         self._handle_proxies: weakref.WeakValueDictionary[int, SdkObject] = weakref.WeakValueDictionary()
+        self._future_lock = threading.Lock()
+        self._futures: dict[int, SdkFuture] = {}
+        self._early_future_results: dict[int, dict[str, Any]] = {}
         self._shm_ack_lock = threading.Lock()
         self._last_shm_acked_req_id = 0
         self._closed = False
@@ -628,12 +1177,44 @@ class BridgeConnection:
             del self._released_handles[:256]
             return batch
 
-    def register_callback(self, fn: Callable[..., Any]) -> int:
+    def register_callback(self, fn: Any, owner_id: str | None = None) -> int:
+        resolved_owner = owner_id if owner_id is not None else getattr(_THREAD_STATE, "owner_id", None)
         with self._cb_lock:
             cid = self._next_cb_id
             self._next_cb_id += 1
             self._callbacks[cid] = fn
+            if isinstance(resolved_owner, str) and resolved_owner:
+                self._owner_callbacks.setdefault(resolved_owner, set()).add(cid)
             return cid
+
+    def release_owner_callbacks(self, owner_id: str | None) -> int:
+        if not owner_id:
+            return 0
+        with self._cb_lock:
+            cids = self._owner_callbacks.pop(owner_id, None)
+            if not cids:
+                return 0
+            for cid in cids:
+                self._callbacks.pop(cid, None)
+            return len(cids)
+
+    def _register_callback_object(self, val: Any) -> dict[str, int]:
+        method_map: dict[str, int] = {}
+        for attr_name in dir(val):
+            if attr_name.startswith("_"):
+                continue
+            if not _is_user_defined_member(val, attr_name):
+                continue
+            member = getattr(val, attr_name, None)
+            if not callable(member):
+                continue
+            cid = self.register_callback(member)
+            method_map[attr_name] = cid
+            if "_" in attr_name:
+                camel = _snake_to_camel(attr_name)
+                if camel != attr_name and camel not in method_map:
+                    method_map[camel] = cid
+        return method_map
 
     def send_frame(self, frame: dict[str, Any]) -> None:
         releases = self._drain_releases()
@@ -701,19 +1282,13 @@ class BridgeConnection:
         if resp.get("ok"):
             decoded = self.from_wire(resp.get("v"))
             with self._shm_ack_lock:
-                if req_id > self._last_shm_acked_req_id:
-                    self._last_shm_acked_req_id = req_id
+                self._last_shm_acked_req_id = max(self._last_shm_acked_req_id, req_id)
             return decoded
         err = resp.get("err") or {}
         code = str(err.get("code", "SDK_ERROR"))
         msg = str(err.get("msg", "SDK call failed"))
         jtype = str(err.get("type", "java.lang.RuntimeException"))
-        if code == "SCRIPT_CANCELLED":
-            raise ScriptCancelledError(msg)
-        exc_cls = _GENERATED_CLASSES.get(jtype)
-        if isinstance(exc_cls, type) and issubclass(exc_cls, SdkException):
-            raise exc_cls(msg, code=code, java_type=jtype)
-        raise SdkException(msg, code=code, java_type=jtype)
+        raise _build_sdk_exception(code=code, msg=msg, jtype=jtype)
 
     def cancel_pending_for_execution(self, exec_id: str) -> None:
         waiters: list[tuple[threading.Event, list[dict[str, Any]]]] = []
@@ -758,13 +1333,62 @@ class BridgeConnection:
     def commit_transaction_batch(self, label: str, ops: list[dict[str, Any]]) -> Any:
         return self.request("TXB", {"label": label, "ops": ops})
 
+    def cancel_future(self, handle_id: int) -> bool:
+        return bool(self.request("FUT_CANCEL", {"h": int(handle_id)}))
+
+    def _register_or_resolve_future(self, raw: dict[str, Any]) -> SdkFuture:
+        fid = int(raw["$fut"])
+        fut = SdkFuture(fid, self)
+        if raw.get("done"):
+            if raw.get("ok"):
+                fut._complete_ok(raw.get("v"))
+            else:
+                fut._complete_err(raw.get("err") or {})
+            return fut
+        early: dict[str, Any] | None = None
+        with self._future_lock:
+            early = self._early_future_results.pop(fid, None)
+            if early is None:
+                self._futures[fid] = fut
+        if early is not None:
+            if early.get("ok"):
+                fut._complete_ok(early.get("v"))
+            else:
+                fut._complete_err(early.get("err") or {})
+        return fut
+
+    def _handle_future_done_frame(self, frame: dict[str, Any]) -> None:
+        fid = int(frame["h"])
+        with self._future_lock:
+            fut = self._futures.pop(fid, None)
+            if fut is None:
+                self._early_future_results[fid] = frame
+                return
+        if frame.get("ok"):
+            fut._complete_ok(frame.get("v"))
+        else:
+            fut._complete_err(frame.get("err") or {})
+
     def to_wire(self, val: Any) -> Any:
         if val is None or isinstance(val, (bool, int, float, str, bytes, bytearray)):
             return bytes(val) if isinstance(val, bytearray) else val
         if isinstance(val, Path):
             return str(val)
         if isinstance(val, SdkObject):
+            if val._is_uncommitted_tx_handle():
+                return {"$tx_ref": val._tx_ref}
             return {"$h": val._handle_id, "$t": val.__turboism_type__}
+        if isinstance(val, SdkFuture):
+            return {"$h": val._handle_id, "$t": "java.util.concurrent.CompletionStage"}
+        if isinstance(val, BaseException):
+            err_env: dict[str, Any] = {
+                "$err": getattr(val, "java_type", "") or type(val).__name__,
+                "msg": str(val),
+                "pyType": type(val).__name__,
+            }
+            if isinstance(val, SdkException):
+                err_env["code"] = val.code
+            return err_env
         if isinstance(val, SdkEnumValue):
             return {"$e": val.enum_type, "v": val.name}
         if isinstance(val, SdkRecord) and is_dataclass(val):
@@ -794,14 +1418,38 @@ class BridgeConnection:
                 "sh": list(val.shape),
             }
         if callable(val):
+            if isinstance(
+                val,
+                (
+                    types.FunctionType,
+                    types.MethodType,
+                    types.BuiltinFunctionType,
+                    types.BuiltinMethodType,
+                    functools.partial,
+                ),
+            ):
+                cid = self.register_callback(val)
+                return {"$cb": cid}
+            method_map = self._register_callback_object(val)
+            if method_map:
+                return {"$cbm": method_map}
             cid = self.register_callback(val)
             return {"$cb": cid}
         if isinstance(val, (list, tuple, set)):
             return [self.to_wire(x) for x in val]
         if isinstance(val, dict):
-            if "$cls" in val or "$h" in val or "$r" in val or "$e" in val:
+            if any(
+                tag in val
+                for tag in ("$cls", "$h", "$r", "$e", "$err", "$map", "$tx_ref", "$fut", "$shm", "$arr", "$cb", "$cbm")
+            ):
                 return val
-            return {str(k): self.to_wire(v) for k, v in val.items()}
+            all_plain_str_keys = all(isinstance(k, str) and k not in _RESERVED_WIRE_TAGS for k in val)
+            if all_plain_str_keys:
+                return {k: self.to_wire(v) for k, v in val.items()}
+            return {"$map": [[self.to_wire(k), self.to_wire(v)] for k, v in val.items()]}
+        method_map = self._register_callback_object(val)
+        if method_map:
+            return {"$cbm": method_map}
         raise TypeError(f"Cannot marshal value to SDK wire format: {val!r}")
 
     def from_wire(self, raw: Any) -> Any:
@@ -810,6 +1458,20 @@ class BridgeConnection:
         if isinstance(raw, list):
             return [self.from_wire(x) for x in raw]
         if isinstance(raw, dict):
+            if "$fut" in raw:
+                return self._register_or_resolve_future(raw)
+            if "$map" in raw and isinstance(raw["$map"], list):
+                out_map: dict[Any, Any] = {}
+                for pair in raw["$map"]:
+                    if isinstance(pair, list) and len(pair) == 2:
+                        out_map[self.from_wire(pair[0])] = self.from_wire(pair[1])
+                return out_map
+            if "$err" in raw:
+                return _build_sdk_exception(
+                    code=str(raw.get("code", "SDK_ERROR")),
+                    msg=str(raw.get("msg", "")),
+                    jtype=str(raw.get("$err", "java.lang.RuntimeException")),
+                )
             if "$h" in raw:
                 hid = int(raw["$h"])
                 tname = str(raw.get("$t", ""))
@@ -854,7 +1516,7 @@ class BridgeConnection:
             if "$cls" in raw:
                 cname = str(raw["$cls"])
                 return _GENERATED_CLASSES.get(cname, cname)
-            return {k: self.from_wire(v) for k, v in raw.items()}
+            return {self.from_wire(k): self.from_wire(v) for k, v in raw.items()}
         return raw
 
     def dispatch_loop(
@@ -889,6 +1551,8 @@ class BridgeConnection:
                     threading.Thread(target=plugin_handler, args=(frame,), daemon=True).start()
                 elif ftype == "CB":
                     threading.Thread(target=self._handle_callback_frame, args=(frame,), daemon=True).start()
+                elif ftype == "FUT_DONE":
+                    self._handle_future_done_frame(frame)
                 elif ftype == "PING":
                     self.send_frame({"t": "PONG", "id": frame.get("id", 0)})
                 elif ftype == "SHUTDOWN":
@@ -903,18 +1567,52 @@ class BridgeConnection:
                 self._pending.clear()
             for evt, _box, _eid in waiters:
                 evt.set()
+            with self._future_lock:
+                pending_futs = list(self._futures.values())
+                self._futures.clear()
+                self._early_future_results.clear()
+            close_err = {
+                "code": "BRIDGE_CLOSED",
+                "msg": "Bridge connection closed while awaiting async future.",
+                "type": "java.io.IOException",
+            }
+            for fut in pending_futs:
+                fut._complete_err(close_err)
 
     def _handle_callback_frame(self, frame: dict[str, Any]) -> None:
         cb_id = int(frame["cb"])
         req_id = frame.get("id")
+        method_name = frame.get("m")
         one_way = bool(frame.get("async", True))
         ctx_handle = frame.get("ctx")
         owner_id = frame.get("owner")
         with self._cb_lock:
-            fn = self._callbacks.get(cb_id)
-        if fn is None:
+            target = self._callbacks.get(cb_id)
+        if target is None:
             if not one_way and req_id is not None:
                 self.send_frame({"t": "CBR", "id": req_id, "ok": False, "msg": f"Unknown callback {cb_id}"})
+            return
+        fn: Callable[..., Any] | None
+        if callable(target):
+            fn = target
+        elif isinstance(method_name, str) and method_name:
+            snake_name = _camel_to_snake(method_name)
+            candidate = getattr(target, snake_name, None)
+            if not callable(candidate):
+                candidate = getattr(target, method_name, None)
+            fn = candidate if callable(candidate) else None
+        else:
+            fn = None
+        if fn is None:
+            if not one_way and req_id is not None:
+                self.send_frame(
+                    {
+                        "t": "CBR",
+                        "id": req_id,
+                        "ok": False,
+                        "msg": f"Callback {cb_id} does not implement method {method_name!r}",
+                    }
+                )
             return
         _THREAD_STATE.connection = self
         _THREAD_STATE.exec_id = None
@@ -1099,8 +1797,18 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                 _THREAD_STATE.stderr_buf = None
 
         plugins: dict[str, tuple[Any, Any, str | None]] = {}
+        plugin_event_regs: dict[str, list[Any]] = {}
         plugins_lock = threading.Lock()
         plugin_gen = [0]
+
+        def close_plugin_event_regs(plugin_key: str) -> None:
+            with plugins_lock:
+                regs = plugin_event_regs.pop(plugin_key, None)
+            if not regs:
+                return
+            for reg in reversed(regs):
+                with contextlib.suppress(Exception):
+                    reg.close()
 
         def resolve_plugin_target(mod: Any, symbol: str) -> Any:
             if symbol:
@@ -1116,6 +1824,8 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
             plugin_cls = getattr(mod, "Plugin", None)
             if isinstance(plugin_cls, type):
                 return plugin_cls()
+            if _discover_declared_hooks(mod) or _discover_subscribed_events(mod):
+                return mod
             raise ValueError(
                 "Python plugin module must define init/enable/disable/shutdown functions, create_plugin(), or a Plugin class"
             )
@@ -1154,7 +1864,21 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                     init_fn = getattr(target, "init", None)
                     if callable(init_fn):
                         init_fn(ctx_obj)
-                    conn.send_frame({"t": "PL_RES", "id": req_id, "ok": True})
+                    declared_hooks = _discover_declared_hooks(target)
+                    hook_ids = {
+                        java_name: conn.register_callback(hook_fn, owner_id=owner_id)
+                        for java_name, hook_fn in declared_hooks.items()
+                    }
+                    subscribed_types = sorted({etype for _fn, etype, _prio in _discover_subscribed_events(target)})
+                    conn.send_frame(
+                        {
+                            "t": "PL_RES",
+                            "id": req_id,
+                            "ok": True,
+                            "hooks": hook_ids,
+                            "subscribedEvents": subscribed_types,
+                        }
+                    )
                 elif ftype == "PL_ENABLE":
                     with plugins_lock:
                         entry = plugins.get(plugin_key)
@@ -1163,6 +1887,11 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                     target, ctx_obj, owner_id = entry
                     _THREAD_STATE.context = ctx_obj
                     _THREAD_STATE.owner_id = owner_id
+                    close_plugin_event_regs(plugin_key)
+                    regs = register_event_subscribers(ctx_obj, target)
+                    if regs:
+                        with plugins_lock:
+                            plugin_event_regs[plugin_key] = regs
                     enable_fn = getattr(target, "enable", None)
                     if callable(enable_fn):
                         enable_fn()
@@ -1174,6 +1903,7 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                         target, ctx_obj, owner_id = entry
                         _THREAD_STATE.context = ctx_obj
                         _THREAD_STATE.owner_id = owner_id
+                        close_plugin_event_regs(plugin_key)
                         disable_fn = getattr(target, "disable", None)
                         if callable(disable_fn):
                             disable_fn()
@@ -1185,9 +1915,13 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                         target, ctx_obj, owner_id = entry
                         _THREAD_STATE.context = ctx_obj
                         _THREAD_STATE.owner_id = owner_id
-                        shutdown_fn = getattr(target, "shutdown", None)
-                        if callable(shutdown_fn):
-                            shutdown_fn()
+                        close_plugin_event_regs(plugin_key)
+                        try:
+                            shutdown_fn = getattr(target, "shutdown", None)
+                            if callable(shutdown_fn):
+                                shutdown_fn()
+                        finally:
+                            conn.release_owner_callbacks(owner_id)
                     conn.send_frame({"t": "PL_RES", "id": req_id, "ok": True})
             except SdkException as sdk_err:
                 conn.send_frame(
