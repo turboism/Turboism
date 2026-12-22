@@ -10,9 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
-import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
-import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
@@ -75,17 +73,16 @@ public final class FileChooserHistoryNativeMethodTransformer implements ClassFil
             final Class<?> classBeingRedefined,
             final ProtectionDomain protectionDomain,
             final byte[] classfileBuffer) {
-        if (classfileBuffer == null
-                || (expectedClassLoader != null && loader != expectedClassLoader)
-                || !ownerInternalName.equals(className)) {
+        if (!HostClassWriters.matchesOptionalLoaderTarget(
+                ownerInternalName, className, expectedClassLoader, loader, classfileBuffer)) {
             return null;
         }
         final boolean[] transformed = {false};
         final List<FileChooserHistoryHostProfile.SaveDialogMethod> matched = new ArrayList<>();
-        final ClassReader reader = new ClassReader(classfileBuffer);
-        final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
-        reader.accept(
-                new ClassVisitor(Opcodes.ASM9, writer) {
+        final byte[] transformedBytes = HostClassWriters.rewriteClass(
+                classfileBuffer,
+                loader,
+                writer -> new ClassVisitor(Opcodes.ASM9, writer) {
                     @Override
                     public MethodVisitor visitMethod(
                             final int access,
@@ -105,11 +102,10 @@ public final class FileChooserHistoryNativeMethodTransformer implements ClassFil
                         return instrument(delegate, method, validationDialogShim);
                     }
                 },
-                ClassReader.EXPAND_FRAMES);
-        if (!transformed[0]) {
+                () -> transformed[0]);
+        if (transformedBytes == null) {
             return null;
         }
-        final byte[] transformedBytes = writer.toByteArray();
         for (FileChooserHistoryHostProfile.SaveDialogMethod method : matched) {
             transformedMethod.accept(method);
         }

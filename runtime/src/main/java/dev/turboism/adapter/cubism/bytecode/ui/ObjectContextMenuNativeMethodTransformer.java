@@ -7,9 +7,7 @@ import dev.turboism.sdk.ui.context.ContextMenuRegistry.Location;
 import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
 import java.util.Objects;
-import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
-import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
@@ -76,10 +74,10 @@ public final class ObjectContextMenuNativeMethodTransformer implements ClassFile
 
     private byte[] transformMatched(final String className, final byte[] classfileBuffer) {
         final int[] returnPoints = {0};
-        final ClassReader reader = new ClassReader(classfileBuffer);
-        final ClassWriter writer = HostClassWriters.newFrameWriter(reader, expectedClassLoader);
-        reader.accept(
-                new ClassVisitor(Opcodes.ASM9, writer) {
+        final byte[] transformed = HostClassWriters.rewriteClass(
+                classfileBuffer,
+                expectedClassLoader,
+                writer -> new ClassVisitor(Opcodes.ASM9, writer) {
                     @Override
                     public MethodVisitor visitMethod(
                             final int access,
@@ -159,11 +157,11 @@ public final class ObjectContextMenuNativeMethodTransformer implements ClassFile
                         };
                     }
                 },
-                ClassReader.EXPAND_FRAMES);
-        if (returnPoints[0] == 1) {
+                () -> returnPoints[0] == 1);
+        if (transformed != null) {
             dev.turboism.runtime.log.RuntimeDiagnostics.info(
                     "context-menu", "Context-menu transform applied to " + className);
-            return writer.toByteArray();
+            return transformed;
         }
         dev.turboism.runtime.log.RuntimeDiagnostics.warn(
                 "context-menu", "Context-menu binding found " + returnPoints[0] + " return points in " + className);

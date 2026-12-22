@@ -2,8 +2,8 @@ package dev.turboism.adapter.cubism.optimization.atlas;
 
 import static org.objectweb.asm.Opcodes.*;
 
+import dev.turboism.adapter.cubism.optimization.ModuleClassFileTransformer;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
-import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -17,7 +17,7 @@ import org.objectweb.asm.Type;
  * {@code TAE__EditLayer_ModelImage}, {@code TAE_ModelImageList}, {@code graphics3d.type.d},
  * {@code atlasEditor.impl.g}, and {@code doc.model.texture.r}.
  */
-public final class TextureAtlasUiListTransformer implements ClassFileTransformer {
+public final class TextureAtlasUiListTransformer implements ModuleClassFileTransformer {
 
     public static final String EDIT_LAYER_MODEL_IMAGE =
             "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/TAE__EditLayer_ModelImage";
@@ -58,16 +58,6 @@ public final class TextureAtlasUiListTransformer implements ClassFileTransformer
     private static final String SYSTEM_GC = "gc";
     private static final String GET_ALL_DRAWABLES = "getAllDrawables";
     private static final int PATH_MIN_CAPACITY = 20;
-
-    @Override
-    public byte[] transform(
-            final ClassLoader loader,
-            final String className,
-            final Class<?> classBeingRedefined,
-            final ProtectionDomain protectionDomain,
-            final byte[] classfileBuffer) {
-        return transform(null, loader, className, classBeingRedefined, protectionDomain, classfileBuffer);
-    }
 
     @Override
     public byte[] transform(

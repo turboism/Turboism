@@ -1,9 +1,9 @@
 package dev.turboism.adapter.cubism.optimization.triangulation;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.TransformOutcome;
 import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
-import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Exact-selector transformer for the host triangulator's constant hash.
@@ -31,19 +31,18 @@ public final class MeshTriangulationHashTransformer implements ClassFileTransfor
 
     private final MeshTriangulationHashPatcher patcher =
             new MeshTriangulationHashPatcher(TARGET_INTERNAL_NAME, POINT_DESCRIPTOR);
-    private final AtomicReference<Outcome> outcome = new AtomicReference<>(Outcome.NONE);
-    private final AtomicReference<String> diagnostic = new AtomicReference<>("");
+    private final TransformOutcome<Outcome> outcome = new TransformOutcome<>(Outcome.NONE);
 
     public MeshTriangulationHashTransformer() {}
 
     /** Latest observed outcome; {@code NONE} until the target class has been defined. */
     public Outcome outcome() {
-        return outcome.get();
+        return outcome.outcome();
     }
 
     /** Human-readable detail for a non-clean outcome, or the empty string. */
     public String diagnostic() {
-        return diagnostic.get();
+        return outcome.diagnostic();
     }
 
     @Override
@@ -59,8 +58,7 @@ public final class MeshTriangulationHashTransformer implements ClassFileTransfor
             outcome.set(Outcome.PATCHED);
             return patched;
         } catch (MeshTriangulationHashPatcher.NotApplicable rejected) {
-            outcome.set(Outcome.SHAPE_REJECTED);
-            diagnostic.set(rejected.getMessage());
+            outcome.record(Outcome.SHAPE_REJECTED, rejected.getMessage());
             return null;
         }
     }

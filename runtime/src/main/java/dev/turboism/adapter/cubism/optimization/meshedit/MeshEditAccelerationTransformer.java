@@ -1,11 +1,11 @@
 package dev.turboism.adapter.cubism.optimization.meshedit;
 
+import dev.turboism.adapter.cubism.optimization.TransformOutcome;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Coordinates fail-closed premain bytecode acceleration for Cubism interactive mesh-edit
@@ -44,8 +44,7 @@ public final class MeshEditAccelerationTransformer implements ClassFileTransform
         SHAPE_REJECTED
     }
 
-    private final AtomicReference<Outcome> lastOutcome = new AtomicReference<>(Outcome.NOT_APPLICABLE);
-    private final AtomicReference<String> lastDiagnostic = new AtomicReference<>("");
+    private final TransformOutcome<Outcome> lastOutcome = new TransformOutcome<>(Outcome.NOT_APPLICABLE);
     private final Map<String, Outcome> outcomes = new ConcurrentHashMap<>();
     private final Map<String, String> diagnostics = new ConcurrentHashMap<>();
 
@@ -58,7 +57,7 @@ public final class MeshEditAccelerationTransformer implements ClassFileTransform
      * @return latest recorded {@link Outcome}
      */
     public Outcome outcome() {
-        return lastOutcome.get();
+        return lastOutcome.outcome();
     }
 
     /**
@@ -67,7 +66,7 @@ public final class MeshEditAccelerationTransformer implements ClassFileTransform
      * @return failure reason or empty string on success
      */
     public String diagnostic() {
-        return lastDiagnostic.get();
+        return lastOutcome.diagnostic();
     }
 
     /**
@@ -126,8 +125,7 @@ public final class MeshEditAccelerationTransformer implements ClassFileTransform
             }
             outcomes.put(className, Outcome.PATCHED);
             diagnostics.put(className, "");
-            lastOutcome.set(Outcome.PATCHED);
-            lastDiagnostic.set("");
+            lastOutcome.record(Outcome.PATCHED, "");
             return patched;
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
@@ -140,7 +138,6 @@ public final class MeshEditAccelerationTransformer implements ClassFileTransform
         final String safeMessage = message == null ? "" : message;
         outcomes.put(className, Outcome.SHAPE_REJECTED);
         diagnostics.put(className, safeMessage);
-        lastOutcome.set(Outcome.SHAPE_REJECTED);
-        lastDiagnostic.set(safeMessage);
+        lastOutcome.record(Outcome.SHAPE_REJECTED, safeMessage);
     }
 }

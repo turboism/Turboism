@@ -2,8 +2,8 @@ package dev.turboism.adapter.cubism.optimization.atlas;
 
 import static org.objectweb.asm.Opcodes.*;
 
+import dev.turboism.adapter.cubism.optimization.ModuleClassFileTransformer;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
-import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -16,7 +16,7 @@ import org.objectweb.asm.Type;
  * Rewrites {@code editableMesh.b} to extract contours in {@code O(V + E)} and merge post-solve
  * triangle edges in {@code O(E + T)}.
  */
-public final class TextureAtlasMeshSolverTransformer implements ClassFileTransformer {
+public final class TextureAtlasMeshSolverTransformer implements ModuleClassFileTransformer {
 
     static final String MESH_PACKAGE = "com/live2d/graphics3d/editableMesh/";
     static final String MESH_OPS = MESH_PACKAGE + OptimizationHostNames.MESH_OPS;
@@ -47,16 +47,6 @@ public final class TextureAtlasMeshSolverTransformer implements ClassFileTransfo
     private static final int EXPECTED_ADD_EDGE_SITES = 3;
     private static final int TRIS_SLOT = 6;
     private static final int PROGRESS_SLOT = 4;
-
-    @Override
-    public byte[] transform(
-            final ClassLoader loader,
-            final String className,
-            final Class<?> classBeingRedefined,
-            final ProtectionDomain protectionDomain,
-            final byte[] bytes) {
-        return transform(null, loader, className, classBeingRedefined, protectionDomain, bytes);
-    }
 
     @Override
     public byte[] transform(

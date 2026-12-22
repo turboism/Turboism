@@ -1,12 +1,12 @@
 package dev.turboism.adapter.cubism.editor.history;
 
+import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.internal.Requirements;
 import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
 import java.util.function.Consumer;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
-import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
@@ -66,97 +66,80 @@ public final class NativeEditBeginTransformer implements ClassFileTransformer {
             final Class<?> classBeingRedefined,
             final ProtectionDomain protectionDomain,
             final byte[] classfileBuffer) {
-        if (!ownerInternalName.equals(className)
-                || classfileBuffer == null
-                || (expectedClassLoader != null && loader != expectedClassLoader)) {
+        if (!HostClassWriters.matchesOptionalLoaderTarget(
+                ownerInternalName, className, expectedClassLoader, loader, classfileBuffer)) {
             return null;
         }
-        final boolean[] transformed = {false};
-        final ClassReader reader = new ClassReader(classfileBuffer);
+        final ClassReader reader = HostClassWriters.newClassReader(classfileBuffer);
         if (!hasUninstrumentedInstanceEntry(reader)) {
             return null;
         }
-        final ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS) {
-            @Override
-            protected ClassLoader getClassLoader() {
-                return loader == null ? super.getClassLoader() : loader;
-            }
-        };
-        reader.accept(
-                new ClassVisitor(Opcodes.ASM9, writer) {
-                    @Override
-                    public MethodVisitor visitMethod(
-                            final int access,
-                            final String name,
-                            final String methodDescriptor,
-                            final String signature,
-                            final String[] exceptions) {
-                        final MethodVisitor delegate =
-                                super.visitMethod(access, name, methodDescriptor, signature, exceptions);
-                        if (!methodName.equals(name) || !descriptor.equals(methodDescriptor)) {
-                            return delegate;
+        final boolean[] transformed = {false};
+        final byte[] result = HostClassWriters.rewriteMethod(
+                reader,
+                loader,
+                methodName,
+                descriptor,
+                delegate -> {
+                    transformed[0] = true;
+                    return new MethodVisitor(Opcodes.ASM9, delegate) {
+                        @Override
+                        public void visitCode() {
+                            super.visitCode();
+                            // The receiver is a static property so the host class needs no reference
+                            // to any Turboism type: the transformation links against the JDK only.
+                            final Label receiver = new Label();
+                            final Label done = new Label();
+                            final Label start = new Label();
+                            final Label end = new Label();
+                            final Label failure = new Label();
+                            visitTryCatchBlock(start, end, failure, "java/lang/Throwable");
+                            visitLabel(start);
+                            visitMethodInsn(
+                                    Opcodes.INVOKESTATIC,
+                                    "java/lang/System",
+                                    "getProperties",
+                                    "()Ljava/util/Properties;",
+                                    false);
+                            visitLdcInsn(callbackKey);
+                            visitMethodInsn(
+                                    Opcodes.INVOKEVIRTUAL,
+                                    "java/util/Properties",
+                                    "get",
+                                    "(Ljava/lang/Object;)Ljava/lang/Object;",
+                                    false);
+                            visitInsn(Opcodes.DUP);
+                            visitTypeInsn(Opcodes.INSTANCEOF, "java/util/function/Consumer");
+                            visitJumpInsn(Opcodes.IFNE, receiver);
+                            visitInsn(Opcodes.POP);
+                            visitJumpInsn(Opcodes.GOTO, end);
+                            visitLabel(receiver);
+                            visitTypeInsn(Opcodes.CHECKCAST, "java/util/function/Consumer");
+                            // Slot 1 is the declared edit name; slot 0 is the receiver instance.
+                            visitVarInsn(Opcodes.ALOAD, 1);
+                            visitMethodInsn(
+                                    Opcodes.INVOKEINTERFACE,
+                                    "java/util/function/Consumer",
+                                    "accept",
+                                    "(Ljava/lang/Object;)V",
+                                    true);
+                            visitLabel(end);
+                            visitJumpInsn(Opcodes.GOTO, done);
+                            visitLabel(failure);
+                            visitInsn(Opcodes.POP);
+                            visitLabel(done);
                         }
-                        transformed[0] = true;
-                        return new MethodVisitor(Opcodes.ASM9, delegate) {
-                            @Override
-                            public void visitCode() {
-                                super.visitCode();
-                                // The receiver is a static property so the host class needs no reference
-                                // to any Turboism type: the transformation links against the JDK only.
-                                final Label receiver = new Label();
-                                final Label done = new Label();
-                                final Label start = new Label();
-                                final Label end = new Label();
-                                final Label failure = new Label();
-                                visitTryCatchBlock(start, end, failure, "java/lang/Throwable");
-                                visitLabel(start);
-                                visitMethodInsn(
-                                        Opcodes.INVOKESTATIC,
-                                        "java/lang/System",
-                                        "getProperties",
-                                        "()Ljava/util/Properties;",
-                                        false);
-                                visitLdcInsn(callbackKey);
-                                visitMethodInsn(
-                                        Opcodes.INVOKEVIRTUAL,
-                                        "java/util/Properties",
-                                        "get",
-                                        "(Ljava/lang/Object;)Ljava/lang/Object;",
-                                        false);
-                                visitInsn(Opcodes.DUP);
-                                visitTypeInsn(Opcodes.INSTANCEOF, "java/util/function/Consumer");
-                                visitJumpInsn(Opcodes.IFNE, receiver);
-                                visitInsn(Opcodes.POP);
-                                visitJumpInsn(Opcodes.GOTO, end);
-                                visitLabel(receiver);
-                                visitTypeInsn(Opcodes.CHECKCAST, "java/util/function/Consumer");
-                                // Slot 1 is the declared edit name; slot 0 is the receiver instance.
-                                visitVarInsn(Opcodes.ALOAD, 1);
-                                visitMethodInsn(
-                                        Opcodes.INVOKEINTERFACE,
-                                        "java/util/function/Consumer",
-                                        "accept",
-                                        "(Ljava/lang/Object;)V",
-                                        true);
-                                visitLabel(end);
-                                visitJumpInsn(Opcodes.GOTO, done);
-                                visitLabel(failure);
-                                visitInsn(Opcodes.POP);
-                                visitLabel(done);
-                            }
 
-                            @Override
-                            public void visitMaxs(final int maxStack, final int maxLocals) {
-                                super.visitMaxs(maxStack + 3, maxLocals);
-                            }
-                        };
-                    }
+                        @Override
+                        public void visitMaxs(final int maxStack, final int maxLocals) {
+                            super.visitMaxs(maxStack + 3, maxLocals);
+                        }
+                    };
                 },
-                ClassReader.EXPAND_FRAMES);
-        if (!transformed[0]) {
+                () -> transformed[0]);
+        if (result == null) {
             return null;
         }
-        final byte[] result = writer.toByteArray();
         successfulTransformations.incrementAndGet();
         return result;
     }

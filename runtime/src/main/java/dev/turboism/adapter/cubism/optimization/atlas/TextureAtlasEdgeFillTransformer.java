@@ -2,8 +2,8 @@ package dev.turboism.adapter.cubism.optimization.atlas;
 
 import static org.objectweb.asm.Opcodes.*;
 
+import dev.turboism.adapter.cubism.optimization.ModuleClassFileTransformer;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
-import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -18,7 +18,7 @@ import org.objectweb.asm.Type;
  * <p>Falls back directly to the native method body whenever the underlying raster buffer is not
  * {@code DataBufferInt}. Transformation is idempotent across chained instrumentation runs.</p>
  */
-public final class TextureAtlasEdgeFillTransformer implements ClassFileTransformer {
+public final class TextureAtlasEdgeFillTransformer implements ModuleClassFileTransformer {
 
     public static final String TARGET = OptimizationHostNames.TEXTURE_ATLAS_EDGE_FILL_TARGET;
     private static final String EDGE_FILL_METHOD = OptimizationHostNames.EDGE_FILL_METHOD;
@@ -29,16 +29,6 @@ public final class TextureAtlasEdgeFillTransformer implements ClassFileTransform
     private static final String BUFFER_HELPER = OptimizationHostNames.BUFFER_HELPER;
     private static final String BUFFER_EXTRACT = OptimizationHostNames.BUFFER_EXTRACT;
     private static final int FALLBACK_GREY_PIXEL = 0x0080_8080;
-
-    @Override
-    public byte[] transform(
-            final ClassLoader loader,
-            final String className,
-            final Class<?> classBeingRedefined,
-            final ProtectionDomain protectionDomain,
-            final byte[] classfileBuffer) {
-        return transform(null, loader, className, classBeingRedefined, protectionDomain, classfileBuffer);
-    }
 
     @Override
     public byte[] transform(

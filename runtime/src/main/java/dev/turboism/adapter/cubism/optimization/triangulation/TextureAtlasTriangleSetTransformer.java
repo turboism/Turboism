@@ -1,12 +1,12 @@
 package dev.turboism.adapter.cubism.optimization.triangulation;
 
+import dev.turboism.adapter.cubism.optimization.ModuleClassFileTransformer;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.core.reflect.CodeSources;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.io.IOException;
 import java.io.InputStream;
-import java.lang.instrument.ClassFileTransformer;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
 import java.util.zip.ZipEntry;
@@ -20,7 +20,7 @@ import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
 
 /** Substitutes the backing collection of reviewed native triangle lists. */
-public final class TextureAtlasTriangleSetTransformer implements ClassFileTransformer {
+public final class TextureAtlasTriangleSetTransformer implements ModuleClassFileTransformer {
     private static final String OWNER = TriangulationEdgeIndexPatcher.OWNER;
     private static final String SET_FIELD = TriangulationEdgeIndexPatcher.SET_FIELD;
     private static final String SET_TYPE = "Ljava/util/LinkedHashSet;";
@@ -90,16 +90,6 @@ public final class TextureAtlasTriangleSetTransformer implements ClassFileTransf
         } catch (IOException | RuntimeException unsupported) {
             return null;
         }
-    }
-
-    @Override
-    public byte[] transform(
-            final ClassLoader loader,
-            final String className,
-            final Class<?> classBeingRedefined,
-            final ProtectionDomain protectionDomain,
-            final byte[] bytes) {
-        return transform(null, loader, className, classBeingRedefined, protectionDomain, bytes);
     }
 
     byte[] transformReviewed(

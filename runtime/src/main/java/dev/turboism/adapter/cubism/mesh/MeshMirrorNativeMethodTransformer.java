@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.mesh;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
+import dev.turboism.adapter.cubism.optimization.TransformOutcome;
 import dev.turboism.core.reflect.CodeSources;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.instrument.ClassFileTransformer;
@@ -34,7 +35,7 @@ public final class MeshMirrorNativeMethodTransformer implements ClassFileTransfo
     private final Instrumentation helperInstrumentation;
     private final Consumer<String> diagnostic;
     private final AtomicReference<ClassLoader> admittedClassLoader = new AtomicReference<>();
-    private final AtomicReference<Outcome> outcome = new AtomicReference<>(Outcome.NONE);
+    private final TransformOutcome<Outcome> outcome = new TransformOutcome<>(Outcome.NONE);
     private final Set<String> transformedOwners = ConcurrentHashMap.newKeySet();
     private final Map<String, byte[]> admittedDefinitions = new ConcurrentHashMap<>();
     private final AtomicBoolean active = new AtomicBoolean(true);
@@ -126,10 +127,10 @@ public final class MeshMirrorNativeMethodTransformer implements ClassFileTransfo
         final int[] legacyAxisCalls = {0};
         final boolean[] legacyAxisInjected = {false};
         try {
-            final ClassReader reader = new ClassReader(classfileBuffer);
-            final ClassWriter writer = HostClassWriters.newFrameWriter(reader, admittedClassLoader.get());
-            reader.accept(
-                    new ClassVisitor(Opcodes.ASM9, writer) {
+            final byte[] transformedBytes = HostClassWriters.rewriteClass(
+                    classfileBuffer,
+                    admittedClassLoader.get(),
+                    writer -> new ClassVisitor(Opcodes.ASM9, writer) {
                         @Override
                         public MethodVisitor visitMethod(
                                 final int access,
@@ -390,7 +391,9 @@ public final class MeshMirrorNativeMethodTransformer implements ClassFileTransfo
                             };
                         }
                     },
-                    ClassReader.EXPAND_FRAMES);
+                    () -> transformed[0]
+                            && (!isLinkedDeletionOwner(className) || linkedInjected[0])
+                            && (!isLegacyAxisDrawOwner(className) || legacyAxisInjected[0]));
             if (!transformed[0]) {
                 outcome(Outcome.TARGET_UNCHANGED, "MESH_MIRROR_TARGET_UNCHANGED owner=" + className);
                 return null;
@@ -411,7 +414,6 @@ public final class MeshMirrorNativeMethodTransformer implements ClassFileTransfo
                         "MESH_MIRROR_LEGACY_AXIS_DRAW_NOT_INJECTED owner=" + className);
                 return null;
             }
-            final byte[] transformedBytes = writer.toByteArray();
             outcome(Outcome.TARGET_TRANSFORMED, "MESH_MIRROR_TARGET_TRANSFORMED owner=" + className);
             if (!active.get()) return null;
             admittedDefinitions.putIfAbsent(className, normalizedDefinition(classfileBuffer));
@@ -430,12 +432,12 @@ public final class MeshMirrorNativeMethodTransformer implements ClassFileTransfo
 
     /** @return the latest fail-closed transformation outcome */
     public Outcome outcome() {
-        return outcome.get();
+        return outcome.outcome();
     }
 
     /** @return whether the exact target method was transformed successfully */
     public boolean targetTransformed() {
-        return active.get() && outcome.get() == Outcome.TARGET_TRANSFORMED;
+        return active.get() && outcome.outcome() == Outcome.TARGET_TRANSFORMED;
     }
 
     /** @return internal names of targets that received a successful transformation */
