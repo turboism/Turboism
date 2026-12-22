@@ -2,6 +2,7 @@ package dev.turboism.distribution;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import dev.turboism.core.io.StrictUtf8;
 import dev.turboism.runtime.json.RuntimeJson;
 import java.io.IOException;
 import java.io.InputStream;
@@ -21,11 +22,7 @@ final class ManifestReader {
     static JsonNode read(InputStream input) throws IOException, DistributionValidationException {
         byte[] bytes = dev.turboism.sdk.io.BoundedInput.readNBytes(
                 input, MAX_BYTES, () -> problem("MANIFEST_TOO_LARGE", "Manifest exceeds limit", NAME));
-        require(
-                bytes.length < 3 || (bytes[0] & 255) != 0xef || (bytes[1] & 255) != 0xbb || (bytes[2] & 255) != 0xbf,
-                "MANIFEST_BOM",
-                "UTF-8 BOM is forbidden",
-                NAME);
+        require(!StrictUtf8.hasBom(bytes), "MANIFEST_BOM", "UTF-8 BOM is forbidden", NAME);
         JsonNode root;
         try {
             root = JSON.readTree(bytes);

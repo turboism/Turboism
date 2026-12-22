@@ -3,6 +3,7 @@ package dev.turboism.pluginmanagement;
 import dev.turboism.core.descriptor.CubismVersionSidecar;
 import dev.turboism.core.descriptor.CubismVersionSidecar.Read;
 import dev.turboism.core.descriptor.PluginDescriptorParser;
+import dev.turboism.core.io.StrictUtf8;
 import dev.turboism.i18n.LocalizationDiagnosticSink;
 import dev.turboism.i18n.RuntimePluginLocalization;
 import dev.turboism.internal.core.CorePluginManagement;
@@ -11,7 +12,6 @@ import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.net.URL;
 import java.net.URLClassLoader;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -244,12 +244,7 @@ record PluginArchiveMetadata(
             output.write(buffer, 0, count);
         }
         try {
-            return Optional.of(StandardCharsets.UTF_8
-                    .newDecoder()
-                    .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
-                    .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
-                    .decode(java.nio.ByteBuffer.wrap(output.toByteArray()))
-                    .toString());
+            return Optional.of(StrictUtf8.decodeStrict(output.toByteArray()));
         } catch (java.nio.charset.CharacterCodingException invalidUtf8) {
             return Optional.empty();
         }

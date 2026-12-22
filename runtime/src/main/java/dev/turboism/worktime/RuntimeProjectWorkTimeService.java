@@ -7,6 +7,8 @@ import dev.turboism.adapter.cubism.HostSnapshotSource;
 import dev.turboism.adapter.cubism.HostSnapshots;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.io.DurableFile;
+import dev.turboism.core.io.RecoveryBackups;
+import dev.turboism.core.io.WriteOptions;
 import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.core.runtime.RuntimeTimerHandle;
 import dev.turboism.core.runtime.RuntimeTimerSubmission;
@@ -64,7 +66,7 @@ public final class RuntimeProjectWorkTimeService implements ProjectWorkTimeServi
      * Suffix of the single bounded recovery image kept when the stored document can no longer be
      * read as the current {@link #FORMAT}. Rewritten rather than appended, so retention is one.
      */
-    static final String CORRUPT_SUFFIX = ".corrupt.bak";
+    static final String CORRUPT_SUFFIX = RecoveryBackups.SUFFIX;
 
     private static final String FORMAT = "turboism.project-work-time/v1";
     private static final String DIAGNOSTIC_COMPONENT = "project-work-time";
@@ -553,37 +555,20 @@ public final class RuntimeProjectWorkTimeService implements ProjectWorkTimeServi
      * is exactly one image and the copy is best effort: it never blocks or fails the save.</p>
      */
     private void preserveUnreadableState() {
-        final byte[] existing;
-        try {
-            if (!Files.isRegularFile(persistenceFile, LinkOption.NOFOLLOW_LINKS)
-                    || Files.size(persistenceFile) > MAX_PERSISTENCE_BYTES) {
-                return;
-            }
-            existing = Files.readAllBytes(persistenceFile);
-        } catch (IOException | RuntimeException unavailable) {
-            RuntimeDiagnostics.debug(
-                    DIAGNOSTIC_COMPONENT,
-                    "Work-time state pre-image could not be read: "
-                            + unavailable.getClass().getName());
+        final Path parent = persistenceFile.toAbsolutePath().normalize().getParent();
+        if (parent == null) {
             return;
         }
-        try {
-            if (parseValidDocument(existing) != null) {
-                return;
-            }
-        } catch (IOException | RuntimeException unreadable) {
-            // Fall through: the bytes this build cannot read are exactly what must be kept.
-        }
-        try {
-            DurableFile.at(persistenceFile.resolveSibling(
-                            persistenceFile.getFileName().toString() + CORRUPT_SUFFIX))
-                    .replace(existing);
-        } catch (IOException | RuntimeException unwritable) {
-            RuntimeDiagnostics.debug(
-                    DIAGNOSTIC_COMPONENT,
-                    "Work-time state pre-image could not be preserved: "
-                            + unwritable.getClass().getName());
-        }
+        RecoveryBackups.preserveIfUnreadable(
+                parent,
+                persistenceFile,
+                MAX_PERSISTENCE_BYTES,
+                WriteOptions.DEFAULT,
+                bytes -> parseValidDocument(bytes) != null,
+                failure -> RuntimeDiagnostics.debug(
+                        DIAGNOSTIC_COMPONENT,
+                        "Work-time state pre-image could not be preserved: "
+                                + failure.getClass().getName()));
     }
 
     @Override

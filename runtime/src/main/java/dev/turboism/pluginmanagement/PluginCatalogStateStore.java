@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import dev.turboism.core.io.PathLocks;
+import dev.turboism.core.io.RecoveryBackups;
+import dev.turboism.core.io.WriteOptions;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.json.RuntimeJson;
 import java.io.IOException;
@@ -40,7 +42,7 @@ public final class PluginCatalogStateStore {
      * Suffix of the single bounded recovery image kept when the stored document can no longer be
      * read as the current schema. Rewritten rather than appended, so retention is exactly one.
      */
-    static final String RECOVERY_SUFFIX = ".corrupt.bak";
+    static final String RECOVERY_SUFFIX = RecoveryBackups.SUFFIX;
 
     private static final long MAX_STATE_FILE_BYTES = 16L * 1024L * 1024L;
     private static final java.util.Set<String> STATE_FIELDS = java.util.Set.of(
@@ -222,37 +224,14 @@ public final class PluginCatalogStateStore {
      * best effort: it never blocks or fails the save.</p>
      */
     private void preserveUnreadableState() {
-        final byte[] bytes;
-        try {
-            files.rejectLinks(home);
-            files.rejectLinks(path);
-            if (Files.isSymbolicLink(path) || !Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) return;
-            if (Files.size(path) > MAX_STATE_FILE_BYTES) return;
-            bytes = Files.readAllBytes(path);
-        } catch (IOException | RuntimeException unavailable) {
-            return;
-        }
-        try {
+        RecoveryBackups.preserveIfUnreadable(home, path, MAX_STATE_FILE_BYTES, WriteOptions.DEFAULT, bytes -> {
             final JsonNode parsed = JSON.readTree(bytes);
             if (parsed instanceof ObjectNode root) {
                 parseState(root);
-                return;
+                return true;
             }
-        } catch (IOException | RuntimeException unreadable) {
-            // fall through: keep the bytes
-        }
-        try {
-            writeRecoveryImage(bytes);
-        } catch (IOException | RuntimeException unavailable) {
-            // Best effort by contract: the caller's save still proceeds.
-        }
-    }
-
-    /** Replaces the single recovered-state sibling with exactly these bytes, atomically. */
-    private void writeRecoveryImage(final byte[] bytes) throws IOException {
-        final Path recovery = path.resolveSibling(path.getFileName() + RECOVERY_SUFFIX);
-        final ConfinedPluginFiles.ParentIdentity parent = files.parent(recovery);
-        files.writeBytes(recovery, bytes, parent, true);
+            return false;
+        });
     }
 
     /** Catalog state is a closed v2 schema: an older reader must not act on fields it does not know. */
