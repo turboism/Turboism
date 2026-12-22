@@ -37,7 +37,7 @@ class McpRigTransferDomainTest {
             assertEquals(
                     McpOperationEffect.READ,
                     f.tools.registration(McpRigTransferDomain.PLAN).effect());
-            assertFalse(f.tools.registration(McpRigTransferDomain.PLAN).transactionEligible());
+            assertTrue(f.tools.registration(McpRigTransferDomain.PLAN).transactionEligible());
             McpKeyformWritePlan.prepare(f.targetLive, edits);
         }
     }

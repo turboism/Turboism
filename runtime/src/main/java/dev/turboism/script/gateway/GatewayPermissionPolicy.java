@@ -1,0 +1,1031 @@
+package dev.turboism.script.gateway;
+
+import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.permissions.PermissionChecker;
+import dev.turboism.permissions.ServiceGate;
+import dev.turboism.permissions.ServiceGateInstaller;
+import dev.turboism.sdk.action.ActionCatalogService;
+import dev.turboism.sdk.action.ActionRegistry;
+import dev.turboism.sdk.appearance.AppearanceService;
+import dev.turboism.sdk.config.PluginConfigRegistry;
+import dev.turboism.sdk.cubism.CubismFacade;
+import dev.turboism.sdk.cubism.backup.EditorAutoBackupService;
+import dev.turboism.sdk.cubism.command.EditorCommandService;
+import dev.turboism.sdk.cubism.export.ExportSettingsContributionService;
+import dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService;
+import dev.turboism.sdk.cubism.guide.ModelingGuideService;
+import dev.turboism.sdk.cubism.mesh.ArtMeshMirrorService;
+import dev.turboism.sdk.cubism.mesh.MeshEditContributionSurface;
+import dev.turboism.sdk.cubism.mesh.MeshEditService;
+import dev.turboism.sdk.cubism.mesh.MeshMirrorControl;
+import dev.turboism.sdk.cubism.mesh.MeshToolRegistry;
+import dev.turboism.sdk.cubism.mesh.automesh.AutoMeshAlgorithmRegistry;
+import dev.turboism.sdk.cubism.mirror.ObjectMirrorRelationService;
+import dev.turboism.sdk.cubism.model.ModelObjectService;
+import dev.turboism.sdk.cubism.modeling.ModelingToolRegistry;
+import dev.turboism.sdk.cubism.physics.PhysicsEditorService;
+import dev.turboism.sdk.cubism.preview.PreviewFrameService;
+import dev.turboism.sdk.cubism.recentfile.RecentFileService;
+import dev.turboism.sdk.cubism.recentpreview.RecentPreviewCacheService;
+import dev.turboism.sdk.cubism.recentpreview.RecentPreviewContributionService;
+import dev.turboism.sdk.cubism.screenshot.ScreenshotCaptureService;
+import dev.turboism.sdk.cubism.service.clipmask.CubismClipMaskService;
+import dev.turboism.sdk.cubism.service.query.ModelHierarchyQueryService;
+import dev.turboism.sdk.cubism.service.query.SelectionQueryService;
+import dev.turboism.sdk.cubism.service.read.CubismReadCapabilityService;
+import dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformToolRegistry;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionService;
+import dev.turboism.sdk.cubism.warp.WarpAltMirrorParticipation;
+import dev.turboism.sdk.cubism.worktime.ProjectWorkTimeService;
+import dev.turboism.sdk.diagnostics.DiagnosticReport;
+import dev.turboism.sdk.event.EventBus;
+import dev.turboism.sdk.hostread.AsyncHostReadService;
+import dev.turboism.sdk.i18n.PluginLocalization;
+import dev.turboism.sdk.mcp.McpConnectionService;
+import dev.turboism.sdk.menu.MenuRegistry;
+import dev.turboism.sdk.performance.PerformanceProbeService;
+import dev.turboism.sdk.permission.CubismPermissionException;
+import dev.turboism.sdk.permission.PermissionIds;
+import dev.turboism.sdk.permission.PluginPermission;
+import dev.turboism.sdk.plugin.DisposableScope;
+import dev.turboism.sdk.plugin.PluginContext;
+import dev.turboism.sdk.plugin.PluginDescriptor;
+import dev.turboism.sdk.plugin.PluginLogger;
+import dev.turboism.sdk.plugin.PluginPaths;
+import dev.turboism.sdk.plugin.PluginService;
+import dev.turboism.sdk.plugin.PluginServiceDirectory;
+import dev.turboism.sdk.plugin.Registration;
+import dev.turboism.sdk.runtime.CubismLogService;
+import dev.turboism.sdk.runtime.RuntimeSettingsService;
+import dev.turboism.sdk.script.ScriptRunHandle;
+import dev.turboism.sdk.script.ScriptService;
+import dev.turboism.sdk.storage.PluginStorage;
+import dev.turboism.sdk.task.PluginTaskScheduler;
+import dev.turboism.sdk.ui.HostViewPanel;
+import dev.turboism.sdk.ui.UiHostCapabilityService;
+import dev.turboism.sdk.ui.UiScheduler;
+import dev.turboism.sdk.ui.UserFileAccessService;
+import dev.turboism.sdk.ui.context.ContextMenuRegistry;
+import dev.turboism.sdk.ui.dialog.HostDialogAutomationService;
+import dev.turboism.sdk.ui.filter.PaletteFilterRegistry;
+import dev.turboism.sdk.ui.partstree.PartsTreeCustomObjectRegistry;
+import dev.turboism.sdk.ui.resource.UiResourceService;
+import dev.turboism.sdk.ui.table.SceneTableService;
+import dev.turboism.sdk.ui.toolbar.MainToolbarRegistry;
+import dev.turboism.sdk.ui.toolbar.PaletteToolbarRegistry;
+import dev.turboism.sdk.ui.viewcontext.ViewContextMenuRegistry;
+import dev.turboism.sdk.ui.workspace.WorkspaceService;
+import dev.turboism.sdk.ui.workspace.layout.WorkspaceLayoutService;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.EnumSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+
+/**
+ * Explicit, fail-closed permission enforcement and context-narrowing policy for
+ * {@link PythonSdkGatewaySession}.
+ *
+ * <p>Service-gated SDK interfaces are checked directly against {@link ServiceGateInstaller#rows()},
+ * non-Cubism and core service domains are checked against explicit permission mappings, and
+ * narrowed script sessions fail closed for any unknown service or method.</p>
+ */
+final class GatewayPermissionPolicy {
+
+    private static final String AVAILABLE_PROBE_METHOD = "isAvailable";
+    private static final String CUBISM_SDK_PACKAGE_PREFIX = "dev.turboism.sdk.cubism.";
+
+    private static final Set<String> TERMINAL_VERBS = Set.of("close", "cancel", "dispose", "release", "unregister");
+
+    private static final Set<Class<?>> UNPRIVILEGED_INFRASTRUCTURE_TYPES = Set.of(
+            PluginContext.class,
+            PluginServiceDirectory.class,
+            PluginDescriptor.class,
+            PluginLogger.class,
+            PluginPaths.class,
+            PluginPermission.class,
+            UiScheduler.class,
+            DiagnosticReport.class,
+            DisposableScope.class,
+            Registration.class,
+            PluginLocalization.class,
+            PluginTaskScheduler.class,
+            ScriptService.class,
+            ScriptRunHandle.class,
+            RuntimeSettingsService.class,
+            UiResourceService.class);
+
+    private static final Set<Class<?>> UNPRIVILEGED_DIRECTORY_SERVICES = Set.of(
+            PluginLocalization.class,
+            PluginTaskScheduler.class,
+            ScriptService.class,
+            RuntimeSettingsService.class,
+            UiResourceService.class);
+
+    private static final Set<String> CUBISM_READ_EXACT_NAMES = Set.of(
+            "active",
+            "all",
+            "artMeshes",
+            "authoringTransactions",
+            "bounds",
+            "capabilities",
+            "children",
+            "clipMasks",
+            "coreRuntime",
+            "count",
+            "current",
+            "defaultValue",
+            "deformers",
+            "drawables",
+            "editSessions",
+            "equals",
+            "hashCode",
+            "hierarchy",
+            "history",
+            "id",
+            "indices",
+            "max",
+            "maximum",
+            "mesh",
+            "meshes",
+            "min",
+            "minimum",
+            "model",
+            "models",
+            "name",
+            "parameters",
+            "parent",
+            "parts",
+            "project",
+            "runtime",
+            "selection",
+            "size",
+            "snapshot",
+            "texturePixels",
+            "toString",
+            "triangles",
+            "uvs",
+            "value",
+            "version",
+            "vertices",
+            "warpMirror");
+
+    private static final List<String> CUBISM_READ_PREFIXES = List.of(
+            "is",
+            "has",
+            "get",
+            "find",
+            "list",
+            "all",
+            "count",
+            "active",
+            "current",
+            "snapshot",
+            "query",
+            "read",
+            "inspect",
+            "describe",
+            "selected",
+            "default",
+            "min",
+            "max");
+
+    private static final Map<Class<?>, Map<String, ServiceGate>> SERVICE_GATE_ROWS_BY_API = indexServiceGateRows();
+
+    private GatewayPermissionPolicy() {}
+
+    private static Map<Class<?>, Map<String, ServiceGate>> indexServiceGateRows() {
+        final Map<Class<?>, Map<String, ServiceGate>> mutable = new LinkedHashMap<>();
+        for (final ServiceGate row : ServiceGateInstaller.rows()) {
+            mutable.computeIfAbsent(row.api(), ignored -> new LinkedHashMap<>()).put(row.method(), row);
+        }
+        final Map<Class<?>, Map<String, ServiceGate>> frozen = new LinkedHashMap<>();
+        for (final Map.Entry<Class<?>, Map<String, ServiceGate>> entry : mutable.entrySet()) {
+            frozen.put(entry.getKey(), Map.copyOf(entry.getValue()));
+        }
+        return Map.copyOf(frozen);
+    }
+
+    static void checkReceiverPermissions(
+            final Object receiver,
+            final String memberName,
+            final int argCount,
+            final Set<String> grantedPermissionIds,
+            final boolean narrowed) {
+        if (receiver == null) {
+            return;
+        }
+        if (AVAILABLE_PROBE_METHOD.equals(memberName) && argCount == 0) {
+            return;
+        }
+        final List<Class<?>> publicSdkTypes = collectPublicSdkTypes(receiver.getClass());
+
+        // 1. ServiceGateInstaller-managed interfaces: enforce canonical row metadata.
+        boolean matchedServiceGate = false;
+        for (final Class<?> sdkType : publicSdkTypes) {
+            final Map<String, ServiceGate> rows = SERVICE_GATE_ROWS_BY_API.get(sdkType);
+            if (rows == null) {
+                continue;
+            }
+            matchedServiceGate = true;
+            enforceServiceGateRow(sdkType, rows, memberName, argCount, grantedPermissionIds, narrowed);
+        }
+        if (matchedServiceGate) {
+            return;
+        }
+
+        // 2. Explicit non-ServiceGateInstaller service domains (PluginContext + PluginServiceDirectory).
+        if (checkExplicitServiceDomains(receiver, memberName, argCount, grantedPermissionIds, narrowed)) {
+            return;
+        }
+
+        // 3. Remaining Cubism SDK objects (CubismFacade, CubismModel, CubismParameter, etc.).
+        final String sdkTypeName = publicSdkTypes.isEmpty()
+                ? Object.class.getName()
+                : publicSdkTypes.get(0).getName();
+        final String implName = receiver.getClass().getName();
+        if (receiver instanceof CubismFacade
+                || sdkTypeName.startsWith(CUBISM_SDK_PACKAGE_PREFIX)
+                || implName.contains(".cubism.model")
+                || implName.contains(".adapter.cubism")) {
+            if (argCount == 0
+                    && TERMINAL_VERBS.contains(memberName)
+                    && declaresZeroArgTerminalOnPublicSdkType(publicSdkTypes, memberName)) {
+                return;
+            }
+            enforceCubismDomain(memberName, grantedPermissionIds);
+            return;
+        }
+
+        // 4. Unprivileged core context infrastructure & declared zero-arg terminal verbs.
+        if (isUnprivilegedInfrastructure(receiver, publicSdkTypes)) {
+            return;
+        }
+        if (argCount == 0
+                && TERMINAL_VERBS.contains(memberName)
+                && (receiver instanceof AutoCloseable
+                        || declaresZeroArgTerminalOnPublicSdkType(publicSdkTypes, memberName))) {
+            return;
+        }
+
+        // 5. Fail closed on narrowed sessions for any unknown service or receiver.
+        if (narrowed) {
+            throw new CubismPermissionException(
+                    "Narrowed script session denied access to unmapped SDK service " + sdkTypeName + "#" + memberName);
+        }
+    }
+
+    private static void enforceServiceGateRow(
+            final Class<?> api,
+            final Map<String, ServiceGate> rows,
+            final String memberName,
+            final int argCount,
+            final Set<String> grantedPermissionIds,
+            final boolean narrowed) {
+        final ServiceGate row = memberName == null ? null : rows.get(memberName);
+        if (row == null) {
+            if (argCount == 0 && TERMINAL_VERBS.contains(memberName) && declaresZeroArgMethod(api, memberName)) {
+                return;
+            }
+            throw new CubismPermissionException(
+                    "Service method " + api.getName() + "#" + memberName + " is not permitted by ServiceGateInstaller");
+        }
+        if (row.access() == ServiceGate.Access.TERMINAL) {
+            return;
+        }
+        if (row.permissionId() != null) {
+            requirePermission(grantedPermissionIds, row.permissionId());
+            return;
+        }
+        if (row.access() == ServiceGate.Access.WRITE) {
+            final String capabilityPermission = capabilityWritePermissionFor(api);
+            if (capabilityPermission != null) {
+                requirePermission(grantedPermissionIds, capabilityPermission);
+            } else if (narrowed) {
+                throw new CubismPermissionException(
+                        "Narrowed script session denied capability-gated write " + api.getName() + "#" + memberName);
+            }
+        }
+    }
+
+    private static String capabilityWritePermissionFor(final Class<?> api) {
+        if (api == ViewContextMenuRegistry.class) {
+            return PermissionIds.TURBOISM_UI_TOOLBAR_CONTRIBUTE;
+        }
+        if (api == PhysicsEditorService.class
+                || api == WarpAltMirrorParticipation.class
+                || api.getName().startsWith(CUBISM_SDK_PACKAGE_PREFIX)) {
+            return PermissionIds.TURBOISM_CUBISM_MODEL_WRITE;
+        }
+        return null;
+    }
+
+    private static boolean checkExplicitServiceDomains(
+            final Object receiver,
+            final String memberName,
+            final int argCount,
+            final Set<String> grantedPermissionIds,
+            final boolean narrowed) {
+        if (receiver instanceof EventBus) {
+            if ("publish".equals(memberName)) {
+                requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_EVENT_PUBLISH);
+            } else {
+                requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_EVENT_SUBSCRIBE);
+            }
+            return true;
+        }
+        if (receiver instanceof ActionRegistry) {
+            if ("invoke".equals(memberName)) {
+                requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_ACTION_INVOKE);
+            } else if (memberName != null && memberName.startsWith("register")) {
+                requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_ACTION_REGISTER);
+            } else if (isReadQueryMethod(memberName)) {
+                requireAnyPermission(
+                        grantedPermissionIds,
+                        PermissionIds.TURBOISM_ACTION_INVOKE,
+                        PermissionIds.TURBOISM_ACTION_REGISTER);
+            } else if (narrowed) {
+                requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_ACTION_REGISTER);
+            }
+            return true;
+        }
+        if (receiver instanceof MenuRegistry) {
+            requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_UI_MENU_CONTRIBUTE);
+            return true;
+        }
+        if (receiver instanceof UserFileAccessService) {
+            enforceUserFileAccess(memberName, grantedPermissionIds);
+            return true;
+        }
+        if (receiver instanceof PluginConfigRegistry) {
+            enforcePluginConfig(memberName, grantedPermissionIds);
+            return true;
+        }
+        if (receiver instanceof PluginStorage) {
+            if (isReadQueryMethod(memberName)) {
+                requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_FILE_READ);
+            } else {
+                requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_FILE_WRITE);
+            }
+            return true;
+        }
+        if (receiver instanceof AsyncHostReadService) {
+            requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_PROJECT_READ);
+            return true;
+        }
+        if (receiver instanceof MainToolbarRegistry || receiver instanceof ModelingToolRegistry) {
+            requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_UI_TOOLBAR_MAIN_CONTRIBUTE);
+            return true;
+        }
+        if (receiver instanceof PaletteToolbarRegistry || receiver instanceof PaletteFilterRegistry) {
+            requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_UI_TOOLBAR_PALETTE_CONTRIBUTE);
+            return true;
+        }
+        if (receiver instanceof MeshToolRegistry) {
+            requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_UI_TOOLBAR_MESH_CONTRIBUTE);
+            return true;
+        }
+        if (receiver instanceof ContextMenuRegistry) {
+            requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_UI_CONTEXT_MENU_CONTRIBUTE);
+            return true;
+        }
+        if (receiver instanceof HostViewPanel || receiver instanceof PartsTreeCustomObjectRegistry) {
+            if (argCount == 0 && TERMINAL_VERBS.contains(memberName)) {
+                return true;
+            }
+            requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_UI_PANEL_CONTRIBUTE);
+            return true;
+        }
+        if (receiver instanceof HostDialogAutomationService) {
+            requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_UI_DIALOG_AUTOMATE);
+            return true;
+        }
+        if (receiver instanceof ExportSettingsContributionService) {
+            if (argCount == 0 && TERMINAL_VERBS.contains(memberName)) {
+                return true;
+            }
+            requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_UI_DIALOG_CONTRIBUTE);
+            return true;
+        }
+        if (receiver instanceof AppearanceService) {
+            if (isReadQueryMethod(memberName) || (memberName != null && memberName.startsWith("observe"))) {
+                requireAnyPermission(
+                        grantedPermissionIds,
+                        PermissionIds.TURBOISM_UI_APPEARANCE_OBSERVE,
+                        PermissionIds.TURBOISM_UI_APPEARANCE_MODIFY);
+            } else {
+                requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_UI_APPEARANCE_MODIFY);
+            }
+            return true;
+        }
+        if (receiver instanceof WorkspaceService || receiver instanceof WorkspaceLayoutService) {
+            if (argCount == 0 && TERMINAL_VERBS.contains(memberName)) {
+                return true;
+            }
+            if (isReadQueryMethod(memberName) || (memberName != null && memberName.startsWith("observe"))) {
+                requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_PROJECT_READ);
+            } else {
+                requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_HOST_UNSAFE);
+            }
+            return true;
+        }
+        if (receiver instanceof SceneTableService) {
+            requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_UI_SCENE_TABLE_OBSERVE);
+            return true;
+        }
+        if (receiver instanceof ActionCatalogService) {
+            requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_ACTION_INVOKE);
+            return true;
+        }
+        if (receiver instanceof RecentFileService) {
+            requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_RECENT_FILE_READ);
+            return true;
+        }
+        if (receiver instanceof ScreenshotCaptureService || receiver instanceof PreviewFrameService) {
+            if (argCount == 0 && TERMINAL_VERBS.contains(memberName)) {
+                return true;
+            }
+            requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_UI_VIEWPORT_READ);
+            return true;
+        }
+        if (receiver instanceof RecentPreviewContributionService) {
+            requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_UI_RECENT_PREVIEW_CONTRIBUTE);
+            return true;
+        }
+        if (receiver instanceof RecentPreviewCacheService) {
+            if (isReadQueryMethod(memberName)) {
+                requireAnyPermission(
+                        grantedPermissionIds,
+                        PermissionIds.TURBOISM_UI_RECENT_PREVIEW_CONTRIBUTE,
+                        PermissionIds.TURBOISM_UI_RECENT_PREVIEW_MANAGE);
+            } else {
+                requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_UI_RECENT_PREVIEW_MANAGE);
+            }
+            return true;
+        }
+        if (receiver instanceof CubismLogService) {
+            requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_LOG_OBSERVE);
+            return true;
+        }
+        if (receiver instanceof McpConnectionService) {
+            if (isReadQueryMethod(memberName) || (memberName != null && memberName.startsWith("observe"))) {
+                requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_MCP_CONNECTION_READ);
+            } else {
+                requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_MCP_CONNECTION_PUBLISH);
+            }
+            return true;
+        }
+        if (receiver instanceof PerformanceProbeService) {
+            requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_PERFORMANCE_STATS_READ);
+            return true;
+        }
+        if (receiver instanceof ProjectWorkTimeService) {
+            requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_PROJECT_READ);
+            return true;
+        }
+        if (receiver instanceof EditorAutoBackupService) {
+            if (argCount == 0 && TERMINAL_VERBS.contains(memberName)) {
+                return true;
+            }
+            requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_BACKUP_OBSERVE);
+            return true;
+        }
+        if (receiver instanceof FileChooserHistoryService) {
+            requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_UI_FILE_CHOOSER_REQUEST);
+            return true;
+        }
+        if (receiver instanceof AutoMeshAlgorithmRegistry) {
+            requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_MESH_AUTOMESH_CONTRIBUTE);
+            return true;
+        }
+        if (receiver instanceof TemporaryDeformToolRegistry) {
+            requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_MODEL_WRITE);
+            return true;
+        }
+        if (receiver instanceof EditorCommandService) {
+            if ("available".equals(memberName)) {
+                requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_MODEL_READ);
+            } else {
+                requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_MODEL_WRITE);
+            }
+            return true;
+        }
+        if (receiver instanceof AuthoringTransactionService) {
+            requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_MODEL_WRITE);
+            return true;
+        }
+        if (receiver instanceof UiHostCapabilityService) {
+            enforceUiHostCapability(memberName, grantedPermissionIds, narrowed);
+            return true;
+        }
+        return false;
+    }
+
+    private static void enforceUserFileAccess(final String memberName, final Set<String> grantedPermissionIds) {
+        if ("request".equals(memberName)) {
+            requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_UI_FILE_CHOOSER_REQUEST);
+            requireAnyPermission(
+                    grantedPermissionIds, PermissionIds.TURBOISM_FILE_READ, PermissionIds.TURBOISM_FILE_WRITE);
+            return;
+        }
+        if (memberName != null && memberName.startsWith("read")) {
+            requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_FILE_READ);
+            return;
+        }
+        requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_FILE_WRITE);
+    }
+
+    private static void enforcePluginConfig(final String memberName, final Set<String> grantedPermissionIds) {
+        if ("readScope".equals(memberName) || "readString".equals(memberName) || "read".equals(memberName)) {
+            requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_CONFIG_PLUGIN_READ);
+            return;
+        }
+        requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_CONFIG_PLUGIN_WRITE);
+    }
+
+    private static void enforceUiHostCapability(
+            final String memberName, final Set<String> grantedPermissionIds, final boolean narrowed) {
+        if (memberName == null) {
+            throw new CubismPermissionException("Missing required permission for UiHostCapabilityService");
+        }
+        if (memberName.contains("Status") || memberName.contains("Notify") || memberName.contains("Notification")) {
+            requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_UI_STATUS_NOTIFY);
+            return;
+        }
+        if (memberName.contains("CanvasHint") || memberName.contains("Hint")) {
+            requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_UI_CANVAS_HINT);
+            return;
+        }
+        if (memberName.contains("Overlay")) {
+            requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_UI_OVERLAY_CONTRIBUTE);
+            return;
+        }
+        if (memberName.contains("Dialog")) {
+            requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_UI_DIALOG_CONTRIBUTE);
+            return;
+        }
+        if (memberName.contains("Panel")) {
+            requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_UI_PANEL_CONTRIBUTE);
+            return;
+        }
+        if (memberName.contains("Settings")) {
+            requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_UI_SETTINGS_CONTRIBUTE);
+            return;
+        }
+        if (memberName.contains("Viewport") || memberName.contains("Canvas")) {
+            requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_UI_VIEWPORT_READ);
+            return;
+        }
+        if (memberName.contains("ContextSource")) {
+            requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_UI_CONTEXT_SOURCE_READ);
+            return;
+        }
+        if (memberName.contains("FileChooser")) {
+            requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_UI_FILE_CHOOSER_REQUEST);
+            return;
+        }
+        if (memberName.contains("Appearance") || memberName.contains("DeformerColor")) {
+            requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_UI_APPEARANCE_MODIFY);
+            return;
+        }
+        if (memberName.contains("AnimationProject")) {
+            requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_MODEL_WRITE);
+            return;
+        }
+        if (narrowed) {
+            throw new CubismPermissionException(
+                    "Narrowed script session denied unmapped UiHostCapabilityService method: " + memberName);
+        }
+    }
+
+    private static void enforceCubismDomain(final String memberName, final Set<String> grantedPermissionIds) {
+        if (!hasAnyCubismReadPermission(grantedPermissionIds)) {
+            throw new CubismPermissionException(
+                    "Missing required permission: " + PermissionIds.TURBOISM_CUBISM_MODEL_READ);
+        }
+        if (!isCubismReadOnlyMethod(memberName)) {
+            requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_MODEL_WRITE);
+        }
+    }
+
+    private static boolean hasAnyCubismReadPermission(final Set<String> grantedPermissionIds) {
+        return grantedPermissionIds.contains(PermissionIds.TURBOISM_CUBISM_MODEL_READ)
+                || grantedPermissionIds.contains(PermissionIds.TURBOISM_CUBISM_PARAMETER_READ)
+                || grantedPermissionIds.contains(PermissionIds.TURBOISM_CUBISM_MESH_READ)
+                || grantedPermissionIds.contains(PermissionIds.TURBOISM_CUBISM_PROJECT_READ);
+    }
+
+    private static boolean isCubismReadOnlyMethod(final String memberName) {
+        if (memberName == null || memberName.isEmpty()) {
+            return false;
+        }
+        if (CUBISM_READ_EXACT_NAMES.contains(memberName)) {
+            return true;
+        }
+        for (final String prefix : CUBISM_READ_PREFIXES) {
+            if (memberName.startsWith(prefix) && memberName.length() > prefix.length()) {
+                final char next = memberName.charAt(prefix.length());
+                if (Character.isUpperCase(next)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean isReadQueryMethod(final String memberName) {
+        if (memberName == null || memberName.isEmpty()) {
+            return false;
+        }
+        return "exists".equals(memberName)
+                || "size".equals(memberName)
+                || "count".equals(memberName)
+                || "current".equals(memberName)
+                || "list".equals(memberName)
+                || "all".equals(memberName)
+                || "snapshot".equals(memberName)
+                || memberName.startsWith("read")
+                || memberName.startsWith("get")
+                || memberName.startsWith("find")
+                || memberName.startsWith("list")
+                || memberName.startsWith("has")
+                || memberName.startsWith("is")
+                || memberName.startsWith("contains")
+                || memberName.startsWith("current")
+                || memberName.startsWith("snapshot")
+                || memberName.startsWith("stat");
+    }
+
+    private static boolean isUnprivilegedInfrastructure(final Object receiver, final List<Class<?>> publicSdkTypes) {
+        for (final Class<?> type : publicSdkTypes) {
+            if (UNPRIVILEGED_INFRASTRUCTURE_TYPES.contains(type)) {
+                return true;
+            }
+        }
+        return receiver instanceof PluginContext
+                || receiver instanceof PluginServiceDirectory
+                || receiver instanceof Registration
+                || receiver instanceof DisposableScope;
+    }
+
+    private static boolean declaresZeroArgTerminalOnPublicSdkType(
+            final List<Class<?>> publicSdkTypes, final String memberName) {
+        for (final Class<?> type : publicSdkTypes) {
+            if (declaresZeroArgMethod(type, memberName)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean declaresZeroArgMethod(final Class<?> type, final String memberName) {
+        for (final Method method : type.getMethods()) {
+            if (method.getDeclaringClass() != Object.class
+                    && !Modifier.isStatic(method.getModifiers())
+                    && method.getParameterCount() == 0
+                    && method.getName().equals(memberName)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static void requirePermission(final Set<String> grantedPermissionIds, final String permissionId) {
+        if (!grantedPermissionIds.contains(permissionId)) {
+            throw new CubismPermissionException(
+                    "Script or plugin did not declare required permission: " + permissionId);
+        }
+    }
+
+    private static void requireAnyPermission(
+            final Set<String> grantedPermissionIds,
+            final String primaryPermissionId,
+            final String fallbackPermissionId) {
+        if (!grantedPermissionIds.contains(primaryPermissionId)
+                && !grantedPermissionIds.contains(fallbackPermissionId)) {
+            throw new CubismPermissionException(
+                    "Script or plugin did not declare required permission: " + primaryPermissionId);
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // Narrowed PluginContext & PluginServiceDirectory
+    // -----------------------------------------------------------------------
+
+    static PluginContext narrowContext(final PluginContext delegate, final Set<String> scriptPermissions) {
+        final List<PluginPermission> filteredPermissions = delegate.permissions().stream()
+                .filter(p -> scriptPermissions.contains(p.id()))
+                .toList();
+        final PermissionChecker narrowedChecker = PermissionChecker.from(filteredPermissions);
+        final PluginServiceDirectory narrowedDirectory =
+                narrowServiceDirectory(delegate.services(), scriptPermissions, narrowedChecker);
+        return (PluginContext) Proxy.newProxyInstance(
+                PluginContext.class.getClassLoader(), new Class<?>[] {PluginContext.class}, (proxy, method, args) -> {
+                    final int argCount = args == null ? 0 : args.length;
+                    if (argCount == 0) {
+                        switch (method.getName()) {
+                            case "permissions":
+                                return filteredPermissions;
+                            case "services":
+                                return narrowedDirectory;
+                            case "userFiles":
+                                return hasAnyPermission(
+                                                scriptPermissions,
+                                                PermissionIds.TURBOISM_UI_FILE_CHOOSER_REQUEST,
+                                                PermissionIds.TURBOISM_FILE_READ,
+                                                PermissionIds.TURBOISM_FILE_WRITE)
+                                        ? invokeContextMethod(delegate, method, args)
+                                        : UserFileAccessService.unavailable();
+                            case "config":
+                                return hasAnyPermission(
+                                                scriptPermissions,
+                                                PermissionIds.TURBOISM_CONFIG_PLUGIN_READ,
+                                                PermissionIds.TURBOISM_CONFIG_PLUGIN_WRITE)
+                                        ? invokeContextMethod(delegate, method, args)
+                                        : PluginConfigRegistry.unavailable();
+                            case "storage":
+                                return hasAnyPermission(
+                                                scriptPermissions,
+                                                PermissionIds.TURBOISM_FILE_READ,
+                                                PermissionIds.TURBOISM_FILE_WRITE)
+                                        ? invokeContextMethod(delegate, method, args)
+                                        : PluginStorage.unavailable();
+                            case "hostReads":
+                                return scriptPermissions.contains(PermissionIds.TURBOISM_CUBISM_PROJECT_READ)
+                                        ? invokeContextMethod(delegate, method, args)
+                                        : AsyncHostReadService.unavailable();
+                            case "selectionQuery":
+                                return hasAnyCubismReadPermission(scriptPermissions)
+                                        ? invokeContextMethod(delegate, method, args)
+                                        : SelectionQueryService.unavailable();
+                            case "modelHierarchyQuery":
+                                return hasAnyCubismReadPermission(scriptPermissions)
+                                        ? invokeContextMethod(delegate, method, args)
+                                        : ModelHierarchyQueryService.unavailable();
+                            case "cubismRead":
+                                return hasAnyCubismReadPermission(scriptPermissions)
+                                        ? invokeContextMethod(delegate, method, args)
+                                        : CubismReadCapabilityService.unavailable();
+                            case "modelObjects":
+                                return hasAnyPermission(
+                                                scriptPermissions,
+                                                PermissionIds.TURBOISM_CUBISM_MODEL_READ,
+                                                PermissionIds.TURBOISM_CUBISM_MODEL_WRITE)
+                                        ? invokeContextMethod(delegate, method, args)
+                                        : ModelObjectService.unavailable();
+                            default:
+                                break;
+                        }
+                    }
+                    try {
+                        return invokeContextMethod(delegate, method, args);
+                    } catch (InvocationTargetException targetFailure) {
+                        final Throwable cause = targetFailure.getCause();
+                        FatalErrors.rethrowIfFatal(cause);
+                        throw cause;
+                    }
+                });
+    }
+
+    private static PluginServiceDirectory narrowServiceDirectory(
+            final PluginServiceDirectory delegate,
+            final Set<String> scriptPermissions,
+            final PermissionChecker narrowedChecker) {
+        return new PluginServiceDirectory() {
+            @Override
+            public Set<PluginService> installed() {
+                final EnumSet<PluginService> filtered = EnumSet.noneOf(PluginService.class);
+                for (final PluginService service : delegate.installed()) {
+                    if (isServicePermittedInNarrowedSession(service.type(), scriptPermissions)) {
+                        filtered.add(service);
+                    }
+                }
+                return Collections.unmodifiableSet(filtered);
+            }
+
+            @Override
+            public <T> Optional<T> find(final Class<T> serviceType) {
+                Objects.requireNonNull(serviceType, "serviceType");
+                if (!isServicePermittedInNarrowedSession(serviceType, scriptPermissions)) {
+                    return Optional.empty();
+                }
+                final Optional<T> found = delegate.find(serviceType);
+                if (found.isEmpty()) {
+                    return Optional.empty();
+                }
+                if (SERVICE_GATE_ROWS_BY_API.containsKey(serviceType)) {
+                    return Optional.of(wrapNarrowedServiceGate(serviceType, found.orElseThrow(), narrowedChecker));
+                }
+                return found;
+            }
+        };
+    }
+
+    private static <T> T wrapNarrowedServiceGate(
+            final Class<T> api, final T delegate, final PermissionChecker narrowedChecker) {
+        final List<ServiceGate> baseRows = ServiceGateInstaller.rowsFor(api);
+        final List<ServiceGate> effectiveRows = new ArrayList<>(baseRows.size());
+        for (final ServiceGate row : baseRows) {
+            if (row.permissionId() == null && row.access() == ServiceGate.Access.WRITE) {
+                final String capabilityPermission = capabilityWritePermissionFor(api);
+                if (capabilityPermission != null) {
+                    effectiveRows.add(new ServiceGate(
+                            row.api(), row.method(), capabilityPermission, row.operationId(), row.access()));
+                    continue;
+                }
+            }
+            effectiveRows.add(row);
+        }
+        return ServiceGateInstaller.install(api, delegate, narrowedChecker, null, null, List.copyOf(effectiveRows));
+    }
+
+    private static boolean isServicePermittedInNarrowedSession(final Class<?> serviceType, final Set<String> granted) {
+        if (UNPRIVILEGED_DIRECTORY_SERVICES.contains(serviceType)) {
+            return true;
+        }
+        if (serviceType == PhysicsEditorService.class) {
+            return granted.contains(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE);
+        }
+        if (serviceType == ViewContextMenuRegistry.class) {
+            return granted.contains(PermissionIds.TURBOISM_UI_TOOLBAR_CONTRIBUTE);
+        }
+        if (serviceType == MeshEditService.class
+                || serviceType == MeshMirrorControl.class
+                || serviceType == ModelingGuideService.class
+                || serviceType == ArtMeshMirrorService.class
+                || serviceType == WarpAltMirrorParticipation.class
+                || serviceType == ObjectMirrorRelationService.class
+                || serviceType == ModelObjectService.class
+                || serviceType == EditorCommandService.class) {
+            return hasAnyPermission(
+                    granted, PermissionIds.TURBOISM_CUBISM_MODEL_READ, PermissionIds.TURBOISM_CUBISM_MODEL_WRITE);
+        }
+        if (serviceType == MeshEditContributionSurface.class) {
+            return hasAnyPermission(
+                    granted, PermissionIds.TURBOISM_CUBISM_MODEL_WRITE, PermissionIds.TURBOISM_UI_PANEL_CONTRIBUTE);
+        }
+        if (serviceType == SelectionQueryService.class
+                || serviceType == ModelHierarchyQueryService.class
+                || serviceType == CubismReadCapabilityService.class
+                || serviceType == CubismClipMaskService.class) {
+            return hasAnyCubismReadPermission(granted);
+        }
+        if (serviceType == AuthoringTransactionService.class || serviceType == TemporaryDeformToolRegistry.class) {
+            return granted.contains(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE);
+        }
+        if (serviceType == UserFileAccessService.class) {
+            return hasAnyPermission(
+                    granted,
+                    PermissionIds.TURBOISM_UI_FILE_CHOOSER_REQUEST,
+                    PermissionIds.TURBOISM_FILE_READ,
+                    PermissionIds.TURBOISM_FILE_WRITE);
+        }
+        if (serviceType == PluginConfigRegistry.class) {
+            return hasAnyPermission(
+                    granted, PermissionIds.TURBOISM_CONFIG_PLUGIN_READ, PermissionIds.TURBOISM_CONFIG_PLUGIN_WRITE);
+        }
+        if (serviceType == PluginStorage.class) {
+            return hasAnyPermission(granted, PermissionIds.TURBOISM_FILE_READ, PermissionIds.TURBOISM_FILE_WRITE);
+        }
+        if (serviceType == AsyncHostReadService.class || serviceType == ProjectWorkTimeService.class) {
+            return granted.contains(PermissionIds.TURBOISM_CUBISM_PROJECT_READ);
+        }
+        if (serviceType == MainToolbarRegistry.class || serviceType == ModelingToolRegistry.class) {
+            return granted.contains(PermissionIds.TURBOISM_UI_TOOLBAR_MAIN_CONTRIBUTE);
+        }
+        if (serviceType == PaletteToolbarRegistry.class || serviceType == PaletteFilterRegistry.class) {
+            return granted.contains(PermissionIds.TURBOISM_UI_TOOLBAR_PALETTE_CONTRIBUTE);
+        }
+        if (serviceType == MeshToolRegistry.class) {
+            return granted.contains(PermissionIds.TURBOISM_UI_TOOLBAR_MESH_CONTRIBUTE);
+        }
+        if (serviceType == ContextMenuRegistry.class) {
+            return granted.contains(PermissionIds.TURBOISM_UI_CONTEXT_MENU_CONTRIBUTE);
+        }
+        if (serviceType == HostViewPanel.class || serviceType == PartsTreeCustomObjectRegistry.class) {
+            return granted.contains(PermissionIds.TURBOISM_UI_PANEL_CONTRIBUTE);
+        }
+        if (serviceType == HostDialogAutomationService.class) {
+            return granted.contains(PermissionIds.TURBOISM_UI_DIALOG_AUTOMATE);
+        }
+        if (serviceType == ExportSettingsContributionService.class) {
+            return granted.contains(PermissionIds.TURBOISM_UI_DIALOG_CONTRIBUTE);
+        }
+        if (serviceType == AppearanceService.class) {
+            return hasAnyPermission(
+                    granted, PermissionIds.TURBOISM_UI_APPEARANCE_OBSERVE, PermissionIds.TURBOISM_UI_APPEARANCE_MODIFY);
+        }
+        if (serviceType == WorkspaceService.class || serviceType == WorkspaceLayoutService.class) {
+            return hasAnyPermission(
+                    granted, PermissionIds.TURBOISM_CUBISM_PROJECT_READ, PermissionIds.TURBOISM_HOST_UNSAFE);
+        }
+        if (serviceType == SceneTableService.class) {
+            return granted.contains(PermissionIds.TURBOISM_UI_SCENE_TABLE_OBSERVE);
+        }
+        if (serviceType == ActionCatalogService.class) {
+            return granted.contains(PermissionIds.TURBOISM_ACTION_INVOKE);
+        }
+        if (serviceType == RecentFileService.class) {
+            return granted.contains(PermissionIds.TURBOISM_CUBISM_RECENT_FILE_READ);
+        }
+        if (serviceType == ScreenshotCaptureService.class || serviceType == PreviewFrameService.class) {
+            return granted.contains(PermissionIds.TURBOISM_UI_VIEWPORT_READ);
+        }
+        if (serviceType == RecentPreviewContributionService.class) {
+            return granted.contains(PermissionIds.TURBOISM_UI_RECENT_PREVIEW_CONTRIBUTE);
+        }
+        if (serviceType == RecentPreviewCacheService.class) {
+            return hasAnyPermission(
+                    granted,
+                    PermissionIds.TURBOISM_UI_RECENT_PREVIEW_CONTRIBUTE,
+                    PermissionIds.TURBOISM_UI_RECENT_PREVIEW_MANAGE);
+        }
+        if (serviceType == CubismLogService.class) {
+            return granted.contains(PermissionIds.TURBOISM_CUBISM_LOG_OBSERVE);
+        }
+        if (serviceType == McpConnectionService.class) {
+            return hasAnyPermission(
+                    granted, PermissionIds.TURBOISM_MCP_CONNECTION_READ, PermissionIds.TURBOISM_MCP_CONNECTION_PUBLISH);
+        }
+        if (serviceType == PerformanceProbeService.class) {
+            return granted.contains(PermissionIds.TURBOISM_PERFORMANCE_STATS_READ);
+        }
+        if (serviceType == EditorAutoBackupService.class) {
+            return granted.contains(PermissionIds.TURBOISM_CUBISM_BACKUP_OBSERVE);
+        }
+        if (serviceType == FileChooserHistoryService.class) {
+            return granted.contains(PermissionIds.TURBOISM_UI_FILE_CHOOSER_REQUEST);
+        }
+        if (serviceType == AutoMeshAlgorithmRegistry.class) {
+            return granted.contains(PermissionIds.TURBOISM_CUBISM_MESH_AUTOMESH_CONTRIBUTE);
+        }
+        if (serviceType == UiHostCapabilityService.class) {
+            return hasAnyPermission(
+                    granted,
+                    PermissionIds.TURBOISM_UI_STATUS_NOTIFY,
+                    PermissionIds.TURBOISM_UI_CANVAS_HINT,
+                    PermissionIds.TURBOISM_UI_OVERLAY_CONTRIBUTE,
+                    PermissionIds.TURBOISM_UI_DIALOG_CONTRIBUTE,
+                    PermissionIds.TURBOISM_UI_PANEL_CONTRIBUTE,
+                    PermissionIds.TURBOISM_UI_SETTINGS_CONTRIBUTE,
+                    PermissionIds.TURBOISM_UI_VIEWPORT_READ,
+                    PermissionIds.TURBOISM_UI_CONTEXT_SOURCE_READ,
+                    PermissionIds.TURBOISM_UI_FILE_CHOOSER_REQUEST,
+                    PermissionIds.TURBOISM_UI_APPEARANCE_MODIFY,
+                    PermissionIds.TURBOISM_CUBISM_MODEL_WRITE);
+        }
+        // Fail closed for any unknown service type on a narrowed session.
+        return false;
+    }
+
+    private static boolean hasAnyPermission(final Set<String> granted, final String... candidates) {
+        for (final String candidate : candidates) {
+            if (granted.contains(candidate)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static Object invokeContextMethod(final PluginContext delegate, final Method method, final Object[] args)
+            throws IllegalAccessException, InvocationTargetException {
+        return method.invoke(delegate, args);
+    }
+
+    static List<Class<?>> collectPublicSdkTypes(final Class<?> concreteClass) {
+        final List<Class<?>> result = new ArrayList<>();
+        Class<?> current = concreteClass;
+        while (current != null && current != Object.class) {
+            if (Modifier.isPublic(current.getModifiers())
+                    && current.getName().startsWith("dev.turboism.sdk.")
+                    && !current.getName().startsWith("dev.turboism.sdk.ui.window.")) {
+                result.add(current);
+            }
+            for (final Class<?> iface : current.getInterfaces()) {
+                collectSdkInterfaces(iface, result);
+            }
+            current = current.getSuperclass();
+        }
+        return result;
+    }
+
+    private static void collectSdkInterfaces(final Class<?> iface, final List<Class<?>> sink) {
+        if (Modifier.isPublic(iface.getModifiers())
+                && iface.getName().startsWith("dev.turboism.sdk.")
+                && !iface.getName().startsWith("dev.turboism.sdk.ui.window.")
+                && !sink.contains(iface)) {
+            sink.add(iface);
+        }
+        for (final Class<?> parent : iface.getInterfaces()) {
+            collectSdkInterfaces(parent, sink);
+        }
+    }
+}

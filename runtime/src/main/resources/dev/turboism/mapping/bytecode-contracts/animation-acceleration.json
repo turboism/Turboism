@@ -16,7 +16,7 @@
       }
     },
     "movieInfoSubframe": {
-      "owner": "com/live2d/cubism/doc/animation/movie/CMovieInfo",
+      "owner": "com/live2d/cubism/doc/animation/movie/core/CMvMovieInfo",
       "method": "*",
       "descriptor": "*",
       "scratchSlots": {

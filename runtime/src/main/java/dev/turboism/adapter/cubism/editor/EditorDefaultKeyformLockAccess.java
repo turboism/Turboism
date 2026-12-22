@@ -35,6 +35,29 @@ final class EditorDefaultKeyformLockAccess {
         return locked(source);
     }
 
+    static boolean isDefaultKeyformLockedFailClosed(final VerifiedMemberResolver resolver, final Object modelSource) {
+        if (modelSource == null
+                || !resolver.authorizesFeature(
+                        EditorDefaultKeyformLockReadSelectorContract.ADAPTER_SLICE_ID,
+                        EditorDefaultKeyformLockReadSelectorContract.CAPABILITY_ID,
+                        java.util.Set.of("cubism.editor-model.model-source.default-keyform-locked"))) {
+            return true;
+        }
+        try {
+            final Object value =
+                    resolver.invoke("cubism.editor-model.model-source.default-keyform-locked", modelSource);
+            return !(value instanceof Boolean locked) || locked;
+        } catch (final RuntimeException ignored) {
+            return true;
+        }
+    }
+
+    static void requireDefaultKeyformUnlocked(final VerifiedMemberResolver resolver, final Object modelSource) {
+        if (isDefaultKeyformLockedFailClosed(resolver, modelSource)) {
+            throw new IllegalStateException("Default keyform is locked");
+        }
+    }
+
     void setLocked(
             final String expectedIdentity, final Object source, final Object expectedModel, final boolean locked) {
         EditorHostThread.dispatch("Cubism default-keyform lock write", () -> {

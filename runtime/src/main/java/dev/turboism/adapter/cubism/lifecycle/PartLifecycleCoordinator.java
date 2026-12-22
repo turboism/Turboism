@@ -296,6 +296,76 @@ public final class PartLifecycleCoordinator implements AutoCloseable {
         }
     }
 
+    void publishObservedOpacity(final Part detached, final float oldOpacity, final float finalOpacity) {
+        if (!Float.isFinite(oldOpacity) || !Float.isFinite(finalOpacity)) return;
+        final boolean changed = Float.compare(oldOpacity, finalOpacity) != 0;
+        for (LifecycleRegistrationSupport.Registration<PluginHooks> registration : registrations.registrations()) {
+            final PluginHooks plugin = registration.plugin();
+            if (!plugin.observeAllowed()) continue;
+            final List<? extends PartHooks> hooks = plugin.entrypoints();
+            registrations.submit(registration, OPERATION_ID, () -> {
+                for (PartHooks hook : hooks) {
+                    if (changed) {
+                        try {
+                            hook.onPartOpacityChanged(detached, oldOpacity, finalOpacity);
+                        } catch (Throwable failure) {
+                            FatalErrors.rethrowIfFatal(failure);
+                            registrations.logHookFailure(plugin, "onPartOpacityChanged", failure);
+                        }
+                    }
+                    try {
+                        hook.afterSetPartOpacity(detached, finalOpacity);
+                    } catch (Throwable failure) {
+                        FatalErrors.rethrowIfFatal(failure);
+                        registrations.logHookFailure(plugin, "afterSetPartOpacity", failure);
+                    }
+                }
+            });
+        }
+        final RuntimeEventBroker broker = registrations.eventBroker();
+        if (broker != null) {
+            if (changed) {
+                broker.publishRuntime(new PartOpacityEvent.On(detached, oldOpacity, finalOpacity));
+            }
+            broker.publishRuntime(new PartOpacityEvent.After(detached, finalOpacity));
+        }
+    }
+
+    void publishObservedName(final Part detached, final String oldName, final String finalName) {
+        if (oldName == null || finalName == null || finalName.isBlank()) return;
+        final boolean changed = !Objects.equals(oldName, finalName);
+        for (LifecycleRegistrationSupport.Registration<PluginHooks> registration : registrations.registrations()) {
+            final PluginHooks plugin = registration.plugin();
+            if (!plugin.observeAllowed()) continue;
+            final List<? extends PartHooks> hooks = plugin.entrypoints();
+            registrations.submit(registration, NAME_OPERATION_ID, () -> {
+                for (PartHooks hook : hooks) {
+                    if (changed) {
+                        try {
+                            hook.onPartNameChanged(detached, oldName, finalName);
+                        } catch (Throwable failure) {
+                            FatalErrors.rethrowIfFatal(failure);
+                            registrations.logHookFailure(plugin, "onPartNameChanged", failure);
+                        }
+                    }
+                    try {
+                        hook.afterSetPartName(detached, finalName);
+                    } catch (Throwable failure) {
+                        FatalErrors.rethrowIfFatal(failure);
+                        registrations.logHookFailure(plugin, "afterSetPartName", failure);
+                    }
+                }
+            });
+        }
+        final RuntimeEventBroker broker = registrations.eventBroker();
+        if (broker != null) {
+            if (changed) {
+                broker.publishRuntime(new PartNameEvent.On(detached, oldName, finalName));
+            }
+            broker.publishRuntime(new PartNameEvent.After(detached, finalName));
+        }
+    }
+
     /** Waits for callbacks already accepted by the bounded plugin executors. */
     public void awaitIdle() {
         registrations.awaitIdle();

@@ -25,8 +25,10 @@ import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AnimationAttribute;
 import dev.turboism.sdk.cubism.model.AnimationAttributeKind;
+import dev.turboism.sdk.cubism.model.AnimationBezierHandle;
 import dev.turboism.sdk.cubism.model.AnimationCurveType;
 import dev.turboism.sdk.cubism.model.AnimationDocument;
+import dev.turboism.sdk.cubism.model.AnimationKeyframe;
 import dev.turboism.sdk.cubism.model.AnimationScene;
 import dev.turboism.sdk.cubism.model.AnimationTrackKind;
 import dev.turboism.sdk.cubism.model.AutoYure;
@@ -797,6 +799,72 @@ class EditorDocumentReadAccessTest {
                 IllegalArgumentException.class, () -> parameter.bakeEvaluated(10, 0, 1, AnimationCurveType.LINEAR));
         assertThrows(
                 IllegalArgumentException.class, () -> parameter.bakeEvaluated(0, 10, 0, AnimationCurveType.LINEAR));
+    }
+
+    @Test
+    void setBezierHandlesWritesInAndOutHandlesAndForcesUpdate() {
+        final Fixture fixture = new Fixture();
+        Host.document = fixture.document;
+        final var model = new EditorBackedCubismModelAccess(writeResolver("5.3.02"), "session-a").active();
+        final AnimationAttribute parameter = scene1Parameter(model);
+        final AttrF attribute = (AttrF) hostAttribute(fixture, 0);
+        final SceneDocument document = sceneDocument(fixture, 0);
+
+        final var newIn = new AnimationBezierHandle(20.5f, 0.35, true);
+        final var newOut = new AnimationBezierHandle(40.25f, 0.85, false);
+        parameter.setBezierHandles(30, newIn, newOut);
+
+        assertEquals(1, document.currentEditMode().began);
+        assertEquals(1, document.currentEditMode().ended);
+        assertFalse(document.currentEditMode().lastCancelled);
+        assertEquals(1, attribute.valueData().forceUpdates);
+        final AnimationKeyframe updated = scene1Parameter(model).keyframes().get(1);
+        assertEquals(newIn, updated.inHandle().orElseThrow());
+        assertEquals(newOut, updated.outHandle().orElseThrow());
+
+        final var updatedOut = new AnimationBezierHandle(42.0f, 0.95, true);
+        parameter.setOutHandle(30, updatedOut);
+        assertEquals(
+                updatedOut,
+                scene1Parameter(model).keyframes().get(1).outHandle().orElseThrow());
+
+        assertThrows(IllegalArgumentException.class, () -> parameter.setBezierHandles(30, null, null));
+        assertThrows(IllegalArgumentException.class, () -> parameter.setInHandle(999, newIn));
+    }
+
+    @Test
+    void bakeEvaluatedSamplesAllFramesBeforeOpeningWriteEnvelope() {
+        final Fixture fixture = new Fixture();
+        Host.document = fixture.document;
+        final var model = new EditorBackedCubismModelAccess(writeResolver("5.3.02"), "session-a").active();
+        final AnimationAttribute parameter = scene1Parameter(model);
+        final AttrF attribute = (AttrF) hostAttribute(fixture, 0);
+        final SceneDocument document = sceneDocument(fixture, 0);
+        final SceneInstance instance = document.sceneSource().sceneInstances().get(0);
+        instance.currentTime().frame(12);
+
+        final int baked = parameter.bakeEvaluated(0, 10, 5, AnimationCurveType.LINEAR);
+        assertEquals(3, baked);
+        assertEquals(12, instance.currentTime().frame(), "playhead must be restored to original frame");
+        assertEquals(1, document.currentEditMode().began, "all baked frames must be written in one undo step");
+        assertEquals(0.0, ((Number) attribute.values.get(0)).doubleValue(), 1e-6);
+        assertEquals(2.5, ((Number) attribute.values.get(5)).doubleValue(), 1e-6);
+        assertEquals(5.0, ((Number) attribute.values.get(10)).doubleValue(), 1e-6);
+    }
+
+    @Test
+    void timelineWriteInsideAmbientTransactionFailsClosed() {
+        final Fixture fixture = new Fixture();
+        Host.document = fixture.document;
+        final var access = new EditorBackedCubismModelAccess(writeResolver("5.3.02"), "session-a");
+        final var model = access.active();
+        final var service = ((RuntimeAuthoringTransactionProvider) access).authoringTransactions("plugin.test");
+        final AnimationAttribute parameter = scene1Parameter(model);
+        final var result = service.execute(AuthoringTransactionOptions.of("Ambient check"), () -> {
+            assertThrows(EditorAmbientTransactionRejection.class, () -> parameter.setKeyframe(45, 0.75));
+            return null;
+        });
+        assertEquals(AuthoringTransactionOutcome.NO_CHANGE, result.outcome());
     }
 
     @ParameterizedTest

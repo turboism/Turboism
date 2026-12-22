@@ -389,6 +389,49 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
         }
     }
 
+    void publishObservedOpacity(final Drawable detached, final float oldValue, final float newValue) {
+        if (!Float.isFinite(oldValue) || !Float.isFinite(newValue)) return;
+        publish(OPACITY_OPERATION_ID, plugin -> hook -> {
+            if (Float.compare(oldValue, newValue) != 0) hook.onDrawableOpacityChanged(detached, oldValue, newValue);
+            hook.afterSetDrawableOpacity(detached, newValue);
+        });
+        final RuntimeEventBroker broker = registrations.eventBroker();
+        if (broker != null) {
+            if (Float.compare(oldValue, newValue) != 0) {
+                broker.publishRuntime(new DrawableOpacityEvent.On(detached, oldValue, newValue));
+            }
+            broker.publishRuntime(new DrawableOpacityEvent.After(detached, newValue));
+        }
+    }
+
+    void publishObservedVisible(final Drawable detached, final boolean oldValue, final boolean newValue) {
+        publish(VISIBILITY_OPERATION_ID, plugin -> hook -> {
+            if (oldValue != newValue) hook.onDrawableVisibilityChanged(detached, oldValue, newValue);
+            hook.afterSetDrawableVisible(detached, newValue);
+        });
+        final RuntimeEventBroker broker = registrations.eventBroker();
+        if (broker != null) {
+            if (oldValue != newValue) {
+                broker.publishRuntime(new DrawableVisibilityEvent.On(detached, oldValue, newValue));
+            }
+            broker.publishRuntime(new DrawableVisibilityEvent.After(detached, newValue));
+        }
+    }
+
+    void publishObservedLocked(final Drawable detached, final boolean oldValue, final boolean newValue) {
+        publish(LOCK_OPERATION_ID, plugin -> hook -> {
+            if (oldValue != newValue) hook.onDrawableLockChanged(detached, oldValue, newValue);
+            hook.afterSetDrawableLocked(detached, newValue);
+        });
+        final RuntimeEventBroker broker = registrations.eventBroker();
+        if (broker != null) {
+            if (oldValue != newValue) {
+                broker.publishRuntime(new DrawableLockEvent.On(detached, oldValue, newValue));
+            }
+            broker.publishRuntime(new DrawableLockEvent.After(detached, newValue));
+        }
+    }
+
     /**
      * Blocks until every observer callback queued so far has finished. Intended for tests and shutdown
      * sequencing; it makes no guarantee about callbacks submitted after the call begins.

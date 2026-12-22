@@ -4,6 +4,9 @@ import dev.turboism.compatibility.policy.CubismEditorAvailabilityPolicy;
 import dev.turboism.sdk.CubismEditor;
 import dev.turboism.sdk.cubism.CubismEditorApiUnavailableException;
 import dev.turboism.sdk.plugin.PluginServiceDirectory;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
 import java.lang.ref.Reference;
 import java.lang.ref.ReferenceQueue;
 import java.lang.ref.WeakReference;
@@ -18,17 +21,24 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
 /** Applies exact Cubism Editor availability policy to one plugin's SDK object graph. */
 final class CubismEditorApiAvailabilityInterceptor {
 
+    private static final int DRAIN_MASK = 0x3F;
+
     private final Supplier<Optional<String>> activeVersion;
     private final Supplier<Set<String>> admittedCapabilities;
     // Both sides must be weak: a strongly cached proxy retains its delegate through Handler.
     private final ReferenceQueue<Object> collectedDelegates = new ReferenceQueue<>();
-    private final Map<IdentityWeakReference, Map<Class<?>, WeakReference<Object>>> proxies = new LinkedHashMap<>();
+    private final ConcurrentHashMap<IdentityWeakReference, ConcurrentHashMap<Class<?>, WeakReference<Object>>> proxies =
+            new ConcurrentHashMap<>();
+    private final AtomicInteger wrapCalls = new AtomicInteger();
+    private volatile PolicySnapshot policySnapshot;
     private final SdkCarrierTraversal.InterfaceWrapper interfaceWrapper = this::wrapInterface;
     private final Function<Object, Object> ownedProxyUnwrapper = this::unwrapOwnedProxy;
 
@@ -59,6 +69,15 @@ final class CubismEditorApiAvailabilityInterceptor {
         @Override
         protected Boolean computeValue(final Class<?> type) {
             return computeInterceptableSdkInterface(type);
+        }
+    };
+
+    // Per-interface method dispatch metadata: resolved availability policy, required capabilities,
+    // texture-write flag, and compiled MethodHandle (with Method.invoke fallback when inaccessible).
+    private static final ClassValue<ConcurrentHashMap<Method, MethodDispatch>> METHOD_DISPATCH = new ClassValue<>() {
+        @Override
+        protected ConcurrentHashMap<Method, MethodDispatch> computeValue(final Class<?> type) {
+            return new ConcurrentHashMap<>();
         }
     };
 
@@ -195,31 +214,46 @@ final class CubismEditorApiAvailabilityInterceptor {
         if (value == null || !isInterceptableSdkInterface(sdkInterface)) {
             return value;
         }
-        final Set<String> requiredCapabilities = REQUIRED_CAPABILITIES.getOrDefault(sdkInterface, Set.of());
         if (Proxy.isProxyClass(value.getClass())
                 && Proxy.getInvocationHandler(value) instanceof Handler handler
                 && handler.owner == this) {
             return value;
         }
-        synchronized (proxies) {
-            for (Reference<?> collected; (collected = collectedDelegates.poll()) != null; ) {
-                proxies.remove(collected);
+        if ((wrapCalls.incrementAndGet() & DRAIN_MASK) == 0) {
+            drainCollectedDelegates();
+        }
+        final IdentityWeakReference lookup = new IdentityWeakReference(value, null);
+        ConcurrentHashMap<Class<?>, WeakReference<Object>> byInterface = proxies.get(lookup);
+        if (byInterface == null) {
+            drainCollectedDelegates();
+            final ConcurrentHashMap<Class<?>, WeakReference<Object>> fresh = new ConcurrentHashMap<>(2);
+            final ConcurrentHashMap<Class<?>, WeakReference<Object>> raced =
+                    proxies.putIfAbsent(new IdentityWeakReference(value, collectedDelegates), fresh);
+            byInterface = raced != null ? raced : fresh;
+        }
+        final WeakReference<Object> cached = byInterface.get(sdkInterface);
+        final Object existing = cached == null ? null : cached.get();
+        if (existing != null) {
+            return existing;
+        }
+        final Object[] holder = new Object[1];
+        byInterface.compute(sdkInterface, (iface, currentRef) -> {
+            final Object live = currentRef == null ? null : currentRef.get();
+            if (live != null) {
+                holder[0] = live;
+                return currentRef;
             }
-            final IdentityWeakReference lookup = new IdentityWeakReference(value, null);
-            Map<Class<?>, WeakReference<Object>> byInterface = proxies.get(lookup);
-            if (byInterface == null) {
-                byInterface = new LinkedHashMap<>();
-                proxies.put(new IdentityWeakReference(value, collectedDelegates), byInterface);
-            }
-            final WeakReference<Object> cached = byInterface.get(sdkInterface);
-            final Object existing = cached == null ? null : cached.get();
-            if (existing != null) return existing;
             final Object created = Proxy.newProxyInstance(
-                    sdkInterface.getClassLoader(),
-                    new Class<?>[] {sdkInterface},
-                    new Handler(value, sdkInterface, requiredCapabilities));
-            byInterface.put(sdkInterface, new WeakReference<>(created));
-            return created;
+                    sdkInterface.getClassLoader(), new Class<?>[] {sdkInterface}, new Handler(value, sdkInterface));
+            holder[0] = created;
+            return new WeakReference<>(created);
+        });
+        return holder[0];
+    }
+
+    private void drainCollectedDelegates() {
+        for (Reference<?> collected; (collected = collectedDelegates.poll()) != null; ) {
+            proxies.remove(collected);
         }
     }
 
@@ -248,12 +282,12 @@ final class CubismEditorApiAvailabilityInterceptor {
         private final CubismEditorApiAvailabilityInterceptor owner = CubismEditorApiAvailabilityInterceptor.this;
         private final Object delegate;
         private final Class<?> sdkInterface;
-        private final Set<String> requiredCapabilities;
+        private final ConcurrentHashMap<Method, MethodDispatch> dispatchTable;
 
-        private Handler(final Object delegate, final Class<?> sdkInterface, final Set<String> requiredCapabilities) {
+        private Handler(final Object delegate, final Class<?> sdkInterface) {
             this.delegate = Objects.requireNonNull(delegate, "delegate");
             this.sdkInterface = Objects.requireNonNull(sdkInterface, "sdkInterface");
-            this.requiredCapabilities = requiredCapabilities;
+            this.dispatchTable = METHOD_DISPATCH.get(sdkInterface);
         }
 
         @Override
@@ -261,26 +295,26 @@ final class CubismEditorApiAvailabilityInterceptor {
             if (method.getDeclaringClass() == Object.class) {
                 return objectMethod(proxy, method, arguments);
             }
-            enforce(sdkInterface, method, METHOD_CAPABILITIES.getOrDefault(method, requiredCapabilities));
-            final Object[] unwrapped = unwrapArguments(arguments);
-            try {
-                final Object result = method.invoke(delegate, unwrapped);
-                return wrapMethodResult(method, arguments, result);
-            } catch (InvocationTargetException failure) {
-                throw failure.getCause();
+            MethodDispatch dispatch = dispatchTable.get(method);
+            if (dispatch == null) {
+                dispatch = dispatchTable.computeIfAbsent(method, key -> computeDispatch(sdkInterface, key));
             }
+            enforce(dispatch);
+            final Object[] unwrapped = unwrapArguments(arguments);
+            final Object result = dispatch.invoke(delegate, method, unwrapped);
+            return wrapMethodResult(dispatch, method, arguments, result);
         }
 
-        private Object wrapMethodResult(final Method method, final Object[] arguments, final Object result) {
-            if (arguments != null
+        private Object wrapMethodResult(
+                final MethodDispatch dispatch, final Method method, final Object[] arguments, final Object result) {
+            if (dispatch.pluginServiceDirectory
+                    && arguments != null
                     && arguments.length == 1
-                    && arguments[0] instanceof Class<?> serviceType
-                    && (PluginServiceDirectory.class.isAssignableFrom(sdkInterface)
-                            || PluginServiceDirectory.class.isAssignableFrom(method.getDeclaringClass()))) {
-                if ("find".equals(method.getName()) && result instanceof Optional<?> optional) {
+                    && arguments[0] instanceof Class<?> serviceType) {
+                if (dispatch.pluginServiceDirectoryFind && result instanceof Optional<?> optional) {
                     return optional.map(service -> wrapInterface(service, serviceType));
                 }
-                if ("require".equals(method.getName())) {
+                if (dispatch.pluginServiceDirectoryRequire) {
                     return wrapInterface(result, serviceType);
                 }
             }
@@ -297,24 +331,142 @@ final class CubismEditorApiAvailabilityInterceptor {
         }
     }
 
-    private void enforce(final Class<?> sdkInterface, final Method method, final Set<String> requiredCapabilities) {
-        final CubismEditorAvailabilityPolicy.Resolution resolution =
-                CubismEditorAvailabilityResolver.resolve(sdkInterface, method);
+    private void enforce(final MethodDispatch dispatch) {
+        final CubismEditorAvailabilityPolicy.Resolution resolution = dispatch.resolution;
         if (!resolution.restricted()) {
             return;
         }
         final Optional<String> current = Objects.requireNonNull(activeVersion.get(), "activeVersion.get()");
         final Set<String> capabilities =
                 Objects.requireNonNull(admittedCapabilities.get(), "admittedCapabilities.get()");
-        // Contract provenance never overrides exact versions, exclusions or
-        // range boundaries declared for the host that is actually running.
-        if (capabilities.containsAll(requiredCapabilities)
-                && (!isTextureWrite(method) || capabilities.contains("cubism.editor-model.texture.write"))
-                && current.isPresent()
-                && resolution.permits(current.orElseThrow())) {
+        PolicySnapshot snapshot = policySnapshot;
+        if (snapshot == null || !snapshot.matches(current, capabilities)) {
+            snapshot = new PolicySnapshot(current, Set.copyOf(capabilities));
+            policySnapshot = snapshot;
+        }
+        Boolean permitted = snapshot.verdicts.get(dispatch);
+        if (permitted == null) {
+            permitted = evaluatePermission(dispatch, snapshot.version, snapshot.capabilities);
+            snapshot.verdicts.putIfAbsent(dispatch, permitted);
+        }
+        if (permitted) {
             return;
         }
-        throw new CubismEditorApiUnavailableException(apiId(method), current, resolution.supportedVersions());
+        throw new CubismEditorApiUnavailableException(dispatch.apiId, current, resolution.supportedVersions());
+    }
+
+    private static boolean evaluatePermission(
+            final MethodDispatch dispatch, final Optional<String> current, final Set<String> capabilities) {
+        // Contract provenance never overrides exact versions, exclusions or
+        // range boundaries declared for the host that is actually running.
+        return capabilities.containsAll(dispatch.requiredCapabilities)
+                && (!dispatch.textureWrite || capabilities.contains("cubism.editor-model.texture.write"))
+                && current.isPresent()
+                && dispatch.resolution.permits(current.orElseThrow());
+    }
+
+    private static MethodDispatch computeDispatch(final Class<?> sdkInterface, final Method method) {
+        final CubismEditorAvailabilityPolicy.Resolution resolution =
+                CubismEditorAvailabilityResolver.resolve(sdkInterface, method);
+        final Set<String> interfaceCapabilities = REQUIRED_CAPABILITIES.getOrDefault(sdkInterface, Set.of());
+        final Set<String> requiredCapabilities = METHOD_CAPABILITIES.getOrDefault(method, interfaceCapabilities);
+        final boolean textureWrite = isTextureWrite(method);
+        final int parameterCount = method.getParameterCount();
+        final MethodHandle handle = unreflectOrNull(method, parameterCount);
+        final boolean pluginServiceDirectory = PluginServiceDirectory.class.isAssignableFrom(sdkInterface)
+                || PluginServiceDirectory.class.isAssignableFrom(method.getDeclaringClass());
+        return new MethodDispatch(
+                resolution,
+                requiredCapabilities,
+                textureWrite,
+                apiId(method),
+                handle,
+                parameterCount,
+                pluginServiceDirectory,
+                pluginServiceDirectory && "find".equals(method.getName()),
+                pluginServiceDirectory && "require".equals(method.getName()));
+    }
+
+    private static MethodHandle unreflectOrNull(final Method method, final int parameterCount) {
+        MethodHandle raw = null;
+        try {
+            raw = MethodHandles.publicLookup().unreflect(method);
+        } catch (IllegalAccessException | RuntimeException unavailable) {
+            try {
+                raw = MethodHandles.lookup().unreflect(method);
+            } catch (IllegalAccessException | RuntimeException fallbackUnavailable) {
+                return null;
+            }
+        }
+        final MethodHandle fixed = raw.asFixedArity();
+        if (parameterCount == 0) {
+            return fixed.asType(MethodType.methodType(Object.class, Object.class));
+        }
+        return fixed.asSpreader(Object[].class, parameterCount)
+                .asType(MethodType.methodType(Object.class, Object.class, Object[].class));
+    }
+
+    private static final class MethodDispatch {
+        private final CubismEditorAvailabilityPolicy.Resolution resolution;
+        private final Set<String> requiredCapabilities;
+        private final boolean textureWrite;
+        private final String apiId;
+        private final MethodHandle handle;
+        private final int parameterCount;
+        private final boolean pluginServiceDirectory;
+        private final boolean pluginServiceDirectoryFind;
+        private final boolean pluginServiceDirectoryRequire;
+
+        private MethodDispatch(
+                final CubismEditorAvailabilityPolicy.Resolution resolution,
+                final Set<String> requiredCapabilities,
+                final boolean textureWrite,
+                final String apiId,
+                final MethodHandle handle,
+                final int parameterCount,
+                final boolean pluginServiceDirectory,
+                final boolean pluginServiceDirectoryFind,
+                final boolean pluginServiceDirectoryRequire) {
+            this.resolution = resolution;
+            this.requiredCapabilities = requiredCapabilities;
+            this.textureWrite = textureWrite;
+            this.apiId = apiId;
+            this.handle = handle;
+            this.parameterCount = parameterCount;
+            this.pluginServiceDirectory = pluginServiceDirectory;
+            this.pluginServiceDirectoryFind = pluginServiceDirectoryFind;
+            this.pluginServiceDirectoryRequire = pluginServiceDirectoryRequire;
+        }
+
+        private Object invoke(final Object delegate, final Method method, final Object[] unwrapped) throws Throwable {
+            if (handle != null) {
+                if (parameterCount == 0) {
+                    return handle.invokeExact(delegate);
+                }
+                return handle.invokeExact(delegate, unwrapped);
+            }
+            try {
+                return method.invoke(delegate, unwrapped);
+            } catch (InvocationTargetException failure) {
+                throw failure.getCause();
+            }
+        }
+    }
+
+    private static final class PolicySnapshot {
+        private final Optional<String> version;
+        private final Set<String> capabilities;
+        private final ConcurrentHashMap<MethodDispatch, Boolean> verdicts = new ConcurrentHashMap<>();
+
+        private PolicySnapshot(final Optional<String> version, final Set<String> capabilities) {
+            this.version = version;
+            this.capabilities = capabilities;
+        }
+
+        private boolean matches(final Optional<String> currentVersion, final Set<String> currentCapabilities) {
+            return version.equals(currentVersion)
+                    && (capabilities == currentCapabilities || capabilities.equals(currentCapabilities));
+        }
     }
 
     private static boolean isTextureWrite(final Method method) {

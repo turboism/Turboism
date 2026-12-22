@@ -26,7 +26,38 @@ public record EditorUndoContribution(
         BooleanSupplier restored,
         Set<EditorRefreshRequirement> refreshRequirements,
         HistoryEntryDetail semanticDetail,
-        Supplier<HistoryEntryDetail> captureAfter) {
+        Supplier<HistoryEntryDetail> captureAfter,
+        Runnable afterCommit) {
+
+    private static final Runnable NO_OP = () -> {};
+
+    /** Retains contributions without an explicit post-commit callback. */
+    public EditorUndoContribution(
+            final String operationId,
+            final String targetIdentity,
+            final String standaloneLabel,
+            final UndoAdmission undoAdmission,
+            final Runnable mutation,
+            final BooleanSupplier applied,
+            final Runnable compensation,
+            final BooleanSupplier restored,
+            final Set<EditorRefreshRequirement> refreshRequirements,
+            final HistoryEntryDetail semanticDetail,
+            final Supplier<HistoryEntryDetail> captureAfter) {
+        this(
+                operationId,
+                targetIdentity,
+                standaloneLabel,
+                undoAdmission,
+                mutation,
+                applied,
+                compensation,
+                restored,
+                refreshRequirements,
+                semanticDetail,
+                captureAfter,
+                NO_OP);
+    }
 
     /** Retains contributions whose metadata was already captured by the adapter. */
     public EditorUndoContribution(
@@ -92,6 +123,7 @@ public record EditorUndoContribution(
         refreshRequirements = requested.isEmpty() ? Set.of() : Set.copyOf(EnumSet.copyOf(requested));
         semanticDetail = Objects.requireNonNull(semanticDetail, "semanticDetail");
         captureAfter = Objects.requireNonNull(captureAfter, "captureAfter");
+        afterCommit = Objects.requireNonNull(afterCommit, "afterCommit");
         if (semanticDetail.origin().kind() != HistoryOrigin.Kind.TURBOISM
                 || semanticDetail
                         .origin()
@@ -121,7 +153,25 @@ public record EditorUndoContribution(
                 restored,
                 refreshRequirements,
                 semanticDetail,
-                readback);
+                readback,
+                afterCommit);
+    }
+
+    /** Installs a callback executed only after the owning root transaction commits. */
+    public EditorUndoContribution withAfterCommit(final Runnable callback) {
+        return new EditorUndoContribution(
+                operationId,
+                targetIdentity,
+                standaloneLabel,
+                undoAdmission,
+                mutation,
+                applied,
+                compensation,
+                restored,
+                refreshRequirements,
+                semanticDetail,
+                captureAfter,
+                Objects.requireNonNull(callback, "callback"));
     }
 
     /** Freezes readback without retaining its native-reading callback in the completed scope. */
@@ -167,7 +217,9 @@ public record EditorUndoContribution(
                 compensation,
                 restored,
                 refreshRequirements,
-                detail);
+                detail,
+                () -> detail,
+                afterCommit);
     }
 
     private boolean sameCaptureIdentity(final HistoryEntryDetail captured) {

@@ -38,6 +38,7 @@ public final class CommandPalettePlugin implements TurboismPlugin {
     private PluginLogger logger;
     private PluginLocalization localization;
     private RecentCommandStore recentStore;
+    private PinnedCommandStore pinnedStore;
     private boolean initialized;
     private boolean enabled;
     private long generation;
@@ -51,6 +52,7 @@ public final class CommandPalettePlugin implements TurboismPlugin {
         this.logger = context.logger();
         this.localization = context.localization();
         this.recentStore = new RecentCommandStore(context.storage(), logger);
+        this.pinnedStore = new PinnedCommandStore(context.storage(), logger);
         synchronized (lifecycleLock) {
             initialized = true;
         }
@@ -76,6 +78,7 @@ public final class CommandPalettePlugin implements TurboismPlugin {
         final Registration menu = context.menus().contribute(menuContribution());
         context.disposableScope().register(menu);
         recentStore.loadAsync().thenAccept(ignored -> onRecentLoaded(enableGeneration));
+        pinnedStore.loadAsync().thenAccept(ignored -> onRecentLoaded(enableGeneration));
         logger.info("Command Palette enabled");
     }
 
@@ -128,7 +131,10 @@ public final class CommandPalettePlugin implements TurboismPlugin {
             CommandPaletteDialog dialog = palette.get();
             if (dialog == null) {
                 dialog = new CommandPaletteDialog(
-                        context, recentStore, () -> localization.text("palette.hint", "Search commands, Enter to run"));
+                        context,
+                        recentStore,
+                        pinnedStore,
+                        () -> localization.text("palette.hint", "Search commands, Enter to run"));
                 palette.set(dialog);
             }
             dialog.toggle();

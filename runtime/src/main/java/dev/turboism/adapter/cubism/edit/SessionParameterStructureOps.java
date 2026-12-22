@@ -6,7 +6,6 @@ import dev.turboism.sdk.cubism.edit.EditParameterGroupNode;
 import dev.turboism.sdk.cubism.edit.EditParameterNode;
 import dev.turboism.sdk.cubism.edit.EditParameterStructureEntry;
 import dev.turboism.sdk.cubism.edit.EditSessionException;
-import dev.turboism.sdk.cubism.edit.EditUnavailableException;
 import dev.turboism.sdk.cubism.edit.ParameterStructureOps;
 import dev.turboism.sdk.cubism.id.ParameterGroupId;
 import dev.turboism.sdk.cubism.id.ParameterId;
@@ -61,15 +60,20 @@ final class SessionParameterStructureOps implements ParameterStructureOps {
                     EditorEditParameterStructureSelectorContract.ADD_PARAMETER_REQUIRED_ALIASES,
                     "AddParameter");
             String idValue = request.id().map(ParameterId::value).orElse(null);
-            if (idValue == null) {
-                idValue = request.name().orElse(null);
+            final Object hostId;
+            if (idValue != null) {
+                hostId = access.construct("cubism.editor-model.parameter-id.create", idValue);
+            } else {
+                final String baseName = request.name().orElse("Param");
+                hostId = access.invokeStatic(
+                        "cubism.editor-model.model-handler.create-free-id-default",
+                        ops.modelHandler(access),
+                        access.construct("cubism.editor-model.parameter-id.create", baseName),
+                        null,
+                        Integer.valueOf(2),
+                        null);
+                idValue = ops.idValue(access, hostId);
             }
-            if (idValue == null) {
-                throw new EditUnavailableException(
-                        "cubism.edit.op-unverified",
-                        "AddParameter without Id or Name is not verified on this Cubism host");
-            }
-            final Object hostId = access.construct("cubism.editor-model.parameter-id.create", idValue);
             final Object type = access.readStaticField(
                     request.blendShape()
                             ? "cubism.editor-model.parameter-source.type-morph-target"
@@ -170,6 +174,20 @@ final class SessionParameterStructureOps implements ParameterStructureOps {
                         EditorEditParameterStructureSelectorContract.EDIT_PARAMETER_GROUP_CAPABILITY_ID,
                         EditorEditParameterStructureSelectorContract.EDIT_PARAMETER_GROUP_NEW_ID_ALIASES,
                         "EditParameterGroup(newId)");
+                final String nextId = request.newId().get().value();
+                final String currentId = ops.groupId(access, group).value();
+                if (!nextId.equals(currentId)) {
+                    final Object undo = access.construct(
+                            "cubism.editor-model.simple-undo.create",
+                            "Turboism: Rename Parameter Folder ID",
+                            group,
+                            null);
+                    access.invoke(
+                            "cubism.editor-model.parameter-group.set-id",
+                            group,
+                            access.construct("cubism.editor-model.parameter-group-id.create", nextId));
+                    ops.addUndo(access, undo, "Turboism: Rename Parameter Folder ID");
+                }
             }
             if (request.name().isPresent()) {
                 final String name = request.name().get();
@@ -271,13 +289,33 @@ final class SessionParameterStructureOps implements ParameterStructureOps {
     @Override
     public boolean moveParameterGroup(final MoveParameterGroup request) throws EditSessionException {
         Objects.requireNonNull(request, "request");
-        // CParameterGroup.remove requires a CParameterGroupEntryGuid and no verified member
-        // reads one from a group child; the operation stays fail-closed until the record
-        // admits a guid reader.
-        throw new EditUnavailableException(
-                "cubism.edit.op-unverified",
-                "MoveParameterGroup is unavailable: no verified member reads a parameter-group "
-                        + "entry guid required by parameter-group.remove");
+        return ops.dispatch("MoveParameterGroup", access -> {
+            ops.require(
+                    access,
+                    EditorEditParameterStructureSelectorContract.MOVE_PARAMETER_GROUP_CAPABILITY_ID,
+                    EditorEditParameterStructureSelectorContract.MOVE_PARAMETER_GROUP_REQUIRED_ALIASES,
+                    "MoveParameterGroup");
+            final Object group = ops.requireParameterGroup(access, request.id());
+            final Object parent = access.invoke("cubism.editor-model.parameter-group.parent", group);
+            if (parent == null) {
+                throw new IllegalArgumentException("The root parameter folder cannot be moved.");
+            }
+            final Object entryGuid = access.invoke("cubism.editor-model.parameter-group.guid", group);
+            final Object removeUndo = access.construct(
+                    "cubism.editor-model.simple-undo.create", "Turboism: Move Parameter Group", parent, null);
+            access.invoke("cubism.editor-model.parameter-group.remove", parent, entryGuid);
+            ops.addUndo(access, removeUndo, "Turboism: Move Parameter Group");
+            final int childCount = ops.groupChildren(access, parent).size();
+            final int clampedIndex = Math.max(0, Math.min(request.insertIndex(), childCount));
+            final Object addUndo = access.invoke(
+                    "cubism.editor-model.parameter-group-handler.add-group-child",
+                    groupHandler(access, parent),
+                    group,
+                    Integer.valueOf(clampedIndex));
+            ops.addUndo(access, addUndo, "Turboism: Move Parameter Group");
+            ops.finishWrite(access);
+            return true;
+        });
     }
 
     /**
