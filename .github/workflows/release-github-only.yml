@@ -158,6 +158,25 @@ jobs:
           echo "has_plugins=true" >> "$GITHUB_OUTPUT"
           echo "market_artifact=$MARKET_ARTIFACT" >> "$GITHUB_OUTPUT"
 
+      - name: Verify build provenance attestations for staged plugin JARs
+        if: steps.market.outputs.has_plugins == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_HOST: github.com
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          jars=(build/github-release-fallback/market-release/*.jar)
+          if [ "${#jars[@]}" -eq 0 ]; then
+            echo "::error::No staged plugin JARs found in build/github-release-fallback/market-release"
+            exit 1
+          fi
+          for jar in "${jars[@]}"; do
+            gh attestation verify "$jar" \
+              --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/publish-selected-plugins.yml"
+          done
+
       - name: Verify bundled plugin versions
         if: startsWith(steps.source.outputs.artifact_name, 'turboism-release-candidate-')
         run: |
