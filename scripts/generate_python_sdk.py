@@ -13,10 +13,14 @@ Boundaries enforced at generation time:
 from __future__ import annotations
 
 import argparse
+import heapq
 import keyword
+import math
 import re
+import struct
 import sys
 from collections import defaultdict
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -28,12 +32,13 @@ from sdk_api_baseline_common import (
     ACC_ANNOTATION,
     ACC_BRIDGE,
     ACC_ENUM,
+    ACC_FINAL,
     ACC_INTERFACE,
     ACC_PUBLIC,
     ACC_STATIC,
     ACC_SYNTHETIC,
 )
-from sdk_api_baseline_model import ClassInfo, MethodInfo
+from sdk_api_baseline_model import ClassInfo, ConstantPool, MethodInfo
 from sdk_api_baseline_parse import load_parsed_classes
 
 SDK_PREFIX = "dev/turboism/sdk/"
@@ -167,7 +172,50 @@ class AdmittedMember:
     param_names: list[str]
     return_type: JvmType
     requires_ui_thread: bool
+    is_field_getter: bool = False
     is_read_only: bool = False
+
+
+@dataclass(frozen=True)
+class AdmittedConstant:
+    owner_internal: str
+    name: str
+    python_name: str
+    descriptor: str
+    jvm_type: JvmType
+    literal_expr: str | None
+    method_id: int | None
+
+
+def decode_constant_value(cp: ConstantPool, const_index: int, descriptor: str) -> str:
+    tag, raw = cp.entry(const_index)
+    if tag == 3:  # CONSTANT_Integer
+        signed = raw - (1 << 32) if raw >= (1 << 31) else raw
+        if descriptor == "Z":
+            return "True" if signed != 0 else "False"
+        if descriptor == "C":
+            return repr(chr(raw & 0xFFFF))
+        return str(signed)
+    if tag == 4:  # CONSTANT_Float
+        val = struct.unpack(">f", struct.pack(">I", raw))[0]
+        if math.isnan(val):
+            return 'float("nan")'
+        if math.isinf(val):
+            return 'float("inf")' if val > 0 else 'float("-inf")'
+        return repr(val)
+    if tag == 5:  # CONSTANT_Long
+        signed = raw - (1 << 64) if raw >= (1 << 63) else raw
+        return str(signed)
+    if tag == 6:  # CONSTANT_Double
+        val = struct.unpack(">d", struct.pack(">Q", raw))[0]
+        if math.isnan(val):
+            return 'float("nan")'
+        if math.isinf(val):
+            return 'float("inf")' if val > 0 else 'float("-inf")'
+        return repr(val)
+    if tag == 8:  # CONSTANT_String
+        return repr(cp.utf(raw))
+    raise ValueError(f"Unsupported ConstantValue pool tag {tag} for descriptor {descriptor}")
 
 
 def is_globally_public(info: ClassInfo, by_name: dict[str, ClassInfo]) -> bool:
@@ -427,8 +475,11 @@ def sanitize_param_names(method: MethodInfo, count: int) -> list[str]:
     return result
 
 
-def collect_sdk_model(sdk_input: Path) -> tuple[list[ClassInfo], list[AdmittedMember], dict[str, ClassInfo]]:
+def collect_sdk_model(
+    sdk_input: Path,
+) -> tuple[list[ClassInfo], list[AdmittedMember], dict[str, list[AdmittedConstant]], dict[str, ClassInfo]]:
     parsed_list, _sha, _size = load_parsed_classes(sdk_input, "dev.turboism.sdk")
+    parsed_by_name = {p.info.name: p for p in parsed_list}
     by_name: dict[str, ClassInfo] = {p.info.name: p.info for p in parsed_list}
     admitted_classes = sorted(
         (info for info in by_name.values() if is_admitted_class(info, by_name)),
@@ -436,6 +487,7 @@ def collect_sdk_model(sdk_input: Path) -> tuple[list[ClassInfo], list[AdmittedMe
     )
 
     members: list[AdmittedMember] = []
+    constants_by_owner: dict[str, list[AdmittedConstant]] = defaultdict(list)
     next_id = 0
     object_methods = {
         ("equals", "(Ljava/lang/Object;)Z"),
@@ -493,7 +545,65 @@ def collect_sdk_model(sdk_input: Path) -> tuple[list[ClassInfo], list[AdmittedMe
             )
             next_id += 1
 
-    return admitted_classes, members, by_name
+        cp = parsed_by_name[cls.name].cp
+        for f in sorted(cls.fields, key=lambda item: (item.declaration_index, item.name)):
+            if not ((f.access & ACC_PUBLIC) and (f.access & ACC_STATIC) and (f.access & ACC_FINAL)):
+                continue
+            if f.access & (ACC_ENUM | ACC_SYNTHETIC):
+                continue
+            if not descriptor_allowed(f.descriptor, by_name):
+                continue
+            py_name = f.name + "_" if f.name in PYTHON_RESERVED else f.name
+            ftype, _ = parse_type(f.descriptor)
+            if f.attributes.constant_index is not None:
+                literal_expr = decode_constant_value(cp, f.attributes.constant_index, f.descriptor)
+                constants_by_owner[cls.name].append(
+                    AdmittedConstant(
+                        owner_internal=cls.name,
+                        name=f.name,
+                        python_name=py_name,
+                        descriptor=f.descriptor,
+                        jvm_type=ftype,
+                        literal_expr=literal_expr,
+                        method_id=None,
+                    )
+                )
+            else:
+                field_method_id = next_id
+                next_id += 1
+                members.append(
+                    AdmittedMember(
+                        method_id=field_method_id,
+                        owner_internal=cls.name,
+                        owner_binary=owner_binary,
+                        owner_java=owner_java,
+                        owner_is_interface=is_iface,
+                        name=f.name,
+                        snake_name=py_name,
+                        descriptor=f.descriptor,
+                        is_static=True,
+                        is_constructor=False,
+                        params=[],
+                        param_names=[],
+                        return_type=ftype,
+                        requires_ui_thread=False,
+                        is_field_getter=True,
+                        is_read_only=True,
+                    )
+                )
+                constants_by_owner[cls.name].append(
+                    AdmittedConstant(
+                        owner_internal=cls.name,
+                        name=f.name,
+                        python_name=py_name,
+                        descriptor=f.descriptor,
+                        jvm_type=ftype,
+                        literal_expr=None,
+                        method_id=field_method_id,
+                    )
+                )
+
+    return admitted_classes, members, constants_by_owner, by_name
 
 
 def render_java_dispatcher(
@@ -577,7 +687,9 @@ def render_java_dispatcher(
                         f"({p_type.java_source_name}) bridge.fromWire(args[{p_idx}], {p_type.java_class_literal})"
                     )
             joined_args = ", ".join(arg_exprs)
-            if m.is_constructor:
+            if m.is_field_getter:
+                call_expr = f"{m.owner_java}.{m.name}"
+            elif m.is_constructor:
                 call_expr = f"new {m.owner_java}({joined_args})"
             elif m.is_static:
                 call_expr = f"{m.owner_java}.{m.name}({joined_args})"
@@ -699,6 +811,8 @@ def render_java_dispatcher(
     # Group overloads into chunks so no method exceeds JVM bytecode 64KB limit
     grouped: dict[str, list[AdmittedMember]] = defaultdict(list)
     for m in members:
+        if m.is_field_getter:
+            continue
         key = f"{m.owner_binary}#{m.name}/{len(m.params)}"
         grouped[key].append(m)
     grouped_items = sorted(grouped.items())
@@ -1047,9 +1161,214 @@ def python_type_hint(
     return "Any"
 
 
+def _safe_ident(name: str) -> str:
+    return name + "_" if name in PYTHON_RESERVED else name
+
+
+def _simple_py_name(internal_name: str) -> str:
+    return _safe_ident(internal_name.rsplit("/", 1)[-1].rsplit("$", 1)[-1])
+
+
+def _top_level_internal(internal_name: str, admitted_by_name: dict[str, ClassInfo]) -> str:
+    cur = internal_name
+    while "$" in cur:
+        outer = cur.rsplit("$", 1)[0]
+        if outer not in admitted_by_name:
+            break
+        cur = outer
+    return cur
+
+
+def _module_key_for_class(internal_name: str, admitted_by_name: dict[str, ClassInfo]) -> str:
+    top = _top_level_internal(internal_name, admitted_by_name)
+    rel = top[len(SDK_PREFIX):]
+    return ".".join(rel.split("/")[:-1])
+
+
+def _qual_name_in_module(internal_name: str, admitted_by_name: dict[str, ClassInfo]) -> str:
+    parts: list[str] = []
+    cur = internal_name
+    while True:
+        parts.append(_simple_py_name(cur))
+        if "$" not in cur:
+            break
+        outer = cur.rsplit("$", 1)[0]
+        if outer not in admitted_by_name:
+            break
+        cur = outer
+    parts.reverse()
+    return ".".join(parts)
+
+
+def _classify_admitted_classes(
+    admitted_classes: list[ClassInfo],
+) -> dict[str, str]:
+    kinds: dict[str, str] = {}
+    for cls in admitted_classes:
+        if cls.access & ACC_ENUM:
+            kinds[cls.name] = "enum"
+        elif cls.is_record and descriptor_allowed_for_record(cls, admitted_classes):
+            kinds[cls.name] = "rec"
+        elif (cls.super_name or "").endswith("Exception") or cls.name.endswith("Exception"):
+            kinds[cls.name] = "exc"
+        else:
+            kinds[cls.name] = "obj"
+    return kinds
+
+
+def compute_emitted_bases(
+    admitted_classes: list[ClassInfo],
+    admitted_by_name: dict[str, ClassInfo],
+    kinds: dict[str, str],
+) -> dict[str, list[str]]:
+    """Compute admitted Python base classes for every admitted SDK type.
+
+    Enums and frozen record dataclasses stay separate from SdkObject handle inheritance;
+    exceptions inherit only from admitted exception superclasses; SdkObject types inherit
+    from their admitted Java superclass and superinterfaces in declaration order.
+    """
+    emitted: dict[str, list[str]] = {}
+    for cls in admitted_classes:
+        kind = kinds[cls.name]
+        if kind in ("enum", "rec"):
+            emitted[cls.name] = []
+            continue
+        bases: list[str] = []
+        if kind == "exc":
+            if cls.super_name and cls.super_name in admitted_by_name and kinds[cls.super_name] == "exc":
+                bases.append(cls.super_name)
+        else:
+            if cls.super_name and cls.super_name in admitted_by_name and kinds[cls.super_name] == "obj":
+                bases.append(cls.super_name)
+            for iface in cls.interfaces:
+                if iface in admitted_by_name and kinds[iface] == "obj" and iface not in bases:
+                    bases.append(iface)
+        emitted[cls.name] = bases
+    return emitted
+
+
+def validate_c3_mro(
+    admitted_classes: list[ClassInfo],
+    emitted_bases: dict[str, list[str]],
+    kinds: dict[str, str],
+) -> dict[str, list[str]]:
+    """Validate Python C3 Method Resolution Order at generation time for every admitted class."""
+    root_for_kind = {
+        "enum": "__SdkEnum__",
+        "rec": "__SdkRecord__",
+        "exc": "__SdkException__",
+        "obj": "__SdkObject__",
+    }
+    cache: dict[str, list[str]] = {root: [root] for root in root_for_kind.values()}
+    visiting: set[str] = set()
+
+    def c3_merge(seqs: list[list[str]], target: str) -> list[str]:
+        work = [list(s) for s in seqs if s]
+        out: list[str] = []
+        while work:
+            candidate: str | None = None
+            for seq in work:
+                head = seq[0]
+                if not any(head in other[1:] for other in work):
+                    candidate = head
+                    break
+            if candidate is None:
+                raise ValueError(f"Python C3 MRO conflict for {target}: cannot linearize {work}")
+            out.append(candidate)
+            for seq in work:
+                if seq[0] == candidate:
+                    seq.pop(0)
+            work = [s for s in work if s]
+        return out
+
+    def linearize(name: str) -> list[str]:
+        if name in cache:
+            return cache[name]
+        if name in visiting:
+            raise ValueError(f"Inheritance cycle detected involving {name}")
+        visiting.add(name)
+        bases = emitted_bases.get(name) or [root_for_kind[kinds[name]]]
+        seqs = [linearize(b) for b in bases] + [list(bases)]
+        mro = [name, *c3_merge(seqs, name)]
+        visiting.remove(name)
+        cache[name] = mro
+        return mro
+
+    for cls in admitted_classes:
+        linearize(cls.name)
+    return cache
+
+
+def topological_sort_classes(
+    classes: list[ClassInfo],
+    deps_fn: Callable[[ClassInfo], set[str]],
+) -> list[ClassInfo]:
+    """Deterministically topologically sort classes so every dependency precedes its dependents."""
+    by_name = {c.name: c for c in classes}
+    in_degree: dict[str, int] = {c.name: 0 for c in classes}
+    dependents: dict[str, list[str]] = defaultdict(list)
+
+    for c in classes:
+        for dep in deps_fn(c):
+            if dep in by_name and dep != c.name:
+                in_degree[c.name] += 1
+                dependents[dep].append(c.name)
+
+    heap = [name for name, deg in in_degree.items() if deg == 0]
+    heapq.heapify(heap)
+    ordered: list[ClassInfo] = []
+    while heap:
+        cur = heapq.heappop(heap)
+        ordered.append(by_name[cur])
+        for nxt in dependents[cur]:
+            in_degree[nxt] -= 1
+            if in_degree[nxt] == 0:
+                heapq.heappush(heap, nxt)
+
+    if len(ordered) != len(classes):
+        remaining = sorted(set(by_name) - {c.name for c in ordered})
+        raise ValueError(f"Cyclic same-module inheritance among classes: {remaining}")
+    return ordered
+
+
+def _collect_record_inherited_methods(
+    cls: ClassInfo,
+    admitted_by_name: dict[str, ClassInfo],
+    members_by_owner: dict[str, list[AdmittedMember]],
+) -> list[AdmittedMember]:
+    """Collect non-overridden public instance methods inherited by a record from admitted interfaces."""
+    direct_sigs = {
+        (m.name, m.descriptor)
+        for m in members_by_owner.get(cls.name, [])
+        if not m.is_static and not m.is_constructor and not m.is_field_getter
+    }
+    inherited: list[AdmittedMember] = []
+    seen_sigs = set(direct_sigs)
+    visited_ifaces: set[str] = set()
+    queue = [i for i in cls.interfaces if i in admitted_by_name]
+    while queue:
+        iface_name = queue.pop(0)
+        if iface_name in visited_ifaces:
+            continue
+        visited_ifaces.add(iface_name)
+        for m in members_by_owner.get(iface_name, []):
+            if m.is_static or m.is_constructor or m.is_field_getter:
+                continue
+            sig = (m.name, m.descriptor)
+            if sig not in seen_sigs:
+                seen_sigs.add(sig)
+                inherited.append(m)
+        iface_cls = admitted_by_name[iface_name]
+        for parent_iface in iface_cls.interfaces:
+            if parent_iface in admitted_by_name and parent_iface not in visited_ifaces:
+                queue.append(parent_iface)
+    return inherited
+
+
 def render_python_sdk_package(
     admitted_classes: list[ClassInfo],
     members: list[AdmittedMember],
+    constants_by_owner: dict[str, list[AdmittedConstant]],
     output_dir: Path,
 ) -> None:
     """Render the complete ``turboism`` Python SDK package + ``.pyi`` stubs + embedded worker runtime."""
@@ -1062,9 +1381,13 @@ def render_python_sdk_package(
     children_by_outer: dict[str, list[ClassInfo]] = defaultdict(list)
     members_by_owner: dict[str, list[AdmittedMember]] = defaultdict(list)
     for m in members:
-        members_by_owner[m.owner_internal].append(m)
+        if not m.is_field_getter:
+            members_by_owner[m.owner_internal].append(m)
 
     admitted_by_name = {c.name: c for c in admitted_classes}
+    kinds = _classify_admitted_classes(admitted_classes)
+    emitted_bases = compute_emitted_bases(admitted_classes, admitted_by_name, kinds)
+    validate_c3_mro(admitted_classes, emitted_bases, kinds)
     sdk_type_index = build_sdk_type_index(admitted_classes)
     for cls in admitted_classes:
         if "$" in cls.name:
@@ -1106,7 +1429,10 @@ def render_python_sdk_package(
             child_submodules,
             children_by_outer,
             members_by_owner,
-            admitted_classes,
+            constants_by_owner,
+            admitted_by_name,
+            kinds,
+            emitted_bases,
             sdk_type_index=sdk_type_index,
         )
         (mod_dir / "__init__.py").write_text(py_code, encoding="utf-8")
@@ -1124,34 +1450,88 @@ def render_python_sdk_package(
     (output_dir / "sdk-files.txt").write_text("\n".join(manifest_entries) + "\n", encoding="utf-8")
 
 
+def _resolve_base_expr(
+    base_internal: str,
+    current_mod: str,
+    enclosing_chain: list[str],
+    deferred_to_module_scope: bool,
+    admitted_by_name: dict[str, ClassInfo],
+    cross_mod_aliases: dict[str, str],
+) -> str:
+    base_mod = _module_key_for_class(base_internal, admitted_by_name)
+    base_top = _top_level_internal(base_internal, admitted_by_name)
+    qual = _qual_name_in_module(base_internal, admitted_by_name)
+    if base_mod != current_mod:
+        alias = cross_mod_aliases[base_top]
+        if "." in qual:
+            return alias + "." + qual.split(".", 1)[1]
+        return alias
+    if not deferred_to_module_scope and enclosing_chain and "$" in base_internal:
+        parent = base_internal.rsplit("$", 1)[0]
+        if parent == enclosing_chain[-1]:
+            return _simple_py_name(base_internal)
+    return qual
+
+
 def render_class_def(
     cls: ClassInfo,
     indent: str,
+    current_mod: str,
+    enclosing_chain: list[str],
     children_by_outer: dict[str, list[ClassInfo]],
     members_by_owner: dict[str, list[AdmittedMember]],
-    admitted_classes: list[ClassInfo],
+    constants_by_owner: dict[str, list[AdmittedConstant]],
+    admitted_by_name: dict[str, ClassInfo],
+    kinds: dict[str, str],
+    emitted_bases: dict[str, list[str]],
+    cross_mod_aliases: dict[str, str],
+    *,
     sdk_type_index: dict[str, tuple[str, str]] | None = None,
-    current_mod_key: str = "",
     pyi_imports: dict[str, str] | None = None,
-) -> tuple[list[str], list[str]]:
+    deferred_class_name: str | None = None,
+) -> tuple[list[str], list[str], list[ClassInfo]]:
     if sdk_type_index is None:
-        sdk_type_index = build_sdk_type_index(admitted_classes)
-
+        sdk_type_index = build_sdk_type_index(list(admitted_by_name.values()))
+    current_mod_key = current_mod
     py_lines: list[str] = []
     pyi_lines: list[str] = []
-    simple_name = _escape_python_ident(cls.name.rsplit("/", 1)[-1].rsplit("$", 1)[-1])
-    qual_name = sdk_type_index[cls.name][1] if cls.name in sdk_type_index else simple_name
+    deferred_py_classes: list[ClassInfo] = []
+    simple_name = _simple_py_name(cls.name)
+    py_class_name = deferred_class_name or simple_name
+    deferred_to_module_scope = deferred_class_name is not None
     bname = cls.name.replace("/", ".")
-    cls_members = members_by_owner.get(cls.name, [])
-    nested = children_by_outer.get(cls.name, [])
+    cls_members = list(members_by_owner.get(cls.name, []))
+    cls_constants = constants_by_owner.get(cls.name, [])
 
-    is_enum = bool(cls.access & ACC_ENUM)
-    is_rec = cls.is_record and descriptor_allowed_for_record(cls, admitted_classes)
-    is_exc = (cls.super_name or "").endswith("Exception") or cls.name.endswith("Exception")
+    # Topologically sort direct nested classes so sibling bases precede sibling subclasses
+    raw_nested = children_by_outer.get(cls.name, [])
+    nested_internal_names = {c.name for c in raw_nested}
+    nested = topological_sort_classes(
+        raw_nested,
+        lambda c: {b for b in emitted_bases.get(c.name, []) if b in nested_internal_names},
+    )
+    nested_py_names: set[str] = {_simple_py_name(c.name) for c in nested}
+
+    kind = kinds[cls.name]
+    is_enum = kind == "enum"
+    is_rec = kind == "rec"
+    is_exc = kind == "exc"
     record_field_names: set[str] = set()
 
+    if is_rec:
+        cls_members.extend(_collect_record_inherited_methods(cls, admitted_by_name, members_by_owner))
+
+    # Determine which nested classes must be deferred in .py because they inherit from an enclosing
+    # class (or from another already-deferred sibling).
+    active_enclosing = set(enclosing_chain) | {cls.name}
+    deferred_nested_set: set[str] = set()
+    for child in nested:
+        child_bases = emitted_bases.get(child.name, [])
+        if any(b in active_enclosing or b in deferred_nested_set for b in child_bases):
+            deferred_nested_set.add(child.name)
+
     if is_enum:
-        py_lines.append(f"{indent}class {simple_name}(SdkEnum):")
+        py_lines.append(f"{indent}class {py_class_name}(SdkEnum):")
         py_lines.append(f'{indent}    __turboism_type__ = "{bname}"')
         pyi_lines.append(f"{indent}class {simple_name}(SdkEnum):")
         pyi_lines.append(f"{indent}    __turboism_type__: str")
@@ -1160,16 +1540,17 @@ def render_class_def(
             for f in cls.fields
             if (f.access & ACC_ENUM) and (f.access & ACC_PUBLIC)
         ]
+        enum_type_ann = _qual_name_in_module(cls.name, admitted_by_name)
         for c_name in enum_constants:
-            safe_c = c_name + "_" if c_name in PYTHON_RESERVED else c_name
+            safe_c = _safe_ident(c_name)
             py_lines.append(f'{indent}    {safe_c} = SdkEnumValue("{bname}", "{c_name}")')
-            pyi_lines.append(f"{indent}    {safe_c}: {qual_name}")
-        if not enum_constants and not nested and not cls_members:
+            pyi_lines.append(f"{indent}    {safe_c}: {enum_type_ann}")
+        if not enum_constants and not nested and not cls_members and not cls_constants:
             py_lines.append(f"{indent}    pass")
     elif is_rec:
         comps = cls.attributes.record_components
         py_lines.append(f"{indent}@dataclass(frozen=True)")
-        py_lines.append(f"{indent}class {simple_name}(SdkRecord):")
+        py_lines.append(f"{indent}class {py_class_name}(SdkRecord):")
         py_lines.append(f'{indent}    __turboism_type__: ClassVar[str] = "{bname}"')
         pyi_lines.append(f"{indent}@dataclass(frozen=True)")
         pyi_lines.append(f"{indent}class {simple_name}(SdkRecord):")
@@ -1181,31 +1562,88 @@ def render_class_def(
             hint = python_type_hint(t, sdk_type_index, current_mod_key, pyi_imports)
             py_lines.append(f"{indent}    {sc}: Any = None")
             pyi_lines.append(f"{indent}    {sc}: {hint} = ...")
-        if not comps and not nested:
+        if not comps and not nested and not cls_constants:
             py_lines.append(f"{indent}    pass")
     else:
-        base_cls = "SdkException" if is_exc else "SdkObject"
-        py_lines.append(f"{indent}class {simple_name}({base_cls}):")
+        raw_bases = emitted_bases.get(cls.name, [])
+        if raw_bases:
+            py_base_list = ", ".join(
+                _resolve_base_expr(
+                    b, current_mod, enclosing_chain, deferred_to_module_scope, admitted_by_name, cross_mod_aliases
+                )
+                for b in raw_bases
+            )
+            pyi_base_list = ", ".join(
+                _resolve_base_expr(
+                    b, current_mod, enclosing_chain, False, admitted_by_name, cross_mod_aliases
+                )
+                for b in raw_bases
+            )
+        else:
+            py_base_list = "SdkException" if is_exc else "SdkObject"
+            pyi_base_list = py_base_list
+        py_lines.append(f"{indent}class {py_class_name}({py_base_list}):")
         py_lines.append(f'{indent}    __turboism_type__ = "{bname}"')
-        pyi_lines.append(f"{indent}class {simple_name}({base_cls}):")
+        pyi_lines.append(f"{indent}class {simple_name}({pyi_base_list}):")
         pyi_lines.append(f"{indent}    __turboism_type__: str")
 
-    # Nested types first
-    nested_names: set[str] = set()
+    # Emit public static final constants (compile-time literals and runtime-initialized descriptors)
+    for const in cls_constants:
+        hint = python_type_hint(const.jvm_type, sdk_type_index, current_mod_key, pyi_imports)
+        ann = f"ClassVar[{hint}]" if is_rec else f"Final[{hint}]"
+        if const.literal_expr is not None:
+            py_lines.append(f"{indent}    {const.python_name}: {ann} = {const.literal_expr}")
+        else:
+            assert const.method_id is not None
+            if is_rec:
+                py_lines.append(f"{indent}    {const.python_name} = _SdkStaticField({const.method_id})")
+            else:
+                py_lines.append(
+                    f"{indent}    {const.python_name}: {ann} = _SdkStaticField({const.method_id})  # type: ignore[assignment]"
+                )
+        pyi_lines.append(f"{indent}    {const.python_name}: {ann}")
+
+    # Nested types: emit inline ones in .py and all nested ones in .pyi
+    next_enclosing = [*enclosing_chain, cls.name]
     for child in nested:
-        nested_names.add(_escape_python_ident(child.name.rsplit("/", 1)[-1].rsplit("$", 1)[-1]))
-        c_py, c_pyi = render_class_def(
-            child,
-            indent + "    ",
-            children_by_outer,
-            members_by_owner,
-            admitted_classes,
-            sdk_type_index=sdk_type_index,
-            current_mod_key=current_mod_key,
-            pyi_imports=pyi_imports,
-        )
-        py_lines.extend(c_py)
-        pyi_lines.extend(c_pyi)
+        if child.name in deferred_nested_set:
+            # In .pyi keep nested inside outer class; defer .py emission until after outer class body
+            _skip_py, c_pyi, _sub_def = render_class_def(
+                child,
+                indent + "    ",
+                current_mod,
+                next_enclosing,
+                children_by_outer,
+                members_by_owner,
+                constants_by_owner,
+                admitted_by_name,
+                kinds,
+                emitted_bases,
+                cross_mod_aliases,
+                sdk_type_index=sdk_type_index,
+                pyi_imports=pyi_imports,
+            )
+            pyi_lines.extend(c_pyi)
+            deferred_py_classes.append(child)
+        else:
+            c_py, c_pyi, sub_deferred = render_class_def(
+                child,
+                indent + "    ",
+                current_mod,
+                next_enclosing,
+                children_by_outer,
+                members_by_owner,
+                constants_by_owner,
+                admitted_by_name,
+                kinds,
+                emitted_bases,
+                cross_mod_aliases,
+                sdk_type_index=sdk_type_index,
+                pyi_imports=pyi_imports,
+            )
+            py_lines.extend(c_py)
+            pyi_lines.extend(c_pyi)
+            deferred_py_classes.extend(sub_deferred)
 
     # Group methods by snake_name
     grouped_methods: dict[str, list[AdmittedMember]] = defaultdict(list)
@@ -1218,7 +1656,7 @@ def render_class_def(
             continue
         grouped_methods[m.snake_name].append(m)
 
-    used_names: set[str] = record_field_names | nested_names | set(grouped_methods.keys())
+    used_names: set[str] = record_field_names | nested_py_names | set(grouped_methods.keys())
 
     for snake_name, overloads in sorted(grouped_methods.items()):
         if snake_name == "__init__":
@@ -1302,6 +1740,7 @@ def render_class_def(
                 pyi_lines.append(f"{indent}    def {emitted_name}({typed_params}) -> {ret_hint}: ...")
         else:
             java_name = overloads[0].name
+            owner_bname = overloads[0].owner_binary
             ov_read_only = all(m.is_read_only for m in overloads)
             ret_bins = {_return_type_binary(m.return_type) for m in overloads}
             common_ret = next(iter(ret_bins)) if len(ret_bins) == 1 else ""
@@ -1310,7 +1749,7 @@ def render_class_def(
             if all_static:
                 py_lines.append(f"{indent}    @staticmethod")
                 py_lines.append(f"{indent}    def {emitted_name}(*args: Any) -> Any:")
-                py_lines.append(f'{indent}        return _invoke_overload("{bname}", "{java_name}", None, args, read_only={ov_read_only!r}{ret_kw})')
+                py_lines.append(f'{indent}        return _invoke_overload("{owner_bname}", "{java_name}", None, args, read_only={ov_read_only!r}{ret_kw})')
                 for typed_param_list, ret_hint in deduped:
                     typed_params = ", ".join(f"{pn}: {ph}" for pn, ph in typed_param_list)
                     if len(deduped) > 1:
@@ -1319,7 +1758,7 @@ def render_class_def(
                     pyi_lines.append(f"{indent}    def {emitted_name}({typed_params}) -> {ret_hint}: ...")
             else:
                 py_lines.append(f"{indent}    def {emitted_name}(self, *args: Any) -> Any:")
-                py_lines.append(f'{indent}        return self._invoke_overload("{bname}", "{java_name}", args, read_only={ov_read_only!r}{ret_kw})')
+                py_lines.append(f'{indent}        return self._invoke_overload("{owner_bname}", "{java_name}", args, read_only={ov_read_only!r}{ret_kw})')
                 for typed_param_list, ret_hint in deduped:
                     typed_params = ", ".join(
                         ["self", *[f"{pn}: {ph}" for pn, ph in typed_param_list]]
@@ -1328,7 +1767,7 @@ def render_class_def(
                         pyi_lines.append(f"{indent}    @overload")
                     pyi_lines.append(f"{indent}    def {emitted_name}({typed_params}) -> {ret_hint}: ...")
 
-    return py_lines, pyi_lines
+    return py_lines, pyi_lines, deferred_py_classes
 
 
 def render_module_files(
@@ -1337,18 +1776,21 @@ def render_module_files(
     child_submodules: list[str],
     children_by_outer: dict[str, list[ClassInfo]],
     members_by_owner: dict[str, list[AdmittedMember]],
-    admitted_classes: list[ClassInfo],
+    constants_by_owner: dict[str, list[AdmittedConstant]],
+    admitted_by_name: dict[str, ClassInfo],
+    kinds: dict[str, str],
+    emitted_bases: dict[str, list[str]],
     sdk_type_index: dict[str, tuple[str, str]] | None = None,
 ) -> tuple[str, str]:
     if sdk_type_index is None:
-        sdk_type_index = build_sdk_type_index(admitted_classes)
+        sdk_type_index = build_sdk_type_index(list(admitted_by_name.values()))
 
     py_lines = [
         '"""Generated Pythonic Turboism SDK bindings."""',
         "from __future__ import annotations",
         "",
         "from dataclasses import dataclass",
-        "from typing import Any, Callable, ClassVar, Sequence",
+        "from typing import Any, Callable, ClassVar, Final, Sequence",
         "",
         "from turboism._runtime import (",
         "    SdkEnum,",
@@ -1359,13 +1801,14 @@ def render_module_files(
         "    _extract_handle,",
         "    _invoke_overload,",
         "    _invoke_static,",
-        "     register_generated_class,",
+        "    _SdkStaticField,",
+        "    register_generated_class,",
         ")",
     ]
     pyi_lines = [
         "from __future__ import annotations",
         "from dataclasses import dataclass",
-        "from typing import Any, Callable, ClassVar, Sequence, overload",
+        "from typing import Any, Callable, ClassVar, Final, Sequence, overload",
         "from turboism._runtime import SdkEnum, SdkException, SdkFuture, SdkObject, SdkRecord",
     ]
 
@@ -1399,8 +1842,60 @@ def render_module_files(
             ]
         )
 
+    def collect_subtree(c: ClassInfo) -> list[ClassInfo]:
+        out = [c]
+        for ch in children_by_outer.get(c.name, []):
+            out.extend(collect_subtree(ch))
+        return out
+
+    # Collect explicit cross-module base imports needed by top-level or nested classes in this module
+    local_top_names = {_simple_py_name(c.name) for c in classes_here}
+    cross_mod_targets: dict[str, tuple[str, str]] = {}  # base_top_internal -> (base_mod, base_top_simple)
+    for cls in classes_here:
+        for node in collect_subtree(cls):
+            for base_internal in emitted_bases.get(node.name, []):
+                base_mod = _module_key_for_class(base_internal, admitted_by_name)
+                if base_mod != mod_key:
+                    base_top = _top_level_internal(base_internal, admitted_by_name)
+                    cross_mod_targets[base_top] = (base_mod, _simple_py_name(base_top))
+
+    cross_mod_aliases: dict[str, str] = {}
+    used_aliases = set(local_top_names)
+    imports_by_mod: dict[str, list[tuple[str, str]]] = defaultdict(list)
+    for base_top, (base_mod, base_simple) in sorted(cross_mod_targets.items()):
+        alias = base_simple
+        if alias in used_aliases:
+            alias = f"_base_{base_mod.replace('.', '_')}_{base_simple}"
+        used_aliases.add(alias)
+        cross_mod_aliases[base_top] = alias
+        imports_by_mod[base_mod].append((base_simple, alias))
+
+    for base_mod, items in sorted(imports_by_mod.items()):
+        full_base_mod = f"turboism.{base_mod}" if base_mod else "turboism"
+        for base_simple, alias in sorted(items):
+            if alias == base_simple:
+                py_lines.append(f"from {full_base_mod} import {base_simple}")
+                pyi_lines.append(f"from {full_base_mod} import {base_simple}")
+            else:
+                py_lines.append(f"from {full_base_mod} import {base_simple} as {alias}")
+                pyi_lines.append(f"from {full_base_mod} import {base_simple} as {alias}")
+
+    # Topologically sort top-level classes so same-module base classes precede subclasses
+    local_top_internals = {c.name for c in classes_here}
+
+    def same_module_deps(c: ClassInfo) -> set[str]:
+        deps: set[str] = set()
+        for node in collect_subtree(c):
+            for base_internal in emitted_bases.get(node.name, []):
+                base_top = _top_level_internal(base_internal, admitted_by_name)
+                if base_top in local_top_internals and base_top != c.name:
+                    deps.add(base_top)
+        return deps
+
+    sorted_classes = topological_sort_classes(classes_here, same_module_deps)
+
     def collect_registrations(c: ClassInfo, prefix: str) -> list[tuple[str, str]]:
-        sname = _escape_python_ident(c.name.rsplit("/", 1)[-1].rsplit("$", 1)[-1])
+        sname = _simple_py_name(c.name)
         qual = f"{prefix}.{sname}" if prefix else sname
         regs = [(c.name.replace("/", "."), qual)]
         for ch in children_by_outer.get(c.name, []):
@@ -1410,20 +1905,60 @@ def render_module_files(
     pyi_imports: dict[str, str] = {}
     body_py_lines: list[str] = []
     body_pyi_lines: list[str] = []
+
+    def emit_deferred_nested(deferred_list: list[ClassInfo]) -> None:
+        queue = list(deferred_list)
+        while queue:
+            dcls = queue.pop(0)
+            qual = _qual_name_in_module(dcls.name, admitted_by_name)
+            simple = _simple_py_name(dcls.name)
+            tmp_name = "_Nested__" + qual.replace(".", "__")
+            d_py, _d_pyi, more_deferred = render_class_def(
+                dcls,
+                "",
+                mod_key,
+                [],
+                children_by_outer,
+                members_by_owner,
+                constants_by_owner,
+                admitted_by_name,
+                kinds,
+                emitted_bases,
+                cross_mod_aliases,
+                sdk_type_index=sdk_type_index,
+                pyi_imports=pyi_imports,
+                deferred_class_name=tmp_name,
+            )
+            body_py_lines.extend(d_py)
+            body_py_lines.append(f'{tmp_name}.__name__ = "{simple}"')
+            body_py_lines.append(f'{tmp_name}.__qualname__ = "{qual}"')
+            body_py_lines.append(f"{qual} = {tmp_name}")
+            body_py_lines.append(f"del {tmp_name}")
+            body_py_lines.append("")
+            if more_deferred:
+                queue = more_deferred + queue
+
     all_regs: list[tuple[str, str]] = []
-    for cls in classes_here:
-        c_py, c_pyi = render_class_def(
+    for cls in sorted_classes:
+        c_py, c_pyi, deferred_nested = render_class_def(
             cls,
             "",
+            mod_key,
+            [],
             children_by_outer,
             members_by_owner,
-            admitted_classes,
+            constants_by_owner,
+            admitted_by_name,
+            kinds,
+            emitted_bases,
+            cross_mod_aliases,
             sdk_type_index=sdk_type_index,
-            current_mod_key=mod_key,
             pyi_imports=pyi_imports,
         )
         body_py_lines.extend(c_py)
         body_py_lines.append("")
+        if deferred_nested:
+            emit_deferred_nested(deferred_nested)
         body_pyi_lines.extend(c_pyi)
         body_pyi_lines.append("")
         all_regs.extend(collect_registrations(cls, ""))
@@ -1431,22 +1966,12 @@ def render_module_files(
     for alias, full_mod in sorted(pyi_imports.items()):
         pyi_lines.append(f"import {full_mod} as {alias}")
 
-    for sub in child_submodules:
-        full_mod = f"turboism.{mod_key}.{sub}" if mod_key else f"turboism.{sub}"
-        py_lines.append(f"from {full_mod} import *  # noqa: F401, F403")
-        py_lines.append(f"import {full_mod} as {sub}  # noqa: F401")
-        pyi_lines.append(f"from {full_mod} import *")
-        pyi_lines.append(f"import {full_mod} as {sub}")
-
     py_lines.append("")
     pyi_lines.append("")
     py_lines.extend(body_py_lines)
     pyi_lines.extend(body_pyi_lines)
 
-    top_level_names = {
-        (c.name.rsplit("/", 1)[-1].rsplit("$", 1)[-1] + ("_" if c.name.rsplit("/", 1)[-1].rsplit("$", 1)[-1] in PYTHON_RESERVED else ""))
-        for c in classes_here
-    } | set(child_submodules)
+    top_level_names = {_simple_py_name(c.name) for c in sorted_classes} | set(child_submodules)
     nested_candidates: dict[str, list[str]] = defaultdict(list)
     for _bname, qual in all_regs:
         if "." in qual:
@@ -1460,6 +1985,17 @@ def render_module_files(
         if len(quals) == 1:
             py_lines.append(f"{leaf} = {quals[0]}")
             pyi_lines.append(f"{leaf} = {quals[0]}")
+
+    # Re-export child submodules AFTER top-level classes are defined to prevent circular imports
+    if child_submodules:
+        py_lines.append("")
+        pyi_lines.append("")
+    for sub in child_submodules:
+        full_mod = f"turboism.{mod_key}.{sub}" if mod_key else f"turboism.{sub}"
+        py_lines.append(f"from {full_mod} import *  # noqa: F401, F403")
+        py_lines.append(f"import {full_mod} as {sub}  # noqa: F401")
+        pyi_lines.append(f"from {full_mod} import *")
+        pyi_lines.append(f"import {full_mod} as {sub}")
 
     py_lines.append("")
     pyi_lines.append("")
@@ -1566,9 +2102,9 @@ def main() -> int:
     parser.add_argument("--version", type=str, default="0.70.17", help="SDK version string for pyproject.toml")
     args = parser.parse_args()
 
-    admitted_classes, members, _by_name = collect_sdk_model(args.sdk_input)
+    admitted_classes, members, constants_by_owner, _by_name = collect_sdk_model(args.sdk_input)
     render_java_dispatcher(admitted_classes, members, args.java_output)
-    render_python_sdk_package(admitted_classes, members, args.python_output_dir)
+    render_python_sdk_package(admitted_classes, members, constants_by_owner, args.python_output_dir)
     if args.pypi_dist_dir is not None:
         render_pyproject_dist(args.pypi_dist_dir, args.python_output_dir, args.version)
     return 0

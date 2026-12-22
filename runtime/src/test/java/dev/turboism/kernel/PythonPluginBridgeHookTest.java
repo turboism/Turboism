@@ -48,7 +48,7 @@ final class PythonPluginBridgeHookTest {
         final Path pluginDir = home.resolve("plugins/cubism-hooks-py");
         Files.createDirectories(pluginDir);
         final Path entry = pluginDir.resolve("main.py");
-        final Path logFile = home.resolve("hook-log.txt");
+        final Path logFile = pluginDir.resolve("hook-log.txt");
         Files.writeString(entry, """
                 from pathlib import Path
 

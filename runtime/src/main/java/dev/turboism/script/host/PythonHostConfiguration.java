@@ -37,6 +37,12 @@ public final class PythonHostConfiguration {
     /** System property overriding the companion worker startup timeout in milliseconds. */
     public static final String PROP_STARTUP_TIMEOUT_MILLIS = "turboism.python.startupTimeoutMillis";
 
+    /**
+     * System property enforcing fail-closed startup when an OS-level sandbox primitive is
+     * unavailable on the current host kernel or environment ({@code false} by default).
+     */
+    public static final String PROP_SANDBOX_FAIL_CLOSED = "turboism.python.sandbox.failClosed";
+
     /** Environment variable overriding the CPython executable path. */
     public static final String ENV_PYTHON_EXECUTABLE = "TURBOISM_PYTHON_EXECUTABLE";
 
@@ -49,6 +55,7 @@ public final class PythonHostConfiguration {
     private final Optional<Path> uvExecutable;
     private final Path pythonWorkspaceRoot;
     private final Duration startupTimeout;
+    private final boolean sandboxFailClosed;
 
     /**
      * Creates an explicit Python host configuration.
@@ -65,6 +72,26 @@ public final class PythonHostConfiguration {
             final Optional<Path> uvExecutable,
             final Path pythonWorkspaceRoot,
             final Duration startupTimeout) {
+        this(enabled, pythonExecutable, uvExecutable, pythonWorkspaceRoot, startupTimeout, false);
+    }
+
+    /**
+     * Creates an explicit Python host configuration with an explicit OS sandbox fail-closed policy.
+     *
+     * @param enabled whether Python execution is enabled
+     * @param pythonExecutable resolved CPython executable, if available
+     * @param uvExecutable resolved {@code uv} binary, if available
+     * @param pythonWorkspaceRoot private workspace directory under {@code <turboism.home>/state/runtime/python}
+     * @param startupTimeout bounded worker handshake timeout
+     * @param sandboxFailClosed whether startup must fail closed when OS-level sandbox primitives are unavailable
+     */
+    public PythonHostConfiguration(
+            final boolean enabled,
+            final Optional<Path> pythonExecutable,
+            final Optional<Path> uvExecutable,
+            final Path pythonWorkspaceRoot,
+            final Duration startupTimeout,
+            final boolean sandboxFailClosed) {
         this.enabled = enabled;
         this.pythonExecutable = Objects.requireNonNull(pythonExecutable, "pythonExecutable");
         this.uvExecutable = Objects.requireNonNull(uvExecutable, "uvExecutable");
@@ -72,6 +99,7 @@ public final class PythonHostConfiguration {
                 .toAbsolutePath()
                 .normalize();
         this.startupTimeout = clampTimeout(Objects.requireNonNull(startupTimeout, "startupTimeout"));
+        this.sandboxFailClosed = sandboxFailClosed;
     }
 
     /**
@@ -86,14 +114,17 @@ public final class PythonHostConfiguration {
                 .normalize();
         final Path workspace = home.resolve("state/runtime/python").normalize();
         final Duration timeout = parseTimeout(System.getProperty(PROP_STARTUP_TIMEOUT_MILLIS));
+        final boolean failClosed = Boolean.parseBoolean(
+                System.getProperty(PROP_SANDBOX_FAIL_CLOSED, "false").trim());
         final String enabledProp = System.getProperty(PROP_ENABLED);
         if (enabledProp != null && "false".equalsIgnoreCase(enabledProp.trim())) {
-            return new PythonHostConfiguration(false, Optional.empty(), Optional.empty(), workspace, timeout);
+            return new PythonHostConfiguration(
+                    false, Optional.empty(), Optional.empty(), workspace, timeout, failClosed);
         }
         final Optional<Path> uv = resolveUv(home);
         final Optional<Path> python = resolvePython(home);
         final boolean active = python.isPresent();
-        return new PythonHostConfiguration(active, python, uv, workspace, timeout);
+        return new PythonHostConfiguration(active, python, uv, workspace, timeout, failClosed);
     }
 
     /**
@@ -139,6 +170,17 @@ public final class PythonHostConfiguration {
      */
     public Duration startupTimeout() {
         return startupTimeout;
+    }
+
+    /**
+     * Returns whether worker startup must fail closed when OS-level sandboxing primitives
+     * (macOS {@code sandbox-exec}, Linux Landlock/seccomp, or Windows restricted ACLs/Job Objects)
+     * are unavailable in the current environment.
+     *
+     * @return {@code true} to abort startup instead of falling back to audit-hook-only isolation
+     */
+    public boolean sandboxFailClosed() {
+        return sandboxFailClosed;
     }
 
     private static Optional<Path> resolvePython(final Path home) {

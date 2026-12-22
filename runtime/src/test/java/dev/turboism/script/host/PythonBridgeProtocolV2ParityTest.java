@@ -638,7 +638,7 @@ final class PythonBridgeProtocolV2ParityTest {
         final Path pluginDir = home.resolve("plugins/special-params-plugin");
         Files.createDirectories(pluginDir);
         final Path entry = pluginDir.resolve("main.py");
-        final Path marker = home.resolve("special-params-ok.txt");
+        final Path marker = pluginDir.resolve("special-params-ok.txt");
         Files.writeString(entry, """
                 from pathlib import Path
                 from turboism.io import BoundedInput, BoundedLineReader
