@@ -50,7 +50,7 @@ final class McpTextureDomainTest {
         assertEquals(
                 McpExecutionAffinity.UI_THREAD,
                 tools.registration(McpTextureDomain.TEXTURES_READ).affinity());
-        assertFalse(tools.registration(McpTextureDomain.TEXTURES_READ).transactionEligible());
+        assertTrue(tools.registration(McpTextureDomain.TEXTURES_READ).transactionEligible());
         assertTrue(tools.registration(McpTextureDomain.TEXTURES_READ).exactOutputSchema());
 
         assertEquals(
@@ -59,9 +59,7 @@ final class McpTextureDomainTest {
         assertEquals(
                 McpExecutionAffinity.UI_THREAD,
                 tools.registration(McpTextureDomain.TEXTURES_WRITE).affinity());
-        assertFalse(
-                tools.registration(McpTextureDomain.TEXTURES_WRITE).transactionEligible(),
-                "transaction grouping is not yet proven, so transactionEligible must remain false");
+        assertTrue(tools.registration(McpTextureDomain.TEXTURES_WRITE).transactionEligible());
         assertTrue(tools.registration(McpTextureDomain.TEXTURES_WRITE).exactOutputSchema());
 
         final McpVersionSupport support =

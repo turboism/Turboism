@@ -36,6 +36,19 @@ class DetachedDeformer implements Deformer {
         parentDeformerIndex = DetachedValue.capture("parentDeformerIndex", source::parentDeformerIndex);
     }
 
+    DetachedDeformer(final DeformerId id, final float opacity) {
+        this.id = Objects.requireNonNull(id, "id");
+        this.opacity = opacity;
+        multiplyColor = DetachedValue.unavailable("multiplyColor");
+        screenColor = DetachedValue.unavailable("screenColor");
+        parentPartIndex = DetachedValue.unavailable("parentPartIndex");
+        parentDeformerIndex = DetachedValue.unavailable("parentDeformerIndex");
+    }
+
+    static DetachedDeformer observed(final DeformerId id, final float opacity) {
+        return new DetachedDeformer(id, opacity);
+    }
+
     static DetachedDeformer capture(final Deformer deformer, final float opacity) {
         Objects.requireNonNull(deformer, "deformer");
         if (deformer instanceof dev.turboism.sdk.cubism.model.WarpDeformer warp) {

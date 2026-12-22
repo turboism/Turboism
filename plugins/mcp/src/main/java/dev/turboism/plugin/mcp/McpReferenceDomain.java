@@ -161,7 +161,7 @@ final class McpReferenceDomain {
                         Map.of("readOnlyHint", read, "destructiveHint", CLOSE.equals(name))),
                 read ? McpOperationEffect.READ : McpOperationEffect.EXTERNAL_SIDE_EFFECT,
                 McpExecutionAffinity.UI_THREAD,
-                false,
+                read,
                 execution,
                 args -> run(name, args));
     }

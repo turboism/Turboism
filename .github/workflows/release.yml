@@ -115,12 +115,13 @@ jobs:
       - name: Verify requested source identity
         env:
           EXPECTED_SOURCE_SHA: ${{ github.sha }}
+          ALLOCATED_RUN_ATTEMPT: ${{ needs.allocate-build.outputs.run_attempt }}
         run: |
           set -euo pipefail
           [[ "$EXPECTED_SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
           test "$EXPECTED_SOURCE_SHA" = "$GITHUB_SHA"
           test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE_SHA"
-          test '${{ needs.allocate-build.outputs.run_attempt }}' = "$GITHUB_RUN_ATTEMPT" || { echo '::error::A rebuilt candidate needs a new identity. Re-run ALL jobs, including allocate-build.'; exit 1; }
+          test "$ALLOCATED_RUN_ATTEMPT" = "$GITHUB_RUN_ATTEMPT" || { echo '::error::A rebuilt candidate needs a new identity. Re-run ALL jobs, including allocate-build.'; exit 1; }
 
       - name: Restore remote-hygiene boundary cache
         # Incremental history scan: the boundary file records verified tips and a
@@ -221,9 +222,11 @@ jobs:
           fi
 
       - name: Verify bundled plugin versions
+        env:
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
         run: |
           ./gradlew --no-daemon stageInstallerPayload \
-            -PinstallerVersion="${{ steps.version.outputs.version }}" \
+            -PinstallerVersion="$RELEASE_VERSION" \
             -PturboismRelease=true \
             --console=plain
           python3 scripts/release/prepare-market-release.py \
@@ -231,9 +234,11 @@ jobs:
             --catalog https://plugin.turboism.dev/api/v2/catalog.json
 
       - name: Run release verification
+        env:
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
         run: |
           xvfb-run -a -s '-screen 0 1920x1080x24' ./gradlew --no-daemon checkRelease \
-            -PinstallerVersion="${{ steps.version.outputs.version }}" \
+            -PinstallerVersion="$RELEASE_VERSION" \
             -PturboismRelease=true \
             --console=plain
 
@@ -243,18 +248,20 @@ jobs:
         env:
           FRAMEWORK_UPDATE_SIGNING_ENABLED: ${{ vars.FRAMEWORK_UPDATE_SIGNING_ENABLED }}
           RELEASE_CHANNEL: ${{ needs.preflight.outputs.channel }}
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
         run: |
           if [ "$FRAMEWORK_UPDATE_SIGNING_ENABLED" = true ] && [ "$RELEASE_CHANNEL" != nightly ]; then
-            bash packaging/windows-installer/assemble-release.sh "${{ steps.version.outputs.version }}" --skip-nsis --with-inventory
+            bash packaging/windows-installer/assemble-release.sh "$RELEASE_VERSION" --skip-nsis --with-inventory
             test -f build/windows-installer/generated/framework-payload-inventory.json
           else
-            bash packaging/windows-installer/assemble-release.sh "${{ steps.version.outputs.version }}"
+            bash packaging/windows-installer/assemble-release.sh "$RELEASE_VERSION"
           fi
 
       - name: Verify checksums and release metadata
         env:
           FRAMEWORK_UPDATE_SIGNING_ENABLED: ${{ vars.FRAMEWORK_UPDATE_SIGNING_ENABLED }}
           RELEASE_CHANNEL: ${{ needs.preflight.outputs.channel }}
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
         run: |
           (
             cd build/windows-installer/dist
@@ -265,7 +272,7 @@ jobs:
             skip_args=(--skip-installer)
           fi
           python3 scripts/release/verify-release.py \
-            --version "${{ steps.version.outputs.version }}" \
+            --version "$RELEASE_VERSION" \
             --channel "$TURBOISM_BUILD_CHANNEL" \
             --dist build/windows-installer/dist \
             --release-plugins packaging/release-plugins.txt \
@@ -293,9 +300,11 @@ jobs:
 
       - name: Extract release notes from changelog
         if: needs.preflight.outputs.channel == 'stable'
+        env:
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
         run: |
           python3 scripts/release/extract-release-notes.py \
-            docs/en/CHANGELOG.md "${{ steps.version.outputs.version }}" \
+            docs/en/CHANGELOG.md "$RELEASE_VERSION" \
             > build/release-orchestrator/release-notes.md
 
       - name: Write allocated build identity into the candidate evidence
@@ -400,6 +409,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           EXPECTED_SOURCE_SHA: ${{ github.sha }}
+          ALLOCATED_RUN_ATTEMPT: ${{ needs.allocate-build.outputs.run_attempt }}
           PROMOTE_FROM_BETA_RUN_ID: ${{ inputs.promote_from_beta_run_id }}
           PROMOTE_FROM_BETA_ATTEMPT: ${{ inputs.promote_from_beta_attempt }}
         run: |
@@ -408,7 +418,7 @@ jobs:
           test "$EXPECTED_SOURCE_SHA" = "$GITHUB_SHA"
           test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE_SHA"
           test "$TURBOISM_BUILD_CHANNEL" = stable
-          test '${{ needs.allocate-build.outputs.run_attempt }}' = "$GITHUB_RUN_ATTEMPT" || { echo '::error::A rebuilt candidate needs a new identity. Re-run ALL jobs, including allocate-build.'; exit 1; }
+          test "$ALLOCATED_RUN_ATTEMPT" = "$GITHUB_RUN_ATTEMPT" || { echo '::error::A rebuilt candidate needs a new identity. Re-run ALL jobs, including allocate-build.'; exit 1; }
           python3 scripts/release/product-build.py verify-beta-source \
             --source "$GITHUB_SHA" \
             --beta-run-id "$PROMOTE_FROM_BETA_RUN_ID" \
@@ -483,17 +493,19 @@ jobs:
       - name: Assemble release archives and Windows installer
         env:
           FRAMEWORK_UPDATE_SIGNING_ENABLED: ${{ vars.FRAMEWORK_UPDATE_SIGNING_ENABLED }}
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
         run: |
           if [ "$FRAMEWORK_UPDATE_SIGNING_ENABLED" = true ]; then
-            bash packaging/windows-installer/assemble-release.sh "${{ steps.version.outputs.version }}" --skip-nsis --with-inventory
+            bash packaging/windows-installer/assemble-release.sh "$RELEASE_VERSION" --skip-nsis --with-inventory
             test -f build/windows-installer/generated/framework-payload-inventory.json
           else
-            bash packaging/windows-installer/assemble-release.sh "${{ steps.version.outputs.version }}"
+            bash packaging/windows-installer/assemble-release.sh "$RELEASE_VERSION"
           fi
 
       - name: Verify checksums and release metadata
         env:
           FRAMEWORK_UPDATE_SIGNING_ENABLED: ${{ vars.FRAMEWORK_UPDATE_SIGNING_ENABLED }}
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
         run: |
           (
             cd build/windows-installer/dist
@@ -504,7 +516,7 @@ jobs:
             skip_args=(--skip-installer)
           fi
           python3 scripts/release/verify-release.py \
-            --version "${{ steps.version.outputs.version }}" \
+            --version "$RELEASE_VERSION" \
             --channel "$TURBOISM_BUILD_CHANNEL" \
             --dist build/windows-installer/dist \
             --release-plugins packaging/release-plugins.txt \
@@ -535,9 +547,11 @@ jobs:
             --candidate build/release-orchestrator/candidate.json
 
       - name: Extract release notes from changelog
+        env:
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
         run: |
           python3 scripts/release/extract-release-notes.py \
-            docs/en/CHANGELOG.md "${{ steps.version.outputs.version }}" \
+            docs/en/CHANGELOG.md "$RELEASE_VERSION" \
             > build/release-orchestrator/release-notes.md
 
       - name: Write allocated build identity into the candidate evidence
@@ -578,11 +592,14 @@ jobs:
           if-no-files-found: error
 
       - name: Report candidate promotion identity
+        env:
+          PROMOTE_FROM_BETA_RUN_ID: ${{ inputs.promote_from_beta_run_id }}
+          PROMOTE_FROM_BETA_ATTEMPT: ${{ inputs.promote_from_beta_attempt }}
         run: |
           {
             echo '## Fast Stable candidate verified — no official tag or Release was published'
             echo "Source: $GITHUB_SHA"
-            echo "Verified same-SHA Beta source: run ${{ inputs.promote_from_beta_run_id }} attempt ${{ inputs.promote_from_beta_attempt }}"
+            echo "Verified same-SHA Beta source: run $PROMOTE_FROM_BETA_RUN_ID attempt $PROMOTE_FROM_BETA_ATTEMPT"
             echo "Candidate run: $GITHUB_RUN_ID; attempt: $GITHUB_RUN_ATTEMPT"
             echo 'Review the artifacts, then explicitly dispatch release-github-only.yml.'
             echo "Channel: $TURBOISM_BUILD_CHANNEL; version: $TURBOISM_BUILD_VERSION; Build: $TURBOISM_BUILD_NUMBER"

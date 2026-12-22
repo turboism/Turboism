@@ -233,6 +233,9 @@ TASK_PLUGIN_ALIASES = {
     "boundingbox-warp-mirror-manual": "boundingbox-warp-mirror",
     "acp": "acp",
     "automesh": "turbo-mesh",
+    "scene-palette-enhancer": "scene-palette-enhancer",
+    "parameter-lock": "parameter-lock",
+    "modeling-guide": "modeling-guide",
 }
 
 # Campaign task base names -> capability group key for the developer matrix
@@ -263,6 +266,9 @@ TASK_GROUP_ALIASES = {
     "selection-brush": "modeling-tool",
     "atlas": "texture-atlas",
     "atlas-nesting": "texture-atlas",
+    "scene-palette-enhancer": "animation",
+    "parameter-lock": "parameter",
+    "modeling-guide": "editor-ui",
 }
 
 # Ordered capabilityId prefix rules -> capability group key.

@@ -2,9 +2,11 @@ package dev.turboism.plugin.commandpalette;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import javax.swing.ListModel;
 
 /**
@@ -48,12 +50,8 @@ sealed interface PaletteRow permits PaletteRow.Header, PaletteRow.Item {
     }
 
     /**
-     * Builds the display rows for {@code query}:
-     * <ul>
-     *   <li>When {@code query} is blank, groups available recent items under {@code recentHeader}
-     *       followed by all available entries under {@code allCommandsHeader}.
-     *   <li>When {@code query} is non-blank, returns a flat ranked list of matching items.
-     * </ul>
+     * Builds the display rows for {@code query} without pinned favorites. Preserved for
+     * callers and tests that only supply recent history.
      */
     static List<PaletteRow> buildRows(
             final String query,
@@ -61,7 +59,28 @@ sealed interface PaletteRow permits PaletteRow.Header, PaletteRow.Item {
             final List<String> recentIds,
             final String recentHeader,
             final String allCommandsHeader) {
+        return buildRows(query, entries, List.of(), recentIds, "Pinned", recentHeader, allCommandsHeader);
+    }
+
+    /**
+     * Builds the display rows for {@code query}:
+     * <ul>
+     *   <li>When {@code query} is blank, groups available pinned items under {@code pinnedHeader},
+     *       available non-pinned recent items under {@code recentHeader}, and all available entries
+     *       under {@code allCommandsHeader}.
+     *   <li>When {@code query} is non-blank, returns a flat ranked list of matching items.
+     * </ul>
+     */
+    static List<PaletteRow> buildRows(
+            final String query,
+            final List<CommandMatcher.Entry> entries,
+            final List<String> pinnedIds,
+            final List<String> recentIds,
+            final String pinnedHeader,
+            final String recentHeader,
+            final String allCommandsHeader) {
         Objects.requireNonNull(entries, "entries");
+        Objects.requireNonNull(pinnedIds, "pinnedIds");
         Objects.requireNonNull(recentIds, "recentIds");
         final String normalizedQuery = CommandMatcher.normalize(query);
         if (!normalizedQuery.isEmpty()) {
@@ -79,14 +98,34 @@ sealed interface PaletteRow permits PaletteRow.Header, PaletteRow.Item {
         for (final CommandMatcher.Entry entry : entries) {
             byId.putIfAbsent(entry.id(), entry);
         }
+        final List<CommandMatcher.Entry> pinnedEntries = new ArrayList<>();
+        final Set<String> pinnedSet = new HashSet<>();
+        for (final String id : pinnedIds) {
+            if (id != null && pinnedSet.add(id)) {
+                final CommandMatcher.Entry entry = byId.get(id);
+                if (entry != null) {
+                    pinnedEntries.add(entry);
+                }
+            }
+        }
         final List<CommandMatcher.Entry> recentEntries = new ArrayList<>();
+        final Set<String> seenRecent = new HashSet<>();
         for (final String id : recentIds) {
+            if (id == null || pinnedSet.contains(id) || !seenRecent.add(id)) {
+                continue;
+            }
             final CommandMatcher.Entry entry = byId.get(id);
             if (entry != null) {
                 recentEntries.add(entry);
             }
         }
-        final List<PaletteRow> rows = new ArrayList<>(recentEntries.size() + entries.size() + 2);
+        final List<PaletteRow> rows = new ArrayList<>(pinnedEntries.size() + recentEntries.size() + entries.size() + 3);
+        if (!pinnedEntries.isEmpty()) {
+            rows.add(header(pinnedHeader));
+            for (final CommandMatcher.Entry entry : pinnedEntries) {
+                rows.add(item(new CommandMatcher.Match(entry, 0, NO_HITS, NO_HITS)));
+            }
+        }
         if (!recentEntries.isEmpty()) {
             rows.add(header(recentHeader));
             for (final CommandMatcher.Entry entry : recentEntries) {

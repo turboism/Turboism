@@ -96,7 +96,7 @@ jobs:
             --manifest packaging/market-plugins.json \
             --build-root build/worktree/market-publish \
             --output build/market-release \
-            --source-revision "${{ github.sha }}" \
+            --source-revision "$GITHUB_SHA" \
             --project "$PLUGIN_PROJECT" \
             --catalog https://plugin.turboism.dev/api/v2/catalog.json)"
           printf '%s\n' "$OUTPUT"
@@ -104,9 +104,11 @@ jobs:
           echo "staged=${STAGED:-0}" >> "$GITHUB_OUTPUT"
 
       - name: Generate deterministic release candidate
+        env:
+          STAGED_COUNT: ${{ steps.market.outputs.staged || '0' }}
         run: |
           market_args=()
-          if [ "${{ steps.market.outputs.staged || '0' }}" != 0 ]; then
+          if [ "$STAGED_COUNT" != 0 ]; then
             market_args=(--market-dir build/market-release)
           fi
           python3 scripts/release/turboism-release.py build \

@@ -1,0 +1,201 @@
+# Path-filtered pull request dry-run check against the signed live plugin catalog.
+# Validates that changes to approved first-party plugins bump plugin.json version
+# before merging to main, without uploading release artifacts or requiring secrets.
+
+name: Check plugin version bumps
+
+on:
+  pull_request:
+    paths:
+      - "plugins/**"
+      - "packaging/market-plugins.txt"
+      - "packaging/market-plugins.json"
+      - "scripts/release/prepare-market-release.py"
+      - "scripts/release/turboism-release.py"
+      - "scripts/release/turboism_release/**"
+      - "scripts/test/test_prepare_market_release.py"
+      - "scripts/test/test_release_orchestrator.py"
+      - ".github/workflows/publish-selected-plugins.yml"
+      - ".github/workflows/check-plugin-version-bumps.yml"
+      - "build.gradle.kts"
+      - "settings.gradle.kts"
+      - "gradle/**"
+
+concurrency:
+  group: plugin-version-bump-check-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check-plugin-version-bumps:
+    name: Check plugin version bumps
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out exact event commit
+        uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Select affected approved plugins
+        id: scope
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json
+          import os
+          import subprocess
+          import sys
+          from pathlib import Path
+
+          manifest = json.loads(Path("packaging/market-plugins.json").read_text(encoding="utf-8"))
+          approved_modules = {
+              entry["project"].removeprefix(":plugins:")
+              for entry in manifest.get("plugins", [])
+              if entry.get("publication") == "approved"
+          }
+
+          if not approved_modules:
+              sys.stderr.write("scope: mode=none (no approved plugins in manifest)\n")
+              print("mode=none")
+              print("projects=")
+              print("gradle_tasks=")
+              raise SystemExit(0)
+
+          base_sha = os.environ.get("BASE_SHA", "").strip()
+          head_sha = os.environ.get("HEAD_SHA", "").strip()
+          shared_exact = {
+              "build.gradle.kts",
+              "settings.gradle.kts",
+              "gradle.properties",
+              "plugins/build.gradle.kts",
+              "packaging/market-plugins.txt",
+              "packaging/market-plugins.json",
+          }
+          shared_prefixes = (
+              "gradle/",
+              "sdk/",
+              "plugins/shared/",
+          )
+
+          def is_shared(path: str) -> bool:
+              return path in shared_exact or any(path.startswith(prefix) for prefix in shared_prefixes)
+
+          parents_proc = subprocess.run(
+              ["git", "rev-list", "--parents", "-n", "1", "HEAD"],
+              capture_output=True,
+              text=True,
+          )
+          parents = parents_proc.stdout.strip().split() if parents_proc.returncode == 0 else []
+
+          if len(parents) == 3 and head_sha and parents[2] == head_sha:
+              diff_cmd = ["git", "diff", "--name-only", "HEAD^1", "HEAD"]
+          elif base_sha:
+              diff_cmd = ["git", "diff", "--name-only", f"{base_sha}...{head_sha or 'HEAD'}"]
+          else:
+              diff_cmd = None
+
+          diff = subprocess.run(
+              diff_cmd,
+              capture_output=True,
+              text=True,
+          ) if diff_cmd else None
+
+          if diff is None or diff.returncode != 0:
+              sys.stderr.write(
+                  f"scope: mode=all (diff failed: cmd={diff_cmd}, "
+                  f"rc={diff.returncode if diff else None}, "
+                  f"stderr={diff.stderr.strip() if diff else ''})\n"
+              )
+              print("mode=all")
+              print("projects=")
+              print("gradle_tasks=")
+              raise SystemExit(0)
+
+          changed = [line.strip() for line in diff.stdout.splitlines() if line.strip()]
+          shared_hits = [path for path in changed if is_shared(path)]
+          if shared_hits:
+              sys.stderr.write(f"scope: mode=all (shared changes: {', '.join(shared_hits)})\n")
+              print("mode=all")
+              print("projects=")
+              print("gradle_tasks=")
+              raise SystemExit(0)
+
+          touched = sorted({
+              parts[1]
+              for path in changed
+              for parts in (path.split("/"),)
+              if len(parts) >= 3 and parts[0] == "plugins" and parts[1] in approved_modules
+          })
+
+          if not touched:
+              sys.stderr.write(f"scope: mode=none (changed={len(changed)}, cmd={' '.join(diff_cmd)})\n")
+              print("mode=none")
+              print("projects=")
+              print("gradle_tasks=")
+              raise SystemExit(0)
+
+          projects = [f":plugins:{module}" for module in touched]
+          tasks = [f":plugins:{module}:jar" for module in touched]
+          sys.stderr.write(f"scope: mode=touched (projects={' '.join(projects)}, cmd={' '.join(diff_cmd)})\n")
+          print("mode=touched")
+          print(f"projects={' '.join(projects)}")
+          print(f"gradle_tasks={' '.join(tasks)}")
+          PY
+
+      - name: Validate store eligibility policy
+        if: steps.scope.outputs.mode == 'none'
+        run: |
+          python3 scripts/release/prepare-market-release.py \
+            --repo-root "$GITHUB_WORKSPACE" \
+            --manifest packaging/market-plugins.json \
+            --plan
+
+      - name: Set up Java 17
+        if: steps.scope.outputs.mode != 'none'
+        uses: actions/setup-java@d2bb5a81bf6132351ee9adcc0bba8261a8d34d48
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      - name: Build affected plugin JARs
+        if: steps.scope.outputs.mode != 'none'
+        env:
+          TURBOISM_WORKTREE_ID: market-publish
+          SCOPE_MODE: ${{ steps.scope.outputs.mode }}
+          GRADLE_TASKS: ${{ steps.scope.outputs.gradle_tasks }}
+        run: |
+          if [ "$SCOPE_MODE" = "all" ]; then
+            ./gradlew --no-daemon validatePluginMeta verifyFirstPartyPluginMetadata
+          else
+            read -r -a gradle_tasks <<< "$GRADLE_TASKS"
+            ./gradlew --no-daemon "${gradle_tasks[@]}"
+          fi
+
+      - name: Check plugin versions against live catalog
+        if: steps.scope.outputs.mode != 'none'
+        env:
+          SCOPE_MODE: ${{ steps.scope.outputs.mode }}
+          SELECTED_PROJECTS: ${{ steps.scope.outputs.projects }}
+        run: |
+          project_args=()
+          if [ "$SCOPE_MODE" = "touched" ]; then
+            read -r -a selected_projects <<< "$SELECTED_PROJECTS"
+            for project in "${selected_projects[@]}"; do
+              project_args+=(--project "$project")
+            done
+          fi
+          python3 scripts/release/prepare-market-release.py \
+            --repo-root "$GITHUB_WORKSPACE" \
+            --manifest packaging/market-plugins.json \
+            --build-root build/worktree/market-publish \
+            --catalog https://plugin.turboism.dev/api/v2/catalog.json \
+            --check-only \
+            "${project_args[@]}"

@@ -50,7 +50,7 @@ class McpGeometryValidationDomainTest {
         assertEquals(
                 McpOperationEffect.READ,
                 f.tools.registration(McpGeometryValidationDomain.VALIDATE).effect());
-        assertFalse(f.tools.registration(McpGeometryValidationDomain.VALIDATE).transactionEligible());
+        assertTrue(f.tools.registration(McpGeometryValidationDomain.VALIDATE).transactionEligible());
     }
 
     @Test

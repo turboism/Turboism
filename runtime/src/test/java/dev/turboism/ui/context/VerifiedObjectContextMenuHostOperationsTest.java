@@ -130,6 +130,34 @@ class VerifiedObjectContextMenuHostOperationsTest {
         assertEquals(List.of("point", "point"), removed);
     }
 
+    @Test
+    void menuOpenedObserverFiresWithoutContributionsAndIsolatesFailures() {
+        final List<ContextMenuRegistry.Location> observed = new ArrayList<>();
+        final VerifiedObjectContextMenuHostOperations host = new VerifiedObjectContextMenuHostOperations(
+                (location, source) -> selection(ContextMenuRegistry.ObjectKind.WARP_DEFORMER),
+                (menu, contribution, action) -> {},
+                (menu, contribution, action) -> () -> {},
+                observed::add);
+        final Object menu = new Object();
+
+        assertSame(menu, host.augment(menu, ContextMenuRegistry.Location.PART_TAB, new Object()));
+        assertEquals(List.of(ContextMenuRegistry.Location.PART_TAB), observed);
+
+        final List<String> appended = new ArrayList<>();
+        final VerifiedObjectContextMenuHostOperations failingObserverHost = new VerifiedObjectContextMenuHostOperations(
+                (location, source) -> selection(ContextMenuRegistry.ObjectKind.WARP_DEFORMER),
+                (actualMenu, contribution, action) -> appended.add(contribution.contributionId()),
+                (actualMenu, contribution, action) -> () -> {},
+                location -> {
+                    throw new IllegalStateException("observer failure");
+                });
+        failingObserverHost.addItem(
+                descriptor("first", 10, ContextMenuRegistry.ObjectKind.WARP_DEFORMER), (selection, actionId) -> {});
+
+        assertSame(menu, failingObserverHost.augment(menu, ContextMenuRegistry.Location.DEFORMER_TAB, new Object()));
+        assertEquals(List.of("first"), appended);
+    }
+
     private static ContextMenuContributionDescriptor parameterDescriptor(final String id) {
         return new ContextMenuContributionDescriptor(
                 "plugin-a",

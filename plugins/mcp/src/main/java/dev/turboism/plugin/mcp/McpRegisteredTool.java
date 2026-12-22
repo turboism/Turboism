@@ -111,7 +111,11 @@ final class McpRegisteredTool {
                 affinity,
                 transactionEligible,
                 Objects.requireNonNull(versionSupport, "versionSupport"),
-                isExactSchema(definition.get(OUTPUT_SCHEMA), 0, definitionsOf(definition.get(OUTPUT_SCHEMA))),
+                isExactSchema(
+                        definition.get(OUTPUT_SCHEMA),
+                        0,
+                        definitionsOf(definition.get(OUTPUT_SCHEMA)),
+                        new java.util.HashSet<>()),
                 checkedRaw,
                 standalone);
     }
@@ -196,7 +200,11 @@ final class McpRegisteredTool {
                 McpExecutionAffinity.UI_THREAD,
                 transactionEligible,
                 Objects.requireNonNull(versionSupport, "versionSupport"),
-                isExactSchema(definition.get(OUTPUT_SCHEMA), 0, definitionsOf(definition.get(OUTPUT_SCHEMA))),
+                isExactSchema(
+                        definition.get(OUTPUT_SCHEMA),
+                        0,
+                        definitionsOf(definition.get(OUTPUT_SCHEMA)),
+                        new java.util.HashSet<>()),
                 inProcess,
                 standalone);
     }
@@ -298,21 +306,30 @@ final class McpRegisteredTool {
      *
      * @param definitions the enclosing document definitions, or {@code null} when none apply
      */
-    private static boolean isExactSchema(final Object value, final int depth, final Map<String, Object> definitions) {
+    private static boolean isExactSchema(
+            final Object value,
+            final int depth,
+            final Map<String, Object> definitions,
+            final java.util.Set<String> activeRefs) {
         if (!(value instanceof Map<?, ?> schema) || depth > MAX_SCHEMA_DEPTH) return false;
 
         if (schema.get("$ref") instanceof String pointer) {
-            return definitions != null
-                    && pointer.startsWith(DEFINITIONS_POINTER)
-                    && isExactSchema(
-                            definitions.get(pointer.substring(DEFINITIONS_POINTER.length())), depth + 1, definitions);
+            if (definitions == null || !pointer.startsWith(DEFINITIONS_POINTER)) return false;
+            final String key = pointer.substring(DEFINITIONS_POINTER.length());
+            if (!definitions.containsKey(key)) return false;
+            if (!activeRefs.add(key)) return true;
+            try {
+                return isExactSchema(definitions.get(key), depth + 1, definitions, activeRefs);
+            } finally {
+                activeRefs.remove(key);
+            }
         }
 
         final Object oneOf = schema.get("oneOf");
         if (oneOf instanceof java.util.List<?> alternatives) {
             return !alternatives.isEmpty()
                     && alternatives.stream()
-                            .allMatch(alternative -> isExactSchema(alternative, depth + 1, definitions));
+                            .allMatch(alternative -> isExactSchema(alternative, depth + 1, definitions, activeRefs));
         }
 
         final Object type = schema.get("type");
@@ -321,7 +338,7 @@ final class McpRegisteredTool {
             for (Object alternative : alternatives) {
                 final LinkedHashMap<Object, Object> narrowed = new LinkedHashMap<>(schema);
                 narrowed.put("type", alternative);
-                if (!isExactSchema(narrowed, depth + 1, definitions)) return false;
+                if (!isExactSchema(narrowed, depth + 1, definitions, activeRefs)) return false;
             }
             return true;
         }
@@ -331,13 +348,13 @@ final class McpRegisteredTool {
             final Object propertiesValue = schema.get("properties");
             if (!(propertiesValue instanceof Map<?, ?> properties)) return false;
             for (Object propertySchema : properties.values()) {
-                if (!isExactSchema(propertySchema, depth + 1, definitions)) return false;
+                if (!isExactSchema(propertySchema, depth + 1, definitions, activeRefs)) return false;
             }
             return true;
         }
 
         if ("array".equals(type) || schema.containsKey("items")) {
-            return isExactSchema(schema.get("items"), depth + 1, definitions);
+            return isExactSchema(schema.get("items"), depth + 1, definitions, activeRefs);
         }
 
         if (type instanceof String primitive) {

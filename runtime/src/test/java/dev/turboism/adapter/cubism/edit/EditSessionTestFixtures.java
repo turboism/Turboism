@@ -37,6 +37,10 @@ final class EditSessionTestFixtures {
         final PartSource subPart;
         final GlueSource glue;
         final ParamSource paramSource;
+        final WarpSource warp;
+        final RotSource rot;
+        final Group rootGroup;
+        final Group childGroup;
         final RuntimeEditSessionManager manager = new RuntimeEditSessionManager(
                 host,
                 editScopeGate,
@@ -65,18 +69,19 @@ final class EditSessionTestFixtures {
             subPart.parent = rootPart;
             glue = new GlueSource("glue1", "g-glue");
             paramSource = new ParamSource("AngleZ", "pg1", "Angle Z", 0.0, 0.0, 30.0);
-            final Group childGroup = new Group("group-a", "Group A");
-            final Group rootGroup = new Group("root-group", "Root");
+            childGroup = new Group("group-a", "Group A");
+            rootGroup = new Group("root-group", "Root");
+            childGroup.parent = rootGroup;
             rootGroup.children.add(childGroup);
             rootGroup.children.add(paramSource);
-            final WarpSource warp = new WarpSource("warp1", "g-warp");
-            final RotSource rot = new RotSource("rot1", "g-rot");
+            warp = new WarpSource("warp1", "g-warp");
+            rot = new RotSource("rot1", "g-rot");
             rot.targetDeformer = warp;
 
             rootPart.name = "RootPartName";
             rootPart.enableDrawOrderGroup = true;
             rootPart.sketch = true;
-            rootPart.clipGuids = List.of(other.guid);
+            rootPart.clipGuids = new ArrayList<>(List.of(other.guid));
             rootPart.reverseMask = true;
             rootPart.colorBlend = COLOR_BLEND_VALUES[EditColorBlend.MULTIPLY.ordinal()];
             rootPart.alphaBlend = ALPHA_BLEND_VALUES[EditAlphaBlend.ATOP.ordinal()];
@@ -94,7 +99,7 @@ final class EditSessionTestFixtures {
             mesh.name = "MeshName";
             mesh.parent = subPart;
             mesh.targetDeformerId = warp.id;
-            mesh.clipGuids = List.of(other.guid);
+            mesh.clipGuids = new ArrayList<>(List.of(other.guid));
             mesh.reverseMask = true;
             mesh.culling = true;
             mesh.positions = new float[] {0, 0, 1, 0, 0, 1, 1, 1};
@@ -164,18 +169,18 @@ final class EditSessionTestFixtures {
     record HostGuid(String value) {}
 
     static class HostSource {
-        final HostId id;
-        final HostGuid guid;
+        HostId id;
+        HostGuid guid;
         String name;
         Object handler = new Handler();
-        Object grid = new Object();
+        Object grid = new KeyformGrid();
         Object targetDeformer;
         Object targetDeformerId;
         Object labelColor;
         Object parent;
         Object form;
         List<Object> extensions = List.of();
-        List<Object> clipGuids = List.of();
+        List<Object> clipGuids = new ArrayList<>();
         boolean enableDrawOrderGroup;
         boolean sketch;
         boolean offscreen;
@@ -192,6 +197,31 @@ final class EditSessionTestFixtures {
         }
     }
 
+    static final class KeyformBinding {
+        final HostGuid paramGuid;
+        final List<Float> keys = new ArrayList<>();
+
+        KeyformBinding(final HostGuid paramGuid, final float... initialKeys) {
+            this.paramGuid = paramGuid;
+            for (final float k : initialKeys) {
+                this.keys.add(k);
+            }
+        }
+    }
+
+    static final class KeyformGrid {
+        final List<KeyformBinding> bindings = new ArrayList<>();
+
+        KeyformBinding find(final HostGuid guid) {
+            for (final KeyformBinding binding : bindings) {
+                if (binding.paramGuid.equals(guid)) {
+                    return binding;
+                }
+            }
+            return null;
+        }
+    }
+
     static final class MeshSource extends HostSource {
         MeshSource(final String id, final String guid) {
             super(id, guid);
@@ -204,13 +234,14 @@ final class EditSessionTestFixtures {
 
         PartSource(final String id, final String guid) {
             super(id, guid);
-            handler = new PartHandler();
+            handler = new PartHandler(this);
         }
     }
 
     static final class WarpSource extends HostSource {
         int col;
         int row;
+        final List<Object> keyforms = new ArrayList<>();
 
         WarpSource(final String id, final String guid) {
             super(id, guid);
@@ -275,9 +306,13 @@ final class EditSessionTestFixtures {
         }
     }
 
-    /** Fake {@code CFloatColor}: only the verified {@code getHexRGB} member is scripted. */
+    /** Fake {@code CFloatColor}. */
     static final class FloatColor {
         final String hex;
+        float r;
+        float g;
+        float b;
+        float a = 1.0f;
 
         FloatColor(final String hex) {
             this.hex = hex;
@@ -287,8 +322,8 @@ final class EditSessionTestFixtures {
     /** Fake {@code CWarpDeformerBezierExtension}. */
     static final class BezierExt {
         final int editLevel;
-        final int col;
-        final int row;
+        int col;
+        int row;
 
         BezierExt(final int editLevel, final int col, final int row) {
             this.editLevel = editLevel;
@@ -300,8 +335,8 @@ final class EditSessionTestFixtures {
     static final class PartForm {
         int drawOrder;
         double opacity;
-        Object multiply;
-        Object screen;
+        Object multiply = new FloatColor("#FFFFFF");
+        Object screen = new FloatColor("#000000");
     }
 
     static final class DrawableForm {
@@ -347,13 +382,27 @@ final class EditSessionTestFixtures {
 
     static final class Handler {}
 
-    static final class PartHandler {}
+    static final class PartHandler {
+        final PartSource owner;
 
-    static final class GroupHandler {}
+        PartHandler(final PartSource owner) {
+            this.owner = owner;
+        }
+    }
+
+    static final class GroupHandler {
+        final Group owner;
+
+        GroupHandler(final Group owner) {
+            this.owner = owner;
+        }
+    }
 
     static final class LabelColor {}
 
-    static final class Param {}
+    static final class Param {
+        float value;
+    }
 
     static final class ParamSource {
         final HostId id;
@@ -380,14 +429,18 @@ final class EditSessionTestFixtures {
     }
 
     static final class Group {
-        final HostId id;
-        final String name;
-        final GroupHandler handler = new GroupHandler();
+        HostId id;
+        final HostGuid guid;
+        String name;
+        Group parent;
+        final GroupHandler handler;
         final List<Object> children = new ArrayList<>();
 
         Group(final String id, final String name) {
             this.id = new HostId(id);
+            this.guid = new HostGuid("g-" + id);
             this.name = name;
+            this.handler = new GroupHandler(this);
         }
     }
 
@@ -469,7 +522,7 @@ final class EditSessionTestFixtures {
             on("cubism.editor-model.model-source.all-art-meshes", (t, a) -> List.of(mesh, other));
             on("cubism.editor-model.model-source.all-glues", (t, a) -> glues);
             on("cubism.editor-model.model.get-object", (t, a) -> instancesById.get(((HostId) a[0]).value()));
-            on("cubism.editor-model.model-source.parts", (t, a) -> List.of(rootPart));
+            on("cubism.editor-model.model-source.parts", (t, a) -> List.of(rootPart, subPart));
             on("cubism.editor-model.model-source.root-part", (t, a) -> rootPart);
             on("cubism.editor-model.model-source.root-parameter-group", (t, a) -> rootGroup);
             on("cubism.editor-model.model-source.handler", (t, a) -> modelHandler);
@@ -477,6 +530,11 @@ final class EditSessionTestFixtures {
             on("cubism.editor-model.model.parameter-set", (t, a) -> paramSet);
             on("cubism.editor-model.parameter-set.parameters", (t, a) -> List.of(param));
             on("cubism.editor-model.parameter.source", (t, a) -> paramSource);
+            on("cubism.editor-model.parameter.value", (t, a) -> Float.valueOf(((Param) t).value));
+            on("cubism.editor-model.parameter-operation.set-value", (t, a) -> {
+                param.value = ((Number) a[1]).floatValue();
+                return null;
+            });
             on("cubism.editor-model.parameter-source.id", (t, a) -> paramSource.id);
             on("cubism.editor-model.parameter-source.guid", (t, a) -> paramSource.guid);
             on("cubism.editor-model.parameter-source.name", (t, a) -> paramSource.name);
@@ -503,6 +561,131 @@ final class EditSessionTestFixtures {
                     (t, a) -> ((HostInstance) t).source.form);
             on("cubism.editor-model.part-source.parent", (t, a) -> ((HostSource) t).parent);
             on("cubism.editor-model.float-color.hex-rgb", (t, a) -> ((FloatColor) t).hex);
+            on("cubism.editor-model.float-color.red", (t, a) -> Float.valueOf(((FloatColor) t).r));
+            on("cubism.editor-model.float-color.green", (t, a) -> Float.valueOf(((FloatColor) t).g));
+            on("cubism.editor-model.float-color.blue", (t, a) -> Float.valueOf(((FloatColor) t).b));
+            on("cubism.editor-model.float-color.alpha", (t, a) -> Float.valueOf(((FloatColor) t).a));
+            on("cubism.editor-model.float-color.set-red", (t, a) -> {
+                ((FloatColor) t).r = ((Number) a[0]).floatValue();
+                return null;
+            });
+            on("cubism.editor-model.float-color.set-green", (t, a) -> {
+                ((FloatColor) t).g = ((Number) a[0]).floatValue();
+                return null;
+            });
+            on("cubism.editor-model.float-color.set-blue", (t, a) -> {
+                ((FloatColor) t).b = ((Number) a[0]).floatValue();
+                return null;
+            });
+            on("cubism.editor-model.float-color.set-alpha", (t, a) -> {
+                ((FloatColor) t).a = ((Number) a[0]).floatValue();
+                return null;
+            });
+            on("cubism.editor-model.id-list.clear", (t, a) -> {
+                ((List<?>) t).clear();
+                return null;
+            });
+            on("cubism.editor-model.id-list.add-all", (t, a) -> {
+                @SuppressWarnings("unchecked")
+                final List<Object> list = (List<Object>) t;
+                list.addAll((java.util.Collection<?>) a[0]);
+                return Boolean.TRUE;
+            });
+            on("cubism.editor-model.model-source.target-version", (t, a) -> Integer.valueOf(50302));
+            on("cubism.editor-model.target-version.number", (t, a) -> t);
+            on("cubism.editor-model.part.current-keyform", (t, a) -> ((HostInstance) t).source.form);
+            on("cubism.editor-model.art-mesh.current-keyform", (t, a) -> ((HostInstance) t).source.form);
+            on("cubism.editor-model.deformer.current-keyform", (t, a) -> ((HostInstance) t).source.form);
+            on("cubism.editor-model.part-form.set-draw-order", (t, a) -> {
+                ((PartForm) t).drawOrder = ((Number) a[0]).intValue();
+                return null;
+            });
+            on("cubism.editor-model.part-form.set-opacity", (t, a) -> {
+                ((PartForm) t).opacity = ((Number) a[0]).doubleValue();
+                return null;
+            });
+            on("cubism.editor-model.part-source.set-enable-draw-order-group", (t, a) -> {
+                ((HostSource) t).enableDrawOrderGroup = (Boolean) a[0];
+                return null;
+            });
+            on("cubism.editor-model.part-source.set-use-offscreen", (t, a) -> {
+                ((HostSource) t).offscreen = (Boolean) a[0];
+                return null;
+            });
+            on("cubism.editor-model.part-source.set-invert-clipping-mask", (t, a) -> {
+                ((HostSource) t).reverseMask = (Boolean) a[0];
+                return null;
+            });
+            on("cubism.editor-model.part-source.set-color-composition", (t, a) -> {
+                ((HostSource) t).colorBlend = a[0];
+                return null;
+            });
+            on("cubism.editor-model.part-source.set-alpha-composition", (t, a) -> {
+                ((HostSource) t).alphaBlend = a[0];
+                return null;
+            });
+            on("cubism.editor-model.part-source.set-sketch", (t, a) -> {
+                ((HostSource) t).sketch = (Boolean) a[0];
+                return null;
+            });
+            on("cubism.editor-model.part-source.remove-child", (t, a) -> {
+                final PartSource parent = (PartSource) t;
+                final boolean removed = parent.children.remove(a[0]);
+                if (a[0] instanceof HostSource child && child.parent == parent) {
+                    child.parent = null;
+                }
+                return Boolean.valueOf(removed);
+            });
+            on("cubism.editor-model.art-mesh-source.set-color-composition", (t, a) -> {
+                ((HostSource) t).colorBlend = a[0];
+                return null;
+            });
+            on("cubism.editor-model.art-mesh-source.set-alpha-composition", (t, a) -> {
+                ((HostSource) t).alphaBlend = a[0];
+                return null;
+            });
+            on("cubism.editor-model.warp-bezier-extension.set-bezier-col", (t, a) -> {
+                ((BezierExt) t).col = ((Number) a[0]).intValue();
+                return null;
+            });
+            on("cubism.editor-model.warp-bezier-extension.set-bezier-row", (t, a) -> {
+                ((BezierExt) t).row = ((Number) a[0]).intValue();
+                return null;
+            });
+            on("cubism.editor-model.warp-source.set-col", (t, a) -> {
+                ((WarpSource) t).col = ((Number) a[0]).intValue();
+                return null;
+            });
+            on("cubism.editor-model.warp-source.set-row", (t, a) -> {
+                ((WarpSource) t).row = ((Number) a[0]).intValue();
+                return null;
+            });
+            on("cubism.editor-model.warp-source.set-quad-transform", (t, a) -> null);
+            on("cubism.editor-model.warp-source.keyforms", (t, a) -> ((WarpSource) t).keyforms);
+            on("cubism.editor-model.warp-form.set-positions", (t, a) -> {
+                ((WarpForm) t).positions = (float[]) a[0];
+                return null;
+            });
+            on("cubism.editor-model.deformer-source.set-id", (t, a) -> {
+                ((HostSource) t).id = (HostId) a[0];
+                return null;
+            });
+            on("cubism.editor-model.deformer-source.set-guid", (t, a) -> {
+                ((HostSource) t).guid = (HostGuid) a[0];
+                return null;
+            });
+            on("cubism.editor-model.deformer-source.set-target-deformer-id", (t, a) -> {
+                ((HostSource) t).targetDeformerId = a[0];
+                return null;
+            });
+            on("cubism.editor-model.glue-source.set-id", (t, a) -> {
+                ((HostSource) t).id = (HostId) a[0];
+                return null;
+            });
+            on("cubism.editor-model.glue-form.set-intensity", (t, a) -> {
+                ((GlueForm) t).intensity = ((Number) a[0]).floatValue();
+                return null;
+            });
             on(
                     "cubism.editor-model.part-source.enable-draw-order-group",
                     (t, a) -> ((HostSource) t).enableDrawOrderGroup);
@@ -553,9 +736,53 @@ final class EditSessionTestFixtures {
             on("cubism.editor-model.id.value", (t, a) -> ((HostId) t).value());
             on("cubism.editor-model.part-id.value", (t, a) -> ((HostId) t).value());
             on("cubism.editor-model.guid.value", (t, a) -> ((HostGuid) t).value());
-            on("cubism.editor-model.keyform-grid.add-key", (t, a) -> null);
-            on("cubism.editor-model.keyform-grid.bindings", (t, a) -> List.of());
+            on("cubism.editor-model.keyform-grid.add-key", (t, a) -> {
+                if (t instanceof KeyformGrid grid) {
+                    final float value = ((Number) a[0]).floatValue();
+                    final HostGuid guid = (HostGuid) a[1];
+                    KeyformBinding b = grid.find(guid);
+                    if (b == null) {
+                        b = new KeyformBinding(guid);
+                        grid.bindings.add(b);
+                    }
+                    b.keys.add(value);
+                }
+                return null;
+            });
+            on("cubism.editor-model.keyform-grid.remove-key", (t, a) -> {
+                if (t instanceof KeyformGrid grid) {
+                    final float value = ((Number) a[0]).floatValue();
+                    final HostGuid guid = (HostGuid) a[1];
+                    final KeyformBinding b = grid.find(guid);
+                    if (b != null) {
+                        b.keys.removeIf(k -> Math.abs(k - value) <= 1.0e-4f);
+                    }
+                }
+                return null;
+            });
+            on("cubism.editor-model.keyform-grid.rearrange-keys", (t, a) -> {
+                if (t instanceof KeyformGrid grid) {
+                    final HostGuid guid = (HostGuid) a[0];
+                    final KeyformBinding b = grid.find(guid);
+                    if (b != null) {
+                        b.keys.clear();
+                        for (final Object k : (List<?>) a[1]) {
+                            b.keys.add(((Number) k).floatValue());
+                        }
+                    }
+                }
+                return null;
+            });
+            on(
+                    "cubism.editor-model.keyform-grid.bindings",
+                    (t, a) -> t instanceof KeyformGrid grid ? grid.bindings : List.of());
+            on(
+                    "cubism.editor-model.keyform-grid.find-binding",
+                    (t, a) -> t instanceof KeyformGrid grid ? grid.find((HostGuid) a[0]) : null);
+            on("cubism.editor-model.keyform-binding.keys", (t, a) -> ((KeyformBinding) t).keys);
+            on("cubism.editor-model.keyform-binding.parameter-guid", (t, a) -> ((KeyformBinding) t).paramGuid);
             on("cubism.editor-model.keyform-grid-source.set-initial-keyform", (t, a) -> null);
+            on("cubism.editor-model.keyform-grid-source.import-cubism21", (t, a) -> null);
             on("cubism.editor-model.parameter-controllable-source.set-keyform-grid-source", (t, a) -> {
                 ((HostSource) t).grid = a[0];
                 return null;
@@ -566,7 +793,20 @@ final class EditSessionTestFixtures {
             on("cubism.editor-model.part-source.children", (t, a) -> ((PartSource) t).children);
             on("cubism.editor-model.part-source.handler", (t, a) -> ((PartSource) t).handler);
             on("cubism.editor-model.part-handler.add-part-child", (t, a) -> {
-                rootPart.children.add(a[0]);
+                final PartSource target = ((PartHandler) t).owner;
+                final Object child = a[0];
+                if (child instanceof HostSource hs) {
+                    if (hs.parent instanceof PartSource prev) {
+                        prev.children.remove(hs);
+                    }
+                    hs.parent = target;
+                }
+                target.children.remove(child);
+                if (a.length > 1 && a[1] instanceof Integer idx && idx >= 0 && idx <= target.children.size()) {
+                    target.children.add(idx, child);
+                } else {
+                    target.children.add(child);
+                }
                 return undo;
             });
             on("cubism.editor-model.part-source.set-id", (t, a) -> null);
@@ -575,9 +815,37 @@ final class EditSessionTestFixtures {
             on("cubism.editor-model.part-source.set-default-order", (t, a) -> null);
             on("cubism.editor-model.parameter-group.children", (t, a) -> ((Group) t).children);
             on("cubism.editor-model.parameter-group.id", (t, a) -> ((Group) t).id);
+            on("cubism.editor-model.parameter-group.guid", (t, a) -> ((Group) t).guid);
             on("cubism.editor-model.parameter-group.name", (t, a) -> ((Group) t).name);
+            on("cubism.editor-model.parameter-group.parent", (t, a) -> ((Group) t).parent);
+            on("cubism.editor-model.parameter-group.set-id", (t, a) -> {
+                ((Group) t).id = (HostId) a[0];
+                return null;
+            });
+            on("cubism.editor-model.parameter-group.set-name", (t, a) -> {
+                ((Group) t).name = (String) a[0];
+                return null;
+            });
+            on("cubism.editor-model.parameter-group.remove", (t, a) -> {
+                final Group g = (Group) t;
+                final boolean removed = g.children.removeIf(c -> (c instanceof Group cg && cg.guid.equals(a[0]))
+                        || (c instanceof ParamSource ps && ps.guid.equals(a[0])));
+                return Boolean.valueOf(removed);
+            });
             on("cubism.editor-model.parameter-group.label-color", (t, a) -> null);
             on("cubism.editor-model.parameter-group.handler", (t, a) -> ((Group) t).handler);
+            on("cubism.editor-model.parameter-group-handler.add-group-child", (t, a) -> {
+                final Group target = ((GroupHandler) t).owner;
+                final Group child = (Group) a[0];
+                child.parent = target;
+                target.children.remove(child);
+                if (a.length > 1 && a[1] instanceof Integer idx && idx >= 0 && idx <= target.children.size()) {
+                    target.children.add(idx, child);
+                } else {
+                    target.children.add(child);
+                }
+                return undo;
+            });
             on("cubism.editor-model.deformer-source.guid", (t, a) -> ((HostSource) t).guid);
             on("cubism.editor-model.deformer-source.set-local-name", (t, a) -> null);
             on("cubism.editor-model.glue-source.set-local-name", (t, a) -> null);
@@ -618,8 +886,30 @@ final class EditSessionTestFixtures {
             onStatic("cubism.editor-model.model-source.verify", a -> null);
             onStatic("cubism.editor-model.color-composition.values", a -> COLOR_BLEND_VALUES);
             onStatic("cubism.editor-model.alpha-composition.values", a -> ALPHA_BLEND_VALUES);
+            onStatic("cubism.editor-model.coord-type.canvas", a -> "CANVAS");
+            staticFields.put(
+                    "cubism.editor-model.alpha-composition.over", ALPHA_BLEND_VALUES[EditAlphaBlend.OVER.ordinal()]);
+            staticFields.put(
+                    "cubism.editor-model.alpha-composition.atop", ALPHA_BLEND_VALUES[EditAlphaBlend.ATOP.ordinal()]);
+            staticFields.put(
+                    "cubism.editor-model.alpha-composition.out", ALPHA_BLEND_VALUES[EditAlphaBlend.OUT.ordinal()]);
+            staticFields.put(
+                    "cubism.editor-model.alpha-composition.conjoint",
+                    ALPHA_BLEND_VALUES[EditAlphaBlend.CONJOINT.ordinal()]);
+            staticFields.put(
+                    "cubism.editor-model.alpha-composition.disjoint",
+                    ALPHA_BLEND_VALUES[EditAlphaBlend.DISJOINT.ordinal()]);
 
             onConstruct("cubism.editor-model.parameter-id.create", a -> new HostId((String) a[0]));
+            onConstruct("cubism.editor-model.glue-id.create", a -> new HostId((String) a[0]));
+            onConstruct("cubism.editor-model.deformer-id.create", a -> new HostId((String) a[0]));
+            onConstruct("cubism.editor-model.deformer-guid.create", a -> new HostGuid("g-def-new"));
+            onConstruct("cubism.editor-model.warp-source.create", a -> {
+                final WarpSource created = new WarpSource("WarpDeformer", "g-warp-new");
+                created.extensions = List.of(new BezierExt(2, 2, 2));
+                return created;
+            });
+            onConstruct("cubism.editor-model.warp-form.create", a -> new WarpForm());
             onConstruct(
                     "cubism.editor-model.parameter-source.create",
                     a -> new ParamSource("created", "g-created", (String) a[1], 0.0, 0.0, 1.0));
@@ -649,6 +939,7 @@ final class EditSessionTestFixtures {
             isInstanceOf("cubism.editor-model.parameter-controllable-handler.class", Handler.class);
             isInstanceOf("cubism.editor-model.part-handler.class", PartHandler.class);
             isInstanceOf("cubism.editor-model.label-color.class", LabelColor.class);
+            isInstanceOf("cubism.editor-model.keyform-binding.class", KeyformBinding.class);
         }
 
         void denyAll() {
