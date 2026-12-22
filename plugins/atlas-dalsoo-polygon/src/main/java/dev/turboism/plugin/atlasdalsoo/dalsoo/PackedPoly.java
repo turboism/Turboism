@@ -26,6 +26,11 @@ final class PackedPoly implements Comparable<PackedPoly> {
     double[] centroid;
     double[] outCentroid;
     final StrictRingIndex outIndex = new StrictRingIndex();
+    boolean[] outEdgeValid;
+    double[] outCa0;
+    double[] outSa0;
+    double[] outCa2;
+    double[] outSa2;
     int lastQuery; // grid-query dedupe stamp, managed by Bin
 
     PackedPoly(final int id, final double[][] source, final double[][] buffered, final Double segmentMaxLength) {
@@ -87,13 +92,38 @@ final class PackedPoly implements Comparable<PackedPoly> {
         }
     }
 
-    /** Pre-computes the values future overlap tests need; call once when placed. */
+    /** Pre-computes the values future overlap and alignment tests need; call once when placed. */
     void place() {
         bb = Geom.boundingBox(inpts);
         outBb = Geom.boundingBox(outpts);
         centroid = Geom.centroid(inpts);
         outCentroid = Geom.centroid(outpts);
         outIndex.prepare(outpts);
+        final int n = outpts.length;
+        outEdgeValid = new boolean[n];
+        outCa0 = new double[n];
+        outSa0 = new double[n];
+        outCa2 = new double[n];
+        outSa2 = new double[n];
+        for (int j = 0; j < n; j++) {
+            final double[] v = outpts[j];
+            final double[] prev = outpts[(j - 1 + n) % n];
+            final double[] next = outpts[(j + 1) % n];
+            final double t0x = prev[0] - v[0];
+            final double t0y = prev[1] - v[1];
+            final double t2x = next[0] - v[0];
+            final double t2y = next[1] - v[1];
+            final double m0 = Math.sqrt(t0x * t0x + t0y * t0y);
+            final double m2 = Math.sqrt(t2x * t2x + t2y * t2y);
+            if (m0 < Geom.PRECISION || m2 < Geom.PRECISION) {
+                continue;
+            }
+            outEdgeValid[j] = true;
+            outCa0[j] = t0x / m0;
+            outSa0[j] = t0y / m0;
+            outCa2[j] = t2x / m2;
+            outSa2[j] = t2y / m2;
+        }
     }
 
     @Override
