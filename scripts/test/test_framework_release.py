@@ -348,6 +348,13 @@ class Workspace:
         (self.dist / f"turboism-event-processor-{VERSION}.jar").write_bytes(
             build_output.read_bytes()
         )
+        wheel_name = f"turboism_sdk-{VERSION}-py3-none-any.whl"
+        wheel_output = (
+            self.root / "build/worktree/test-worktree/python-sdk-dist/dist" / wheel_name
+        )
+        wheel_output.parent.mkdir(parents=True, exist_ok=True)
+        wheel_output.write_bytes(b"python-sdk-wheel:" + VERSION.encode("ascii") + b"\n")
+        (self.dist / wheel_name).write_bytes(wheel_output.read_bytes())
 
 
 class FrameworkReleaseFixture(unittest.TestCase):
@@ -450,6 +457,7 @@ class RepackagingShellTest(FrameworkReleaseFixture):
         }
         self.assertIn(f"turboism-event-processor-{VERSION}.jar", first_dist)
         self.assertIn(f"turboism-sdk-{VERSION}.jar", first_dist)
+        self.assertIn(f"turboism_sdk-{VERSION}-py3-none-any.whl", first_dist)
         with zipfile.ZipFile(archive) as package:
             self.assertNotIn("bootstrap/manifest.json", package.namelist())
         # A signing job has no Gradle build outputs: only the published dist/stage survive.
@@ -471,6 +479,10 @@ class RepackagingShellTest(FrameworkReleaseFixture):
         self.assertEqual(
             first_dist[f"turboism-sdk-{VERSION}.jar"],
             second_dist[f"turboism-sdk-{VERSION}.jar"],
+        )
+        self.assertEqual(
+            first_dist[f"turboism_sdk-{VERSION}-py3-none-any.whl"],
+            second_dist[f"turboism_sdk-{VERSION}-py3-none-any.whl"],
         )
         self.assertNotEqual(first_dist[archive.name], second_dist[archive.name])
         sidecar = self.workspace.dist / (archive.name + ".sha256")
@@ -952,6 +964,7 @@ class WorkflowContractTest(unittest.TestCase):
             "turboism-*.zip",
             "turboism-sdk-*.jar",
             "turboism-event-processor-*.jar",
+            "turboism_sdk-*.whl",
         )
         sha_action_re = r"^actions/attest-build-provenance@[0-9a-f]{40}$"
 
@@ -1014,6 +1027,87 @@ class WorkflowContractTest(unittest.TestCase):
                 f"{wf} must pin @ast-grep/cli to an exact semver version",
             )
             self.assertNotIn("npm install --global '@ast-grep/cli'", text)
+
+    def test_plugin_candidate_jars_are_attested_and_verified_before_promotion(self):
+        yaml = __import__("yaml")
+        sha_action_re = r"^actions/attest-build-provenance@[0-9a-f]{40}$"
+
+        plugin_doc = yaml.safe_load(self.text("publish-selected-plugins.yml"))
+        self.assertEqual(plugin_doc["permissions"], {"contents": "read"})
+        builder = plugin_doc["jobs"]["build-plugin-candidate"]
+        self.assertEqual(
+            builder["permissions"],
+            {
+                "contents": "read",
+                "attestations": "write",
+                "id-token": "write",
+            },
+        )
+        builder_steps = builder["steps"]
+        stage_idx = next(
+            i for i, step in enumerate(builder_steps) if step.get("id") == "market"
+        )
+        plugin_attest_idx = next(
+            i
+            for i, step in enumerate(builder_steps)
+            if str(step.get("uses", "")).startswith("actions/attest-build-provenance@")
+        )
+        upload_idx = next(
+            i
+            for i, step in enumerate(builder_steps)
+            if str(step.get("uses", "")).startswith("actions/upload-artifact@")
+        )
+        self.assertLess(stage_idx, plugin_attest_idx)
+        self.assertLess(plugin_attest_idx, upload_idx)
+        plugin_attest = builder_steps[plugin_attest_idx]
+        self.assertRegex(plugin_attest["uses"], sha_action_re)
+        self.assertEqual(
+            plugin_attest.get("if"),
+            "steps.market.outputs.staged != '0' && steps.market.outputs.staged != ''",
+        )
+        self.assertEqual(
+            plugin_attest["with"]["subject-path"],
+            "build/market-release/*.jar",
+        )
+
+        promo_doc = yaml.safe_load(self.text("release-github-only.yml"))
+        promo_steps = promo_doc["jobs"]["publish"]["steps"]
+        promo_attest = next(
+            step
+            for step in promo_steps
+            if str(step.get("uses", "")).startswith("actions/attest-build-provenance@")
+        )
+        self.assertEqual(plugin_attest["uses"], promo_attest["uses"])
+
+        market_idx = next(
+            i for i, step in enumerate(promo_steps) if step.get("id") == "market"
+        )
+        provider_idx = next(
+            i for i, step in enumerate(promo_steps) if step.get("id") == "provider"
+        )
+        verify_idx = next(
+            i
+            for i, step in enumerate(promo_steps)
+            if "gh attestation verify" in str(step.get("run", ""))
+        )
+        self.assertLess(market_idx, verify_idx)
+        self.assertLess(verify_idx, provider_idx)
+
+        verify_step = promo_steps[verify_idx]
+        self.assertEqual(
+            verify_step.get("if"),
+            "steps.market.outputs.has_plugins == 'true'",
+        )
+        verify_env = verify_step.get("env") or {}
+        self.assertEqual(verify_env.get("GH_TOKEN"), "${{ github.token }}")
+        verify_run = verify_step["run"]
+        self.assertNotIn("${{", verify_run)
+        self.assertIn("build/github-release-fallback/market-release/*.jar", verify_run)
+        self.assertIn('--repo "$GITHUB_REPOSITORY"', verify_run)
+        self.assertIn(
+            '--signer-workflow "$GITHUB_REPOSITORY/.github/workflows/publish-selected-plugins.yml"',
+            verify_run,
+        )
 
 
 if __name__ == "__main__":

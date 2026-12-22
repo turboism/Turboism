@@ -113,6 +113,36 @@ public final class PluginDescriptorParser {
     }
 
     /**
+     * Reads and validates a normalized Python plugin manifest tree against schema versions 2
+     * through 5, sharing {@link DescriptorSchemaTier} validation and {@link DescriptorBuilder}
+     * construction with Java plugin manifests.
+     *
+     * <p>Python manifests supply a relative script {@code entry} (validated by the caller) instead
+     * of Java class {@code entrypoints}, and may omit {@code authors}, {@code website}, and
+     * {@code i18n}.</p>
+     *
+     * @param root normalized manifest as a JSON object tree (without Python-only root fields)
+     * @param rawEntry validated Python entrypoint string recorded in {@code descriptor.entrypoints()}
+     * @param source label used for diagnostics only
+     * @return the validated descriptor
+     * @throws DescriptorParseException carrying the code, message and path of the first finding
+     */
+    public PluginDescriptor parsePython(final JsonNode root, final String rawEntry, final String source)
+            throws DescriptorParseException {
+        final Findings findings = new Findings(source);
+        final Optional<DescriptorSchemaTier> tier = checkRoot(root, findings, Optional.empty());
+        if (tier.isEmpty()) {
+            throw findings.failure();
+        }
+        final DescriptorBuilder descriptor = new DescriptorBuilder();
+        readPythonFields(root, tier.get(), rawEntry, descriptor, findings);
+        if (!findings.isEmpty()) {
+            throw findings.failure();
+        }
+        return descriptor.build();
+    }
+
+    /**
      * Reports every finding of an already-parsed manifest tree, in the order {@link
      * #parse(JsonNode, String)} would report the first one.
      *
@@ -246,6 +276,67 @@ public final class PluginDescriptorParser {
         for (DescriptorFieldSpec field : tier.fields()) {
             field.reader().read(root, descriptor, findings);
         }
+    }
+
+    private static void readPythonFields(
+            final JsonNode root,
+            final DescriptorSchemaTier tier,
+            final String rawEntry,
+            final DescriptorBuilder descriptor,
+            final Findings findings) {
+        if (root.has("entrypoints")) {
+            findings.add(
+                    UNKNOWN_FIELD_CODE, "Python plugin.json must declare entry instead of entrypoints", "entrypoints");
+        }
+        for (DescriptorFieldSpec field : tier.sweptFields()) {
+            if (isPythonOptionalField(field.name())) {
+                continue;
+            }
+            checkPresence(root, field, findings);
+        }
+        for (DescriptorFieldSpec field : tier.fields()) {
+            switch (field.name()) {
+                case "entrypoints" -> descriptor.entrypoints(List.of(rawEntry));
+                case "authors" -> {
+                    if (!root.has("authors") || root.get("authors").isNull()) {
+                        descriptor.authors(List.of());
+                    } else if (!root.get("authors").isArray()) {
+                        findings.add(MISSING_CODE, "authors" + MUST_BE_ARRAY, "authors");
+                    } else if (root.get("authors").isEmpty()) {
+                        descriptor.authors(List.of());
+                    } else {
+                        field.reader().read(root, descriptor, findings);
+                    }
+                }
+                case "website" -> {
+                    if (!root.has("website") || root.get("website").isNull()) {
+                        descriptor.website(Optional.empty());
+                    } else if (!root.get("website").isTextual()) {
+                        findings.add("PLUGIN_META_BAD_WEBSITE", "website must be an absolute HTTP(S) URL", "website");
+                    } else {
+                        field.reader().read(root, descriptor, findings);
+                    }
+                }
+                case "i18n" -> {
+                    if (!root.has("i18n") || root.get("i18n").isNull()) {
+                        descriptor.i18n(new CoreI18n("", List.of()));
+                    } else if (!root.get("i18n").isObject()) {
+                        findings.add(MISSING_CODE, MISSING_REQUIRED_OBJECT + "i18n", "i18n");
+                        descriptor.i18n(new CoreI18n("", List.of()));
+                    } else {
+                        field.reader().read(root, descriptor, findings);
+                    }
+                }
+                default -> field.reader().read(root, descriptor, findings);
+            }
+        }
+        if (!root.has("tags") || root.get("tags").isNull()) {
+            descriptor.tags(List.of("python"));
+        }
+    }
+
+    private static boolean isPythonOptionalField(final String name) {
+        return "entrypoints".equals(name) || "authors".equals(name) || "website".equals(name) || "i18n".equals(name);
     }
 
     private static void checkPresence(final JsonNode root, final DescriptorFieldSpec field, final Findings findings) {

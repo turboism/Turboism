@@ -2,15 +2,12 @@ package dev.turboism.kernel;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import dev.turboism.core.descriptor.CorePluginDescriptor;
-import dev.turboism.core.descriptor.CorePluginDescriptor.CoreAuthor;
-import dev.turboism.core.descriptor.CorePluginDescriptor.CoreDependencyRef;
-import dev.turboism.core.descriptor.CorePluginDescriptor.CoreEnvironment;
-import dev.turboism.core.descriptor.CorePluginDescriptor.CoreI18n;
-import dev.turboism.core.descriptor.CorePluginDescriptor.CorePermissionRef;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import dev.turboism.core.descriptor.DescriptorParseException;
+import dev.turboism.core.descriptor.PluginDescriptorParser;
 import dev.turboism.runtime.json.RuntimeJson;
 import dev.turboism.sdk.io.BoundedInput;
-import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.plugin.PluginDescriptor;
 import dev.turboism.sdk.script.ScriptLanguage;
 import java.io.IOException;
@@ -19,8 +16,6 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
@@ -28,35 +23,28 @@ import java.util.Set;
 /**
  * Parses and validates full-lifecycle Python plugin manifests located at
  * {@code <turboism.home>/plugins/<plugin-dir>/plugin.json}.
+ *
+ * <p>Schema versions 2 through 5 are validated and constructed through the shared
+ * {@link PluginDescriptorParser}. Legacy v2 Python manifest fields (top-level {@code hotReload},
+ * string shorthand in {@code permissions} and {@code authors}, and {@code dependencies[]} using
+ * {@code versionRange}/{@code optional}) are normalized into the canonical schema structure before
+ * parsing.</p>
  */
 public final class PythonPluginManifestReader {
 
     public static final String MANIFEST_FILE = "plugin.json";
     private static final int MAX_MANIFEST_BYTES = 64 * 1024;
+    private static final int MAX_PERMISSIONS = 64;
+    private static final String CANONICAL_FORMAT = "turboism.plugin.meta";
     private static final String DEFAULT_TURBOISM_API = "[0.70.0,1.0.0)";
     private static final String DEFAULT_LICENSE = "Unspecified";
+    private static final String DEFAULT_DEPENDENCY_RANGE = "[0.0.0,)";
     private static final String DEFAULT_PERMISSION_SCOPE = "application";
     private static final String DEFAULT_PERMISSION_REASON = "Declared by Python plugin manifest.";
     private static final String DEFAULT_VENDOR_DIR = "vendor";
-    private static final Set<String> ALLOWED_FIELDS = Set.of(
-            "schemaVersion",
-            "id",
-            "name",
-            "version",
-            "description",
-            "language",
-            "entry",
-            "turboismApi",
-            "authors",
-            "license",
-            "website",
-            "permissions",
-            "dependencies",
-            "hotReload",
-            "environment",
-            "python");
     private static final Set<String> ALLOWED_PYTHON_FIELDS = Set.of("requiresPython", "vendorDir");
     private static final ObjectMapper MAPPER = RuntimeJson.standard();
+    private static final PluginDescriptorParser DESCRIPTOR_PARSER = new PluginDescriptorParser();
 
     private PythonPluginManifestReader() {}
 
@@ -89,60 +77,19 @@ public final class PythonPluginManifestReader {
         if (node == null || !node.isObject()) {
             throw new IllegalArgumentException("Python plugin.json must contain a single JSON object");
         }
-        node.fieldNames().forEachRemaining(field -> {
-            if (!ALLOWED_FIELDS.contains(field)) {
-                throw new IllegalArgumentException("Unknown Python plugin.json field: " + field);
-            }
-        });
-        final JsonNode schemaVersion = node.get("schemaVersion");
-        if (schemaVersion == null
-                || !schemaVersion.isIntegralNumber()
-                || !schemaVersion.canConvertToInt()
-                || schemaVersion.intValue() != 2) {
-            throw new IllegalArgumentException("Python plugin.json requires schemaVersion 2");
-        }
 
-        final String id = requiredText(node, "id", 128);
-        final String name = requiredText(node, "name", 256);
-        final String version = requiredText(node, "version", 128);
         ScriptLanguage.fromId(requiredText(node, "language", 32));
         final String rawEntry = requiredText(node, "entry", 512);
         final EntryTarget entryTarget = parseEntry(root, dir, rawEntry);
-
-        final String description = optionalText(node, "description", 2048, "");
-        final String turboismApi = optionalText(node, "turboismApi", 128, DEFAULT_TURBOISM_API);
-        final String license = optionalText(node, "license", 256, DEFAULT_LICENSE);
-        final String websiteText = optionalText(node, "website", 1024, "");
-        final Optional<String> website = websiteText.isEmpty() ? Optional.empty() : Optional.of(websiteText);
-        final List<PluginDescriptor.Author> authors = parseAuthors(node.get("authors"));
-        final List<PluginDescriptor.PermissionRef> permissions = parsePermissions(node.get("permissions"));
-        final List<PluginDescriptor.DependencyRef> dependencies = parseDependencies(node.get("dependencies"));
-        final boolean hotReload = node.has("hotReload") && node.get("hotReload").asBoolean(false);
-        final PluginDescriptor.Environment environment = parseEnvironment(node.get("environment"));
         final PythonConfig pythonConfig = parsePythonConfig(root, dir, node.get("python"));
 
-        final PluginDescriptor descriptor = new CorePluginDescriptor(
-                id,
-                name,
-                version,
-                description,
-                List.of(rawEntry),
-                turboismApi,
-                authors,
-                license,
-                website,
-                List.of(),
-                new CoreI18n("", List.of()),
-                dependencies,
-                permissions,
-                List.of(),
-                environment,
-                Optional.empty(),
-                List.of("python"),
-                List.of(),
-                List.of(),
-                List.of(),
-                hotReload);
+        final ObjectNode normalized = normalize((ObjectNode) node);
+        final PluginDescriptor descriptor;
+        try {
+            descriptor = DESCRIPTOR_PARSER.parsePython(normalized, rawEntry, manifestPath.toString());
+        } catch (DescriptorParseException exception) {
+            throw new IllegalArgumentException(exception.code() + ": " + exception.getMessage(), exception);
+        }
         return new ParsedPythonPlugin(
                 descriptor,
                 new PythonPluginSpec(
@@ -151,6 +98,180 @@ public final class PythonPluginManifestReader {
                         entryTarget.symbol(),
                         pythonConfig.requiresPython(),
                         pythonConfig.vendorDir()));
+    }
+
+    private static ObjectNode normalize(final ObjectNode source) {
+        final ObjectNode normalized = source.deepCopy();
+        if (normalized.has("entrypoints")) {
+            throw new IllegalArgumentException("Python plugin.json must declare entry instead of entrypoints");
+        }
+        normalized.remove("language");
+        normalized.remove("entry");
+        normalized.remove("python");
+
+        final JsonNode schemaVersion = normalized.get("schemaVersion");
+        final boolean legacyV2 = schemaVersion != null
+                && schemaVersion.isIntegralNumber()
+                && schemaVersion.canConvertToInt()
+                && schemaVersion.intValue() == 2;
+
+        if (!normalized.has("format") || normalized.get("format").isNull()) {
+            normalized.put("format", CANONICAL_FORMAT);
+        }
+        if (!normalized.has("turboismApi") || normalized.get("turboismApi").isNull()) {
+            normalized.put("turboismApi", DEFAULT_TURBOISM_API);
+        }
+        if (!normalized.has("license") || normalized.get("license").isNull()) {
+            normalized.put("license", DEFAULT_LICENSE);
+        }
+        if (!normalized.has("resources") || normalized.get("resources").isNull()) {
+            normalized.putArray("resources");
+        }
+        if (!normalized.has("environment") || normalized.get("environment").isNull()) {
+            normalized.putObject("environment").put("requiresCubism", true).put("ui", "swing");
+        }
+        final JsonNode website = normalized.get("website");
+        if (website != null
+                && (website.isNull()
+                        || (website.isTextual() && website.textValue().isBlank()))) {
+            normalized.remove("website");
+        }
+
+        final JsonNode permissions = normalized.get("permissions");
+        if (permissions != null && permissions.isArray() && permissions.size() > MAX_PERMISSIONS) {
+            throw new IllegalArgumentException(
+                    "permissions must be an array of at most " + MAX_PERMISSIONS + " entries");
+        }
+
+        if (legacyV2) {
+            normalizeLegacyV2(normalized);
+        }
+        return normalized;
+    }
+
+    private static void normalizeLegacyV2(final ObjectNode normalized) {
+        if (normalized.has("hotReload")) {
+            if (normalized.has("lifecycle")) {
+                throw new IllegalArgumentException("Python plugin.json cannot declare both hotReload and lifecycle");
+            }
+            final JsonNode hotReload = normalized.remove("hotReload");
+            normalized.putObject("lifecycle").set("hotReload", hotReload);
+        }
+
+        final JsonNode environment = normalized.get("environment");
+        if (environment != null && environment.isObject()) {
+            final ObjectNode envObj = (ObjectNode) environment;
+            if (!envObj.has("requiresCubism") || envObj.get("requiresCubism").isNull()) {
+                envObj.put("requiresCubism", true);
+            }
+            if (!envObj.has("ui") || envObj.get("ui").isNull()) {
+                envObj.put("ui", "swing");
+            }
+        }
+
+        final JsonNode authors = normalized.get("authors");
+        if (authors != null && authors.isArray()) {
+            final ArrayNode rewritten = MAPPER.createArrayNode();
+            for (JsonNode item : authors) {
+                if (item.isTextual() && !item.textValue().isBlank()) {
+                    rewritten.addObject().put("name", item.textValue().trim());
+                } else if (item.isObject()) {
+                    final ObjectNode copy = item.deepCopy();
+                    final JsonNode email = copy.get("email");
+                    if (email != null
+                            && (email.isNull()
+                                    || (email.isTextual() && email.textValue().isBlank()))) {
+                        copy.remove("email");
+                    }
+                    rewritten.add(copy);
+                } else {
+                    rewritten.add(item);
+                }
+            }
+            normalized.set("authors", rewritten);
+        }
+
+        final JsonNode permissions = normalized.get("permissions");
+        if (permissions != null && permissions.isArray()) {
+            final ArrayNode rewritten = MAPPER.createArrayNode();
+            for (JsonNode item : permissions) {
+                if (item.isTextual()) {
+                    rewritten
+                            .addObject()
+                            .put("id", item.textValue().trim())
+                            .put("scope", DEFAULT_PERMISSION_SCOPE)
+                            .put("reason", DEFAULT_PERMISSION_REASON);
+                } else if (item.isObject()) {
+                    final ObjectNode copy = item.deepCopy();
+                    final JsonNode id = copy.get("id");
+                    if (id != null && id.isTextual()) {
+                        copy.put("id", id.textValue().trim());
+                    }
+                    final JsonNode scope = copy.get("scope");
+                    if (scope != null
+                            && (scope.isNull()
+                                    || (scope.isTextual() && scope.textValue().isBlank()))) {
+                        copy.remove("scope");
+                    }
+                    final JsonNode reason = copy.get("reason");
+                    if (reason == null
+                            || reason.isNull()
+                            || (reason.isTextual() && reason.textValue().isBlank())) {
+                        copy.put("reason", DEFAULT_PERMISSION_REASON);
+                    }
+                    rewritten.add(copy);
+                } else {
+                    rewritten.add(item);
+                }
+            }
+            normalized.set("permissions", rewritten);
+        }
+
+        final JsonNode dependencies = normalized.get("dependencies");
+        if (dependencies != null && dependencies.isArray()) {
+            final ArrayNode rewritten = MAPPER.createArrayNode();
+            for (JsonNode item : dependencies) {
+                if (!item.isObject()) {
+                    rewritten.add(item);
+                    continue;
+                }
+                final ObjectNode copy = item.deepCopy();
+                final boolean hasVersion = copy.has("version");
+                final boolean hasVersionRange = copy.has("versionRange");
+                final boolean hasType = copy.has("type");
+                final boolean hasOptional = copy.has("optional");
+                if (hasVersion && hasVersionRange) {
+                    throw new IllegalArgumentException("Dependency cannot declare both version and versionRange");
+                }
+                if (hasType && hasOptional) {
+                    throw new IllegalArgumentException("Dependency cannot declare both type and optional");
+                }
+                final boolean usedLegacy = hasVersionRange || hasOptional || !hasVersion;
+                if (hasVersionRange) {
+                    final JsonNode range = copy.remove("versionRange");
+                    if (range.isNull()
+                            || (range.isTextual() && range.textValue().isBlank())) {
+                        copy.put("version", DEFAULT_DEPENDENCY_RANGE);
+                    } else {
+                        copy.set("version", range);
+                    }
+                } else if (!hasVersion) {
+                    copy.put("version", DEFAULT_DEPENDENCY_RANGE);
+                }
+                if (hasOptional) {
+                    final JsonNode optional = copy.remove("optional");
+                    if (!optional.isBoolean()) {
+                        throw new IllegalArgumentException("Dependency optional must be boolean");
+                    }
+                    copy.put("type", optional.booleanValue() ? "optional" : "required");
+                }
+                if (usedLegacy && (!copy.has("ordering") || copy.get("ordering").isNull())) {
+                    copy.put("ordering", "after");
+                }
+                rewritten.add(copy);
+            }
+            normalized.set("dependencies", rewritten);
+        }
     }
 
     private static EntryTarget parseEntry(final Path root, final Path pluginDir, final String rawEntry)
@@ -179,94 +300,6 @@ public final class PythonPluginManifestReader {
         return new EntryTarget(resolved, symbolPart);
     }
 
-    private static List<PluginDescriptor.Author> parseAuthors(final JsonNode node) {
-        if (node == null || node.isNull() || node.isMissingNode()) {
-            return List.of();
-        }
-        if (!node.isArray()) {
-            throw new IllegalArgumentException("authors must be an array");
-        }
-        final List<PluginDescriptor.Author> authors = new ArrayList<>();
-        for (JsonNode item : node) {
-            if (item.isTextual() && !item.textValue().isBlank()) {
-                authors.add(new CoreAuthor(item.textValue().trim(), Optional.empty()));
-            } else if (item.isObject()) {
-                final String name = requiredText(item, "name", 256);
-                final String email = optionalText(item, "email", 256, "");
-                authors.add(new CoreAuthor(name, email.isEmpty() ? Optional.empty() : Optional.of(email)));
-            } else {
-                throw new IllegalArgumentException("Each author must be a string or {name, email} object");
-            }
-        }
-        return List.copyOf(authors);
-    }
-
-    private static List<PluginDescriptor.PermissionRef> parsePermissions(final JsonNode node) {
-        if (node == null || node.isNull() || node.isMissingNode()) {
-            return List.of();
-        }
-        if (!node.isArray() || node.size() > 64) {
-            throw new IllegalArgumentException("permissions must be an array of at most 64 entries");
-        }
-        final List<PluginDescriptor.PermissionRef> refs = new ArrayList<>();
-        for (JsonNode item : node) {
-            final String permId;
-            final String scope;
-            final String reason;
-            if (item.isTextual()) {
-                permId = item.textValue().trim();
-                scope = DEFAULT_PERMISSION_SCOPE;
-                reason = DEFAULT_PERMISSION_REASON;
-            } else if (item.isObject()) {
-                permId = requiredText(item, "id", 128);
-                scope = optionalText(item, "scope", 64, DEFAULT_PERMISSION_SCOPE);
-                reason = optionalText(item, "reason", 512, DEFAULT_PERMISSION_REASON);
-            } else {
-                throw new IllegalArgumentException("Each permission must be a string or {id, scope, reason} object");
-            }
-            if (!PermissionIds.KNOWN_IDS.contains(permId)) {
-                throw new IllegalArgumentException("Unknown plugin permission: " + permId);
-            }
-            refs.add(new CorePermissionRef(permId, scope, Optional.of(reason)));
-        }
-        return List.copyOf(refs);
-    }
-
-    private static List<PluginDescriptor.DependencyRef> parseDependencies(final JsonNode node) {
-        if (node == null || node.isNull() || node.isMissingNode()) {
-            return List.of();
-        }
-        if (!node.isArray()) {
-            throw new IllegalArgumentException("dependencies must be an array");
-        }
-        final List<PluginDescriptor.DependencyRef> deps = new ArrayList<>();
-        for (JsonNode item : node) {
-            if (!item.isObject()) {
-                throw new IllegalArgumentException("Each dependency must be an object");
-            }
-            final String depId = requiredText(item, "id", 128);
-            final String range = optionalText(item, "versionRange", 128, "[0.0.0,)");
-            final boolean optional =
-                    item.has("optional") && item.get("optional").asBoolean(false);
-            deps.add(
-                    new CoreDependencyRef(depId, optional ? "optional" : "required", range, "after", Optional.empty()));
-        }
-        return List.copyOf(deps);
-    }
-
-    private static PluginDescriptor.Environment parseEnvironment(final JsonNode node) {
-        if (node == null || node.isNull() || node.isMissingNode()) {
-            return new CoreEnvironment(true, "swing");
-        }
-        if (!node.isObject()) {
-            throw new IllegalArgumentException("environment must be an object");
-        }
-        final boolean requiresCubism =
-                !node.has("requiresCubism") || node.get("requiresCubism").asBoolean(true);
-        final String ui = optionalText(node, "ui", 32, "swing");
-        return new CoreEnvironment(requiresCubism, ui);
-    }
-
     private static String requiredText(final JsonNode node, final String field, final int maxLen) {
         final JsonNode value = node.get(field);
         if (value == null || !value.isTextual()) {
@@ -275,22 +308,6 @@ public final class PythonPluginManifestReader {
         final String text = value.textValue().trim();
         if (text.isEmpty() || text.length() > maxLen) {
             throw new IllegalArgumentException(field + " must contain 1-" + maxLen + " characters");
-        }
-        return text;
-    }
-
-    private static String optionalText(
-            final JsonNode node, final String field, final int maxLen, final String defaultValue) {
-        final JsonNode value = node.get(field);
-        if (value == null || value.isNull() || value.isMissingNode()) {
-            return defaultValue;
-        }
-        if (!value.isTextual()) {
-            throw new IllegalArgumentException(field + " must be a string");
-        }
-        final String text = value.textValue().trim();
-        if (text.length() > maxLen) {
-            throw new IllegalArgumentException(field + " exceeds " + maxLen + " characters");
         }
         return text;
     }
