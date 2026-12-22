@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.optimization.modelupdate;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.objectweb.asm.Opcodes.*;
 
+import dev.turboism.adapter.cubism.optimization.ExternalMutationVersion;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -1175,6 +1176,57 @@ public class ModelUpdateSkipBridgeTest {
             } finally {
                 PropertiesBackup.revert();
             }
+        }
+    }
+
+    @Test
+    void externalMutationVersionSlotIsRefcountedAndPreservesPreInstalledSlot() throws Exception {
+        Loader loader = host();
+        World world = new World(loader);
+        final java.util.concurrent.atomic.AtomicLong shared = ExternalMutationVersion.acquire();
+        try {
+            try (ModelUpdateSkipBridge bridge = new ModelUpdateSkipBridge(T5303, loader)) {
+                bridge.install();
+                assertSame(
+                        shared,
+                        System.getProperties().get(ModelUpdateSkipBridge.MUTATION_VERSION_PROPERTY),
+                        "ModelUpdateSkipBridge must share an already-acquired MUTATION_VERSION_PROPERTY slot");
+                withProperties(ModelUpdateSkipBridge.ENABLE_PROPERTY, "true");
+                try {
+                    assertFalse(predicate().test(world.args()));
+                    after().accept(world.model);
+                    assertTrue(predicate().test(world.args()));
+
+                    ExternalMutationVersion.bump();
+                    assertFalse(predicate().test(world.args()), "shared bump must invalidate ModelUpdateSkipBridge");
+                    after().accept(world.model);
+                    assertTrue(predicate().test(world.args()));
+                } finally {
+                    PropertiesBackup.revert();
+                }
+            }
+            assertSame(
+                    shared,
+                    System.getProperties().get(ModelUpdateSkipBridge.MUTATION_VERSION_PROPERTY),
+                    "closing ModelUpdateSkipBridge must keep shared slot alive while another holder remains");
+        } finally {
+            ExternalMutationVersion.release();
+        }
+        assertNull(
+                System.getProperties().get(ModelUpdateSkipBridge.MUTATION_VERSION_PROPERTY),
+                "releasing last holder must clear owned mutation version slot");
+
+        final java.util.concurrent.atomic.AtomicLong preInstalled = new java.util.concurrent.atomic.AtomicLong(5L);
+        System.getProperties().put(ModelUpdateSkipBridge.MUTATION_VERSION_PROPERTY, preInstalled);
+        try (ModelUpdateSkipBridge bridge = new ModelUpdateSkipBridge(T5303, loader)) {
+            bridge.install();
+            assertSame(preInstalled, System.getProperties().get(ModelUpdateSkipBridge.MUTATION_VERSION_PROPERTY));
+        } finally {
+            assertSame(
+                    preInstalled,
+                    System.getProperties().get(ModelUpdateSkipBridge.MUTATION_VERSION_PROPERTY),
+                    "closing ModelUpdateSkipBridge must not remove a pre-installed custom slot");
+            System.getProperties().remove(ModelUpdateSkipBridge.MUTATION_VERSION_PROPERTY, preInstalled);
         }
     }
 }

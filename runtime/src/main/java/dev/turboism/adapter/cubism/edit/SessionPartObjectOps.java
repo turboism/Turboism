@@ -78,7 +78,6 @@ final class SessionPartObjectOps implements PartObjectOps {
     @Override
     public EditObjectSnapshot object(final GetObject request) throws EditSessionException {
         Objects.requireNonNull(request, "request");
-        rejectConditions(request.parameters(), "GetObject");
         return ops.dispatch("GetObject", access -> {
             ops.require(
                     access,
@@ -86,22 +85,30 @@ final class SessionPartObjectOps implements PartObjectOps {
                     EditorEditPartObjectSelectorContract.GET_OBJECT_REQUIRED_ALIASES,
                     "GetObject");
             final Object source = ops.requireGetObjectSource(access, request.object());
-            final EditObjectKind kind = ops.kindOf(access, source);
-            final EditObjectData data =
-                    switch (kind) {
-                        case PART -> partData(access, source);
-                        case ART_MESH -> artMeshData(access, source);
-                        case WARP_DEFORMER -> warpDeformerData(access, source);
-                        case ROTATION_DEFORMER -> rotationDeformerData(access, source);
-                        case GLUE -> glueData(access, source);
-                        // ART_PATH has no official payload — requireGetObjectSource already
-                        // rejected the reference through the declared-kind check.
-                        case ART_PATH ->
-                            throw new EditUnavailableException(
-                                    "cubism.edit.op-unverified",
-                                    "GetObject(" + kind + ") is not verified on this Cubism host");
-                    };
-            return new EditObjectSnapshot(new ModelObjectId(ops.objectId(access, source)), data);
+            return ops.withKeyformConditions(
+                    access,
+                    EditorEditPartObjectSelectorContract.GET_OBJECT_CAPABILITY_ID,
+                    source,
+                    request.parameters(),
+                    false,
+                    "GetObject",
+                    () -> {
+                        final EditObjectKind kind = ops.kindOf(access, source);
+                        final EditObjectData data =
+                                switch (kind) {
+                                    case PART -> partData(access, source);
+                                    case ART_MESH -> artMeshData(access, source);
+                                    case WARP_DEFORMER -> warpDeformerData(access, source);
+                                    case ROTATION_DEFORMER -> rotationDeformerData(access, source);
+                                    case GLUE -> glueData(access, source);
+                                    // EditObjectData is sealed to the five official payloads; ART_PATH has no
+                                    // official GetObject data block in the SDK.
+                                    case ART_PATH ->
+                                        throw new IllegalArgumentException(
+                                                "GetObject does not support ART_PATH objects.");
+                                };
+                        return new EditObjectSnapshot(new ModelObjectId(ops.objectId(access, source)), data);
+                    });
         });
     }
 
@@ -115,12 +122,6 @@ final class SessionPartObjectOps implements PartObjectOps {
                     EditorEditPartObjectSelectorContract.DELETE_OBJECT_REQUIRED_ALIASES,
                     "DeleteObject");
             final Object source = ops.requireObjectSource(access, request.object());
-            if (ops.kindOf(access, source) == EditObjectKind.ART_PATH) {
-                // ArtPath deletion evidence is open — the drawable/deformer/part batch path is
-                // not host-validated for art paths (feasibility matrix errata).
-                throw new EditUnavailableException(
-                        "cubism.edit.op-unverified", "DeleteObject(ART_PATH) is not verified on this Cubism host");
-            }
             ops.writeSelection(access, List.of());
             final Object undo = access.invoke(
                     "cubism.editor-model.model-handler.remove-objects",
@@ -138,13 +139,13 @@ final class SessionPartObjectOps implements PartObjectOps {
     public boolean moveObjectOnPartsPalette(final MoveObjectOnPartsPalette request) throws EditSessionException {
         Objects.requireNonNull(request, "request");
         return ops.dispatch("MoveObjectOnPartsPalette", access -> {
+            ops.require(
+                    access,
+                    EditorEditPartObjectSelectorContract.MOVE_OBJECT_ON_PARTS_PALETTE_CAPABILITY_ID,
+                    EditorEditPartObjectSelectorContract.MOVE_OBJECT_ON_PARTS_PALETTE_REQUIRED_ALIASES,
+                    "MoveObjectOnPartsPalette");
             final Object source = ops.requireObjectSource(access, request.object());
             if (request.parent().isEmpty()) {
-                ops.require(
-                        access,
-                        EditorEditPartObjectSelectorContract.MOVE_OBJECT_ON_PARTS_PALETTE_CAPABILITY_ID,
-                        EditorEditPartObjectSelectorContract.MOVE_OBJECT_ON_PARTS_PALETTE_REQUIRED_ALIASES,
-                        "MoveObjectOnPartsPalette");
                 final int index = paletteIndex(access, request, null);
                 final Object undo = access.invoke(
                         "cubism.editor-model.model-handler.add-source-undo",
@@ -153,11 +154,11 @@ final class SessionPartObjectOps implements PartObjectOps {
                         Integer.valueOf(index));
                 ops.addUndo(access, undo, "Turboism: Move Object On Parts Palette");
             } else {
-                // Reparenting under a part requires part-source.remove-child, which no
-                // admitted record carries — fail closed until a verified record admits it.
-                throw new EditUnavailableException(
-                        "cubism.edit.op-unverified",
-                        "MoveObjectOnPartsPalette reparenting is not verified on this Cubism host");
+                final Object targetPart =
+                        ops.requirePartSource(access, request.parent().get());
+                final int index = paletteIndex(access, request, targetPart);
+                ops.reparentUnderPartSource(
+                        access, source, targetPart, Integer.valueOf(index), "Turboism: Move Object On Parts Palette");
             }
             ops.finishWrite(access);
             return true;
@@ -167,15 +168,6 @@ final class SessionPartObjectOps implements PartObjectOps {
     @Override
     public boolean addPart(final AddPart request) throws EditSessionException {
         Objects.requireNonNull(request, "request");
-        if (!request.ids().isEmpty()) {
-            // ACParameterControllableHandler.changePart has no verified member on any record.
-            throw new EditUnavailableException(
-                    "cubism.edit.op-unverified", "AddPart with Ids is not verified on this Cubism host");
-        }
-        if (request.nested()) {
-            throw new EditUnavailableException(
-                    "cubism.edit.op-unverified", "AddPart(nested) is not verified on this Cubism host");
-        }
         return ops.dispatch("AddPart", access -> {
             ops.require(
                     access,
@@ -185,6 +177,18 @@ final class SessionPartObjectOps implements PartObjectOps {
             final Object root = access.invoke("cubism.editor-model.model-source.root-part", access.modelSource());
             if (!access.isInstance("cubism.editor-model.part-source.class", root)) {
                 throw ops.unavailable("Editor root part is unavailable.");
+            }
+            final List<Object> childrenToMove = new ArrayList<>(request.ids().size());
+            for (final ModelObjectId childId : request.ids()) {
+                childrenToMove.add(ops.requireObjectSourceById(access, childId));
+            }
+            Object attachParent = root;
+            if (request.nested() && !childrenToMove.isEmpty()) {
+                final Object firstParent =
+                        access.invoke("cubism.editor-model.part-source.parent", childrenToMove.get(0));
+                if (firstParent != null && access.isInstance("cubism.editor-model.part-source.class", firstParent)) {
+                    attachParent = firstParent;
+                }
             }
             final Object created = access.construct("cubism.editor-model.part-source.create", access.modelSource());
             if (!access.isInstance("cubism.editor-model.part-source.class", created)) {
@@ -206,13 +210,17 @@ final class SessionPartObjectOps implements PartObjectOps {
                     created,
                     Integer.valueOf(request.drawOrder().orElse(0)));
             initializePartKeyform(access, created);
-            final Object rootHandler = partHandler(access, root);
+            final Object parentHandler = partHandler(access, attachParent);
             final int index = ops.list(
-                            access.invoke("cubism.editor-model.part-source.children", root), "Editor part children")
+                            access.invoke("cubism.editor-model.part-source.children", attachParent),
+                            "Editor part children")
                     .size();
             final Object undo = access.invoke(
-                    "cubism.editor-model.part-handler.add-part-child", rootHandler, created, Integer.valueOf(index));
+                    "cubism.editor-model.part-handler.add-part-child", parentHandler, created, Integer.valueOf(index));
             ops.addUndo(access, undo, "Turboism: Add Part");
+            for (final Object child : childrenToMove) {
+                ops.reparentUnderPartSource(access, child, created, null, "Turboism: Add Part");
+            }
             ops.finishWrite(access);
             return true;
         });
@@ -221,25 +229,20 @@ final class SessionPartObjectOps implements PartObjectOps {
     @Override
     public boolean editPart(final EditPart request) throws EditSessionException {
         Objects.requireNonNull(request, "request");
-        rejectConditions(request.parameters(), "EditPart");
-        rejectUnverifiable(
-                request.grouped().isPresent()
-                        || request.offscreen().isPresent()
-                        || request.clippingIds().isPresent()
-                        || request.reverseMask().isPresent()
-                        || request.multiplyColor().isPresent()
-                        || request.screenColor().isPresent()
-                        || request.colorBlend().isPresent()
-                        || request.parentId().isPresent(),
-                "EditPart Grouped/IsOffscreen/ClippingIds/IsReverseMask/multiply/screen/" + "ColorBlend/ParentId");
         return ops.dispatch("EditPart", access -> {
             ops.require(
                     access,
                     EditorEditPartObjectSelectorContract.EDIT_PART_CAPABILITY_ID,
                     EditorEditPartObjectSelectorContract.EDIT_PART_REQUIRED_ALIASES,
                     "EditPart");
-            final boolean extended =
-                    request.opacity().isPresent() || request.alphaBlend().isPresent();
+            final boolean extended = request.opacity().isPresent()
+                    || request.alphaBlend().isPresent()
+                    || request.offscreen().isPresent()
+                    || request.clippingIds().isPresent()
+                    || request.reverseMask().isPresent()
+                    || request.multiplyColor().isPresent()
+                    || request.screenColor().isPresent()
+                    || request.colorBlend().isPresent();
             if (extended) {
                 ops.require(
                         access,
@@ -248,63 +251,129 @@ final class SessionPartObjectOps implements PartObjectOps {
                         "EditPart(extended)");
             }
             final Object source = ops.requirePartSource(access, request.id());
-            ops.captureUndoForAllEdit(access, source, "Turboism: Edit Part");
-            if (request.newId().isPresent()) {
-                access.invoke(
-                        "cubism.editor-model.part-source.set-id",
-                        source,
-                        access.construct(
-                                "cubism.editor-model.part-id.create",
-                                request.newId().get().value()));
-                verifyModel(access);
-            }
-            if (request.name().isPresent()) {
-                access.invoke(
-                        "cubism.editor-model.part-source.set-local-name",
-                        source,
-                        request.name().get());
-            }
-            if (request.guidImage().isPresent()) {
-                access.invoke(
-                        "cubism.editor-model.part-source.set-sketch",
-                        source,
-                        Boolean.valueOf(request.guidImage().get()));
-            }
-            if (request.drawOrder().isPresent()) {
-                access.invoke(
-                        "cubism.editor-model.part-source.set-default-order",
-                        source,
-                        Integer.valueOf(request.drawOrder().get()));
-            }
-            if (request.opacity().isPresent()) {
-                access.invoke(
-                        "cubism.editor-model.part-form.set-opacity",
-                        partForm(access, source),
-                        Float.valueOf(request.opacity().get().floatValue()));
-            }
-            if (request.alphaBlend().isPresent()) {
-                access.invoke(
-                        "cubism.editor-model.part-source.set-alpha-composition",
-                        source,
-                        alphaComposition(access, request.alphaBlend().get()));
-            }
-            if (request.labelColor().isPresent()) {
-                ops.writeLabelColor(
-                        access,
-                        access.invoke("cubism.editor-model.parameter-controllable-source.label-color", source),
-                        request.labelColor().get());
-            }
-            ops.finishWrite(access);
-            return true;
+            return ops.withKeyformConditions(
+                    access,
+                    EditorEditPartObjectSelectorContract.EDIT_PART_CAPABILITY_ID,
+                    source,
+                    request.parameters(),
+                    request.exactMatch(),
+                    "EditPart",
+                    () -> {
+                        ops.captureUndoForAllEdit(access, source, "Turboism: Edit Part");
+                        if (request.newId().isPresent()) {
+                            access.invoke(
+                                    "cubism.editor-model.part-source.set-id",
+                                    source,
+                                    access.construct(
+                                            "cubism.editor-model.part-id.create",
+                                            request.newId().get().value()));
+                            verifyModel(access);
+                        }
+                        if (request.name().isPresent()) {
+                            access.invoke(
+                                    "cubism.editor-model.part-source.set-local-name",
+                                    source,
+                                    request.name().get());
+                        }
+                        if (request.parentId().isPresent()) {
+                            ops.reparentUnderPart(
+                                    access, source, request.parentId().get(), null, "Turboism: Edit Part");
+                        }
+                        if (request.grouped().isPresent()) {
+                            access.invoke(
+                                    "cubism.editor-model.part-source.set-enable-draw-order-group",
+                                    source,
+                                    Boolean.valueOf(request.grouped().get()));
+                        }
+                        if (request.guidImage().isPresent()) {
+                            access.invoke(
+                                    "cubism.editor-model.part-source.set-sketch",
+                                    source,
+                                    Boolean.valueOf(request.guidImage().get()));
+                        }
+                        if (request.offscreen().isPresent()) {
+                            access.invoke(
+                                    "cubism.editor-model.part-source.set-use-offscreen",
+                                    source,
+                                    Boolean.valueOf(request.offscreen().get()));
+                        }
+                        if (request.clippingIds().isPresent()) {
+                            final ArrayList<Object> guids = new ArrayList<>();
+                            for (final ModelObjectId id : request.clippingIds().get()) {
+                                final Object target = ops.requireObjectSourceById(access, id);
+                                guids.add(access.invoke(
+                                        "cubism.editor-model.parameter-controllable-source.guid", target));
+                            }
+                            final Object clipList =
+                                    access.invoke("cubism.editor-model.part-source.clip-guid-list", source);
+                            access.invoke("cubism.editor-model.id-list.clear", clipList);
+                            access.invoke("cubism.editor-model.id-list.add-all", clipList, guids);
+                        }
+                        if (request.reverseMask().isPresent()) {
+                            access.invoke(
+                                    "cubism.editor-model.part-source.set-invert-clipping-mask",
+                                    source,
+                                    Boolean.valueOf(request.reverseMask().get()));
+                        }
+                        if (request.drawOrder().isPresent()) {
+                            access.invoke(
+                                    "cubism.editor-model.part-source.set-default-order",
+                                    source,
+                                    Integer.valueOf(request.drawOrder().get()));
+                        }
+                        if (request.opacity().isPresent()
+                                || request.multiplyColor().isPresent()
+                                || request.screenColor().isPresent()) {
+                            final Object form = partForm(access, source);
+                            if (request.opacity().isPresent()) {
+                                access.invoke(
+                                        "cubism.editor-model.part-form.set-opacity",
+                                        form,
+                                        Float.valueOf(request.opacity().get().floatValue()));
+                            }
+                            if (request.multiplyColor().isPresent()) {
+                                writeFloatColor(
+                                        access,
+                                        access.invoke("cubism.editor-model.part-form.multiply-color", form),
+                                        request.multiplyColor().get());
+                            }
+                            if (request.screenColor().isPresent()) {
+                                writeFloatColor(
+                                        access,
+                                        access.invoke("cubism.editor-model.part-form.screen-color", form),
+                                        request.screenColor().get());
+                            }
+                        }
+                        if (request.colorBlend().isPresent()) {
+                            access.invoke(
+                                    "cubism.editor-model.part-source.set-color-composition",
+                                    source,
+                                    colorComposition(
+                                            access, request.colorBlend().get()));
+                        }
+                        if (request.alphaBlend().isPresent()) {
+                            access.invoke(
+                                    "cubism.editor-model.part-source.set-alpha-composition",
+                                    source,
+                                    alphaComposition(
+                                            access, request.alphaBlend().get()));
+                        }
+                        if (request.labelColor().isPresent()) {
+                            ops.writeLabelColor(
+                                    access,
+                                    access.invoke(
+                                            "cubism.editor-model.parameter-controllable-source.label-color", source),
+                                    request.labelColor().get());
+                        }
+                        ops.finishWrite(access);
+                        return true;
+                    });
         });
     }
 
     @Override
     public boolean editArtMesh(final EditArtMesh request) throws EditSessionException {
         Objects.requireNonNull(request, "request");
-        rejectConditions(request.parameters(), "EditArtMesh");
-        rejectUnverifiable(
-                request.colorBlend().isPresent() || request.parentId().isPresent(), "EditArtMesh ColorBlend/ParentId");
         return ops.dispatch("EditArtMesh", access -> {
             ops.require(
                     access,
@@ -319,124 +388,139 @@ final class SessionPartObjectOps implements PartObjectOps {
                         "EditArtMesh(alphaBlend)");
             }
             final Object source = ops.requireArtMeshSource(access, request.id());
-            ops.captureUndoForAllEdit(access, source, "Turboism: Edit ArtMesh");
-            if (request.newId().isPresent()) {
-                final String next = request.newId().get().value();
-                final Object idMap =
-                        access.invoke("cubism.editor-model.model-handler.id-map", ops.modelHandler(access));
-                if (ops.flag(
-                        access.invoke("cubism.editor-model.id-map.contains", idMap, next),
-                        "Editor id map is unavailable.")) {
-                    throw new IllegalArgumentException("Cubism object id is already in use: " + next);
-                }
-                access.invoke(
-                        "cubism.editor-model.drawable-source.set-id",
-                        source,
-                        access.construct("cubism.editor-model.drawable-id.create", next));
-                verifyModel(access);
-            }
-            if (request.name().isPresent()) {
-                access.invoke(
-                        "cubism.editor-model.parameter-controllable-source.set-local-name",
-                        source,
-                        request.name().get());
-            }
-            if (request.parentDeformerId().isPresent()) {
-                final Object parent = ops.requireDeformerSource(
-                        access, request.parentDeformerId().get());
-                final Object parentGuid = access.invoke("cubism.editor-model.deformer-source.guid", parent);
-                final Object undo = access.invoke(
-                        "cubism.editor-model.parameter-controllable-handler.change-target-deformer-guid",
-                        ops.controllableHandler(access, source),
-                        access.model(),
-                        parentGuid,
-                        Boolean.FALSE);
-                ops.addUndo(access, undo, "Turboism: Edit ArtMesh");
-            }
-            if (request.clippingIds().isPresent()) {
-                final ArrayList<Object> guids = new ArrayList<>();
-                for (final ModelObjectId id : request.clippingIds().get()) {
-                    final Object target = ops.requireObjectSourceById(access, id);
-                    if (!access.isInstance("cubism.editor-model.art-mesh-source.class", target)) {
-                        throw new IllegalArgumentException(
-                                "Cubism clipping target " + id.value() + " is not an art mesh");
-                    }
-                    guids.add(access.invoke("cubism.editor-model.art-mesh-source.guid", target));
-                }
-                final Object clipList = access.invoke("cubism.editor-model.art-mesh-source.clip-guid-list", source);
-                access.invoke("cubism.editor-model.id-list.clear", clipList);
-                access.invoke("cubism.editor-model.id-list.add-all", clipList, guids);
-            }
-            if (request.reverseMask().isPresent()) {
-                access.invoke(
-                        "cubism.editor-model.art-mesh-source.set-invert-clipping-mask",
-                        source,
-                        Boolean.valueOf(request.reverseMask().get()));
-            }
-            if (request.drawOrder().isPresent()
-                    || request.opacity().isPresent()
-                    || request.multiplyColor().isPresent()
-                    || request.screenColor().isPresent()) {
-                final Object form = artMeshForm(access, source);
-                if (request.drawOrder().isPresent()) {
-                    access.invoke(
-                            "cubism.editor-model.drawable-form.set-draw-order",
-                            form,
-                            Integer.valueOf(request.drawOrder().get()));
-                }
-                if (request.opacity().isPresent()) {
-                    access.invoke(
-                            "cubism.editor-model.drawable-form.set-opacity",
-                            form,
-                            Float.valueOf(request.opacity().get().floatValue()));
-                }
-                if (request.multiplyColor().isPresent()) {
-                    writeFloatColor(
-                            access,
-                            access.invoke("cubism.editor-model.drawable-form.multiply-color", form),
-                            request.multiplyColor().get());
-                }
-                if (request.screenColor().isPresent()) {
-                    writeFloatColor(
-                            access,
-                            access.invoke("cubism.editor-model.drawable-form.screen-color", form),
-                            request.screenColor().get());
-                }
-            }
-            if (request.alphaBlend().isPresent()) {
-                access.invoke(
-                        "cubism.editor-model.art-mesh-source.set-alpha-composition",
-                        source,
-                        alphaComposition(access, request.alphaBlend().get()));
-            }
-            if (request.culling().isPresent()) {
-                access.invoke(
-                        "cubism.editor-model.art-mesh-source.set-culling",
-                        source,
-                        Boolean.valueOf(request.culling().get()));
-            }
-            if (request.labelColor().isPresent()) {
-                ops.writeLabelColor(
-                        access,
-                        access.invoke("cubism.editor-model.parameter-controllable-source.label-color", source),
-                        request.labelColor().get());
-            }
-            ops.finishWrite(access);
-            return true;
+            return ops.withKeyformConditions(
+                    access,
+                    EditorEditPartObjectSelectorContract.EDIT_ART_MESH_CAPABILITY_ID,
+                    source,
+                    request.parameters(),
+                    request.exactMatch(),
+                    "EditArtMesh",
+                    () -> {
+                        ops.captureUndoForAllEdit(access, source, "Turboism: Edit ArtMesh");
+                        if (request.newId().isPresent()) {
+                            final String next = request.newId().get().value();
+                            final Object idMap =
+                                    access.invoke("cubism.editor-model.model-handler.id-map", ops.modelHandler(access));
+                            if (ops.flag(
+                                    access.invoke("cubism.editor-model.id-map.contains", idMap, next),
+                                    "Editor id map is unavailable.")) {
+                                throw new IllegalArgumentException("Cubism object id is already in use: " + next);
+                            }
+                            access.invoke(
+                                    "cubism.editor-model.drawable-source.set-id",
+                                    source,
+                                    access.construct("cubism.editor-model.drawable-id.create", next));
+                            verifyModel(access);
+                        }
+                        if (request.name().isPresent()) {
+                            access.invoke(
+                                    "cubism.editor-model.parameter-controllable-source.set-local-name",
+                                    source,
+                                    request.name().get());
+                        }
+                        if (request.parentId().isPresent()) {
+                            ops.reparentUnderPart(
+                                    access, source, request.parentId().get(), null, "Turboism: Edit ArtMesh");
+                        }
+                        if (request.parentDeformerId().isPresent()) {
+                            final Object parent = ops.requireDeformerSource(
+                                    access, request.parentDeformerId().get());
+                            final Object parentGuid = access.invoke("cubism.editor-model.deformer-source.guid", parent);
+                            final Object undo = access.invoke(
+                                    "cubism.editor-model.parameter-controllable-handler.change-target-deformer-guid",
+                                    ops.controllableHandler(access, source),
+                                    access.model(),
+                                    parentGuid,
+                                    Boolean.FALSE);
+                            ops.addUndo(access, undo, "Turboism: Edit ArtMesh");
+                        }
+                        if (request.clippingIds().isPresent()) {
+                            final ArrayList<Object> guids = new ArrayList<>();
+                            for (final ModelObjectId id : request.clippingIds().get()) {
+                                final Object target = ops.requireObjectSourceById(access, id);
+                                if (!access.isInstance("cubism.editor-model.art-mesh-source.class", target)) {
+                                    throw new IllegalArgumentException(
+                                            "Cubism clipping target " + id.value() + " is not an art mesh");
+                                }
+                                guids.add(access.invoke("cubism.editor-model.art-mesh-source.guid", target));
+                            }
+                            final Object clipList =
+                                    access.invoke("cubism.editor-model.art-mesh-source.clip-guid-list", source);
+                            access.invoke("cubism.editor-model.id-list.clear", clipList);
+                            access.invoke("cubism.editor-model.id-list.add-all", clipList, guids);
+                        }
+                        if (request.reverseMask().isPresent()) {
+                            access.invoke(
+                                    "cubism.editor-model.art-mesh-source.set-invert-clipping-mask",
+                                    source,
+                                    Boolean.valueOf(request.reverseMask().get()));
+                        }
+                        if (request.drawOrder().isPresent()
+                                || request.opacity().isPresent()
+                                || request.multiplyColor().isPresent()
+                                || request.screenColor().isPresent()) {
+                            final Object form = artMeshForm(access, source);
+                            if (request.drawOrder().isPresent()) {
+                                access.invoke(
+                                        "cubism.editor-model.drawable-form.set-draw-order",
+                                        form,
+                                        Integer.valueOf(request.drawOrder().get()));
+                            }
+                            if (request.opacity().isPresent()) {
+                                access.invoke(
+                                        "cubism.editor-model.drawable-form.set-opacity",
+                                        form,
+                                        Float.valueOf(request.opacity().get().floatValue()));
+                            }
+                            if (request.multiplyColor().isPresent()) {
+                                writeFloatColor(
+                                        access,
+                                        access.invoke("cubism.editor-model.drawable-form.multiply-color", form),
+                                        request.multiplyColor().get());
+                            }
+                            if (request.screenColor().isPresent()) {
+                                writeFloatColor(
+                                        access,
+                                        access.invoke("cubism.editor-model.drawable-form.screen-color", form),
+                                        request.screenColor().get());
+                            }
+                        }
+                        if (request.colorBlend().isPresent()) {
+                            access.invoke(
+                                    "cubism.editor-model.art-mesh-source.set-color-composition",
+                                    source,
+                                    colorComposition(
+                                            access, request.colorBlend().get()));
+                        }
+                        if (request.alphaBlend().isPresent()) {
+                            access.invoke(
+                                    "cubism.editor-model.art-mesh-source.set-alpha-composition",
+                                    source,
+                                    alphaComposition(
+                                            access, request.alphaBlend().get()));
+                        }
+                        if (request.culling().isPresent()) {
+                            access.invoke(
+                                    "cubism.editor-model.art-mesh-source.set-culling",
+                                    source,
+                                    Boolean.valueOf(request.culling().get()));
+                        }
+                        if (request.labelColor().isPresent()) {
+                            ops.writeLabelColor(
+                                    access,
+                                    access.invoke(
+                                            "cubism.editor-model.parameter-controllable-source.label-color", source),
+                                    request.labelColor().get());
+                        }
+                        ops.finishWrite(access);
+                        return true;
+                    });
         });
     }
 
     @Override
     public boolean editGlue(final EditGlue request) throws EditSessionException {
         Objects.requireNonNull(request, "request");
-        rejectConditions(request.parameters(), "EditGlue");
-        // CAffecterId construction, the glue-instance form reader, and part reparenting have
-        // no admitted members.
-        rejectUnverifiable(
-                request.newId().isPresent()
-                        || request.intensity().isPresent()
-                        || request.parentId().isPresent(),
-                "EditGlue NewId/Intensity/ParentId");
         return ops.dispatch("EditGlue", access -> {
             ops.require(
                     access,
@@ -444,21 +528,51 @@ final class SessionPartObjectOps implements PartObjectOps {
                     EditorEditPartObjectSelectorContract.EDIT_GLUE_REQUIRED_ALIASES,
                     "EditGlue");
             final Object source = ops.requireGlueSource(access, request.id());
-            ops.captureUndoForAllEdit(access, source, "Turboism: Edit Glue");
-            if (request.name().isPresent()) {
-                access.invoke(
-                        "cubism.editor-model.glue-source.set-local-name",
-                        source,
-                        request.name().get());
-            }
-            if (request.labelColor().isPresent()) {
-                ops.writeLabelColor(
-                        access,
-                        access.invoke("cubism.editor-model.parameter-controllable-source.label-color", source),
-                        request.labelColor().get());
-            }
-            ops.finishWrite(access);
-            return true;
+            return ops.withKeyformConditions(
+                    access,
+                    EditorEditPartObjectSelectorContract.EDIT_GLUE_CAPABILITY_ID,
+                    source,
+                    request.parameters(),
+                    request.exactMatch(),
+                    "EditGlue",
+                    () -> {
+                        ops.captureUndoForAllEdit(access, source, "Turboism: Edit Glue");
+                        if (request.intensity().isPresent()) {
+                            final Object form = glueForm(access, source);
+                            access.invoke(
+                                    "cubism.editor-model.glue-form.set-intensity",
+                                    form,
+                                    Float.valueOf(request.intensity().get().floatValue()));
+                        }
+                        if (request.newId().isPresent()) {
+                            access.invoke(
+                                    "cubism.editor-model.glue-source.set-id",
+                                    source,
+                                    access.construct(
+                                            "cubism.editor-model.glue-id.create",
+                                            request.newId().get().value()));
+                            verifyModel(access);
+                        }
+                        if (request.name().isPresent()) {
+                            access.invoke(
+                                    "cubism.editor-model.glue-source.set-local-name",
+                                    source,
+                                    request.name().get());
+                        }
+                        if (request.parentId().isPresent()) {
+                            ops.reparentUnderPart(
+                                    access, source, request.parentId().get(), null, "Turboism: Edit Glue");
+                        }
+                        if (request.labelColor().isPresent()) {
+                            ops.writeLabelColor(
+                                    access,
+                                    access.invoke(
+                                            "cubism.editor-model.parameter-controllable-source.label-color", source),
+                                    request.labelColor().get());
+                        }
+                        ops.finishWrite(access);
+                        return true;
+                    });
         });
     }
 
@@ -747,16 +861,23 @@ final class SessionPartObjectOps implements PartObjectOps {
                         ops.text(access.invoke("cubism.editor-model.float-color.hex-rgb", color), "Editor form color"));
     }
 
-    /**
-     * Maps a host {@code ColorComposition} constant to the SDK enum by declaration order —
-     * the 5.3.x host enum and {@link EditColorBlend} share the same constant sequence.
-     */
+    /** Maps a host {@code ColorComposition} constant to {@link EditColorBlend} across Cubism 5.2 and 5.3 enums. */
     private EditColorBlend colorBlendOf(final EditSessionOpsAccess access, final Object composition) {
         final Object[] values = enumValues(access, "cubism.editor-model.color-composition.values", "color blend");
+        if (composition instanceof Enum<?> constant) {
+            final boolean hasModern53 = hasEnumConstant(values, "ADD_R2_TSL") || hasEnumConstant(values, "MULTIPLY_R2");
+            final EditColorBlend mapped = mapHostColorCompositionName(constant.name(), hasModern53);
+            if (mapped != null) {
+                return mapped;
+            }
+            throw ops.unavailable("Editor color blend is unsupported: " + constant.name());
+        }
         final EditColorBlend[] blends = EditColorBlend.values();
-        for (int i = 0; i < values.length && i < blends.length; i++) {
-            if (values[i] == composition) {
-                return blends[i];
+        if (values.length == blends.length) {
+            for (int i = 0; i < values.length; i++) {
+                if (values[i] == composition) {
+                    return blends[i];
+                }
             }
         }
         throw ops.unavailable("Editor color blend is unsupported.");
@@ -934,6 +1055,84 @@ final class SessionPartObjectOps implements PartObjectOps {
         throw ops.unavailable("Editor art mesh instance is unavailable.");
     }
 
+    private Object colorComposition(final EditSessionOpsAccess access, final EditColorBlend blend)
+            throws EditUnavailableException {
+        final Object[] values = enumValues(access, "cubism.editor-model.color-composition.values", "color blend");
+        if (values.length > 0 && values[0] instanceof Enum<?>) {
+            final boolean hasModern53 = hasEnumConstant(values, "ADD_R2_TSL") || hasEnumConstant(values, "MULTIPLY_R2");
+            final String targetName = hostColorCompositionName(blend, hasModern53);
+            for (final Object candidate : values) {
+                if (candidate instanceof Enum<?> constant && constant.name().equals(targetName)) {
+                    return candidate;
+                }
+            }
+            throw new EditUnavailableException(
+                    "cubism.edit.op-unverified",
+                    "Editor color blend " + blend + " is unavailable on this Cubism host.");
+        }
+        if (values.length == EditColorBlend.values().length) {
+            return values[blend.ordinal()];
+        }
+        throw new EditUnavailableException(
+                "cubism.edit.op-unverified", "Editor color-composition enum is unavailable on this Cubism host.");
+    }
+
+    private static boolean hasEnumConstant(final Object[] values, final String name) {
+        for (final Object candidate : values) {
+            if (candidate instanceof Enum<?> constant && constant.name().equals(name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static String hostColorCompositionName(final EditColorBlend blend, final boolean hasModern53) {
+        return switch (blend) {
+            case NORMAL -> "NORMAL";
+            case ADD -> hasModern53 ? "ADD_R2_TSL" : "ADD";
+            case ADD_GLOW -> "ADD_R2";
+            case DARKEN -> "DARKEN";
+            case MULTIPLY -> hasModern53 ? "MULTIPLY_R2" : "MULTIPLY";
+            case COLOR_BURN -> "COLORBURN_TSL";
+            case LINEAR_BURN -> "LINEARBURN_TSL";
+            case LIGHTEN -> "LIGHTEN";
+            case SCREEN -> "SCREEN";
+            case COLOR_DODGE -> "COLORDODGE_TSL";
+            case OVERLAY -> "OVERLAY";
+            case SOFT_LIGHT -> "SOFTLIGHT";
+            case HARD_LIGHT -> "HARDLIGHT";
+            case LINEAR_LIGHT -> "LINEARLIGHT_TSL";
+            case HUE -> "HSL_HUE";
+            case COLOR -> "HSL_COLOR";
+            case ADD_5_2 -> "ADD";
+            case MULTIPLY_5_2 -> "MULTIPLY";
+        };
+    }
+
+    private static EditColorBlend mapHostColorCompositionName(final String name, final boolean hasModern53) {
+        return switch (name) {
+            case "NORMAL" -> EditColorBlend.NORMAL;
+            case "ADD_R2_TSL" -> EditColorBlend.ADD;
+            case "ADD_R2" -> EditColorBlend.ADD_GLOW;
+            case "DARKEN" -> EditColorBlend.DARKEN;
+            case "MULTIPLY_R2" -> EditColorBlend.MULTIPLY;
+            case "COLORBURN_TSL" -> EditColorBlend.COLOR_BURN;
+            case "LINEARBURN_TSL" -> EditColorBlend.LINEAR_BURN;
+            case "LIGHTEN" -> EditColorBlend.LIGHTEN;
+            case "SCREEN" -> EditColorBlend.SCREEN;
+            case "COLORDODGE_TSL" -> EditColorBlend.COLOR_DODGE;
+            case "OVERLAY" -> EditColorBlend.OVERLAY;
+            case "SOFTLIGHT" -> EditColorBlend.SOFT_LIGHT;
+            case "HARDLIGHT" -> EditColorBlend.HARD_LIGHT;
+            case "LINEARLIGHT_TSL" -> EditColorBlend.LINEAR_LIGHT;
+            case "HSL_HUE" -> EditColorBlend.HUE;
+            case "HSL_COLOR" -> EditColorBlend.COLOR;
+            case "ADD" -> hasModern53 ? EditColorBlend.ADD_5_2 : EditColorBlend.ADD;
+            case "MULTIPLY" -> hasModern53 ? EditColorBlend.MULTIPLY_5_2 : EditColorBlend.MULTIPLY;
+            default -> null;
+        };
+    }
+
     private Object alphaComposition(final EditSessionOpsAccess access, final EditAlphaBlend blend) {
         return access.readStaticField(
                 switch (blend) {
@@ -994,20 +1193,5 @@ final class SessionPartObjectOps implements PartObjectOps {
                 null,
                 Integer.valueOf(2),
                 null);
-    }
-
-    private void rejectConditions(final List<?> parameters, final String label) throws EditUnavailableException {
-        if (parameters != null && !parameters.isEmpty()) {
-            throw new EditUnavailableException(
-                    "cubism.edit.op-unverified",
-                    label + " Parameters[] condition selection is not verified on this Cubism host");
-        }
-    }
-
-    private void rejectUnverifiable(final boolean present, final String fields) throws EditUnavailableException {
-        if (present) {
-            throw new EditUnavailableException(
-                    "cubism.edit.op-unverified", fields + " is not verified on this Cubism host");
-        }
     }
 }

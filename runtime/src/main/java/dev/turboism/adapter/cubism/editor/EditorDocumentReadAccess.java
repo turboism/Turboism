@@ -37,10 +37,11 @@ final class EditorDocumentReadAccess {
     private final EditorParameterCombinedAccess.ModelGuard modelGuard;
     private final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator
             authoringCoordinator;
+    private final PhysicsAuthoringRuntime physicsAuthoringRuntime;
 
     EditorDocumentReadAccess(
             final VerifiedMemberResolver resolver, final EditorParameterCombinedAccess.ModelGuard modelGuard) {
-        this(resolver, modelGuard, null);
+        this(resolver, modelGuard, null, null);
     }
 
     EditorDocumentReadAccess(
@@ -48,9 +49,19 @@ final class EditorDocumentReadAccess {
             final EditorParameterCombinedAccess.ModelGuard modelGuard,
             final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator
                     authoringCoordinator) {
+        this(resolver, modelGuard, authoringCoordinator, null);
+    }
+
+    EditorDocumentReadAccess(
+            final VerifiedMemberResolver resolver,
+            final EditorParameterCombinedAccess.ModelGuard modelGuard,
+            final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator
+                    authoringCoordinator,
+            final PhysicsAuthoringRuntime physicsAuthoringRuntime) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.modelGuard = Objects.requireNonNull(modelGuard, "modelGuard");
         this.authoringCoordinator = authoringCoordinator;
+        this.physicsAuthoringRuntime = physicsAuthoringRuntime;
     }
 
     PhysicsSettings physicsSettings(final String identity, final Object source, final Object model) {
@@ -265,7 +276,7 @@ final class EditorDocumentReadAccess {
                 EditorPhysicsReadSelectorContract.CAPABILITY_ID,
                 EditorPhysicsReadSelectorContract.REQUIRED_ALIASES,
                 "Physics settings document editing");
-        NativePhysicsBridge.replace(resolver, modelGuard, identity, source, model, document);
+        NativePhysicsBridge.replace(resolver, modelGuard, physicsAuthoringRuntime, identity, source, model, document);
     }
 
     private Map<String, ParameterId> safeParametersByGuid(final Object model) {

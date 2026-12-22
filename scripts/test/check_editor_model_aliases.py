@@ -86,7 +86,6 @@ REVIEWED_UNCONSUMED_ALIASES = frozenset({
     "cubism.editor-model.morph-target.set-parameter",
     "cubism.editor-model.morph-target.set-parameter-and-key-value",
     "cubism.editor-model.parameter-controllable-source.internal-set-parent",
-    "cubism.editor-model.parameter-group.guid",
     "cubism.editor-model.part-source.remove-child",
     "cubism.editor-model.part.id",
     # Parameter-lock row selectors (single/double-row sliders and paint): reviewed

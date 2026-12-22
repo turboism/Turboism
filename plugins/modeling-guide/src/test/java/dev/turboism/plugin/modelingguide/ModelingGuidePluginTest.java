@@ -121,9 +121,71 @@ final class ModelingGuidePluginTest {
 
         plugin.disable();
         assertFalse(service.isDirectionConstraintEnabled());
-        assertEquals(1, service.resetCount);
+        assertEquals(0, service.resetCount, "disable must not clear or reset persisted guide angles");
+        assertEquals(Map.of("guide-2", 12.0f), loadAngles(storage, logger, modelId));
         assertNull(viewContext.contribution);
         assertTrue(uiHost.embeddedPanels.isEmpty());
+    }
+
+    @Test
+    void disablePreservesPersistedAnglesAndExplicitResetActionClearsThem() throws Exception {
+        final String modelId = "model-reset";
+        final InMemoryPluginStorage storage = new InMemoryPluginStorage();
+        storage.seed(
+                GuideAngleStore.storagePathFor(modelId), GuideAngleStore.serialize(modelId, Map.of("guide-1", 42.5f)));
+        final RecordingPluginLogger logger = new RecordingPluginLogger();
+        final RecordingEventBus events = new RecordingEventBus();
+        final RecordingUiHost uiHost = new RecordingUiHost();
+        final RecordingViewContextMenu viewContext = new RecordingViewContextMenu();
+        final FakeGuideService service = new FakeGuideService();
+        service.add(new ModelingGuide(GuideId.of("guide-1"), GuideOrientation.HORIZONTAL, 100.0f, 0.0f));
+        final Map<String, dev.turboism.sdk.action.ActionRegistry.Action> registeredActions =
+                new java.util.LinkedHashMap<>();
+        final dev.turboism.sdk.action.ActionRegistry actions = (id, action) -> {
+            registeredActions.put(id, action);
+            return () -> registeredActions.remove(id, action);
+        };
+        final PluginContext context = FakePluginContext.builder()
+                .cubism(facadeWithModel(modelId))
+                .localization(FakePluginContext.passThroughLocalization())
+                .logger(logger)
+                .storage(storage)
+                .eventBus(events)
+                .actions(actions)
+                .uiHost(uiHost)
+                .uiScheduler(FakeDirectUiScheduler.direct())
+                .service(ModelingGuideService.class, service)
+                .service(ViewContextMenuRegistry.class, viewContext)
+                .build();
+
+        final ModelingGuidePlugin plugin = new ModelingGuidePlugin();
+        plugin.init(context);
+        plugin.enable();
+
+        assertEquals(42.5f, service.guides().get(0).angleDegrees(), 0.001f);
+        assertTrue(registeredActions.containsKey(ModelingGuidePlugin.RESET_ANGLES_ACTION_ID));
+
+        // Disable must preserve saved guide angles and unregister the reset action.
+        plugin.disable();
+        assertEquals(0, service.resetCount);
+        assertEquals(42.5f, service.guides().get(0).angleDegrees(), 0.001f);
+        assertEquals(Map.of("guide-1", 42.5f), loadAngles(storage, logger, modelId));
+        assertFalse(registeredActions.containsKey(ModelingGuidePlugin.RESET_ANGLES_ACTION_ID));
+
+        // Re-enable restores saved guide angles and re-registers the reset action.
+        plugin.enable();
+        assertEquals(42.5f, service.guides().get(0).angleDegrees(), 0.001f);
+        final dev.turboism.sdk.action.ActionRegistry.Action resetAction =
+                registeredActions.get(ModelingGuidePlugin.RESET_ANGLES_ACTION_ID);
+        assertNotNull(resetAction);
+
+        // Explicit user reset clears runtime guide angles and persists the reset.
+        resetAction.handler().accept(new dev.turboism.sdk.action.ActionRegistry.ActionContext() {});
+        assertEquals(1, service.resetCount);
+        assertEquals(0.0f, service.guides().get(0).angleDegrees(), 0.001f);
+        assertEquals(Map.of("guide-1", 0.0f), loadAngles(storage, logger, modelId));
+
+        plugin.disable();
     }
 
     private static boolean hasPixel(final UiRasterImage image, final int argb) {
