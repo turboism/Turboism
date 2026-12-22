@@ -6,14 +6,17 @@ import dev.turboism.plugin.uitheme.domain.ThemePackageData;
 import dev.turboism.plugin.uitheme.domain.ThemePackageMetadata;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.PluginLogger;
+import dev.turboism.sdk.ui.ChoiceDialogAction;
 import dev.turboism.sdk.ui.ChoiceDialogDetailRow;
 import dev.turboism.sdk.ui.ChoiceDialogOption;
 import dev.turboism.sdk.ui.ChoiceDialogRequest;
+import dev.turboism.sdk.ui.DialogRequest;
 import dev.turboism.sdk.ui.StatusNotification;
 import dev.turboism.sdk.ui.UiHostCapabilityService;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -22,6 +25,8 @@ import java.util.Optional;
 public final class ThemeManagerService {
 
     private static final String DIALOG_ID = "ui-theme.manager";
+    private static final String PACKAGES_DIALOG_ID = "ui-theme.manager.packages";
+    private static final int MAX_DIALOG_TITLE_LENGTH = 256;
 
     private final UiHostCapabilityService uiHost;
     private final BuiltinThemeAppearanceService builtins;
@@ -57,6 +62,7 @@ public final class ThemeManagerService {
     private static final String ACTION_IMPORT = "import";
     private static final String ACTION_EXPORT = "export";
     private static final String ACTION_DELETE = "delete";
+    private static final String ACTION_MANAGE_PACKAGES = "manage-packages";
     private static final String ACTION_OPEN_DIR = "open-dir";
     private static final String ACTION_NEW_THEME = "new-theme";
     private static final String ACTION_EDIT_THEME = "edit-theme";
@@ -92,14 +98,11 @@ public final class ThemeManagerService {
                         localization.text("theme.button.apply"),
                         localization.text("theme.button.close"),
                         List.of(
-                                new dev.turboism.sdk.ui.ChoiceDialogAction(
-                                        ACTION_NEW_THEME, localization.text("theme.button.newTheme")),
-                                new dev.turboism.sdk.ui.ChoiceDialogAction(
-                                        ACTION_EDIT_THEME, localization.text("theme.button.editTheme")),
-                                new dev.turboism.sdk.ui.ChoiceDialogAction(
-                                        ACTION_OPEN_DIR, localization.text("theme.button.openDir")),
-                                new dev.turboism.sdk.ui.ChoiceDialogAction(
-                                        ACTION_IMPORT, localization.text("theme.button.import"))),
+                                new ChoiceDialogAction(ACTION_NEW_THEME, localization.text("theme.button.newTheme")),
+                                new ChoiceDialogAction(ACTION_EDIT_THEME, localization.text("theme.button.editTheme")),
+                                new ChoiceDialogAction(ACTION_OPEN_DIR, localization.text("theme.button.openDir")),
+                                new ChoiceDialogAction(
+                                        ACTION_MANAGE_PACKAGES, localization.text("theme.button.managePackages"))),
                         Optional.of(this::refreshOptions),
                         localization.text("theme.button.reload")),
                 this::handleResult);
@@ -139,6 +142,10 @@ public final class ThemeManagerService {
         if (optionId == null && actionId == null) {
             return;
         }
+        if (ACTION_MANAGE_PACKAGES.equals(actionId)) {
+            openPackageDialog(optionId);
+            return;
+        }
         final Runnable work;
         if (actionId == null || actionId.isBlank()) {
             work = () -> applyOption(optionId);
@@ -159,9 +166,73 @@ public final class ThemeManagerService {
         } else {
             return;
         }
+        runBackground(work);
+    }
+
+    private void openPackageDialog(final String selectedOptionId) {
+        final String targetLabel = selectedThemeLabel(selectedOptionId);
+        final List<ChoiceDialogOption> packageOptions = List.of(
+                new ChoiceDialogOption(
+                        ACTION_IMPORT,
+                        localization.text("theme.button.import"),
+                        localization.text("theme.packages.import.detail"),
+                        true),
+                new ChoiceDialogOption(
+                        ACTION_EXPORT,
+                        localization.text("theme.button.export"),
+                        localization.text("theme.packages.export.detail"),
+                        true),
+                new ChoiceDialogOption(
+                        ACTION_DELETE,
+                        localization.text("theme.button.delete"),
+                        localization.text("theme.packages.delete.detail"),
+                        true));
+        uiHost.openChoiceDialog(
+                new ChoiceDialogRequest(
+                        PACKAGES_DIALOG_ID,
+                        boundedTitle(localization.format("theme.packages.title", targetLabel)),
+                        localization.format("theme.packages.notice", targetLabel),
+                        packageOptions,
+                        Optional.of(ACTION_IMPORT),
+                        localization.text("theme.packages.accept"),
+                        localization.text("theme.button.back")),
+                (choiceId, actionId) -> handlePackageDialogResult(selectedOptionId, choiceId, actionId));
+    }
+
+    private void handlePackageDialogResult(
+            final String selectedOptionId, final String choiceId, final String actionId) {
+        if (choiceId == null && actionId == null) {
+            open();
+            return;
+        }
+        final String chosenAction = actionId == null || actionId.isBlank() ? choiceId : actionId;
+        if (ACTION_IMPORT.equals(chosenAction)) {
+            runBackground(this::importPackage);
+        } else if (ACTION_EXPORT.equals(chosenAction)) {
+            runBackground(() -> exportSelected(selectedOptionId));
+        } else if (ACTION_DELETE.equals(chosenAction)) {
+            runBackground(() -> deleteSelected(selectedOptionId));
+        }
+    }
+
+    private void runBackground(final Runnable work) {
         final Thread thread = new Thread(work, "ui-theme-manager-op");
         thread.setDaemon(true);
         thread.start();
+    }
+
+    private String selectedThemeLabel(final String optionId) {
+        if (optionId == null || ThemeSelectionConfig.NATIVE_ID.equals(optionId)) {
+            return localization.text("theme.native.label");
+        }
+        return find(optionId).map(theme -> theme.metadata().name()).orElse(optionId);
+    }
+
+    private static String boundedTitle(final String title) {
+        if (title.length() <= MAX_DIALOG_TITLE_LENGTH) {
+            return title;
+        }
+        return title.substring(0, MAX_DIALOG_TITLE_LENGTH - 3) + "...";
     }
 
     /**
@@ -174,21 +245,61 @@ public final class ThemeManagerService {
      */
     public void importPackage() {
         final ThemePackageTransferService.ImportResult imported = transfer.importPackage();
-        if (imported.outcome() != ThemePackageTransferService.ImportOutcome.IMPORTED) {
-            notify("ui-theme.package.import.canceled", "INFO", localization.text("theme.package.importCanceled"));
-            return;
+        switch (imported.outcome()) {
+            case CANCELED ->
+                notify("ui-theme.package.import.canceled", "INFO", localization.text("theme.package.importCanceled"));
+            case INVALID ->
+                notify(
+                        "ui-theme.package.import.invalid",
+                        "WARNING",
+                        localization.format(
+                                "theme.package.importInvalid",
+                                imported.diagnosticId()
+                                        .orElse(imported.outcome().name())));
+            case UNAVAILABLE ->
+                notify(
+                        "ui-theme.package.import.unavailable",
+                        "WARNING",
+                        localization.format(
+                                "theme.package.importFailed",
+                                imported.diagnosticId()
+                                        .orElse(imported.outcome().name())));
+            case FAILED ->
+                notify(
+                        "ui-theme.package.import.failed",
+                        "WARNING",
+                        localization.format(
+                                "theme.package.importFailed",
+                                imported.diagnosticId()
+                                        .orElse(imported.outcome().name())));
+            case IMPORTED -> {
+                final ThemePackageData theme = imported.theme().orElseThrow();
+                final ThemePackageRepository.SaveResult saved = repository.save(theme, false);
+                refreshCache();
+                switch (saved.outcome()) {
+                    case SAVED ->
+                        notify(
+                                "ui-theme.package.import.saved",
+                                "INFO",
+                                localization.format(
+                                        "theme.package.imported",
+                                        theme.metadata().name()));
+                    case CONFLICT ->
+                        notify(
+                                "ui-theme.package.import.conflict",
+                                "WARNING",
+                                localization.text("theme.package.importConflict"));
+                    case FAILED ->
+                        notify(
+                                "ui-theme.package.import.failed",
+                                "WARNING",
+                                localization.format(
+                                        "theme.package.importFailed",
+                                        saved.diagnosticId()
+                                                .orElse(saved.outcome().name())));
+                }
+            }
         }
-        final ThemePackageData theme = imported.theme().orElseThrow();
-        final ThemePackageRepository.SaveResult saved = repository.save(theme, false);
-        refreshCache();
-        if (saved.outcome() == ThemePackageRepository.SaveOutcome.CONFLICT) {
-            notify("ui-theme.package.import.conflict", "WARNING", localization.text("theme.package.importConflict"));
-            return;
-        }
-        notify(
-                "ui-theme.package.import.saved",
-                saved.outcome() == ThemePackageRepository.SaveOutcome.SAVED ? "INFO" : "WARNING",
-                localization.format("theme.package.imported", theme.metadata().name()));
     }
 
     /**
@@ -209,13 +320,27 @@ public final class ThemeManagerService {
                     localization.text("theme.package.exportNoSelection"));
             return;
         }
-        final ThemePackageTransferService.ExportResult exported = transfer.exportPackage(selected.orElseThrow());
-        notify(
-                "ui-theme.package.export." + exported.outcome().name().toLowerCase(java.util.Locale.ROOT),
-                exported.outcome() == ThemePackageTransferService.ExportOutcome.EXPORTED ? "INFO" : "WARNING",
-                localization.format(
-                        "theme.package.exported",
-                        selected.orElseThrow().metadata().name()));
+        final ThemePackageData theme = selected.orElseThrow();
+        final ThemePackageTransferService.ExportResult exported = transfer.exportPackage(theme);
+        final String notificationId =
+                "ui-theme.package.export." + exported.outcome().name().toLowerCase(Locale.ROOT);
+        switch (exported.outcome()) {
+            case EXPORTED ->
+                notify(
+                        notificationId,
+                        "INFO",
+                        localization.format(
+                                "theme.package.exported", theme.metadata().name()));
+            case CANCELED -> notify(notificationId, "INFO", localization.text("theme.package.exportCanceled"));
+            case UNAVAILABLE, FAILED ->
+                notify(
+                        notificationId,
+                        "WARNING",
+                        localization.format(
+                                "theme.package.exportFailed",
+                                exported.diagnosticId()
+                                        .orElse(exported.outcome().name())));
+        }
     }
 
     /**
@@ -231,7 +356,7 @@ public final class ThemeManagerService {
     public void deleteSelected(final String windowOptionId) {
         final Optional<String> selected =
                 Optional.ofNullable(windowOptionId).or(() -> selectionConfig.selectedThemeId());
-        if (selected.isEmpty()) {
+        if (selected.isEmpty() || ThemeSelectionConfig.NATIVE_ID.equals(selected.orElseThrow())) {
             notify(
                     "ui-theme.package.delete.no-selection",
                     "WARNING",
@@ -243,18 +368,39 @@ public final class ThemeManagerService {
             notify("ui-theme.package.delete.builtin", "WARNING", localization.text("theme.package.deleteBuiltin"));
             return;
         }
-        final ThemeSelectionService.SelectionResult result = selection.delete(id, themeId -> {
-            final ThemePackageRepository.DeleteResult deleted = repository.delete(themeId);
-            if (deleted.outcome() != ThemePackageRepository.DeleteOutcome.DELETED
-                    && deleted.outcome() != ThemePackageRepository.DeleteOutcome.NOT_FOUND) {
-                throw new IllegalStateException("theme package delete failed");
-            }
-            refreshCache();
-        });
+        final String displayName = selectedThemeLabel(id);
+        final boolean confirmed = uiHost.confirmDialog(new DialogRequest(
+                "ui-theme.package.delete.confirm",
+                localization.text("theme.package.deleteConfirm.title"),
+                localization.format("theme.package.deleteConfirm.body", displayName)));
+        if (!confirmed) {
+            notify("ui-theme.package.delete.canceled", "INFO", localization.text("theme.package.deleteCanceled"));
+            return;
+        }
+        final ThemeSelectionService.SelectionResult result;
+        try {
+            result = selection.delete(id, themeId -> {
+                final ThemePackageRepository.DeleteResult deleted = repository.delete(themeId);
+                if (deleted.outcome() != ThemePackageRepository.DeleteOutcome.DELETED
+                        && deleted.outcome() != ThemePackageRepository.DeleteOutcome.NOT_FOUND) {
+                    throw new IllegalStateException("theme package delete failed: "
+                            + deleted.diagnosticId().orElse(deleted.outcome().name()));
+                }
+                refreshCache();
+            });
+        } catch (RuntimeException failure) {
+            logger.warn("Theme package delete failed for " + id + ": " + failure.getMessage());
+            notify("ui-theme.package.delete.failed", "WARNING", localization.text("theme.package.deleteFailed"));
+            return;
+        }
+        if (result.outcome() == ThemeSelectionService.SelectionOutcome.DELETED) {
+            notify("ui-theme.package.delete.deleted", "INFO", localization.format("theme.package.deleted", id));
+            return;
+        }
         notify(
-                "ui-theme.package.delete." + result.outcome().name().toLowerCase(java.util.Locale.ROOT),
-                result.outcome() == ThemeSelectionService.SelectionOutcome.DELETED ? "INFO" : "WARNING",
-                localization.format("theme.package.deleted", id));
+                "ui-theme.package.delete." + result.outcome().name().toLowerCase(Locale.ROOT),
+                "WARNING",
+                localization.text("theme.package.deleteFailed"));
     }
 
     /**
@@ -326,22 +472,26 @@ public final class ThemeManagerService {
     private void restoreNative() {
         final ThemeSelectionService.SelectionResult result = selection.restoreNative(selectionConfig.nativeColors());
         notify(
-                "ui-theme.selection." + result.outcome().name().toLowerCase(java.util.Locale.ROOT),
+                "ui-theme.selection." + result.outcome().name().toLowerCase(Locale.ROOT),
                 result.outcome() == ThemeSelectionService.SelectionOutcome.RESTORED_NATIVE ? "INFO" : "WARNING",
                 result.outcome() == ThemeSelectionService.SelectionOutcome.RESTORED_NATIVE
                         ? localization.text("theme.selection.native")
-                        : localization.text("theme.selection.failed"));
+                        : localization.format(
+                                "theme.selection.failed",
+                                result.diagnosticId().orElse(result.outcome().name())));
     }
 
     private void apply(final ThemePackageData theme) {
         final ThemeSelectionService.SelectionResult result = selection.select(theme);
         notify(
-                "ui-theme.selection." + result.outcome().name().toLowerCase(java.util.Locale.ROOT),
+                "ui-theme.selection." + result.outcome().name().toLowerCase(Locale.ROOT),
                 result.outcome() == ThemeSelectionService.SelectionOutcome.SELECTED ? "INFO" : "WARNING",
                 result.outcome() == ThemeSelectionService.SelectionOutcome.SELECTED
                         ? localization.format(
                                 "theme.selection.applied", theme.metadata().name())
-                        : localization.text("theme.selection.failed"));
+                        : localization.format(
+                                "theme.selection.failed",
+                                result.diagnosticId().orElse(result.outcome().name())));
     }
 
     /** Opens the plugin theme storage directory in the host file manager. */
