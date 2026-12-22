@@ -31,7 +31,6 @@ class CubismPermissionGateTest {
         assertEquals("turboism.cubism.model.read", event.permissionId());
         assertEquals("cubismRead.clipMasks", event.operationId());
         assertEquals("cubism.clipmask.read", event.capabilityId());
-        assertEquals("cubismRead.clipMasks", event.methodName());
     }
 
     @Test
@@ -56,7 +55,6 @@ class CubismPermissionGateTest {
                 CLOCK.instant());
 
         assertEquals("action.register", event.operationId());
-        assertEquals("action.register", event.methodName());
         assertNull(event.capabilityId());
     }
 }

@@ -860,12 +860,6 @@ public final class RuntimeUiHostCapabilityService implements UiHostCapabilitySer
         return statusToolbarDiagnostics.snapshot();
     }
 
-    /** @deprecated use {@link #uiDiagnostics()} because diagnostics cover all UI adapter families. */
-    @Deprecated
-    public List<SafeModeDiagnostic> statusToolbarDiagnostics() {
-        return uiDiagnostics();
-    }
-
     /**
      * Scopes the adapter-visible notification ID with the plugin ID using length-prefix
      * encoding, so two plugins cannot collide on the host even when their local IDs

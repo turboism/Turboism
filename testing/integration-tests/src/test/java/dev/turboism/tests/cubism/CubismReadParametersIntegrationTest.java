@@ -67,6 +67,6 @@ class CubismReadParametersIntegrationTest {
         assertTrue(error.getMessage().contains(MODEL_READ_PERMISSION));
         assertEquals(1, environment.auditEvents().size());
         assertEquals(MODEL_READ_PERMISSION, environment.auditEvents().get(0).permissionId());
-        assertEquals("cubismRead.parameters", environment.auditEvents().get(0).methodName());
+        assertEquals("cubismRead.parameters", environment.auditEvents().get(0).operationId());
     }
 }

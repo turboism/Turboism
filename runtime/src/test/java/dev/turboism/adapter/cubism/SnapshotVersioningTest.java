@@ -54,7 +54,7 @@ class SnapshotVersioningTest {
         assertEquals(0, source.readCount(RecordingHostSnapshotSource.Accessor.INVALIDATION_TOKEN));
         assertEquals(1, auditEvents.size());
         assertEquals(CubismFacadeImpl.MODEL_READ_PERMISSION, auditEvents.get(0).permissionId());
-        assertEquals("runtime", auditEvents.get(0).methodName());
+        assertEquals("runtime", auditEvents.get(0).operationId());
         assertEquals(FIXED_CLOCK.instant(), auditEvents.get(0).timestamp());
         assertTrue(error.getMessage().contains(CubismFacadeImpl.MODEL_READ_PERMISSION));
     }

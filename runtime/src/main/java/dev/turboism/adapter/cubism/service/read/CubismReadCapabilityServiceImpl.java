@@ -250,14 +250,6 @@ public final class CubismReadCapabilityServiceImpl implements CubismReadCapabili
         return clipMaskDiagnostics.snapshot();
     }
 
-    /**
-     * @deprecated use {@link #themeStatusDiagnostics()} after theme status was split from status-toolbar adapter
-     */
-    @Deprecated
-    public List<SafeModeDiagnostic> statusToolbarDiagnostics() {
-        return themeStatusDiagnostics();
-    }
-
     private void record(
             final BoundedKeyedStore<String, SafeModeDiagnostic> store, final SafeModeDiagnostic diagnostic) {
         store.put(ownerPluginId + "|" + diagnostic.code().name() + "|" + diagnostic.capability(), diagnostic);

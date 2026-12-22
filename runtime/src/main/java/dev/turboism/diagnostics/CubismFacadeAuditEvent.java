@@ -47,12 +47,4 @@ public record CubismFacadeAuditEvent(
             final Instant timestamp) {
         this(pluginId, permissionId, operationId, null, severity, timestamp);
     }
-
-    /**
-     * @deprecated use {@link #operationId()}; retained for source compatibility.
-     */
-    @Deprecated
-    public String methodName() {
-        return operationId;
-    }
 }

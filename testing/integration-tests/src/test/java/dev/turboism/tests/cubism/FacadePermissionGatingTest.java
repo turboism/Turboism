@@ -107,7 +107,7 @@ class FacadePermissionGatingTest {
             final CubismFacadeAuditEvent event, final String permissionId, final String methodName) {
         assertEquals(PLUGIN_ID, event.pluginId());
         assertEquals(permissionId, event.permissionId());
-        assertEquals(methodName, event.methodName());
+        assertEquals(methodName, event.operationId());
         assertEquals(FIXED_CLOCK.instant(), event.timestamp());
     }
 
