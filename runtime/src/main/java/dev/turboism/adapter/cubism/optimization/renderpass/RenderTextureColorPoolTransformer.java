@@ -218,7 +218,6 @@ public final class RenderTextureColorPoolTransformer implements TargetedClassFil
         final List<String> observed = ReviewedMethodShape.readObserved(
                 CONTRACT_ID,
                 "default",
-                reader,
                 bytes,
                 RENDER_TEXTURE_OWNER,
                 GET_PRESET_COLOR_TYPE_METHOD,
@@ -258,13 +257,7 @@ public final class RenderTextureColorPoolTransformer implements TargetedClassFil
     private byte[] transformPool(final byte[] bytes) {
         final ClassReader reader = HostClassWriters.newClassReader(bytes);
         final List<String> observed = ReviewedMethodShape.readObserved(
-                CONTRACT_ID,
-                "default",
-                reader,
-                bytes,
-                POOL_LEASE_OWNER,
-                ACQUIRE_LEASE_METHOD,
-                ACQUIRE_LEASE_DESCRIPTOR);
+                CONTRACT_ID, "default", bytes, POOL_LEASE_OWNER, ACQUIRE_LEASE_METHOD, ACQUIRE_LEASE_DESCRIPTOR);
         if (!poolAcquireShape.equals(observed)) {
             throw new IllegalArgumentException("rendering/b lease acquisition shape mismatch");
         }
