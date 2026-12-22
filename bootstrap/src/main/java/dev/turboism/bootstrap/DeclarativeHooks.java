@@ -700,6 +700,10 @@ final class DeclarativeHooks {
         static DeclarativeHook verified(
                 final Optimization optimization, final Function<InstallContext, VerifiedHookInstaller> installer) {
             return of(optimization, (environment, reporter) -> {
+                final var relation = environment.plan().relationRefusal(optimization);
+                if (relation.isPresent()) {
+                    return Outcome.refused(relation.get().reasonCode());
+                }
                 final long contextStartedAt = System.nanoTime();
                 final InstallContext context = InstallContext.of(environment);
                 HookInstallCostProbe.recordStep("contextMs", System.nanoTime() - contextStartedAt);

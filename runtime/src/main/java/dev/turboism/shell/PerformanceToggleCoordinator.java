@@ -89,13 +89,13 @@ final class PerformanceToggleCoordinator {
         }
         applyingBatch = true;
         try {
+            final Set<Optimization> active = resolvePresetActiveOptimizations(preset);
             for (final ToggleEntry entry : allToggles) {
                 if (entry.optimizations().isEmpty()) {
                     continue;
                 }
                 for (final Optimization optimization : entry.optimizations()) {
-                    final boolean target = preset.targetFlag(optimization).orElseThrow();
-                    entry.setMemberState(optimization, target);
+                    entry.setMemberState(optimization, active.contains(optimization));
                 }
                 entry.syncCheckBox();
             }
@@ -103,6 +103,30 @@ final class PerformanceToggleCoordinator {
             applyingBatch = false;
         }
         syncGroupStates();
+    }
+
+    private Set<Optimization> resolvePresetActiveOptimizations(final OptimizationPreset preset) {
+        final Set<Optimization> active = new LinkedHashSet<>();
+        // Evaluate default-ON entries before opt-in toggles so preset conflicts always preserve defaults.
+        for (final ToggleEntry entry : allToggles) {
+            for (final Optimization optimization : entry.optimizations()) {
+                if (OptimizationCatalog.isDefaultEnabled(optimization)
+                        && preset.targetFlag(optimization).orElseThrow()
+                        && !conflictsWithAny(optimization, active)) {
+                    active.add(optimization);
+                }
+            }
+        }
+        for (final ToggleEntry entry : allToggles) {
+            for (final Optimization optimization : entry.optimizations()) {
+                if (!OptimizationCatalog.isDefaultEnabled(optimization)
+                        && preset.targetFlag(optimization).orElseThrow()
+                        && !conflictsWithAny(optimization, active)) {
+                    active.add(optimization);
+                }
+            }
+        }
+        return active;
     }
 
     void onToggleChanged(final boolean isOptimization) {
@@ -257,20 +281,7 @@ final class PerformanceToggleCoordinator {
     }
 
     static boolean conflicts(final Optimization first, final Optimization second) {
-        if (first.equals(second)) {
-            return false;
-        }
-        return declaresConflict(first, second) || declaresConflict(second, first);
-    }
-
-    private static boolean declaresConflict(final Optimization source, final Optimization target) {
-        for (final Optimization.Relation relation : source.relations()) {
-            if (relation.kind() == Optimization.Relation.Kind.CONFLICTS
-                    && relation.target().equals(target)) {
-                return true;
-            }
-        }
-        return false;
+        return OptimizationCatalog.conflicts(first, second);
     }
 
     private static boolean isDefaultEnabled(final ToggleEntry entry) {

@@ -184,4 +184,31 @@ class NativeOptimizationPolicyTest {
                         .get(OptimizationCatalog.MODEL_UPDATE_SKIP)
                         .reason());
     }
+
+    @Test
+    void legacyBridgesStayOffWhenRefusedByRelationAndArmWhenAcceleratorsAreDisabled() throws Exception {
+        writeChoices(true);
+        HookEnvironment colliding = environment();
+        assertTrue(NativeOptimizationPolicy.imageArchiveReuseEnabled(colliding));
+        assertFalse(dev.turboism.adapter.cubism.optimization.image.ImageArchiveReuseBridge.enabledByPreference());
+        assertTrue(NativeOptimizationPolicy.floatArrayParseCacheEnabled(colliding));
+        assertFalse(dev.turboism.adapter.cubism.optimization.serialization.FloatArrayParseBridge.enabledByPreference());
+        assertTrue(NativeOptimizationPolicy.textureUploadPreparationEnabled(colliding));
+        assertFalse(
+                dev.turboism.adapter.cubism.optimization.image.TextureUploadPreparationBridge.enabledByPreference());
+
+        java.nio.file.Files.writeString(
+                home.resolve("config.json"),
+                "{\"format\":\"turboism.runtime.config\",\"schemaVersion\":1,\"worktreeId\":\"optimization-test\","
+                        + "\"modelOpenAcceleration\":false,\"runtimeExportAcceleration\":false,"
+                        + "\"launcher\":{\"imageArchiveReuse\":true,\"floatArrayParseCache\":true,"
+                        + "\"textureUploadPreparation\":true}}");
+        HookEnvironment admitted = environment();
+        assertTrue(NativeOptimizationPolicy.imageArchiveReuseEnabled(admitted));
+        assertTrue(dev.turboism.adapter.cubism.optimization.image.ImageArchiveReuseBridge.enabledByPreference());
+        assertTrue(NativeOptimizationPolicy.floatArrayParseCacheEnabled(admitted));
+        assertTrue(dev.turboism.adapter.cubism.optimization.serialization.FloatArrayParseBridge.enabledByPreference());
+        assertTrue(NativeOptimizationPolicy.textureUploadPreparationEnabled(admitted));
+        assertTrue(dev.turboism.adapter.cubism.optimization.image.TextureUploadPreparationBridge.enabledByPreference());
+    }
 }
