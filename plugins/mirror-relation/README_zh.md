@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mirror-relation
-version: 0.70.14
+version: 0.70.15
 kind: feature
 status: preview
 delivery: store-candidate
