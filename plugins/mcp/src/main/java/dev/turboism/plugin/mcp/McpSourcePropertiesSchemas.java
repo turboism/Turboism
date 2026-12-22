@@ -26,19 +26,68 @@ final class McpSourcePropertiesSchemas {
                         entry("objectId", id()),
                         entry("targets", nonEmptyBoundedArray(targetRef, MAX_TARGETS))),
                 List.of());
-        final Map<String, Object> output = linked(
-                entry("type", "object"),
-                entry(
-                        "properties",
-                        properties(
-                                entry("ok", booleanSchema()),
-                                entry("error", stringSchema()),
-                                entry("message", stringSchema()),
-                                entry("state", Map.of("type", "object", "additionalProperties", true)),
-                                entry("properties", Map.of("type", "object", "additionalProperties", true)),
-                                entry("objects", Map.of("type", "array")))),
-                entry("required", List.of("ok")),
-                entry("additionalProperties", true));
+        final Map<String, Object> colorOut = object(
+                properties(
+                        entry("red", numberSchema()),
+                        entry("green", numberSchema()),
+                        entry("blue", numberSchema()),
+                        entry("alpha", numberSchema())),
+                List.of("red", "green", "blue", "alpha"));
+        final Map<String, Object> bezierLevelOut = object(
+                properties(
+                        entry(McpDeformerInspector.LEVEL, nonNegativeInteger()),
+                        entry(McpDeformerInspector.BEZIER_COLUMNS, nonNegativeInteger()),
+                        entry(McpDeformerInspector.BEZIER_ROWS, nonNegativeInteger())),
+                List.of(
+                        McpDeformerInspector.LEVEL,
+                        McpDeformerInspector.BEZIER_COLUMNS,
+                        McpDeformerInspector.BEZIER_ROWS));
+        final Map<String, Object> propertiesOut = object(
+                properties(
+                        entry("name", stringSchema()),
+                        entry(McpDeformerInspector.PART, stringSchema()),
+                        entry(McpDeformerInspector.PARENT, stringSchema()),
+                        entry(McpDeformerInspector.ANGLE, numberSchema()),
+                        entry(McpDeformerInspector.BASE, numberSchema()),
+                        entry(McpDeformerInspector.SCALE, numberSchema()),
+                        entry(McpDeformerInspector.COLUMNS, nonNegativeInteger()),
+                        entry(McpDeformerInspector.ROWS, nonNegativeInteger()),
+                        entry(McpDeformerInspector.BEZIER_COLUMNS, nonNegativeInteger()),
+                        entry(McpDeformerInspector.BEZIER_ROWS, nonNegativeInteger()),
+                        entry(McpDeformerInspector.LEVEL, nonNegativeInteger()),
+                        entry(McpDeformerInspector.MODE, stringSchema()),
+                        entry("bezierLevels", array(bezierLevelOut)),
+                        entry("visible", booleanSchema()),
+                        entry("locked", booleanSchema()),
+                        entry("culling", booleanSchema()),
+                        entry("opacity", numberSchema()),
+                        entry("drawOrder", nonNegativeInteger()),
+                        entry("invertedMask", booleanSchema()),
+                        entry("blendMode", stringSchema()),
+                        entry("multiplyColor", colorOut),
+                        entry("screenColor", colorOut),
+                        entry(McpLabelStyleSupport.FIELD_LABEL_COLOR, McpLabelStyleSupport.labelColorOutputSchema()),
+                        entry(
+                                McpLabelStyleSupport.FIELD_LABEL_TEXT_COLOR,
+                                McpLabelStyleSupport.labelTextColorOutputSchema())),
+                List.of());
+        final Map<String, Object> objectOut = object(
+                properties(
+                        entry("kind", enumSchema(KINDS)),
+                        entry("objectId", stringSchema()),
+                        entry("properties", propertiesOut)),
+                List.of("kind", "objectId", "properties"));
+        final Map<String, Object> output = object(
+                properties(
+                        entry("ok", booleanSchema()),
+                        entry("error", stringSchema()),
+                        entry("message", stringSchema()),
+                        entry("state", authoringState()),
+                        entry("kind", enumSchema(KINDS)),
+                        entry("objectId", stringSchema()),
+                        entry("properties", propertiesOut),
+                        entry("objects", array(objectOut))),
+                List.of("ok"));
         return linked(
                 entry("name", McpSourcePropertiesDomain.READ),
                 entry("title", "Read object properties"),

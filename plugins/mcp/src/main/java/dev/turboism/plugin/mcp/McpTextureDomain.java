@@ -73,7 +73,7 @@ final class McpTextureDomain {
                         readDefinition(),
                         McpOperationEffect.READ,
                         McpExecutionAffinity.UI_THREAD,
-                        false,
+                        true,
                         McpVersionSupport.exact("cubism.editor-model.texture.read", READ_SUPPORTED_VERSIONS),
                         execution,
                         arguments -> call(TEXTURES_READ, arguments)),
@@ -81,7 +81,7 @@ final class McpTextureDomain {
                         writeDefinition(),
                         McpOperationEffect.UNDOABLE_WRITE,
                         McpExecutionAffinity.UI_THREAD,
-                        false,
+                        true,
                         writeVersionSupport(),
                         execution,
                         arguments -> call(TEXTURES_WRITE, arguments))));
