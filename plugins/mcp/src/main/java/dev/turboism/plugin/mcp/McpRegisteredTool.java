@@ -5,6 +5,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Function;
 
 /** One typed MCP registration with separate standalone and in-process invocation paths. */
 final class McpRegisteredTool {
@@ -12,6 +13,17 @@ final class McpRegisteredTool {
     @FunctionalInterface
     interface Handler {
         Map<String, Object> call(Map<String, Object> arguments);
+    }
+
+    /** Result of pre-EDT argument preparation: either a validated input or an early response envelope. */
+    sealed interface PrepareResult<P> {
+        record Ready<P>(P value) implements PrepareResult<P> {}
+
+        record Complete<P>(Map<String, Object> response) implements PrepareResult<P> {
+            public Complete {
+                Objects.requireNonNull(response, "response");
+            }
+        }
     }
 
     /** JSON-Pointer prefix that addresses a definition in the enclosing schema document root. */
@@ -101,6 +113,91 @@ final class McpRegisteredTool {
                 Objects.requireNonNull(versionSupport, "versionSupport"),
                 isExactSchema(definition.get(OUTPUT_SCHEMA), 0, definitionsOf(definition.get(OUTPUT_SCHEMA))),
                 checkedRaw,
+                standalone);
+    }
+
+    /**
+     * Registers a UI-thread tool split into a brief EDT snapshot phase and an off-EDT compute phase.
+     *
+     * <p>Standalone invocation keeps {@link McpExecutionAffinity#UI_THREAD} routing, runs only
+     * {@code snapshot} on the UI scheduler, checks cancellation via
+     * {@link McpRequestRegistry#throwIfCancelled()}, and executes {@code compute} on the calling
+     * MCP worker thread. In-process {@link #invokeRaw(Map)} executes both phases sequentially on
+     * the caller thread without re-enqueuing onto the UI scheduler.</p>
+     */
+    static <S> McpRegisteredTool typedUiSnapshot(
+            final Map<String, Object> publicDefinition,
+            final McpOperationEffect effect,
+            final boolean transactionEligible,
+            final McpVersionSupport versionSupport,
+            final McpExecutionBridge execution,
+            final Function<Map<String, Object>, S> snapshot,
+            final Function<S, Map<String, Object>> compute) {
+        return typedUiSnapshot(
+                publicDefinition,
+                effect,
+                transactionEligible,
+                versionSupport,
+                execution,
+                arguments -> new PrepareResult.Ready<>(arguments),
+                snapshot,
+                compute);
+    }
+
+    /**
+     * Registers a UI-thread tool split into pre-EDT argument preparation, a brief EDT snapshot
+     * phase, and an off-EDT compute phase.
+     *
+     * <p>When {@code prepare} returns {@link PrepareResult.Complete}, the standalone path returns
+     * that response immediately on the calling MCP worker thread without hopping to the UI thread.</p>
+     */
+    static <P, S> McpRegisteredTool typedUiSnapshot(
+            final Map<String, Object> publicDefinition,
+            final McpOperationEffect effect,
+            final boolean transactionEligible,
+            final McpVersionSupport versionSupport,
+            final McpExecutionBridge execution,
+            final Function<Map<String, Object>, PrepareResult<P>> prepare,
+            final Function<P, S> snapshot,
+            final Function<S, Map<String, Object>> compute) {
+        final Map<String, Object> definition = immutableDefinition(publicDefinition);
+        requiredText(definition, "name");
+        requiredText(definition, "title");
+        requiredText(definition, "description");
+        requiredSchema(definition, INPUT_SCHEMA);
+        requiredSchema(definition, OUTPUT_SCHEMA);
+        final McpExecutionBridge checkedExecution = Objects.requireNonNull(execution, "execution");
+        final Function<Map<String, Object>, PrepareResult<P>> checkedPrepare =
+                Objects.requireNonNull(prepare, "prepare");
+        final Function<P, S> checkedSnapshot = Objects.requireNonNull(snapshot, "snapshot");
+        final Function<S, Map<String, Object>> checkedCompute = Objects.requireNonNull(compute, "compute");
+        final Handler inProcess = arguments -> {
+            final PrepareResult<P> prepared = Objects.requireNonNull(checkedPrepare.apply(arguments), "prepared");
+            if (prepared instanceof PrepareResult.Complete<P> complete) {
+                return complete.response();
+            }
+            final P input = ((PrepareResult.Ready<P>) prepared).value();
+            return checkedCompute.apply(checkedSnapshot.apply(input));
+        };
+        final Handler standalone = arguments -> {
+            McpRequestRegistry.throwIfCancelled();
+            final PrepareResult<P> prepared = Objects.requireNonNull(checkedPrepare.apply(arguments), "prepared");
+            if (prepared instanceof PrepareResult.Complete<P> complete) {
+                return complete.response();
+            }
+            final P input = ((PrepareResult.Ready<P>) prepared).value();
+            final S captured = checkedExecution.ui(() -> checkedSnapshot.apply(input));
+            McpRequestRegistry.throwIfCancelled();
+            return checkedCompute.apply(captured);
+        };
+        return new McpRegisteredTool(
+                definition,
+                effect,
+                McpExecutionAffinity.UI_THREAD,
+                transactionEligible,
+                Objects.requireNonNull(versionSupport, "versionSupport"),
+                isExactSchema(definition.get(OUTPUT_SCHEMA), 0, definitionsOf(definition.get(OUTPUT_SCHEMA))),
+                inProcess,
                 standalone);
     }
 
