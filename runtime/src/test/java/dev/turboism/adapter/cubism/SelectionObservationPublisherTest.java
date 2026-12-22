@@ -364,6 +364,37 @@ class SelectionObservationPublisherTest {
     }
 
     @Test
+    void selectionTransitionPublishesChangeSelectionOperationLifecycleEvents() throws Exception {
+        final MutableHostSource source = new MutableHostSource();
+        harness(source);
+        final List<String> phases = new java.util.concurrent.CopyOnWriteArrayList<>();
+        final CountDownLatch delivered = new CountDownLatch(2);
+        final RuntimeEventBroker.Owner owner = broker.admit("plugin.selection-op");
+        broker.subscribe(owner.key(), dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent.class, event -> {
+            final dev.turboism.sdk.cubism.event.CubismOperationEvent op = event.operation();
+            if (op.operation() == dev.turboism.sdk.cubism.event.CubismOperation.CHANGE_SELECTION) {
+                assertEquals(dev.turboism.sdk.cubism.event.CubismOperationOrigin.HOST_UI, op.origin());
+                if (event instanceof dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent.On) {
+                    phases.add("ON:" + op.subjectId().orElse(""));
+                    delivered.countDown();
+                } else if (event instanceof dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent.After) {
+                    phases.add("AFTER:" + op.subjectId().orElse(""));
+                    delivered.countDown();
+                }
+            }
+        });
+        owner.activate();
+
+        awaitBaselineCommit();
+        source.replaceSelection(List.of("mesh-face"));
+
+        assertTrue(
+                delivered.await(5, TimeUnit.SECONDS),
+                "subscribing to CubismOperationLifecycleEvent must publish CHANGE_SELECTION On and After");
+        assertEquals(List.of("ON:mesh-face", "AFTER:mesh-face"), phases);
+    }
+
+    @Test
     void sessionSourcePollTicksInvokeActiveDocumentOnceAndNeverActiveProject() throws Exception {
         final MutableProjectWorkspace workspace = new MutableProjectWorkspace();
         workspace.openDocument(modelDocument("doc-1", "model-1"));

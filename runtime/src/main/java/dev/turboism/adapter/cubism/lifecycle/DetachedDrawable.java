@@ -85,6 +85,25 @@ final class DetachedDrawable implements Drawable {
         }
     }
 
+    private DetachedDrawable(final ArtMeshId id, final float opacity) {
+        this.id = Objects.requireNonNull(id, "id");
+        this.opacity = opacity;
+        constantFlag = DetachedValue.unavailable("constantFlag");
+        dynamicFlag = DetachedValue.unavailable("dynamicFlag");
+        blendMode = DetachedValue.unavailable("blendMode");
+        textureIndex = DetachedValue.unavailable("textureIndex");
+        drawOrder = 0;
+        renderOrder = DetachedValue.unavailable("renderOrder");
+        multiplyColor = DetachedValue.unavailable("multiplyColor");
+        screenColor = DetachedValue.unavailable("screenColor");
+        parentPartIndex = -1;
+        parentDeformerIndex = -1;
+    }
+
+    static DetachedDrawable observed(final ArtMeshId id, final float opacity) {
+        return new DetachedDrawable(id, opacity);
+    }
+
     static DetachedDrawable capture(final Drawable drawable, final float opacity) {
         return new DetachedDrawable(Objects.requireNonNull(drawable, "drawable"), opacity);
     }

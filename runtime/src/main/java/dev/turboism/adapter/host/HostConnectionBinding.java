@@ -150,7 +150,26 @@ final class HostConnectionBinding {
             admittedCapabilities = admittedCapabilities(descriptor.verificationEvidence());
             activeProviders = providers;
             workspaceLayoutCoordinator = candidate.workspaceLayoutCoordinator();
-            objectContextMenuHandler = candidate.objectContextMenuHandler(editorUiGeneration);
+            final dev.turboism.ui.context.NativeObjectContextMenuBridge.Handler delegateHandler =
+                    candidate.objectContextMenuHandler(editorUiGeneration);
+            objectContextMenuHandler = delegateHandler == null
+                    ? null
+                    : (menu, location, source) -> {
+                        if (menu != null && location != null && source != null) {
+                            try {
+                                coordinators
+                                        .editorObjectLifecycle()
+                                        .semantic()
+                                        .publishObserved(
+                                                dev.turboism.sdk.cubism.event.CubismOperation.OPEN_CONTEXT_MENU,
+                                                dev.turboism.sdk.cubism.event.CubismOperationOrigin.HOST_UI,
+                                                Optional.of(location.name()));
+                            } catch (Throwable failure) {
+                                dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(failure);
+                            }
+                        }
+                        return delegateHandler.augment(menu, location, source);
+                    };
             parameterPointMenuHandler = candidate.parameterPointMenuHandler(editorUiGeneration);
         }
         coordinators.editorUiLifecycle().ready(editorUiGeneration, providers.readyFamilies());
