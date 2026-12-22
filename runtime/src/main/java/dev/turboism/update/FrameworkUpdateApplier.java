@@ -3,7 +3,6 @@ package dev.turboism.update;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import dev.turboism.core.io.DurableFile;
-import dev.turboism.core.io.PublishGuard;
 import dev.turboism.core.io.WriteOptions;
 import java.io.IOException;
 import java.io.InputStream;
@@ -109,25 +108,6 @@ final class FrameworkUpdateApplier {
 
     private static final int MAX_RECEIPT_DOCUMENT_BYTES =
             Math.max(UpdateManifest.MAX_MANIFEST_BYTES, UpdateManifestVerifier.MAX_ENVELOPE_BYTES);
-
-    /** Receipt index state is private: owner-only before the first byte, on every platform. */
-    private static final WriteOptions PRIVATE_WRITE =
-            WriteOptions.DEFAULT.withPermissions(WriteOptions.Permissions.OWNER_ONLY);
-
-    /**
-     * Windows keeps the receipt index's historical owner/SYSTEM/Administrators DACL. The staged file is
-     * already owner-only, and this widens it to exactly the trusted principals the pre-migration code
-     * applied before the bytes were written, never to an inherited temp-directory DACL.
-     */
-    private static final PublishGuard PRIVATE_ACL = new PublishGuard() {
-        @Override
-        public void beforePublish(final Path staged, final Path target) {}
-
-        @Override
-        public void afterPublish(final Path staged, final Path target) throws IOException {
-            restrictAclIfWindows(target);
-        }
-    };
 
     /** Test seam: invoked at named points so tests can simulate a crash or lock at any step. */
     @FunctionalInterface
@@ -327,7 +307,7 @@ final class FrameworkUpdateApplier {
             Files.createDirectories(backupDir);
             if (hasPreviousReceipt) {
                 final Path receiptBackup = backupDir.resolve(RECEIPT_INDEX_BACKUP_NAME);
-                writePrivateAtomic(receiptBackup, readReceiptState(receipt.indexPath(), MAX_RECEIPT_INDEX_BYTES));
+                writeAtomic(receiptBackup, readReceiptState(receipt.indexPath(), MAX_RECEIPT_INDEX_BYTES));
                 // The signed documents now live at one fixed path, so they are mutable installation
                 // state: a rollback must restore the previous bytes instead of leaving a receipt that
                 // describes an update the installation no longer contains.
@@ -339,8 +319,7 @@ final class FrameworkUpdateApplier {
                     if (!Files.isRegularFile(current, LinkOption.NOFOLLOW_LINKS)) {
                         throw new IOException("Previously authenticated receipt document is missing: " + name);
                     }
-                    writePrivateAtomic(
-                            documentBackup.resolve(name), readReceiptState(current, MAX_RECEIPT_DOCUMENT_BYTES));
+                    writeAtomic(documentBackup.resolve(name), readReceiptState(current, MAX_RECEIPT_DOCUMENT_BYTES));
                 }
             }
             if (identityAttributes != null) {
@@ -371,7 +350,7 @@ final class FrameworkUpdateApplier {
             if (receipt != null) {
                 receipt.publishDocuments();
                 faults.hit("before-receipt-index");
-                writePrivateAtomic(receipt.indexPath(), receipt.index());
+                writeAtomic(receipt.indexPath(), receipt.index());
                 faults.hit("after-receipt-index");
             }
             faults.hit("before-installed-build");
@@ -839,23 +818,14 @@ final class FrameworkUpdateApplier {
         DurableFile.at(target).withOptions(ATOMIC_WRITE).replace(bytes);
     }
 
-    /** Receipt index state (live index, its rollback backup, or its restore) is private: on Windows an inherited
-     * temp-directory DACL would otherwise survive an atomic rename, so the staged file is owner-only before it holds
-     * a byte and the trusted-principal DACL is applied before the directory entry is forced. Never used for the
-     * non-private journal. */
-    private static void writePrivateAtomic(final Path target, final byte[] bytes) throws IOException {
-        DurableFile.at(target).withOptions(PRIVATE_WRITE).guardedBy(PRIVATE_ACL).replace(bytes);
-    }
-
-    /** Restores one previous receipt state file from its rollback backup via a private atomic publication, so a wide
-     * ACL inherited from the work directory can never be exposed on the live path, even if publication later fails. */
+    /** Restores one previous receipt state file from its rollback backup through atomic publication. */
     private void restoreReceiptIndex(final Path backup, final Path index, final int limit) throws IOException {
         FrameworkUpdateCache.installationAncestors(backup.getParent());
         requirePlainDirectories(index.getParent());
         if (!Files.isRegularFile(backup, LinkOption.NOFOLLOW_LINKS)) {
             throw new IOException("Backup missing during rollback: " + index.getFileName());
         }
-        writePrivateAtomic(index, readReceiptState(backup, limit));
+        writeAtomic(index, readReceiptState(backup, limit));
     }
 
     /** Fixed location of the active signed receipt documents; the index names no digest. */
@@ -869,13 +839,6 @@ final class FrameworkUpdateApplier {
             final byte[] bytes = input.readNBytes(limit + 1);
             if (bytes.length > limit) throw new IOException("Oversized receipt state");
             return bytes;
-        }
-    }
-
-    /** POSIX keeps private state via owner-only mode bits; Windows needs an explicit restrictive DACL instead. */
-    private static void restrictAclIfWindows(final Path path) throws IOException {
-        if (!Files.getFileStore(path).supportsFileAttributeView("posix")) {
-            FrameworkUpdateCache.restrictAcl(path);
         }
     }
 

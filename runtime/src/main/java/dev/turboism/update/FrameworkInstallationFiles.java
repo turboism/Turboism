@@ -6,9 +6,6 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
-import java.nio.file.attribute.AclEntry;
-import java.nio.file.attribute.AclEntryType;
-import java.nio.file.attribute.AclFileAttributeView;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.UserPrincipal;
@@ -28,7 +25,7 @@ interface FrameworkInstallationFiles extends AutoCloseable {
     @Override
     default void close() throws IOException {}
 
-    /** Portable default: POSIX permission bits, or ACL checks where the file store has no POSIX view. */
+    /** Returns the portable reader with structural, ownership, and POSIX lock-down checks. */
     static FrameworkInstallationFiles system(final Path root) throws IOException {
         return new Local(root);
     }
@@ -40,12 +37,10 @@ interface FrameworkInstallationFiles extends AutoCloseable {
     void verify(UpdateManifestEntry entry) throws IOException, InterruptedException;
 
     /**
-     * Static admission, not a sandbox against concurrent same-user directory replacement. Every read re-hashes
-     * bytes against the signed receipt, so the checks here are defence in depth, not the source of authority.
+     * Enforces static file-shape and ownership checks before every signed-receipt hash verification.
      *
-     * <p>Windows: installation files are checked for ownership, regular-file/non-reparse shape and identity
-     * stability only. Cubism installations commonly grant Authenticated Users modify rights, so rejecting
-     * writable payload would make updates impossible; the receipt state itself must still be private.
+     * <p>On Windows, this reader verifies ownership, regular-file shape, and identity stability.
+     * It omits filesystem privacy checks so inherited Windows ACLs cannot block self-update.
      */
     final class Local implements FrameworkInstallationFiles {
         private final Path root;
@@ -58,19 +53,16 @@ interface FrameworkInstallationFiles extends AutoCloseable {
             chain(root);
             final var store = Files.getFileStore(root);
             posix = store.supportsFileAttributeView("posix") && store.supportsFileAttributeView("unix");
-            if (!posix && !store.supportsFileAttributeView("acl")) {
-                throw new IOException("Receipt loader requires POSIX permissions or ACL support");
-            }
             owner = Files.getOwner(root, LinkOption.NOFOLLOW_LINKS);
             adminOwnerActiveUser =
                     posix ? Optional.empty() : PrivateAclSupport.currentUserIfOwnerIsAdministrators(root, owner);
-            permissions(root, false, true);
+            permissions(root, true);
         }
 
         @Override
         public String rootIdentity() throws IOException {
             chain(root);
-            permissions(root, false, true);
+            permissions(root, true);
             final String identity;
             if (posix) {
                 final var attrs = Files.readAttributes(root, "unix:dev,ino", LinkOption.NOFOLLOW_LINKS);
@@ -87,13 +79,13 @@ interface FrameworkInstallationFiles extends AutoCloseable {
         @Override
         public byte[] document(final Path path, final int limit) throws IOException, InterruptedException {
             interrupted();
-            final BasicFileAttributes before = file(path, true);
+            final BasicFileAttributes before = file(path);
             if (before.size() == 0 || before.size() > limit) throw new IOException("Receipt document size invalid");
             final byte[] bytes;
             try (InputStream input = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS)) {
                 bytes = input.readNBytes(limit + 1);
             }
-            stable(before, file(path, true));
+            stable(before, file(path));
             if (bytes.length != before.size()) throw new IOException("Receipt changed during read");
             interrupted();
             return bytes;
@@ -103,21 +95,21 @@ interface FrameworkInstallationFiles extends AutoCloseable {
         public void verify(final UpdateManifestEntry entry) throws IOException, InterruptedException {
             interrupted();
             final Path path = root.resolve(entry.relativePath());
-            final BasicFileAttributes before = file(path, false);
+            final BasicFileAttributes before = file(path);
             if (before.size() != entry.bytes()
                     || !FrameworkUpdateCache.hash(path, entry.bytes()).equals(entry.sha256())) {
                 throw new IOException("Installed bytes conflict with signed receipt");
             }
-            stable(before, file(path, false));
+            stable(before, file(path));
             interrupted();
         }
 
-        private BasicFileAttributes file(final Path path, final boolean receipt) throws IOException {
+        private BasicFileAttributes file(final Path path) throws IOException {
             if (!path.startsWith(root) || path.equals(root)) throw new IOException("Receipt path outside installation");
             chain(path.getParent());
             Path directory = path.getParent();
             while (directory.startsWith(root)) {
-                permissions(directory, receipt && !directory.equals(root), true);
+                permissions(directory, true);
                 if (directory.equals(root)) break;
                 directory = directory.getParent();
             }
@@ -129,27 +121,15 @@ interface FrameworkInstallationFiles extends AutoCloseable {
                     || !FrameworkUpdateCache.singleLink(path)) {
                 throw new IOException("Unsafe installation file or alias");
             }
-            permissions(path, receipt, false);
+            permissions(path, false);
             return attributes;
         }
 
-        private void permissions(final Path path, final boolean privateState, final boolean directory)
-                throws IOException {
+        private void permissions(final Path path, final boolean directory) throws IOException {
             final UserPrincipal pathOwner = Files.getOwner(path, LinkOption.NOFOLLOW_LINKS);
             if (!PrivateAclSupport.isCompatibleChildOwner(posix, pathOwner, owner, adminOwnerActiveUser))
                 throw new IOException("Installation owner mismatch");
-            if (!posix) {
-                if (privateState) {
-                    for (final AclEntry entry : Files.getFileAttributeView(
-                                    path, AclFileAttributeView.class, LinkOption.NOFOLLOW_LINKS)
-                            .getAcl()) {
-                        if (entry.type() == AclEntryType.ALLOW && !trusted(entry)) {
-                            throw new IOException("Receipt state is not private");
-                        }
-                    }
-                }
-                return;
-            }
+            if (!posix) return;
             final Set<PosixFilePermission> permissions = Files.getPosixFilePermissions(path, LinkOption.NOFOLLOW_LINKS);
             if (permissions.contains(PosixFilePermission.GROUP_WRITE)
                     || permissions.contains(PosixFilePermission.OTHERS_WRITE)
@@ -157,15 +137,6 @@ interface FrameworkInstallationFiles extends AutoCloseable {
                     || directory && !permissions.contains(PosixFilePermission.OWNER_EXECUTE)) {
                 throw new IOException("Unsafe installation permissions");
             }
-            if (privateState
-                    && !permissions.equals(java.nio.file.attribute.PosixFilePermissions.fromString(
-                            directory ? "rwx------" : "rw-------"))) {
-                throw new IOException("Receipt state is not private");
-            }
-        }
-
-        private boolean trusted(final AclEntry entry) {
-            return PrivateAclSupport.isTrustedPrivatePrincipal(entry.principal(), owner, adminOwnerActiveUser);
         }
 
         private static void chain(final Path path) throws IOException {
