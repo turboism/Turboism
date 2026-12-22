@@ -320,7 +320,8 @@ final class SceneTableHostOperationsTest {
                     fixture.table.getClientProperty(SceneTableHostOperations.VIEW_ONLY_REASON_PROPERTY),
                     "view-only reason must be sort");
             assertTrue(
-                    String.valueOf(fixture.table.getToolTipText()).contains("View only (sorted)"),
+                    String.valueOf(fixture.table.getToolTipText())
+                            .contains(SceneTableText.text(java.util.Locale.getDefault(), "view_only.badge.sort")),
                     "table tooltip must explain temporary sorted view");
 
             // Attempting to drag while sorted must NOT commit an authoritative move.
@@ -383,7 +384,8 @@ final class SceneTableHostOperationsTest {
                     fixture.table.getClientProperty(SceneTableHostOperations.VIEW_ONLY_REASON_PROPERTY),
                     "view-only reason must be filter");
             assertTrue(
-                    String.valueOf(fixture.table.getToolTipText()).contains("View only (filtered)"),
+                    String.valueOf(fixture.table.getToolTipText())
+                            .contains(SceneTableText.text(java.util.Locale.getDefault(), "view_only.badge.filter")),
                     "table tooltip must explain temporary filtered view");
 
             // Clear filter -> clears view-only indicator.

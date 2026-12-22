@@ -800,7 +800,7 @@ public final class ParameterLockPlugin implements CubismPlugin {
             final CompletableFuture<Void> ready = activationReady;
             // Execute disk IO off the EDT so parameter writes never block UI threads.
             try {
-                ready.thenComposeAsync(ignored -> storage.load(key), asyncExecutor)
+                ready.thenComposeAsync(ignored -> storage.load(key, modelGuid), asyncExecutor)
                         .thenAcceptAsync(
                                 data -> {
                                     final Set<String> candidateIds =

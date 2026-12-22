@@ -118,6 +118,30 @@ class ParameterLockStorageTest {
     }
 
     @Test
+    void fileScopedLoadFallsBackToLegacyModelGuidUntilFileScopedSnapshotExists() throws Exception {
+        final String legacyGuid = "legacy-model-guid";
+        final String fileScope = "file:project/hero.cmo3";
+        assertTrue(lockStorage
+                .save(ParameterLockData.of(legacyGuid, Set.of("ParamAngleX")))
+                .toCompletableFuture()
+                .get(5, TimeUnit.SECONDS));
+
+        final ParameterLockData migrated =
+                lockStorage.load(fileScope, legacyGuid).toCompletableFuture().get(5, TimeUnit.SECONDS);
+        assertEquals(fileScope, migrated.modelGuid());
+        assertEquals(Set.of("ParamAngleX"), migrated.lockedParameterIds());
+
+        // Saving an explicit empty file-scoped set overrides legacy fallback.
+        assertTrue(lockStorage
+                .save(ParameterLockData.of(fileScope, Set.of()))
+                .toCompletableFuture()
+                .get(5, TimeUnit.SECONDS));
+        final ParameterLockData isolated =
+                lockStorage.load(fileScope, legacyGuid).toCompletableFuture().get(5, TimeUnit.SECONDS);
+        assertTrue(isolated.lockedParameterIds().isEmpty());
+    }
+
+    @Test
     void malformedJsonReturnsEmptyDataAndLogsWarning() throws Exception {
         final String guid = "corrupted-model";
         final StoragePath path = ParameterLockStorage.storagePathFor(guid);

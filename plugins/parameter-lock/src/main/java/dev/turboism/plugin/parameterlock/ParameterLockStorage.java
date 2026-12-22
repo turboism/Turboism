@@ -28,6 +28,9 @@ import java.util.concurrent.RejectedExecutionException;
 final class ParameterLockStorage {
 
     private static final int MAX_LOCK_FILE_BYTES = 128 * 1024;
+    private static final String FILE_SCOPE_PREFIX = "file:";
+    private static final String LOCKS_DIR_PREFIX = "locks/";
+    private static final String LOCKS_FILE_SUFFIX = ".json";
     private final PluginStorage storage;
     private final PluginLogger logger;
     private final Executor executor;
@@ -39,53 +42,100 @@ final class ParameterLockStorage {
         this.executor = Objects.requireNonNull(executor, "executor");
     }
 
-    public CompletionStage<ParameterLockData> load(final String modelGuid) {
-        if (modelGuid == null || modelGuid.isBlank()) {
+    public CompletionStage<ParameterLockData> load(final String scopeKey) {
+        return load(scopeKey, null);
+    }
+
+    /**
+     * Loads lock data for {@code scopeKey}, falling back to legacy {@code legacyModelGuid} storage
+     * when no file-scoped snapshot exists yet.
+     */
+    public CompletionStage<ParameterLockData> load(final String scopeKey, final String legacyModelGuid) {
+        if (scopeKey == null || scopeKey.isBlank()) {
             return CompletableFuture.completedFuture(null);
         }
-        final String guid = modelGuid.strip();
-        final StoragePath path = storagePathFor(guid);
+        final String key = scopeKey.strip();
+        final String legacyKey = legacyModelGuid == null ? null : legacyModelGuid.strip();
+        final boolean hasLegacyFallback = legacyKey != null && !legacyKey.isBlank() && !legacyKey.equals(key);
+        final StoragePath path = storagePathFor(key);
         try {
             return storage.readUtf8(path, MAX_LOCK_FILE_BYTES)
-                    .thenApplyAsync(
+                    .thenComposeAsync(
                             result -> {
-                                if (result.value().isEmpty()) {
-                                    return ParameterLockData.empty(guid);
+                                if (result.value().isPresent()) {
+                                    return CompletableFuture.completedFuture(
+                                            parseLoadedData(key, result.value().orElseThrow()));
                                 }
-                                try {
-                                    final var map =
-                                            Json.parseObject(result.value().orElseThrow());
-                                    final ParameterLockData data = ParameterLockData.fromMap(map);
-                                    if (data == null) {
-                                        logger.warn("Null parameter lock data loaded for model: " + guid);
-                                        return ParameterLockData.empty(guid);
-                                    }
-                                    if (data.version() != ParameterLockData.CURRENT_VERSION) {
-                                        logger.warn("Unsupported parameter lock schema version " + data.version()
-                                                + " for model: " + guid);
-                                        return ParameterLockData.empty(guid);
-                                    }
-                                    if (!guid.equals(data.modelGuid())) {
-                                        logger.warn("Model GUID mismatch in lock file: expected " + guid + ", found "
-                                                + data.modelGuid());
-                                        return ParameterLockData.empty(guid);
-                                    }
-                                    return data;
-                                } catch (RuntimeException parseError) {
-                                    logger.warn("Malformed parameter lock file for model " + guid + ": "
-                                            + parseError.getMessage());
-                                    return ParameterLockData.empty(guid);
+                                if (hasLegacyFallback && isMissingResult(result)) {
+                                    return loadLegacySnapshot(key, legacyKey);
                                 }
+                                return CompletableFuture.completedFuture(ParameterLockData.empty(key));
                             },
                             executor)
                     .exceptionally(failure -> {
                         logger.warn(
-                                "Failed reading parameter lock file for model " + guid + ": " + failure.getMessage());
-                        return ParameterLockData.empty(guid);
+                                "Failed reading parameter lock file for model " + key + ": " + failure.getMessage());
+                        return ParameterLockData.empty(key);
                     });
         } catch (RejectedExecutionException rejected) {
-            logger.warn("Failed scheduling parameter lock read for model " + guid + ": " + rejected.getMessage());
-            return CompletableFuture.completedFuture(ParameterLockData.empty(guid));
+            logger.warn("Failed scheduling parameter lock read for model " + key + ": " + rejected.getMessage());
+            return CompletableFuture.completedFuture(ParameterLockData.empty(key));
+        }
+    }
+
+    private CompletionStage<ParameterLockData> loadLegacySnapshot(final String targetScopeKey, final String legacyKey) {
+        final StoragePath legacyPath = storagePathFor(legacyKey);
+        try {
+            return storage.readUtf8(legacyPath, MAX_LOCK_FILE_BYTES)
+                    .thenApplyAsync(
+                            result -> {
+                                if (result.value().isEmpty()) {
+                                    return ParameterLockData.empty(targetScopeKey);
+                                }
+                                final ParameterLockData legacy = parseLoadedData(
+                                        legacyKey, result.value().orElseThrow());
+                                return ParameterLockData.of(targetScopeKey, legacy.lockedParameterIds());
+                            },
+                            executor)
+                    .exceptionally(failure -> {
+                        logger.warn("Failed reading legacy parameter lock file for model " + legacyKey + ": "
+                                + failure.getMessage());
+                        return ParameterLockData.empty(targetScopeKey);
+                    });
+        } catch (RejectedExecutionException rejected) {
+            logger.warn("Failed scheduling legacy parameter lock read for model " + legacyKey + ": "
+                    + rejected.getMessage());
+            return CompletableFuture.completedFuture(ParameterLockData.empty(targetScopeKey));
+        }
+    }
+
+    private static boolean isMissingResult(final dev.turboism.sdk.storage.StorageReadResult<String> result) {
+        return result.error().isEmpty()
+                || result.error().get().code() == dev.turboism.sdk.storage.StorageErrorCode.NOT_FOUND;
+    }
+
+    private ParameterLockData parseLoadedData(final String expectedKey, final String json) {
+        try {
+            final var map = Json.parseObject(json);
+            final ParameterLockData data = ParameterLockData.fromMap(map);
+            if (data == null) {
+                logger.warn("Null parameter lock data loaded for model: " + expectedKey);
+                return ParameterLockData.empty(expectedKey);
+            }
+            if (data.version() != ParameterLockData.CURRENT_VERSION) {
+                logger.warn(
+                        "Unsupported parameter lock schema version " + data.version() + " for model: " + expectedKey);
+                return ParameterLockData.empty(expectedKey);
+            }
+            if (!expectedKey.equals(data.modelGuid())) {
+                logger.warn(
+                        "Model GUID mismatch in lock file: expected " + expectedKey + ", found " + data.modelGuid());
+                return ParameterLockData.empty(expectedKey);
+            }
+            return data;
+        } catch (RuntimeException parseError) {
+            logger.warn("Malformed parameter lock file for model " + expectedKey + ": " + parseError.getMessage());
+            return ParameterLockData.empty(expectedKey);
         }
     }
 
@@ -162,7 +212,7 @@ final class ParameterLockStorage {
             final String normalized =
                     document.filePath().get().normalize().toString().replace('\\', '/');
             if (!normalized.isBlank()) {
-                return "file:" + normalized;
+                return FILE_SCOPE_PREFIX + normalized;
             }
         }
         if (modelGuid == null || modelGuid.isBlank()) {
@@ -173,7 +223,7 @@ final class ParameterLockStorage {
 
     static StoragePath storagePathFor(final String scopeKey) {
         final String sha256 = sha256Hex(scopeKey);
-        return new StoragePath(StorageRoot.STATE, "locks/" + sha256 + ".json");
+        return new StoragePath(StorageRoot.STATE, LOCKS_DIR_PREFIX + sha256 + LOCKS_FILE_SUFFIX);
     }
 
     static String sha256Hex(final String text) {

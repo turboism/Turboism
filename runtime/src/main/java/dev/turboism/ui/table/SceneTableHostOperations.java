@@ -809,6 +809,13 @@ public final class SceneTableHostOperations
         updateViewOnlyIndicator();
     }
 
+    private static final String VIEW_ONLY_BADGE_SORT_KEY = "view_only.badge.sort";
+    private static final String VIEW_ONLY_BADGE_FILTER_KEY = "view_only.badge.filter";
+    private static final String VIEW_ONLY_BADGE_SORT_FILTER_KEY = "view_only.badge.sort_filter";
+    private static final String VIEW_ONLY_TOOLTIP_KEY = "view_only.tooltip";
+    private static final String VIEW_ONLY_REASON_SORT_FILTER = "sort+filter";
+    private static final String VIEW_ONLY_REASON_SORT = "sort";
+
     private void updateViewOnlyIndicator() {
         final JTable currentTable = table;
         if (detaching || currentTable == null) return;
@@ -823,13 +830,15 @@ public final class SceneTableHostOperations
             toolTipsCaptured = true;
         }
         if (viewOnly) {
-            final String badgeText =
+            final Locale locale = Locale.getDefault();
+            final String badgeKey =
                     switch (reason) {
-                        case "sort+filter" -> "View only (sorted & filtered)";
-                        case "sort" -> "View only (sorted)";
-                        default -> "View only (filtered)";
+                        case VIEW_ONLY_REASON_SORT_FILTER -> VIEW_ONLY_BADGE_SORT_FILTER_KEY;
+                        case VIEW_ONLY_REASON_SORT -> VIEW_ONLY_BADGE_SORT_KEY;
+                        default -> VIEW_ONLY_BADGE_FILTER_KEY;
                     };
-            final String tip = badgeText + " — temporary view; .can3 scene order is unchanged.";
+            final String badgeText = SceneTableText.text(locale, badgeKey);
+            final String tip = SceneTableText.format(locale, VIEW_ONLY_TOOLTIP_KEY, badgeText);
             currentTable.setToolTipText(tip);
             if (header != null) header.setToolTipText(tip);
             if (viewOnlyOverlay == null) {
@@ -1049,11 +1058,25 @@ public final class SceneTableHostOperations
     }
 
     /**
-     * Commits an authoritative {@code contentSceneDocs} reorder inside Cubism's native Undo
-     * envelope when available, marks the animation document dirty, and refreshes the project.
+     * Commits an authoritative scene reorder to both {@code CAnimation._scenes} (persisted in
+     * {@code .can3}) and {@code contentSceneDocs} inside Cubism's native Undo envelope, marks the
+     * animation document modified, and refreshes the project.
      */
     private enum NativeSceneReorderCommitter implements AuthoritativeReorderCommitter {
         INSTANCE;
+
+        private static final String METHOD_GET_CURRENT_EDIT_MODE = "getCurrentEditMode";
+        private static final String METHOD_BEGIN_EDIT = "beginEdit";
+        private static final String METHOD_END_EDIT = "endEdit";
+        private static final String METHOD_ADD_EDIT = "addEdit";
+        private static final String METHOD_ADD_UNDO_REDO_LISTENER = "addUndoRedoListener";
+        private static final String METHOD_GET_ANIMATION = "getAnimation";
+        private static final String METHOD_GET_SCENES = "get_scenes";
+        private static final String METHOD_UPDATE_PROJECT = "updateProject";
+        private static final String METHOD_UPDATE_ALL_DOCS_MODIFIED = "updateLastModifiedTimeOfAllDocs";
+        private static final String METHOD_UPDATE_LAST_MODIFIED = "updateLastModifiedTime";
+        private static final String METHOD_UPDATE_MODIFIED_FALLBACK = "updateModified";
+        private static final String METHOD_SET_MODIFIED_FALLBACK = "setModified";
 
         @Override
         public boolean commit(
@@ -1066,17 +1089,34 @@ public final class SceneTableHostOperations
                 final Runnable onUndoRedo) {
             final Object completePack = bindings.controllerCompletePack(palette);
             final Object sceneDoc = resolveSceneDocument(completePack, liveSceneDocs, bindings);
-            final Object editMode = sceneDoc == null ? null : invokeNoArg(sceneDoc, "getCurrentEditMode");
+            final List<Object> animationScenes = resolveAnimationScenes(content);
+            final List<Object> afterSources =
+                    animationScenes == null ? null : projectSceneSources(afterOrder, animationScenes, bindings);
+            final Object editMode = sceneDoc == null ? null : invokeNoArg(sceneDoc, METHOD_GET_CURRENT_EDIT_MODE);
             Object editGroup = null;
             if (editMode != null) {
-                editGroup =
-                        invokeMethod(editMode, "beginEdit", new Class<?>[] {String.class}, UNDO_LABEL_REORDER_SCENES);
+                editGroup = invokeMethod(
+                        editMode, METHOD_BEGIN_EDIT, new Class<?>[] {String.class}, UNDO_LABEL_REORDER_SCENES);
             }
             boolean completed = false;
             try {
                 if (editGroup != null) {
-                    registerUndoEntry(
-                            editGroup, liveSceneDocs, beforeOrder, afterOrder, completePack, sceneDoc, onUndoRedo);
+                    final boolean undoRegistered = registerUndoEntry(
+                            editGroup,
+                            content,
+                            liveSceneDocs,
+                            animationScenes,
+                            completePack,
+                            sceneDoc,
+                            bindings,
+                            onUndoRedo);
+                    if (!undoRegistered) {
+                        return false;
+                    }
+                }
+                if (animationScenes != null && afterSources != null) {
+                    animationScenes.clear();
+                    animationScenes.addAll(afterSources);
                 }
                 liveSceneDocs.clear();
                 liveSceneDocs.addAll(afterOrder);
@@ -1105,70 +1145,145 @@ public final class SceneTableHostOperations
             return null;
         }
 
-        private static void registerUndoEntry(
-                final Object editGroup,
+        @SuppressWarnings("unchecked")
+        private static List<Object> resolveAnimationScenes(final Object content) {
+            final Object animation = invokeNoArg(content, METHOD_GET_ANIMATION);
+            final Object scenes = animation == null ? null : invokeNoArg(animation, METHOD_GET_SCENES);
+            return scenes instanceof List<?> list ? (List<Object>) list : null;
+        }
+
+        private static List<Object> projectSceneSources(
+                final List<Object> orderedDocs,
+                final List<Object> liveSources,
+                final SceneTableHostProfile.Bound bindings) {
+            final List<Object> sources = new ArrayList<>(orderedDocs.size());
+            for (final Object doc : orderedDocs) {
+                final Object source = bindings.documentSceneSource(doc);
+                if (source == null || !liveSources.contains(source)) {
+                    return null;
+                }
+                sources.add(source);
+            }
+            return sources.size() == liveSources.size() ? sources : null;
+        }
+
+        private static void syncSceneDocsToSources(
                 final List<Object> liveSceneDocs,
-                final List<Object> beforeOrder,
-                final List<Object> afterOrder,
+                final List<Object> liveSources,
+                final SceneTableHostProfile.Bound bindings) {
+            final Map<Object, Object> docBySource = new java.util.IdentityHashMap<>(liveSceneDocs.size());
+            for (final Object doc : liveSceneDocs) {
+                final Object source = bindings.documentSceneSource(doc);
+                if (source != null) {
+                    docBySource.put(source, doc);
+                }
+            }
+            final List<Object> reorderedDocs = new ArrayList<>(liveSceneDocs.size());
+            for (final Object source : liveSources) {
+                final Object doc = docBySource.remove(source);
+                if (doc != null) {
+                    reorderedDocs.add(doc);
+                }
+            }
+            for (final Object doc : liveSceneDocs) {
+                if (!reorderedDocs.contains(doc)) {
+                    reorderedDocs.add(doc);
+                }
+            }
+            liveSceneDocs.clear();
+            liveSceneDocs.addAll(reorderedDocs);
+        }
+
+        private static boolean registerUndoEntry(
+                final Object editGroup,
+                final Object content,
+                final List<Object> liveSceneDocs,
+                final List<Object> animationScenes,
                 final Object completePack,
                 final Object sceneDoc,
+                final SceneTableHostProfile.Bound bindings,
                 final Runnable onUndoRedo) {
             try {
                 final ClassLoader loader = editGroup.getClass().getClassLoader();
                 final Class<?> undoBase = Class.forName(CubismSceneTableProfile.UNDOABLE_CLASS, false, loader);
                 final Object undoable = createReversibleUndo(
-                        loader, undoBase, liveSceneDocs, beforeOrder, afterOrder, completePack, sceneDoc, onUndoRedo);
-                if (undoable != null) {
-                    final java.lang.reflect.Method addEdit =
-                            editGroup.getClass().getMethod("addEdit", undoBase, boolean.class);
-                    addEdit.invoke(editGroup, undoable, Boolean.TRUE);
+                        loader, content, liveSceneDocs, animationScenes, completePack, sceneDoc, bindings, onUndoRedo);
+                if (undoable == null) {
+                    return false;
                 }
-            } catch (Exception | LinkageError ignored) {
-                // Optional native Undo attachment; authoritative list mutation still proceeds.
+                final java.lang.reflect.Method addEdit =
+                        editGroup.getClass().getMethod(METHOD_ADD_EDIT, undoBase, boolean.class);
+                final Object result = addEdit.invoke(editGroup, undoable, Boolean.TRUE);
+                return !Boolean.FALSE.equals(result);
+            } catch (Exception | LinkageError failure) {
+                return false;
             }
         }
 
         private static Object createReversibleUndo(
                 final ClassLoader loader,
-                final Class<?> undoBase,
+                final Object content,
                 final List<Object> liveSceneDocs,
-                final List<Object> beforeOrder,
-                final List<Object> afterOrder,
+                final List<Object> animationScenes,
                 final Object completePack,
                 final Object sceneDoc,
+                final SceneTableHostProfile.Bound bindings,
                 final Runnable onUndoRedo) {
+            // Prefer ListUndo on CAnimation._scenes because CSceneSource implements ICopyable and
+            // ListUndo preserves live element references without triggering SimpleUndo's CArrayList warning.
+            if (animationScenes instanceof ArrayList<?>) {
+                try {
+                    final Class<?> listUndo = Class.forName(CubismSceneTableProfile.LIST_UNDO_CLASS, false, loader);
+                    final java.lang.reflect.Constructor<?> ctor =
+                            listUndo.getConstructor(String.class, ArrayList.class);
+                    final Object undo = ctor.newInstance(UNDO_LABEL_REORDER_SCENES, animationScenes);
+                    attachUndoListener(undo, () -> {
+                        syncSceneDocsToSources(liveSceneDocs, animationScenes, bindings);
+                        markDirtyAndRefresh(completePack, content, sceneDoc);
+                        onUndoRedo.run();
+                    });
+                    return undo;
+                } catch (Exception | LinkageError ignored) {
+                    // Fall through to SimpleUndo only for non-CArrayList copyable targets.
+                }
+            }
             try {
                 final Class<?> simpleUndo = Class.forName(CubismSceneTableProfile.SIMPLE_UNDO_CLASS, false, loader);
                 final Class<?> copyable = Class.forName(CubismSceneTableProfile.COPYABLE_CLASS, false, loader);
-                if (copyable.isInstance(liveSceneDocs)) {
+                final boolean isCArrayList = CubismSceneTableProfile.C_ARRAY_LIST_CLASS.equals(
+                        liveSceneDocs.getClass().getName());
+                if (!isCArrayList && copyable.isInstance(liveSceneDocs)) {
                     for (java.lang.reflect.Constructor<?> ctor : simpleUndo.getConstructors()) {
                         final Class<?>[] params = ctor.getParameterTypes();
                         if (params.length == 3 && params[0] == String.class && params[1].isAssignableFrom(copyable)) {
                             final Object undo = ctor.newInstance(UNDO_LABEL_REORDER_SCENES, liveSceneDocs, null);
-                            attachUndoListener(undo, completePack, sceneDoc, onUndoRedo);
+                            attachUndoListener(undo, () -> {
+                                markDirtyAndRefresh(completePack, content, sceneDoc);
+                                onUndoRedo.run();
+                            });
                             return undo;
                         }
                     }
                 }
             } catch (Exception | LinkageError ignored) {
-                // Fall through when SimpleUndo or ICopyable is not applicable.
+                // Fail closed when neither ListUndo nor safe SimpleUndo applies.
             }
             return null;
         }
 
-        private static void attachUndoListener(
-                final Object undo, final Object completePack, final Object sceneDoc, final Runnable onUndoRedo) {
+        private static void attachUndoListener(final Object undo, final Runnable callback) {
             try {
                 for (java.lang.reflect.Method method : undo.getClass().getMethods()) {
-                    if (!method.getName().equals("addUndoRedoListener") || method.getParameterCount() != 1) continue;
+                    if (!method.getName().equals(METHOD_ADD_UNDO_REDO_LISTENER) || method.getParameterCount() != 1) {
+                        continue;
+                    }
                     final Class<?> listenerType = method.getParameterTypes()[0];
                     if (!listenerType.isInterface()) continue;
                     final Object proxy = java.lang.reflect.Proxy.newProxyInstance(
                             listenerType.getClassLoader(),
                             new Class<?>[] {listenerType},
                             (ignoredProxy, ignoredMethod, ignoredArgs) -> {
-                                markDirtyAndRefresh(completePack, null, sceneDoc);
-                                onUndoRedo.run();
+                                callback.run();
                                 return null;
                             });
                     method.invoke(undo, proxy);
@@ -1182,19 +1297,22 @@ public final class SceneTableHostOperations
         private static void markDirtyAndRefresh(
                 final Object completePack, final Object content, final Object sceneDoc) {
             if (completePack != null) {
-                invokeNoArg(completePack, "updateProject");
-            }
-            if (sceneDoc != null) {
-                invokeNoArg(sceneDoc, "updateModified");
+                invokeNoArg(completePack, METHOD_UPDATE_PROJECT);
             }
             if (content != null) {
-                invokeMethod(content, "setModified", new Class<?>[] {boolean.class}, Boolean.TRUE);
+                if (invokeNoArg(content, METHOD_UPDATE_ALL_DOCS_MODIFIED) == null) {
+                    invokeMethod(content, METHOD_SET_MODIFIED_FALLBACK, new Class<?>[] {boolean.class}, Boolean.TRUE);
+                }
+            }
+            if (sceneDoc != null) {
+                invokeNoArg(sceneDoc, METHOD_UPDATE_LAST_MODIFIED);
+                invokeNoArg(sceneDoc, METHOD_UPDATE_MODIFIED_FALLBACK);
             }
         }
 
         private static void endEdit(final Object editMode, final boolean cancel) {
             for (java.lang.reflect.Method method : editMode.getClass().getMethods()) {
-                if (!method.getName().equals("endEdit")) continue;
+                if (!method.getName().equals(METHOD_END_EDIT)) continue;
                 final Class<?>[] params = method.getParameterTypes();
                 try {
                     if (params.length == 2 && (params[0] == boolean.class || params[0] == Boolean.class)) {
@@ -1238,6 +1356,19 @@ public final class SceneTableHostOperations
         private static final java.awt.Color BADGE_FG = new java.awt.Color(42, 28, 4);
 
         private final JTable table;
+        private final java.awt.event.ComponentAdapter resizeListener = new java.awt.event.ComponentAdapter() {
+            @Override
+            public void componentResized(final java.awt.event.ComponentEvent event) {
+                syncBounds();
+            }
+
+            @Override
+            public void componentMoved(final java.awt.event.ComponentEvent event) {
+                syncBounds();
+            }
+        };
+        private javax.swing.JLayeredPane attachedLayered;
+        private boolean tableListenerAttached;
         private String badgeText = "";
 
         ViewOnlyOverlay(final JTable table) {
@@ -1262,6 +1393,14 @@ public final class SceneTableHostOperations
         void detach() {
             badgeText = "";
             setVisible(false);
+            if (tableListenerAttached) {
+                table.removeComponentListener(resizeListener);
+                tableListenerAttached = false;
+            }
+            if (attachedLayered != null) {
+                attachedLayered.removeComponentListener(resizeListener);
+                attachedLayered = null;
+            }
             if (getParent() != null) {
                 getParent().remove(this);
             }
@@ -1271,11 +1410,27 @@ public final class SceneTableHostOperations
             final javax.swing.JRootPane root = SwingUtilities.getRootPane(table);
             final javax.swing.JLayeredPane layered = root == null ? null : root.getLayeredPane();
             if (layered == null) return;
-            if (getParent() != layered) {
+            if (!tableListenerAttached) {
+                table.addComponentListener(resizeListener);
+                tableListenerAttached = true;
+            }
+            if (attachedLayered != layered) {
+                if (attachedLayered != null) {
+                    attachedLayered.removeComponentListener(resizeListener);
+                }
                 if (getParent() != null) getParent().remove(this);
                 layered.add(this, javax.swing.JLayeredPane.PALETTE_LAYER);
+                layered.addComponentListener(resizeListener);
+                attachedLayered = layered;
             }
+            syncBounds();
+        }
+
+        private void syncBounds() {
+            final javax.swing.JLayeredPane layered = attachedLayered;
+            if (layered == null) return;
             setBounds(0, 0, layered.getWidth(), layered.getHeight());
+            repaint();
         }
 
         @Override
