@@ -8,10 +8,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.plugin.PluginDescriptor;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -154,7 +156,12 @@ final class PythonPluginManifestReaderTest {
         final Path symlinkPlugin = pluginsRoot.resolve("symlink-vendor");
         Files.createDirectories(symlinkPlugin);
         Files.writeString(symlinkPlugin.resolve("main.py"), "def init(ctx): pass\n", StandardCharsets.UTF_8);
-        Files.createSymbolicLink(symlinkPlugin.resolve("vendor"), outsideDir);
+        try {
+            Files.createSymbolicLink(symlinkPlugin.resolve("vendor"), outsideDir);
+        } catch (FileSystemException | UnsupportedOperationException unsupported) {
+            Assumptions.assumeTrue(
+                    false, "Filesystem does not allow creating symbolic links: " + unsupported.getMessage());
+        }
         Files.writeString(symlinkPlugin.resolve("plugin.json"), """
                 {
                   "schemaVersion": 2,
