@@ -42,7 +42,6 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 
@@ -80,7 +79,7 @@ public final class AtlasPolygonHostValidationPlugin implements TurboismPlugin {
     private static final long LOG_MARKER_TIMEOUT_MILLIS = 60_000L;
 
     private static final String CALLBACK_KEY =
-        "dev.turboism.texture-atlas.auto-layout.callback";
+        "dev.turboism.texture-atlas.auto-layout.runtime-ingress";
     private static final String OBSERVER_KEY =
         "dev.turboism.texture-atlas.dialog.validation-observer";
     private static final String ALGORITHM_KEY =
@@ -207,9 +206,9 @@ public final class AtlasPolygonHostValidationPlugin implements TurboismPlugin {
 
         final Object callback = System.getProperties().get(CALLBACK_KEY);
         recordAssertion("callback.installed",
-            "BooleanSupplier registered at " + CALLBACK_KEY,
+            "Predicate registered at " + CALLBACK_KEY,
             callback == null ? "absent" : callback.getClass().getName(),
-            callback instanceof BooleanSupplier ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
+            callback instanceof Predicate<?> ? ProbeTerminal.PASS : ProbeTerminal.FAIL);
 
         installDialogObserver();
         System.getProperties().put(ALGORITHM_KEY, ALGORITHM_DALSOO);

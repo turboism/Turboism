@@ -3,7 +3,6 @@ package dev.turboism.plugin.atlasdalsoo;
 import dev.turboism.plugin.atlasdalsoo.layout.RectPathPolygonPlanner;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutAlgorithm;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutAlgorithmRegistry;
-import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutApplyResult;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutConstraints;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutItem;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutPlan;
@@ -16,7 +15,6 @@ import dev.turboism.sdk.plugin.TurboismPlugin;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
-import java.util.function.BooleanSupplier;
 
 /**
  * Polygon-aware texture-atlas packing on the ported MIT Dalsoo kernel.
@@ -24,12 +22,10 @@ import java.util.function.BooleanSupplier;
  * <p>Registers the {@code dalsoo} algorithm (polygon packing) in the shared
  * algorithm registry. The runtime dispatches native invocations through its
  * polygon entry with real outlines and owns validated writeback. Explicit
- * rectangle-only SDK calls use bounding-box outlines as a degraded mode. The
- * legacy callback remains available for older runtime integrations.</p>
+ * rectangle-only SDK calls use bounding-box outlines as a degraded mode.</p>
  */
 public final class TextureAtlasDalsooPlugin implements TurboismPlugin {
 
-    static final String NATIVE_AUTO_LAYOUT_CALLBACK_KEY = "dev.turboism.texture-atlas.auto-layout.callback";
     static final String DIALOG_ALGORITHM_KEY = "dev.turboism.texture-atlas.dialog.algorithm";
     static final String DIALOG_PARALLEL_KEY = "dev.turboism.texture-atlas.dialog.parallel";
     static final String DIALOG_QUALITY_KEY = "dev.turboism.texture-atlas.dialog.quality";
@@ -45,9 +41,7 @@ public final class TextureAtlasDalsooPlugin implements TurboismPlugin {
     private PluginContext context;
     private boolean enabled;
     private final PolygonLayoutSettingsBinding settings = new PolygonLayoutSettingsBinding();
-    private final BooleanSupplier nativeAutoLayoutCallback = this::applyFromNativeEntry;
     private TextureAtlasPolygonAutoLayoutService polygonService;
-    private RectAutoLayoutDelegate rectDelegate;
     private RectPathPolygonPlanner rectPlanner;
 
     @Override
@@ -67,7 +61,6 @@ public final class TextureAtlasDalsooPlugin implements TurboismPlugin {
         }
         enabled = true;
         registerAlgorithm();
-        System.getProperties().putIfAbsent(NATIVE_AUTO_LAYOUT_CALLBACK_KEY, nativeAutoLayoutCallback);
         publishDialogState();
         context.logger().info("Atlas Dalsoo polygon packing enabled");
     }
@@ -125,14 +118,6 @@ public final class TextureAtlasDalsooPlugin implements TurboismPlugin {
         return polygonService;
     }
 
-    private synchronized RectAutoLayoutDelegate rectDelegate() {
-        requireContext();
-        if (rectDelegate == null) {
-            rectDelegate = new RectAutoLayoutDelegate(context.cubism().textureAtlasLayouts());
-        }
-        return rectDelegate;
-    }
-
     private synchronized RectPathPolygonPlanner rectPlanner() {
         requireContext();
         if (rectPlanner == null) {
@@ -143,50 +128,7 @@ public final class TextureAtlasDalsooPlugin implements TurboismPlugin {
 
     private synchronized void clearServices() {
         polygonService = null;
-        rectDelegate = null;
         rectPlanner = null;
-    }
-
-    private boolean applyFromNativeEntry() {
-        try {
-            final String algorithm = System.getProperty(DIALOG_ALGORITHM_KEY, ALGORITHM_DALSOO);
-            final boolean parallel = "true".equals(System.getProperty(DIALOG_PARALLEL_KEY, "false"));
-            if (ALGORITHM_DALSOO.equals(algorithm)) {
-                syncDialogState();
-                final TextureAtlasLayoutApplyResult result = polygonService().applyAutomaticLayout(parallel);
-                if (result.status().isPresent()) {
-                    context.logger()
-                            .info("Atlas Dalsoo automatic-layout status="
-                                    + result.status().orElseThrow());
-                    return true;
-                }
-                context.logger()
-                        .warn("Atlas Dalsoo automatic-layout failureCode="
-                                + result.failureCode().orElseThrow());
-                return false;
-            }
-            // another algorithm selected through the shared dialog: run its rect
-            // planner if one is registered, else delegate to the host
-            final var planner = context.cubism()
-                    .textureAtlasAlgorithms()
-                    .find(algorithm)
-                    .map(TextureAtlasLayoutAlgorithm::planner)
-                    .orElse(null);
-            if (planner == null) {
-                return false;
-            }
-            return rectDelegate()
-                    .applyAutomaticLayout(planner, parallel)
-                    .status()
-                    .isPresent();
-        } catch (ThreadDeath | VirtualMachineError fatal) {
-            throw fatal;
-        } catch (RuntimeException | Error failure) {
-            if (context != null) {
-                context.logger().error("Atlas Dalsoo native automatic-layout entry failed safely.", failure);
-            }
-            return false;
-        }
     }
 
     private void publishDialogState() {
@@ -303,7 +245,6 @@ public final class TextureAtlasDalsooPlugin implements TurboismPlugin {
 
     @Override
     public void disable() {
-        removeNativeCallback();
         enabled = false;
         settings.disable();
         clearServices();
@@ -311,18 +252,10 @@ public final class TextureAtlasDalsooPlugin implements TurboismPlugin {
 
     @Override
     public void shutdown() {
-        removeNativeCallback();
         enabled = false;
         settings.shutdown();
         context = null;
         clearServices();
-    }
-
-    private void removeNativeCallback() {
-        final Object value = System.getProperties().get(NATIVE_AUTO_LAYOUT_CALLBACK_KEY);
-        if (value == nativeAutoLayoutCallback) {
-            System.getProperties().remove(NATIVE_AUTO_LAYOUT_CALLBACK_KEY);
-        }
     }
 
     boolean isEnabled() {
