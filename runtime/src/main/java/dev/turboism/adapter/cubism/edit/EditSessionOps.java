@@ -667,6 +667,8 @@ final class EditSessionOps {
     // part reparenting & keyform condition dispatch
     // ------------------------------------------------------------------
 
+    private static final float KEY_MATCH_TOLERANCE = 1.0e-4f;
+
     @FunctionalInterface
     interface ConditionedAction<T> {
         T run() throws EditSessionException;
@@ -768,7 +770,7 @@ final class EditSessionOps {
                 final List<Float> keys = bindingKeys(access, binding);
                 boolean matched = false;
                 for (final Float key : keys) {
-                    if (Math.abs(key.floatValue() - targetValue) <= 1.0e-4f) {
+                    if (Math.abs(key.floatValue() - targetValue) <= KEY_MATCH_TOLERANCE) {
                         matched = true;
                         break;
                     }
@@ -788,6 +790,7 @@ final class EditSessionOps {
         }
         final Object paramOp = parameterOperation(access);
         final List<ParameterSnapshot> applied = new ArrayList<>(snapshots.size());
+        Throwable primaryFailure = null;
         try {
             for (final ParameterSnapshot snapshot : snapshots) {
                 access.invoke(
@@ -799,16 +802,49 @@ final class EditSessionOps {
             }
             access.invoke("cubism.editor-model.model-source.update-instances", access.modelSource());
             return action.run();
+        } catch (Throwable failure) {
+            primaryFailure = failure;
+            throw failure;
         } finally {
+            Throwable restoreFailure = null;
             for (int i = applied.size() - 1; i >= 0; i--) {
                 final ParameterSnapshot snapshot = applied.get(i);
-                access.invoke(
-                        "cubism.editor-model.parameter-operation.set-value",
-                        paramOp,
-                        snapshot.paramSource(),
-                        Float.valueOf(snapshot.priorValue()));
+                try {
+                    access.invoke(
+                            "cubism.editor-model.parameter-operation.set-value",
+                            paramOp,
+                            snapshot.paramSource(),
+                            Float.valueOf(snapshot.priorValue()));
+                } catch (Throwable failure) {
+                    if (restoreFailure == null) {
+                        restoreFailure = failure;
+                    } else {
+                        restoreFailure.addSuppressed(failure);
+                    }
+                }
             }
-            access.invoke("cubism.editor-model.model-source.update-instances", access.modelSource());
+            if (!applied.isEmpty()) {
+                try {
+                    access.invoke("cubism.editor-model.model-source.update-instances", access.modelSource());
+                } catch (Throwable failure) {
+                    if (restoreFailure == null) {
+                        restoreFailure = failure;
+                    } else {
+                        restoreFailure.addSuppressed(failure);
+                    }
+                }
+            }
+            if (restoreFailure != null) {
+                if (primaryFailure != null) {
+                    primaryFailure.addSuppressed(restoreFailure);
+                } else if (restoreFailure instanceof RuntimeException runtime) {
+                    throw runtime;
+                } else if (restoreFailure instanceof Error error) {
+                    throw error;
+                } else {
+                    throw new IllegalStateException("Failed to restore conditioned parameters.", restoreFailure);
+                }
+            }
         }
     }
 

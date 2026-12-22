@@ -689,18 +689,96 @@ final class SessionOpsContractTest {
     }
 
     @Test
-    void addWarpDeformerAppliesBezierDivisionsConsiderChildKeyformsAndSnapCenter() throws EditSessionException {
+    void addWarpDeformerAppliesBezierDivisionsAndRejectsUnverifiedBoundsFlags() throws EditSessionException {
         final Fixture fixture = new Fixture();
         final EditSession session = fixture.open();
 
         assertTrue(session.deformers()
-                .addWarpDeformer(
-                        addWarp(Optional.of(3), Optional.of(4), Optional.of(Boolean.TRUE), Optional.of(Boolean.TRUE))));
+                .addWarpDeformer(addWarp(Optional.of(3), Optional.of(4), Optional.empty(), Optional.empty())));
 
         assertTrue(fixture.access.called("cubism.editor-model.warp-bezier-extension.set-bezier-col"));
         assertTrue(fixture.access.called("cubism.editor-model.warp-bezier-extension.set-bezier-row"));
         assertTrue(fixture.access.called("cubism.editor-model.undo.add"));
         assertRefreshRan(fixture.access);
+
+        assertThrows(
+                EditUnavailableException.class,
+                () -> session.deformers()
+                        .addWarpDeformer(addWarp(
+                                Optional.empty(), Optional.empty(), Optional.of(Boolean.TRUE), Optional.empty())));
+        assertThrows(
+                EditUnavailableException.class,
+                () -> session.deformers()
+                        .addWarpDeformer(addWarp(
+                                Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(Boolean.TRUE))));
+    }
+
+    private enum FakeCubism52ColorComposition {
+        NORMAL,
+        ADD,
+        MULTIPLY
+    }
+
+    @Test
+    void colorBlendMappingResolvesCubism52EnumsByNameAndFailsClosedOn53OnlyModes() throws EditSessionException {
+        final Fixture fixture = new Fixture();
+        fixture.access.onStatic(
+                "cubism.editor-model.color-composition.values", a -> FakeCubism52ColorComposition.values());
+        fixture.mesh.colorBlend = FakeCubism52ColorComposition.MULTIPLY;
+        final EditSession session = fixture.open();
+
+        final EditObjectSnapshot read = session.partObjects()
+                .object(new PartObjectOps.GetObject(
+                        new ModelObjectReference(ModelObjectKind.ART_MESH, "mesh1"), List.of()));
+        assertEquals(
+                EditColorBlend.MULTIPLY,
+                ((EditArtMeshData) read.data()).colorBlend(),
+                "Cubism 5.2 MULTIPLY must not decode by 5.3 ordinal as ADD_GLOW");
+
+        assertTrue(session.partObjects()
+                .editArtMesh(new PartObjectOps.EditArtMesh(
+                        new ArtMeshId("mesh1"),
+                        List.of(),
+                        false,
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.of(EditColorBlend.ADD_5_2),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty())));
+        assertEquals(FakeCubism52ColorComposition.ADD, fixture.mesh.colorBlend);
+
+        assertThrows(
+                EditUnavailableException.class,
+                () -> session.partObjects()
+                        .editArtMesh(new PartObjectOps.EditArtMesh(
+                                new ArtMeshId("mesh1"),
+                                List.of(),
+                                false,
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.of(EditColorBlend.ADD_GLOW),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty())),
+                "Cubism 5.3-only ADD_GLOW must fail closed on 5.2 rather than writing MULTIPLY");
+        assertEquals(FakeCubism52ColorComposition.ADD, fixture.mesh.colorBlend);
     }
 
     @Test

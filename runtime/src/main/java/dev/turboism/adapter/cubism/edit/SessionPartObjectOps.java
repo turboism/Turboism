@@ -14,6 +14,7 @@ import dev.turboism.sdk.cubism.edit.EditPartData;
 import dev.turboism.sdk.cubism.edit.EditRectangle;
 import dev.turboism.sdk.cubism.edit.EditRotationDeformerData;
 import dev.turboism.sdk.cubism.edit.EditSessionException;
+import dev.turboism.sdk.cubism.edit.EditUnavailableException;
 import dev.turboism.sdk.cubism.edit.EditWarpDeformerData;
 import dev.turboism.sdk.cubism.edit.PartObjectOps;
 import dev.turboism.sdk.cubism.id.DeformerId;
@@ -860,16 +861,23 @@ final class SessionPartObjectOps implements PartObjectOps {
                         ops.text(access.invoke("cubism.editor-model.float-color.hex-rgb", color), "Editor form color"));
     }
 
-    /**
-     * Maps a host {@code ColorComposition} constant to the SDK enum by declaration order —
-     * the 5.3.x host enum and {@link EditColorBlend} share the same constant sequence.
-     */
+    /** Maps a host {@code ColorComposition} constant to {@link EditColorBlend} across Cubism 5.2 and 5.3 enums. */
     private EditColorBlend colorBlendOf(final EditSessionOpsAccess access, final Object composition) {
         final Object[] values = enumValues(access, "cubism.editor-model.color-composition.values", "color blend");
+        if (composition instanceof Enum<?> constant) {
+            final boolean hasModern53 = hasEnumConstant(values, "ADD_R2_TSL") || hasEnumConstant(values, "MULTIPLY_R2");
+            final EditColorBlend mapped = mapHostColorCompositionName(constant.name(), hasModern53);
+            if (mapped != null) {
+                return mapped;
+            }
+            throw ops.unavailable("Editor color blend is unsupported: " + constant.name());
+        }
         final EditColorBlend[] blends = EditColorBlend.values();
-        for (int i = 0; i < values.length && i < blends.length; i++) {
-            if (values[i] == composition) {
-                return blends[i];
+        if (values.length == blends.length) {
+            for (int i = 0; i < values.length; i++) {
+                if (values[i] == composition) {
+                    return blends[i];
+                }
             }
         }
         throw ops.unavailable("Editor color blend is unsupported.");
@@ -1047,12 +1055,82 @@ final class SessionPartObjectOps implements PartObjectOps {
         throw ops.unavailable("Editor art mesh instance is unavailable.");
     }
 
-    private Object colorComposition(final EditSessionOpsAccess access, final EditColorBlend blend) {
-        final Object raw = access.invokeStatic("cubism.editor-model.color-composition.values");
-        if (raw instanceof Object[] values && blend.ordinal() < values.length) {
+    private Object colorComposition(final EditSessionOpsAccess access, final EditColorBlend blend)
+            throws EditUnavailableException {
+        final Object[] values = enumValues(access, "cubism.editor-model.color-composition.values", "color blend");
+        if (values.length > 0 && values[0] instanceof Enum<?>) {
+            final boolean hasModern53 = hasEnumConstant(values, "ADD_R2_TSL") || hasEnumConstant(values, "MULTIPLY_R2");
+            final String targetName = hostColorCompositionName(blend, hasModern53);
+            for (final Object candidate : values) {
+                if (candidate instanceof Enum<?> constant && constant.name().equals(targetName)) {
+                    return candidate;
+                }
+            }
+            throw new EditUnavailableException(
+                    "cubism.edit.op-unverified",
+                    "Editor color blend " + blend + " is unavailable on this Cubism host.");
+        }
+        if (values.length == EditColorBlend.values().length) {
             return values[blend.ordinal()];
         }
-        throw ops.unavailable("Editor color-composition enum is unavailable.");
+        throw new EditUnavailableException(
+                "cubism.edit.op-unverified", "Editor color-composition enum is unavailable on this Cubism host.");
+    }
+
+    private static boolean hasEnumConstant(final Object[] values, final String name) {
+        for (final Object candidate : values) {
+            if (candidate instanceof Enum<?> constant && constant.name().equals(name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static String hostColorCompositionName(final EditColorBlend blend, final boolean hasModern53) {
+        return switch (blend) {
+            case NORMAL -> "NORMAL";
+            case ADD -> hasModern53 ? "ADD_R2_TSL" : "ADD";
+            case ADD_GLOW -> "ADD_R2";
+            case DARKEN -> "DARKEN";
+            case MULTIPLY -> hasModern53 ? "MULTIPLY_R2" : "MULTIPLY";
+            case COLOR_BURN -> "COLORBURN_TSL";
+            case LINEAR_BURN -> "LINEARBURN_TSL";
+            case LIGHTEN -> "LIGHTEN";
+            case SCREEN -> "SCREEN";
+            case COLOR_DODGE -> "COLORDODGE_TSL";
+            case OVERLAY -> "OVERLAY";
+            case SOFT_LIGHT -> "SOFTLIGHT";
+            case HARD_LIGHT -> "HARDLIGHT";
+            case LINEAR_LIGHT -> "LINEARLIGHT_TSL";
+            case HUE -> "HSL_HUE";
+            case COLOR -> "HSL_COLOR";
+            case ADD_5_2 -> "ADD";
+            case MULTIPLY_5_2 -> "MULTIPLY";
+        };
+    }
+
+    private static EditColorBlend mapHostColorCompositionName(final String name, final boolean hasModern53) {
+        return switch (name) {
+            case "NORMAL" -> EditColorBlend.NORMAL;
+            case "ADD_R2_TSL" -> EditColorBlend.ADD;
+            case "ADD_R2" -> EditColorBlend.ADD_GLOW;
+            case "DARKEN" -> EditColorBlend.DARKEN;
+            case "MULTIPLY_R2" -> EditColorBlend.MULTIPLY;
+            case "COLORBURN_TSL" -> EditColorBlend.COLOR_BURN;
+            case "LINEARBURN_TSL" -> EditColorBlend.LINEAR_BURN;
+            case "LIGHTEN" -> EditColorBlend.LIGHTEN;
+            case "SCREEN" -> EditColorBlend.SCREEN;
+            case "COLORDODGE_TSL" -> EditColorBlend.COLOR_DODGE;
+            case "OVERLAY" -> EditColorBlend.OVERLAY;
+            case "SOFTLIGHT" -> EditColorBlend.SOFT_LIGHT;
+            case "HARDLIGHT" -> EditColorBlend.HARD_LIGHT;
+            case "LINEARLIGHT_TSL" -> EditColorBlend.LINEAR_LIGHT;
+            case "HSL_HUE" -> EditColorBlend.HUE;
+            case "HSL_COLOR" -> EditColorBlend.COLOR;
+            case "ADD" -> hasModern53 ? EditColorBlend.ADD_5_2 : EditColorBlend.ADD;
+            case "MULTIPLY" -> hasModern53 ? EditColorBlend.MULTIPLY_5_2 : EditColorBlend.MULTIPLY;
+            default -> null;
+        };
     }
 
     private Object alphaComposition(final EditSessionOpsAccess access, final EditAlphaBlend blend) {

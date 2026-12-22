@@ -7,6 +7,7 @@ import dev.turboism.sdk.cubism.edit.EditLabelColor;
 import dev.turboism.sdk.cubism.edit.EditObjectKind;
 import dev.turboism.sdk.cubism.edit.EditObjectNode;
 import dev.turboism.sdk.cubism.edit.EditSessionException;
+import dev.turboism.sdk.cubism.edit.EditUnavailableException;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ModelObjectId;
 import dev.turboism.sdk.cubism.model.PartId;
@@ -122,6 +123,11 @@ final class SessionDeformerOps implements DeformerOps {
     @Override
     public boolean addWarpDeformer(final AddWarpDeformer request) throws EditSessionException {
         Objects.requireNonNull(request, "request");
+        if (request.considerChildKeyforms().isPresent() || request.snapCenter().isPresent()) {
+            throw new EditUnavailableException(
+                    "cubism.edit.op-unverified",
+                    "AddWarpDeformer considerChildKeyforms/snapCenter are not verified on this Cubism host");
+        }
         return ops.dispatch("AddWarpDeformer", access -> {
             ops.require(
                     access,
@@ -150,21 +156,14 @@ final class SessionDeformerOps implements DeformerOps {
                         created,
                         request.bezierDivH().orElse(null),
                         request.bezierDivV().orElse(null),
-                        false);
+                        true);
             }
             final Object form = access.construct(
                     "cubism.editor-model.warp-form.create",
                     created,
                     null,
                     access.invokeStatic("cubism.editor-model.coord-type.canvas"));
-            access.invoke(
-                    "cubism.editor-model.warp-form.set-positions",
-                    form,
-                    initialWarpPositions(
-                            cols,
-                            rows,
-                            request.considerChildKeyforms().orElse(Boolean.FALSE),
-                            request.snapCenter().orElse(Boolean.FALSE)));
+            access.invoke("cubism.editor-model.warp-form.set-positions", form, defaultWarpPositions(cols, rows));
             initializeKeyformSource(access, created, form, "cubism.editor-model.warp-source.keyforms");
             registerCreatedSource(access, created, "Turboism: Add Warp Deformer");
             attach(
@@ -601,26 +600,14 @@ final class SessionDeformerOps implements DeformerOps {
         }
     }
 
-    private float[] initialWarpPositions(
-            final int cols, final int rows, final boolean considerChildKeyforms, final boolean snapCenter) {
-        final float minX = snapCenter ? -0.5f : 0.0f;
-        final float maxX = snapCenter ? 0.5f : 1.0f;
-        final float minY = snapCenter ? -0.5f : 0.0f;
-        final float maxY = snapCenter ? 0.5f : 1.0f;
-        final float padding = considerChildKeyforms ? 0.05f : 0.0f;
-        final float left = minX - padding;
-        final float right = maxX + padding;
-        final float top = minY - padding;
-        final float bottom = maxY + padding;
+    private float[] defaultWarpPositions(final int cols, final int rows) {
         final int points = (cols + 1) * (rows + 1);
         final float[] positions = new float[points * 2];
         int index = 0;
         for (int row = 0; row <= rows; row++) {
-            final float ty = (float) row / rows;
             for (int col = 0; col <= cols; col++) {
-                final float tx = (float) col / cols;
-                positions[index++] = left + (right - left) * tx;
-                positions[index++] = top + (bottom - top) * ty;
+                positions[index++] = (float) col / cols;
+                positions[index++] = (float) row / rows;
             }
         }
         return positions;
