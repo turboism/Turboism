@@ -250,6 +250,91 @@ class PhysicsEditorCoordinatorTest {
     }
 
     @Test
+    void retainedStateIsScopedPerModelIdentity() throws Exception {
+        final java.util.concurrent.atomic.AtomicReference<String> activeModel =
+                new java.util.concurrent.atomic.AtomicReference<>("model-A");
+        final PhysicsEditorCoordinator coordinator = new PhysicsEditorCoordinator(
+                new dev.turboism.adapter.cubism.preview.RuntimePreviewSurfaceRegistry(),
+                () -> java.util.Locale.ENGLISH,
+                () -> java.util.Optional.ofNullable(activeModel.get()));
+        coordinator.contribute(new PhysicsEditorContribution(true, true));
+
+        final Outer modelA = new Outer(true, true);
+        final Panel panelA = onEdt(() -> new Panel(modelA));
+        onEdt(() -> coordinator.onPanelConstructed(panelA, PROFILE));
+        flushEdt();
+
+        // Disable g0 on model A via ordinary row edit.
+        onEdt(() -> {
+            modelA.sources.get(0).setEnable(false);
+            panelA.table.getModel().setValueAt(false, 0, 0);
+        });
+        flushEdt();
+
+        // Switch to model B which shares the same group GUIDs ("g0", "g1") and starts enabled.
+        activeModel.set("model-B");
+        final Outer modelB = new Outer(true, true);
+        final Panel panelB = onEdt(() -> new Panel(modelB));
+        onEdt(() -> coordinator.onPanelConstructed(panelB, PROFILE));
+        flushEdt();
+
+        assertEquals(List.of(true, true), modelB.values(), "model A's disabled g0 must not bleed into model B");
+        assertTrue(modelB.transactions.isEmpty(), "model B needs no restore transaction");
+
+        // Reopen model A with reset host flags: model A's retained state still restores.
+        activeModel.set("model-A");
+        modelA.sources.forEach(source -> source.setEnable(true));
+        final Panel reopenedA = onEdt(() -> new Panel(modelA));
+        onEdt(() -> coordinator.onPanelConstructed(reopenedA, PROFILE));
+        flushEdt();
+
+        assertEquals(List.of(false, true), modelA.values(), "model A restores its own retained enable flags");
+    }
+
+    @Test
+    void removeModelAndContributionUnregisterClearRetainedState() throws Exception {
+        final java.util.concurrent.atomic.AtomicReference<String> activeModel =
+                new java.util.concurrent.atomic.AtomicReference<>("model-A");
+        final PhysicsEditorCoordinator coordinator = new PhysicsEditorCoordinator(
+                new dev.turboism.adapter.cubism.preview.RuntimePreviewSurfaceRegistry(),
+                () -> java.util.Locale.ENGLISH,
+                () -> java.util.Optional.ofNullable(activeModel.get()));
+        final var registration = coordinator.contribute(new PhysicsEditorContribution(true, true));
+
+        final Outer modelA = new Outer(true, true);
+        final Panel panelA = onEdt(() -> new Panel(modelA));
+        onEdt(() -> coordinator.onPanelConstructed(panelA, PROFILE));
+        flushEdt();
+        clickEnableHeader(panelA.table); // all false
+        assertEquals(List.of(false, false), modelA.values());
+
+        // Closing model A clears its retained map so reopening does not re-apply old state.
+        coordinator.removeModel("model-A");
+        modelA.sources.forEach(source -> source.setEnable(true));
+        modelA.transactions.clear();
+        final Panel reopenedAfterRemove = onEdt(() -> new Panel(modelA));
+        onEdt(() -> coordinator.onPanelConstructed(reopenedAfterRemove, PROFILE));
+        flushEdt();
+        assertEquals(List.of(true, true), modelA.values(), "removed model must not restore stale flags");
+        assertTrue(modelA.transactions.isEmpty());
+
+        // Re-record retained state, then unregister contribution: retained state is cleared.
+        clickEnableHeader(reopenedAfterRemove.table); // all false
+        assertEquals(List.of(false, false), modelA.values());
+        registration.close();
+
+        coordinator.contribute(new PhysicsEditorContribution(true, true));
+        modelA.sources.forEach(source -> source.setEnable(true));
+        modelA.transactions.clear();
+        final Panel reopenedAfterUnregister = onEdt(() -> new Panel(modelA));
+        onEdt(() -> coordinator.onPanelConstructed(reopenedAfterUnregister, PROFILE));
+        flushEdt();
+        assertEquals(
+                List.of(true, true), modelA.values(), "unregistering a contribution must clear retained enable flags");
+        assertTrue(modelA.transactions.isEmpty());
+    }
+
+    @Test
     void contributeOnClosedScopeIsRejectedWithoutClaimingTheSharedSlot() throws Exception {
         final DisposableScope scope = new DisposableScope();
         final AtomicBoolean scopeActive = new AtomicBoolean(true);

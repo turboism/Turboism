@@ -16,6 +16,11 @@ public interface DeformPathService {
     /** Creates and binds a native Deform Path curve on an ArtMesh. */
     CreatedCurve create(CreateRequest request);
 
+    /** Updates default-keyform control-point positions for one Deform Path curve on an ArtMesh. */
+    default UpdatedCurve updatePoints(final UpdatePointsRequest request) {
+        throw new UnsupportedOperationException();
+    }
+
     /** Removes one curve or the entire Deform Path extension from an ArtMesh. */
     RemoveResult remove(String artMeshId, Optional<String> curveId);
 
@@ -99,6 +104,24 @@ public interface DeformPathService {
     record RemoveResult(String artMeshId, int removedCurves, boolean extensionRemoved) {
         public RemoveResult {
             artMeshId = Objects.requireNonNull(artMeshId, "artMeshId");
+        }
+    }
+
+    /** Update parameters for default-keyform Deform Path control points on one ArtMesh curve. */
+    record UpdatePointsRequest(String artMeshId, Optional<String> curveId, List<Point2> points) {
+        public UpdatePointsRequest {
+            artMeshId = Objects.requireNonNull(artMeshId, "artMeshId");
+            curveId = Objects.requireNonNullElse(curveId, Optional.empty());
+            points = List.copyOf(Objects.requireNonNull(points, "points"));
+        }
+    }
+
+    /** Readback of updated Deform Path control points for one ArtMesh curve. */
+    record UpdatedCurve(String artMeshId, String curveId, List<ControlPoint> points) {
+        public UpdatedCurve {
+            artMeshId = Objects.requireNonNull(artMeshId, "artMeshId");
+            curveId = Objects.requireNonNullElse(curveId, "");
+            points = List.copyOf(Objects.requireNonNull(points, "points"));
         }
     }
 }

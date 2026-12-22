@@ -293,7 +293,10 @@ final class UniformSeamCompositionPipelineTest {
     }
 
     private static void writeConfig(
-            final Path home, final boolean uniformEnabled, final boolean mesaGlThreadEnabled, final Set<String> disabled)
+            final Path home,
+            final boolean uniformEnabled,
+            final boolean mesaGlThreadEnabled,
+            final Set<String> disabled)
             throws IOException {
         final Map<String, Boolean> overrides = Map.of(
                 OptimizationCatalog.UNIFORM_LOCATION_CACHE.key(), uniformEnabled,
@@ -383,10 +386,8 @@ final class UniformSeamCompositionPipelineTest {
             properties.put(
                     UniformLocationHookBridge.DEFER_REPORT_PROPERTY,
                     MethodHandles.empty(MethodType.methodType(Object.class)));
-            properties.put(
-                    UniformLocationHookBridge.STATS_PROPERTY,
-                    (Supplier<Map<String, Long>>)
-                            () -> Map.of("active", 1L, "deferredReady", 0L, "mutationCoverage", 1L));
+            properties.put(UniformLocationHookBridge.STATS_PROPERTY, (Supplier<Map<String, Long>>)
+                    () -> Map.of("active", 1L, "deferredReady", 0L, "mutationCoverage", 1L));
         }
     }
 
@@ -404,43 +405,44 @@ final class UniformSeamCompositionPipelineTest {
             this.loader = loader;
             this.loadedClasses = loadedClasses;
             this.instrumentation = (Instrumentation) Proxy.newProxyInstance(
-                    SyntheticHost.class.getClassLoader(), new Class<?>[] {Instrumentation.class}, (proxy, method, args) ->
-                            switch (method.getName()) {
-                                case "isRetransformClassesSupported", "isModifiableClass" -> true;
-                                case "getAllLoadedClasses" -> loadedClasses.clone();
-                                case "addTransformer" -> {
-                                    active.add((ClassFileTransformer) args[0]);
-                                    yield null;
+                    SyntheticHost.class.getClassLoader(),
+                    new Class<?>[] {Instrumentation.class},
+                    (proxy, method, args) -> switch (method.getName()) {
+                        case "isRetransformClassesSupported", "isModifiableClass" -> true;
+                        case "getAllLoadedClasses" -> loadedClasses.clone();
+                        case "addTransformer" -> {
+                            active.add((ClassFileTransformer) args[0]);
+                            yield null;
+                        }
+                        case "removeTransformer" -> active.remove(args[0]);
+                        case "retransformClasses" -> {
+                            for (final Class<?> type : (Class<?>[]) args[0]) {
+                                final String internal = type.getName().replace('.', '/');
+                                byte[] bytes;
+                                try (InputStream in = type.getResourceAsStream("/" + internal + ".class")) {
+                                    assertNotNull(in, "missing class bytes for " + internal);
+                                    bytes = in.readAllBytes();
                                 }
-                                case "removeTransformer" -> active.remove(args[0]);
-                                case "retransformClasses" -> {
-                                    for (final Class<?> type : (Class<?>[]) args[0]) {
-                                        final String internal = type.getName().replace('.', '/');
-                                        byte[] bytes;
-                                        try (InputStream in = type.getResourceAsStream("/" + internal + ".class")) {
-                                            assertNotNull(in, "missing class bytes for " + internal);
-                                            bytes = in.readAllBytes();
-                                        }
-                                        for (final ClassFileTransformer transformer : List.copyOf(active)) {
-                                            final byte[] next = transformer.transform(
-                                                    type.getModule(),
-                                                    type.getClassLoader(),
-                                                    internal,
-                                                    type,
-                                                    type.getProtectionDomain(),
-                                                    bytes);
-                                            if (next != null) {
-                                                bytes = next;
-                                            }
-                                        }
+                                for (final ClassFileTransformer transformer : List.copyOf(active)) {
+                                    final byte[] next = transformer.transform(
+                                            type.getModule(),
+                                            type.getClassLoader(),
+                                            internal,
+                                            type,
+                                            type.getProtectionDomain(),
+                                            bytes);
+                                    if (next != null) {
+                                        bytes = next;
                                     }
-                                    yield null;
                                 }
-                                case "toString" -> "SyntheticHostInstrumentation";
-                                case "hashCode" -> System.identityHashCode(proxy);
-                                case "equals" -> proxy == args[0];
-                                default -> throw new UnsupportedOperationException(method.getName());
-                            });
+                            }
+                            yield null;
+                        }
+                        case "toString" -> "SyntheticHostInstrumentation";
+                        case "hashCode" -> System.identityHashCode(proxy);
+                        case "equals" -> proxy == args[0];
+                        default -> throw new UnsupportedOperationException(method.getName());
+                    });
         }
 
         static SyntheticHost create(final Path root, final boolean placeBundledJoglAtExpectedPath) throws Exception {
@@ -466,8 +468,8 @@ final class UniformSeamCompositionPipelineTest {
         }
 
         HookEnvironment environment(final Path home, final Set<String> disabledHookIds) throws ClassNotFoundException {
-            final RuntimeStartupConfig startupPolicy = new RuntimeStartupConfig(
-                    false, false, false, false, false, false, false, disabledHookIds);
+            final RuntimeStartupConfig startupPolicy =
+                    new RuntimeStartupConfig(false, false, false, false, false, false, false, disabledHookIds);
             final Class<?> hostClass = loader.loadClass(DeferredGlErrorCheckTarget.FRAME_OWNER.replace('/', '.'));
             return HookEnvironment.builder()
                     .options(AgentOptions.parse("home=" + home, home))
@@ -525,8 +527,8 @@ final class UniformSeamCompositionPipelineTest {
             compileAndJar(srcDir, outDir, null, jarPath, sources);
         }
 
-        private static void writeCubismJar(
-                final Path srcDir, final Path outDir, final Path joglJar, final Path jarPath) throws IOException {
+        private static void writeCubismJar(final Path srcDir, final Path outDir, final Path joglJar, final Path jarPath)
+                throws IOException {
             final Map<String, String> sources = new LinkedHashMap<>();
             sources.put("com/live2d/cubism/CEAppCtrl", emptyClassSource("com/live2d/cubism/CEAppCtrl"));
             sources.put(
@@ -632,7 +634,8 @@ final class UniformSeamCompositionPipelineTest {
                         .sorted(Comparator.comparing(Path::toString))
                         .toList();
                 for (final Path classFile : classFiles) {
-                    final String entryName = outDir.relativize(classFile).toString().replace('\\', '/');
+                    final String entryName =
+                            outDir.relativize(classFile).toString().replace('\\', '/');
                     out.putNextEntry(new JarEntry(entryName));
                     out.write(Files.readAllBytes(classFile));
                     out.closeEntry();
@@ -646,7 +649,8 @@ final class UniformSeamCompositionPipelineTest {
 
         private static String classSource(final String internalName, final String body) {
             final int slash = internalName.lastIndexOf('/');
-            final String pkg = slash > 0 ? "package " + internalName.substring(0, slash).replace('/', '.') + "; " : "";
+            final String pkg =
+                    slash > 0 ? "package " + internalName.substring(0, slash).replace('/', '.') + "; " : "";
             return pkg + "public class " + simpleName(internalName) + " { " + body + " }";
         }
 
@@ -706,18 +710,19 @@ final class UniformSeamCompositionPipelineTest {
             while (desc.charAt(dims) == '[') {
                 dims++;
             }
-            final String base = switch (desc.charAt(dims)) {
-                case 'Z' -> "boolean";
-                case 'B' -> "byte";
-                case 'C' -> "char";
-                case 'S' -> "short";
-                case 'I' -> "int";
-                case 'J' -> "long";
-                case 'F' -> "float";
-                case 'D' -> "double";
-                case 'L' -> desc.substring(dims + 1, desc.length() - 1).replace('/', '.');
-                default -> throw new IllegalArgumentException("unsupported descriptor: " + desc);
-            };
+            final String base =
+                    switch (desc.charAt(dims)) {
+                        case 'Z' -> "boolean";
+                        case 'B' -> "byte";
+                        case 'C' -> "char";
+                        case 'S' -> "short";
+                        case 'I' -> "int";
+                        case 'J' -> "long";
+                        case 'F' -> "float";
+                        case 'D' -> "double";
+                        case 'L' -> desc.substring(dims + 1, desc.length() - 1).replace('/', '.');
+                        default -> throw new IllegalArgumentException("unsupported descriptor: " + desc);
+                    };
             return base + "[]".repeat(dims);
         }
     }

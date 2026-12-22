@@ -115,7 +115,10 @@ public final class ParameterControlAppearanceProvider implements AutoCloseable {
                 controls,
                 rowAction
                         .map(dev.turboism.sdk.ui.appearance.PaletteRowAction::editingDisabled)
-                        .orElse(false));
+                        .orElse(false),
+                rowAction
+                        .map(dev.turboism.sdk.ui.appearance.PaletteRowAction::tooltip)
+                        .orElse(null));
         rowActions.apply(
                 component,
                 coordinator.resolveLeadingAction(
