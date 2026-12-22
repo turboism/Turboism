@@ -483,6 +483,7 @@ public final class EditorAuthoringTransactionCoordinator {
         if (entryId.isEmpty() || (preparedEntryId.isPresent() && !preparedEntryId.equals(entryId))) {
             return AuthoringTransactionResult.recoveryFailed(receipt, diagnostic("authoring.history-unverified", null));
         }
+        scope.runAfterCommit();
         return AuthoringTransactionResult.committed(value, receipt);
     }
 

@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.inspector;
 
-import dev.turboism.adapter.cubism.optimization.modelupdate.ModelUpdateSkipBridge;
+import dev.turboism.adapter.cubism.optimization.ExternalMutationVersion;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -15,7 +15,6 @@ import java.util.Objects;
 import java.util.Properties;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.LongAdder;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -55,6 +54,7 @@ public final class InspectorPropertyBypassBridge implements AutoCloseable {
     private final Supplier<Map<String, Long>> statistics = this::snapshot;
     private final LongAdder calls = new LongAdder(), bypassed = new LongAdder(), failures = new LongAdder();
     private Properties installedProperties;
+    private boolean mutationVersionAcquired;
     private volatile boolean closed;
 
     /**
@@ -98,14 +98,23 @@ public final class InspectorPropertyBypassBridge implements AutoCloseable {
                     throw new IllegalStateException("inspector property bypass slots occupied: " + key);
                 }
             }
+            boolean installed = false;
             try {
+                ExternalMutationVersion.acquire(properties);
+                mutationVersionAcquired = true;
                 properties.put(BYPASS_CALLBACK_PROPERTY, bypass);
                 properties.put(STATS_PROPERTY, statistics);
                 installedProperties = properties;
                 active.set(true);
-            } catch (RuntimeException | Error failure) {
-                removeSlots(properties);
-                throw failure;
+                installed = true;
+            } finally {
+                if (!installed) {
+                    removeSlots(properties);
+                    if (mutationVersionAcquired) {
+                        mutationVersionAcquired = false;
+                        ExternalMutationVersion.release(properties);
+                    }
+                }
             }
         }
     }
@@ -142,10 +151,7 @@ public final class InspectorPropertyBypassBridge implements AutoCloseable {
     }
 
     private static void bumpExternalMutationVersion() {
-        final Object slot = System.getProperties().get(ModelUpdateSkipBridge.MUTATION_VERSION_PROPERTY);
-        if (slot instanceof AtomicLong counter) {
-            counter.incrementAndGet();
-        }
+        ExternalMutationVersion.bump();
     }
 
     /** Snapshot for diagnostics and tests. */
@@ -166,6 +172,10 @@ public final class InspectorPropertyBypassBridge implements AutoCloseable {
         if (properties != null) {
             synchronized (properties) {
                 removeSlots(properties);
+                if (mutationVersionAcquired) {
+                    mutationVersionAcquired = false;
+                    ExternalMutationVersion.release(properties);
+                }
             }
         }
     }

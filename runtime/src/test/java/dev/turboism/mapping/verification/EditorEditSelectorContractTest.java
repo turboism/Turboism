@@ -221,12 +221,9 @@ final class EditorEditSelectorContractTest {
         assertBound(aliases5302, EditorEditSelectionSelectorContract.GET_SELECTED_OBJECTS_REQUIRED_ALIASES);
         assertBound(aliases5303, EditorEditSelectionSelectorContract.GET_SELECTED_OBJECTS_REQUIRED_ALIASES);
 
-        // EditParameterGroup NewId: parameter-group.set-id is unverified on every host.
+        // EditParameterGroup NewId: parameter-group.set-id is now verified on every supported host.
         for (Set<String> aliases : List.of(aliases5203, aliases5302, aliases5303)) {
-            assertUnbound(
-                    aliases,
-                    EditorEditParameterStructureSelectorContract.EDIT_PARAMETER_GROUP_NEW_ID_ALIASES,
-                    "cubism.editor-model.parameter-group.set-id");
+            assertBound(aliases, EditorEditParameterStructureSelectorContract.EDIT_PARAMETER_GROUP_NEW_ID_ALIASES);
         }
 
         // Keyform conditions: the keyform-on-grid members are verified on every supported
@@ -287,11 +284,16 @@ final class EditorEditSelectorContractTest {
                 aliases5203,
                 EditorEditPartObjectSelectorContract.EDIT_PART_EXTENDED_ALIASES,
                 "cubism.editor-model.part-source.use-offscreen",
+                "cubism.editor-model.part-source.set-use-offscreen",
                 "cubism.editor-model.part-source.clip-guid-list",
+                "cubism.editor-model.part-source.set-invert-clipping-mask",
+                "cubism.editor-model.part-source.set-color-composition",
                 "cubism.editor-model.part-source.alpha-composition",
                 "cubism.editor-model.part-source.set-alpha-composition",
                 "cubism.editor-model.part-form.opacity",
                 "cubism.editor-model.part-form.set-opacity",
+                "cubism.editor-model.part-form.multiply-color",
+                "cubism.editor-model.part-form.screen-color",
                 "cubism.editor-model.alpha-composition.class",
                 "cubism.editor-model.alpha-composition.values",
                 "cubism.editor-model.alpha-composition.over",

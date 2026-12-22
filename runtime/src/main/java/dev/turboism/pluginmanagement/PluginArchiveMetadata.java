@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 
@@ -60,6 +61,11 @@ record PluginArchiveMetadata(
     private static final String JAPANESE_README = "META-INF/turboism/readme/README_ja.md";
     private static final String KOREAN_README = "META-INF/turboism/readme/README_ko.md";
     static final int MAX_README_BYTES = 1024 * 1024;
+    private static final AtomicLong JAR_OPEN_COUNT = new AtomicLong();
+
+    static long jarOpenCount() {
+        return JAR_OPEN_COUNT.get();
+    }
 
     static Optional<PluginArchiveMetadata> read(final Path path) {
         return read(path, Locale.getDefault(Locale.Category.DISPLAY), ignored -> {});
@@ -91,6 +97,7 @@ record PluginArchiveMetadata(
             if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(path)) {
                 return Optional.empty();
             }
+            JAR_OPEN_COUNT.incrementAndGet();
             try (JarFile jar = new JarFile(path.toFile())) {
                 final JarEntry entry = jar.getJarEntry(DESCRIPTOR);
                 if (entry == null || entry.isDirectory()) return Optional.empty();

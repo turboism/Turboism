@@ -262,6 +262,222 @@ def main() -> None:
             ),
             expected="Runtime bytecode boundary violation in runtime/.../ui/Fixture.java",
         ),
+        # Six documented intra-package contracts enforced by ``runtimeSubPackageRules``:
+        lambda: run_gradle(
+            "kernel-report-upward-import",
+            "class Fixture {}\n",
+            runtime_sources=(
+                (
+                    "kernel/report/Fixture.java",
+                    "package dev.turboism.kernel.report;\n\n"
+                    "import dev.turboism.kernel.LocalPluginRuntime;\n\n"
+                    "final class Fixture {}\n",
+                ),
+            ),
+            expected="Runtime sub-package violation in runtime/.../kernel/report/Fixture.java",
+        ),
+        lambda: run_gradle(
+            "adapter-to-adapter-host-import",
+            "class Fixture {}\n",
+            runtime_sources=(
+                (
+                    "adapter/cubism/Fixture.java",
+                    "package dev.turboism.adapter.cubism;\n\n"
+                    "import dev.turboism.adapter.host.RuntimeHostAdapterAccess;\n\n"
+                    "final class Fixture {}\n",
+                ),
+            ),
+            expected="Runtime sub-package violation in runtime/.../adapter/cubism/Fixture.java",
+        ),
+        lambda: run_gradle(
+            "core-runtime-contract-upward-import",
+            "class Fixture {}\n",
+            runtime_sources=(
+                (
+                    "core/runtime/contract/Fixture.java",
+                    "package dev.turboism.core.runtime.contract;\n\n"
+                    "import dev.turboism.core.runtime.RuntimeScheduler;\n\n"
+                    "final class Fixture {}\n",
+                ),
+            ),
+            expected="Runtime sub-package violation in runtime/.../core/runtime/contract/Fixture.java",
+        ),
+        lambda: run_gradle(
+            "core-runtime-work-upward-import",
+            "class Fixture {}\n",
+            runtime_sources=(
+                (
+                    "core/runtime/work/Fixture.java",
+                    "package dev.turboism.core.runtime.work;\n\n"
+                    "import dev.turboism.core.runtime.RuntimeScheduler;\n\n"
+                    "final class Fixture {}\n",
+                ),
+            ),
+            expected="Runtime sub-package violation in runtime/.../core/runtime/work/Fixture.java",
+        ),
+        lambda: run_gradle(
+            "editor-host-upward-import",
+            "class Fixture {}\n",
+            runtime_sources=(
+                (
+                    "adapter/cubism/editor/host/Fixture.java",
+                    "package dev.turboism.adapter.cubism.editor.host;\n\n"
+                    "import dev.turboism.adapter.cubism.editor.EditorFacade;\n\n"
+                    "final class Fixture {}\n",
+                ),
+            ),
+            expected="Runtime sub-package violation in runtime/.../adapter/cubism/editor/host/Fixture.java",
+        ),
+        lambda: run_gradle(
+            "editor-transaction-upward-import",
+            "class Fixture {}\n",
+            runtime_sources=(
+                (
+                    "adapter/cubism/editor/transaction/Fixture.java",
+                    "package dev.turboism.adapter.cubism.editor.transaction;\n\n"
+                    "import dev.turboism.adapter.cubism.editor.history.EditorHistoryPort;\n\n"
+                    "final class Fixture {}\n",
+                ),
+            ),
+            expected="Runtime sub-package violation in runtime/.../adapter/cubism/editor/transaction/Fixture.java",
+        ),
+        lambda: run_gradle(
+            "mapping-selector-verification-import",
+            "class Fixture {}\n",
+            runtime_sources=(
+                (
+                    "mapping/selector/Fixture.java",
+                    "package dev.turboism.mapping.selector;\n\n"
+                    "import dev.turboism.mapping.verification.VerifiedMemberResolver;\n\n"
+                    "final class Fixture {}\n",
+                ),
+            ),
+            expected="Runtime sub-package violation in runtime/.../mapping/selector/Fixture.java",
+        ),
+        lambda: run_gradle(
+            "ui-filter-palette-import",
+            "class Fixture {}\n",
+            runtime_sources=(
+                (
+                    "ui/filter/Fixture.java",
+                    "package dev.turboism.ui.filter;\n\n"
+                    "import dev.turboism.ui.palette.LogPalettePanel;\n\n"
+                    "final class Fixture {}\n",
+                ),
+            ),
+            expected="Runtime sub-package violation in runtime/.../ui/filter/Fixture.java",
+        ),
+        lambda: run_gradle(
+            "ui-toolbar-palette-import",
+            "class Fixture {}\n",
+            runtime_sources=(
+                (
+                    "ui/toolbar/Fixture.java",
+                    "package dev.turboism.ui.toolbar;\n\n"
+                    "import dev.turboism.ui.palette.LogPalettePanel;\n\n"
+                    "final class Fixture {}\n",
+                ),
+            ),
+            expected="Runtime sub-package violation in runtime/.../ui/toolbar/Fixture.java",
+        ),
+        lambda: run_gradle(
+            "adapter-ui-mesh-import",
+            "class Fixture {}\n",
+            runtime_sources=(
+                (
+                    "adapter/cubism/mesh/UnwaivedFixture.java",
+                    "package dev.turboism.adapter.cubism.mesh;\n\n"
+                    "import dev.turboism.ui.mesh.MeshToolToolbarCoordinator;\n\n"
+                    "final class UnwaivedFixture {}\n",
+                ),
+            ),
+            expected="Runtime sub-package violation in runtime/.../adapter/cubism/mesh/UnwaivedFixture.java",
+        ),
+        # Exhaustive classification and sibling isolation for ``adapter/cubism/optimization/``.
+        lambda: run_gradle(
+            "optimization-unclassified-subpackage",
+            "class Fixture {}\n",
+            runtime_sources=(
+                (
+                    "adapter/cubism/optimization/rogue/Fixture.java",
+                    "package dev.turboism.adapter.cubism.optimization.rogue;\n\n"
+                    "final class Fixture {}\n",
+                ),
+            ),
+            expected="Unclassified :runtime optimization sub-package dev.turboism.adapter.cubism.optimization.rogue",
+        ),
+        lambda: run_gradle(
+            "optimization-sibling-import",
+            "class Fixture {}\n",
+            runtime_sources=(
+                (
+                    "adapter/cubism/optimization/camera/Fixture.java",
+                    "package dev.turboism.adapter.cubism.optimization.camera;\n\n"
+                    "import dev.turboism.adapter.cubism.optimization.shader.ShaderHelper;\n\n"
+                    "final class Fixture {}\n",
+                ),
+            ),
+            expected="Runtime sub-package violation in runtime/.../adapter/cubism/optimization/camera/Fixture.java",
+        ),
+        # Stale waiver ratchet: removing a waived import without deleting the waiver must fail.
+        lambda: run_gradle(
+            "runtime-subpackage-stale-waiver",
+            "class Fixture {}\n",
+            runtime_sources=(
+                (
+                    "adapter/cubism/mesh/MeshToolCoordinator.java",
+                    "package dev.turboism.adapter.cubism.mesh;\n\n"
+                    "final class MeshToolCoordinator {}\n",
+                ),
+            ),
+            expected="Stale runtimeSubPackageWaivers entry for runtime/.../adapter/cubism/mesh/MeshToolCoordinator.java -> ui/mesh/",
+        ),
+        # Positive cases: excluded source prefixes, allowed target prefixes, shared root
+        # optimization imports, and active waivers must all pass cleanly.
+        lambda: run_gradle(
+            "runtime-subpackage-allowed-and-waived-ok",
+            "class Fixture {}\n",
+            runtime_sources=(
+                (
+                    "kernel/report/Fixture.java",
+                    "package dev.turboism.kernel.report;\n\n"
+                    "import dev.turboism.kernel.report.KernelReportDocuments;\n\n"
+                    "final class Fixture {}\n",
+                ),
+                (
+                    "adapter/host/Fixture.java",
+                    "package dev.turboism.adapter.host;\n\n"
+                    "import dev.turboism.adapter.host.RuntimeHostAdapterAccess;\n\n"
+                    "final class Fixture {}\n",
+                ),
+                (
+                    "core/runtime/work/Fixture.java",
+                    "package dev.turboism.core.runtime.work;\n\n"
+                    "import dev.turboism.core.runtime.contract.PluginTask;\n"
+                    "import dev.turboism.core.runtime.work.FatalErrors;\n\n"
+                    "final class Fixture {}\n",
+                ),
+                (
+                    "adapter/cubism/editor/transaction/Fixture.java",
+                    "package dev.turboism.adapter.cubism.editor.transaction;\n\n"
+                    "import dev.turboism.adapter.cubism.editor.host.EditorHostThread;\n\n"
+                    "final class Fixture {}\n",
+                ),
+                (
+                    "adapter/cubism/optimization/camera/Fixture.java",
+                    "package dev.turboism.adapter.cubism.optimization.camera;\n\n"
+                    "import dev.turboism.adapter.cubism.optimization.BytecodePatchRouter;\n"
+                    "import dev.turboism.adapter.cubism.optimization.camera.CameraHelper;\n\n"
+                    "final class Fixture {}\n",
+                ),
+                (
+                    "adapter/cubism/mesh/MeshToolCoordinator.java",
+                    "package dev.turboism.adapter.cubism.mesh;\n\n"
+                    "import dev.turboism.ui.mesh.MeshToolToolbarCoordinator;\n\n"
+                    "final class MeshToolCoordinator {}\n",
+                ),
+            ),
+        ),
     ]
     with ThreadPoolExecutor(max_workers=min(len(tasks), 4)) as executor:
         for _ in executor.map(lambda fn: fn(), tasks):

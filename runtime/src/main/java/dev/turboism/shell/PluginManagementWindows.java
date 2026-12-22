@@ -163,7 +163,8 @@ final class PluginManagementWindows {
                 i18n,
                 settingsContributions instanceof SettingsContributionStore store ? store : null,
                 plugins,
-                controlRenderer);
+                controlRenderer,
+                pluginDetailsExecutor);
         final PluginMarketService marketService =
                 plugins instanceof RuntimePluginManagementService rpms ? rpms.marketService() : null;
         this.pluginMarketWindow = marketService != null

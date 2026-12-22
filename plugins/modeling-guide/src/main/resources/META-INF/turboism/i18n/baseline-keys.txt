@@ -1,2 +1,3 @@
+action.reset_angles
 plugin.description
 plugin.name

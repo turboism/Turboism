@@ -69,7 +69,7 @@ class McpWarpRigDomainTest {
         assertEquals(
                 McpOperationEffect.READ,
                 f.tools.registration(McpWarpRigDomain.PLAN).effect());
-        assertFalse(f.tools.registration(McpWarpRigDomain.PLAN).transactionEligible());
+        assertTrue(f.tools.registration(McpWarpRigDomain.PLAN).transactionEligible());
     }
 
     @Test

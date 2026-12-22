@@ -231,6 +231,7 @@ final class AnimationBakingHookContributorTest {
                 package com.live2d.graphics3d.view.glWrapper;
                 public final class GLJPanelWrapper {
                     public static final class c {
+                        public GLJPanelWrapper a;
                         public void display() {}
                     }
                 }
