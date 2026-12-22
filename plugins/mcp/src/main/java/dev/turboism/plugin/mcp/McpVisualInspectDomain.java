@@ -101,33 +101,36 @@ final class McpVisualInspectDomain {
                                 versions,
                                 "Read-only current-keyframe software composite of all ArtMeshes under a Deformer subtree.")));
         return McpToolCatalog.of(List.of(
-                McpRegisteredTool.typed(
+                McpRegisteredTool.typedUiSnapshot(
                         McpVisualInspectSchemas.artMeshDefinition(),
                         McpOperationEffect.READ,
-                        McpExecutionAffinity.UI_THREAD,
                         false,
                         support,
                         execution,
-                        this::renderArtMesh),
-                McpRegisteredTool.typed(
+                        this::prepareArtMesh,
+                        this::snapshotArtMesh,
+                        this::computeArtMesh),
+                McpRegisteredTool.typedUiSnapshot(
                         McpVisualInspectSchemas.textureAtlasDefinition(),
                         McpOperationEffect.READ,
-                        McpExecutionAffinity.UI_THREAD,
                         false,
                         support,
                         execution,
-                        this::renderTextureAtlas),
-                McpRegisteredTool.typed(
+                        this::prepareTextureAtlas,
+                        this::snapshotTextureAtlas,
+                        this::computeTextureAtlas),
+                McpRegisteredTool.typedUiSnapshot(
                         McpVisualInspectSchemas.deformerDefinition(),
                         McpOperationEffect.READ,
-                        McpExecutionAffinity.UI_THREAD,
                         false,
                         support,
                         execution,
-                        this::renderDeformer)));
+                        this::prepareDeformer,
+                        this::snapshotDeformer,
+                        this::computeDeformer)));
     }
 
-    private Map<String, Object> renderArtMesh(final Map<String, Object> arguments) {
+    private McpRegisteredTool.PrepareResult<ArtMeshRequest> prepareArtMesh(final Map<String, Object> arguments) {
         try {
             final Set<String> allowed =
                     Set.of("artMeshId", "mode", "maxDimension", "padding", "maskToMesh", "expectedState");
@@ -147,37 +150,86 @@ final class McpVisualInspectDomain {
             final int padding = optionalBoundedInt(
                     arguments, "padding", DEFAULT_ART_MESH_PADDING, 0, McpMeshRasterizer.MAX_PADDING);
             final boolean maskToMesh = optionalBoolean(arguments, "maskToMesh", true);
+            final Object expectedState = arguments.get("expectedState");
+            return new McpRegisteredTool.PrepareResult.Ready<>(
+                    new ArtMeshRequest(artMeshId, mode, maxDimension, padding, maskToMesh, expectedState));
+        } catch (RuntimeException failure) {
+            return new McpRegisteredTool.PrepareResult.Complete<>(failure(failure));
+        }
+    }
 
+    private ArtMeshSnapshot snapshotArtMesh(final ArtMeshRequest request) {
+        try {
             final McpRenderDomain.Context before = render.context();
-            verifyExpectedState(arguments, before.state());
+            verifyExpectedStateValue(request.expectedState(), before.state());
 
-            final Drawable drawable = before.model().drawables().find(new ArtMeshId(artMeshId));
+            final Drawable drawable = before.model().drawables().find(new ArtMeshId(request.artMeshId()));
             final TexturePixels pixels = drawable.texturePixels()
-                    .orElseThrow(
-                            () -> new UnavailablePixels("ArtMesh '" + artMeshId + "' has no readable texture pixels"));
+                    .orElseThrow(() -> new UnavailablePixels(
+                            "ArtMesh '" + request.artMeshId() + "' has no readable texture pixels"));
             final float[] uvs = toFloatArray(drawable.vertexUvs());
             final int[] indices = toIntArray(drawable.indices());
-            final McpMeshRasterizer.PixelBounds uvBounds = McpMeshRasterizer.uvPixelBounds(pixels, uvs);
             final Optional<ArtMeshTextureInput> texInput = safeTextureInput(before.model(), drawable.id());
+            final String resolvedId = drawable.id().value();
+            final String name = safeCall(drawable::name, resolvedId);
+            final String guid = safeCall(drawable::guid, null);
+            final String textureSourceKind = texInput.map(i -> i.kind().name()).orElse("UNKNOWN");
+            final String modelImageId = texInput.flatMap(ArtMeshTextureInput::modelImageId)
+                    .map(v -> v.value())
+                    .orElse(null);
+            final String textureAtlasId = texInput.flatMap(ArtMeshTextureInput::textureAtlasId)
+                    .map(v -> v.value())
+                    .orElse(null);
+            final McpMeshRasterizer.RenderMesh deformedMesh =
+                    MODE_DEFORMED.equals(request.mode()) ? toRenderMesh(drawable, 0, pixels, uvs, indices) : null;
 
+            final McpRenderDomain.Context after = render.context();
+            if (!before.state().equals(after.state())) {
+                throw new StaleState("Document, history, or pose changed during ArtMesh capture");
+            }
+            return new ArtMeshSnapshot(
+                    request,
+                    after.state(),
+                    resolvedId,
+                    name,
+                    guid,
+                    textureSourceKind,
+                    modelImageId,
+                    textureAtlasId,
+                    pixels,
+                    uvs,
+                    indices,
+                    deformedMesh,
+                    null);
+        } catch (RuntimeException failure) {
+            return ArtMeshSnapshot.failed(failure(failure));
+        }
+    }
+
+    private Map<String, Object> computeArtMesh(final ArtMeshSnapshot snapshot) {
+        if (snapshot.error() != null) {
+            return snapshot.error();
+        }
+        try {
+            final ArtMeshRequest request = snapshot.request();
+            final McpMeshRasterizer.PixelBounds uvBounds =
+                    McpMeshRasterizer.uvPixelBounds(snapshot.pixels(), snapshot.uvs());
             final BufferedImage image;
             final Map<String, Object> modelToPixel;
-            if (MODE_DEFORMED.equals(mode)) {
-                final McpMeshRasterizer.RenderMesh mesh = toRenderMesh(drawable, 0, pixels, uvs, indices);
-                final McpMeshRasterizer.CompositeResult composite =
-                        McpMeshRasterizer.rasterizeDeformedMeshes(List.of(mesh), maxDimension, padding, false);
+            if (MODE_DEFORMED.equals(request.mode())) {
+                final McpMeshRasterizer.CompositeResult composite = McpMeshRasterizer.rasterizeDeformedMeshes(
+                        List.of(snapshot.deformedMesh()), request.maxDimension(), request.padding(), false);
                 image = composite.image();
                 modelToPixel = composite.modelToPixelTransform();
             } else {
                 image = McpMeshRasterizer.rasterizeArtMeshTexture(
-                        pixels, uvs, indices, maskToMesh, maxDimension, padding);
+                        snapshot.pixels(),
+                        snapshot.uvs(),
+                        snapshot.indices(),
+                        request.maskToMesh(),
+                        request.maxDimension(),
+                        request.padding());
                 modelToPixel = null;
-            }
-
-            final McpRenderDomain.Context after = render.context();
-            if (!before.state().equals(after.state())) {
-                image.flush();
-                throw new StaleState("Document, history, or pose changed during ArtMesh capture");
             }
             final int outWidth = image.getWidth();
             final int outHeight = image.getHeight();
@@ -187,24 +239,16 @@ final class McpVisualInspectDomain {
             output.put("ok", true);
             output.put("captureId", UUID.randomUUID().toString());
             output.put("capturedAt", Instant.now().toString());
-            output.put("state", after.state());
-            output.put("artMeshId", drawable.id().value());
-            output.put("name", safeCall(drawable::name, drawable.id().value()));
-            output.put("guid", safeCall(drawable::guid, null));
-            output.put("mode", mode);
-            output.put("textureSourceKind", texInput.map(i -> i.kind().name()).orElse("UNKNOWN"));
-            output.put(
-                    "modelImageId",
-                    texInput.flatMap(ArtMeshTextureInput::modelImageId)
-                            .map(v -> v.value())
-                            .orElse(null));
-            output.put(
-                    "textureAtlasId",
-                    texInput.flatMap(ArtMeshTextureInput::textureAtlasId)
-                            .map(v -> v.value())
-                            .orElse(null));
-            output.put("sourceRasterWidth", pixels.width());
-            output.put("sourceRasterHeight", pixels.height());
+            output.put("state", snapshot.state());
+            output.put("artMeshId", snapshot.artMeshId());
+            output.put("name", snapshot.name());
+            output.put("guid", snapshot.guid());
+            output.put("mode", request.mode());
+            output.put("textureSourceKind", snapshot.textureSourceKind());
+            output.put("modelImageId", snapshot.modelImageId());
+            output.put("textureAtlasId", snapshot.textureAtlasId());
+            output.put("sourceRasterWidth", snapshot.pixels().width());
+            output.put("sourceRasterHeight", snapshot.pixels().height());
             output.put("uvPixelBounds", uvBounds.toMap());
             output.put("width", outWidth);
             output.put("height", outHeight);
@@ -222,7 +266,8 @@ final class McpVisualInspectDomain {
         }
     }
 
-    private Map<String, Object> renderTextureAtlas(final Map<String, Object> arguments) {
+    private McpRegisteredTool.PrepareResult<TextureAtlasRequest> prepareTextureAtlas(
+            final Map<String, Object> arguments) {
         try {
             final Set<String> allowed =
                     Set.of("atlasId", "atlasIndex", "maxDimension", "showMeshBounds", "expectedState");
@@ -235,22 +280,34 @@ final class McpVisualInspectDomain {
             if (hasAtlasId && hasAtlasIndex) {
                 throw new IllegalArgumentException("Specify either atlasId or atlasIndex, not both");
             }
+            final String atlasId = hasAtlasId ? McpDomainSupport.text(arguments.get("atlasId"), MAX_ID_LENGTH) : null;
+            final Object atlasIndexRaw = hasAtlasIndex ? arguments.get("atlasIndex") : null;
             final int maxDimension = optionalBoundedInt(
                     arguments, "maxDimension", DEFAULT_ATLAS_MAX_DIM, 1, McpMeshRasterizer.MAX_DIMENSION);
             final boolean showMeshBounds = optionalBoolean(arguments, "showMeshBounds", false);
+            final Object expectedState = arguments.get("expectedState");
+            return new McpRegisteredTool.PrepareResult.Ready<>(new TextureAtlasRequest(
+                    hasAtlasId, atlasId, atlasIndexRaw, maxDimension, showMeshBounds, expectedState));
+        } catch (RuntimeException failure) {
+            return new McpRegisteredTool.PrepareResult.Complete<>(failure(failure));
+        }
+    }
 
+    private TextureAtlasSnapshot snapshotTextureAtlas(final TextureAtlasRequest request) {
+        try {
             final McpRenderDomain.Context before = render.context();
-            verifyExpectedState(arguments, before.state());
+            verifyExpectedStateValue(request.expectedState(), before.state());
 
             final List<AtlasTexture> atlases = before.model().textures().textureAtlases();
             if (atlases.isEmpty()) {
-                return error(
-                        "NO_TEXTURE_ATLAS",
-                        "Model has no texture atlas; use turboism.render.art_mesh to inspect individual ArtMesh textures");
+                return TextureAtlasSnapshot.failed(
+                        error(
+                                "NO_TEXTURE_ATLAS",
+                                "Model has no texture atlas; use turboism.render.art_mesh to inspect individual ArtMesh textures"));
             }
             final int resolvedIndex;
-            if (hasAtlasId) {
-                final String targetId = McpDomainSupport.text(arguments.get("atlasId"), MAX_ID_LENGTH);
+            if (request.hasAtlasId()) {
+                final String targetId = request.atlasId();
                 int match = -1;
                 for (int i = 0; i < atlases.size(); i++) {
                     if (targetId.equals(atlases.get(i).id().value())) {
@@ -263,18 +320,24 @@ final class McpVisualInspectDomain {
                 }
                 resolvedIndex = match;
             } else {
-                resolvedIndex = optionalBoundedInt(arguments, "atlasIndex", 0, 0, atlases.size() - 1);
+                resolvedIndex =
+                        optionalBoundedIntValue(request.atlasIndexRaw(), "atlasIndex", 0, 0, atlases.size() - 1);
             }
             final AtlasTexture atlas = atlases.get(resolvedIndex);
             final String atlasId = atlas.id().value();
+            final String atlasName = atlas.name();
+            final int declaredWidth = atlas.width();
+            final int declaredHeight = atlas.height();
 
-            final List<Drawable> matchingDrawables = new ArrayList<>();
+            final List<AtlasDrawableSnapshot> matchingDrawables = new ArrayList<>();
             TexturePixels atlasPixels = null;
             for (Drawable drawable : before.model().drawables().all()) {
                 if (!matchesAtlas(before.model(), drawable, atlasId, resolvedIndex)) {
                     continue;
                 }
-                matchingDrawables.add(drawable);
+                final String drawableId = drawable.id().value();
+                matchingDrawables.add(new AtlasDrawableSnapshot(
+                        drawableId, safeCall(drawable::name, drawableId), safeFloatSequence(drawable::vertexUvs)));
                 if (atlasPixels == null) {
                     final Optional<TexturePixels> candidate = drawable.texturePixels();
                     if (candidate.isPresent()) {
@@ -283,40 +346,65 @@ final class McpVisualInspectDomain {
                 }
             }
 
-            final int srcWidth;
-            final int srcHeight;
-            final int[] srcArgb;
             final String pixelSource;
             if (atlasPixels != null) {
-                srcWidth = atlasPixels.width();
-                srcHeight = atlasPixels.height();
-                srcArgb = atlasPixels.argb();
                 pixelSource = PIXEL_SOURCE_DRAWABLE_CACHE;
             } else {
                 final Optional<TexturePixels> directAtlasPixels =
                         before.model().textures().atlasPixels(atlas.id());
                 if (directAtlasPixels.isPresent()) {
                     atlasPixels = directAtlasPixels.get();
-                    srcWidth = atlasPixels.width();
-                    srcHeight = atlasPixels.height();
-                    srcArgb = atlasPixels.argb();
                     pixelSource = PIXEL_SOURCE_ATLAS_CACHE;
                 } else {
                     throw new UnavailablePixels("Texture atlas '" + atlasId + "' has no readable cached pixels");
                 }
             }
 
-            final BufferedImage image = McpMeshRasterizer.scaleRaster(srcArgb, srcWidth, srcHeight, maxDimension);
+            final McpRenderDomain.Context after = render.context();
+            if (!before.state().equals(after.state())) {
+                throw new StaleState("Document, history, or pose changed during texture atlas capture");
+            }
+            return new TextureAtlasSnapshot(
+                    request,
+                    after.state(),
+                    atlasId,
+                    atlasName,
+                    resolvedIndex,
+                    atlases.size(),
+                    declaredWidth,
+                    declaredHeight,
+                    atlasPixels,
+                    pixelSource,
+                    List.copyOf(matchingDrawables),
+                    null);
+        } catch (RuntimeException failure) {
+            return TextureAtlasSnapshot.failed(failure(failure));
+        }
+    }
+
+    private Map<String, Object> computeTextureAtlas(final TextureAtlasSnapshot snapshot) {
+        if (snapshot.error() != null) {
+            return snapshot.error();
+        }
+        try {
+            final TextureAtlasRequest request = snapshot.request();
+            final TexturePixels atlasPixels = snapshot.atlasPixels();
+            final int srcWidth = atlasPixels.width();
+            final int srcHeight = atlasPixels.height();
+            final int[] srcArgb = atlasPixels.argb();
+            final BufferedImage image =
+                    McpMeshRasterizer.scaleRaster(srcArgb, srcWidth, srcHeight, request.maxDimension());
             final int outWidth = image.getWidth();
             final int outHeight = image.getHeight();
             final double scaleX = (double) outWidth / srcWidth;
             final double scaleY = (double) outHeight / srcHeight;
 
-            final List<Map<String, Object>> meshRows = new ArrayList<>(matchingDrawables.size());
+            final List<Map<String, Object>> meshRows =
+                    new ArrayList<>(snapshot.drawables().size());
             final List<McpMeshRasterizer.PixelBounds> overlayBoxes = new ArrayList<>();
             int overlayCounter = 0;
-            for (Drawable drawable : matchingDrawables) {
-                final float[] uvs = safeFloatSequence(drawable::vertexUvs);
+            for (AtlasDrawableSnapshot drawable : snapshot.drawables()) {
+                final float[] uvs = drawable.uvs();
                 final McpMeshRasterizer.PixelBounds uvBounds =
                         uvs.length >= 2 ? McpMeshRasterizer.uvPixelBounds(atlasPixels, uvs) : null;
                 McpMeshRasterizer.PixelBounds scaledBounds = null;
@@ -328,43 +416,38 @@ final class McpVisualInspectDomain {
                     scaledBounds = new McpMeshRasterizer.PixelBounds(sx, sy, sw, sh);
                 }
                 final Map<String, Object> row = new LinkedHashMap<>();
-                row.put("id", drawable.id().value());
-                row.put("name", safeCall(drawable::name, drawable.id().value()));
+                row.put("id", drawable.id());
+                row.put("name", drawable.name());
                 row.put("uvPixelBounds", uvBounds == null ? null : uvBounds.toMap());
                 row.put("scaledPixelBounds", scaledBounds == null ? null : scaledBounds.toMap());
-                if (showMeshBounds && scaledBounds != null) {
+                if (request.showMeshBounds() && scaledBounds != null) {
                     row.put("overlayIndex", ++overlayCounter);
                     overlayBoxes.add(scaledBounds);
                 }
                 meshRows.add(row);
             }
-            if (showMeshBounds && !overlayBoxes.isEmpty()) {
+            if (request.showMeshBounds() && !overlayBoxes.isEmpty()) {
                 McpMeshRasterizer.drawRectOverlays(image, overlayBoxes);
             }
 
-            final McpRenderDomain.Context after = render.context();
-            if (!before.state().equals(after.state())) {
-                image.flush();
-                throw new StaleState("Document, history, or pose changed during texture atlas capture");
-            }
             final byte[] png = McpMeshRasterizer.encodePng(image, McpMeshRasterizer.MAX_PNG_BYTES);
 
             final Map<String, Object> output = new LinkedHashMap<>();
             output.put("ok", true);
             output.put("captureId", UUID.randomUUID().toString());
             output.put("capturedAt", Instant.now().toString());
-            output.put("state", after.state());
-            output.put("atlasId", atlasId);
-            output.put("atlasName", atlas.name());
-            output.put("atlasIndex", resolvedIndex);
-            output.put("atlasCount", atlases.size());
-            output.put("declaredWidth", atlas.width());
-            output.put("declaredHeight", atlas.height());
+            output.put("state", snapshot.state());
+            output.put("atlasId", snapshot.atlasId());
+            output.put("atlasName", snapshot.atlasName());
+            output.put("atlasIndex", snapshot.resolvedIndex());
+            output.put("atlasCount", snapshot.atlasCount());
+            output.put("declaredWidth", snapshot.declaredWidth());
+            output.put("declaredHeight", snapshot.declaredHeight());
             output.put("sourceRasterWidth", srcWidth);
             output.put("sourceRasterHeight", srcHeight);
             output.put("width", outWidth);
             output.put("height", outHeight);
-            output.put("pixelSource", pixelSource);
+            output.put("pixelSource", snapshot.pixelSource());
             output.put("meshCount", meshRows.size());
             output.put("meshes", List.copyOf(meshRows));
             output.put("mimeType", MIME_PNG);
@@ -380,7 +463,7 @@ final class McpVisualInspectDomain {
         }
     }
 
-    private Map<String, Object> renderDeformer(final Map<String, Object> arguments) {
+    private McpRegisteredTool.PrepareResult<DeformerRequest> prepareDeformer(final Map<String, Object> arguments) {
         try {
             final Set<String> allowed = Set.of(
                     "deformerId",
@@ -403,15 +486,36 @@ final class McpVisualInspectDomain {
             final boolean includeHidden = optionalBoolean(arguments, "includeHidden", false);
             final boolean includeChildDeformers = optionalBoolean(arguments, "includeChildDeformers", true);
             final boolean showBounds = optionalBoolean(arguments, "showBounds", false);
+            final Object expectedState = arguments.get("expectedState");
+            return new McpRegisteredTool.PrepareResult.Ready<>(new DeformerRequest(
+                    deformerId,
+                    maxDimension,
+                    padding,
+                    includeHidden,
+                    includeChildDeformers,
+                    showBounds,
+                    expectedState));
+        } catch (RuntimeException failure) {
+            return new McpRegisteredTool.PrepareResult.Complete<>(failure(failure));
+        }
+    }
 
+    private DeformerSnapshot snapshotDeformer(final DeformerRequest request) {
+        try {
             final McpRenderDomain.Context before = render.context();
-            verifyExpectedState(arguments, before.state());
+            verifyExpectedStateValue(request.expectedState(), before.state());
 
             final CubismModel model = before.model();
-            final Deformer root = model.deformers().find(new DeformerId(deformerId));
-            final Set<String> subtreeDeformers = collectDeformerSubtree(model, deformerId, includeChildDeformers);
+            final Deformer root = model.deformers().find(new DeformerId(request.deformerId()));
+            final String rootId = root.id().value();
+            final String deformerName = safeCall(root::name, rootId);
+            final String deformerKind = root instanceof WarpDeformer
+                    ? "warp_deformer"
+                    : root instanceof RotationDeformer ? "rotation_deformer" : "deformer";
+            final Set<String> subtreeDeformers =
+                    collectDeformerSubtree(model, request.deformerId(), request.includeChildDeformers());
             final List<String> childDeformerIds = subtreeDeformers.stream()
-                    .filter(id -> !id.equals(deformerId))
+                    .filter(id -> !id.equals(request.deformerId()))
                     .toList();
 
             final List<McpMeshRasterizer.RenderMesh> renderMeshes = new ArrayList<>();
@@ -428,7 +532,7 @@ final class McpVisualInspectDomain {
                 totalMatchedMeshes++;
                 final boolean visible = safeCall(drawable::visibleInHierarchy, safeCall(drawable::visible, true));
                 final float opacity = safeCall(drawable::getOpacity, 1.0F);
-                if (!includeHidden && (!visible || opacity <= 0.0F)) {
+                if (!request.includeHidden() && (!visible || opacity <= 0.0F)) {
                     skippedHidden++;
                     continue;
                 }
@@ -443,59 +547,79 @@ final class McpVisualInspectDomain {
             }
 
             if (totalMatchedMeshes == 0) {
-                return error(
+                return DeformerSnapshot.failed(error(
                         "NO_MESHES_UNDER_DEFORMER",
-                        "Deformer '" + deformerId + "' has no ArtMeshes in the requested scope");
+                        "Deformer '" + request.deformerId() + "' has no ArtMeshes in the requested scope"));
             }
             if (renderMeshes.isEmpty()) {
-                return error(
+                return DeformerSnapshot.failed(error(
                         "NO_VISIBLE_MESHES",
                         "No renderable ArtMeshes under deformer '"
-                                + deformerId
+                                + request.deformerId()
                                 + "' (matched="
                                 + totalMatchedMeshes
                                 + ", skippedHidden="
                                 + skippedHidden
                                 + ", skippedNoPixels="
                                 + skippedNoPixels
-                                + "); pass includeHidden=true to include hidden meshes");
+                                + "); pass includeHidden=true to include hidden meshes"));
             }
-
-            renderMeshes.sort(Comparator.comparingInt(McpMeshRasterizer.RenderMesh::drawOrder)
-                    .thenComparingInt(McpMeshRasterizer.RenderMesh::stableOrder));
-
-            final McpMeshRasterizer.CompositeResult composite =
-                    McpMeshRasterizer.rasterizeDeformedMeshes(renderMeshes, maxDimension, padding, showBounds);
-            final BufferedImage image = composite.image();
 
             final McpRenderDomain.Context after = render.context();
             if (!before.state().equals(after.state())) {
-                image.flush();
                 throw new StaleState("Document, history, or pose changed during deformer capture");
             }
+            return new DeformerSnapshot(
+                    request,
+                    after.state(),
+                    after.parameters(),
+                    rootId,
+                    deformerName,
+                    deformerKind,
+                    childDeformerIds,
+                    totalMatchedMeshes,
+                    skippedHidden,
+                    skippedNoPixels,
+                    List.copyOf(renderMeshes),
+                    null);
+        } catch (RuntimeException failure) {
+            return DeformerSnapshot.failed(failure(failure));
+        }
+    }
+
+    private Map<String, Object> computeDeformer(final DeformerSnapshot snapshot) {
+        if (snapshot.error() != null) {
+            return snapshot.error();
+        }
+        try {
+            final DeformerRequest request = snapshot.request();
+            final List<McpMeshRasterizer.RenderMesh> sorted = new ArrayList<>(snapshot.renderMeshes());
+            sorted.sort(Comparator.comparingInt(McpMeshRasterizer.RenderMesh::drawOrder)
+                    .thenComparingInt(McpMeshRasterizer.RenderMesh::stableOrder));
+
+            final McpMeshRasterizer.CompositeResult composite = McpMeshRasterizer.rasterizeDeformedMeshes(
+                    sorted, request.maxDimension(), request.padding(), request.showBounds());
+            final BufferedImage image = composite.image();
             final int outWidth = image.getWidth();
             final int outHeight = image.getHeight();
             final byte[] png = McpMeshRasterizer.encodePng(image, McpMeshRasterizer.MAX_PNG_BYTES);
 
-            final String deformerKind = root instanceof WarpDeformer
-                    ? "warp_deformer"
-                    : root instanceof RotationDeformer ? "rotation_deformer" : "deformer";
             final Map<String, Object> output = new LinkedHashMap<>();
             output.put("ok", true);
             output.put("captureId", UUID.randomUUID().toString());
             output.put("capturedAt", Instant.now().toString());
-            output.put("state", after.state());
-            output.put("parameters", after.parameters());
-            output.put("deformerId", root.id().value());
-            output.put("deformerName", safeCall(root::name, root.id().value()));
-            output.put("deformerKind", deformerKind);
-            output.put("includeChildDeformers", includeChildDeformers);
-            output.put("includeHidden", includeHidden);
-            output.put("childDeformerIds", childDeformerIds);
-            output.put("matchedMeshCount", totalMatchedMeshes);
+            output.put("state", snapshot.state());
+            output.put("parameters", snapshot.parameters());
+            output.put("deformerId", snapshot.deformerId());
+            output.put("deformerName", snapshot.deformerName());
+            output.put("deformerKind", snapshot.deformerKind());
+            output.put("includeChildDeformers", request.includeChildDeformers());
+            output.put("includeHidden", request.includeHidden());
+            output.put("childDeformerIds", snapshot.childDeformerIds());
+            output.put("matchedMeshCount", snapshot.totalMatchedMeshes());
             output.put("renderedMeshCount", composite.meshes().size());
-            output.put("skippedHiddenCount", skippedHidden);
-            output.put("skippedNoPixelsCount", skippedNoPixels);
+            output.put("skippedHiddenCount", snapshot.skippedHidden());
+            output.put("skippedNoPixelsCount", snapshot.skippedNoPixels());
             output.put(
                     "meshes",
                     composite.meshes().stream()
@@ -600,9 +724,9 @@ final class McpVisualInspectDomain {
                 screen);
     }
 
-    private static void verifyExpectedState(final Map<String, Object> arguments, final Map<String, Object> actual) {
-        if (arguments.containsKey("expectedState") && arguments.get("expectedState") != null) {
-            McpRenderDomain.requireExpected(arguments.get("expectedState"), actual);
+    private static void verifyExpectedStateValue(final Object expectedState, final Map<String, Object> actual) {
+        if (expectedState != null) {
+            McpRenderDomain.requireExpected(expectedState, actual);
         }
     }
 
@@ -635,7 +759,14 @@ final class McpVisualInspectDomain {
         if (!arguments.containsKey(key) || arguments.get(key) == null) {
             return fallback;
         }
-        final Object raw = arguments.get(key);
+        return optionalBoundedIntValue(arguments.get(key), key, fallback, min, max);
+    }
+
+    private static int optionalBoundedIntValue(
+            final Object raw, final String key, final int fallback, final int min, final int max) {
+        if (raw == null) {
+            return fallback;
+        }
         if (!(raw instanceof Number number)) {
             throw new IllegalArgumentException(key + " must be an integer");
         }
@@ -718,6 +849,83 @@ final class McpVisualInspectDomain {
                 safe,
                 "isError",
                 !Boolean.TRUE.equals(output.get("ok")));
+    }
+
+    private record ArtMeshRequest(
+            String artMeshId, String mode, int maxDimension, int padding, boolean maskToMesh, Object expectedState) {}
+
+    private record ArtMeshSnapshot(
+            ArtMeshRequest request,
+            Map<String, Object> state,
+            String artMeshId,
+            String name,
+            String guid,
+            String textureSourceKind,
+            String modelImageId,
+            String textureAtlasId,
+            TexturePixels pixels,
+            float[] uvs,
+            int[] indices,
+            McpMeshRasterizer.RenderMesh deformedMesh,
+            Map<String, Object> error) {
+        static ArtMeshSnapshot failed(final Map<String, Object> error) {
+            return new ArtMeshSnapshot(null, null, null, null, null, null, null, null, null, null, null, null, error);
+        }
+    }
+
+    private record TextureAtlasRequest(
+            boolean hasAtlasId,
+            String atlasId,
+            Object atlasIndexRaw,
+            int maxDimension,
+            boolean showMeshBounds,
+            Object expectedState) {}
+
+    private record AtlasDrawableSnapshot(String id, String name, float[] uvs) {}
+
+    private record TextureAtlasSnapshot(
+            TextureAtlasRequest request,
+            Map<String, Object> state,
+            String atlasId,
+            String atlasName,
+            int resolvedIndex,
+            int atlasCount,
+            int declaredWidth,
+            int declaredHeight,
+            TexturePixels atlasPixels,
+            String pixelSource,
+            List<AtlasDrawableSnapshot> drawables,
+            Map<String, Object> error) {
+        static TextureAtlasSnapshot failed(final Map<String, Object> error) {
+            return new TextureAtlasSnapshot(null, null, null, null, 0, 0, 0, 0, null, null, List.of(), error);
+        }
+    }
+
+    private record DeformerRequest(
+            String deformerId,
+            int maxDimension,
+            int padding,
+            boolean includeHidden,
+            boolean includeChildDeformers,
+            boolean showBounds,
+            Object expectedState) {}
+
+    private record DeformerSnapshot(
+            DeformerRequest request,
+            Map<String, Object> state,
+            List<Map<String, Object>> parameters,
+            String deformerId,
+            String deformerName,
+            String deformerKind,
+            List<String> childDeformerIds,
+            int totalMatchedMeshes,
+            int skippedHidden,
+            int skippedNoPixels,
+            List<McpMeshRasterizer.RenderMesh> renderMeshes,
+            Map<String, Object> error) {
+        static DeformerSnapshot failed(final Map<String, Object> error) {
+            return new DeformerSnapshot(null, null, null, null, null, null, List.of(), 0, 0, 0, List.of(), error);
+        }
     }
 
     private static final class StaleState extends IllegalStateException {
