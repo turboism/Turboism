@@ -42,8 +42,9 @@ surface contracts stay in `sdk/api-contracts/` and the SDK ABI gates.
   capability closure (65 entries) next to the factory it validates.
 - **Backward compatibility**: report documents are a closed set consumed by the
   runtime agent; adding a document type is a reviewed change.
-- **Enforcement**: `checkDependencyInventory` (no cycle) plus the runtime package
-  rules in `gradle/module-boundaries.gradle.kts`.
+- **Enforcement**: `checkDependencyInventory` (no cycle), the runtime package
+  rules, and the `kernel/report/` → `kernel/` `runtimeSubPackageRules` entry in
+  `gradle/module-boundaries.gradle.kts`.
 
 **What changed (pilot, #70 step 3a)**: `KernelReportSnapshotFactory` read
 `LocalPluginRuntime` state directly, which made `report` depend on `kernel`.
@@ -73,8 +74,9 @@ because it calls the factory's package-private `canonicalCapabilityIds()`.
 - **Backward compatibility**: the SPI is consumed by first-party plugins through
   `core-contract`; moving or renaming types here is a reviewed change and must
   keep the compiled-class gates green.
-- **Enforcement**: `checkDependencyInventory`, the `adapter` rules in
-  `gradle/module-boundaries.gradle.kts`, and the ASM dependency model.
+- **Enforcement**: `checkDependencyInventory`, the `adapter` rules and the
+  `adapter/` (excluding `adapter/host/`) → `adapter/host/` `runtimeSubPackageRules`
+  entry in `gradle/module-boundaries.gradle.kts`, and the ASM dependency model.
 
 **What changed (pilot, #70 step 3a)**: `VerifiedRuntimeHostAdaptersFactory` (in
 `adapter`) consumed `HostVerificationEvidence` from `adapter.host`, closing the
@@ -132,8 +134,9 @@ packages. It moved to `dev.turboism.adapter.cubism.service.log`, matching
   packages.
 - **Backward compatibility**: none on disk; `PluginTask` is internal to
   `:runtime` and reaches plugins only through `core-contract` types.
-- **Enforcement**: `checkDependencyInventory` plus the `core` rules in
-  `gradle/module-boundaries.gradle.kts`.
+- **Enforcement**: `checkDependencyInventory`, the `core` rules, and the
+  `core/runtime/contract/` and `core/runtime/work/` `runtimeSubPackageRules`
+  entries in `gradle/module-boundaries.gradle.kts`.
 
 **What changed (`#70` step 3c)**: `RuntimeScheduler` composes the executor set
 while the executors consumed `PluginTask` and `RuntimeCancellationToken` from
@@ -196,8 +199,9 @@ the remaining direction (composed service → adapter primitives) is the valid o
 - **Tests**: `runtime/src/test/java/dev/turboism/adapter/cubism/{edit,editor}/**`.
 - **Backward compatibility**: internal to `:runtime`; plugins never see these
   types.
-- **Enforcement**: `checkDependencyInventory` plus the `adapter` rules in
-  `gradle/module-boundaries.gradle.kts`.
+- **Enforcement**: `checkDependencyInventory`, the `adapter` rules, and the
+  `adapter/cubism/editor/host/` and `adapter/cubism/editor/transaction/`
+  `runtimeSubPackageRules` entries in `gradle/module-boundaries.gradle.kts`.
 
 **What changed (`#70` step 3e)**: `EditorHostThread` moved from
 `adapter.cubism.editor` into the new `adapter.cubism.editor.host` package, so the
@@ -235,8 +239,12 @@ by the two editor call sites. Leaf-package cycles went from 2 to 1.
 - **Backward compatibility**: selector contracts feed the compatibility matrix
   (`build/generated/compatibility/cubism/compatibility-matrix.json`) and the
   verification manifest, both materialized from reviewed sources during the build.
-- **Enforcement**: `checkDependencyInventory`, the `mapping`/`adapter`/`ui` rules in
-  `gradle/module-boundaries.gradle.kts` (waiver map is now empty), and the
+- **Enforcement**: `checkDependencyInventory`, the `mapping`/`adapter`/`ui` rules
+  and the `mapping/selector/`, `ui/filter/`, `ui/toolbar/`, and `adapter/` →
+  `ui/mesh/` `runtimeSubPackageRules` entries in `gradle/module-boundaries.gradle.kts`
+  (`runtimePackageWaivers` is empty; `runtimeSubPackageWaivers` holds a single
+  ratcheted waiver for `adapter/cubism/mesh/MeshToolCoordinator.java` until
+  `MeshToolToolbarCoordinator` moves to `ui/contribution/`), and the
   compatibility-matrix freshness gate.
 
 **What changed (`#70` step 3f)**: the 8-package cluster was broken by moving shared
@@ -479,7 +487,12 @@ keep their capability/alias/supported-version data and matrix provenance in
 - **Threading / IO**: `ReviewedResourceTable` and `CubismVersionAdapter` parse and cache immutable per-generation bindings once during initialization; `BytecodePatchRouter` and `HostClassWriters` are stateless across JVMTI transformation callbacks.
 - **Tests**: `core/compatibility-policy/src/test/java/dev/turboism/compatibility/policy/ReviewedCubismReleasesTest.java`, `runtime/src/test/java/dev/turboism/mapping/verification/CubismVersionAdapterTest.java`, `runtime/src/test/java/dev/turboism/adapter/cubism/optimization/BytecodePatchRouterTest.java`, `scripts/generate_class_pins.py check`, and `scripts/test/test_module_boundaries.py`.
 - **Backward compatibility**: internal to `:runtime` and `:compatibility-policy`; SDK ABI, persisted config schemas and plugin descriptors remain unchanged.
-- **Enforcement**: `checkModuleBoundaries` (`checkRuntimeBytecodeBoundaries` in `gradle/module-boundaries.gradle.kts`), `checkDependencyInventory`, `checkReviewedReleases`, and `checkCompatibilityMatrix`.
+- **Enforcement**: `checkModuleBoundaries` (`checkRuntimeBytecodeBoundaries`,
+  `checkRuntimeOptimizationSubPackageClassification`, `runtimeSubPackageRules`
+  sibling isolation across classified `adapter/cubism/optimization/*` sub-packages,
+  and the stale-waiver ratchet in `runtimeSubPackageWaivers` inside
+  `gradle/module-boundaries.gradle.kts`), `checkDependencyInventory`,
+  `checkReviewedReleases`, and `checkCompatibilityMatrix`.
 
 ## Next boundaries (not yet extracted)
 

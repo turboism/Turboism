@@ -61,6 +61,8 @@ import java.util.Optional;
 import java.util.Properties;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
@@ -99,8 +101,12 @@ final class ThemeManagerServiceTest {
         failedSaveHarness.manager.importPackage();
         assertEquals(
                 List.of(new StatusNotification(
-                        "ui-theme.package.import.failed", "WARNING", "Theme import failed: IO_FAILURE")),
+                        "ui-theme.package.import.failed",
+                        "WARNING",
+                        "Theme import failed: A file read or write error occurred.")),
                 failedSaveHarness.uiHost.notifications());
+        assertFalse(failedSaveHarness.uiHost.notifications().get(0).message().contains("IO_FAILURE"));
+        assertTrue(failedSaveHarness.logger.messages().stream().anyMatch(e -> e.contains("IO_FAILURE")));
     }
 
     @Test
@@ -121,7 +127,8 @@ final class ThemeManagerServiceTest {
         final StatusNotification invalidNote = invalid.uiHost.notifications().get(0);
         assertEquals("ui-theme.package.import.invalid", invalidNote.id());
         assertEquals("WARNING", invalidNote.severity());
-        assertTrue(invalidNote.message().startsWith("Invalid theme package: "), invalidNote.message());
+        assertEquals("Invalid theme package: Theme metadata or color definitions are invalid.", invalidNote.message());
+        assertFalse(invalidNote.message().contains("PACKAGE_INVALID"));
         assertFalse(invalidNote.message().contains("{0}"));
 
         // UNAVAILABLE
@@ -130,8 +137,11 @@ final class ThemeManagerServiceTest {
         unavailable.manager.importPackage();
         assertEquals(
                 List.of(new StatusNotification(
-                        "ui-theme.package.import.unavailable", "WARNING", "Theme import failed: PERMISSION_DENIED")),
+                        "ui-theme.package.import.unavailable",
+                        "WARNING",
+                        "Theme import failed: Permission to access the file or folder was denied.")),
                 unavailable.uiHost.notifications());
+        assertFalse(unavailable.uiHost.notifications().get(0).message().contains("PERMISSION_DENIED"));
 
         // FAILED (read error)
         final Harness failedRead = new Harness();
@@ -139,8 +149,11 @@ final class ThemeManagerServiceTest {
         failedRead.manager.importPackage();
         assertEquals(
                 List.of(new StatusNotification(
-                        "ui-theme.package.import.failed", "WARNING", "Theme import failed: IO_FAILURE")),
+                        "ui-theme.package.import.failed",
+                        "WARNING",
+                        "Theme import failed: A file read or write error occurred.")),
                 failedRead.uiHost.notifications());
+        assertFalse(failedRead.uiHost.notifications().get(0).message().contains("IO_FAILURE"));
     }
 
     @Test
@@ -181,8 +194,11 @@ final class ThemeManagerServiceTest {
         unavailable.manager.exportSelected("user.aurora");
         assertEquals(
                 List.of(new StatusNotification(
-                        "ui-theme.package.export.unavailable", "WARNING", "Theme export failed: PERMISSION_DENIED")),
+                        "ui-theme.package.export.unavailable",
+                        "WARNING",
+                        "Theme export failed: Permission to access the file or folder was denied.")),
                 unavailable.uiHost.notifications());
+        assertFalse(unavailable.uiHost.notifications().get(0).message().contains("PERMISSION_DENIED"));
 
         // FAILED
         final Harness failed = new Harness();
@@ -191,8 +207,11 @@ final class ThemeManagerServiceTest {
         failed.manager.exportSelected("user.aurora");
         assertEquals(
                 List.of(new StatusNotification(
-                        "ui-theme.package.export.failed", "WARNING", "Theme export failed: IO_FAILURE")),
+                        "ui-theme.package.export.failed",
+                        "WARNING",
+                        "Theme export failed: A file read or write error occurred.")),
                 failed.uiHost.notifications());
+        assertFalse(failed.uiHost.notifications().get(0).message().contains("IO_FAILURE"));
     }
 
     @Test
@@ -281,7 +300,7 @@ final class ThemeManagerServiceTest {
     void applyAndRestoreNativeFailuresFormatDiagnosticWithoutLiteralPlaceholder() {
         final ThemePackageData aurora = theme("user.aurora", "Aurora");
 
-        // Apply failure with diagnosticId
+        // Apply failure with diagnosticId logs raw code and displays friendly localized message
         final Harness applyWithDiag = new Harness();
         applyWithDiag.repository.save(aurora, false);
         applyWithDiag.manager.refreshCache();
@@ -292,10 +311,12 @@ final class ThemeManagerServiceTest {
                 List.of(new StatusNotification(
                         "ui-theme.selection.apply_failed",
                         "WARNING",
-                        "Theme apply failed: Incompatible palette revision")),
+                        "Theme apply failed: Could not apply the selected theme.")),
                 applyWithDiag.uiHost.notifications());
+        assertTrue(applyWithDiag.logger.messages().stream()
+                .anyMatch(entry -> entry.contains("Incompatible palette revision")));
 
-        // Apply failure without diagnosticId falls back to outcome name
+        // Apply failure without diagnosticId falls back to localized outcome message (never raw APPLY_FAILED)
         final Harness applyWithoutDiag = new Harness();
         applyWithoutDiag.repository.save(aurora, false);
         applyWithoutDiag.manager.refreshCache();
@@ -304,10 +325,13 @@ final class ThemeManagerServiceTest {
         applyWithoutDiag.manager.applyOption("user.aurora");
         assertEquals(
                 List.of(new StatusNotification(
-                        "ui-theme.selection.apply_failed", "WARNING", "Theme apply failed: APPLY_FAILED")),
+                        "ui-theme.selection.apply_failed",
+                        "WARNING",
+                        "Theme apply failed: Could not apply the selected theme.")),
                 applyWithoutDiag.uiHost.notifications());
+        assertFalse(applyWithoutDiag.uiHost.notifications().get(0).message().contains("APPLY_FAILED"));
 
-        // Restore native failure with diagnosticId
+        // Restore native failure with diagnosticId logs raw code and displays localized message
         final Harness restoreWithDiag = new Harness();
         restoreWithDiag.manager.refreshCache();
         restoreWithDiag.appearance.restoreOutcome = AppearanceRestoreResult.Outcome.FAILED_RESTORE;
@@ -315,10 +339,14 @@ final class ThemeManagerServiceTest {
         restoreWithDiag.manager.applyOption(ThemeSelectionConfig.NATIVE_ID);
         assertEquals(
                 List.of(new StatusNotification(
-                        "ui-theme.selection.restore_failed", "WARNING", "Theme apply failed: restore.blocked")),
+                        "ui-theme.selection.restore_failed",
+                        "WARNING",
+                        "Theme apply failed: Could not restore the native appearance.")),
                 restoreWithDiag.uiHost.notifications());
+        assertTrue(restoreWithDiag.logger.messages().stream().anyMatch(entry -> entry.contains("restore.blocked")));
 
-        // Restore native failure without diagnosticId falls back to outcome name
+        // Restore native failure without diagnosticId falls back to localized outcome message (never raw
+        // RESTORE_FAILED)
         final Harness restoreWithoutDiag = new Harness();
         restoreWithoutDiag.manager.refreshCache();
         restoreWithoutDiag.appearance.restoreOutcome = AppearanceRestoreResult.Outcome.FAILED_RESTORE;
@@ -326,8 +354,131 @@ final class ThemeManagerServiceTest {
         restoreWithoutDiag.manager.applyOption(ThemeSelectionConfig.NATIVE_ID);
         assertEquals(
                 List.of(new StatusNotification(
-                        "ui-theme.selection.restore_failed", "WARNING", "Theme apply failed: RESTORE_FAILED")),
+                        "ui-theme.selection.restore_failed",
+                        "WARNING",
+                        "Theme apply failed: Could not restore the native appearance.")),
                 restoreWithoutDiag.uiHost.notifications());
+        assertFalse(restoreWithoutDiag.uiHost.notifications().get(0).message().contains("RESTORE_FAILED"));
+    }
+
+    @Test
+    void reloadThemesEmitsLocalizedConfirmationAndOpenThemeDirectoryHandlesUnsupportedAndRuntimeErrors() {
+        final Harness reloadHarness = new Harness();
+        reloadHarness.manager.reloadThemes();
+        assertEquals(
+                List.of(new StatusNotification("ui-theme.manager.reloaded", "INFO", "Themes reloaded from disk.")),
+                reloadHarness.uiHost.notifications());
+
+        final Harness unsupportedDir = new Harness(
+                TurboismWindowFactory::dialog,
+                new FaultyDirectoryUiHost(new UnsupportedOperationException("no desktop file manager")));
+        unsupportedDir.manager.openThemeDirectory();
+        assertEquals(
+                List.of(new StatusNotification(
+                        "ui-theme.directory.open.unsupported",
+                        "WARNING",
+                        "Opening the theme directory is not supported in this environment.")),
+                unsupportedDir.uiHost.notifications());
+
+        final Harness runtimeDir = new Harness(
+                TurboismWindowFactory::dialog, new FaultyDirectoryUiHost(new IllegalStateException("launch failed")));
+        runtimeDir.manager.openThemeDirectory();
+        assertEquals(
+                List.of(new StatusNotification(
+                        "ui-theme.directory.open.failed",
+                        "WARNING",
+                        "Could not open the theme directory. Check the logs for details.")),
+                runtimeDir.uiHost.notifications());
+    }
+
+    @Test
+    void dialogUpdatesActiveBadgeAfterApplyRestoreAndDeleteAndGatesOverlappingAsyncActions() throws Exception {
+        if (GraphicsEnvironment.isHeadless()) {
+            return;
+        }
+        final ThemePackageData aurora = theme("user.aurora", "Aurora");
+        final Harness harness = new Harness();
+        harness.uiHost.setColorMode(UiHostColorMode.DARK);
+        harness.repository.save(aurora, false);
+        harness.manager.refreshCache();
+
+        harness.manager.open();
+        Await.condition(() -> harness.manager.activeDialog() != null, Duration.ofSeconds(5));
+        final ThemeManagerDialog dialog = harness.manager.activeDialog();
+        try {
+            // Initially Native is active
+            SwingUtilities.invokeAndWait(() -> {
+                assertEquals(
+                        ThemeSelectionConfig.NATIVE_ID,
+                        dialog.selectedItem().orElseThrow().id());
+                assertTrue(dialog.isDetailActiveBadgeVisible());
+                dialog.selectTheme("user.aurora");
+                assertFalse(dialog.isDetailActiveBadgeVisible());
+            });
+
+            // Apply aurora -> active badge switches to aurora
+            SwingUtilities.invokeAndWait(() -> dialog.applyButton().doClick());
+            Await.condition(() -> !harness.uiHost.notifications().isEmpty(), Duration.ofSeconds(5));
+            Await.condition(dialog::isDetailActiveBadgeVisible, Duration.ofSeconds(5));
+            SwingUtilities.invokeAndWait(() -> {
+                assertEquals("user.aurora", dialog.selectedItem().orElseThrow().id());
+                assertTrue(dialog.selectedItem().orElseThrow().active());
+                dialog.selectTheme(ThemeSelectionConfig.NATIVE_ID);
+                assertFalse(dialog.isDetailActiveBadgeVisible());
+            });
+
+            // Apply native -> active badge switches back to native
+            harness.uiHost.notifications.clear();
+            SwingUtilities.invokeAndWait(() -> dialog.applyButton().doClick());
+            Await.condition(() -> !harness.uiHost.notifications().isEmpty(), Duration.ofSeconds(5));
+            Await.condition(dialog::isDetailActiveBadgeVisible, Duration.ofSeconds(5));
+
+            // Reload button emits confirmation banner
+            harness.uiHost.notifications.clear();
+            SwingUtilities.invokeAndWait(() -> dialog.reloadButton().doClick());
+            Await.condition(
+                    () -> harness.uiHost.notifications().stream()
+                            .anyMatch(n -> "ui-theme.manager.reloaded".equals(n.id())),
+                    Duration.ofSeconds(5));
+            Await.condition(
+                    () -> "Themes reloaded from disk.".equals(dialog.statusBannerMessage()), Duration.ofSeconds(5));
+
+            // Busy gating disables controls while apply is in flight and drops overlapping clicks
+            final CountDownLatch entered = new CountDownLatch(1);
+            final CountDownLatch release = new CountDownLatch(1);
+            final AtomicInteger applyCalls = new AtomicInteger();
+            harness.appearance.onApply = () -> {
+                applyCalls.incrementAndGet();
+                entered.countDown();
+                try {
+                    release.await(5, TimeUnit.SECONDS);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+            };
+            harness.uiHost.notifications.clear();
+            SwingUtilities.invokeAndWait(() -> {
+                dialog.selectTheme("user.aurora");
+                dialog.applyButton().doClick();
+                // Overlapping click while busy is ignored
+                dialog.reloadButton().doClick();
+            });
+            assertTrue(entered.await(5, TimeUnit.SECONDS));
+            Await.condition(dialog::isBusy, Duration.ofSeconds(5));
+            SwingUtilities.invokeAndWait(() -> {
+                assertFalse(dialog.applyButton().isEnabled());
+                assertFalse(dialog.reloadButton().isEnabled());
+                assertFalse(dialog.openDirButton().isEnabled());
+            });
+            release.countDown();
+            Await.condition(() -> !dialog.isBusy(), Duration.ofSeconds(5));
+            assertEquals(1, applyCalls.get());
+            assertTrue(
+                    harness.uiHost.notifications().stream().noneMatch(n -> "ui-theme.manager.reloaded".equals(n.id())));
+        } finally {
+            SwingUtilities.invokeAndWait(dialog::dispose);
+            harness.manager.shutdown();
+        }
     }
 
     @Test
@@ -458,7 +609,7 @@ final class ThemeManagerServiceTest {
     }
 
     private static final class Harness {
-        final RecordingUiHost uiHost = new RecordingUiHost();
+        final RecordingUiHost uiHost;
         final FaultyPluginStorage storage = new FaultyPluginStorage();
         final StubUserFiles userFiles = new StubUserFiles();
         final StubAppearanceService appearance = new StubAppearanceService();
@@ -468,16 +619,23 @@ final class ThemeManagerServiceTest {
         final ThemeSelectionService selection = new ThemeSelectionService(appearance, selectionConfig);
         final PluginLocalization localization = bundleLocalization("messages_en.properties", Locale.ENGLISH);
         final RecordingPluginLogger logger = new RecordingPluginLogger();
-        final BuiltinThemeAppearanceService builtins = new BuiltinThemeAppearanceService(
-                ThemeManagerServiceTest.class.getClassLoader(), appearance, uiHost, localization);
-        final ThemeEditorService editor = new ThemeEditorService(uiHost, repository, selection, localization, logger);
+        final BuiltinThemeAppearanceService builtins;
+        final ThemeEditorService editor;
         final ThemeManagerService manager;
 
         Harness() {
-            this(TurboismWindowFactory::dialog);
+            this(TurboismWindowFactory::dialog, new RecordingUiHost());
         }
 
         Harness(final ThemeManagerDialog.DialogFactory dialogFactory) {
+            this(dialogFactory, new RecordingUiHost());
+        }
+
+        Harness(final ThemeManagerDialog.DialogFactory dialogFactory, final RecordingUiHost uiHost) {
+            this.uiHost = uiHost;
+            this.builtins = new BuiltinThemeAppearanceService(
+                    ThemeManagerServiceTest.class.getClassLoader(), appearance, uiHost, localization);
+            this.editor = new ThemeEditorService(uiHost, repository, selection, localization, logger);
             selectionConfig.initialize().toCompletableFuture().join();
             this.manager = new ThemeManagerService(
                     uiHost,
@@ -490,6 +648,19 @@ final class ThemeManagerServiceTest {
                     localization,
                     editor,
                     dialogFactory);
+        }
+    }
+
+    private static final class FaultyDirectoryUiHost extends RecordingUiHost {
+        private final RuntimeException failure;
+
+        FaultyDirectoryUiHost(final RuntimeException failure) {
+            this.failure = failure;
+        }
+
+        @Override
+        public void openDirectory(final StoragePath path) {
+            throw failure;
         }
     }
 
@@ -528,6 +699,7 @@ final class ThemeManagerServiceTest {
         AppearanceApplyResult.Outcome applyOutcome = AppearanceApplyResult.Outcome.APPLIED;
         AppearanceRestoreResult.Outcome restoreOutcome = AppearanceRestoreResult.Outcome.RESTORED;
         Optional<String> diagnosticId = Optional.empty();
+        Runnable onApply = () -> {};
         private final AppearanceStatus status = new AppearanceStatus(
                 AppearanceStatus.Availability.AVAILABLE,
                 AppearanceStatus.Source.NATIVE,
@@ -543,6 +715,7 @@ final class ThemeManagerServiceTest {
 
         @Override
         public CompletionStage<AppearanceApplyResult> apply(final AppearanceRequest request) {
+            onApply.run();
             return CompletableFuture.completedFuture(new AppearanceApplyResult(applyOutcome, status, diagnosticId));
         }
 

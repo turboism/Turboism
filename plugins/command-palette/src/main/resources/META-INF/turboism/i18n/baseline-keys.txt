@@ -215,8 +215,10 @@ palette.error.command-unsupported-version
 palette.footer.hints
 palette.hint
 palette.section.all
+palette.section.pinned
 palette.section.recent
 palette.source.action
 palette.source.command
+palette.source.shell
 plugin.description
 plugin.name

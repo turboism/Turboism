@@ -84,7 +84,31 @@ final class AnimationBakingBridgeTest {
         assertEquals(0, AnimationBakingBridge.activeSessionDepth());
         assertFalse(AnimationBakingBridge.isBakingActive());
         assertEquals(3, flushed.size(), "Each suppressed component should be flushed exactly once");
+        assertEquals(3L, AnimationBakingBridge.snapshot().get("repaintsFlushed"));
+        assertEquals(0L, AnimationBakingBridge.snapshot().get("bridgeFailures"));
         assertFalse(AnimationBakingBridge.shouldSuppressRepaint(timeline));
+    }
+
+    @Test
+    void unresolvedFlushTargetRecordsBridgeFailureWithoutIncrementingRepaintsFlushed() {
+        final class ListenerWithoutRepaint {}
+
+        final AnimationBakingBridge.SessionToken first =
+                AnimationBakingBridge.enterBakeSession("first", AnimationBakingBridge.BakeKind.SCENE_BAKE);
+        assertTrue(AnimationBakingBridge.shouldSuppressRepaint(new ListenerWithoutRepaint()));
+        AnimationBakingBridge.exitBakeSession(first);
+
+        assertEquals(0L, AnimationBakingBridge.snapshot().get("repaintsFlushed"));
+        assertEquals(1L, AnimationBakingBridge.snapshot().get("bridgeFailures"));
+
+        // Repeated flush for the same class hits the cached missing-method sentinel and still records a bridge failure.
+        final AnimationBakingBridge.SessionToken second =
+                AnimationBakingBridge.enterBakeSession("second", AnimationBakingBridge.BakeKind.SCENE_BAKE);
+        assertTrue(AnimationBakingBridge.shouldSuppressRepaint(new ListenerWithoutRepaint()));
+        AnimationBakingBridge.exitBakeSession(second);
+
+        assertEquals(0L, AnimationBakingBridge.snapshot().get("repaintsFlushed"));
+        assertEquals(2L, AnimationBakingBridge.snapshot().get("bridgeFailures"));
     }
 
     @Test

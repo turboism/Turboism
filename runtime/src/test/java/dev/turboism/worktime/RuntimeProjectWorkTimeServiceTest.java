@@ -206,6 +206,58 @@ class RuntimeProjectWorkTimeServiceTest {
     }
 
     @Test
+    void projectTransitionsPublishOpenAndCloseProjectOperations(@TempDir final Path home) throws Exception {
+        scheduler();
+        final MutableSource source = new MutableSource();
+        final AtomicLong nanos = new AtomicLong();
+        source.foreground = true;
+        service = newService(source, home, nanos, Duration.ofSeconds(1));
+
+        final List<String> ops = new java.util.concurrent.CopyOnWriteArrayList<>();
+        // Open alpha (On+After) + switch to beta (Close alpha On+After, Open beta On+After) + close beta (On+After) = 8
+        final CountDownLatch delivered = new CountDownLatch(8);
+        final RuntimeEventBroker.Owner owner = serviceBroker().admit("plugin.project-ops");
+        serviceBroker()
+                .subscribe(owner.key(), dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent.class, event -> {
+                    final dev.turboism.sdk.cubism.event.CubismOperationEvent op = event.operation();
+                    assertEquals(dev.turboism.sdk.cubism.event.CubismOperationOrigin.HOST_UI, op.origin());
+                    final String phase = event instanceof dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent.On
+                            ? "ON"
+                            : "AFTER";
+                    ops.add(phase + ":" + op.operation() + ":" + op.subjectId().orElse(""));
+                    delivered.countDown();
+                });
+        owner.activate();
+
+        service.tick(); // silent empty baseline
+
+        source.project = project("session-a", "alpha.cmo3");
+        nanos.addAndGet(Duration.ofSeconds(1).toNanos());
+        service.tick();
+
+        source.project = project("session-b", "beta.cmo3");
+        nanos.addAndGet(Duration.ofSeconds(1).toNanos());
+        service.tick();
+
+        source.project = Optional.empty();
+        nanos.addAndGet(Duration.ofSeconds(1).toNanos());
+        service.tick();
+
+        assertTrue(delivered.await(5, TimeUnit.SECONDS), "expected all OPEN/CLOSE_PROJECT events; got " + ops);
+        assertEquals(
+                List.of(
+                        "ON:OPEN_PROJECT:alpha.cmo3",
+                        "AFTER:OPEN_PROJECT:alpha.cmo3",
+                        "ON:CLOSE_PROJECT:alpha.cmo3",
+                        "AFTER:CLOSE_PROJECT:alpha.cmo3",
+                        "ON:OPEN_PROJECT:beta.cmo3",
+                        "AFTER:OPEN_PROJECT:beta.cmo3",
+                        "ON:CLOSE_PROJECT:beta.cmo3",
+                        "AFTER:CLOSE_PROJECT:beta.cmo3"),
+                ops);
+    }
+
+    @Test
     void corruptStateIsPreservedBeforeTheUpdateReplacesIt(@TempDir final Path home) throws Exception {
         final byte[] corrupt = "{\n  \"format\" : \"turboism.project-work-time/v1\",\n  \"projects\" :\n"
                 .getBytes(StandardCharsets.UTF_8);

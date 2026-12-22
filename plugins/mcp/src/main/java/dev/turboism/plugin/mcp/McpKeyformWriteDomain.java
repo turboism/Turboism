@@ -184,12 +184,12 @@ final class McpKeyformWriteDomain {
                         Math.max(m.edits().size(), m.drawOrders().size()));
                 points += m.edits().stream().mapToInt(e -> e.positions().size()).sum();
             } else if (plan instanceof McpKeyformWritePlan.Warp w) {
-                edits += w.edits().size();
+                edits += Math.max(w.values().size(), w.edits().size());
                 points += w.edits().stream()
                         .mapToInt(e -> e.controlPoints().size())
                         .sum();
             } else if (plan instanceof McpKeyformWritePlan.Rotation r)
-                edits += r.edits().size();
+                edits += Math.max(r.values().size(), r.edits().size());
             if (edits > McpKeyformWritePlan.MAX_EDITS || points > McpKeyformWritePlan.MAX_POINTS)
                 throw new IllegalArgumentException("Aggregate write budget");
             plans.add(new Target(snapshot, plan));
@@ -255,12 +255,15 @@ final class McpKeyformWriteDomain {
             else if (m.edits().isEmpty()) mesh.setOrdinaryKeyformDrawOrders(m.before(), m.drawOrders());
             else if (m.drawOrders().isEmpty()) mesh.setOrdinaryKeyformPositions(m.before(), m.edits());
             else mesh.setOrdinaryKeyforms(m.before(), m.edits(), m.drawOrders());
-        } else if (plan instanceof McpKeyformWritePlan.Warp w)
-            ((WarpDeformer) model.deformers().find(w.before().deformerId()))
-                    .setOrdinaryKeyformPositions(w.before(), w.edits());
-        else if (plan instanceof McpKeyformWritePlan.Rotation r)
-            ((RotationDeformer) model.deformers().find(r.before().deformerId()))
-                    .setOrdinaryKeyformForms(r.before(), r.edits());
+        } else if (plan instanceof McpKeyformWritePlan.Warp w) {
+            var warp = (WarpDeformer) model.deformers().find(w.before().deformerId());
+            if (!w.values().isEmpty()) warp.setOrdinaryKeyformValues(w.before(), w.values());
+            else warp.setOrdinaryKeyformPositions(w.before(), w.edits());
+        } else if (plan instanceof McpKeyformWritePlan.Rotation r) {
+            var rotation = (RotationDeformer) model.deformers().find(r.before().deformerId());
+            if (!r.values().isEmpty()) rotation.setOrdinaryKeyformValues(r.before(), r.values());
+            else rotation.setOrdinaryKeyformForms(r.before(), r.edits());
+        }
     }
 
     private static List<Map<String, Object>> summaries(List<Target> targets, boolean verified) {

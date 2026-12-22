@@ -78,7 +78,10 @@ final class HostSessionCoordinators {
                     editorObjectLifecycle.semantic()::publishObserved,
                     editorObjectLifecycle.semantic()::publishObservedStart,
                     javax.swing.SwingUtilities::invokeLater,
-                    editorObjectLifecycle.historyEvents());
+                    editorObjectLifecycle.historyEvents(),
+                    new dev.turboism.adapter.cubism.lifecycle.NativeHistoryObjectStatePublisher(
+                                    editorObjectLifecycle.drawable(), editorObjectLifecycle.deformer(), partLifecycle)
+                            ::publish);
 
     private final ProjectFileLifecycleCoordinator projectFileLifecycle = new ProjectFileLifecycleCoordinator();
     private final EditorLifecycleCoordinator editorLifecycleEvents = new EditorLifecycleCoordinator();

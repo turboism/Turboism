@@ -25,6 +25,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 
@@ -39,10 +42,13 @@ public final class ThemeManagerService {
     private final ThemeSelectionConfig selectionConfig;
     private final PluginLogger logger;
     private final PluginLocalization localization;
+    private final ThemeDiagnosticFormatter diagnosticFormatter;
     private final ThemeEditorService editor;
     private final ThemeManagerDialog.DialogFactory dialogFactory;
+    private final ExecutorService actionExecutor;
 
     private final AtomicBoolean dialogOpen = new AtomicBoolean();
+    private final AtomicBoolean actionInProgress = new AtomicBoolean();
     private volatile ThemeManagerDialog activeDialog;
     private volatile List<ThemePackageData> cachedThemes = List.of();
 
@@ -88,8 +94,19 @@ public final class ThemeManagerService {
         this.selectionConfig = Objects.requireNonNull(selectionConfig, "selectionConfig");
         this.logger = Objects.requireNonNull(logger, "logger");
         this.localization = Objects.requireNonNull(localization, "localization");
+        this.diagnosticFormatter = new ThemeDiagnosticFormatter(this.localization, this.logger);
         this.editor = Objects.requireNonNull(editor, "editor");
         this.dialogFactory = Objects.requireNonNull(dialogFactory, "dialogFactory");
+        this.actionExecutor = Executors.newSingleThreadExecutor(runnable -> {
+            final Thread thread = new Thread(runnable, "ui-theme-manager-op");
+            thread.setDaemon(true);
+            return thread;
+        });
+    }
+
+    /** Stops the background action executor when the plugin shuts down. */
+    public void shutdown() {
+        actionExecutor.shutdownNow();
     }
 
     /** Rebuilds the theme list off the action path; called on enable and after package changes. */
@@ -135,42 +152,42 @@ public final class ThemeManagerService {
         return new ThemeManagerDialog.Actions() {
             @Override
             public void onApply(final String themeId) {
-                runAsync(() -> applyOption(themeId));
+                runAsync("theme.status.busy.apply", () -> applyOption(themeId));
             }
 
             @Override
             public void onNewTheme() {
-                runAsync(editor::openNew);
+                runAsync("theme.status.busy.editor", editor::openNew);
             }
 
             @Override
             public void onEditTheme(final String themeId) {
-                runAsync(() -> editOption(themeId));
+                runAsync("theme.status.busy.editor", () -> editOption(themeId));
             }
 
             @Override
             public void onImportPackage() {
-                runAsync(ThemeManagerService.this::importPackage);
+                runAsync("theme.status.busy.import", ThemeManagerService.this::importPackage);
             }
 
             @Override
             public void onExportTheme(final String themeId) {
-                runAsync(() -> exportSelected(themeId));
+                runAsync("theme.status.busy.export", () -> exportSelected(themeId));
             }
 
             @Override
             public void onDeleteTheme(final String themeId) {
-                runAsync(() -> deleteSelected(themeId));
+                runAsync("theme.status.busy.delete", () -> deleteSelected(themeId));
             }
 
             @Override
             public void onOpenDirectory() {
-                runAsync(ThemeManagerService.this::openThemeDirectory);
+                runAsync("theme.status.busy.openDir", ThemeManagerService.this::openThemeDirectory);
             }
 
             @Override
             public void onReload() {
-                runAsync(ThemeManagerService.this::refreshCache);
+                runAsync("theme.status.busy.reload", ThemeManagerService.this::reloadThemes);
             }
 
             @Override
@@ -181,10 +198,43 @@ public final class ThemeManagerService {
         };
     }
 
-    private void runAsync(final Runnable work) {
-        final Thread thread = new Thread(work, "ui-theme-manager-op");
-        thread.setDaemon(true);
-        thread.start();
+    private void runAsync(final String busyMessageKey, final Runnable work) {
+        if (!actionInProgress.compareAndSet(false, true)) {
+            return;
+        }
+        final String busyMessage = localization.text(busyMessageKey);
+        setDialogBusy(true, busyMessage);
+        try {
+            actionExecutor.execute(() -> {
+                try {
+                    work.run();
+                } catch (RuntimeException failure) {
+                    logger.warn("Theme manager action failed: " + failure.getMessage());
+                    notify(
+                            "ui-theme.manager.action.failed",
+                            "WARNING",
+                            localization.text("theme.manager.actionFailed"));
+                } finally {
+                    actionInProgress.set(false);
+                    setDialogBusy(false, null);
+                }
+            });
+        } catch (RejectedExecutionException rejected) {
+            actionInProgress.set(false);
+            setDialogBusy(false, null);
+        }
+    }
+
+    private void setDialogBusy(final boolean busy, final String busyMessage) {
+        final ThemeManagerDialog dialog = activeDialog;
+        if (dialog != null) {
+            ThemeManagerDialog.runOnEdt(() -> dialog.setBusy(busy, busyMessage));
+        }
+    }
+
+    void reloadThemes() {
+        refreshCache();
+        notify("ui-theme.manager.reloaded", "INFO", localization.text("theme.manager.reloaded"));
     }
 
     private static Window activeOwner() {
@@ -213,12 +263,13 @@ public final class ThemeManagerService {
     }
 
     List<ThemeItem> items(final List<ThemePackageData> themes) {
+        final String activeId = activeThemeId();
         final List<ThemeItem> result = new ArrayList<>();
-        result.add(nativeItem());
+        result.add(nativeItem(ThemeSelectionConfig.NATIVE_ID.equals(activeId)));
         final List<ThemeItem> builtinItems = new ArrayList<>();
         final List<ThemeItem> customItems = new ArrayList<>();
         for (ThemePackageData theme : themes) {
-            final ThemeItem item = toThemeItem(theme);
+            final ThemeItem item = toThemeItem(theme, theme.metadata().id().equals(activeId));
             if (item.kind() == ThemeKind.BUILTIN) {
                 builtinItems.add(item);
             } else {
@@ -228,6 +279,10 @@ public final class ThemeManagerService {
         result.addAll(builtinItems);
         result.addAll(customItems);
         return List.copyOf(result);
+    }
+
+    private String activeThemeId() {
+        return selectionConfig.selectedThemeId().filter(id -> !id.isBlank()).orElse(ThemeSelectionConfig.NATIVE_ID);
     }
 
     private void refreshOpenDialog(final String preferredSelectionId) {
@@ -260,7 +315,8 @@ public final class ThemeManagerService {
                         "WARNING",
                         localization.format(
                                 "theme.package.importFailed",
-                                diagnosticReason(
+                                diagnosticFormatter.format(
+                                        "import",
                                         imported.diagnosticId(),
                                         imported.outcome().name())));
                 return;
@@ -271,7 +327,8 @@ public final class ThemeManagerService {
                         "WARNING",
                         localization.format(
                                 "theme.package.importInvalid",
-                                diagnosticReason(
+                                diagnosticFormatter.format(
+                                        "import",
                                         imported.diagnosticId(),
                                         imported.outcome().name())));
                 return;
@@ -282,7 +339,8 @@ public final class ThemeManagerService {
                         "WARNING",
                         localization.format(
                                 "theme.package.importFailed",
-                                diagnosticReason(
+                                diagnosticFormatter.format(
+                                        "import",
                                         imported.diagnosticId(),
                                         imported.outcome().name())));
                 return;
@@ -317,8 +375,10 @@ public final class ThemeManagerService {
                         "WARNING",
                         localization.format(
                                 "theme.package.importFailed",
-                                diagnosticReason(
-                                        saved.diagnosticId(), saved.outcome().name())));
+                                diagnosticFormatter.format(
+                                        "import-save",
+                                        saved.diagnosticId(),
+                                        saved.outcome().name())));
             }
         }
     }
@@ -359,7 +419,8 @@ public final class ThemeManagerService {
                         "WARNING",
                         localization.format(
                                 "theme.package.exportFailed",
-                                diagnosticReason(
+                                diagnosticFormatter.format(
+                                        "export",
                                         exported.diagnosticId(),
                                         exported.outcome().name())));
         }
@@ -518,6 +579,9 @@ public final class ThemeManagerService {
     void restoreNative() {
         final ThemeSelectionService.SelectionResult result = selection.restoreNative(selectionConfig.nativeColors());
         final boolean restored = result.outcome() == ThemeSelectionService.SelectionOutcome.RESTORED_NATIVE;
+        if (restored) {
+            refreshOpenDialog(null);
+        }
         notify(
                 "ui-theme.selection." + result.outcome().name().toLowerCase(Locale.ROOT),
                 restored ? "INFO" : "WARNING",
@@ -525,13 +589,18 @@ public final class ThemeManagerService {
                         ? localization.text("theme.selection.native")
                         : localization.format(
                                 "theme.selection.failed",
-                                diagnosticReason(
-                                        result.diagnosticId(), result.outcome().name())));
+                                diagnosticFormatter.format(
+                                        "restore-native",
+                                        result.diagnosticId(),
+                                        result.outcome().name())));
     }
 
     void apply(final ThemePackageData theme) {
         final ThemeSelectionService.SelectionResult result = selection.select(theme);
         final boolean selected = result.outcome() == ThemeSelectionService.SelectionOutcome.SELECTED;
+        if (selected) {
+            refreshOpenDialog(null);
+        }
         notify(
                 "ui-theme.selection." + result.outcome().name().toLowerCase(Locale.ROOT),
                 selected ? "INFO" : "WARNING",
@@ -540,16 +609,29 @@ public final class ThemeManagerService {
                                 "theme.selection.applied", theme.metadata().name())
                         : localization.format(
                                 "theme.selection.failed",
-                                diagnosticReason(
-                                        result.diagnosticId(), result.outcome().name())));
+                                diagnosticFormatter.format(
+                                        "apply",
+                                        result.diagnosticId(),
+                                        result.outcome().name())));
     }
 
     /** Opens the plugin theme storage directory in the host file manager. */
-    private void openThemeDirectory() {
-        uiHost.openDirectory(new StoragePath(StorageRoot.DATA, "themes"));
+    void openThemeDirectory() {
+        try {
+            uiHost.openDirectory(new StoragePath(StorageRoot.DATA, "themes"));
+        } catch (UnsupportedOperationException unsupported) {
+            logger.warn("Open theme directory is unsupported: " + unsupported.getMessage());
+            notify(
+                    "ui-theme.directory.open.unsupported",
+                    "WARNING",
+                    localization.text("theme.directory.openUnsupported"));
+        } catch (RuntimeException failure) {
+            logger.warn("Open theme directory failed: " + failure.getMessage());
+            notify("ui-theme.directory.open.failed", "WARNING", localization.text("theme.directory.openFailed"));
+        }
     }
 
-    private ThemeItem nativeItem() {
+    private ThemeItem nativeItem(final boolean active) {
         return new ThemeItem(
                 ThemeSelectionConfig.NATIVE_ID,
                 localization.text("theme.native.label"),
@@ -558,10 +640,11 @@ public final class ThemeManagerService {
                 localization.text("theme.base.any"),
                 localization.text("theme.native.description"),
                 "-",
-                "");
+                "",
+                active);
     }
 
-    private ThemeItem toThemeItem(final ThemePackageData theme) {
+    private ThemeItem toThemeItem(final ThemePackageData theme, final boolean active) {
         final ThemePackageMetadata metadata = theme.metadata();
         final ThemeKind kind =
                 BuiltinThemeCatalog.isReviewedBuiltin(metadata.id()) ? ThemeKind.BUILTIN : ThemeKind.CUSTOM;
@@ -573,7 +656,8 @@ public final class ThemeManagerService {
                 base(metadata.base()),
                 metadata.description(),
                 metadata.author(),
-                metadata.url());
+                metadata.url(),
+                active);
     }
 
     private String base(final ThemeBase base) {
@@ -582,10 +666,6 @@ public final class ThemeManagerService {
             case DARK -> localization.text("theme.base.dark");
             case ANY -> localization.text("theme.base.any");
         };
-    }
-
-    private static String diagnosticReason(final Optional<String> diagnosticId, final String fallbackCode) {
-        return diagnosticId.filter(value -> !value.isBlank()).orElse(fallbackCode);
     }
 
     private void notify(final String id, final String level, final String message) {

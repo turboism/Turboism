@@ -26,7 +26,11 @@ public record OrdinaryKeyformWriteSupport(
         ART_MESH_VALUES,
         ART_MESH_VALUES_WITH_OPACITY,
         WARP_CONTROL_POINTS,
-        ROTATION_FORMS
+        WARP_VALUES,
+        WARP_VALUES_WITH_OPACITY,
+        ROTATION_FORMS,
+        ROTATION_VALUES,
+        ROTATION_VALUES_WITH_OPACITY
     }
 
     /** Compatibility constructor for providers without per-operation selector observations. */

@@ -49,7 +49,8 @@ class PermissionVocabularyTest {
     void rejectsAMissingResource() {
         final IllegalStateException failure =
                 assertThrows(IllegalStateException.class, () -> PermissionVocabulary.read(temporary));
-        assertTrue(failure.getMessage().contains(PermissionVocabulary.RESOURCE_PATH));
+        final String normalizedMessage = failure.getMessage().replace('\\', '/');
+        assertTrue(normalizedMessage.contains(PermissionVocabulary.RESOURCE_PATH));
     }
 
     @Test
