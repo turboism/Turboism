@@ -1,4 +1,6 @@
 {
+  "format": "turboism.host-table/v2",
+  "schemaVersion": 2,
   "default": [
     "com/live2d/cubism/view/palette/tool/toolMode/meshEditor/g",
     "com/live2d/cubism/view/palette/tool/toolMode/meshEditor/ToolPanel_MeshEdit",
@@ -14,7 +16,7 @@
     "com/live2d/graphics3d/a/d"
   ],
   "overrides": {
-    "5.1.00": [
+    "5.1.00..5.1.03": [
       "com/live2d/cubism/view/palette/tool/toolMode/meshEditor/g",
       "com/live2d/cubism/view/palette/tool/toolMode/meshEditor/ToolPanel_MeshEdit",
       "com/live2d/cubism/view/context/CEViewContext",
@@ -28,49 +30,7 @@
       "com/live2d/graphics3d/editableMesh/GEditableMeshHandler",
       "com/live2d/graphics3d/a/d"
     ],
-    "5.1.01": [
-      "com/live2d/cubism/view/palette/tool/toolMode/meshEditor/g",
-      "com/live2d/cubism/view/palette/tool/toolMode/meshEditor/ToolPanel_MeshEdit",
-      "com/live2d/cubism/view/context/CEViewContext",
-      "com/live2d/cubism/view/context/K",
-      "com/live2d/cubism/view/context/action/action_meshEditor/d",
-      "com/live2d/cubism/view/context/action/action_meshEditor/d$g",
-      "com/live2d/cubism/view/context/action/action_meshEditor/d$f",
-      "com/live2d/cubism/doc/modeling/CModelingEditMode_MeshEditor",
-      "com/live2d/cubism/view/context/action/p$b",
-      "com/live2d/graphics3d/editableMesh/GEditableMesh2",
-      "com/live2d/graphics3d/editableMesh/GEditableMeshHandler",
-      "com/live2d/graphics3d/a/d"
-    ],
-    "5.1.02": [
-      "com/live2d/cubism/view/palette/tool/toolMode/meshEditor/g",
-      "com/live2d/cubism/view/palette/tool/toolMode/meshEditor/ToolPanel_MeshEdit",
-      "com/live2d/cubism/view/context/CEViewContext",
-      "com/live2d/cubism/view/context/K",
-      "com/live2d/cubism/view/context/action/action_meshEditor/d",
-      "com/live2d/cubism/view/context/action/action_meshEditor/d$g",
-      "com/live2d/cubism/view/context/action/action_meshEditor/d$f",
-      "com/live2d/cubism/doc/modeling/CModelingEditMode_MeshEditor",
-      "com/live2d/cubism/view/context/action/p$b",
-      "com/live2d/graphics3d/editableMesh/GEditableMesh2",
-      "com/live2d/graphics3d/editableMesh/GEditableMeshHandler",
-      "com/live2d/graphics3d/a/d"
-    ],
-    "5.1.03": [
-      "com/live2d/cubism/view/palette/tool/toolMode/meshEditor/g",
-      "com/live2d/cubism/view/palette/tool/toolMode/meshEditor/ToolPanel_MeshEdit",
-      "com/live2d/cubism/view/context/CEViewContext",
-      "com/live2d/cubism/view/context/K",
-      "com/live2d/cubism/view/context/action/action_meshEditor/d",
-      "com/live2d/cubism/view/context/action/action_meshEditor/d$g",
-      "com/live2d/cubism/view/context/action/action_meshEditor/d$f",
-      "com/live2d/cubism/doc/modeling/CModelingEditMode_MeshEditor",
-      "com/live2d/cubism/view/context/action/p$b",
-      "com/live2d/graphics3d/editableMesh/GEditableMesh2",
-      "com/live2d/graphics3d/editableMesh/GEditableMeshHandler",
-      "com/live2d/graphics3d/a/d"
-    ],
-    "5.2.00": [
+    "5.2.00..5.2.03": [
       "com/live2d/cubism/view/palette/tool/toolMode/meshEditor/g",
       "com/live2d/cubism/view/palette/tool/toolMode/meshEditor/ToolPanel_MeshEdit",
       "com/live2d/cubism/view/context/CEViewContext",
@@ -83,76 +43,7 @@
       "com/live2d/graphics3d/editableMesh/GEditableMesh2",
       "com/live2d/graphics3d/editableMesh/GEditableMeshHandler"
     ],
-    "5.2.01": [
-      "com/live2d/cubism/view/palette/tool/toolMode/meshEditor/g",
-      "com/live2d/cubism/view/palette/tool/toolMode/meshEditor/ToolPanel_MeshEdit",
-      "com/live2d/cubism/view/context/CEViewContext",
-      "com/live2d/cubism/view/context/K",
-      "com/live2d/cubism/view/context/action/action_meshEditor/d",
-      "com/live2d/cubism/view/context/action/action_meshEditor/d$g",
-      "com/live2d/cubism/view/context/action/action_meshEditor/d$f",
-      "com/live2d/cubism/doc/modeling/CModelingEditMode_MeshEditor",
-      "com/live2d/cubism/view/context/action/p$b",
-      "com/live2d/graphics3d/editableMesh/GEditableMesh2",
-      "com/live2d/graphics3d/editableMesh/GEditableMeshHandler"
-    ],
-    "5.2.02": [
-      "com/live2d/cubism/view/palette/tool/toolMode/meshEditor/g",
-      "com/live2d/cubism/view/palette/tool/toolMode/meshEditor/ToolPanel_MeshEdit",
-      "com/live2d/cubism/view/context/CEViewContext",
-      "com/live2d/cubism/view/context/K",
-      "com/live2d/cubism/view/context/action/action_meshEditor/d",
-      "com/live2d/cubism/view/context/action/action_meshEditor/d$g",
-      "com/live2d/cubism/view/context/action/action_meshEditor/d$f",
-      "com/live2d/cubism/doc/modeling/CModelingEditMode_MeshEditor",
-      "com/live2d/cubism/view/context/action/p$b",
-      "com/live2d/graphics3d/editableMesh/GEditableMesh2",
-      "com/live2d/graphics3d/editableMesh/GEditableMeshHandler"
-    ],
-    "5.2.03": [
-      "com/live2d/cubism/view/palette/tool/toolMode/meshEditor/g",
-      "com/live2d/cubism/view/palette/tool/toolMode/meshEditor/ToolPanel_MeshEdit",
-      "com/live2d/cubism/view/context/CEViewContext",
-      "com/live2d/cubism/view/context/K",
-      "com/live2d/cubism/view/context/action/action_meshEditor/d",
-      "com/live2d/cubism/view/context/action/action_meshEditor/d$g",
-      "com/live2d/cubism/view/context/action/action_meshEditor/d$f",
-      "com/live2d/cubism/doc/modeling/CModelingEditMode_MeshEditor",
-      "com/live2d/cubism/view/context/action/p$b",
-      "com/live2d/graphics3d/editableMesh/GEditableMesh2",
-      "com/live2d/graphics3d/editableMesh/GEditableMeshHandler"
-    ],
-    "5.3.00": [
-      "com/live2d/cubism/view/palette/tool/toolMode/meshEditor/g",
-      "com/live2d/cubism/view/palette/tool/toolMode/meshEditor/ToolPanel_MeshEdit",
-      "com/live2d/cubism/view/context/CEViewContext",
-      "com/live2d/cubism/view/context/K"
-    ],
-    "5.3.01": [
-      "com/live2d/cubism/view/palette/tool/toolMode/meshEditor/g",
-      "com/live2d/cubism/view/palette/tool/toolMode/meshEditor/ToolPanel_MeshEdit",
-      "com/live2d/cubism/view/context/CEViewContext",
-      "com/live2d/cubism/view/context/K"
-    ],
-    "5.3.02": [
-      "com/live2d/cubism/view/palette/tool/toolMode/meshEditor/g",
-      "com/live2d/cubism/view/palette/tool/toolMode/meshEditor/ToolPanel_MeshEdit",
-      "com/live2d/cubism/view/context/CEViewContext",
-      "com/live2d/cubism/view/context/K"
-    ],
-    "5.3.03": [
-      "com/live2d/cubism/view/palette/tool/toolMode/meshEditor/g",
-      "com/live2d/cubism/view/palette/tool/toolMode/meshEditor/ToolPanel_MeshEdit",
-      "com/live2d/cubism/view/context/CEViewContext",
-      "com/live2d/cubism/view/context/K"
-    ],
-    "5.3.04": [
-      "com/live2d/cubism/view/palette/tool/toolMode/meshEditor/g",
-      "com/live2d/cubism/view/palette/tool/toolMode/meshEditor/ToolPanel_MeshEdit",
-      "com/live2d/cubism/view/context/CEViewContext",
-      "com/live2d/cubism/view/context/K"
-    ],
-    "5.3.05": [
+    "5.3.00..5.3.05": [
       "com/live2d/cubism/view/palette/tool/toolMode/meshEditor/g",
       "com/live2d/cubism/view/palette/tool/toolMode/meshEditor/ToolPanel_MeshEdit",
       "com/live2d/cubism/view/context/CEViewContext",
@@ -166,79 +57,16 @@
       "linkedDeletion": "false"
     },
     "overrides": {
-      "5.0.00": {
+      "5.0.00..5.0.06": {
         "guideContextOwner": "com/live2d/cubism/view/context/J",
         "legacyAxisDraw": "true",
         "linkedDeletion": "true"
       },
-      "5.0.01": {
-        "guideContextOwner": "com/live2d/cubism/view/context/J",
+      "5.1.00..5.1.03": {
         "legacyAxisDraw": "true",
         "linkedDeletion": "true"
       },
-      "5.0.02": {
-        "guideContextOwner": "com/live2d/cubism/view/context/J",
-        "legacyAxisDraw": "true",
-        "linkedDeletion": "true"
-      },
-      "5.0.03": {
-        "guideContextOwner": "com/live2d/cubism/view/context/J",
-        "legacyAxisDraw": "true",
-        "linkedDeletion": "true"
-      },
-      "5.0.04": {
-        "guideContextOwner": "com/live2d/cubism/view/context/J",
-        "legacyAxisDraw": "true",
-        "linkedDeletion": "true"
-      },
-      "5.0.05": {
-        "guideContextOwner": "com/live2d/cubism/view/context/J",
-        "legacyAxisDraw": "true",
-        "linkedDeletion": "true"
-      },
-      "5.0.06": {
-        "guideContextOwner": "com/live2d/cubism/view/context/J",
-        "legacyAxisDraw": "true",
-        "linkedDeletion": "true"
-      },
-      "5.1.00": {
-        "guideContextOwner": "com/live2d/cubism/view/context/K",
-        "legacyAxisDraw": "true",
-        "linkedDeletion": "true"
-      },
-      "5.1.01": {
-        "guideContextOwner": "com/live2d/cubism/view/context/K",
-        "legacyAxisDraw": "true",
-        "linkedDeletion": "true"
-      },
-      "5.1.02": {
-        "guideContextOwner": "com/live2d/cubism/view/context/K",
-        "legacyAxisDraw": "true",
-        "linkedDeletion": "true"
-      },
-      "5.1.03": {
-        "guideContextOwner": "com/live2d/cubism/view/context/K",
-        "legacyAxisDraw": "true",
-        "linkedDeletion": "true"
-      },
-      "5.2.00": {
-        "guideContextOwner": "com/live2d/cubism/view/context/K",
-        "legacyAxisDraw": "false",
-        "linkedDeletion": "true"
-      },
-      "5.2.01": {
-        "guideContextOwner": "com/live2d/cubism/view/context/K",
-        "legacyAxisDraw": "false",
-        "linkedDeletion": "true"
-      },
-      "5.2.02": {
-        "guideContextOwner": "com/live2d/cubism/view/context/K",
-        "legacyAxisDraw": "false",
-        "linkedDeletion": "true"
-      },
-      "5.2.03": {
-        "guideContextOwner": "com/live2d/cubism/view/context/K",
-        "legacyAxisDraw": "false",
+      "5.2.00..5.2.03": {
         "linkedDeletion": "true"
       }
     }

@@ -200,6 +200,79 @@ class TestTurboismDevClassPins(unittest.TestCase):
             with self.assertRaisesRegex(ClassPinError, "pins.json"):
                 load(path, self.VERSIONS)
 
+    def test_schema_v2_ranges_and_sparse_value_overrides(self) -> None:
+        from turboism_dev import class_pins
+
+        doc = {
+            "format": "turboism.host-table/v2",
+            "schemaVersion": 2,
+            "supportedSince": "5.0.01",
+            "default": ["com/example/Modern"],
+            "overrides": {"5.0.00..5.0.01": ["com/example/Legacy"]},
+            "values": {
+                "default": {"shared": "s", "owner": "ModernOwner", "extra": "yes"},
+                "overrides": {
+                    "5.0.00..5.0.01": {"owner": "LegacyOwner", "extra": None},
+                },
+            },
+        }
+        expanded = class_pins.expand(doc, self.VERSIONS, require_v2=True)
+        self.assertEqual(["com/example/Legacy"], expanded["5.0.00"])
+        self.assertEqual(["com/example/Legacy"], expanded["5.0.01"])
+        self.assertEqual(["com/example/Modern"], expanded["5.1.00"])
+
+        values = class_pins.expand_values(doc, self.VERSIONS)
+        self.assertEqual({"shared": "s", "owner": "LegacyOwner"}, values["5.0.00"])
+        self.assertEqual({"shared": "s", "owner": "LegacyOwner"}, values["5.0.01"])
+        self.assertEqual({"shared": "s", "owner": "ModernOwner", "extra": "yes"}, values["5.1.00"])
+        with self.assertRaises(ClassPinError):
+            class_pins.expand({**doc, "supportedSince": "9.9.99"}, self.VERSIONS, require_v2=True)
+
+    def test_schema_v2_rejects_bad_header_and_overlapping_ranges(self) -> None:
+        from turboism_dev import class_pins
+
+        with self.assertRaises(ClassPinError):
+            class_pins.expand({"default": ["com/example/A"]}, self.VERSIONS, require_v2=True)
+        with self.assertRaises(ClassPinError):
+            class_pins.expand(
+                {"format": "turboism.host-table/v2", "schemaVersion": 1, "default": ["com/example/A"]},
+                self.VERSIONS,
+                require_v2=True,
+            )
+        with self.assertRaises(ClassPinError):
+            class_pins.expand(
+                {
+                    "format": "turboism.host-table/v2",
+                    "schemaVersion": 2,
+                    "default": ["com/example/A"],
+                    "overrides": {
+                        "5.0.00..5.0.01": ["com/example/B"],
+                        "5.0.01..5.1.00": ["com/example/C"],
+                    },
+                },
+                self.VERSIONS,
+                require_v2=True,
+            )
+
+    def test_host_table_bindings_validate_and_render(self) -> None:
+        import generate_host_table_bindings as bindings
+
+        paths = bindings.validate_all_tables(REPO_ROOT)
+        self.assertEqual(57, len(paths))
+        rendered = bindings.render_optimization_host_names(REPO_ROOT)
+        for method in (
+            "classEdgeHelper",
+            "errorOwner",
+            "textureUploadPreparationTarget",
+            "docLoadDesc",
+            "renderSystem",
+            "renderImplDescriptor",
+            "shaderHelper",
+            "math",
+            "legacyOverlayMethod",
+        ):
+            self.assertIn(f"public static String {method}(final String version)", rendered)
+
 
 class TestImportMechanism(unittest.TestCase):
     """Entry points put scripts/ on sys.path themselves; no shared _bootstrap module."""

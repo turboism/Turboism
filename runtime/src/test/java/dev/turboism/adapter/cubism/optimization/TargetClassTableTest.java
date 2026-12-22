@@ -1,14 +1,18 @@
 package dev.turboism.adapter.cubism.optimization;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.ReviewedResourceTable;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -187,5 +191,78 @@ class TargetClassTableTest {
                 assertTrue(!entry.getValue().isEmpty(), name + "@" + entry.getKey());
             }
         }
+    }
+
+    @Test
+    void schemaV2SparseOverridesAndRangeSelectorsMergeCleanly() {
+        final Map<String, List<String>> classes = TargetClassTable.load("test-v2-sparse");
+        assertEquals(List.of("com/example/Legacy"), classes.get("5.0.00"));
+        assertEquals(List.of("com/example/Legacy"), classes.get("5.1.03"));
+        assertEquals(List.of("com/example/Modern"), classes.get("5.2.00"));
+        assertEquals(List.of("com/example/Modern"), classes.get("5.3.05"));
+
+        final Map<String, String> legacyValues = TargetClassTable.values("test-v2-sparse", "5.0.06");
+        assertEquals("sharedVal", legacyValues.get("shared"));
+        assertEquals("com/example/LegacyOwner", legacyValues.get("owner"));
+        assertFalse(legacyValues.containsKey("onlyModern"));
+
+        final Map<String, String> midValues = TargetClassTable.values("test-v2-sparse", "5.2.03");
+        assertEquals("sharedVal", midValues.get("shared"));
+        assertEquals("com/example/MidOwner", midValues.get("owner"));
+        assertEquals("presentInModern", midValues.get("onlyModern"));
+
+        final Map<String, String> modernValues = TargetClassTable.values("test-v2-sparse", "5.3.05");
+        assertEquals("sharedVal", modernValues.get("shared"));
+        assertEquals("com/example/ModernOwner", modernValues.get("owner"));
+        assertEquals("presentInModern", modernValues.get("onlyModern"));
+
+        final Set<String> supported = TargetClassTable.supportedVersions("test-v2-sparse");
+        assertFalse(supported.contains("5.1.03"));
+        assertTrue(supported.contains("5.2.00"));
+        assertTrue(supported.contains("5.3.05"));
+    }
+
+    @Test
+    void schemaV2MalformedMetadataFailsClosed() {
+        assertThrows(IllegalStateException.class, () -> TargetClassTable.load("test-v2-bad-schema-version"));
+        assertThrows(IllegalStateException.class, () -> TargetClassTable.load("test-v2-bad-format"));
+        assertThrows(IllegalStateException.class, () -> TargetClassTable.load("test-v2-overlapping-range"));
+        assertThrows(IllegalStateException.class, () -> TargetClassTable.load("test-v2-bad-supported-since"));
+    }
+
+    @Test
+    void hostSymbolAndDeclarativeSupportedVersionsResolveFromV2Tables() {
+        assertEquals(
+                ReviewedResourceTable.hostSymbol("5.3.05", "viewerPanelMainGetter"),
+                TargetClassTable.hostSymbol("5.3.05", "viewerPanelMainGetter"));
+        assertFalse(ReviewedResourceTable.hostSymbol("5.3.05", "nativePhysicsParameterOverview.parameterPanelClass")
+                .isBlank());
+        final Set<String> modelTabVersions =
+                ReviewedResourceTable.supportedVersions("host-symbols", "modelTabOperations.supportedSince");
+        assertFalse(modelTabVersions.contains("5.2.03"));
+        assertTrue(modelTabVersions.contains("5.3.00"));
+        assertTrue(modelTabVersions.contains("5.3.05"));
+    }
+
+    @Test
+    void generatedOptimizationHostNamesResolveCollapsedVersionVaryingSymbols() {
+        assertNotEquals(
+                OptimizationHostNames.classEdgeHelper("5.0.00"), OptimizationHostNames.classEdgeHelper("5.2.00"));
+        assertNotEquals(OptimizationHostNames.errorOwner("5.0.00"), OptimizationHostNames.errorOwner("5.2.03"));
+        assertNotEquals(OptimizationHostNames.errorOwner("5.2.03"), OptimizationHostNames.errorOwner("5.3.00"));
+        assertNotEquals(
+                OptimizationHostNames.textureUploadPreparationTarget("5.2.00"),
+                OptimizationHostNames.textureUploadPreparationTarget("5.3.00"));
+        assertNotEquals(OptimizationHostNames.docLoadDesc("5.0.00"), OptimizationHostNames.docLoadDesc("5.3.00"));
+        assertNotEquals(OptimizationHostNames.renderSystem("5.0.00"), OptimizationHostNames.renderSystem("5.3.00"));
+        assertNotEquals(
+                OptimizationHostNames.renderImplDescriptor("5.0.00"),
+                OptimizationHostNames.renderImplDescriptor("5.3.00"));
+        assertNotEquals(OptimizationHostNames.shaderHelper("5.0.00"), OptimizationHostNames.shaderHelper("5.2.00"));
+        assertNotEquals(OptimizationHostNames.shaderHelper("5.2.00"), OptimizationHostNames.shaderHelper("5.3.00"));
+        assertNotEquals(OptimizationHostNames.math("5.0.00"), OptimizationHostNames.math("5.2.00"));
+        assertNotEquals(
+                OptimizationHostNames.legacyOverlayMethod("5.0.00"),
+                OptimizationHostNames.legacyOverlayMethod("5.0.06"));
     }
 }

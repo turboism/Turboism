@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.warpgrid;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
-import dev.turboism.internal.ReviewedVersions;
+import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.util.List;
@@ -111,7 +111,8 @@ public record WarpGridInterpolationTarget(HostArtifactDigest digest, String vers
     public static final String IS_QUAD_TRANSFORM_DESCRIPTOR = "()Z";
 
     /** Reviewed Cubism versions sharing the warp grid interpolation bytecode shape. */
-    public static final Set<String> SUPPORTED_VERSIONS = ReviewedVersions.since("5.0.00");
+    public static final Set<String> SUPPORTED_VERSIONS =
+            TargetClassTable.supportedVersions("optimization-host-names");
 
     public WarpGridInterpolationTarget {
         Objects.requireNonNull(digest, "digest");

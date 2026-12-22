@@ -24,7 +24,7 @@ final class NonInteractiveSkinningCore {
     private static final String CHECK_DESCRIPTOR = "(Lcom/live2d/cubism/doc/model/CModel;Ljava/util/List;)V";
     private static final String VALIDATE_DESCRIPTOR = "(Lcom/live2d/cubism/doc/model/CModel;Ljava/util/List;)Z";
     private static final String STATIC_DESCRIPTOR = "(L" + OWNER + ";" + APPLY_DESCRIPTOR.substring(1);
-    private static final String GENERATED_OWNER = "com/live2d/cubism/doc/model/affecter/glue/a/TurboismSkinningCore";
+    private static final String GENERATED_OWNER = hostSymbol("nonInteractiveSkinningCore.generatedOwner");
     private static final String NATIVE_APPLY = hostSymbol("nativeApply");
     private static final String WARNING = hostSymbol("nonInteractiveSkinningCore.warning");
     private static final String VALIDATE = hostSymbol("nonInteractiveSkinningCore.validate");
@@ -36,7 +36,7 @@ final class NonInteractiveSkinningCore {
     private static final String EXCEPTION_DESCRIPTOR = "(Ljava/lang/String;)V";
     private static final String INVALID_TOPOLOGY = "Native Skinning topology validation failed";
     private static final String UNREVIEWED_SHAPE = "The native Skinning warning boundary has an unsupported shape";
-    private static final String LOOKUP_OWNER = "com/live2d/cubism/doc/model/affecter/glue/a/TurboismSkinningLookup";
+    private static final String LOOKUP_OWNER = hostSymbol("nonInteractiveSkinningCore.lookupOwner");
     private static final String LOOKUP = "lookup";
     private static final String METHOD_HANDLES = "java/lang/invoke/MethodHandles";
     private static final String LOOKUP_DESCRIPTOR = "()Ljava/lang/invoke/MethodHandles$Lookup;";

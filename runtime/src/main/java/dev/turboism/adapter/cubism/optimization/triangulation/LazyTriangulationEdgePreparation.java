@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.triangulation;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
@@ -32,8 +33,6 @@ final class LazyTriangulationEdgePreparation {
     private static final String K = P + OptimizationHostNames.LAZY_TRIANGULATION_EDGE_PREPARATION_K,
             TL = P + "TriangleList";
     private static final String V = "com.live2d.graphics3d.type.GVector2";
-    private static final String MATH_52 = OptimizationHostNames.MATH52;
-    private static final String MATH_5051 = OptimizationHostNames.MATH5051;
     private static final String ASSERTIONS = "kotlin._Assertions", INTRINSICS = "kotlin.jvm.internal.Intrinsics";
     private static final String KOTLIN_JAR = "kotlin-stdlib-1.7.21.jar";
     /** Reviewed version labels are exactly {@code major.minor.patch}. */
@@ -117,14 +116,17 @@ final class LazyTriangulationEdgePreparation {
      * @throws IllegalArgumentException when the label is not a reviewed version
      */
     static String mathSingleton(final String cubismVersion) {
+        if (cubismVersion != null && ReviewedHostArtifacts.reviewedCubismVersions().contains(cubismVersion)) {
+            return OptimizationHostNames.math(cubismVersion);
+        }
         Matcher version = VERSION.matcher(cubismVersion == null ? "" : cubismVersion);
         require(version.matches(), "unreviewed host version");
         int major = Integer.parseInt(version.group(VERSION_MAJOR_GROUP));
         int minor = Integer.parseInt(version.group(VERSION_MINOR_GROUP));
         return major < MATH_SINGLETON_MOVED_MAJOR
                         || (major == MATH_SINGLETON_MOVED_MAJOR && minor < MATH_SINGLETON_MOVED_MINOR)
-                ? MATH_5051
-                : MATH_52;
+                ? TargetClassTable.baselineValue("optimization-host-names", "math")
+                : OptimizationHostNames.mathDefault();
     }
 
     /**

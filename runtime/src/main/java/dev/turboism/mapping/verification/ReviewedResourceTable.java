@@ -8,9 +8,11 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -75,6 +77,24 @@ public final class ReviewedResourceTable {
     /** Compact-shape key naming the per-version named-value block. */
     private static final String VALUES_KEY = "values";
 
+    /** Schema v2 header key naming the table format identifier. */
+    private static final String FORMAT_KEY = "format";
+
+    /** Expected format identifier for schema v2 tables. */
+    private static final String EXPECTED_FORMAT = "turboism.host-table/v2";
+
+    /** Schema v2 header key naming the integer schema version. */
+    private static final String SCHEMA_VERSION_KEY = "schemaVersion";
+
+    /** Expected integer schema version for v2 tables. */
+    private static final int EXPECTED_SCHEMA_VERSION = 2;
+
+    /** Schema v2 key naming the first reviewed Cubism version supported by the table. */
+    private static final String SUPPORTED_SINCE_KEY = "supportedSince";
+
+    /** Inclusive version-range separator for override selectors. */
+    private static final String RANGE_SEPARATOR = "..";
+
     /** Text a named value uses for a true behavioural flag. */
     private static final String TRUE_FLAG = "true";
 
@@ -89,6 +109,9 @@ public final class ReviewedResourceTable {
 
     /** Parsed tables keyed by resource base name; values are deeply immutable. */
     private static final Map<String, Table> CACHE = new ConcurrentHashMap<>();
+
+    /** Cached version sets derived from {@code supportedSince} value keys. */
+    private static final Map<String, Set<String>> SUPPORTED_SINCE_CACHE = new ConcurrentHashMap<>();
 
     private ReviewedResourceTable() {}
 
@@ -154,6 +177,63 @@ public final class ReviewedResourceTable {
      */
     public static String hostSymbol(final String id) {
         return baselineValue(HOST_SYMBOL_TABLE, id);
+    }
+
+    /**
+     * Loads a shared host symbol for one reviewed Cubism Editor version.
+     *
+     * <p>Resolves sparse version overrides in the reviewed {@code host-symbols} table onto its
+     * {@code values.default} block.</p>
+     *
+     * @param version the Cubism Editor version key
+     * @param id the value id the table declares
+     * @return the declared host class, member name, or descriptor fragment for {@code version}
+     * @throws IllegalStateException if the table, version, or {@code id} is not declared
+     */
+    public static String hostSymbol(final String version, final String id) {
+        return value(HOST_SYMBOL_TABLE, version, id);
+    }
+
+    /**
+     * Returns the immutable set of reviewed Cubism versions supported by a table.
+     *
+     * <p>When a v2 table declares {@code supportedSince}, returns every reviewed version from
+     * that release onward in canonical order. Otherwise returns every version present in the
+     * resolved table.</p>
+     *
+     * @param name the resource base name, as in {@link #load(String)}
+     * @return an immutable set of supported Cubism version strings in reviewed order
+     * @throws IllegalStateException if the resource is missing, malformed, or declares an
+     *     unreviewed {@code supportedSince} version
+     */
+    public static Set<String> supportedVersions(final String name) {
+        return table(name).supportedVersions();
+    }
+
+    /**
+     * Returns the immutable set of reviewed Cubism versions from a table-declared
+     * {@code supportedSince} value key onward.
+     *
+     * <p>Use this for feature-level version gates stored in a shared table such as
+     * {@code host-symbols} or {@code optimization-host-names}.</p>
+     *
+     * @param name the resource base name, as in {@link #load(String)}
+     * @param sinceValueId the value id whose baseline value names the first supported version
+     * @return an immutable set of supported Cubism version strings in reviewed order
+     * @throws IllegalStateException if the table, value id, or declared version is invalid
+     */
+    public static Set<String> supportedVersions(final String name, final String sinceValueId) {
+        Objects.requireNonNull(name, "name");
+        Objects.requireNonNull(sinceValueId, "sinceValueId");
+        final String cacheKey = name + "\0" + sinceValueId;
+        final Set<String> cached = SUPPORTED_SINCE_CACHE.get(cacheKey);
+        if (cached != null) {
+            return cached;
+        }
+        final String since = baselineValue(name, sinceValueId);
+        final Set<String> resolved = versionsSince(since, reviewedVersionsInOrder(), name + ":" + sinceValueId);
+        final Set<String> previous = SUPPORTED_SINCE_CACHE.putIfAbsent(cacheKey, resolved);
+        return previous != null ? previous : resolved;
     }
 
     /**
@@ -263,16 +343,33 @@ public final class ReviewedResourceTable {
     /**
      * Parses one table document and resolves it to version to classes.
      *
-     * <p>A document that names {@code default} or {@code overrides} is compact; every other
-     * document is legacy flat and its keys are version labels.</p>
+     * <p>A document that names {@code format}, {@code schemaVersion}, {@code supportedSince},
+     * {@code default}, or {@code overrides} is compact/v2; every other document is legacy flat
+     * and its keys are version labels.</p>
      */
     private static Table parseTable(final String json, final String source) {
         final Document document = parseDocument(json, source);
-        if (document.defaultClasses() == null && document.overrides() == null) {
+        final boolean hasV2Header = document.format() != null || document.schemaVersion() != null;
+        if (hasV2Header) {
+            if (!EXPECTED_FORMAT.equals(document.format())) {
+                throw new IllegalStateException(
+                        "unsupported or missing '" + FORMAT_KEY + "' '" + document.format() + "' in " + source);
+            }
+            if (document.schemaVersion() == null || document.schemaVersion() != EXPECTED_SCHEMA_VERSION) {
+                throw new IllegalStateException("missing or unsupported '" + SCHEMA_VERSION_KEY + "' '"
+                        + document.schemaVersion() + "' in " + source);
+            }
+        }
+        if (!hasV2Header
+                && document.supportedSince() == null
+                && document.defaultClasses() == null
+                && document.overrides() == null) {
             if (document.values() != null) {
                 throw new IllegalStateException("legacy target class table declares '" + VALUES_KEY + "' in " + source);
             }
-            return new Table(Collections.unmodifiableMap(new LinkedHashMap<>(document.versions())), Map.of());
+            final Map<String, List<String>> legacy =
+                    Collections.unmodifiableMap(new LinkedHashMap<>(document.versions()));
+            return new Table(legacy, Map.of(), Collections.unmodifiableSet(new LinkedHashSet<>(legacy.keySet())));
         }
         if (document.defaultClasses() == null) {
             throw new IllegalStateException("compact target class table lacks '" + DEFAULT_KEY + "' in " + source);
@@ -291,25 +388,34 @@ public final class ReviewedResourceTable {
         // Reviewed order, oldest first: the resolved map must not depend on the
         // unspecified iteration order of the reviewed version set.
         final List<String> reviewed = reviewedVersionsInOrder();
-        for (final String version : overrides.keySet()) {
-            if (!reviewed.contains(version)) {
+        final Set<String> supported = document.supportedSince() != null
+                ? versionsSince(document.supportedSince(), reviewed, source)
+                : Collections.unmodifiableSet(new LinkedHashSet<>(reviewed));
+        final Map<String, List<String>> expandedOverrides = new LinkedHashMap<>();
+        for (final Map.Entry<String, List<String>> entry : overrides.entrySet()) {
+            final String selector = entry.getKey();
+            final List<String> classes = entry.getValue();
+            if (classes.equals(defaults)) {
                 throw new IllegalStateException(
-                        "target class table override names unreviewed version '" + version + "' in " + source);
+                        "target class table override '" + selector + "' repeats '" + DEFAULT_KEY + "' in " + source);
             }
-            if (overrides.get(version).equals(defaults)) {
-                throw new IllegalStateException(
-                        "target class table override '" + version + "' repeats '" + DEFAULT_KEY + "' in " + source);
+            for (final String version : expandSelector(selector, reviewed, source, "override")) {
+                if (expandedOverrides.put(version, classes) != null) {
+                    throw new IllegalStateException(
+                            "target class table override overlaps on version '" + version + "' in " + source);
+                }
             }
         }
         final Map<String, List<String>> resolved = new LinkedHashMap<>();
         for (final String version : reviewed) {
-            final List<String> classes = overrides.get(version);
+            final List<String> classes = expandedOverrides.get(version);
             resolved.put(version, classes != null ? classes : defaults);
         }
-        return new Table(Collections.unmodifiableMap(resolved), resolveValues(document, reviewed, source));
+        return new Table(
+                Collections.unmodifiableMap(resolved), resolveValues(document, reviewed, source), supported);
     }
 
-    /** Expands the {@code values} block across every reviewed version. */
+    /** Expands the {@code values} block across every reviewed version with sparse override merging. */
     private static Map<String, Map<String, String>> resolveValues(
             final Document document, final List<String> reviewed, final String source) {
         if (document.values() == null) {
@@ -318,22 +424,71 @@ public final class ReviewedResourceTable {
         final Map<String, String> defaults = document.values();
         final Map<String, Map<String, String>> overrides =
                 document.valueOverrides() == null ? Map.of() : document.valueOverrides();
+        final Map<String, Map<String, String>> expandedOverrides = new LinkedHashMap<>();
         for (final Map.Entry<String, Map<String, String>> entry : overrides.entrySet()) {
-            if (!reviewed.contains(entry.getKey())) {
-                throw new IllegalStateException("target class table '" + VALUES_KEY + "' override names unreviewed "
-                        + "version '" + entry.getKey() + "' in " + source);
+            final String selector = entry.getKey();
+            final Map<String, String> patch = entry.getValue();
+            final Map<String, String> merged = new LinkedHashMap<>(defaults);
+            for (final Map.Entry<String, String> field : patch.entrySet()) {
+                if (field.getValue() == null) {
+                    merged.remove(field.getKey());
+                } else {
+                    merged.put(field.getKey(), field.getValue());
+                }
             }
-            if (entry.getValue().equals(defaults)) {
-                throw new IllegalStateException("target class table '" + VALUES_KEY + "' override '" + entry.getKey()
+            if (merged.equals(defaults)) {
+                throw new IllegalStateException("target class table '" + VALUES_KEY + "' override '" + selector
                         + "' repeats '" + DEFAULT_KEY + "' in " + source);
+            }
+            final Map<String, String> immutableMerged = Collections.unmodifiableMap(merged);
+            for (final String version : expandSelector(selector, reviewed, source, VALUES_KEY + " override")) {
+                if (expandedOverrides.put(version, immutableMerged) != null) {
+                    throw new IllegalStateException("target class table '" + VALUES_KEY
+                            + "' override overlaps on version '" + version + "' in " + source);
+                }
             }
         }
         final Map<String, Map<String, String>> resolved = new LinkedHashMap<>();
         for (final String version : reviewed) {
-            final Map<String, String> values = overrides.get(version);
+            final Map<String, String> values = expandedOverrides.get(version);
             resolved.put(version, values != null ? values : defaults);
         }
         return Collections.unmodifiableMap(resolved);
+    }
+
+    private static List<String> expandSelector(
+            final String selector, final List<String> reviewed, final String source, final String context) {
+        final int rangeIndex = selector.indexOf(RANGE_SEPARATOR);
+        if (rangeIndex >= 0) {
+            final String start = selector.substring(0, rangeIndex);
+            final String end = selector.substring(rangeIndex + RANGE_SEPARATOR.length());
+            if (end.contains(RANGE_SEPARATOR)) {
+                throw new IllegalStateException(
+                        "target class table " + context + " has malformed range '" + selector + "' in " + source);
+            }
+            final int startIndex = reviewed.indexOf(start);
+            final int endIndex = reviewed.indexOf(end);
+            if (startIndex < 0 || endIndex < 0 || startIndex > endIndex) {
+                throw new IllegalStateException("target class table " + context + " range '" + selector
+                        + "' names unreviewed or inverted versions in " + source);
+            }
+            return reviewed.subList(startIndex, endIndex + 1);
+        }
+        if (!reviewed.contains(selector)) {
+            throw new IllegalStateException(
+                    "target class table " + context + " names unreviewed version '" + selector + "' in " + source);
+        }
+        return List.of(selector);
+    }
+
+    private static Set<String> versionsSince(
+            final String since, final List<String> reviewed, final String source) {
+        final int startIndex = reviewed.indexOf(since);
+        if (startIndex < 0) {
+            throw new IllegalStateException("target class table '" + SUPPORTED_SINCE_KEY
+                    + "' names unreviewed version '" + since + "' in " + source);
+        }
+        return Collections.unmodifiableSet(new LinkedHashSet<>(reviewed.subList(startIndex, reviewed.size())));
     }
 
     private static List<String> reviewedVersionsInOrder() {
@@ -350,16 +505,22 @@ public final class ReviewedResourceTable {
         expect(json, pos, '{', source);
         final Map<String, List<String>> versions = new LinkedHashMap<>();
         final Map<String, List<String>> overrides = new LinkedHashMap<>();
+        String format = null;
+        Integer schemaVersion = null;
+        String supportedSince = null;
         List<String> defaultClasses = null;
         Map<String, String> defaultValues = null;
         final Map<String, Map<String, String>> valueOverrides = new LinkedHashMap<>();
+        boolean sawFormat = false;
+        boolean sawSchemaVersion = false;
+        boolean sawSupportedSince = false;
         boolean sawDefault = false;
         boolean sawOverrides = false;
         boolean sawValues = false;
         skipWhitespace(json, pos);
         if (pos[0] < json.length() && json.charAt(pos[0]) == '}') {
             pos[0]++;
-            return new Document(versions, null, null, null, null);
+            return new Document(null, null, null, versions, null, null, null, null);
         }
         while (true) {
             skipWhitespace(json, pos);
@@ -367,7 +528,25 @@ public final class ReviewedResourceTable {
             skipWhitespace(json, pos);
             expect(json, pos, ':', source);
             skipWhitespace(json, pos);
-            if (DEFAULT_KEY.equals(key)) {
+            if (FORMAT_KEY.equals(key)) {
+                if (sawFormat) {
+                    throw new IllegalStateException("duplicate key '" + FORMAT_KEY + "' in " + source);
+                }
+                sawFormat = true;
+                format = parseString(json, pos, source);
+            } else if (SCHEMA_VERSION_KEY.equals(key)) {
+                if (sawSchemaVersion) {
+                    throw new IllegalStateException("duplicate key '" + SCHEMA_VERSION_KEY + "' in " + source);
+                }
+                sawSchemaVersion = true;
+                schemaVersion = parseInt(json, pos, source);
+            } else if (SUPPORTED_SINCE_KEY.equals(key)) {
+                if (sawSupportedSince) {
+                    throw new IllegalStateException("duplicate key '" + SUPPORTED_SINCE_KEY + "' in " + source);
+                }
+                sawSupportedSince = true;
+                supportedSince = parseString(json, pos, source);
+            } else if (DEFAULT_KEY.equals(key)) {
                 if (sawDefault) {
                     throw new IllegalStateException("duplicate key '" + DEFAULT_KEY + "' in " + source);
                 }
@@ -404,7 +583,13 @@ public final class ReviewedResourceTable {
             expect(json, pos, ',', source);
         }
         skipWhitespace(json, pos);
+        if (pos[0] != json.length()) {
+            throw new IllegalStateException("unexpected trailing content at position " + pos[0] + " in " + source);
+        }
         return new Document(
+                format,
+                schemaVersion,
+                supportedSince,
                 versions,
                 defaultClasses,
                 sawOverrides ? overrides : null,
@@ -414,7 +599,7 @@ public final class ReviewedResourceTable {
 
     /**
      * Parses one {@code values} block: a {@code default} map of named strings plus
-     * per-version override maps that restate the complete set.
+     * sparse per-version or per-range override maps that merge onto {@code default}.
      */
     private static ValueBlock parseValueBlock(final String json, final int[] pos, final String source) {
         expect(json, pos, '{', source);
@@ -435,7 +620,7 @@ public final class ReviewedResourceTable {
                 if (defaults != null) {
                     throw new IllegalStateException("duplicate '" + VALUES_KEY + "." + DEFAULT_KEY + "' in " + source);
                 }
-                defaults = parseValueMap(json, pos, source);
+                defaults = parseValueMap(json, pos, source, false);
             } else if (OVERRIDES_KEY.equals(key)) {
                 parseValueOverrides(json, pos, source, overrides);
             } else {
@@ -475,7 +660,7 @@ public final class ReviewedResourceTable {
                 throw new IllegalStateException(
                         "duplicate '" + VALUES_KEY + "' override key '" + version + "' in " + source);
             }
-            overrides.put(version, parseValueMap(json, pos, source));
+            overrides.put(version, parseValueMap(json, pos, source, true));
             skipWhitespace(json, pos);
             if (pos[0] >= json.length()) {
                 throw new IllegalStateException("unexpected end of JSON in " + source);
@@ -488,7 +673,8 @@ public final class ReviewedResourceTable {
         }
     }
 
-    private static Map<String, String> parseValueMap(final String json, final int[] pos, final String source) {
+    private static Map<String, String> parseValueMap(
+            final String json, final int[] pos, final String source, final boolean allowNull) {
         expect(json, pos, '{', source);
         final Map<String, String> values = new LinkedHashMap<>();
         skipWhitespace(json, pos);
@@ -502,13 +688,23 @@ public final class ReviewedResourceTable {
             skipWhitespace(json, pos);
             expect(json, pos, ':', source);
             skipWhitespace(json, pos);
-            final String value = parseString(json, pos, source);
-            if (id.isBlank() || value.isBlank()) {
+            final String value;
+            if (allowNull && pos[0] < json.length() && json.charAt(pos[0]) == 'n') {
+                parseNull(json, pos, source);
+                value = null;
+            } else {
+                value = parseString(json, pos, source);
+                if (value.isBlank()) {
+                    throw new IllegalStateException("blank named value in " + source);
+                }
+            }
+            if (id.isBlank()) {
                 throw new IllegalStateException("blank named value in " + source);
             }
-            if (values.put(id, value) != null) {
+            if (values.containsKey(id)) {
                 throw new IllegalStateException("duplicate named value '" + id + "' in " + source);
             }
+            values.put(id, value);
             skipWhitespace(json, pos);
             if (pos[0] >= json.length()) {
                 throw new IllegalStateException("unexpected end of JSON in " + source);
@@ -519,6 +715,32 @@ public final class ReviewedResourceTable {
             }
             expect(json, pos, ',', source);
         }
+    }
+
+    private static int parseInt(final String json, final int[] pos, final String source) {
+        final int start = pos[0];
+        if (pos[0] < json.length() && json.charAt(pos[0]) == '-') {
+            pos[0]++;
+        }
+        final int digitsStart = pos[0];
+        while (pos[0] < json.length() && Character.isDigit(json.charAt(pos[0]))) {
+            pos[0]++;
+        }
+        if (pos[0] == digitsStart) {
+            throw new IllegalStateException("expected integer at position " + start + " in " + source);
+        }
+        try {
+            return Integer.parseInt(json.substring(start, pos[0]));
+        } catch (NumberFormatException failure) {
+            throw new IllegalStateException("invalid integer at position " + start + " in " + source, failure);
+        }
+    }
+
+    private static void parseNull(final String json, final int[] pos, final String source) {
+        if (!json.startsWith("null", pos[0])) {
+            throw new IllegalStateException("expected 'null' at position " + pos[0] + " in " + source);
+        }
+        pos[0] += 4;
     }
 
     private static void parseOverrides(
@@ -649,6 +871,9 @@ public final class ReviewedResourceTable {
      * @param valueOverrides the compact {@code values.overrides} blocks, or {@code null} when absent
      */
     private record Document(
+            String format,
+            Integer schemaVersion,
+            String supportedSince,
             Map<String, List<String>> versions,
             List<String> defaultClasses,
             Map<String, List<String>> overrides,
@@ -659,11 +884,16 @@ public final class ReviewedResourceTable {
     private record ValueBlock(Map<String, String> defaults, Map<String, Map<String, String>> overrides) {}
 
     /**
-     * One resolved table: the per-version class scope plus the per-version named values.
+     * One resolved table: the per-version class scope, per-version named values, and supported
+     * version set.
      *
      * @param classes version to target classes, in reviewed order
      * @param values version to named values, in reviewed order; empty when the table
      *     declares no {@code values} block
+     * @param supportedVersions reviewed versions supported by this table, in reviewed order
      */
-    private record Table(Map<String, List<String>> classes, Map<String, Map<String, String>> values) {}
+    private record Table(
+            Map<String, List<String>> classes,
+            Map<String, Map<String, String>> values,
+            Set<String> supportedVersions) {}
 }

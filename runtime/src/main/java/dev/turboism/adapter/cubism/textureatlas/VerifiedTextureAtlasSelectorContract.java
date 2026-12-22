@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.textureatlas;
 
-import dev.turboism.internal.ReviewedVersions;
+import dev.turboism.mapping.verification.ReviewedResourceTable;
 import dev.turboism.mapping.verification.selector.TextureAtlasSelectorContract;
 import java.util.Map;
 import java.util.Optional;
@@ -60,10 +60,13 @@ public final class VerifiedTextureAtlasSelectorContract {
                 Set.of());
     }
 
-    private static final Map<String, Profile> PROFILES = ReviewedVersions.since("5.0.00").stream()
+    private static final Map<String, Profile> PROFILES = ReviewedResourceTable.supportedVersions("host-symbols")
+            .stream()
             .collect(java.util.stream.Collectors.toUnmodifiableMap(
                     java.util.function.Function.identity(),
-                    version -> ReviewedVersions.since("5.2.00").contains(version)
+                    version -> ReviewedResourceTable.supportedVersions(
+                                            "host-symbols", "textureAtlasNativeInvocation.supportedSince")
+                                    .contains(version)
                             ? new Profile(
                                     version,
                                     REQUIRED_ALIASES,

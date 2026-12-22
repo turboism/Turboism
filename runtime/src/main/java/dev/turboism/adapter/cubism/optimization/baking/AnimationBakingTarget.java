@@ -36,7 +36,8 @@ public record AnimationBakingTarget(
     public static final String TARGET_CLASSES_RESOURCE = "animation-baking";
 
     /** Internal name of the Cubism application command dispatcher hosting bake commands. */
-    public static final String APP_CTRL_COMMANDS_OWNER = "com/live2d/cubism/appCtrlImpl/a";
+    public static final String APP_CTRL_COMMANDS_OWNER =
+            TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, "appCtrlCommandsOwner");
 
     /** Descriptor of {@code command_BakePhysics} and {@code command_BakeMotionSync}. */
     public static final String BAKE_COMMAND_DESCRIPTOR = "(Lcom/live2d/cubism/CEAppCtrl;)V";
@@ -64,7 +65,8 @@ public record AnimationBakingTarget(
             "com/live2d/cubism/view/palette/timeline/insidePanel/graphEditor/GraphEditor";
 
     /** Internal name of the Cubism OpenGL viewport display listener. */
-    public static final String VIEWPORT_DISPLAY_OWNER = "com/live2d/graphics3d/view/glWrapper/GLJPanelWrapper$c";
+    public static final String VIEWPORT_DISPLAY_OWNER =
+            TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, "viewportDisplayOwner");
 
     /** Standard timeline and Graph Editor repaint method name. */
     public static final String PAINT_EXE_METHOD = "paint_exe";

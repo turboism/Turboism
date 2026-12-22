@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.deferred;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.adapter.cubism.optimization.uniform.UniformLocationLifecycleTransformer;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
@@ -27,11 +28,15 @@ public record DeferredGlErrorCheckTarget(
         HostArtifactDigest digest, String version, String errorOwner, String frameOwner) {
 
     /** Obfuscated shader helper owning the per-draw error-check site (5.3.x). */
-    public static final String ERROR_OWNER = OptimizationHostNames.ERROR_OWNER;
-    /** Same helper on Cubism 5.2.x, where the class kept its earlier name. */
-    public static final String ERROR_OWNER_5203 = OptimizationHostNames.ERROR_OWNER5203;
+    public static final String ERROR_OWNER = OptimizationHostNames.errorOwnerDefault();
     /** Same helper on Cubism 5.0.x and 5.1.x. */
-    public static final String ERROR_OWNER_5051 = OptimizationHostNames.ERROR_OWNER5051;
+    public static final String ERROR_OWNER_5051 =
+            TargetClassTable.baselineValue("optimization-host-names", "errorOwner");
+    /** Same helper on Cubism 5.2.x, where the class kept its earlier name. */
+    public static final String ERROR_OWNER_5203 = OptimizationHostNames.errorOwnerValues().stream()
+            .filter(owner -> !owner.equals(ERROR_OWNER) && !owner.equals(ERROR_OWNER_5051))
+            .findFirst()
+            .orElseThrow();
     /** Render-scope owner whose {@code render3d} exit is the frame boundary. */
     public static final String FRAME_OWNER = OptimizationHostNames.FRAME_OWNER;
     /** Obfuscated error-check method name, identical on all supported artifacts. */
