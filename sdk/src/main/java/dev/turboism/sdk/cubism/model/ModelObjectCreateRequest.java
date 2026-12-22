@@ -1,6 +1,7 @@
 package dev.turboism.sdk.cubism.model;
 
 import dev.turboism.sdk.CubismEditor;
+import dev.turboism.sdk.cubism.id.ArtMeshId;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -10,7 +11,8 @@ public sealed interface ModelObjectCreateRequest
         permits ModelObjectCreateRequest.Part,
                 ModelObjectCreateRequest.ArtMesh,
                 ModelObjectCreateRequest.WarpDeformer,
-                ModelObjectCreateRequest.RotationDeformer {
+                ModelObjectCreateRequest.RotationDeformer,
+                ModelObjectCreateRequest.Glue {
 
     /** Returns the kind of model object this request creates. */
     ModelObjectKind kind();
@@ -79,6 +81,28 @@ public sealed interface ModelObjectCreateRequest
         }
     }
 
+    /** Creates a Glue binding two distinct ArtMeshes in the active model. */
+    record Glue(String name, ArtMeshId drawableA, ArtMeshId drawableB) implements ModelObjectCreateRequest {
+        public Glue {
+            name = ModelObjectDescriptor.normalizeName(name);
+            drawableA = Objects.requireNonNull(drawableA, "drawableA");
+            drawableB = Objects.requireNonNull(drawableB, "drawableB");
+            if (drawableA.equals(drawableB)) {
+                throw new IllegalArgumentException("drawableA and drawableB must be distinct");
+            }
+        }
+
+        @Override
+        public ModelObjectKind kind() {
+            return ModelObjectKind.GLUE;
+        }
+
+        @Override
+        public Optional<ModelObjectReference> parent() {
+            return Optional.empty();
+        }
+    }
+
     private static Optional<ModelObjectReference> checkedParent(
             final Optional<ModelObjectReference> value, final boolean partOnly) {
         final Optional<ModelObjectReference> parent = Objects.requireNonNull(value, "parent");
@@ -89,8 +113,8 @@ public sealed interface ModelObjectCreateRequest
         if (partOnly && kind != ModelObjectKind.PART) {
             throw new IllegalArgumentException("a Part parent must also be a Part");
         }
-        if (!partOnly && kind == ModelObjectKind.ART_MESH) {
-            throw new IllegalArgumentException("an ArtMesh cannot be used as a parent");
+        if (!partOnly && (kind == ModelObjectKind.ART_MESH || kind == ModelObjectKind.GLUE)) {
+            throw new IllegalArgumentException(kind + " cannot be used as a parent");
         }
         return parent;
     }

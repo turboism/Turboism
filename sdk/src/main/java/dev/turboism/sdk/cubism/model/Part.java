@@ -197,6 +197,66 @@ public interface Part extends PartAppearanceAccess {
     @CubismEditor(from = "5.3.00")
     void setOpacity(float opacity);
 
+    /** Returns whether this Part renders through an offscreen buffer (Cubism 5.3+). */
+    @CubismEditor(from = "5.3.00")
+    default boolean useOffscreen() {
+        throw unavailable("Part offscreen rendering");
+    }
+
+    /** Writes whether this Part renders through an offscreen buffer inside the native Undo envelope. */
+    @CubismEditor(from = "5.3.00")
+    default void setUseOffscreen(final boolean value) {
+        throw unavailable("Part offscreen-rendering editing");
+    }
+
+    /** Returns whether this Part's clipping mask is inverted (Cubism 5.3+). */
+    @CubismEditor(from = "5.3.00")
+    default boolean invertClippingMask() {
+        throw unavailable("Part inverted clipping mask");
+    }
+
+    /** Writes whether this Part's clipping mask is inverted inside the native Undo envelope. */
+    @CubismEditor(from = "5.3.00")
+    default void setInvertClippingMask(final boolean value) {
+        throw unavailable("Part inverted-clipping-mask editing");
+    }
+
+    /** Returns whether draw-order grouping is enabled for this Part. */
+    @CubismEditor(from = "5.3.00")
+    default boolean enableDrawOrderGroup() {
+        throw unavailable("Part draw-order group");
+    }
+
+    /** Writes whether draw-order grouping is enabled for this Part inside the native Undo envelope. */
+    @CubismEditor(from = "5.3.00")
+    default void setEnableDrawOrderGroup(final boolean value) {
+        throw unavailable("Part draw-order-group editing");
+    }
+
+    /** Returns this Part's multiply (blend) color, channels in {@code [0,1]} (Cubism 5.3+). */
+    @CubismEditor(from = "5.3.00")
+    default Color multiplyColor() {
+        throw unavailable("Part multiply color");
+    }
+
+    /** Writes this Part's multiply (blend) color inside the native Undo envelope (Cubism 5.3+). */
+    @CubismEditor(from = "5.3.00")
+    default void setMultiplyColor(final Color color) {
+        throw unavailable("Part multiply-color editing");
+    }
+
+    /** Returns this Part's screen (additive) color, channels in {@code [0,1]} (Cubism 5.3+). */
+    @CubismEditor(from = "5.3.00")
+    default Color screenColor() {
+        throw unavailable("Part screen color");
+    }
+
+    /** Writes this Part's screen (additive) color inside the native Undo envelope (Cubism 5.3+). */
+    @CubismEditor(from = "5.3.00")
+    default void setScreenColor(final Color color) {
+        throw unavailable("Part screen-color editing");
+    }
+
     private static UnsupportedOperationException unavailable(final String feature) {
         return new UnsupportedOperationException(feature + " is unavailable.");
     }

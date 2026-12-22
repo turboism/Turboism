@@ -369,6 +369,92 @@ final class SessionModel implements CubismModel {
     }
 
     @Override
+    public dev.turboism.sdk.cubism.model.ArtPaths artPaths() {
+        final dev.turboism.sdk.cubism.model.ArtPaths target = host.current(generation, CubismModel::artPaths, delegate);
+        return new dev.turboism.sdk.cubism.model.ArtPaths() {
+            @Override
+            public boolean supported() {
+                return host.guarded(generation, target::supported);
+            }
+
+            @Override
+            public List<dev.turboism.sdk.cubism.model.ArtPath> all() {
+                return host.guarded(
+                        generation,
+                        () -> target.all().stream()
+                                .map(path -> wrapArtPath(path))
+                                .toList());
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.model.ArtPath find(final dev.turboism.sdk.cubism.id.ModelObjectId id) {
+                return host.guarded(generation, () -> wrapArtPath(target.find(id)));
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.model.ArtPath create(
+                    final String name, final List<dev.turboism.sdk.cubism.model.Point2> controlPoints) {
+                return host.guarded(generation, () -> wrapArtPath(target.create(name, controlPoints)));
+            }
+
+            @Override
+            public void remove(final dev.turboism.sdk.cubism.id.ModelObjectId id) {
+                host.guardedVoid(generation, () -> target.remove(id));
+            }
+
+            private dev.turboism.sdk.cubism.model.ArtPath wrapArtPath(
+                    final dev.turboism.sdk.cubism.model.ArtPath path) {
+                return new dev.turboism.sdk.cubism.model.ArtPath() {
+                    @Override
+                    public dev.turboism.sdk.cubism.id.ModelObjectId id() {
+                        return host.guarded(generation, path::id);
+                    }
+
+                    @Override
+                    public String name() {
+                        return host.guarded(generation, path::name);
+                    }
+
+                    @Override
+                    public void setName(final String name) {
+                        host.guardedVoid(generation, () -> path.setName(name));
+                    }
+
+                    @Override
+                    public boolean visible() {
+                        return host.guarded(generation, path::visible);
+                    }
+
+                    @Override
+                    public void setVisible(final boolean visible) {
+                        host.guardedVoid(generation, () -> path.setVisible(visible));
+                    }
+
+                    @Override
+                    public float opacity() {
+                        return host.guarded(generation, path::opacity);
+                    }
+
+                    @Override
+                    public void setOpacity(final float opacity) {
+                        host.guardedVoid(generation, () -> path.setOpacity(opacity));
+                    }
+
+                    @Override
+                    public List<dev.turboism.sdk.cubism.model.Point2> controlPoints() {
+                        return host.guarded(generation, path::controlPoints);
+                    }
+
+                    @Override
+                    public void setControlPoints(final List<dev.turboism.sdk.cubism.model.Point2> points) {
+                        host.guardedVoid(generation, () -> path.setControlPoints(points));
+                    }
+                };
+            }
+        };
+    }
+
+    @Override
     public void update() {
         host.guardedVoid(generation, delegate::update);
     }

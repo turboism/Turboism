@@ -291,4 +291,54 @@ final class SessionPart implements Part {
     public void setOpacity(final float opacity) {
         host.guardedVoid(generation, () -> delegate.setOpacity(opacity));
     }
+
+    @Override
+    public boolean useOffscreen() {
+        return host.guarded(generation, delegate::useOffscreen);
+    }
+
+    @Override
+    public void setUseOffscreen(final boolean value) {
+        host.guardedVoid(generation, () -> delegate.setUseOffscreen(value));
+    }
+
+    @Override
+    public boolean invertClippingMask() {
+        return host.guarded(generation, delegate::invertClippingMask);
+    }
+
+    @Override
+    public void setInvertClippingMask(final boolean value) {
+        host.guardedVoid(generation, () -> delegate.setInvertClippingMask(value));
+    }
+
+    @Override
+    public boolean enableDrawOrderGroup() {
+        return host.guarded(generation, delegate::enableDrawOrderGroup);
+    }
+
+    @Override
+    public void setEnableDrawOrderGroup(final boolean value) {
+        host.guardedVoid(generation, () -> delegate.setEnableDrawOrderGroup(value));
+    }
+
+    @Override
+    public Color multiplyColor() {
+        return host.guarded(generation, delegate::multiplyColor);
+    }
+
+    @Override
+    public void setMultiplyColor(final Color color) {
+        host.guardedVoid(generation, () -> delegate.setMultiplyColor(color));
+    }
+
+    @Override
+    public Color screenColor() {
+        return host.guarded(generation, delegate::screenColor);
+    }
+
+    @Override
+    public void setScreenColor(final Color color) {
+        host.guardedVoid(generation, () -> delegate.setScreenColor(color));
+    }
 }

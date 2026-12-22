@@ -612,7 +612,7 @@ final class EditorDeformerAndGlueReadViews {
         }
     }
 
-    private final class EditorGlue implements Glue {
+    private final class EditorGlue implements Glue, EditorNativeObjectRef {
         final String identity;
         final Object modelSource;
         final Object model;
@@ -623,6 +623,11 @@ final class EditorDeformerAndGlueReadViews {
             this.modelSource = modelSource;
             this.model = model;
             this.ref = ref;
+        }
+
+        @Override
+        public Object nativeSource() {
+            return ref.source();
         }
 
         GlueRef current() {
@@ -944,6 +949,36 @@ final class EditorDeformerAndGlueReadViews {
                     .findFirst()
                     .map(ref -> (Glue) new EditorGlue(identity, source, model, ref))
                     .orElseThrow(() -> new NoSuchElementException("Cubism Glue is absent: " + id.value()));
+        }
+
+        @Override
+        public void remove(final Glue glue) {
+            Objects.requireNonNull(glue, "glue");
+            EditorHostThread.dispatch("Cubism Glue deletion", () -> {
+                final Object nodeSource = EditorNativeSources.nativeSourceOf(glue, "Glue");
+                final boolean present =
+                        core.glueRefs(identity, source, model).stream().anyMatch(ref -> ref.source() == nodeSource);
+                if (!present) {
+                    throw unavailable("Cubism Glue reference is stale for the active Editor model generation.");
+                }
+                requireHierarchyEditAccess();
+                hierarchyEditAccess.remove(identity, source, model, nodeSource, "Glue");
+                return null;
+            });
+        }
+
+        @Override
+        public void remove(final GlueId id) {
+            Objects.requireNonNull(id, "id");
+            EditorHostThread.dispatch("Cubism Glue deletion", () -> {
+                final GlueRef target = core.glueRefs(identity, source, model).stream()
+                        .filter(ref -> ref.id().equals(id.value()))
+                        .findFirst()
+                        .orElseThrow(() -> new NoSuchElementException("Cubism Glue is absent: " + id.value()));
+                requireHierarchyEditAccess();
+                hierarchyEditAccess.remove(identity, source, model, target.source(), "Glue");
+                return null;
+            });
         }
 
         @Override

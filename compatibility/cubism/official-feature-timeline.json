@@ -296,9 +296,19 @@
     "cubism.editor-model.part-opacity.write"
    ],
    "relatedSdkApis": [
+    "dev.turboism.sdk.cubism.model.Part#enableDrawOrderGroup()",
+    "dev.turboism.sdk.cubism.model.Part#invertClippingMask()",
     "dev.turboism.sdk.cubism.model.Part#maskIds()",
+    "dev.turboism.sdk.cubism.model.Part#multiplyColor()",
+    "dev.turboism.sdk.cubism.model.Part#screenColor()",
+    "dev.turboism.sdk.cubism.model.Part#setEnableDrawOrderGroup()",
+    "dev.turboism.sdk.cubism.model.Part#setInvertClippingMask()",
     "dev.turboism.sdk.cubism.model.Part#setMaskIds()",
-    "dev.turboism.sdk.cubism.model.Part#setOpacity()"
+    "dev.turboism.sdk.cubism.model.Part#setMultiplyColor()",
+    "dev.turboism.sdk.cubism.model.Part#setOpacity()",
+    "dev.turboism.sdk.cubism.model.Part#setScreenColor()",
+    "dev.turboism.sdk.cubism.model.Part#setUseOffscreen()",
+    "dev.turboism.sdk.cubism.model.Part#useOffscreen()"
    ],
    "notes": "CPartForm#setOpacity, CPartSource#getUseOffscreen, and CPartSource#getClipGuidList introduced in 5.3.00."
   },

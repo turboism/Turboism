@@ -1715,6 +1715,10 @@ final class EditorObjectHierarchyEditAccess {
             requireArtMeshCreateAuthorized();
             return;
         }
+        if (checked instanceof ModelObjectCreateRequest.Glue) {
+            throw new UnsupportedOperationException(
+                    "Glue creation is unavailable without verified host creation selectors.");
+        }
         if (checked instanceof ModelObjectCreateRequest.WarpDeformer warp) {
             requireGrid(warp.grid());
         } else if (checked instanceof ModelObjectCreateRequest.RotationDeformer rotation) {
