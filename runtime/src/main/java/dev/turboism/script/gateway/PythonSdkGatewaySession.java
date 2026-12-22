@@ -16,12 +16,17 @@ import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.ui.host.EdtDispatch;
 import dev.turboism.ui.host.EdtDispatchException;
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
+import java.io.Reader;
+import java.io.StringReader;
 import java.lang.reflect.Array;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
@@ -41,7 +46,9 @@ import java.util.OptionalInt;
 import java.util.Set;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutionException;
@@ -68,9 +75,20 @@ import javax.swing.SwingUtilities;
  *       &rarr; Python callbacks (UI actions, {@code EventBus} listeners) dispatch asynchronously
  *       off the EDT without blocking host rendering.</li>
  *   <li><b>Deferred-commit transactions</b>: Python {@code authoring_transaction(label)} batches
- *       execute atomically inside a single bounded UI-thread {@link AuthoringTransactionService}
- *       callback rather than holding an open EDT lock across IPC round-trips.</li>
+ *       execute read-only calls live while queuing mutating operations with symbolic {@code $tx_ref}
+ *       result handles, committing atomically inside a single bounded UI-thread
+ *       {@link AuthoringTransactionService} callback rather than holding an open EDT lock across
+ *       IPC round-trips.</li>
  * </ol>
+ *
+ * <p>Bridge Protocol v2 wire envelopes supported by this session:
+ * <ul>
+ *   <li>{@code {"$tx_ref": opIndex}}: Symbolic reference to a prior batch mutation result.</li>
+ *   <li>{@code {"$map": [[k, v], ...]}}: Typed entry-pair map preserving non-string keys.</li>
+ *   <li>{@code {"$err": javaType, "msg": message}}: Marshaled {@link Throwable} payload.</li>
+ *   <li>{@code {"$fut": handleId, "done": boolean, ...}}: Non-blocking handle-backed
+ *       {@link CompletionStage} proxy paired with {@code FUT_DONE} / {@code FUT_CANCEL} frames.</li>
+ * </ul>
  */
 public final class PythonSdkGatewaySession implements SdkValueBridge {
 
@@ -91,6 +109,8 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
     private static final String UI_SDK_PACKAGE_PREFIX = "dev.turboism.sdk.ui.";
     private static final String MENU_SDK_PACKAGE_PREFIX = "dev.turboism.sdk.menu.";
     private static final Runnable WAKEUP_SENTINEL = () -> {};
+    private static final Set<String> RESERVED_WIRE_TAGS =
+            Set.of("$h", "$t", "$e", "$r", "$cls", "$cb", "$cbm", "$shm", "$arr", "$err", "$map", "$tx_ref", "$fut");
 
     private final String ownerId;
     private final PluginContext effectiveContext;
@@ -198,6 +218,23 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                 final List<Object> wireArgs,
                 final Duration timeout) {
             return null;
+        }
+
+        /**
+         * Pushes an asynchronous {@code FUT_DONE} completion frame for a handle-backed
+         * {@link CompletionStage} to the Python worker.
+         *
+         * @param futureHandleId handle ID registered for the {@link CompletionStage}
+         * @param ok {@code true} on normal completion, {@code false} on failure or cancellation
+         * @param wireValue serialized return value when {@code ok} is {@code true}
+         * @param wireError error payload map when {@code ok} is {@code false}
+         */
+        default void sendFutureCompleted(
+                final long futureHandleId,
+                final boolean ok,
+                final Object wireValue,
+                final Map<String, Object> wireError) {
+            // Optional notification hook; no-op for unit-test callback stubs
         }
     }
 
@@ -341,7 +378,24 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         } else {
             raw = call.call();
         }
-        return toWire(unwrapAsyncIfNeeded(raw));
+        return toWire(raw);
+    }
+
+    /**
+     * Cancels a handle-backed {@link CompletionStage} future registered in this session.
+     *
+     * @param futureHandleId registered future handle ID
+     * @return {@code true} if the underlying future transitioned to cancelled
+     */
+    public boolean handleFutureCancel(final long futureHandleId) {
+        final Object resolved = handles.resolve(ownerId, futureHandleId);
+        if (resolved instanceof CompletableFuture<?> cf) {
+            return cf.cancel(true);
+        }
+        if (resolved instanceof CompletionStage<?> stage) {
+            return stage.toCompletableFuture().cancel(true);
+        }
+        throw new IllegalArgumentException("Handle " + futureHandleId + " is not an async CompletionStage future");
     }
 
     /**
@@ -461,20 +515,16 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                 throw new IllegalArgumentException("Malformed transaction batch operation");
             }
             final String kind = String.valueOf(op.get("kind"));
-            final Object rawHandle = op.get("h");
-            final Long handleId = rawHandle instanceof Number n ? n.longValue() : null;
+            final Object receiver = resolveBatchReceiver(op.get("h"), results);
             final List<?> args = op.get("a") instanceof List<?> l ? l : List.of();
+            final Object[] arr = resolveBatchArgs(args, results);
             if ("id".equals(kind)) {
                 final int methodId = ((Number) Objects.requireNonNull(op.get("m"), "methodId")).intValue();
-                final Object receiver = handleId == null ? null : handles.resolve(ownerId, handleId);
-                final Object[] arr = args.toArray();
                 checkReceiverPermissions(receiver, dispatcher.memberName(methodId), arr.length);
                 results.add(dispatcher.invoke(methodId, receiver, arr, this));
             } else if ("ov".equals(kind)) {
                 final String owner = String.valueOf(op.get("o"));
                 final String member = String.valueOf(op.get("n"));
-                final Object receiver = handleId == null ? null : handles.resolve(ownerId, handleId);
-                final Object[] arr = args.toArray();
                 checkReceiverPermissions(receiver, member, arr.length);
                 final int methodId = resolveTargetMethodId(owner, member, receiver, arr);
                 if (methodId < 0) {
@@ -486,6 +536,62 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             }
         }
         return results;
+    }
+
+    private Object resolveBatchReceiver(final Object rawHandle, final List<Object> results) {
+        if (rawHandle == null) {
+            return null;
+        }
+        if (rawHandle instanceof Number n) {
+            return handles.resolve(ownerId, n.longValue());
+        }
+        if (rawHandle instanceof Map<?, ?> m && m.get("$tx_ref") instanceof Number refNum) {
+            final int refIdx = refNum.intValue();
+            if (refIdx < 0 || refIdx >= results.size()) {
+                throw new IllegalArgumentException(
+                        "Invalid $tx_ref index " + refIdx + " (completed ops: " + results.size() + ")");
+            }
+            Object resolved = results.get(refIdx);
+            if (resolved instanceof Optional<?> opt) {
+                resolved = opt.orElse(null);
+            }
+            return resolved;
+        }
+        throw new IllegalArgumentException("Malformed transaction batch receiver handle: " + rawHandle);
+    }
+
+    private Object[] resolveBatchArgs(final List<?> args, final List<Object> results) throws Exception {
+        final Object[] resolved = new Object[args.size()];
+        for (int i = 0; i < args.size(); i++) {
+            resolved[i] = resolveBatchValue(args.get(i), results);
+        }
+        return resolved;
+    }
+
+    private Object resolveBatchValue(final Object value, final List<Object> results) throws Exception {
+        if (value instanceof Map<?, ?> m) {
+            if (m.get("$tx_ref") instanceof Number refNum) {
+                final int refIdx = refNum.intValue();
+                if (refIdx < 0 || refIdx >= results.size()) {
+                    throw new IllegalArgumentException(
+                            "Invalid $tx_ref index " + refIdx + " (completed ops: " + results.size() + ")");
+                }
+                return toWire(results.get(refIdx));
+            }
+            final Map<Object, Object> out = new LinkedHashMap<>(m.size() * 2);
+            for (Map.Entry<?, ?> entry : m.entrySet()) {
+                out.put(resolveBatchValue(entry.getKey(), results), resolveBatchValue(entry.getValue(), results));
+            }
+            return out;
+        }
+        if (value instanceof List<?> list) {
+            final List<Object> out = new ArrayList<>(list.size());
+            for (Object item : list) {
+                out.add(resolveBatchValue(item, results));
+            }
+            return out;
+        }
+        return value;
     }
 
     private int resolveTargetMethodId(
@@ -564,22 +670,65 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         }
     }
 
-    private Object unwrapAsyncIfNeeded(final Object raw) throws Exception {
-        if (raw instanceof CompletionStage<?> stage) {
-            try {
-                return stage.toCompletableFuture().get(uiTimeout.toMillis(), TimeUnit.MILLISECONDS);
-            } catch (InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
-                throw interrupted;
-            } catch (ExecutionException exec) {
-                final Throwable cause = exec.getCause();
-                if (cause instanceof Exception ex) {
-                    throw ex;
+    private Map<String, Object> wrapCompletionStage(final CompletionStage<?> stage) throws Exception {
+        final CompletableFuture<?> cf = stage.toCompletableFuture();
+        final long futureHandleId = handles.register(ownerId, cf, CompletionStage.class.getName());
+        if (cf.isDone()) {
+            final Map<String, Object> out = new LinkedHashMap<>(6);
+            out.put("$fut", futureHandleId);
+            out.put("done", Boolean.TRUE);
+            if (cf.isCompletedExceptionally()) {
+                Throwable cause;
+                try {
+                    cf.join();
+                    cause = new IllegalStateException("Async operation failed");
+                } catch (Throwable failure) {
+                    FatalErrors.rethrowIfFatal(failure);
+                    cause = unwrapCompletionThrowable(failure);
                 }
-                throw FatalErrors.propagate(cause);
+                out.put("ok", Boolean.FALSE);
+                out.put("err", buildWireFutureError(cause));
+            } else {
+                out.put("ok", Boolean.TRUE);
+                out.put("v", toWire(cf.getNow(null)));
             }
+            return out;
         }
-        return raw;
+        cf.whenComplete((val, err) -> {
+            if (err == null) {
+                try {
+                    final Object wireVal = toWire(val);
+                    callbackSender.sendFutureCompleted(futureHandleId, true, wireVal, null);
+                } catch (Throwable encodeErr) {
+                    FatalErrors.rethrowIfFatal(encodeErr);
+                    callbackSender.sendFutureCompleted(futureHandleId, false, null, buildWireFutureError(encodeErr));
+                }
+            } else {
+                final Throwable cause = unwrapCompletionThrowable(err);
+                callbackSender.sendFutureCompleted(futureHandleId, false, null, buildWireFutureError(cause));
+            }
+        });
+        return Map.of("$fut", futureHandleId, "done", Boolean.FALSE);
+    }
+
+    private static Throwable unwrapCompletionThrowable(final Throwable err) {
+        Throwable cur = err;
+        while ((cur instanceof CompletionException || cur instanceof ExecutionException) && cur.getCause() != null) {
+            cur = cur.getCause();
+        }
+        return cur;
+    }
+
+    private static Map<String, Object> buildWireFutureError(final Throwable cause) {
+        final Map<String, Object> err = new LinkedHashMap<>(4);
+        final String code = cause instanceof CancellationException ? "FUTURE_CANCELLED" : "SDK_CALL_FAILED";
+        final String msg = cause.getMessage() != null && !cause.getMessage().isBlank()
+                ? cause.getMessage()
+                : cause.getClass().getSimpleName();
+        err.put("code", code);
+        err.put("msg", msg);
+        err.put("type", cause.getClass().getName());
+        return err;
     }
 
     // -----------------------------------------------------------------------
@@ -679,12 +828,62 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                 return (T) dispatcher.resolveSdkClass(cname);
             }
         }
+        if (targetType == Enum.class) {
+            if (wireValue instanceof Map<?, ?> map
+                    && map.get("$e") instanceof String etype
+                    && map.get("v") instanceof String ename) {
+                return (T) dispatcher.decodeValueType(etype, ename, this);
+            }
+        }
         if (targetType.isEnum()) {
             if (wireValue instanceof Map<?, ?> map && map.get("v") instanceof String ename) {
                 return (T) Enum.valueOf((Class<? extends Enum>) targetType.asSubclass(Enum.class), ename);
             }
             if (wireValue instanceof String ename) {
                 return (T) Enum.valueOf((Class<? extends Enum>) targetType.asSubclass(Enum.class), ename);
+            }
+        }
+        if (Throwable.class.isAssignableFrom(targetType)) {
+            if (wireValue instanceof Map<?, ?> map) {
+                if (map.get("$h") instanceof Number hid) {
+                    final Object resolved = handles.resolve(ownerId, hid.longValue());
+                    return targetType.cast(resolved);
+                }
+                if (map.containsKey("$err")) {
+                    return decodeThrowable(map, targetType);
+                }
+            }
+            if (targetType.isInstance(wireValue)) {
+                return targetType.cast(wireValue);
+            }
+        }
+        if (targetType == InputStream.class) {
+            if (wireValue instanceof byte[] bytes) {
+                return (T) new ByteArrayInputStream(bytes);
+            }
+            if (wireValue instanceof Map<?, ?> m) {
+                if (m.get("$h") instanceof Number hid) {
+                    return targetType.cast(handles.resolve(ownerId, hid.longValue()));
+                }
+                if (m.get("$shm") != null && sharedMemory != null) {
+                    final byte[] bytes = sharedMemory.readBytes(
+                            ((Number) m.get("off")).intValue(), ((Number) m.get("len")).intValue());
+                    return (T) new ByteArrayInputStream(bytes);
+                }
+                if (m.get("$arr") instanceof byte[] bytes) {
+                    return (T) new ByteArrayInputStream(bytes);
+                }
+            }
+        }
+        if (targetType == Reader.class) {
+            if (wireValue instanceof String s) {
+                return (T) new StringReader(s);
+            }
+            if (wireValue instanceof byte[] bytes) {
+                return (T) new StringReader(new String(bytes, StandardCharsets.UTF_8));
+            }
+            if (wireValue instanceof Map<?, ?> m && m.get("$h") instanceof Number hid) {
+                return targetType.cast(handles.resolve(ownerId, hid.longValue()));
             }
         }
         if (targetType.isArray()) {
@@ -717,11 +916,14 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                 return targetType.cast(dispatcher.decodeValueType(targetType.getName(), map, this));
             }
             if (Map.class.isAssignableFrom(targetType)) {
+                if (map.get("$map") instanceof List<?> entries) {
+                    return (T) decodeTypedMap(entries);
+                }
                 final Map<Object, Object> out = new LinkedHashMap<>();
                 for (Map.Entry<?, ?> e : map.entrySet()) {
                     out.put(decodeDynamicWire(e.getKey()), decodeDynamicWire(e.getValue()));
                 }
-                return (T) Map.copyOf(out);
+                return (T) unmodifiableMapSafe(out);
             }
         }
         if (wireValue instanceof List<?> list) {
@@ -759,6 +961,12 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             return List.copyOf(out);
         }
         if (wireValue instanceof Map<?, ?> map) {
+            if (map.get("$map") instanceof List<?> entries) {
+                return decodeTypedMap(entries);
+            }
+            if (map.containsKey("$err")) {
+                return decodeThrowable(map, Throwable.class);
+            }
             if (map.get("$h") instanceof Number hid) {
                 return handles.resolve(ownerId, hid.longValue());
             }
@@ -771,13 +979,43 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             if (map.get("$cls") instanceof String cname) {
                 return dispatcher.resolveSdkClass(cname);
             }
-            final Map<String, Object> out = new LinkedHashMap<>();
+            final Map<Object, Object> out = new LinkedHashMap<>();
             for (Map.Entry<?, ?> e : map.entrySet()) {
-                out.put(String.valueOf(e.getKey()), decodeDynamicWire(e.getValue()));
+                out.put(decodeDynamicWire(e.getKey()), decodeDynamicWire(e.getValue()));
             }
-            return Map.copyOf(out);
+            return unmodifiableMapSafe(out);
         }
         return wireValue;
+    }
+
+    private Map<Object, Object> decodeTypedMap(final List<?> entries) throws Exception {
+        final Map<Object, Object> out = new LinkedHashMap<>(entries.size() * 2);
+        for (Object rawPair : entries) {
+            if (!(rawPair instanceof List<?> pair) || pair.size() != 2) {
+                throw new IllegalArgumentException("Malformed $map entry pair");
+            }
+            out.put(decodeDynamicWire(pair.get(0)), decodeDynamicWire(pair.get(1)));
+        }
+        return unmodifiableMapSafe(out);
+    }
+
+    private static Map<Object, Object> unmodifiableMapSafe(final Map<Object, Object> map) {
+        return Collections.unmodifiableMap(map);
+    }
+
+    private static <T> T decodeThrowable(final Map<?, ?> map, final Class<T> targetType) throws Exception {
+        final String errType = map.get("$err") instanceof String s ? s : "";
+        final String rawMsg = map.get("msg") != null ? String.valueOf(map.get("msg")) : "";
+        final String message = !rawMsg.isEmpty() ? rawMsg : errType;
+        if (targetType == Throwable.class || targetType == Exception.class || targetType == RuntimeException.class) {
+            return targetType.cast(new RuntimeException(message));
+        }
+        try {
+            return targetType.getConstructor(String.class).newInstance(message);
+        } catch (NoSuchMethodException noStringCtor) {
+            throw new IllegalArgumentException(
+                    "Cannot construct Throwable subtype " + targetType.getName(), noStringCtor);
+        }
     }
 
     private Object decodeArray(final Object wireValue, final Class<?> componentType) throws Exception {
@@ -960,6 +1198,15 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             }
             return out;
         }
+        if (javaValue instanceof CompletionStage<?> stage) {
+            return wrapCompletionStage(stage);
+        }
+        if (javaValue instanceof Throwable failure) {
+            final Map<String, Object> out = new LinkedHashMap<>(4);
+            out.put("$err", failure.getClass().getName());
+            out.put("msg", failure.getMessage() != null ? failure.getMessage() : "");
+            return out;
+        }
         if (javaValue instanceof Record) {
             final Object encodedRecord = dispatcher.tryEncodeRecord(javaValue, this);
             if (encodedRecord != null) {
@@ -967,11 +1214,28 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             }
         }
         if (javaValue instanceof Map<?, ?> map) {
-            final Map<String, Object> out = new LinkedHashMap<>();
-            for (Map.Entry<?, ?> e : map.entrySet()) {
-                out.put(String.valueOf(e.getKey()), toWire(e.getValue()));
+            boolean allPlainStringKeys = true;
+            for (Object key : map.keySet()) {
+                if (!(key instanceof String s) || RESERVED_WIRE_TAGS.contains(s)) {
+                    allPlainStringKeys = false;
+                    break;
+                }
             }
-            return out;
+            if (allPlainStringKeys) {
+                final Map<String, Object> out = new LinkedHashMap<>();
+                for (Map.Entry<?, ?> e : map.entrySet()) {
+                    out.put((String) e.getKey(), toWire(e.getValue()));
+                }
+                return out;
+            }
+            final List<Object> entries = new ArrayList<>(map.size());
+            for (Map.Entry<?, ?> e : map.entrySet()) {
+                final List<Object> pair = new ArrayList<>(2);
+                pair.add(toWire(e.getKey()));
+                pair.add(toWire(e.getValue()));
+                entries.add(pair);
+            }
+            return Map.of("$map", entries);
         }
         if (javaValue instanceof Iterable<?> iter) {
             final List<Object> out = new ArrayList<>();
@@ -1002,7 +1266,19 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
     @Override
     public int compatibilityScore(final Object wireValue, final Class<?> targetType) {
         if (wireValue == null) {
-            return targetType.isPrimitive() ? -1 : 1;
+            if (targetType.isPrimitive()) {
+                return -1;
+            }
+            if (targetType == Optional.class || targetType == OptionalInt.class || targetType == OptionalDouble.class) {
+                return 5;
+            }
+            return 1;
+        }
+        if (targetType == OptionalInt.class && (wireValue instanceof Integer || wireValue instanceof Long)) {
+            return 8;
+        }
+        if (targetType == OptionalDouble.class && wireValue instanceof Number) {
+            return 7;
         }
         if ((targetType == String.class) && wireValue instanceof String) {
             return 10;
@@ -1024,11 +1300,51 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                 && wireValue instanceof Number) {
             return 9;
         }
+        if (targetType == byte[].class) {
+            if (wireValue instanceof byte[]) {
+                return 10;
+            }
+            if (wireValue instanceof Map<?, ?> m && (m.containsKey("$shm") || m.get("$arr") instanceof byte[])) {
+                return 9;
+            }
+        }
+        if ((targetType == double[].class || targetType == float[].class || targetType == int[].class)
+                && wireValue instanceof Map<?, ?> m
+                && (m.containsKey("$shm") || m.get("$arr") instanceof byte[])) {
+            return 9;
+        }
+        if (InputStream.class.isAssignableFrom(targetType)) {
+            if (wireValue instanceof byte[]) {
+                return 8;
+            }
+            if (wireValue instanceof Map<?, ?> m && (m.containsKey("$shm") || m.get("$arr") instanceof byte[])) {
+                return 8;
+            }
+        }
+        if (Reader.class.isAssignableFrom(targetType)) {
+            if (wireValue instanceof String) {
+                return 8;
+            }
+            if (wireValue instanceof byte[]) {
+                return 7;
+            }
+        }
+        if (Throwable.class.isAssignableFrom(targetType)) {
+            if (targetType.isInstance(wireValue)) {
+                return 10;
+            }
+            if (wireValue instanceof Map<?, ?> m && m.containsKey("$err")) {
+                return 9;
+            }
+        }
         if (wireValue instanceof Map<?, ?> map) {
             if (map.get("$h") instanceof Number hid) {
                 try {
                     final Object obj = handles.resolve(ownerId, hid.longValue());
-                    return targetType.isInstance(obj) ? 10 : -1;
+                    if (targetType.isInstance(obj)) {
+                        return 10;
+                    }
+                    return targetType == Optional.class ? 3 : -1;
                 } catch (RuntimeException invalid) {
                     return -1;
                 }
@@ -1039,15 +1355,52 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             if (map.get("$cls") != null && targetType == Class.class) {
                 return 10;
             }
-            if (map.get("$e") instanceof String etype && targetType.getName().equals(etype)) {
-                return 10;
+            if (map.get("$e") instanceof String etype) {
+                if (targetType.getName().equals(etype)) {
+                    return 10;
+                }
+                if (targetType == Enum.class) {
+                    return 8;
+                }
+                try {
+                    final Class<?> resolved = dispatcher.resolveSdkClass(etype);
+                    if (targetType.isAssignableFrom(resolved)) {
+                        return 9;
+                    }
+                } catch (IllegalArgumentException ignored) {
+                    // Not an admitted SDK class
+                }
+                return targetType == Optional.class ? 3 : (targetType == Object.class ? 1 : -1);
             }
-            if (map.get("$r") instanceof String rtype && targetType.getName().equals(rtype)) {
-                return 10;
+            if (map.get("$r") instanceof String rtype) {
+                if (targetType.getName().equals(rtype)) {
+                    return 10;
+                }
+                try {
+                    final Class<?> resolved = dispatcher.resolveSdkClass(rtype);
+                    if (targetType.isAssignableFrom(resolved)) {
+                        return 9;
+                    }
+                } catch (IllegalArgumentException ignored) {
+                    // Not an admitted SDK class
+                }
+                return targetType == Optional.class ? 3 : (targetType == Object.class ? 1 : -1);
+            }
+            if (map.get("$map") instanceof List<?>) {
+                if (Map.class.isAssignableFrom(targetType)) {
+                    return 10;
+                }
+                return targetType == Optional.class ? 3 : (targetType == Object.class ? 1 : -1);
+            }
+            if (!isWireTagMap(map) && Map.class.isAssignableFrom(targetType)) {
+                return 8;
             }
         }
         if (wireValue instanceof List<?> && (Collection.class.isAssignableFrom(targetType) || targetType.isArray())) {
             return 7;
+        }
+        if (targetType == Optional.class) {
+            return 3;
         }
         if (targetType == Object.class) {
             return 1;
@@ -1078,6 +1431,15 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         final Object wireResult = dispatchSyncCallback(
                 method.getDeclaringClass(), method, callbackId, method.getName(), methodArgs, encodedArgs);
         return isVoid ? null : fromWire(wireResult, returnType);
+    }
+
+    private static boolean isWireTagMap(final Map<?, ?> map) {
+        for (Object key : map.keySet()) {
+            if (key instanceof String s && RESERVED_WIRE_TAGS.contains(s)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private Object createCallbackProxy(final Class<?> interfaceType, final int callbackId, final boolean syncMarked) {
