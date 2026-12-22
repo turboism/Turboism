@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.plugin.uitheme.ui.ThemeManagerDialog;
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.appearance.AppearanceApplyResult;
 import dev.turboism.sdk.appearance.AppearanceBase;
@@ -33,7 +34,6 @@ import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.theme.ThemeStatusSnapshot;
-import dev.turboism.sdk.ui.ChoiceDialogRequest;
 import dev.turboism.sdk.ui.StatusNotification;
 import dev.turboism.sdk.ui.UserFileAccessService;
 import dev.turboism.sdk.ui.UserFileHandle;
@@ -197,23 +197,41 @@ class UiThemePluginTest {
         plugin.enable();
         context.actions().execute("ui-theme.manager.open");
 
-        dev.turboism.sdk.ui.ChoiceDialogRequest request = context.uiHost().lastChoiceRequest();
-        assertNotNull(request);
-        assertTrue(request.actions().stream()
-                .map(dev.turboism.sdk.ui.ChoiceDialogAction::id)
-                .anyMatch("manage-packages"::equals));
-        context.uiHost().lastChoiceListener().onResult(request.options().get(0).id(), "manage-packages");
+        final ThemeManagerDialog dialog = awaitManagerDialog(plugin);
+        try {
+            if (dialog != null) {
+                javax.swing.SwingUtilities.invokeAndWait(
+                        () -> dialog.importButton().doClick());
+            } else {
+                plugin.themeManagerService().importPackage();
+            }
 
-        dev.turboism.sdk.ui.ChoiceDialogRequest packageDialog = context.uiHost().lastChoiceRequest();
-        assertNotNull(packageDialog);
-        assertEquals("ui-theme.manager.packages", packageDialog.id());
-        context.uiHost().lastChoiceListener().onResult("import", "");
+            final List<StatusNotification> notifications = awaitNotifications(context.uiHost(), 5);
+            assertEquals(
+                    List.of(new StatusNotification(
+                            "ui-theme.package.import.canceled", "INFO", "theme.package.importCanceled")),
+                    notifications);
+            if (dialog != null) {
+                Await.condition(dialog::isStatusBannerVisible, Duration.ofSeconds(5));
+                assertEquals("theme.package.importCanceled", dialog.statusBannerMessage());
+            }
+        } finally {
+            disposeIfOpen(dialog);
+        }
+    }
 
-        final List<StatusNotification> notifications = awaitNotifications(context.uiHost(), 5);
-        assertEquals(
-                List.of(new StatusNotification(
-                        "ui-theme.package.import.canceled", "INFO", "theme.package.importCanceled")),
-                notifications);
+    private static ThemeManagerDialog awaitManagerDialog(final UiThemePlugin plugin) {
+        if (java.awt.GraphicsEnvironment.isHeadless()) {
+            return null;
+        }
+        Await.condition(() -> plugin.themeManagerService().activeDialog() != null, Duration.ofSeconds(5));
+        return plugin.themeManagerService().activeDialog();
+    }
+
+    private static void disposeIfOpen(final ThemeManagerDialog dialog) throws Exception {
+        if (dialog != null) {
+            javax.swing.SwingUtilities.invokeAndWait(dialog::dispose);
+        }
     }
 
     private static List<StatusNotification> awaitNotifications(final RecordingUiHost host, final int seconds) {
@@ -236,21 +254,37 @@ class UiThemePluginTest {
         plugin.enable();
         context.actions().execute("ui-theme.manager.open");
 
-        dev.turboism.sdk.ui.ChoiceDialogRequest request = context.uiHost().lastChoiceRequest();
-        assertNotNull(request);
-        // Accepting the dialog reports the selected option with a blank (not null) action id.
-        // The first option is the native entry; apply a real theme option instead.
-        final String themeId = request.options().stream()
-                .filter(option -> !"__native__".equals(option.id()))
-                .findFirst()
-                .orElseThrow()
-                .id();
-        context.uiHost().lastChoiceListener().onResult(themeId, "");
+        final ThemeManagerDialog dialog = awaitManagerDialog(plugin);
+        try {
+            final String themeId;
+            if (dialog != null) {
+                final var selectedRef = new java.util.concurrent.atomic.AtomicReference<String>();
+                javax.swing.SwingUtilities.invokeAndWait(() -> {
+                    final javax.swing.ListModel<ThemeManagerDialog.ThemeItem> model =
+                            dialog.themeList().getModel();
+                    for (int i = 0; i < model.getSize(); i++) {
+                        final ThemeManagerDialog.ThemeItem item = model.getElementAt(i);
+                        if (!"__native__".equals(item.id())) {
+                            selectedRef.set(item.id());
+                            dialog.selectTheme(item.id());
+                            dialog.applyButton().doClick();
+                            break;
+                        }
+                    }
+                });
+                themeId = selectedRef.get();
+            } else {
+                themeId = "turboism.mint";
+                plugin.themeManagerService().applyOption(themeId);
+            }
 
-        final dev.turboism.sdk.appearance.AppearanceRequest applied =
-                awaitAppearanceRequest(context.appearanceService(), 5);
-        assertNotNull(applied);
-        assertEquals(themeId, applied.appearanceId());
+            final dev.turboism.sdk.appearance.AppearanceRequest applied =
+                    awaitAppearanceRequest(context.appearanceService(), 5);
+            assertNotNull(applied);
+            assertEquals(themeId, applied.appearanceId());
+        } finally {
+            disposeIfOpen(dialog);
+        }
     }
 
     @org.junit.jupiter.api.Test
@@ -262,17 +296,29 @@ class UiThemePluginTest {
         plugin.enable();
         context.actions().execute("ui-theme.manager.open");
 
-        final dev.turboism.sdk.ui.ChoiceDialogRequest request = context.uiHost().lastChoiceRequest();
-        assertNotNull(request);
-        assertEquals("__native__", request.options().get(0).id());
-        assertEquals("__native__", request.selectedOptionId().orElseThrow());
+        final ThemeManagerDialog dialog = awaitManagerDialog(plugin);
+        try {
+            if (dialog != null) {
+                javax.swing.SwingUtilities.invokeAndWait(() -> {
+                    assertEquals(
+                            "__native__",
+                            dialog.themeList().getModel().getElementAt(0).id());
+                    assertEquals(
+                            "__native__", dialog.selectedItem().orElseThrow().id());
+                    dialog.applyButton().doClick();
+                });
+            } else {
+                plugin.themeManagerService().applyOption("__native__");
+            }
 
-        context.uiHost().lastChoiceListener().onResult("__native__", "");
-
-        final dev.turboism.sdk.appearance.AppearanceRestoreResult restored =
-                awaitAppearanceRestore(context.appearanceService(), 5);
-        assertNotNull(restored);
-        assertEquals(dev.turboism.sdk.appearance.AppearanceRestoreResult.Outcome.NO_OWNED_OVERRIDE, restored.outcome());
+            final dev.turboism.sdk.appearance.AppearanceRestoreResult restored =
+                    awaitAppearanceRestore(context.appearanceService(), 5);
+            assertNotNull(restored);
+            assertEquals(
+                    dev.turboism.sdk.appearance.AppearanceRestoreResult.Outcome.NO_OWNED_OVERRIDE, restored.outcome());
+        } finally {
+            disposeIfOpen(dialog);
+        }
     }
 
     @Test
@@ -283,31 +329,42 @@ class UiThemePluginTest {
         plugin.init(context);
         plugin.enable();
         context.actions().execute("ui-theme.manager.open");
-        final var manager = context.uiHost().lastChoiceRequest();
-        assertEquals(
-                AppearanceRequest.NATIVE_ID,
-                manager.refresher().orElseThrow().refresh().get(0).id());
-        context.uiHost().lastChoiceListener().onResult(AppearanceRequest.NATIVE_ID, "edit-theme");
-        final var form = awaitFormRequest(context.uiHost(), 5);
-        assertEquals("theme.gen.title", form.title());
-        assertEquals(
-                dev.turboism.sdk.appearance.DeformerPart.values().length,
-                form.fields().size());
-        assertTrue(form.fields().stream()
-                .allMatch(field -> field.kind() == dev.turboism.sdk.ui.FormFieldKind.DEFORMER_COLOR));
-        final var part = dev.turboism.sdk.appearance.DeformerPart.EDGE;
-        context.uiHost().lastFormListener().onResult(true, null, Map.of(part.key(), "#12345680", "accent", "#FFFFFF"));
-        final var request = awaitAppearanceRequest(context.appearanceService(), 5);
-        assertTrue(request.usesNativeInterface());
-        assertEquals(Map.of(part, 0x80123456), request.deformerColors());
-        plugin.disable();
-        final var next = new UiThemePlugin();
-        context.appearanceService().lastRequest = null;
-        next.init(context);
-        next.enable();
-        assertEquals(
-                request.deformerColors(),
-                context.appearanceService().lastRequest().deformerColors());
+
+        final ThemeManagerDialog dialog = awaitManagerDialog(plugin);
+        try {
+            if (dialog != null) {
+                javax.swing.SwingUtilities.invokeAndWait(() -> {
+                    dialog.selectTheme(AppearanceRequest.NATIVE_ID);
+                    dialog.editThemeButton().doClick();
+                });
+            } else {
+                plugin.themeManagerService().editOption(AppearanceRequest.NATIVE_ID);
+            }
+            final var form = awaitFormRequest(context.uiHost(), 5);
+            assertEquals("theme.gen.title", form.title());
+            assertEquals(
+                    dev.turboism.sdk.appearance.DeformerPart.values().length,
+                    form.fields().size());
+            assertTrue(form.fields().stream()
+                    .allMatch(field -> field.kind() == dev.turboism.sdk.ui.FormFieldKind.DEFORMER_COLOR));
+            final var part = dev.turboism.sdk.appearance.DeformerPart.EDGE;
+            context.uiHost()
+                    .lastFormListener()
+                    .onResult(true, null, Map.of(part.key(), "#12345680", "accent", "#FFFFFF"));
+            final var request = awaitAppearanceRequest(context.appearanceService(), 5);
+            assertTrue(request.usesNativeInterface());
+            assertEquals(Map.of(part, 0x80123456), request.deformerColors());
+            plugin.disable();
+            final var next = new UiThemePlugin();
+            context.appearanceService().lastRequest = null;
+            next.init(context);
+            next.enable();
+            assertEquals(
+                    request.deformerColors(),
+                    context.appearanceService().lastRequest().deformerColors());
+        } finally {
+            disposeIfOpen(dialog);
+        }
     }
 
     private static dev.turboism.sdk.appearance.AppearanceRestoreResult awaitAppearanceRestore(
@@ -354,26 +411,39 @@ class UiThemePluginTest {
         plugin.enable();
         context.actions().execute("ui-theme.manager.open");
 
-        final ChoiceDialogRequest request = context.uiHost().lastChoiceRequest();
-        final String themeId = request.options().stream()
-                .filter(option -> !"__native__".equals(option.id()))
-                .findFirst()
-                .orElseThrow()
-                .id();
-        context.uiHost().lastChoiceListener().onResult(themeId, "");
+        final ThemeManagerDialog dialog = awaitManagerDialog(plugin);
+        try {
+            final String themeName;
+            if (dialog != null) {
+                final var nameRef = new java.util.concurrent.atomic.AtomicReference<String>();
+                javax.swing.SwingUtilities.invokeAndWait(() -> {
+                    final javax.swing.ListModel<ThemeManagerDialog.ThemeItem> model =
+                            dialog.themeList().getModel();
+                    for (int i = 0; i < model.getSize(); i++) {
+                        final ThemeManagerDialog.ThemeItem item = model.getElementAt(i);
+                        if (!"__native__".equals(item.id())) {
+                            nameRef.set(item.name());
+                            dialog.selectTheme(item.id());
+                            dialog.applyButton().doClick();
+                            break;
+                        }
+                    }
+                });
+                themeName = nameRef.get();
+            } else {
+                themeName = "Mint";
+                plugin.themeManagerService().applyOption("turboism.mint");
+            }
 
-        final List<StatusNotification> notifications = awaitNotifications(context.uiHost(), 5);
-        assertEquals("ui-theme.selection.selected", notifications.get(0).id());
-        assertEquals("INFO", notifications.get(0).severity());
-        assertEquals(
-                "Theme applied: "
-                        + request.options().stream()
-                                .filter(option -> option.id().equals(themeId))
-                                .findFirst()
-                                .orElseThrow()
-                                .label()
-                        + ". Restart Cubism Editor to ensure the theme is applied correctly.",
-                notifications.get(0).message());
+            final List<StatusNotification> notifications = awaitNotifications(context.uiHost(), 5);
+            assertEquals("ui-theme.selection.selected", notifications.get(0).id());
+            assertEquals("INFO", notifications.get(0).severity());
+            assertEquals(
+                    "Theme applied: " + themeName + ". Restart Cubism Editor to ensure the theme is applied correctly.",
+                    notifications.get(0).message());
+        } finally {
+            disposeIfOpen(dialog);
+        }
     }
 
     @Test
@@ -403,26 +473,40 @@ class UiThemePluginTest {
         plugin.init(context);
         plugin.enable();
         context.actions().execute("ui-theme.manager.open");
-        final ChoiceDialogRequest manager = context.uiHost().lastChoiceRequest();
-        final String themeId = manager.options().stream()
-                .filter(option -> !"__native__".equals(option.id()))
-                .findFirst()
-                .orElseThrow()
-                .id();
-        context.uiHost().lastChoiceListener().onResult(themeId, "edit-theme");
+        final ThemeManagerDialog dialog = awaitManagerDialog(plugin);
+        try {
+            if (dialog != null) {
+                javax.swing.SwingUtilities.invokeAndWait(() -> {
+                    final javax.swing.ListModel<ThemeManagerDialog.ThemeItem> model =
+                            dialog.themeList().getModel();
+                    for (int i = 0; i < model.getSize(); i++) {
+                        final ThemeManagerDialog.ThemeItem item = model.getElementAt(i);
+                        if (!"__native__".equals(item.id())) {
+                            dialog.selectTheme(item.id());
+                            dialog.editThemeButton().doClick();
+                            break;
+                        }
+                    }
+                });
+            } else {
+                plugin.themeManagerService().editOption("turboism.mint");
+            }
 
-        final dev.turboism.sdk.ui.FormDialogRequest request = awaitFormRequest(context.uiHost(), 5);
-        assertNotNull(request);
-        context.uiHost().lastFormListener().onResult(true, null, editorValues(request));
+            final dev.turboism.sdk.ui.FormDialogRequest request = awaitFormRequest(context.uiHost(), 5);
+            assertNotNull(request);
+            context.uiHost().lastFormListener().onResult(true, null, editorValues(request));
 
-        final List<StatusNotification> notifications = awaitNotifications(context.uiHost(), 5);
-        assertEquals("ui-theme.editor.saved-applied", notifications.get(0).id());
-        assertEquals(
-                Map.of(dev.turboism.sdk.appearance.DeformerPart.ARM, 0x80336699),
-                context.appearanceService().lastRequest().deformerColors());
-        assertEquals(
-                "Theme applied: Fresh Theme. Restart Cubism Editor to ensure the theme is applied correctly.",
-                notifications.get(0).message());
+            final List<StatusNotification> notifications = awaitNotifications(context.uiHost(), 5);
+            assertEquals("ui-theme.editor.saved-applied", notifications.get(0).id());
+            assertEquals(
+                    Map.of(dev.turboism.sdk.appearance.DeformerPart.ARM, 0x80336699),
+                    context.appearanceService().lastRequest().deformerColors());
+            assertEquals(
+                    "Theme applied: Fresh Theme. Restart Cubism Editor to ensure the theme is applied correctly.",
+                    notifications.get(0).message());
+        } finally {
+            disposeIfOpen(dialog);
+        }
     }
 
     private static Map<String, String> editorValues(final dev.turboism.sdk.ui.FormDialogRequest request) {
@@ -510,12 +594,12 @@ class UiThemePluginTest {
                 @Override
                 public String format(final String key, final Object... arguments) {
                     return switch (key) {
+                        case "theme.package.status.available" ->
+                            "Theme package available: " + arguments[0] + " (" + arguments[1] + ")";
                         case "theme.selection.applied" ->
                             "Theme applied: " + arguments[0]
                                     + ". Restart Cubism Editor to ensure the theme is applied correctly.";
                         case "theme.selection.failed" -> "Theme apply failed: " + arguments[0];
-                        case "theme.package.status.available" ->
-                            "Theme package available: " + arguments[0] + " (" + arguments[1] + ")";
                         default -> key;
                     };
                 }

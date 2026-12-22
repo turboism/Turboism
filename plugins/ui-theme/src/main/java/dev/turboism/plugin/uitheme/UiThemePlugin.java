@@ -111,6 +111,10 @@ public final class UiThemePlugin implements TurboismPlugin {
         themeManagerService.open();
     }
 
+    ThemeManagerService themeManagerService() {
+        return themeManagerService;
+    }
+
     @Override
     public void disable() {
         final AppearanceRestoreResult restored = context.services()

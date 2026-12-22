@@ -3,6 +3,8 @@ package dev.turboism.plugin.uitheme.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.plugin.uitheme.domain.ThemeBase;
@@ -10,6 +12,7 @@ import dev.turboism.plugin.uitheme.domain.ThemeIcons;
 import dev.turboism.plugin.uitheme.domain.ThemePackageArchive;
 import dev.turboism.plugin.uitheme.domain.ThemePackageData;
 import dev.turboism.plugin.uitheme.domain.ThemePackageMetadata;
+import dev.turboism.plugin.uitheme.ui.ThemeManagerDialog;
 import dev.turboism.sdk.appearance.AppearanceApplyResult;
 import dev.turboism.sdk.appearance.AppearanceBase;
 import dev.turboism.sdk.appearance.AppearanceRequest;
@@ -22,9 +25,6 @@ import dev.turboism.sdk.storage.StorageErrorCode;
 import dev.turboism.sdk.storage.StorageMutationResult;
 import dev.turboism.sdk.storage.StoragePath;
 import dev.turboism.sdk.storage.StorageWriteResult;
-import dev.turboism.sdk.ui.ChoiceDialogAction;
-import dev.turboism.sdk.ui.ChoiceDialogOption;
-import dev.turboism.sdk.ui.ChoiceDialogRequest;
 import dev.turboism.sdk.ui.DialogRequest;
 import dev.turboism.sdk.ui.StatusNotification;
 import dev.turboism.sdk.ui.UiHostColorMode;
@@ -40,11 +40,13 @@ import dev.turboism.sdk.ui.UserFileRequest;
 import dev.turboism.sdk.ui.UserFileRequestResult;
 import dev.turboism.sdk.ui.UserFileRequestStatus;
 import dev.turboism.sdk.ui.UserFileWriteResult;
+import dev.turboism.sdk.ui.window.TurboismWindowFactory;
 import dev.turboism.test.concurrent.Await;
 import dev.turboism.test.config.InMemoryConfigRegistry;
 import dev.turboism.test.plugin.RecordingPluginLogger;
 import dev.turboism.test.storage.InMemoryPluginStorage;
 import dev.turboism.test.ui.RecordingUiHost;
+import java.awt.GraphicsEnvironment;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.Reader;
@@ -59,6 +61,8 @@ import java.util.Optional;
 import java.util.Properties;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.atomic.AtomicInteger;
+import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
 
 final class ThemeManagerServiceTest {
@@ -283,9 +287,7 @@ final class ThemeManagerServiceTest {
         applyWithDiag.manager.refreshCache();
         applyWithDiag.appearance.applyOutcome = AppearanceApplyResult.Outcome.UNAVAILABLE;
         applyWithDiag.appearance.diagnosticId = Optional.of("Incompatible palette revision");
-        applyWithDiag.manager.open();
-        applyWithDiag.uiHost.lastChoiceListener().onResult("user.aurora", "");
-        Await.condition(() -> !applyWithDiag.uiHost.notifications().isEmpty(), Duration.ofSeconds(5));
+        applyWithDiag.manager.applyOption("user.aurora");
         assertEquals(
                 List.of(new StatusNotification(
                         "ui-theme.selection.apply_failed",
@@ -299,9 +301,7 @@ final class ThemeManagerServiceTest {
         applyWithoutDiag.manager.refreshCache();
         applyWithoutDiag.appearance.applyOutcome = AppearanceApplyResult.Outcome.REJECTED;
         applyWithoutDiag.appearance.diagnosticId = Optional.empty();
-        applyWithoutDiag.manager.open();
-        applyWithoutDiag.uiHost.lastChoiceListener().onResult("user.aurora", "");
-        Await.condition(() -> !applyWithoutDiag.uiHost.notifications().isEmpty(), Duration.ofSeconds(5));
+        applyWithoutDiag.manager.applyOption("user.aurora");
         assertEquals(
                 List.of(new StatusNotification(
                         "ui-theme.selection.apply_failed", "WARNING", "Theme apply failed: APPLY_FAILED")),
@@ -312,9 +312,7 @@ final class ThemeManagerServiceTest {
         restoreWithDiag.manager.refreshCache();
         restoreWithDiag.appearance.restoreOutcome = AppearanceRestoreResult.Outcome.FAILED_RESTORE;
         restoreWithDiag.appearance.diagnosticId = Optional.of("restore.blocked");
-        restoreWithDiag.manager.open();
-        restoreWithDiag.uiHost.lastChoiceListener().onResult(ThemeSelectionConfig.NATIVE_ID, "");
-        Await.condition(() -> !restoreWithDiag.uiHost.notifications().isEmpty(), Duration.ofSeconds(5));
+        restoreWithDiag.manager.applyOption(ThemeSelectionConfig.NATIVE_ID);
         assertEquals(
                 List.of(new StatusNotification(
                         "ui-theme.selection.restore_failed", "WARNING", "Theme apply failed: restore.blocked")),
@@ -325,9 +323,7 @@ final class ThemeManagerServiceTest {
         restoreWithoutDiag.manager.refreshCache();
         restoreWithoutDiag.appearance.restoreOutcome = AppearanceRestoreResult.Outcome.FAILED_RESTORE;
         restoreWithoutDiag.appearance.diagnosticId = Optional.empty();
-        restoreWithoutDiag.manager.open();
-        restoreWithoutDiag.uiHost.lastChoiceListener().onResult(ThemeSelectionConfig.NATIVE_ID, "");
-        Await.condition(() -> !restoreWithoutDiag.uiHost.notifications().isEmpty(), Duration.ofSeconds(5));
+        restoreWithoutDiag.manager.applyOption(ThemeSelectionConfig.NATIVE_ID);
         assertEquals(
                 List.of(new StatusNotification(
                         "ui-theme.selection.restore_failed", "WARNING", "Theme apply failed: RESTORE_FAILED")),
@@ -335,7 +331,25 @@ final class ThemeManagerServiceTest {
     }
 
     @Test
-    void openRegistersFourActionsAndManagePackagesRoutesImportExportDeleteAndBack() {
+    void openFailsClosedWhenDialogFactoryReturnsNull() {
+        final AtomicInteger factoryCalls = new AtomicInteger();
+        final Harness harness = new Harness((owner, title, modal) -> {
+            factoryCalls.incrementAndGet();
+            return null;
+        });
+        harness.manager.refreshCache();
+
+        harness.manager.open();
+        Await.condition(() -> factoryCalls.get() == 1 && !harness.manager.isDialogOpen(), Duration.ofSeconds(5));
+        assertNull(harness.manager.activeDialog());
+        assertNull(harness.uiHost.lastChoiceRequest());
+    }
+
+    @Test
+    void openCreatesSwingDialogRoutesInlineExportDeleteAndMirrorsStatusBanner() throws Exception {
+        if (GraphicsEnvironment.isHeadless()) {
+            return;
+        }
         final ThemePackageData aurora = theme("user.aurora", "Aurora");
         final Harness harness = new Harness();
         harness.uiHost.setColorMode(UiHostColorMode.DARK);
@@ -343,52 +357,47 @@ final class ThemeManagerServiceTest {
         harness.manager.refreshCache();
 
         harness.manager.open();
-        final ChoiceDialogRequest primary = harness.uiHost.lastChoiceRequest();
-        assertNotNull(primary);
-        assertEquals(4, primary.actions().size());
-        assertEquals(
-                List.of("new-theme", "edit-theme", "open-dir", "manage-packages"),
-                primary.actions().stream().map(ChoiceDialogAction::id).toList());
-        assertEquals("Manage Packages...", primary.actions().get(3).label());
+        Await.condition(() -> harness.manager.activeDialog() != null, Duration.ofSeconds(5));
+        final ThemeManagerDialog dialog = harness.manager.activeDialog();
+        assertNotNull(dialog);
+        assertNull(harness.uiHost.lastChoiceRequest());
 
-        // Open Manage Packages sub-dialog for Aurora
-        harness.uiHost.lastChoiceListener().onResult("user.aurora", "manage-packages");
-        final ChoiceDialogRequest packages = harness.uiHost.lastChoiceRequest();
-        assertEquals("ui-theme.manager.packages", packages.id());
-        assertEquals("Manage Packages \u2014 Aurora", packages.title());
-        assertEquals("Choose a package action for Aurora.", packages.notice());
-        assertEquals("Back", packages.cancelLabel());
-        assertEquals(
-                List.of("import", "export", "delete"),
-                packages.options().stream().map(ChoiceDialogOption::id).toList());
-        assertEquals(
-                List.of("Import Theme Package", "Export Selected Theme", "Delete Selected Theme"),
-                packages.options().stream().map(ChoiceDialogOption::label).toList());
+        try {
+            // Re-opening keeps the single active dialog instance
+            harness.manager.open();
+            assertSame(dialog, harness.manager.activeDialog());
 
-        // Clicking Back reopens Theme Manager
-        harness.uiHost.lastChoiceListener().onResult(null, null);
-        assertEquals("ui-theme.manager", harness.uiHost.lastChoiceRequest().id());
+            // Route Export Selected Theme via inline button
+            harness.userFiles.grantWriteSuccess();
+            SwingUtilities.invokeAndWait(() -> {
+                dialog.selectTheme("user.aurora");
+                dialog.exportButton().doClick();
+            });
+            Await.condition(() -> !harness.uiHost.notifications().isEmpty(), Duration.ofSeconds(5));
+            assertEquals(
+                    "ui-theme.package.export.exported",
+                    harness.uiHost.notifications().get(0).id());
+            Await.condition(dialog::isStatusBannerVisible, Duration.ofSeconds(5));
+            assertTrue(dialog.statusBannerMessage().contains("Aurora"));
 
-        // Route Export Selected Theme
-        harness.userFiles.grantWriteSuccess();
-        harness.uiHost.lastChoiceListener().onResult("user.aurora", "manage-packages");
-        harness.uiHost.lastChoiceListener().onResult("export", "");
-        Await.condition(() -> !harness.uiHost.notifications().isEmpty(), Duration.ofSeconds(5));
-        assertEquals(
-                "ui-theme.package.export.exported",
-                harness.uiHost.notifications().get(0).id());
-
-        // Route Delete Selected Theme
-        harness.uiHost.notifications.clear();
-        harness.uiHost.setConfirmResult(true);
-        harness.manager.open();
-        harness.uiHost.lastChoiceListener().onResult("user.aurora", "manage-packages");
-        harness.uiHost.lastChoiceListener().onResult("delete", "");
-        Await.condition(() -> !harness.uiHost.notifications().isEmpty(), Duration.ofSeconds(5));
-        assertEquals(
-                "ui-theme.package.delete.deleted",
-                harness.uiHost.notifications().get(0).id());
-        assertTrue(harness.repository.find("user.aurora").isEmpty());
+            // Route Delete Selected Theme via inline button
+            harness.uiHost.notifications.clear();
+            harness.uiHost.setConfirmResult(true);
+            SwingUtilities.invokeAndWait(() -> {
+                dialog.selectTheme("user.aurora");
+                dialog.deleteButton().doClick();
+            });
+            Await.condition(() -> !harness.uiHost.notifications().isEmpty(), Duration.ofSeconds(5));
+            assertEquals(
+                    "ui-theme.package.delete.deleted",
+                    harness.uiHost.notifications().get(0).id());
+            assertTrue(harness.repository.find("user.aurora").isEmpty());
+        } finally {
+            SwingUtilities.invokeAndWait(dialog::dispose);
+        }
+        Await.condition(() -> !harness.manager.isDialogOpen(), Duration.ofSeconds(5));
+        assertFalse(harness.manager.isDialogOpen());
+        assertNull(harness.manager.activeDialog());
     }
 
     private static ThemePackageData theme(final String id, final String name) {
@@ -465,6 +474,10 @@ final class ThemeManagerServiceTest {
         final ThemeManagerService manager;
 
         Harness() {
+            this(TurboismWindowFactory::dialog);
+        }
+
+        Harness(final ThemeManagerDialog.DialogFactory dialogFactory) {
             selectionConfig.initialize().toCompletableFuture().join();
             this.manager = new ThemeManagerService(
                     uiHost,
@@ -475,7 +488,8 @@ final class ThemeManagerServiceTest {
                     selectionConfig,
                     logger,
                     localization,
-                    editor);
+                    editor,
+                    dialogFactory);
         }
     }
 
