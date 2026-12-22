@@ -1,9 +1,11 @@
 package dev.turboism.adapter.cubism.optimization.animation;
 
+import dev.turboism.adapter.cubism.optimization.DynamicLocalAllocator;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
@@ -56,10 +58,9 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
     private static final String CORE_TIMELINE_OWNER = OptimizationHostNames.CORE_TIMELINE_OWNER;
     private static final String GRAPH_POINT_COLOR_PREFIX = "drawCurve$getPointColor";
     private static final String GRAPH_TEXT_COLOR_PREFIX = "drawCurve$getPointTextColor";
+    private static final String CONTRACT_ID = "animation-acceleration";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
     private static final String LOG_INVOKE_METHOD = OptimizationHostNames.LOG_INVOKE_METHOD;
-    private static final int DOUBLE_SLOT_PAD = 2;
-    private static final int DRAW_CURVE_FALLBACK_DF_OFFSET = 42;
-    private static final int DRAW_CURVE_MAX_TEMP_NEEDED = 45;
     private static final int EXPECTED_FORMAT_NEG_SUBFRAME_CALLS = 4;
     private static final int EXPECTED_TOTAL_SITES = 7;
 
@@ -107,26 +108,32 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
         this.target = Objects.requireNonNull(target, "target");
 
         groupTestImplShape = requireShape(
+                "groupTrack",
                 AnimationAccelerationTarget.TRACK_GROUP_INSTANCE_OWNER,
                 AnimationAccelerationTarget.updateTrackInstanceTestImplMethod(),
                 target.updateTrackInstanceTestImplDescriptor());
         groupForFaShape = requireShape(
+                "groupTrack",
                 AnimationAccelerationTarget.TRACK_GROUP_INSTANCE_OWNER,
                 AnimationAccelerationTarget.updateTrackInstanceForFaMethod(),
                 target.updateTrackInstanceForFaDescriptor());
         movieInfoSubframeShape = requireShape(
+                "movieInfoSubframe",
                 AnimationAccelerationTarget.MOVIE_INFO_OWNER,
                 AnimationAccelerationTarget.getDisplaySubframeMethod(),
                 AnimationAccelerationTarget.getDisplaySubframeDescriptor());
         headerPaintShape = requireShape(
+                "headerRowEdit",
                 AnimationAccelerationTarget.HEADER_PANEL_OWNER,
                 AnimationAccelerationTarget.paintExeMethod(),
                 AnimationAccelerationTarget.paintExeDescriptor());
         graphPaintShape = requireShape(
+                "graphPaint",
                 AnimationAccelerationTarget.GRAPH_EDITOR_OWNER,
                 AnimationAccelerationTarget.paintExeMethod(),
                 AnimationAccelerationTarget.paintExeDescriptor());
         graphDrawCurveShapeBytes = requireShape(
+                "drawCurve",
                 AnimationAccelerationTarget.GRAPH_EDITOR_OWNER,
                 AnimationAccelerationTarget.drawCurveMethod(),
                 AnimationAccelerationTarget.drawCurveDescriptor());
@@ -135,7 +142,8 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
                 detectSubframeNegation(requireReference(AnimationAccelerationTarget.MOVIE_INFO_OWNER));
         utilsTimecodeShape =
                 detectUtilsTimecodeShape(requireReference(target.timelineUtilsOwner()), target.timelineUtilsOwner());
-        utilsTimecodeShapeBytes = requireShape(target.timelineUtilsOwner(), utilsTimecodeShape.methodName(), "()V");
+        utilsTimecodeShapeBytes = requireShape(
+                "timelineStatusTimecode", target.timelineUtilsOwner(), utilsTimecodeShape.methodName(), "()V");
         graphDrawCurveShape =
                 detectGraphDrawCurveShape(requireReference(AnimationAccelerationTarget.GRAPH_EDITOR_OWNER));
     }
@@ -251,13 +259,13 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
         if (AnimationAccelerationTarget.TRACK_GROUP_INSTANCE_OWNER.equals(owner)) {
             if (AnimationAccelerationTarget.updateTrackInstanceTestImplMethod().equals(name)
                     && target.updateTrackInstanceTestImplDescriptor().equals(descriptor)) {
-                final int baseLocal = maxLocalIndex(ownerBytes, owner, name, descriptor) + DOUBLE_SLOT_PAD;
-                return new GroupTrackMethodVisitor(delegate, target, false, baseLocal, applied);
+                return new GroupTrackMethodVisitor(
+                        delegate, target, false, scratchAllocator(ownerBytes, name, descriptor, "groupTrack"), applied);
             }
             if (AnimationAccelerationTarget.updateTrackInstanceForFaMethod().equals(name)
                     && target.updateTrackInstanceForFaDescriptor().equals(descriptor)) {
-                final int baseLocal = maxLocalIndex(ownerBytes, owner, name, descriptor) + DOUBLE_SLOT_PAD;
-                return new GroupTrackMethodVisitor(delegate, target, true, baseLocal, applied);
+                return new GroupTrackMethodVisitor(
+                        delegate, target, true, scratchAllocator(ownerBytes, name, descriptor, "groupTrack"), applied);
             }
         }
         if (AnimationAccelerationTarget.MOVIE_INFO_OWNER.equals(owner)
@@ -268,24 +276,33 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
         if (target.timelineUtilsOwner().equals(owner)
                 && utilsTimecodeShape.methodName().equals(name)
                 && "()V".equals(descriptor)) {
-            return new UtilsTimecodeMethodVisitor(delegate, utilsTimecodeShape, applied);
+            return new UtilsTimecodeMethodVisitor(
+                    delegate,
+                    utilsTimecodeShape,
+                    scratchAllocator(ownerBytes, name, descriptor, "timelineStatusTimecode"),
+                    applied);
         }
         if (AnimationAccelerationTarget.HEADER_PANEL_OWNER.equals(owner)
                 && AnimationAccelerationTarget.paintExeMethod().equals(name)
                 && AnimationAccelerationTarget.paintExeDescriptor().equals(descriptor)) {
-            final int baseLocal = maxLocalIndex(ownerBytes, owner, name, descriptor) + DOUBLE_SLOT_PAD;
-            return new HeaderRowEditMethodVisitor(delegate, baseLocal, applied);
+            return new HeaderRowEditMethodVisitor(
+                    delegate, scratchAllocator(ownerBytes, name, descriptor, "headerRowEdit"), applied);
         }
         if (AnimationAccelerationTarget.GRAPH_EDITOR_OWNER.equals(owner)) {
             if (AnimationAccelerationTarget.paintExeMethod().equals(name)
                     && AnimationAccelerationTarget.paintExeDescriptor().equals(descriptor)) {
-                final int baseLocal = maxLocalIndex(ownerBytes, owner, name, descriptor) + DOUBLE_SLOT_PAD;
-                return new GraphPaintMethodVisitor(delegate, baseLocal, applied);
+                return new GraphPaintMethodVisitor(
+                        delegate, scratchAllocator(ownerBytes, name, descriptor, "graphPaint"), applied);
             }
             if (AnimationAccelerationTarget.drawCurveMethod().equals(name)
                     && AnimationAccelerationTarget.drawCurveDescriptor().equals(descriptor)) {
-                final int baseLocal = maxLocalIndex(ownerBytes, owner, name, descriptor) + DOUBLE_SLOT_PAD;
-                return new GraphDrawCurveMethodVisitor(delegate, target, graphDrawCurveShape, baseLocal, applied);
+                return new GraphDrawCurveMethodVisitor(
+                        delegate,
+                        target,
+                        graphDrawCurveShape,
+                        CONTRACT.method("drawCurve"),
+                        scratchAllocator(ownerBytes, name, descriptor, "drawCurve"),
+                        applied);
             }
         }
         return delegate;
@@ -316,12 +333,14 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
     private boolean matchesExpectedShapes(final String owner, final byte[] bytes) {
         if (AnimationAccelerationTarget.TRACK_GROUP_INSTANCE_OWNER.equals(owner)) {
             return matchesShape(
+                            "groupTrack",
                             bytes,
                             owner,
                             AnimationAccelerationTarget.updateTrackInstanceTestImplMethod(),
                             target.updateTrackInstanceTestImplDescriptor(),
                             groupTestImplShape)
                     && matchesShape(
+                            "groupTrack",
                             bytes,
                             owner,
                             AnimationAccelerationTarget.updateTrackInstanceForFaMethod(),
@@ -330,6 +349,7 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
         }
         if (AnimationAccelerationTarget.MOVIE_INFO_OWNER.equals(owner)) {
             return matchesShape(
+                    "movieInfoSubframe",
                     bytes,
                     owner,
                     AnimationAccelerationTarget.getDisplaySubframeMethod(),
@@ -337,10 +357,17 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
                     movieInfoSubframeShape);
         }
         if (target.timelineUtilsOwner().equals(owner)) {
-            return matchesShape(bytes, owner, utilsTimecodeShape.methodName(), "()V", utilsTimecodeShapeBytes);
+            return matchesShape(
+                    "timelineStatusTimecode",
+                    bytes,
+                    owner,
+                    utilsTimecodeShape.methodName(),
+                    "()V",
+                    utilsTimecodeShapeBytes);
         }
         if (AnimationAccelerationTarget.HEADER_PANEL_OWNER.equals(owner)) {
             return matchesShape(
+                    "headerRowEdit",
                     bytes,
                     owner,
                     AnimationAccelerationTarget.paintExeMethod(),
@@ -349,12 +376,14 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
         }
         if (AnimationAccelerationTarget.GRAPH_EDITOR_OWNER.equals(owner)) {
             return matchesShape(
+                            "graphPaint",
                             bytes,
                             owner,
                             AnimationAccelerationTarget.paintExeMethod(),
                             AnimationAccelerationTarget.paintExeDescriptor(),
                             graphPaintShape)
                     && matchesShape(
+                            "drawCurve",
                             bytes,
                             owner,
                             AnimationAccelerationTarget.drawCurveMethod(),
@@ -365,12 +394,14 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
     }
 
     private boolean matchesShape(
+            final String contractMethodKey,
             final byte[] bytes,
             final String owner,
             final String method,
             final String descriptor,
             final List<String> expected) {
-        final List<String> actual = ReviewedMethodShape.read(bytes, owner, method, descriptor);
+        final List<String> actual =
+                ReviewedMethodShape.readObserved(CONTRACT_ID, contractMethodKey, bytes, owner, method, descriptor);
         if (actual == null) {
             failure = FAILURE_METHOD_ABSENT + ": " + owner + "." + method + descriptor;
             return false;
@@ -390,12 +421,21 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
         return bytes;
     }
 
-    private List<String> requireShape(final String owner, final String method, final String descriptor) {
-        final List<String> shape = ReviewedMethodShape.read(requireReference(owner), owner, method, descriptor);
+    private List<String> requireShape(
+            final String contractMethodKey, final String owner, final String method, final String descriptor) {
+        final List<String> shape = ReviewedMethodShape.resolveExpected(
+                CONTRACT_ID, contractMethodKey, requireReference(owner), owner, method, descriptor);
         if (shape == null) {
             throw new IllegalArgumentException(FAILURE_METHOD_ABSENT + ": " + owner + "." + method + descriptor);
         }
         return shape;
+    }
+
+    private static DynamicLocalAllocator scratchAllocator(
+            final byte[] bytes, final String method, final String descriptor, final String contractMethodKey) {
+        final int hostMaxLocals = DynamicLocalAllocator.scanMaxLocals(bytes, method, descriptor);
+        return DynamicLocalAllocator.above(
+                hostMaxLocals, CONTRACT.method(contractMethodKey).scratchSlots());
     }
 
     private static boolean detectSubframeNegation(final byte[] movieInfoBytes) {
@@ -571,54 +611,10 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
         return new AnimationMethodEmitters.GraphDrawCurveShape(colorDescs[0], colorDescs[1]);
     }
 
-    private static int maxLocalIndex(
-            final byte[] bytes, final String owner, final String method, final String descriptor) {
-        final int[] max = {16};
-        final ClassReader reader = HostClassWriters.newClassReader(bytes);
-        reader.accept(
-                new ClassVisitor(Opcodes.ASM9) {
-                    @Override
-                    public MethodVisitor visitMethod(
-                            final int access,
-                            final String name,
-                            final String mDesc,
-                            final String signature,
-                            final String[] exceptions) {
-                        if (!method.equals(name) || !descriptor.equals(mDesc)) {
-                            return null;
-                        }
-                        return new MethodVisitor(Opcodes.ASM9) {
-                            @Override
-                            public void visitVarInsn(final int opcode, final int varIndex) {
-                                final int width = (opcode == Opcodes.DLOAD
-                                                || opcode == Opcodes.DSTORE
-                                                || opcode == Opcodes.LLOAD
-                                                || opcode == Opcodes.LSTORE)
-                                        ? 2
-                                        : 1;
-                                max[0] = Math.max(max[0], varIndex + width);
-                            }
-
-                            @Override
-                            public void visitIincInsn(final int varIndex, final int increment) {
-                                max[0] = Math.max(max[0], varIndex + 1);
-                            }
-
-                            @Override
-                            public void visitMaxs(final int maxStack, final int maxLocals) {
-                                max[0] = Math.max(max[0], maxLocals);
-                            }
-                        };
-                    }
-                },
-                ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
-        return max[0];
-    }
-
     private static final class GroupTrackMethodVisitor extends MethodVisitor {
         private final AnimationAccelerationTarget target;
         private final boolean forFa;
-        private final int baseLocal;
+        private final DynamicLocalAllocator locals;
         private final int[] applied;
         private boolean injected;
         private boolean sawHasNext;
@@ -630,12 +626,12 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
                 final MethodVisitor delegate,
                 final AnimationAccelerationTarget target,
                 final boolean forFa,
-                final int baseLocal,
+                final DynamicLocalAllocator locals,
                 final int[] applied) {
             super(Opcodes.ASM9, delegate);
             this.target = target;
             this.forFa = forFa;
-            this.baseLocal = baseLocal;
+            this.locals = locals;
             this.applied = applied;
         }
 
@@ -648,7 +644,7 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
                     && FIELD_TRACK_CHILDREN.equals(name)) {
                 injected = true;
                 fastExitBridge = new Label();
-                AnimationMethodEmitters.emitGroupIndexedLoop(mv, target, forFa, baseLocal, fastExitBridge);
+                AnimationMethodEmitters.emitGroupIndexedLoop(mv, target, forFa, locals, fastExitBridge);
             }
         }
 
@@ -704,14 +700,17 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
 
     private static final class UtilsTimecodeMethodVisitor extends MethodVisitor {
         private final AnimationMethodEmitters.UtilsTimecodeShape shape;
+        private final DynamicLocalAllocator locals;
         private final int[] applied;
 
         UtilsTimecodeMethodVisitor(
                 final MethodVisitor delegate,
                 final AnimationMethodEmitters.UtilsTimecodeShape shape,
+                final DynamicLocalAllocator locals,
                 final int[] applied) {
             super(Opcodes.ASM9, delegate);
             this.shape = shape;
+            this.locals = locals;
             this.applied = applied;
         }
 
@@ -719,21 +718,24 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
         public void visitCode() {
             super.visitCode();
             final Label fallback = new Label();
-            AnimationMethodEmitters.emitTimelineStatusTimecodeFastPath(mv, shape, fallback);
+            AnimationMethodEmitters.emitTimelineStatusTimecodeFastPath(mv, shape, locals, fallback);
             mv.visitLabel(fallback);
             applied[0]++;
         }
     }
 
     private static final class HeaderRowEditMethodVisitor extends MethodVisitor {
-        private final int baseLocal;
+        private final int primaryLocal;
+        private final int secondaryLocal;
         private final int[] applied;
         private boolean justCalledDisplayFrame;
         private boolean counted;
 
-        HeaderRowEditMethodVisitor(final MethodVisitor delegate, final int baseLocal, final int[] applied) {
+        HeaderRowEditMethodVisitor(
+                final MethodVisitor delegate, final DynamicLocalAllocator locals, final int[] applied) {
             super(Opcodes.ASM9, delegate);
-            this.baseLocal = baseLocal;
+            this.primaryLocal = locals.allocateSingle();
+            this.secondaryLocal = locals.allocateSingle();
             this.applied = applied;
         }
 
@@ -760,7 +762,7 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
                 if (DESC_STR_TO_STR.equals(descriptor) && RECIPE_NEG_ZERO.equals(recipe)) {
                     AnimationMethodEmitters.emitRulerNegZeroConcat(
                             mv,
-                            baseLocal,
+                            primaryLocal,
                             () -> super.visitInvokeDynamicInsn(
                                     name, descriptor, bootstrapMethodHandle, bootstrapMethodArguments));
                     markApplied();
@@ -769,8 +771,8 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
                 if (DESC_INT_STR_TO_STR.equals(descriptor) && RECIPE_SEC_SUB.equals(recipe)) {
                     AnimationMethodEmitters.emitRulerSecSubConcat(
                             mv,
-                            baseLocal,
-                            baseLocal + 1,
+                            primaryLocal,
+                            secondaryLocal,
                             () -> super.visitInvokeDynamicInsn(
                                     name, descriptor, bootstrapMethodHandle, bootstrapMethodArguments));
                     markApplied();
@@ -779,7 +781,7 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
                 if (prevDisplayFrame && DESC_INT_TO_STR.equals(descriptor) && RECIPE_FRAME.equals(recipe)) {
                     AnimationMethodEmitters.emitRulerFrameConcat(
                             mv,
-                            baseLocal,
+                            primaryLocal,
                             () -> super.visitInvokeDynamicInsn(
                                     name, descriptor, bootstrapMethodHandle, bootstrapMethodArguments));
                     markApplied();
@@ -846,13 +848,15 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
     }
 
     private static final class GraphPaintMethodVisitor extends MethodVisitor {
-        private final int baseLocal;
+        private final int dfLocal;
+        private final int doubleLocal;
         private final int[] applied;
         private boolean counted;
 
-        GraphPaintMethodVisitor(final MethodVisitor delegate, final int baseLocal, final int[] applied) {
+        GraphPaintMethodVisitor(final MethodVisitor delegate, final DynamicLocalAllocator locals, final int[] applied) {
             super(Opcodes.ASM9, delegate);
-            this.baseLocal = baseLocal;
+            this.dfLocal = locals.allocateRef();
+            this.doubleLocal = locals.allocateDouble();
             this.applied = applied;
         }
 
@@ -863,7 +867,7 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
                     && AnimationMethodEmitters.DECIMAL_FORMAT_OWNER.equals(owner)
                     && AnimationMethodEmitters.DECIMAL_FORMAT_METHOD.equals(name)
                     && AnimationMethodEmitters.DECIMAL_FORMAT_DESC.equals(descriptor)) {
-                AnimationMethodEmitters.emitDecimalFormatCall(mv, baseLocal, baseLocal + 1);
+                AnimationMethodEmitters.emitDecimalFormatCall(mv, dfLocal, doubleLocal);
                 if (!counted) {
                     counted = true;
                     applied[0]++;
@@ -877,7 +881,10 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
     private static final class GraphDrawCurveMethodVisitor extends MethodVisitor {
         private final AnimationAccelerationTarget target;
         private final AnimationMethodEmitters.GraphDrawCurveShape shape;
-        private final int baseLocal;
+        private final BytecodeContractTable.MethodContract drawCurveContract;
+        private final DynamicLocalAllocator locals;
+        private final int fallbackDfLocal;
+        private final int fallbackDoubleLocal;
         private final int[] applied;
         private boolean sawBezierColor;
         private boolean enteredBlock;
@@ -891,12 +898,16 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
                 final MethodVisitor delegate,
                 final AnimationAccelerationTarget target,
                 final AnimationMethodEmitters.GraphDrawCurveShape shape,
-                final int baseLocal,
+                final BytecodeContractTable.MethodContract drawCurveContract,
+                final DynamicLocalAllocator locals,
                 final int[] applied) {
             super(Opcodes.ASM9, delegate);
             this.target = target;
             this.shape = shape;
-            this.baseLocal = baseLocal;
+            this.drawCurveContract = drawCurveContract;
+            this.locals = locals;
+            this.fallbackDfLocal = locals.allocateRef();
+            this.fallbackDoubleLocal = locals.allocateDouble();
             this.applied = applied;
         }
 
@@ -917,7 +928,8 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
                 final Label fallbackStart = new Label();
                 fastDotExitBridge = new Label();
                 AnimationMethodEmitters.emitActiveGate(mv, fallbackStart);
-                AnimationMethodEmitters.emitGraphCurveCulledFastPath(mv, target, shape, baseLocal, fastDotExitBridge);
+                AnimationMethodEmitters.emitGraphCurveCulledFastPath(
+                        mv, target, shape, drawCurveContract, locals, fastDotExitBridge);
                 mv.visitLabel(fallbackStart);
             }
             super.visitTypeInsn(opcode, type);
@@ -930,8 +942,7 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
                     && AnimationMethodEmitters.DECIMAL_FORMAT_OWNER.equals(owner)
                     && AnimationMethodEmitters.DECIMAL_FORMAT_METHOD.equals(name)
                     && AnimationMethodEmitters.DECIMAL_FORMAT_DESC.equals(descriptor)) {
-                AnimationMethodEmitters.emitDecimalFormatCall(
-                        mv, baseLocal + DRAW_CURVE_FALLBACK_DF_OFFSET, baseLocal + DRAW_CURVE_FALLBACK_DF_OFFSET + 1);
+                AnimationMethodEmitters.emitDecimalFormatCall(mv, fallbackDfLocal, fallbackDoubleLocal);
                 return;
             }
             if (enteredBlock

@@ -21,6 +21,8 @@ import org.objectweb.asm.Opcodes;
  */
 public final class WarpNormalPointElisionTransformer implements ClassFileTransformer {
 
+    private static final String CONTRACT_ID = "warp-normal-point-elision";
+
     private static final int EXPECTED_SITES = 1;
 
     private final ClassLoader loader;
@@ -49,7 +51,9 @@ public final class WarpNormalPointElisionTransformer implements ClassFileTransfo
                 Objects.requireNonNull(artifact, "artifact").toAbsolutePath().normalize();
         Objects.requireNonNull(reference, "reference");
         Objects.requireNonNull(target, "target");
-        methodShape = ReviewedMethodShape.read(
+        methodShape = ReviewedMethodShape.resolveExpected(
+                CONTRACT_ID,
+                "default",
                 reference,
                 WarpNormalPointElisionTarget.OWNER,
                 WarpNormalPointElisionTarget.DRAW_NORMAL_POINT_METHOD,
@@ -89,7 +93,9 @@ public final class WarpNormalPointElisionTransformer implements ClassFileTransfo
             failure = "unexpected loader or code source for " + name;
             return null;
         }
-        if (!methodShape.equals(ReviewedMethodShape.read(
+        if (!methodShape.equals(ReviewedMethodShape.readObserved(
+                CONTRACT_ID,
+                "default",
                 bytes,
                 WarpNormalPointElisionTarget.OWNER,
                 WarpNormalPointElisionTarget.DRAW_NORMAL_POINT_METHOD,

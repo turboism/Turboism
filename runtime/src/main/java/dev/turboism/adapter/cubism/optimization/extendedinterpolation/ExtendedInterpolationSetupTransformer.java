@@ -35,6 +35,8 @@ import org.objectweb.asm.Opcodes;
  */
 public final class ExtendedInterpolationSetupTransformer implements ClassFileTransformer {
 
+    private static final String CONTRACT_ID = "extended-interpolation-setup";
+
     private final ClassLoader loader;
     private final Path artifact;
     private final byte[] reference;
@@ -56,7 +58,9 @@ public final class ExtendedInterpolationSetupTransformer implements ClassFileTra
         this.artifact =
                 Objects.requireNonNull(artifact, "artifact").toAbsolutePath().normalize();
         this.reference = Objects.requireNonNull(reference, "reference").clone();
-        this.referenceShape = ReviewedMethodShape.read(
+        this.referenceShape = ReviewedMethodShape.resolveExpected(
+                CONTRACT_ID,
+                "default",
                 this.reference,
                 ExtendedInterpolationSetupTarget.MODEL_SOURCE,
                 ExtendedInterpolationSetupTarget.SETUP_METHOD,
@@ -96,7 +100,9 @@ public final class ExtendedInterpolationSetupTransformer implements ClassFileTra
                 failure = "setup owner source mismatch";
                 return null;
             }
-            final List<String> shape = ReviewedMethodShape.read(
+            final List<String> shape = ReviewedMethodShape.readObserved(
+                    CONTRACT_ID,
+                    "default",
                     bytes,
                     ExtendedInterpolationSetupTarget.MODEL_SOURCE,
                     ExtendedInterpolationSetupTarget.SETUP_METHOD,

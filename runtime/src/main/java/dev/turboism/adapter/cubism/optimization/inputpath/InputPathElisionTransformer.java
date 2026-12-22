@@ -43,6 +43,8 @@ import org.objectweb.asm.Opcodes;
  */
 public final class InputPathElisionTransformer implements ClassFileTransformer {
 
+    private static final String CONTRACT_ID = "input-path-elision";
+
     /** Opt-in system property; the experiment is off by default. */
     public static final String ENABLE_PROPERTY = "turboism.validation.inputPathElision";
 
@@ -66,12 +68,16 @@ public final class InputPathElisionTransformer implements ClassFileTransformer {
         this.loader = Objects.requireNonNull(loader, "loader");
         this.artifact =
                 Objects.requireNonNull(artifact, "artifact").toAbsolutePath().normalize();
-        focusShape = ReviewedMethodShape.read(
+        focusShape = ReviewedMethodShape.resolveExpected(
+                CONTRACT_ID,
+                "default",
                 reference,
                 InputPathElisionTarget.OWNER,
                 InputPathElisionTarget.FOCUS_METHOD,
                 InputPathElisionTarget.FOCUS_DESCRIPTOR);
-        cursorShape = ReviewedMethodShape.read(
+        cursorShape = ReviewedMethodShape.resolveExpected(
+                CONTRACT_ID,
+                "default",
                 reference,
                 InputPathElisionTarget.OWNER,
                 InputPathElisionTarget.CURSOR_METHOD,
@@ -106,7 +112,9 @@ public final class InputPathElisionTransformer implements ClassFileTransformer {
             return null;
         }
         try {
-            final List<String> cursorShape = ReviewedMethodShape.read(
+            final List<String> cursorShape = ReviewedMethodShape.resolveExpected(
+                    CONTRACT_ID,
+                    "default",
                     reference,
                     InputPathElisionTarget.OWNER,
                     InputPathElisionTarget.CURSOR_METHOD,
@@ -140,7 +148,9 @@ public final class InputPathElisionTransformer implements ClassFileTransformer {
             if (!applied[0]) {
                 return null;
             }
-            return ReviewedMethodShape.read(
+            return ReviewedMethodShape.resolveExpected(
+                    CONTRACT_ID,
+                    "default",
                     writer.toByteArray(),
                     InputPathElisionTarget.OWNER,
                     InputPathElisionTarget.CURSOR_METHOD,
@@ -166,12 +176,16 @@ public final class InputPathElisionTransformer implements ClassFileTransformer {
                 failure = "input path elision source mismatch: " + InputPathElisionTarget.OWNER;
                 return null;
             }
-            if (!focusShape.equals(ReviewedMethodShape.read(
+            if (!focusShape.equals(ReviewedMethodShape.readObserved(
+                            CONTRACT_ID,
+                            "default",
                             bytes,
                             InputPathElisionTarget.OWNER,
                             InputPathElisionTarget.FOCUS_METHOD,
                             InputPathElisionTarget.FOCUS_DESCRIPTOR))
-                    || !cursorShape.equals(ReviewedMethodShape.read(
+                    || !cursorShape.equals(ReviewedMethodShape.readObserved(
+                            CONTRACT_ID,
+                            "default",
                             bytes,
                             InputPathElisionTarget.OWNER,
                             InputPathElisionTarget.CURSOR_METHOD,

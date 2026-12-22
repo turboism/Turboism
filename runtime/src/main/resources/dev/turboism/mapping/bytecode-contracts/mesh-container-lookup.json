@@ -1,0 +1,22 @@
+{
+  "format": "turboism.bytecode.contract",
+  "schemaVersion": 1,
+  "contractId": "mesh-container-lookup",
+  "status": "VERIFIED",
+  "cubismVersion": "5.3.02",
+  "methods": {
+    "default": {
+      "owner": "*",
+      "method": "*",
+      "descriptor": "*",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    }
+  },
+  "metadata": {
+    "transformer": "MeshContainerLookupTransformer",
+    "description": "Versioned bytecode method-shape contract for MeshContainerLookupTransformer."
+  }
+}

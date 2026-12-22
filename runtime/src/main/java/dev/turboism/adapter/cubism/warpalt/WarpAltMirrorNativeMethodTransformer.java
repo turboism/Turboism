@@ -40,6 +40,8 @@ import org.objectweb.asm.Opcodes;
  * </ul>
  */
 public final class WarpAltMirrorNativeMethodTransformer implements ClassFileTransformer {
+
+    private static final String CONTRACT_ID = "warp-alt-mirror-native-method";
     /** Host obfuscated names loaded once from the reviewed host-symbols table. */
     private static final String HOST_LEGACY_AXIS_DRAW_DESCRIPTOR = hostSymbol("legacyAxisDrawDescriptor");
 
@@ -410,7 +412,9 @@ public final class WarpAltMirrorNativeMethodTransformer implements ClassFileTran
         if (transformed == null) {
             return null;
         }
-        return dev.turboism.adapter.cubism.optimization.ReviewedMethodShape.read(
+        return dev.turboism.adapter.cubism.optimization.ReviewedMethodShape.resolveExpected(
+                CONTRACT_ID,
+                "default",
                 transformed,
                 profile.inputIngressOwner(),
                 profile.inputIngressMethod(),

@@ -1,0 +1,22 @@
+{
+  "format": "turboism.bytecode.contract",
+  "schemaVersion": 1,
+  "contractId": "warp-position-projection",
+  "status": "VERIFIED",
+  "cubismVersion": "5.3.02",
+  "methods": {
+    "default": {
+      "owner": "*",
+      "method": "*",
+      "descriptor": "*",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    }
+  },
+  "metadata": {
+    "transformer": "WarpPositionProjectionTransformer",
+    "description": "Versioned bytecode method-shape contract for WarpPositionProjectionTransformer."
+  }
+}

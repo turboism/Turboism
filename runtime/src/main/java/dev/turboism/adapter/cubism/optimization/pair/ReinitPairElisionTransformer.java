@@ -41,6 +41,8 @@ import org.objectweb.asm.Type;
  * Frame recomputation uses the host loader. Any mismatch leaves the class byte-identical.</p>
  */
 public final class ReinitPairElisionTransformer implements ClassFileTransformer {
+
+    private static final String CONTRACT_ID = "reinit-pair-elision";
     /** Exact host class carrying the model reinitialization method. */
     public static final String OWNER = "com/live2d/cubism/doc/model/CModel";
     /** Exact reviewed method whose transient Pair allocations are removed. */
@@ -82,7 +84,7 @@ public final class ReinitPairElisionTransformer implements ClassFileTransformer 
         this.loader = Objects.requireNonNull(loader, "loader");
         this.artifact =
                 Objects.requireNonNull(artifact, "artifact").toAbsolutePath().normalize();
-        this.shape = ReviewedMethodShape.read(reference, OWNER, METHOD, DESCRIPTOR);
+        this.shape = ReviewedMethodShape.resolveExpected(CONTRACT_ID, "default", reference, OWNER, METHOD, DESCRIPTOR);
         if (shape == null) {
             throw new IllegalArgumentException("reviewed reinit method absent");
         }
@@ -124,7 +126,8 @@ public final class ReinitPairElisionTransformer implements ClassFileTransformer 
                 failure = "reinit source mismatch";
                 return null;
             }
-            if (!shape.equals(ReviewedMethodShape.read(bytes, OWNER, METHOD, DESCRIPTOR))) {
+            if (!shape.equals(
+                    ReviewedMethodShape.readObserved(CONTRACT_ID, "default", bytes, OWNER, METHOD, DESCRIPTOR))) {
                 failure = "reinit method changed";
                 return null;
             }
