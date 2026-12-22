@@ -312,9 +312,6 @@ class SdkObject:
         self._finalizer = weakref.finalize(self, conn.enqueue_release, self._handle_id)
 
     def _invoke(self, method_id: int, args: tuple[Any, ...]) -> Any:
-        recorder = getattr(_THREAD_STATE, "tx_recorder", None)
-        if recorder is not None:
-            return recorder.record_call(method_id=method_id, handle_id=self._handle_id, args=args)
         return self._conn.invoke_method(method_id=method_id, handle_id=self._handle_id, args=args)
 
     def close(self) -> None:
@@ -457,28 +454,22 @@ def _extract_handle(obj: Any) -> int:
 
 def _invoke_static(method_id: int, args: tuple[Any, ...]) -> Any:
     conn = _current_connection()
-    recorder = getattr(_THREAD_STATE, "tx_recorder", None)
-    if recorder is not None:
-        return recorder.record_call(method_id=method_id, handle_id=None, args=args)
     return conn.invoke_method(method_id=method_id, handle_id=None, args=args)
 
 
 def _invoke_overload(owner: str, member: str, handle_id: int | None, args: tuple[Any, ...]) -> Any:
     conn = _current_connection()
-    recorder = getattr(_THREAD_STATE, "tx_recorder", None)
-    if recorder is not None:
-        return recorder.record_overload(owner=owner, member=member, handle_id=handle_id, args=args)
     return conn.invoke_overload(owner=owner, member=member, handle_id=handle_id, args=args)
 
 
 # ---------------------------------------------------------------------------
-# Deferred-Commit Authoring Transactions (Zero EDT Lock Holding Across IPC)
+# Live Session-Scoped Authoring Transactions
 # ---------------------------------------------------------------------------
 
 
-class DeferredAuthoringTransaction:
-    """Records SDK mutation operations locally in Python and flushes them atomically in a single
-    host ``AuthoringTransactionService.execute`` UI-thread turn upon context exit.
+class LiveAuthoringTransaction:
+    """Executes live read-modify-write SDK calls inside a host ``AuthoringTransactionService``
+    session scoped by ``TX_BEGIN``, live ``INV``/``OVL`` calls, and ``TX_COMMIT`` / ``TX_ABORT``.
     """
 
     def __init__(self, label: str, connection: BridgeConnection | None = None) -> None:
@@ -486,53 +477,34 @@ class DeferredAuthoringTransaction:
             raise ValueError("Transaction label must be non-blank")
         self.label = label.strip()
         self._conn = connection or _current_connection()
-        self._ops: list[dict[str, Any]] = []
-        self._prev_recorder: DeferredAuthoringTransaction | None = None
+        self._prev_tx: LiveAuthoringTransaction | None = None
         self.result: Any = None
 
-    def record_call(self, method_id: int, handle_id: int | None, args: tuple[Any, ...]) -> None:
-        self._ops.append(
-            {
-                "kind": "id",
-                "m": method_id,
-                "h": handle_id,
-                "a": [self._conn.to_wire(a) for a in args],
-            }
-        )
-
-    def record_overload(self, owner: str, member: str, handle_id: int | None, args: tuple[Any, ...]) -> None:
-        self._ops.append(
-            {
-                "kind": "ov",
-                "o": owner,
-                "n": member,
-                "h": handle_id,
-                "a": [self._conn.to_wire(a) for a in args],
-            }
-        )
-
-    def __enter__(self) -> Any:
-        self._prev_recorder = getattr(_THREAD_STATE, "tx_recorder", None)
-        if self._prev_recorder is not None:
+    def __enter__(self) -> LiveAuthoringTransaction:
+        self._prev_tx = getattr(_THREAD_STATE, "active_tx", None)
+        if self._prev_tx is not None:
             raise RuntimeError("Nested authoring_transaction blocks are not permitted")
-        _THREAD_STATE.tx_recorder = self
+        self._conn.begin_transaction(self.label)
+        _THREAD_STATE.active_tx = self
         return self
 
     def __exit__(self, exc_type: object, exc: object, tb: object) -> None:
-        _THREAD_STATE.tx_recorder = self._prev_recorder
+        _THREAD_STATE.active_tx = self._prev_tx
         if exc_type is not None:
-            self._ops.clear()
+            reason = str(exc) if exc is not None else getattr(exc_type, "__name__", "aborted")
+            with contextlib.suppress(Exception):
+                self.result = self._conn.abort_transaction(reason)
             return
-        if not self._ops:
-            return
-        ops = list(self._ops)
-        self._ops.clear()
-        self.result = self._conn.commit_transaction_batch(self.label, ops)
+        self.result = self._conn.commit_transaction()
 
 
-def authoring_transaction(label: str) -> DeferredAuthoringTransaction:
-    """Opens a deferred-commit authoring transaction that groups mutations into one Undo step."""
-    return DeferredAuthoringTransaction(label)
+# Backward-compatible alias for code importing the previous class name.
+DeferredAuthoringTransaction = LiveAuthoringTransaction
+
+
+def authoring_transaction(label: str) -> LiveAuthoringTransaction:
+    """Opens a live session-scoped authoring transaction backed by ``AuthoringTransactionService``."""
+    return LiveAuthoringTransaction(label)
 
 
 def subscribe_event(event_type: type[Any] | str) -> Callable[[Callable[[Any], None]], Callable[[Any], None]]:
@@ -754,6 +726,15 @@ class BridgeConnection:
                 "a": [self.to_wire(a) for a in args],
             },
         )
+
+    def begin_transaction(self, label: str) -> Any:
+        return self.request("TX_BEGIN", {"label": label})
+
+    def commit_transaction(self) -> Any:
+        return self.request("TX_COMMIT", {})
+
+    def abort_transaction(self, reason: str = "") -> Any:
+        return self.request("TX_ABORT", {"reason": reason})
 
     def commit_transaction_batch(self, label: str, ops: list[dict[str, Any]]) -> Any:
         return self.request("TXB", {"label": label, "ops": ops})

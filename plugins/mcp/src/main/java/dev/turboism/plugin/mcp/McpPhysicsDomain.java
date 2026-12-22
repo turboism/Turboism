@@ -179,7 +179,7 @@ final class McpPhysicsDomain {
                         readDefinition(),
                         McpOperationEffect.READ,
                         McpExecutionAffinity.UI_THREAD,
-                        false,
+                        true,
                         McpVersionSupport.exact(
                                 "cubism.editor-model.physics.read",
                                 versions,
@@ -198,7 +198,7 @@ final class McpPhysicsDomain {
                         applyDefinition(),
                         McpOperationEffect.UNDOABLE_WRITE,
                         McpExecutionAffinity.UI_THREAD,
-                        false,
+                        true,
                         McpVersionSupport.exact(
                                 "cubism.editor-model.physics.read",
                                 versions,
@@ -1075,6 +1075,191 @@ final class McpPhysicsDomain {
         return oneOf(okOut, errOut);
     }
 
+    private static Map<String, Object> physicsOutputSchema() {
+        final Map<String, Object> inputBindingOut = object(
+                properties(
+                        entry("parameterId", stringSchema()),
+                        entry("type", stringSchema()),
+                        entry("weight", numberSchema()),
+                        entry("reverse", booleanSchema()),
+                        entry("angleScale", numberSchema()),
+                        entry("translationScaleX", numberSchema()),
+                        entry("translationScaleY", numberSchema())),
+                List.of("parameterId"));
+        final Map<String, Object> outputBindingOut = object(
+                properties(
+                        entry("parameterId", stringSchema()),
+                        entry("vertexIndex", nonNegativeInteger()),
+                        entry("type", stringSchema()),
+                        entry("weight", numberSchema()),
+                        entry("scale", numberSchema()),
+                        entry("reverse", booleanSchema()),
+                        entry("angleScale", numberSchema()),
+                        entry("translationScaleX", numberSchema()),
+                        entry("translationScaleY", numberSchema())),
+                List.of("parameterId"));
+        final Map<String, Object> groupOut = object(
+                properties(
+                        entry("id", stringSchema()),
+                        entry("name", stringSchema()),
+                        entry("enabled", booleanSchema()),
+                        entry("totalAngle", numberSchema()),
+                        entry("inputCount", nonNegativeInteger()),
+                        entry("outputCount", nonNegativeInteger()),
+                        entry("vertexCount", nonNegativeInteger()),
+                        entry("normalization", normalizationSchema()),
+                        entry("inputs", array(inputBindingOut)),
+                        entry("outputs", array(outputBindingOut)),
+                        entry("vertices", array(vertexSchema()))),
+                List.of(
+                        "id",
+                        "name",
+                        "enabled",
+                        "totalAngle",
+                        "inputCount",
+                        "outputCount",
+                        "vertexCount",
+                        "normalization",
+                        "inputs",
+                        "outputs",
+                        "vertices"));
+        final Map<String, Object> rangeOut = object(
+                properties(
+                        entry("min", numberSchema()), entry("default", numberSchema()), entry("max", numberSchema())),
+                List.of("min", "default", "max"));
+        final Map<String, Object> presetInputOut = object(
+                properties(
+                        entry("parameterId", stringSchema()),
+                        entry("type", stringSchema()),
+                        entry("weight", numberSchema()),
+                        entry("reverse", booleanSchema())),
+                List.of("parameterId", "type", "weight", "reverse"));
+        final Map<String, Object> presetVertexOut = object(
+                properties(
+                        entry("index", nonNegativeInteger()),
+                        entry("x", numberSchema()),
+                        entry("y", numberSchema()),
+                        entry("mobility", numberSchema()),
+                        entry("delay", numberSchema()),
+                        entry("acceleration", numberSchema()),
+                        entry("length", numberSchema())),
+                List.of("index", "x", "y", "mobility", "delay", "acceleration", "length"));
+        final Map<String, Object> presetOut = object(
+                properties(
+                        entry("key", stringSchema()),
+                        entry("name", stringSchema()),
+                        entry("displayName", nullableString()),
+                        entry("aliasName", nullableString()),
+                        entry("kind", nullableString()),
+                        entry("builtIn", booleanSchema()),
+                        entry("positionNormalization", nullable(rangeOut)),
+                        entry("angleNormalization", nullable(rangeOut)),
+                        entry("inputs", array(presetInputOut)),
+                        entry("vertices", array(presetVertexOut))),
+                List.of("key", "name", "builtIn", "inputs", "vertices"));
+        final Map<String, Object> presetsCatalogOut = object(
+                properties(
+                        entry("available", booleanSchema()),
+                        entry("inputPresets", array(presetOut)),
+                        entry("pendulumPresets", array(presetOut))),
+                List.of("available", "inputPresets", "pendulumPresets"));
+        final Map<String, Object> windowStateOut = object(
+                properties(
+                        entry("available", booleanSchema()),
+                        entry("open", booleanSchema()),
+                        entry("activeTab", nullableString()),
+                        entry("selectedGroupId", nullableString()),
+                        entry("physicsEnabled", booleanSchema()),
+                        entry("cursorTrackingEnabled", booleanSchema()),
+                        entry("autoBlinkEnabled", booleanSchema()),
+                        entry("breathEnabled", booleanSchema()),
+                        entry("hitAreaVisible", booleanSchema()),
+                        entry("physicsLogEnabled", booleanSchema()),
+                        entry("angleInterpolationEnabled", booleanSchema()),
+                        entry("autoUpdateMaxOutput", booleanSchema()),
+                        entry("calculationFps", nullableNonNegativeInteger()),
+                        entry("previewZoom", numberSchema()),
+                        entry("previewMode", nullableString()),
+                        entry("playing", booleanSchema()),
+                        entry("loopEnabled", booleanSchema()),
+                        entry("shuffleEnabled", booleanSchema()),
+                        entry("fadeType", nullableString()),
+                        entry("fadeDurationMs", nonNegativeInteger()),
+                        entry("intervalMs", nonNegativeInteger()),
+                        entry("selectedPlaylistId", nullableString()),
+                        entry("selectedSceneItem", nullableString())),
+                List.of("available", "open"));
+        final Map<String, Object> playlistItemOut = object(
+                properties(
+                        entry("id", stringSchema()),
+                        entry("name", stringSchema()),
+                        entry("kind", stringSchema()),
+                        entry("durationSeconds", numberSchema())),
+                List.of("id", "name", "kind", "durationSeconds"));
+        final Map<String, Object> playlistEntryOut = object(
+                properties(
+                        entry("id", stringSchema()),
+                        entry("name", stringSchema()),
+                        entry("items", array(playlistItemOut))),
+                List.of("id", "name", "items"));
+        final Map<String, Object> playlistsOut = object(
+                properties(
+                        entry("available", booleanSchema()),
+                        entry("animationLinked", booleanSchema()),
+                        entry("selectedPlaylistId", nullableString()),
+                        entry("selectedSceneGroupId", nullableString()),
+                        entry("playlists", array(playlistEntryOut)),
+                        entry("sceneGroups", array(playlistEntryOut))),
+                List.of("available", "animationLinked", "playlists", "sceneGroups"));
+        final Map<String, Object> cursorBindingOut = object(
+                properties(
+                        entry("parameterId", stringSchema()),
+                        entry("axis", nullableString()),
+                        entry("weight", numberSchema())),
+                List.of("parameterId", "weight"));
+        final Map<String, Object> outputAdjustmentOut = object(
+                properties(
+                        entry("groupId", stringSchema()),
+                        entry("parameterId", stringSchema()),
+                        entry("vertexIndex", nonNegativeInteger()),
+                        entry("type", stringSchema()),
+                        entry("previousScale", numberSchema()),
+                        entry("newScale", numberSchema()),
+                        entry("measuredMaxOutputPercent", numberSchema()),
+                        entry("adjusted", booleanSchema())),
+                List.of(
+                        "groupId",
+                        "parameterId",
+                        "vertexIndex",
+                        "type",
+                        "previousScale",
+                        "newScale",
+                        "measuredMaxOutputPercent",
+                        "adjusted"));
+        final Map<String, Object> okOut = object(
+                properties(
+                        entry("ok", constant(true)),
+                        entry("state", authoringState()),
+                        entry("gravityX", numberSchema()),
+                        entry("gravityY", numberSchema()),
+                        entry("windX", numberSchema()),
+                        entry("windY", numberSchema()),
+                        entry("settingFps", nullableNonNegativeInteger()),
+                        entry("groupCount", nonNegativeInteger()),
+                        entry("groups", array(groupOut)),
+                        entry(OUT_CURSOR_TRACKING, array(cursorBindingOut)),
+                        entry(OUT_WINDOW_STATE, windowStateOut),
+                        entry(OUT_PRESETS, presetsCatalogOut),
+                        entry(OUT_PLAYLISTS, playlistsOut),
+                        entry(OUT_OUTPUT_ADJUSTMENTS, array(outputAdjustmentOut)),
+                        entry("cleanedCount", nonNegativeInteger())),
+                List.of("ok", "state", "gravityX", "gravityY", "windX", "windY", "groupCount", "groups"));
+        final Map<String, Object> errOut = object(
+                properties(entry("ok", constant(false)), entry("error", text(128)), entry("message", stringSchema())),
+                List.of("ok", "error", "message"));
+        return oneOf(okOut, errOut);
+    }
+
     static Map<String, Object> normalizationSchema() {
         return object(
                 properties(
@@ -1164,7 +1349,7 @@ final class McpPhysicsDomain {
                                         entry(ARG_INCLUDE_PRESETS, booleanSchema()),
                                         entry(ARG_INCLUDE_PLAYLISTS, booleanSchema())),
                                 List.of())),
-                entry("outputSchema", outputSchema()),
+                entry("outputSchema", physicsOutputSchema()),
                 entry(
                         "annotations",
                         Map.of(
@@ -1206,7 +1391,7 @@ final class McpPhysicsDomain {
                                         entry(ARG_ENABLED, booleanSchema()),
                                         entry(ARG_AUTO_BOOST_OUTPUT, booleanSchema())),
                                 List.of())),
-                entry("outputSchema", outputSchema()),
+                entry("outputSchema", physicsOutputSchema()),
                 entry(
                         "annotations",
                         Map.of(

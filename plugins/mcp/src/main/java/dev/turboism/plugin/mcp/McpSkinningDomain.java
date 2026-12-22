@@ -75,14 +75,14 @@ final class McpSkinningDomain {
                         definition(false),
                         McpOperationEffect.READ,
                         McpExecutionAffinity.UI_THREAD,
-                        false,
+                        true,
                         execution,
                         arguments -> inspect()),
                 McpRegisteredTool.typed(
                         definition(true),
                         McpOperationEffect.UNDOABLE_WRITE,
                         McpExecutionAffinity.UI_THREAD,
-                        false,
+                        true,
                         execution,
                         this::apply)));
     }

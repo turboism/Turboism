@@ -46,6 +46,9 @@ FORBIDDEN_DESCRIPTOR_TOKENS = (
     "Lcom/live2d/",
     "Ldev/turboism/internal/",
 )
+FORBIDDEN_PARAM_TYPES = (
+    "java/nio/file/Path",
+)
 
 PYTHON_RESERVED = set(keyword.kwlist) | {"None", "True", "False", "self", "cls"}
 
@@ -194,6 +197,9 @@ def descriptor_allowed(desc: str, by_name: dict[str, ClassInfo]) -> bool:
     if any(tok in desc for tok in FORBIDDEN_DESCRIPTOR_TOKENS):
         return False
     params, ret = parse_method_descriptor(desc) if desc.startswith("(") else ([], parse_type(desc)[0])
+    for t in params:
+        if t.base_kind == "L" and t.internal_name in FORBIDDEN_PARAM_TYPES:
+            return False
     for t in [*params, ret]:
         if t.base_kind == "L" and t.internal_name is not None and t.internal_name.startswith(SDK_PREFIX):
                 target = by_name.get(t.internal_name)
@@ -985,6 +991,7 @@ def render_module_files(
             [
                 "from turboism._runtime import (",
                 "    DeferredAuthoringTransaction,",
+                "    LiveAuthoringTransaction,",
                 "    SharedArrayView,",
                 "    active_context,",
                 "    authoring_transaction,",
@@ -997,6 +1004,7 @@ def render_module_files(
             [
                 "from turboism._runtime import (",
                 "    DeferredAuthoringTransaction as DeferredAuthoringTransaction,",
+                "    LiveAuthoringTransaction as LiveAuthoringTransaction,",
                 "    SharedArrayView as SharedArrayView,",
                 "    active_context as active_context,",
                 "    authoring_transaction as authoring_transaction,",

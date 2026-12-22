@@ -147,6 +147,19 @@ final class McpSchemas {
         return Map.of("oneOf", List.of(alternatives));
     }
 
+    static Map<String, Object> authoringState() {
+        return object(
+                properties(
+                        entry("documentId", stringSchema()),
+                        entry("modelId", stringSchema()),
+                        entry("revision", nonNegativeInteger()),
+                        entry("historyGeneration", nonNegativeInteger()),
+                        entry("historyRevision", nonNegativeInteger()),
+                        entry("historyDocumentBinding", stringSchema()),
+                        entry("historyManagerBinding", stringSchema())),
+                List.of("documentId", "modelId"));
+    }
+
     /** Ordered property map built from {@code entries}. */
     @SafeVarargs
     static Map<String, Object> properties(final Map.Entry<String, Object>... entries) {

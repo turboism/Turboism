@@ -49,9 +49,11 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
@@ -96,6 +98,8 @@ public final class PythonHostManager implements AutoCloseable {
     private final Map<String, WorkerSession> pendingCancels = new ConcurrentHashMap<>();
     private final Map<Long, CompletableFuture<Void>> pendingLifecycleCalls = new ConcurrentHashMap<>();
     private final AtomicLong lifecycleReqCounter = new AtomicLong(1L);
+    private final Map<Long, PendingCallback> pendingCallbacks = new ConcurrentHashMap<>();
+    private final AtomicLong callbackReqCounter = new AtomicLong(1L);
     private final Map<Long, PythonSdkGatewaySession> sessionsByContextHandle = new ConcurrentHashMap<>();
     private final Map<String, PythonSdkGatewaySession> sessionsByOwner = new ConcurrentHashMap<>();
     private final ExecutorService callPool = RuntimeThreads.fixedLane(
@@ -232,7 +236,7 @@ public final class PythonHostManager implements AutoCloseable {
                     handles,
                     dispatcher,
                     worker.sharedMemory,
-                    (cbId, ctxHandle, wireArgs) -> worker.sendCallback(cbId, ownerId, ctxHandle, wireArgs),
+                    createCallbackSender(worker, ownerId),
                     PythonSdkGatewaySession.DEFAULT_UI_TIMEOUT);
         } catch (CubismPermissionException denied) {
             closeScopeQuietly(executionScope);
@@ -249,6 +253,7 @@ public final class PythonHostManager implements AutoCloseable {
         sessionsByOwner.put(ownerId, gatewaySession);
         sessionsByContextHandle.put(ctxHandle, gatewaySession);
         executionScope.register(() -> {
+            gatewaySession.abortActiveTransactionIfPresent("Python script execution closed");
             sessionsByOwner.remove(ownerId);
             sessionsByContextHandle.remove(ctxHandle);
         });
@@ -319,13 +324,14 @@ public final class PythonHostManager implements AutoCloseable {
                 handles,
                 dispatcher,
                 worker.sharedMemory,
-                (cbId, ctxHandle, wireArgs) -> worker.sendCallback(cbId, ownerId, ctxHandle, wireArgs),
+                createCallbackSender(worker, ownerId),
                 PythonSdkGatewaySession.DEFAULT_UI_TIMEOUT);
 
         final long ctxHandle = gatewaySession.rootContextHandleId();
         sessionsByOwner.put(ownerId, gatewaySession);
         sessionsByContextHandle.put(ctxHandle, gatewaySession);
         pluginScope.register(() -> {
+            gatewaySession.abortActiveTransactionIfPresent("Python plugin session closed");
             sessionsByOwner.remove(ownerId);
             sessionsByContextHandle.remove(ctxHandle);
         });
@@ -776,7 +782,29 @@ public final class PythonHostManager implements AutoCloseable {
             resetSharedMemoryIfFullyIdle(worker);
             return;
         }
-        if ("INV".equals(type) || "OVL".equals(type) || "TXB".equals(type)) {
+        if ("CBR".equals(type)) {
+            final Object rawId = frame.get("id");
+            if (rawId instanceof Number idNum) {
+                final PendingCallback pending = pendingCallbacks.remove(idNum.longValue());
+                if (pending != null) {
+                    if (Boolean.TRUE.equals(frame.get("ok"))) {
+                        pending.future.complete(frame.get("v"));
+                    } else {
+                        final String msg =
+                                frame.get("msg") != null ? String.valueOf(frame.get("msg")) : "Python callback failed";
+                        pending.future.completeExceptionally(
+                                new IllegalStateException("Python callback failed: " + msg));
+                    }
+                }
+            }
+            return;
+        }
+        if ("INV".equals(type)
+                || "OVL".equals(type)
+                || "TXB".equals(type)
+                || "TX_BEGIN".equals(type)
+                || "TX_COMMIT".equals(type)
+                || "TX_ABORT".equals(type)) {
             final long reqId = ((Number) frame.get("id")).longValue();
             try {
                 callPool.execute(() -> dispatchRpcCall(worker, type, reqId, frame));
@@ -831,6 +859,14 @@ public final class PythonHostManager implements AutoCloseable {
                 final Long handleId = frame.get("h") instanceof Number n ? n.longValue() : null;
                 final List<?> args = frame.get("a") instanceof List<?> l ? l : List.of();
                 wireResult = session.handleOverload(owner, member, handleId, args);
+            } else if ("TX_BEGIN".equals(type)) {
+                final String label = String.valueOf(frame.get("label"));
+                wireResult = session.handleTransactionBegin(label);
+            } else if ("TX_COMMIT".equals(type)) {
+                wireResult = session.handleTransactionCommit();
+            } else if ("TX_ABORT".equals(type)) {
+                final String reason = frame.get("reason") != null ? String.valueOf(frame.get("reason")) : "";
+                wireResult = session.handleTransactionAbort(reason);
             } else {
                 final String label = String.valueOf(frame.get("label"));
                 final List<?> ops = frame.get("ops") instanceof List<?> l ? l : List.of();
@@ -921,6 +957,17 @@ public final class PythonHostManager implements AutoCloseable {
             }
         }
         pendingCancels.entrySet().removeIf(entry -> entry.getValue() == worker);
+        for (Map.Entry<Long, PendingCallback> entry : pendingCallbacks.entrySet()) {
+            if (entry.getValue().worker == worker && pendingCallbacks.remove(entry.getKey(), entry.getValue())) {
+                entry.getValue()
+                        .future
+                        .completeExceptionally(
+                                new IOException("Companion Python worker process exited during synchronous callback."));
+            }
+        }
+        for (PythonSdkGatewaySession session : sessionsByOwner.values()) {
+            session.abortActiveTransactionIfPresent("Companion Python worker process disconnected");
+        }
         for (Map.Entry<Long, CompletableFuture<Void>> entry : pendingLifecycleCalls.entrySet()) {
             if (pendingLifecycleCalls.remove(entry.getKey(), entry.getValue())) {
                 entry.getValue()
@@ -1043,6 +1090,13 @@ public final class PythonHostManager implements AutoCloseable {
         }
         executions.clear();
         pendingCancels.clear();
+        for (PendingCallback pending : pendingCallbacks.values()) {
+            pending.future.completeExceptionally(new IOException("Python script host closed."));
+        }
+        pendingCallbacks.clear();
+        for (PythonSdkGatewaySession session : sessionsByOwner.values()) {
+            session.abortActiveTransactionIfPresent("Python script host closed");
+        }
         SharedMemoryArena.sweepStaleFiles(configuration.pythonWorkspaceRoot());
         callPool.shutdownNow();
         writerLane.shutdownNow();
@@ -1114,6 +1168,29 @@ public final class PythonHostManager implements AutoCloseable {
             return canceller.getAsBoolean();
         }
     }
+
+    private PythonSdkGatewaySession.CallbackSender createCallbackSender(
+            final WorkerSession worker, final String ownerId) {
+        return new PythonSdkGatewaySession.CallbackSender() {
+            @Override
+            public void sendAsyncCallback(
+                    final int callbackId, final long rootContextHandleId, final List<Object> wireArgs) {
+                worker.sendCallback(callbackId, ownerId, rootContextHandleId, wireArgs);
+            }
+
+            @Override
+            public Object sendSyncCallback(
+                    final int callbackId,
+                    final long rootContextHandleId,
+                    final List<Object> wireArgs,
+                    final Duration timeout)
+                    throws Exception {
+                return worker.sendSyncCallback(callbackId, ownerId, rootContextHandleId, wireArgs, timeout);
+            }
+        };
+    }
+
+    private record PendingCallback(WorkerSession worker, CompletableFuture<Object> future) {}
 
     private record ActiveExecution(
             ScriptExecutionId id,
@@ -1264,6 +1341,49 @@ public final class PythonHostManager implements AutoCloseable {
                 if (!closed.get() && !closing.get()) {
                     diagnostics.accept("PYTHON_CALLBACK_DROPPED: callbackId=" + callbackId + " writer queue saturated");
                 }
+            }
+        }
+
+        Object sendSyncCallback(
+                final int callbackId,
+                final String ownerId,
+                final long ctxHandleId,
+                final List<Object> wireArgs,
+                final Duration timeout)
+                throws Exception {
+            if (!isAlive()) {
+                throw new IllegalStateException("Companion Python worker is not alive for callback " + callbackId);
+            }
+            final long reqId = callbackReqCounter.getAndIncrement();
+            final CompletableFuture<Object> future = new CompletableFuture<>();
+            final PendingCallback pending = new PendingCallback(this, future);
+            pendingCallbacks.put(reqId, pending);
+            try {
+                final Map<String, Object> frame = new LinkedHashMap<>(8);
+                frame.put("t", "CB");
+                frame.put("id", reqId);
+                frame.put("cb", callbackId);
+                frame.put("owner", ownerId);
+                frame.put("ctx", ctxHandleId);
+                frame.put("async", Boolean.FALSE);
+                frame.put("a", wireArgs);
+                sendFrame(frame);
+                return future.get(timeout.toMillis(), TimeUnit.MILLISECONDS);
+            } catch (TimeoutException timedOut) {
+                throw new IllegalStateException(
+                        "Python callback timed out after " + timeout.toMillis() + "ms (callbackId=" + callbackId + ")",
+                        timedOut);
+            } catch (ExecutionException exec) {
+                final Throwable cause = exec.getCause();
+                if (cause instanceof Exception ex) {
+                    throw ex;
+                }
+                throw FatalErrors.propagate(cause);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("Interrupted awaiting Python callback " + callbackId, interrupted);
+            } finally {
+                pendingCallbacks.remove(reqId, pending);
             }
         }
 

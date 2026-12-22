@@ -105,7 +105,7 @@ final class McpModelTemplateDomain {
                         listDefinition(),
                         McpOperationEffect.READ,
                         McpExecutionAffinity.UI_THREAD,
-                        false,
+                        true,
                         execution,
                         arguments -> listTemplates()),
                 McpRegisteredTool.typed(
@@ -133,14 +133,14 @@ final class McpModelTemplateDomain {
                         previewDefinition(),
                         McpOperationEffect.READ,
                         McpExecutionAffinity.UI_THREAD,
-                        false,
+                        true,
                         execution,
                         this::previewTemplate),
                 McpRegisteredTool.typed(
                         applyDefinition(),
                         McpOperationEffect.UNDOABLE_WRITE,
                         McpExecutionAffinity.UI_THREAD,
-                        false,
+                        true,
                         execution,
                         this::applyTemplate)));
     }

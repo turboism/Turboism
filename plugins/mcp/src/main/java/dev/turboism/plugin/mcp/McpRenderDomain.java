@@ -72,7 +72,7 @@ final class McpRenderDomain {
                         definition(STATE, "Read current render state", object(Map.of()), stateSchema()),
                         McpOperationEffect.READ,
                         McpExecutionAffinity.UI_THREAD,
-                        false,
+                        true,
                         support,
                         execution,
                         this::state),
@@ -84,7 +84,7 @@ final class McpRenderDomain {
                                 captureSchema()),
                         McpOperationEffect.READ,
                         McpExecutionAffinity.UI_THREAD,
-                        false,
+                        true,
                         support,
                         execution,
                         this::capture)));

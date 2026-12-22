@@ -63,7 +63,7 @@ final class McpDeformPathDomain {
                         inspectDefinition(),
                         McpOperationEffect.READ,
                         McpExecutionAffinity.UI_THREAD,
-                        false,
+                        true,
                         McpVersionSupport.exact(
                                 "cubism.editor-model.objects.read",
                                 versions,
@@ -411,6 +411,44 @@ final class McpDeformPathDomain {
     }
 
     private static Map<String, Object> inspectDefinition() {
+        final Map<String, Object> pointOut = object(
+                properties(
+                        entry("id", stringSchema()),
+                        entry("x", numberSchema()),
+                        entry("y", numberSchema()),
+                        entry("corner", booleanSchema())),
+                List.of("id", "x", "y", "corner"));
+        final Map<String, Object> curveOut = object(
+                properties(
+                        entry("curveId", stringSchema()),
+                        entry("open", booleanSchema()),
+                        entry("lineWidth", numberSchema()),
+                        entry("lineHardnessPercent", numberSchema()),
+                        entry("points", array(pointOut))),
+                List.of("curveId", "open", "lineWidth", "lineHardnessPercent", "points"));
+        final Map<String, Object> pathSetOut = object(
+                properties(
+                        entry("artMeshId", stringSchema()),
+                        entry("editLevel", nonNegativeInteger()),
+                        entry("maxBindCount", nonNegativeInteger()),
+                        entry("bindMethod", stringSchema()),
+                        entry("curves", array(curveOut))),
+                List.of("artMeshId", "editLevel", "maxBindCount", "bindMethod", "curves"));
+        final Map<String, Object> inspectOk = object(
+                properties(
+                        entry("ok", booleanSchema()),
+                        entry("availability", enumSchema(List.of("AVAILABLE", "UNAVAILABLE"))),
+                        entry("pathSets", array(pathSetOut))),
+                List.of("ok", "availability", "pathSets"));
+        final Map<String, Object> inspectErr = object(
+                properties(
+                        entry("ok", constant(false)),
+                        entry(
+                                "error",
+                                object(
+                                        properties(entry("code", stringSchema()), entry("message", stringSchema())),
+                                        List.of("code", "message")))),
+                List.of("ok", "error"));
         return linked(
                 entry("name", INSPECT),
                 entry("title", "Inspect native Deform Paths"),
@@ -418,7 +456,7 @@ final class McpDeformPathDomain {
                         "description",
                         "Lists native Cubism Deform Path curves and control points on one ArtMesh or across the active model."),
                 entry("inputSchema", object(properties(entry("artMeshId", text(4096))), List.of())),
-                entry("outputSchema", Map.of("type", "object", "additionalProperties", true)),
+                entry("outputSchema", oneOf(inspectOk, inspectErr)),
                 entry("annotations", Map.of("readOnlyHint", true, "destructiveHint", false, "idempotentHint", true)));
     }
 

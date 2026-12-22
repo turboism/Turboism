@@ -179,7 +179,7 @@ final class McpArtMeshGeometryDomain {
                         inspectTextureDefinition(),
                         McpOperationEffect.READ,
                         McpExecutionAffinity.UI_THREAD,
-                        false,
+                        true,
                         McpVersionSupport.exact(
                                 "cubism.editor-model.objects.read",
                                 versions,
@@ -197,7 +197,7 @@ final class McpArtMeshGeometryDomain {
                         inspectSilhouetteDefinition(),
                         McpOperationEffect.READ,
                         McpExecutionAffinity.UI_THREAD,
-                        false,
+                        true,
                         McpVersionSupport.exact(
                                 "cubism.editor-model.objects.read",
                                 versions,
@@ -215,7 +215,7 @@ final class McpArtMeshGeometryDomain {
                         applyDeclarativeDefinition(),
                         McpOperationEffect.UNDOABLE_WRITE,
                         McpExecutionAffinity.UI_THREAD,
-                        false,
+                        true,
                         McpVersionSupport.exact(
                                 "cubism.editor-model.objects.write",
                                 versions,
@@ -233,7 +233,7 @@ final class McpArtMeshGeometryDomain {
                         replaceGeometryDefinition(),
                         McpOperationEffect.UNDOABLE_WRITE,
                         McpExecutionAffinity.UI_THREAD,
-                        false,
+                        true,
                         McpVersionSupport.exact(
                                 "cubism.editor-model.objects.write",
                                 versions,

@@ -83,7 +83,7 @@ final class McpMaskDomain {
                         McpMaskSchemas.definition(READ),
                         McpOperationEffect.READ,
                         McpExecutionAffinity.UI_THREAD,
-                        false,
+                        true,
                         execution,
                         this::read),
                 McpRegisteredTool.typed(
@@ -107,7 +107,7 @@ final class McpMaskDomain {
                         McpMaskSchemas.definition(IMPORT_PSD),
                         McpOperationEffect.UNDOABLE_WRITE,
                         McpExecutionAffinity.DIRECT,
-                        false,
+                        true,
                         McpVersionSupport.exact(
                                 "cubism.editor-model.objects.write",
                                 versions,
