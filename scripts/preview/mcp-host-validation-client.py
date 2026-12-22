@@ -125,7 +125,6 @@ EXPECTED_TOOLS = {
     "turboism.transaction.execute",
     "turboism.validation.geometry",
     "turboism.validation.keyform_continuity",
-    "turboism.validation.raster",
     "turboism.validation.warp",
 }
 

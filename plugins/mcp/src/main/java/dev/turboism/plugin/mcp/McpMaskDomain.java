@@ -45,13 +45,10 @@ final class McpMaskDomain {
     private final McpFileGrantDomain grants;
     private static final String POLICY_SKIP_EXISTING = "SKIP_EXISTING";
     private static final String POLICY_OVERWRITE_EXISTING = "OVERWRITE_EXISTING";
-    static final long TTL = java.time.Duration.ofMinutes(5).toNanos();
     private final CubismFacade cubism;
     private final McpExecutionBridge execution;
     private final Supplier<McpStoredAuthoringDomain.Context> context;
     private final LongSupplier clock;
-    private final Map<String, Snapshot> snapshots = new LinkedHashMap<>();
-    private final Map<Key, Operation> operations = new HashMap<>();
 
     McpMaskDomain(
             CubismFacade cubism, McpExecutionBridge execution, Supplier<McpStoredAuthoringDomain.Context> context) {
@@ -505,35 +502,6 @@ final class McpMaskDomain {
         }
     }
 
-    private Map<String, Object> result(Map<String, Object> args) {
-        fields(args, "operationId");
-        String id = McpDomainSupport.text(args.get("operationId"), 128);
-        synchronized (operations) {
-            var retained = operations.get(new Key(McpRequestRegistry.currentSessionId(), id));
-            return envelope(
-                    retained == null
-                            ? out(id, "OUTCOME_UNKNOWN", "NOT_FOUND", null, null, null, null, false)
-                            : retained.output);
-        }
-    }
-
-    /** Releases every snapshot and retained operation of a closed or expired session. */
-    void dropSession(String session) {
-        synchronized (snapshots) {
-            snapshots.values().removeIf(snapshot -> snapshot.session().equals(session));
-        }
-        synchronized (operations) {
-            operations.keySet().removeIf(key -> key.session().equals(session));
-        }
-    }
-
-    private void finish(Key key, Map<String, Object> output) {
-        synchronized (operations) {
-            var old = operations.get(key);
-            operations.put(key, new Operation(old.fingerprint, output));
-        }
-    }
-
     private List<Mask> capture(McpStoredAuthoringDomain.Context current, List<String> ids, boolean closure) {
         var scope = new LinkedHashSet<>(ids);
         var pending = new ArrayList<>(ids);
@@ -569,46 +537,6 @@ final class McpMaskDomain {
         return List.copyOf(objects);
     }
 
-    private void verify(State expected, boolean history) {
-        var current = context.get();
-        if (history ? !expected.binding.equals(current.binding()) : !scopeEquals(expected.binding, current.binding()))
-            throw new Stale();
-        if (!expected.objects.equals(
-                capture(current, expected.objects.stream().map(o -> o.objectId).toList(), false))) throw new Stale();
-        var end = context.get();
-        if (!current.binding().equals(end.binding())) throw new Stale();
-    }
-
-    private static boolean scopeEquals(Map<String, Object> a, Map<String, Object> b) {
-        return List.of("documentId", "modelId", "historyGeneration", "historyDocumentBinding", "historyManagerBinding")
-                .stream()
-                .allMatch(k -> Objects.equals(a.get(k), b.get(k)));
-    }
-
-    private static void requireScope(Map<String, Object> args, McpStoredAuthoringDomain.Context context) {
-        if (!McpDomainSupport.text(args.get("documentId"), 4096)
-                        .equals(context.binding().get("documentId"))
-                || !McpDomainSupport.text(args.get("modelId"), 4096)
-                        .equals(context.binding().get("modelId"))) throw new Stale();
-    }
-
-    private void prune() {
-        long now = clock.getAsLong();
-        snapshots.values().removeIf(v -> now - v.created >= TTL);
-    }
-
-    private static void rejectNewCycles(List<Mask> before, List<Mask> after) {
-        var original = new HashMap<String, List<String>>();
-        var graph = new HashMap<String, List<String>>();
-        before.forEach(o -> original.put(o.objectId, o.maskIds));
-        after.forEach(o -> graph.put(o.objectId, o.maskIds));
-        for (var object : after)
-            for (String mask : object.maskIds)
-                if (!original.get(object.objectId).contains(mask)
-                        && reaches(mask, object.objectId, graph, new HashSet<>()))
-                    throw new IllegalArgumentException("New cyclic masks unsupported");
-    }
-
     private static boolean reaches(String id, String target, Map<String, List<String>> graph, Set<String> seen) {
         if (id.equals(target)) return true;
         if (!seen.add(id)) return false;
@@ -626,13 +554,6 @@ final class McpMaskDomain {
         if (e instanceof UnsupportedOperationException) return "UNAVAILABLE";
         if (e instanceof IllegalArgumentException) return "INVALID_ARGUMENT";
         return "READ_OR_PREFLIGHT_FAILED";
-    }
-
-    private static Map<String, Object> fields(Object raw, String... keys) {
-        if (!(raw instanceof Map<?, ?> m) || !m.keySet().equals(Set.of(keys))) throw new IllegalArgumentException();
-        var result = new LinkedHashMap<String, Object>();
-        m.forEach((k, v) -> result.put((String) k, v));
-        return result;
     }
 
     private static List<?> list(Object raw, int max, boolean empty) {
@@ -667,27 +588,6 @@ final class McpMaskDomain {
             return Collections.unmodifiableMap(m);
         }
     }
-
-    private record State(Map<String, Object> binding, List<Mask> objects) {
-        State {
-            binding = Map.copyOf(binding);
-            objects = List.copyOf(objects);
-        }
-
-        Map<String, Object> json() {
-            return Map.of(
-                    "state",
-                    binding,
-                    "objects",
-                    objects.stream().map(Mask::json).toList());
-        }
-    }
-
-    private record Snapshot(String session, State state, long created) {}
-
-    private record Key(String session, String id) {}
-
-    private record Operation(String fingerprint, Map<String, Object> output) {}
 
     private static final class Stale extends IllegalStateException {}
 
