@@ -331,6 +331,7 @@ final class EditSessionOps {
             case ART_MESH -> EditObjectKind.ART_MESH;
             case WARP_DEFORMER -> EditObjectKind.WARP_DEFORMER;
             case ROTATION_DEFORMER -> EditObjectKind.ROTATION_DEFORMER;
+            case GLUE -> EditObjectKind.GLUE;
         };
     }
 

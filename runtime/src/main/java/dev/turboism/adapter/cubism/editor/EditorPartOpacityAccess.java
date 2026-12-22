@@ -5,6 +5,8 @@ import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.selector.EditorEditPartObjectSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorObjectReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorPartBasicSettingsSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorPartInspectorIdWriteSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorPartInspectorSelectorContract;
@@ -44,6 +46,8 @@ final class EditorPartOpacityAccess {
     private static final String ID_ACTION_NAME = "Turboism: Set Part ID";
     private static final String MASK_ACTION_NAME = "Turboism: Set Part Clipping Masks";
     private static final String ALPHA_ACTION_NAME = "Turboism: Set Part Alpha Composition";
+    private static final String MULTIPLY_COLOR_ACTION_NAME = "Turboism: Set Part Multiply Color";
+    private static final String SCREEN_COLOR_ACTION_NAME = "Turboism: Set Part Screen Color";
     private static final int CUBISM_42_TARGET_VERSION = 4_020_000;
 
     private final VerifiedMemberResolver resolver;
@@ -136,6 +140,44 @@ final class EditorPartOpacityAccess {
                 EditorPartInspectorSelectorContract.ADAPTER_SLICE_ID,
                 EditorPartInspectorSelectorContract.CAPABILITY_ID,
                 java.util.Set.of(alias));
+    }
+
+    private boolean partExtendedReadCarries(final String alias) {
+        return resolver.authorizesFeature(
+                EditorEditPartObjectSelectorContract.ADAPTER_SLICE_ID,
+                EditorEditPartObjectSelectorContract.GET_OBJECT_CAPABILITY_ID,
+                java.util.Set.of(alias));
+    }
+
+    private boolean partFloatColorReadAuthorized() {
+        final java.util.Set<String> readAliases = java.util.Set.of(
+                "cubism.editor-model.float-color.red",
+                "cubism.editor-model.float-color.green",
+                "cubism.editor-model.float-color.blue",
+                "cubism.editor-model.float-color.alpha");
+        return resolver.authorizesFeature(
+                        EditorObjectReadSelectorContract.ADAPTER_SLICE_ID,
+                        EditorObjectReadSelectorContract.CAPABILITY_ID,
+                        readAliases)
+                || resolver.authorizesFeature(
+                        EditorEditPartObjectSelectorContract.ADAPTER_SLICE_ID,
+                        EditorEditPartObjectSelectorContract.EDIT_PART_CAPABILITY_ID,
+                        readAliases);
+    }
+
+    private boolean partFloatColorWriteAuthorized() {
+        return resolver.authorizesFeature(
+                EditorEditPartObjectSelectorContract.ADAPTER_SLICE_ID,
+                EditorEditPartObjectSelectorContract.EDIT_PART_CAPABILITY_ID,
+                java.util.Set.of(
+                        "cubism.editor-model.float-color.red",
+                        "cubism.editor-model.float-color.green",
+                        "cubism.editor-model.float-color.blue",
+                        "cubism.editor-model.float-color.alpha",
+                        "cubism.editor-model.float-color.set-red",
+                        "cubism.editor-model.float-color.set-green",
+                        "cubism.editor-model.float-color.set-blue",
+                        "cubism.editor-model.float-color.set-alpha"));
     }
 
     private boolean nameAuthorized() {
@@ -684,6 +726,112 @@ final class EditorPartOpacityAccess {
             return AlphaComposition.DISJOINT;
         }
         return AlphaComposition.UNKNOWN;
+    }
+
+    private boolean extendedPartBoolean(final PartBinding binding, final String alias, final String featureLabel) {
+        if (!partExtendedReadCarries(alias)) {
+            throw new UnsupportedOperationException(featureLabel
+                    + " is unavailable on this Cubism host (its verified record carries no " + alias + " member).");
+        }
+        final Object value = resolver.invoke(alias, binding.source());
+        if (!(value instanceof Boolean flag)) {
+            throw unavailable("Editor " + featureLabel + " is invalid.");
+        }
+        return flag;
+    }
+
+    private Color partFormColor(final PartBinding binding, final String formColorAlias, final String featureLabel) {
+        if (!partExtendedReadCarries(formColorAlias)
+                || !partExtendedReadCarries("cubism.editor-model.part-form.class")
+                || !partFloatColorReadAuthorized()) {
+            throw new UnsupportedOperationException(
+                    featureLabel + " is unavailable on this Cubism host without verified Part form color selectors.");
+        }
+        final Object hostColor = resolver.invoke(formColorAlias, currentForm(binding.part()));
+        if (hostColor == null) {
+            throw unavailable("Editor " + featureLabel + " is unavailable.");
+        }
+        return readFloatColor(hostColor);
+    }
+
+    private void setPartFormColor(
+            final String identity,
+            final Object source,
+            final Object model,
+            final PartId id,
+            final Object expectedSource,
+            final Object expectedPart,
+            final Color color,
+            final boolean multiply) {
+        EditorHostThread.dispatch(
+                multiply ? "Cubism Part multiply-color write" : "Cubism Part screen-color write", () -> {
+                    setPartFormColorOnEdt(identity, source, model, id, expectedSource, expectedPart, color, multiply);
+                    return null;
+                });
+    }
+
+    private void setPartFormColorOnEdt(
+            final String identity,
+            final Object source,
+            final Object model,
+            final PartId id,
+            final Object expectedSource,
+            final Object expectedPart,
+            final Color color,
+            final boolean multiply) {
+        final Color requested = Objects.requireNonNull(color, "color");
+        requireColorChannels(requested);
+        final String formColorAlias = multiply
+                ? "cubism.editor-model.part-form.multiply-color"
+                : "cubism.editor-model.part-form.screen-color";
+        final String featureLabel = multiply ? "Part multiply color" : "Part screen color";
+        if (!partExtendedReadCarries(formColorAlias)
+                || !partExtendedReadCarries("cubism.editor-model.part-form.class")
+                || !partFloatColorWriteAuthorized()) {
+            throw new UnsupportedOperationException(
+                    featureLabel + " editing is unavailable on this Cubism host without verified selectors.");
+        }
+        requirePartInspector5302Authorization();
+        final PartBinding current = requireCurrentPart(identity, source, model, id, expectedSource, expectedPart);
+        final Object hostColor = resolver.invoke(formColorAlias, currentForm(current.part()));
+        if (hostColor == null) {
+            throw unavailable("Editor " + featureLabel + " is unavailable.");
+        }
+        if (sameFloatColor(hostColor, requested)) {
+            return;
+        }
+        writePartInspector(source, current, multiply ? MULTIPLY_COLOR_ACTION_NAME : SCREEN_COLOR_ACTION_NAME, () -> {
+            resolver.invoke("cubism.editor-model.float-color.set-red", hostColor, Float.valueOf(requested.red()));
+            resolver.invoke("cubism.editor-model.float-color.set-green", hostColor, Float.valueOf(requested.green()));
+            resolver.invoke("cubism.editor-model.float-color.set-blue", hostColor, Float.valueOf(requested.blue()));
+            resolver.invoke("cubism.editor-model.float-color.set-alpha", hostColor, Float.valueOf(requested.alpha()));
+        });
+        requireCurrentPart(identity, source, model, id, expectedSource, expectedPart);
+    }
+
+    private Color readFloatColor(final Object hostColor) {
+        return new Color(
+                colorComponent("cubism.editor-model.float-color.red", hostColor),
+                colorComponent("cubism.editor-model.float-color.green", hostColor),
+                colorComponent("cubism.editor-model.float-color.blue", hostColor),
+                colorComponent("cubism.editor-model.float-color.alpha", hostColor));
+    }
+
+    private boolean sameFloatColor(final Object hostColor, final Color expected) {
+        final Color current = readFloatColor(hostColor);
+        return Float.compare(current.red(), expected.red()) == 0
+                && Float.compare(current.green(), expected.green()) == 0
+                && Float.compare(current.blue(), expected.blue()) == 0
+                && Float.compare(current.alpha(), expected.alpha()) == 0;
+    }
+
+    private static void requireColorChannels(final Color color) {
+        if (!Float.isFinite(color.red())
+                || !Float.isFinite(color.green())
+                || !Float.isFinite(color.blue())
+                || !Float.isFinite(color.alpha())) {
+            throw new IllegalArgumentException("color channels must be finite");
+        }
     }
 
     private void requirePartInspector5302Authorization() {
@@ -1388,6 +1536,44 @@ final class EditorPartOpacityAccess {
         @Override
         public void setOpacity(final float opacity) {
             EditorPartOpacityAccess.this.setOpacity(identity, source, model, id, expectedSource, expectedPart, opacity);
+        }
+
+        @Override
+        public boolean useOffscreen() {
+            return extendedPartBoolean(
+                    current(), "cubism.editor-model.part-source.use-offscreen", "Part offscreen drawing");
+        }
+
+        @Override
+        public boolean invertClippingMask() {
+            return extendedPartBoolean(
+                    current(), "cubism.editor-model.part-source.invert-clipping-mask", "Part invert clipping mask");
+        }
+
+        @Override
+        public boolean enableDrawOrderGroup() {
+            return extendedPartBoolean(
+                    current(), "cubism.editor-model.part-source.enable-draw-order-group", "Part draw-order group");
+        }
+
+        @Override
+        public Color multiplyColor() {
+            return partFormColor(current(), "cubism.editor-model.part-form.multiply-color", "Part multiply color");
+        }
+
+        @Override
+        public void setMultiplyColor(final Color color) {
+            setPartFormColor(identity, source, model, id, expectedSource, expectedPart, color, true);
+        }
+
+        @Override
+        public Color screenColor() {
+            return partFormColor(current(), "cubism.editor-model.part-form.screen-color", "Part screen color");
+        }
+
+        @Override
+        public void setScreenColor(final Color color) {
+            setPartFormColor(identity, source, model, id, expectedSource, expectedPart, color, false);
         }
     }
 

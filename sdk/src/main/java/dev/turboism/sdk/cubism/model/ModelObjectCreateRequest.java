@@ -89,8 +89,8 @@ public sealed interface ModelObjectCreateRequest
         if (partOnly && kind != ModelObjectKind.PART) {
             throw new IllegalArgumentException("a Part parent must also be a Part");
         }
-        if (!partOnly && kind == ModelObjectKind.ART_MESH) {
-            throw new IllegalArgumentException("an ArtMesh cannot be used as a parent");
+        if (!partOnly && (kind == ModelObjectKind.ART_MESH || kind == ModelObjectKind.GLUE)) {
+            throw new IllegalArgumentException(kind + " cannot be used as a parent");
         }
         return parent;
     }

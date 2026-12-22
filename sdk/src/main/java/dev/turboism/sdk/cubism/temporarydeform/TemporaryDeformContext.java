@@ -1,7 +1,9 @@
 package dev.turboism.sdk.cubism.temporarydeform;
 
 import dev.turboism.sdk.CubismEditor;
+import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.DeformerId;
+import dev.turboism.sdk.cubism.id.ModelObjectId;
 import dev.turboism.sdk.cubism.model.Point2;
 import java.util.List;
 import java.util.Map;
@@ -19,6 +21,15 @@ public interface TemporaryDeformContext {
     /** Returns the editable Warp Deformers bound to this temporary deform activation. */
     List<WarpDeformerTarget> selectedWarpDeformers();
 
+    /**
+     * Returns all editable deform targets (Warp Deformers, ArtMeshes, and Rotation Deformers)
+     * bound to this temporary deform activation in host selection order.
+     */
+    @CubismEditor(from = "5.0.00")
+    default List<DeformTarget> selectedTargets() {
+        throw new UnsupportedOperationException("Unified temporary deform targets are unavailable.");
+    }
+
     /** Refreshes the Tool Details panel to reflect updated option descriptors. */
     void refreshToolDetails();
 
@@ -28,14 +39,47 @@ public interface TemporaryDeformContext {
     /** Exits the active temporary deform tool cleanly. */
     void unbind();
 
+    /** Host object kind for a temporary deform target. */
+    @CubismEditor(from = "5.0.00")
+    enum TargetKind {
+        WARP_DEFORMER,
+        ART_MESH,
+        ROTATION_DEFORMER
+    }
+
+    /** Common supertype for editable objects bound to a temporary deform session. */
+    @CubismEditor(from = "5.0.00")
+    sealed interface DeformTarget permits WarpDeformerTarget, ArtMeshTarget, RotationDeformerTarget {
+
+        /** Returns the target object's stable identifier. */
+        ModelObjectId targetId();
+
+        /** Returns the target's object kind. */
+        TargetKind kind();
+
+        /** Returns the modeling edit level currently active in the view (typically 1, 2, or 3). */
+        int editLevel();
+    }
+
     /** Native-backed handle to one selected editable Warp Deformer during a temporary deform session. */
     @CubismEditor(from = "5.0.00")
-    interface WarpDeformerTarget {
+    non-sealed interface WarpDeformerTarget extends DeformTarget {
 
         /** Returns the deformer's stable identifier. */
         DeformerId id();
 
+        @Override
+        default ModelObjectId targetId() {
+            return new ModelObjectId(id().value());
+        }
+
+        @Override
+        default TargetKind kind() {
+            return TargetKind.WARP_DEFORMER;
+        }
+
         /** Returns the modeling edit level currently active in the view (typically 1, 2, or 3). */
+        @Override
         int editLevel();
 
         /** Returns the conversion-division control grid in canvas coordinates. */
@@ -58,6 +102,70 @@ public interface TemporaryDeformContext {
          * @param deltaByAnchorIndex canvas-space displacement keyed by row-major anchor index
          */
         void applyBezierDeltas(Map<Integer, Point2> deltaByAnchorIndex);
+    }
+
+    /** Native-backed handle to one selected editable ArtMesh during a temporary deform session. */
+    @CubismEditor(from = "5.0.00")
+    non-sealed interface ArtMeshTarget extends DeformTarget {
+
+        /** Returns the ArtMesh's stable identifier. */
+        ArtMeshId id();
+
+        @Override
+        default ModelObjectId targetId() {
+            return new ModelObjectId(id().value());
+        }
+
+        @Override
+        default TargetKind kind() {
+            return TargetKind.ART_MESH;
+        }
+
+        /** Returns the ArtMesh vertex positions in canvas coordinates. */
+        List<Point2> vertices();
+
+        /**
+         * Translates ArtMesh vertices relative to the current stroke baseline.
+         *
+         * @param deltaByVertexIndex canvas-space displacement keyed by vertex index
+         */
+        void applyVertexDeltas(Map<Integer, Point2> deltaByVertexIndex);
+    }
+
+    /** Native-backed handle to one selected editable Rotation Deformer during a temporary deform session. */
+    @CubismEditor(from = "5.0.00")
+    non-sealed interface RotationDeformerTarget extends DeformTarget {
+
+        /** Returns the Rotation Deformer's stable identifier. */
+        DeformerId id();
+
+        @Override
+        default ModelObjectId targetId() {
+            return new ModelObjectId(id().value());
+        }
+
+        @Override
+        default TargetKind kind() {
+            return TargetKind.ROTATION_DEFORMER;
+        }
+
+        /** Returns the Rotation Deformer's origin in canvas coordinates. */
+        Point2 origin();
+
+        /** Returns the Rotation Deformer's current rotation angle in degrees. */
+        float angleDegrees();
+
+        /** Returns the Rotation Deformer's current scale factor. */
+        float scale();
+
+        /**
+         * Applies a relative origin, angle, and scale delta from the current stroke baseline.
+         *
+         * @param originDelta canvas-space translation to add to the baseline origin
+         * @param angleDeltaDegrees rotation delta in degrees to add to the baseline angle
+         * @param scaleMultiplier positive multiplier applied to the baseline scale
+         */
+        void applyTransformDelta(Point2 originDelta, float angleDeltaDegrees, float scaleMultiplier);
     }
 
     /**

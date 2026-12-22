@@ -33,6 +33,16 @@ final class SessionGlues implements Glues {
     }
 
     @Override
+    public void remove(final Glue glue) {
+        host.guardedVoid(generation, () -> delegate.remove(host.unwrapGlue(generation, glue)));
+    }
+
+    @Override
+    public void remove(final GlueId id) {
+        host.guardedVoid(generation, () -> delegate.remove(id));
+    }
+
+    @Override
     public java.util.Optional<String> providerVersion() {
         return host.guarded(generation, delegate::providerVersion);
     }
@@ -40,8 +50,8 @@ final class SessionGlues implements Glues {
 
 final class SessionGlue implements Glue {
     private final DynamicCubismModelAccess host;
-    private final long generation;
-    private final Glue delegate;
+    final long generation;
+    final Glue delegate;
 
     SessionGlue(final DynamicCubismModelAccess host, final long generation, final Glue delegate) {
         this.host = Objects.requireNonNull(host, "host");
