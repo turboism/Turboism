@@ -4,6 +4,9 @@ import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.ui.window.TurboismWindowFactory;
 import java.awt.BorderLayout;
+import java.awt.CardLayout;
+import java.awt.Color;
+import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
@@ -13,14 +16,20 @@ import java.awt.GridBagLayout;
 import java.awt.Insets;
 import java.awt.Toolkit;
 import java.awt.datatransfer.StringSelection;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.net.URI;
 import java.text.MessageFormat;
+import java.time.Clock;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Consumer;
 import javax.swing.BorderFactory;
+import javax.swing.Box;
+import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
@@ -30,7 +39,10 @@ import javax.swing.JTable;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.ListSelectionModel;
+import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
+import javax.swing.Timer;
+import javax.swing.UIManager;
 import javax.swing.WindowConstants;
 import javax.swing.table.AbstractTableModel;
 
@@ -43,22 +55,61 @@ final class McpConnectionWindow {
     private static final int PROMPT_ROWS = 3;
     private static final int PROMPT_COLUMNS = 20;
     private static final int PROMPT_FIELD_WIDTH = 480;
+    private static final int COPY_FEEDBACK_DURATION_MS = 3_000;
+    private static final int EMPTY_MESSAGE_WRAP_WIDTH_PX = 360;
+    private static final int DARK_LUMA_THRESHOLD = 128;
+    private static final String CARD_TABLE = "table";
+    private static final String CARD_EMPTY = "empty";
+
+    private static final Color MUTED_LIGHT = new Color(0x5F6368);
+    private static final Color MUTED_DARK = new Color(0x9AA0A6);
+    private static final Color SUCCESS_LIGHT = new Color(0x1A7F37);
+    private static final Color SUCCESS_DARK = new Color(0x93D69A);
+    private static final Color WARNING_LIGHT = new Color(0x8A5A00);
+    private static final Color WARNING_DARK = new Color(0xFFD166);
+    private static final Color ERROR_LIGHT = new Color(0xB00020);
+    private static final Color ERROR_DARK = new Color(0xFFB4AB);
 
     private final PluginLocalization localization;
     private final PluginLogger logger;
+    private final Consumer<String> clipboardWriter;
+    private final Clock clock;
     private final JFrame frame;
+    private final JLabel unavailableBanner = new JLabel();
     private final JTextField endpoint = new JTextField();
     private final JTextField stdioConfig = new JTextField();
     private final JTextArea agentPrompt = new JTextArea(PROMPT_ROWS, PROMPT_COLUMNS);
+    private final JButton copyEndpoint = new JButton();
+    private final JButton copyStdioConfig = new JButton();
+    private final JButton copyAgentPrompt = new JButton();
+    private final JLabel copyFeedbackLabel = new JLabel(" ");
     private final HistoryModel history = new HistoryModel();
     private final JTable historyTable;
+    private final CardLayout historyCardLayout = new CardLayout();
+    private final JPanel historyCards = new JPanel(historyCardLayout);
+    private final JLabel lastRefreshedLabel = new JLabel(" ");
     private final JButton refresh = new JButton();
+    private volatile Timer copyFeedbackTimer;
     private java.util.function.Supplier<McpConnectionSnapshot> snapshot =
             () -> new McpConnectionSnapshot(null, null, List.of());
 
     McpConnectionWindow(final PluginLocalization localization, final PluginLogger logger) {
+        this(
+                localization,
+                logger,
+                text -> Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(text), null),
+                Clock.systemDefaultZone());
+    }
+
+    McpConnectionWindow(
+            final PluginLocalization localization,
+            final PluginLogger logger,
+            final Consumer<String> clipboardWriter,
+            final Clock clock) {
         this.localization = Objects.requireNonNull(localization, "localization");
         this.logger = Objects.requireNonNull(logger, "logger");
+        this.clipboardWriter = Objects.requireNonNull(clipboardWriter, "clipboardWriter");
+        this.clock = Objects.requireNonNull(clock, "clock");
         // JTable reads localized column names synchronously during construction.
         historyTable = new JTable(history);
         frame = TurboismWindowFactory.frame(localization.text("window.connection-title", "MCP Connection"));
@@ -85,12 +136,31 @@ final class McpConnectionWindow {
     }
 
     void dispose() {
+        stopCopyFeedbackTimer();
         frame.dispose();
+    }
+
+    /** Test seam: reports whether the copy-feedback clear timer is currently scheduled. */
+    boolean copyFeedbackTimerRunning() {
+        final Timer timer = copyFeedbackTimer;
+        return timer != null && timer.isRunning();
     }
 
     private void configure() {
         frame.setDefaultCloseOperation(WindowConstants.HIDE_ON_CLOSE);
         frame.setMinimumSize(new Dimension(760, 480));
+        frame.addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowClosing(final WindowEvent event) {
+                stopCopyFeedbackTimer();
+                copyFeedbackLabel.setText(" ");
+            }
+
+            @Override
+            public void windowClosed(final WindowEvent event) {
+                stopCopyFeedbackTimer();
+            }
+        });
         frame.setContentPane(content());
         frame.pack();
         frame.setLocationByPlatform(true);
@@ -116,26 +186,46 @@ final class McpConnectionWindow {
         root.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
         final JPanel credentials = new JPanel(new GridBagLayout());
         credentials.setBorder(BorderFactory.createTitledBorder(localization.text("section.connection", "Connection")));
+        final boolean dark = isDark(credentials);
         final GridBagConstraints constraints = new GridBagConstraints();
         constraints.insets = new Insets(4, 4, 4, 4);
         constraints.anchor = GridBagConstraints.WEST;
         constraints.fill = GridBagConstraints.HORIZONTAL;
+
+        unavailableBanner.setName("turboism-mcp.unavailable-banner");
+        unavailableBanner.setText(localization.text(
+                "status.server-unavailable",
+                "MCP server is currently unavailable. Restart or re-enable the MCP plugin, then click Refresh."));
+        unavailableBanner.setFont(unavailableBanner.getFont().deriveFont(Font.BOLD));
+        unavailableBanner.setForeground(dark ? WARNING_DARK : WARNING_LIGHT);
+        unavailableBanner.setVisible(false);
+        constraints.gridx = 0;
         constraints.gridy = 0;
-        addRow(
-                credentials,
-                constraints,
-                localization.text("label.endpoint", "Address"),
-                endpoint,
+        constraints.gridwidth = 3;
+        constraints.weightx = 1;
+        credentials.add(unavailableBanner, constraints);
+
+        constraints.gridy++;
+        configureCopyButton(
+                copyEndpoint,
+                "turboism-mcp.copy-endpoint",
                 localization.text("button.copy-endpoint", "Copy address"),
                 () -> copy(endpoint.getText(), "status.endpoint-copied"));
+        addRow(credentials, constraints, localization.text("label.endpoint", "Address"), endpoint, copyEndpoint);
+
         constraints.gridy++;
+        configureCopyButton(
+                copyStdioConfig,
+                "turboism-mcp.copy-stdio-config",
+                localization.text("button.copy-stdio-config", "Copy stdio config"),
+                () -> copy(stdioConfig.getText(), "status.stdio-config-copied"));
         addRow(
                 credentials,
                 constraints,
                 localization.text("label.stdio-config", "Stdio client config"),
                 stdioConfig,
-                localization.text("button.copy-stdio-config", "Copy stdio config"),
-                () -> copy(stdioConfig.getText(), "status.stdio-config-copied"));
+                copyStdioConfig);
+
         constraints.gridy++;
         constraints.gridx = 0;
         constraints.gridwidth = 1;
@@ -151,17 +241,37 @@ final class McpConnectionWindow {
         promptScroll.setPreferredSize(promptSize);
         promptScroll.setMinimumSize(promptSize);
         credentials.add(promptScroll, constraints);
-        final JButton copyPrompt = new JButton(localization.text("button.copy-agent-prompt", "Copy agent prompt"));
-        copyPrompt.addActionListener(ignored -> copy(agentPrompt.getText(), "status.agent-prompt-copied"));
+        configureCopyButton(
+                copyAgentPrompt,
+                "turboism-mcp.copy-agent-prompt",
+                localization.text("button.copy-agent-prompt", "Copy agent prompt"),
+                () -> copy(agentPrompt.getText(), "status.agent-prompt-copied"));
         constraints.gridx = 2;
         constraints.weightx = 0;
-        credentials.add(copyPrompt, constraints);
+        credentials.add(copyAgentPrompt, constraints);
+
+        constraints.gridy++;
+        constraints.gridx = 0;
+        constraints.gridwidth = 3;
+        constraints.weightx = 1;
+        copyFeedbackLabel.setName("turboism-mcp.copy-feedback");
+        credentials.add(copyFeedbackLabel, constraints);
 
         final JPanel historyPanel = new JPanel(new BorderLayout(6, 6));
         historyPanel.setBorder(
                 BorderFactory.createTitledBorder(localization.text("section.history", "Connection history")));
-        historyPanel.add(new JScrollPane(historyTable), BorderLayout.CENTER);
-        final JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
+        final JScrollPane historyScroll = new JScrollPane(historyTable);
+        historyScroll.setName("turboism-mcp.history-scroll");
+        historyCards.setName("turboism-mcp.history-cards");
+        historyCards.add(historyScroll, CARD_TABLE);
+        historyCards.add(createHistoryEmptyState(dark), CARD_EMPTY);
+        historyCardLayout.show(historyCards, CARD_EMPTY);
+        historyPanel.add(historyCards, BorderLayout.CENTER);
+
+        lastRefreshedLabel.setName("turboism-mcp.last-refreshed");
+        lastRefreshedLabel.setForeground(dark ? MUTED_DARK : MUTED_LIGHT);
+        final JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        actions.add(lastRefreshedLabel);
         actions.add(refresh);
         historyPanel.add(actions, BorderLayout.SOUTH);
 
@@ -170,13 +280,58 @@ final class McpConnectionWindow {
         return root;
     }
 
+    private JPanel createHistoryEmptyState(final boolean dark) {
+        final JLabel title = new JLabel(
+                wrapCentered(localization.text("history.empty.title", "No MCP connections yet")),
+                SwingConstants.CENTER);
+        title.setName("turboism-mcp.history-empty-title");
+        title.setAlignmentX(Component.CENTER_ALIGNMENT);
+        title.setFont(title.getFont().deriveFont(Font.BOLD, 13f));
+        title.setForeground(dark ? MUTED_DARK : MUTED_LIGHT);
+
+        final JLabel guidance = new JLabel(
+                wrapCentered(localization.text(
+                        "history.empty.guidance",
+                        "Copy the stdio client config or agent prompt above to connect an MCP client, then click"
+                                + " Refresh.")),
+                SwingConstants.CENTER);
+        guidance.setName("turboism-mcp.history-empty-guidance");
+        guidance.setAlignmentX(Component.CENTER_ALIGNMENT);
+        guidance.setForeground(dark ? MUTED_DARK : MUTED_LIGHT);
+
+        final JPanel stack = new JPanel();
+        stack.setOpaque(false);
+        stack.setLayout(new BoxLayout(stack, BoxLayout.Y_AXIS));
+        stack.setBorder(BorderFactory.createEmptyBorder(24, 24, 24, 24));
+        stack.add(title);
+        stack.add(Box.createVerticalStrut(6));
+        stack.add(guidance);
+
+        final JPanel emptyCard = new JPanel(new GridBagLayout());
+        emptyCard.setName("turboism-mcp.history-empty");
+        final GridBagConstraints gbc = new GridBagConstraints();
+        gbc.gridx = 0;
+        gbc.gridy = 0;
+        gbc.anchor = GridBagConstraints.CENTER;
+        gbc.insets = new Insets(12, 12, 12, 12);
+        emptyCard.add(stack, gbc);
+        return emptyCard;
+    }
+
+    private static void configureCopyButton(
+            final JButton button, final String name, final String text, final Runnable copy) {
+        button.setName(name);
+        button.setText(text);
+        button.setEnabled(false);
+        button.addActionListener(ignored -> copy.run());
+    }
+
     private static void addRow(
             final JPanel panel,
             final GridBagConstraints constraints,
             final String label,
             final JTextField value,
-            final String buttonText,
-            final Runnable copy) {
+            final JButton button) {
         constraints.gridx = 0;
         constraints.gridwidth = 1;
         constraints.weightx = 0;
@@ -184,8 +339,6 @@ final class McpConnectionWindow {
         constraints.gridx = 1;
         constraints.weightx = 1;
         panel.add(value, constraints);
-        final JButton button = new JButton(buttonText);
-        button.addActionListener(ignored -> copy.run());
         constraints.gridx = 2;
         constraints.weightx = 0;
         panel.add(button, constraints);
@@ -193,22 +346,66 @@ final class McpConnectionWindow {
 
     private void refresh() {
         final McpConnectionSnapshot current = snapshot.get();
-        endpoint.setText(current.endpoint() == null ? "" : current.endpoint().toString());
-        stdioConfig.setText(current.stdioConfig() == null ? "" : current.stdioConfig());
-        agentPrompt.setText(agentPrompt(localization, current));
+        final String endpointText =
+                current.endpoint() == null ? "" : current.endpoint().toString();
+        final String stdioText = current.stdioConfig() == null ? "" : current.stdioConfig();
+        final String promptText = agentPrompt(localization, current);
+        endpoint.setText(endpointText);
+        stdioConfig.setText(stdioText);
+        agentPrompt.setText(promptText);
         endpoint.setCaretPosition(0);
         stdioConfig.setCaretPosition(0);
         agentPrompt.setCaretPosition(0);
+
+        final boolean unavailable = endpointText.isBlank() || stdioText.isBlank();
+        unavailableBanner.setVisible(unavailable);
+        copyEndpoint.setEnabled(!endpointText.isBlank());
+        copyStdioConfig.setEnabled(!stdioText.isBlank());
+        copyAgentPrompt.setEnabled(!promptText.isBlank());
+
         history.replace(current.history());
+        historyCardLayout.show(historyCards, current.history().isEmpty() ? CARD_EMPTY : CARD_TABLE);
+        lastRefreshedLabel.setText(formatMessage(
+                localization, "status.last-refreshed", "Last refreshed: {0}", TIME.format(clock.instant())));
+        frame.getContentPane().revalidate();
+        frame.getContentPane().repaint();
     }
 
     private void copy(final String value, final String statusKey) {
         if (value == null || value.isBlank()) return;
         try {
-            Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(value), null);
-            logger.info(copyStatus(statusKey));
+            clipboardWriter.accept(value);
+            final String status = copyStatus(statusKey);
+            logger.info(status);
+            showCopyFeedback(status, false);
         } catch (RuntimeException failure) {
             logger.warn("MCP connection copy failed safely");
+            showCopyFeedback(
+                    localization.text(
+                            "status.copy-failed",
+                            "Could not copy to the clipboard. Select and copy the value manually."),
+                    true);
+        }
+    }
+
+    private void showCopyFeedback(final String message, final boolean error) {
+        final boolean dark = isDark(copyFeedbackLabel);
+        copyFeedbackLabel.setForeground(
+                error ? (dark ? ERROR_DARK : ERROR_LIGHT) : (dark ? SUCCESS_DARK : SUCCESS_LIGHT));
+        copyFeedbackLabel.setText(message);
+        Timer timer = copyFeedbackTimer;
+        if (timer == null) {
+            timer = new Timer(COPY_FEEDBACK_DURATION_MS, ignored -> copyFeedbackLabel.setText(" "));
+            timer.setRepeats(false);
+            copyFeedbackTimer = timer;
+        }
+        timer.restart();
+    }
+
+    private void stopCopyFeedbackTimer() {
+        final Timer timer = copyFeedbackTimer;
+        if (timer != null) {
+            timer.stop();
         }
     }
 
@@ -229,18 +426,66 @@ final class McpConnectionWindow {
         final String address =
                 current.endpoint() == null ? "" : current.endpoint().toString();
         final String stdio = current.stdioConfig() == null ? "" : current.stdioConfig();
-        final String key = "prompt.agent";
+        if (address.isBlank() || stdio.isBlank()) {
+            return "";
+        }
+        return formatMessage(
+                messages,
+                "prompt.agent",
+                "This is the Turboism MCP server. Recommended client config (stdio, token auto-supplied): "
+                        + "{1}. Direct HTTP endpoint: {0} — mutating tools and session close require "
+                        + "Authorization: Bearer <mcp.token contents>; read-only calls need no credentials.",
+                address,
+                stdio);
+    }
+
+    private static String formatMessage(
+            final PluginLocalization messages,
+            final String key,
+            final String fallbackPattern,
+            final Object... arguments) {
         if (messages.isAvailable() && messages.contains(key)) {
-            final String value = messages.format(key, address, stdio);
+            final String value = messages.format(key, arguments);
             if (value != null && !value.isBlank() && !key.equals(value) && !("⟦" + key + "⟧").equals(value)) {
                 return value;
             }
         }
-        return MessageFormat.format(
-                "This is the Turboism MCP server. Recommended client config (stdio, token auto-supplied): "
-                        + "{1}. Direct HTTP endpoint: {0} — mutating tools and session close require "
-                        + "Authorization: Bearer <mcp.token contents>; read-only calls need no credentials.",
-                address, stdio);
+        return MessageFormat.format(fallbackPattern, arguments);
+    }
+
+    private static boolean isDark(final Component component) {
+        Color surface = component != null ? component.getBackground() : null;
+        if (surface == null) {
+            surface = UIManager.getColor("Panel.background");
+        }
+        if (surface == null) {
+            return false;
+        }
+        return (surface.getRed() * 299 + surface.getGreen() * 587 + surface.getBlue() * 114) / 1_000
+                < DARK_LUMA_THRESHOLD;
+    }
+
+    private static String wrapCentered(final String text) {
+        return "<html><div style='text-align:center;width:" + EMPTY_MESSAGE_WRAP_WIDTH_PX + "px;'>"
+                + escapeHtml(text)
+                + "</div></html>";
+    }
+
+    private static String escapeHtml(final String value) {
+        if (value == null || value.isEmpty()) return "";
+        final StringBuilder escaped = new StringBuilder(value.length());
+        for (int index = 0; index < value.length(); index++) {
+            final char ch = value.charAt(index);
+            switch (ch) {
+                case '&' -> escaped.append("&amp;");
+                case '<' -> escaped.append("&lt;");
+                case '>' -> escaped.append("&gt;");
+                case '"' -> escaped.append("&quot;");
+                case '\'' -> escaped.append("&#39;");
+                default -> escaped.append(ch);
+            }
+        }
+        return escaped.toString();
     }
 
     record McpConnectionSnapshot(URI endpoint, String stdioConfig, List<McpConnectionHistory.Entry> history) {

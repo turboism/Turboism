@@ -142,9 +142,10 @@ public final class AnimationBakingBridge {
     private static final Map<Object, BakeFrameState> FRAME_STATES = new IdentityHashMap<>();
     private static final Map<Object, Map<Object, Object>> TRACK_LOOKUP_CACHE = new IdentityHashMap<>();
     private static final Map<Object, Map<Object, Object>> CURVE_LOOKUP_CACHE = new IdentityHashMap<>();
-    private static final Map<Class<?>, Method> REPAINT_METHOD_CACHE = new ConcurrentHashMap<>();
+    private static final Object MISSING_REPAINT_METHOD = new Object();
+    private static final Map<Class<?>, Object> REPAINT_METHOD_CACHE = new ConcurrentHashMap<>();
 
-    private static volatile Consumer<Object> postBakeFlushHandler = AnimationBakingBridge::invokeRepaintSafely;
+    private static volatile Predicate<Object> postBakeFlushHandler = AnimationBakingBridge::invokeRepaintSafely;
 
     private AnimationBakingBridge() {}
 
@@ -533,7 +534,12 @@ public final class AnimationBakingBridge {
      * @param handler flush callback invoked once per suppressed component when baking exits
      */
     public static void setPostBakeFlushHandler(final Consumer<Object> handler) {
-        postBakeFlushHandler = handler == null ? AnimationBakingBridge::invokeRepaintSafely : handler;
+        postBakeFlushHandler = handler == null
+                ? AnimationBakingBridge::invokeRepaintSafely
+                : component -> {
+                    handler.accept(component);
+                    return true;
+                };
     }
 
     /** Returns an immutable diagnostic snapshot of bridge counters. */
@@ -677,11 +683,12 @@ public final class AnimationBakingBridge {
             CURVE_LOOKUP_CACHE.clear();
         }
         if (toFlush.length > 0) {
-            final Consumer<Object> handler = postBakeFlushHandler;
+            final Predicate<Object> handler = postBakeFlushHandler;
             for (final Object component : toFlush) {
                 try {
-                    handler.accept(component);
-                    REPAINTS_FLUSHED.incrementAndGet();
+                    if (handler.test(component)) {
+                        REPAINTS_FLUSHED.incrementAndGet();
+                    }
                 } catch (final Throwable failure) {
                     FatalErrors.rethrowIfFatal(failure);
                     BRIDGE_FAILURES.incrementAndGet();
@@ -690,25 +697,28 @@ public final class AnimationBakingBridge {
         }
     }
 
-    private static void invokeRepaintSafely(final Object component) {
+    private static boolean invokeRepaintSafely(final Object component) {
         if (component == null) {
-            return;
+            return false;
         }
         try {
-            final Method repaint = REPAINT_METHOD_CACHE.computeIfAbsent(component.getClass(), cls -> {
+            final Object cached = REPAINT_METHOD_CACHE.computeIfAbsent(component.getClass(), cls -> {
                 try {
-                    final Method method = cls.getMethod("repaint");
-                    return method;
+                    return cls.getMethod("repaint");
                 } catch (final NoSuchMethodException ignored) {
-                    return null;
+                    return MISSING_REPAINT_METHOD;
                 }
             });
-            if (repaint != null) {
-                repaint.invoke(component);
+            if (!(cached instanceof Method repaint)) {
+                BRIDGE_FAILURES.incrementAndGet();
+                return false;
             }
+            repaint.invoke(component);
+            return true;
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             BRIDGE_FAILURES.incrementAndGet();
+            return false;
         }
     }
 

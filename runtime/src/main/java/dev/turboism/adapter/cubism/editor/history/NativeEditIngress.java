@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.LongAdder;
+import java.util.function.Consumer;
 
 /**
  * Publishes host-performed Editor edits as semantic lifecycle facts.
@@ -56,6 +57,7 @@ public final class NativeEditIngress implements AutoCloseable {
     private final NativeHistoryDecoderRegistry decoders = new NativeHistoryDecoderRegistry();
     private final NativeUndoIngressObserver observer;
     private final HistoryLifecycleEvents historyEvents;
+    private final Consumer<HistoryEntryDetail> observedDetailConsumer;
     private final CanvasMoveGesture canvasMoveGesture;
     private final LongAdder published = new LongAdder();
 
@@ -99,10 +101,21 @@ public final class NativeEditIngress implements AutoCloseable {
             final Publisher publisher,
             final Runnable onNotification,
             final HistoryLifecycleEvents historyEvents) {
+        this(resolver, manager, publisher, onNotification, historyEvents, detail -> {});
+    }
+
+    NativeEditIngress(
+            final VerifiedMemberResolver resolver,
+            final Object manager,
+            final Publisher publisher,
+            final Runnable onNotification,
+            final HistoryLifecycleEvents historyEvents,
+            final Consumer<HistoryEntryDetail> observedDetailConsumer) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.manager = Objects.requireNonNull(manager, "manager");
         this.publisher = Objects.requireNonNull(publisher, "publisher");
         this.historyEvents = Objects.requireNonNull(historyEvents, "historyEvents");
+        this.observedDetailConsumer = Objects.requireNonNull(observedDetailConsumer, "observedDetailConsumer");
         this.canvasMoveGesture = new CanvasMoveGesture(resolver);
         this.observer = new NativeUndoIngressObserver(
                 this.resolver,
@@ -183,7 +196,6 @@ public final class NativeEditIngress implements AutoCloseable {
                         .isPresent()
                 ? HistoryLifecycleEvent.Kind.TRANSACTION
                 : HistoryLifecycleEvent.Kind.RECORD;
-        historyEvents.before(kind, Optional.empty());
         try {
             acceptCommit(event);
         } finally {
@@ -218,6 +230,9 @@ public final class NativeEditIngress implements AutoCloseable {
         final NativeHistoryOperations.Resolution resolution = NativeHistoryOperations.resolve(detail);
         diagnose(tip, decoded, detail, resolution);
         publish(resolution.operation(), CubismOperationOrigin.HOST_UI, resolution.subjectId(), event.label());
+        if (detail != null) {
+            observedDetailConsumer.accept(detail);
+        }
     }
 
     /**

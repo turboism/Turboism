@@ -73,9 +73,11 @@ jobs:
           path: build/signing-input
 
       - name: Restore the verified payload layout
+        env:
+          SOURCE_SHA: ${{ inputs.source_sha }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "${{ inputs.source_sha }}"
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
           test -d build/signing-input/windows-installer/dist
           test -d build/signing-input/windows-installer/staging
           test -f build/signing-input/windows-installer/generated/framework-payload-inventory.json
@@ -101,9 +103,23 @@ jobs:
           # The workflow inputs must agree with the run itself, not only with the receipt.
           test "$SOURCE_SHA" = "$GITHUB_SHA"
           test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
-          case "$CHANNEL" in stable|beta) ;; *)
-            echo '::error::Only Stable and Beta candidates are signed; Nightly incremental is unsupported.'
-            exit 1 ;;
+          case "$CHANNEL" in
+            stable)
+              [[ "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || {
+                echo '::error::Stable candidate version must be X.Y.Z.'
+                exit 1
+              }
+              ;;
+            beta)
+              [[ "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-(alpha|beta|rc)\.(0|[1-9][0-9]*)$ ]] || {
+                echo '::error::Beta candidate version must be X.Y.Z-(alpha|beta|rc).N.'
+                exit 1
+              }
+              ;;
+            *)
+              echo '::error::Only Stable and Beta candidates are signed; Nightly incremental is unsupported.'
+              exit 1
+              ;;
           esac
           python3 - "$SOURCE_SHA" "$VERSION" "$CHANNEL" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" <<'PY'
           import json, sys
@@ -154,13 +170,15 @@ jobs:
       - name: Sign the audited payload with the short-lived release key
         env:
           FRAMEWORK_UPDATE_SIGNING_KEY_B64: ${{ secrets.FRAMEWORK_UPDATE_SIGNING_KEY_B64 }}
+          CHANNEL: ${{ inputs.channel }}
+          KEY_ID: ${{ steps.identity.outputs.key_id }}
+          MINIMUM_UPDATER: ${{ steps.identity.outputs.minimum_updater }}
         run: |
           set -euo pipefail
           test -n "$FRAMEWORK_UPDATE_SIGNING_KEY_B64" || {
             echo '::error::The protected signing environment has no framework signing key.'
             exit 1
           }
-          CHANNEL="${{ inputs.channel }}"
           EVIDENCE=()
           if [ "$CHANNEL" = stable ]; then
             EVIDENCE=(--evidence build/release-orchestrator/candidate.json)
@@ -172,19 +190,24 @@ jobs:
             --identity build/release-orchestrator/build-identity.json \
             --inventory build/windows-installer/generated/framework-payload-inventory.json \
             "${EVIDENCE[@]}" \
-            --key-id "${{ steps.identity.outputs.key_id }}" \
+            --key-id "$KEY_ID" \
             --private-key-env FRAMEWORK_UPDATE_SIGNING_KEY_B64 \
-            --minimum-updater "${{ steps.identity.outputs.minimum_updater }}" \
+            --minimum-updater "$MINIMUM_UPDATER" \
             --output build/release-orchestrator/framework-update
 
       - name: Re-package the final package with the signed bootstrap documents
+        env:
+          VERSION: ${{ inputs.version }}
         run: |
-          bash packaging/windows-installer/assemble-release.sh "${{ inputs.version }}" \
+          bash packaging/windows-installer/assemble-release.sh "$VERSION" \
             --skip-gradle \
             --bootstrap-receipt-dir build/release-orchestrator/framework-update
           ( cd build/windows-installer/dist && sha256sum -c *.sha256 )
 
       - name: Prove the final payload matches the signature
+        env:
+          VERSION: ${{ inputs.version }}
+          CHANNEL: ${{ inputs.channel }}
         run: |
           python3 scripts/release/prepare-framework-release.py verify \
             --dist build/windows-installer/dist \
@@ -193,21 +216,24 @@ jobs:
             --identity build/release-orchestrator/build-identity.json \
             --evidence-output build/release-orchestrator/framework-bootstrap-evidence.json
           python3 scripts/release/verify-release.py \
-            --version "${{ inputs.version }}" \
-            --channel "${{ inputs.channel }}" \
+            --version "$VERSION" \
+            --channel "$CHANNEL" \
             --dist build/windows-installer/dist \
             --release-plugins packaging/release-plugins.txt \
             --windows-stage build/windows-installer/staging \
             --manifest-output build/release-orchestrator/framework-artifacts.json
 
       - name: Refresh only the candidate artifact digests
+        env:
+          VERSION: ${{ inputs.version }}
+          CHANNEL: ${{ inputs.channel }}
         run: |
           python3 scripts/release/prepare-framework-release.py refresh-evidence \
             --source-root "$GITHUB_WORKSPACE" \
             --dist build/windows-installer/dist \
             --bundle build/release-orchestrator \
-            --version "${{ inputs.version }}" \
-            --channel "${{ inputs.channel }}"
+            --version "$VERSION" \
+            --channel "$CHANNEL"
 
       - name: Upload the signed candidate payload
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -228,10 +254,16 @@ jobs:
           if-no-files-found: error
 
       - name: Report the signed package identity
+        env:
+          CHANNEL: ${{ inputs.channel }}
+          VERSION: ${{ inputs.version }}
+          SOURCE_SHA: ${{ inputs.source_sha }}
+          KEY_ID: ${{ steps.identity.outputs.key_id }}
+          MINIMUM_UPDATER: ${{ steps.identity.outputs.minimum_updater }}
         run: |
           {
             echo '## Framework update documents signed into the candidate package'
-            echo "Channel: ${{ inputs.channel }}; version: ${{ inputs.version }}; source: ${{ inputs.source_sha }}"
-            echo "Key id: ${{ steps.identity.outputs.key_id }}; minimum updater: ${{ steps.identity.outputs.minimum_updater }}"
+            echo "Channel: $CHANNEL; version: $VERSION; source: $SOURCE_SHA"
+            echo "Key id: $KEY_ID; minimum updater: $MINIMUM_UPDATER"
             echo 'The promotion workflow still performs no rebuild; the feed admission remains a separate explicit dispatch.'
           } >> "$GITHUB_STEP_SUMMARY"

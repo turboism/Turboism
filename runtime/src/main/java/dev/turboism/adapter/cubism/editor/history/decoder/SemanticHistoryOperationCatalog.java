@@ -37,6 +37,8 @@ public final class SemanticHistoryOperationCatalog {
             object("ART_MESH", "keyforms", ValueKind.INTEGER),
             object("ART_MESH", "labelColor", ValueKind.COLOR),
             object("PARAMETER", "value", ValueKind.NUMBER),
+            object("PARAMETER_GROUP", "labelColor", ValueKind.COLOR),
+            form("PART", "opacity", ValueKind.NUMBER),
             object("PART", "name", ValueKind.TEXT),
             object("PART", "visible", ValueKind.BOOLEAN),
             object("PART", "locked", ValueKind.BOOLEAN),
@@ -98,23 +100,62 @@ public final class SemanticHistoryOperationCatalog {
     }
 
     /**
-     * Calculates whether the pair is an admitted appearance channel.
-     *
-     * <p>Appearance means a form-scoped scalar fact: opacity, draw order and the two colours. A
-     * geometry channel such as vertex positions is form-scoped as well, so geometry is excluded by
-     * its value kind rather than by scope — which is what keeps a move or a mesh edit from ever
-     * being reported as a colour change. An object-scoped fact such as a name is excluded by scope,
-     * not by kind, so the two exclusions are deliberately separate.</p>
+     * Calculates whether the pair is an admitted form-scoped colour channel ({@code multiplyColor}
+     * or {@code screenColor}).
      *
      * @param targetType the projected target type
      * @param property   the projected property name
-     * @return whether an appearance change on this channel is a fact the runtime trusts
+     * @return whether this channel carries a form-scoped colour change
      */
-    public static boolean isAppearanceChannel(final String targetType, final String property) {
+    public static boolean isColorChannel(final String targetType, final String property) {
         return descriptor(targetType, property)
                 .filter(Descriptor::formScoped)
-                .filter(descriptor -> descriptor.valueKind() != ValueKind.BOUNDED_COLLECTION)
+                .filter(descriptor -> descriptor.valueKind() == ValueKind.COLOR)
                 .isPresent();
+    }
+
+    /**
+     * Calculates whether the pair is an admitted form-scoped opacity channel.
+     *
+     * @param targetType the projected target type
+     * @param property   the projected property name
+     * @return whether this channel carries an opacity change
+     */
+    public static boolean isOpacityChannel(final String targetType, final String property) {
+        return "opacity".equals(property)
+                && descriptor(targetType, property)
+                        .filter(Descriptor::formScoped)
+                        .filter(descriptor -> descriptor.valueKind() == ValueKind.NUMBER)
+                        .isPresent();
+    }
+
+    /**
+     * Calculates whether the pair is an admitted form-scoped draw-order channel.
+     *
+     * @param targetType the projected target type
+     * @param property   the projected property name
+     * @return whether this channel carries a draw-order change
+     */
+    public static boolean isDrawOrderChannel(final String targetType, final String property) {
+        return "drawOrder".equals(property)
+                && descriptor(targetType, property)
+                        .filter(Descriptor::formScoped)
+                        .filter(descriptor -> descriptor.valueKind() == ValueKind.INTEGER)
+                        .isPresent();
+    }
+
+    /**
+     * Calculates whether the pair is an admitted appearance colour channel.
+     *
+     * <p>Opacity and draw order are classified separately via {@link #isOpacityChannel} and
+     * {@link #isDrawOrderChannel} so they are never misclassified as colour changes.</p>
+     *
+     * @param targetType the projected target type
+     * @param property   the projected property name
+     * @return whether this channel carries a form-scoped colour change
+     */
+    public static boolean isAppearanceChannel(final String targetType, final String property) {
+        return isColorChannel(targetType, property);
     }
 
     private static Map.Entry<Key, Descriptor> form(

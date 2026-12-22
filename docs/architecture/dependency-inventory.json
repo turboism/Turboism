@@ -809,6 +809,10 @@
       ],
       [
         "dev.turboism.i18n",
+        "dev.turboism.core"
+      ],
+      [
+        "dev.turboism.i18n",
         "dev.turboism.internal"
       ],
       [

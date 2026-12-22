@@ -1,25 +1,31 @@
 package dev.turboism.pluginmanagement;
 
+import dev.turboism.core.io.ConfinedPaths;
 import dev.turboism.core.io.DurableFile;
-import dev.turboism.core.io.PublishGuard;
 import java.io.IOException;
 import java.nio.file.Files;
-import java.nio.file.LinkOption;
 import java.nio.file.Path;
-import java.nio.file.attribute.BasicFileAttributes;
 import java.util.Objects;
 
 /** Minimal confined filesystem guard for Runtime-owned plugin state. */
 final class ConfinedPluginFiles {
     private final Path home;
-    private final AttributeReader reader;
+    private final ConfinedPaths.AncestorProbe probe;
+    private final ConfinedPaths.AttributeReader reader;
 
     ConfinedPluginFiles(final Path requestedHome) {
-        this(requestedHome, ConfinedPluginFiles::attributes);
+        this(requestedHome, ConfinedPaths.SYSTEM_PROBE);
+    }
+
+    ConfinedPluginFiles(final Path requestedHome, final ConfinedPaths.AncestorProbe probe) {
+        home = ConfinedPaths.normalize(requestedHome);
+        this.probe = Objects.requireNonNull(probe, "probe");
+        this.reader = null;
     }
 
     ConfinedPluginFiles(final Path requestedHome, final AttributeReader reader) {
-        home = requestedHome.toAbsolutePath().normalize();
+        home = ConfinedPaths.normalize(requestedHome);
+        this.probe = ConfinedPaths.SYSTEM_PROBE;
         this.reader = Objects.requireNonNull(reader, "reader");
     }
 
@@ -29,8 +35,10 @@ final class ConfinedPluginFiles {
         final Path parent = path.getParent();
         if (parent == null) throw new IOException("path has no parent");
         Files.createDirectories(parent);
-        rejectLinks(parent);
-        return new ParentIdentity(parent, reader.read(parent), reader);
+        final ConfinedPaths.ParentIdentity identity = reader == null
+                ? ConfinedPaths.captureParent(home, parent, probe)
+                : ConfinedPaths.captureParent(home, parent, reader);
+        return new ParentIdentity(identity);
     }
 
     /** Publishes {@code bytes} at {@code target} through the durable-write module. */
@@ -63,60 +71,29 @@ final class ConfinedPluginFiles {
     }
 
     Path confined(final Path requested) throws IOException {
-        final Path path = requested.toAbsolutePath().normalize();
-        if (!path.startsWith(home)) throw new IOException("path escaped Turboism home");
-        return path;
+        return ConfinedPaths.confine(home, requested);
     }
 
     void rejectLinks(final Path requested) throws IOException {
-        Path path = confined(requested);
-        while (true) {
-            if (Files.exists(path, LinkOption.NOFOLLOW_LINKS) && Files.isSymbolicLink(path)) {
-                throw new IOException("symbolic link rejected");
-            }
-            if (path.equals(home)) return;
-            path = path.getParent();
-            if (path == null) throw new IOException("path escaped Turboism home");
-        }
+        ConfinedPaths.rejectSymlinkChain(home, requested, probe);
     }
 
     /** A replace-or-create-once handle that rechecks the parent identity across the rename. */
     private DurableFile publication(final Path target, final ParentIdentity parent, final boolean replace) {
-        return (replace ? DurableFile.at(target) : DurableFile.createOnce(target)).guardedBy(identityGuard(parent));
-    }
-
-    private PublishGuard identityGuard(final ParentIdentity parent) {
-        return new PublishGuard() {
-            @Override
-            public void beforePublish(final Path staged, final Path target) throws IOException {
-                rejectLinks(staged);
-                parent.verify();
-            }
-
-            @Override
-            public void afterPublish(final Path staged, final Path target) throws IOException {
-                parent.verify();
-            }
-        };
-    }
-
-    private static BasicFileAttributes attributes(final Path path) throws IOException {
-        return Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+        return (replace ? DurableFile.at(target) : DurableFile.createOnce(target))
+                .guardedBy(ConfinedPaths.publishGuard(parent.delegate()));
     }
 
     @FunctionalInterface
-    interface AttributeReader {
-        BasicFileAttributes read(Path path) throws IOException;
-    }
+    interface AttributeReader extends ConfinedPaths.AttributeReader {}
 
-    record ParentIdentity(Path path, BasicFileAttributes attributes, AttributeReader reader) {
+    record ParentIdentity(ConfinedPaths.ParentIdentity delegate) {
+        Path path() {
+            return delegate.path();
+        }
+
         void verify() throws IOException {
-            if (Files.isSymbolicLink(path)) throw new IOException("parent became symbolic link");
-            final BasicFileAttributes current = reader.read(path);
-            final Object expectedKey = attributes.fileKey();
-            if (!current.isDirectory() || (expectedKey != null && !Objects.equals(expectedKey, current.fileKey()))) {
-                throw new IOException("parent identity changed");
-            }
+            delegate.verify();
         }
     }
 }

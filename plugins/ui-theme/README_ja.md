@@ -76,6 +76,7 @@ interface: none
 | `turboism.file.write` | `application` | サイズが制限されたテーマアーカイブをアトミックに保存、削除、エクスポートします。 |
 | `turboism.ui.status.notify` | `application` | テーマパッケージの状態、インポート進行状況、外観適用結果を表示します。 |
 | `turboism.ui.appearance.modify` | `application` | セマンティック外観サービスを通じて、レビュー済みの組み込みテーマを適用または復元します。 |
+| `turboism.process.run` | `application` | 検証済みの HTTP/HTTPS テーマ作者 URL をシステム既定のブラウザーで開きます。 |
 
 ## プライバシーとデータ
 

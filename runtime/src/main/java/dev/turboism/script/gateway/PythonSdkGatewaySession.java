@@ -38,6 +38,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import javax.swing.SwingUtilities;
 
 /**
  * Permission-scoped, EDT-safe gateway session bridging one out-of-process Python execution or
@@ -63,6 +64,9 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
     /** Default bounded timeout for a single UI-thread marshaled SDK operation. */
     public static final Duration DEFAULT_UI_TIMEOUT = Duration.ofSeconds(15);
 
+    /** Default bounded timeout for a synchronous Java-to-Python callback round-trip. */
+    public static final Duration DEFAULT_CALLBACK_TIMEOUT = Duration.ofSeconds(10);
+
     /** Maximum operations allowed inside a single deferred-commit transaction batch. */
     public static final int MAX_TRANSACTION_BATCH_OPS = 16_384;
 
@@ -80,10 +84,11 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
     private final SharedMemoryArena sharedMemory;
     private final CallbackSender callbackSender;
     private final Duration uiTimeout;
+    private final Duration callbackTimeout;
     private final long rootContextHandleId;
     private final ThreadLocal<Boolean> activeUiTurn = ThreadLocal.withInitial(() -> Boolean.FALSE);
 
-    /** Reverse callback sink used to push asynchronous callback/event frames to the Python worker. */
+    /** Reverse callback sink used to push asynchronous or synchronous callback frames to the Python worker. */
     @FunctionalInterface
     public interface CallbackSender {
         /**
@@ -94,6 +99,26 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
          * @param wireArgs serialized wire arguments
          */
         void sendAsyncCallback(int callbackId, long rootContextHandleId, List<Object> wireArgs);
+
+        /**
+         * Dispatches a reverse callback invocation synchronously to the Python worker and waits
+         * up to {@code timeout} for the correlated {@code CBR} response.
+         *
+         * @param callbackId Python-registered callback identifier
+         * @param rootContextHandleId root {@link PluginContext} handle ID for thread binding
+         * @param wireArgs serialized wire arguments
+         * @param timeout strict per-call wait timeout
+         * @return raw wire return value from Python
+         * @throws Exception if the callback fails, times out, or the worker disconnects
+         */
+        default Object sendSyncCallback(
+                final int callbackId,
+                final long rootContextHandleId,
+                final List<Object> wireArgs,
+                final Duration timeout)
+                throws Exception {
+            throw new UnsupportedOperationException("Synchronous Python callbacks are not supported");
+        }
     }
 
     /**
@@ -105,7 +130,7 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
      * @param handles shared handle registry (bucket must already be opened for {@code ownerId})
      * @param dispatcher compile-time generated SDK dispatch table
      * @param sharedMemory optional session shared-memory arena for zero-copy numerical buffers
-     * @param callbackSender sink for asynchronous reverse callbacks
+     * @param callbackSender sink for reverse callbacks
      * @param uiTimeout bounded UI-thread wait timeout
      */
     public PythonSdkGatewaySession(
@@ -117,6 +142,41 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             final SharedMemoryArena sharedMemory,
             final CallbackSender callbackSender,
             final Duration uiTimeout) {
+        this(
+                ownerId,
+                callerContext,
+                allowedPermissions,
+                handles,
+                dispatcher,
+                sharedMemory,
+                callbackSender,
+                uiTimeout,
+                DEFAULT_CALLBACK_TIMEOUT);
+    }
+
+    /**
+     * Creates a gateway session with an explicit synchronous callback timeout.
+     *
+     * @param ownerId handle registry bucket owner identifier
+     * @param callerContext calling plugin's context
+     * @param allowedPermissions narrowed script permissions, or {@code null} to inherit full caller permissions
+     * @param handles shared handle registry (bucket must already be opened for {@code ownerId})
+     * @param dispatcher compile-time generated SDK dispatch table
+     * @param sharedMemory optional session shared-memory arena for zero-copy numerical buffers
+     * @param callbackSender sink for reverse callbacks
+     * @param uiTimeout bounded UI-thread wait timeout
+     * @param callbackTimeout strict per-call timeout for synchronous non-void Python callbacks
+     */
+    public PythonSdkGatewaySession(
+            final String ownerId,
+            final PluginContext callerContext,
+            final Set<String> allowedPermissions,
+            final ObjectHandleRegistry handles,
+            final SdkDispatchTable dispatcher,
+            final SharedMemoryArena sharedMemory,
+            final CallbackSender callbackSender,
+            final Duration uiTimeout,
+            final Duration callbackTimeout) {
         this.ownerId = Objects.requireNonNull(ownerId, "ownerId");
         Objects.requireNonNull(callerContext, "callerContext");
         this.handles = Objects.requireNonNull(handles, "handles");
@@ -124,8 +184,12 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         this.sharedMemory = sharedMemory;
         this.callbackSender = Objects.requireNonNull(callbackSender, "callbackSender");
         this.uiTimeout = Objects.requireNonNull(uiTimeout, "uiTimeout");
+        this.callbackTimeout = Objects.requireNonNull(callbackTimeout, "callbackTimeout");
         if (uiTimeout.isZero() || uiTimeout.isNegative()) {
             throw new IllegalArgumentException("uiTimeout must be positive");
+        }
+        if (callbackTimeout.isZero() || callbackTimeout.isNegative()) {
+            throw new IllegalArgumentException("callbackTimeout must be positive");
         }
         final Set<String> callerGranted = new LinkedHashSet<>();
         for (PluginPermission p : callerContext.permissions()) {
@@ -244,11 +308,12 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
 
     /**
      * Executes a deferred-commit transaction batch atomically in a single bounded UI-thread turn.
+     * Fails closed whenever {@link AuthoringTransactionService} is missing or unavailable.
      *
      * @param label non-blank Undo history transaction label
      * @param operations recorded operation frames ({@code kind = "id" | "ov"})
-     * @return serialized wire {@link AuthoringTransactionResult} (or batch result list when fallback applies)
-     * @throws Exception if validation, permission enforcement, or execution fails
+     * @return serialized wire {@link AuthoringTransactionResult}
+     * @throws Exception if validation, permission enforcement, availability, or execution fails
      */
     public Object handleTransactionBatch(final String label, final List<?> operations) throws Exception {
         Objects.requireNonNull(label, "label");
@@ -259,24 +324,30 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         }
         requirePermission(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE);
         return runOnUiThread(null, () -> {
-            AuthoringTransactionService txService = effectiveContext
-                    .services()
-                    .find(AuthoringTransactionService.class)
-                    .orElse(null);
-            if (txService == null || isUnavailableSentinel(txService)) {
-                try {
-                    txService = effectiveContext.cubism().authoringTransactions();
-                } catch (RuntimeException unavailable) {
-                    txService = null;
-                }
-            }
-            if (txService != null && !isUnavailableSentinel(txService)) {
-                final AuthoringTransactionResult<List<Object>> txResult = txService.execute(
-                        AuthoringTransactionOptions.of(label), () -> executeRecordedBatch(operations));
-                return toWire(txResult);
-            }
-            return toWire(executeRecordedBatch(operations));
+            final AuthoringTransactionService txService = resolveAuthoringTransactionService();
+            final AuthoringTransactionResult<List<Object>> txResult =
+                    txService.execute(AuthoringTransactionOptions.of(label), () -> executeRecordedBatch(operations));
+            return toWire(txResult);
         });
+    }
+
+    private AuthoringTransactionService resolveAuthoringTransactionService() {
+        AuthoringTransactionService txService = effectiveContext
+                .services()
+                .find(AuthoringTransactionService.class)
+                .orElse(null);
+        if (txService == null || isUnavailableSentinel(txService)) {
+            try {
+                txService = effectiveContext.cubism().authoringTransactions();
+            } catch (RuntimeException unavailable) {
+                txService = null;
+            }
+        }
+        if (txService == null || isUnavailableSentinel(txService)) {
+            throw new IllegalStateException(
+                    "AuthoringTransactionService is unavailable; cannot execute authoring transaction");
+        }
+        return txService;
     }
 
     private List<Object> executeRecordedBatch(final List<?> operations) throws Exception {
@@ -882,32 +953,34 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                             default -> null;
                         };
                     }
-                    // Capture immutable argument snapshots immediately and dispatch asynchronously off EDT!
                     final List<Object> encodedArgs = new ArrayList<>(methodArgs == null ? 0 : methodArgs.length);
                     if (methodArgs != null) {
                         for (Object a : methodArgs) {
                             encodedArgs.add(toWire(a));
                         }
                     }
-                    callbackSender.sendAsyncCallback(callbackId, rootContextHandleId, encodedArgs);
-                    return defaultReturnValue(method.getReturnType());
+                    final Class<?> returnType = method.getReturnType();
+                    if (returnType == void.class || returnType == Void.class) {
+                        callbackSender.sendAsyncCallback(callbackId, rootContextHandleId, encodedArgs);
+                        return null;
+                    }
+                    if (SwingUtilities.isEventDispatchThread()) {
+                        throw new IllegalStateException("Synchronous Python callback cannot block the Swing EDT: "
+                                + interfaceType.getSimpleName()
+                                + "#"
+                                + method.getName());
+                    }
+                    try {
+                        final Object wireResult = callbackSender.sendSyncCallback(
+                                callbackId, rootContextHandleId, encodedArgs, callbackTimeout);
+                        return fromWire(wireResult, returnType);
+                    } catch (RuntimeException runtime) {
+                        throw runtime;
+                    } catch (Exception failure) {
+                        throw new IllegalStateException(
+                                "Synchronous Python callback failed: " + failure.getMessage(), failure);
+                    }
                 });
-    }
-
-    private static Object defaultReturnValue(final Class<?> returnType) {
-        if (returnType == void.class || returnType == Void.class) {
-            return null;
-        }
-        if (returnType == boolean.class || returnType == Boolean.class) {
-            return Boolean.FALSE;
-        }
-        if (returnType.isPrimitive()) {
-            return 0;
-        }
-        if (returnType == Optional.class) {
-            return Optional.empty();
-        }
-        return null;
     }
 
     private static List<Class<?>> collectPublicSdkTypes(final Class<?> concreteClass) {

@@ -50,7 +50,7 @@ final class McpRenderDomainTest {
         assertEquals(0xffff0000, decoded.getRGB(0, 0));
         assertEquals(bytes.length, metadata.get("byteLength"));
         assertEquals(1, fixture.renderCalls);
-        assertEquals(false, fixture.tools.registration(McpRenderDomain.CAPTURE).transactionEligible());
+        assertEquals(true, fixture.tools.registration(McpRenderDomain.CAPTURE).transactionEligible());
         assertEquals(
                 McpOperationEffect.READ,
                 fixture.tools.registration(McpRenderDomain.CAPTURE).effect());

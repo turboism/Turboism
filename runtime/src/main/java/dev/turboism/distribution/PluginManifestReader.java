@@ -2,6 +2,7 @@ package dev.turboism.distribution;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import dev.turboism.core.io.StrictUtf8;
 import dev.turboism.runtime.json.RuntimeJson;
 import java.io.InputStream;
 import java.util.HashSet;
@@ -142,7 +143,7 @@ final class PluginManifestReader {
     }
 
     private static boolean bom(byte[] bytes) {
-        return bytes.length >= 3 && (bytes[0] & 255) == 0xef && (bytes[1] & 255) == 0xbb && (bytes[2] & 255) == 0xbf;
+        return StrictUtf8.hasBom(bytes);
     }
 
     private static void require(boolean valid, String code, String path) throws Exception {

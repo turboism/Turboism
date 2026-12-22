@@ -32,7 +32,7 @@ class McpContinuityDomainTest {
             assertEquals(
                     McpOperationEffect.READ,
                     f.tools.registration(McpContinuityDomain.VALIDATE).effect());
-            assertFalse(f.tools.registration(McpContinuityDomain.VALIDATE).transactionEligible());
+            assertTrue(f.tools.registration(McpContinuityDomain.VALIDATE).transactionEligible());
             assertTrue(((List<?>) r.get("notImplementedChecks")).contains("NATIVE_INTERPOLATION_CONTINUITY"));
             assertEquals(
                     f.kind.equals("rotation_deformer") ? "FINDINGS" : "NO_FINDINGS_FOR_IMPLEMENTED_CHECKS",

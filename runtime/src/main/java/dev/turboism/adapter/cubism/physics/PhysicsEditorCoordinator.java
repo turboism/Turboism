@@ -16,14 +16,17 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.beans.PropertyChangeEvent;
 import java.beans.PropertyChangeListener;
+import java.lang.ref.ReferenceQueue;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.function.Supplier;
 import javax.swing.AbstractButton;
 import javax.swing.Icon;
@@ -49,11 +52,14 @@ public final class PhysicsEditorCoordinator implements PhysicsEditorService, Aut
     private final Object lock = new Object();
     private final RuntimePreviewSurfaceRegistry previewSurfaces;
     private final Supplier<java.util.Locale> effectiveLocale;
+    private final Supplier<Optional<String>> activeModelIdentity;
     private final boolean ownsPreviewSurfaces;
     private PhysicsEditorContribution contribution;
     private final List<Controller> controllers = new ArrayList<>();
     private final List<WeakReference<NativePhysicsParameterOverview>> parameterOverviews = new ArrayList<>();
-    private Map<String, Boolean> retained = Map.of();
+    private final Map<String, Map<String, Boolean>> retainedByModel = new HashMap<>();
+    private final Map<IdentityWeakKey, Map<String, Boolean>> retainedBySourceList = new HashMap<>();
+    private final ReferenceQueue<Object> sourceListQueue = new ReferenceQueue<>();
     private boolean closed;
 
     /**
@@ -63,7 +69,7 @@ public final class PhysicsEditorCoordinator implements PhysicsEditorService, Aut
      * preview capabilities resolve nothing.</p>
      */
     public PhysicsEditorCoordinator() {
-        this(new RuntimePreviewSurfaceRegistry(), CubismHostLocale::resolve, true);
+        this(new RuntimePreviewSurfaceRegistry(), CubismHostLocale::resolve, Optional::empty, true);
     }
 
     /**
@@ -82,18 +88,42 @@ public final class PhysicsEditorCoordinator implements PhysicsEditorService, Aut
      */
     public PhysicsEditorCoordinator(
             final RuntimePreviewSurfaceRegistry previewSurfaces, final Supplier<java.util.Locale> effectiveLocale) {
-        this.previewSurfaces = Objects.requireNonNull(previewSurfaces, "previewSurfaces");
-        this.effectiveLocale = Objects.requireNonNull(effectiveLocale, "effectiveLocale");
-        this.ownsPreviewSurfaces = false;
+        this(previewSurfaces, effectiveLocale, Optional::empty, false);
+    }
+
+    /**
+     * @param previewSurfaces the host-session-owned preview surface registry every constructed
+     *     preview panel is registered with, never {@code null}
+     * @param effectiveLocale resolves the runtime locale for parameter overview labels, never
+     *     {@code null}
+     * @param activeModelIdentity resolves the active model or document identity used to scope
+     *     retained group overrides per model, never {@code null}
+     */
+    public PhysicsEditorCoordinator(
+            final RuntimePreviewSurfaceRegistry previewSurfaces,
+            final Supplier<java.util.Locale> effectiveLocale,
+            final Supplier<Optional<String>> activeModelIdentity) {
+        this(previewSurfaces, effectiveLocale, activeModelIdentity, false);
     }
 
     private PhysicsEditorCoordinator(
             final RuntimePreviewSurfaceRegistry previewSurfaces,
             final Supplier<java.util.Locale> effectiveLocale,
+            final Supplier<Optional<String>> activeModelIdentity,
             final boolean ownsPreviewSurfaces) {
         this.previewSurfaces = Objects.requireNonNull(previewSurfaces, "previewSurfaces");
         this.effectiveLocale = Objects.requireNonNull(effectiveLocale, "effectiveLocale");
+        this.activeModelIdentity = Objects.requireNonNull(activeModelIdentity, "activeModelIdentity");
         this.ownsPreviewSurfaces = ownsPreviewSurfaces;
+    }
+
+    /** Removes retained group overrides for a closed model or document identity. */
+    public void removeModel(final String modelId) {
+        if (modelId == null || modelId.isBlank()) return;
+        synchronized (lock) {
+            retainedByModel.remove(modelId);
+            expungeStaleSourceKeysLocked();
+        }
     }
 
     @Override
@@ -198,7 +228,9 @@ public final class PhysicsEditorCoordinator implements PhysicsEditorService, Aut
             if (closed) return;
             closed = true;
             contribution = null;
-            retained = Map.of();
+            retainedByModel.clear();
+            retainedBySourceList.clear();
+            expungeStaleSourceKeysLocked();
             stale = List.copyOf(controllers);
             controllers.clear();
             staleOverviews = liveParameterOverviews();
@@ -219,7 +251,9 @@ public final class PhysicsEditorCoordinator implements PhysicsEditorService, Aut
         synchronized (lock) {
             if (contribution != expected) return;
             contribution = null;
-            retained = Map.of();
+            retainedByModel.clear();
+            retainedBySourceList.clear();
+            expungeStaleSourceKeysLocked();
             stale = List.copyOf(controllers);
             controllers.clear();
             staleOverviews = liveParameterOverviews();
@@ -379,12 +413,10 @@ public final class PhysicsEditorCoordinator implements PhysicsEditorService, Aut
         }
 
         private void restoreRetained() throws Exception {
-            final Map<String, Boolean> snapshot;
-            synchronized (lock) {
-                snapshot = retained;
-            }
+            final SourceScope scope = currentSourceScope();
+            final Map<String, Boolean> snapshot = readRetained(scope);
             if (snapshot.isEmpty()) return;
-            final List<Object> sources = sources();
+            final List<Object> sources = scope.sources();
             boolean different = false;
             for (Object source : sources) {
                 final Boolean desired = snapshot.get(identity(source));
@@ -443,11 +475,10 @@ public final class PhysicsEditorCoordinator implements PhysicsEditorService, Aut
         }
 
         private void remember(final List<Object> sources) throws Exception {
+            final SourceScope scope = currentSourceScope();
             final Map<String, Boolean> next = new LinkedHashMap<>();
             for (Object source : sources) next.put(identity(source), enabled(source));
-            synchronized (lock) {
-                retained = Map.copyOf(next);
-            }
+            writeRetained(scope, Map.copyOf(next));
         }
 
         private void refreshModel(final List<Object> sources) throws Exception {
@@ -461,12 +492,18 @@ public final class PhysicsEditorCoordinator implements PhysicsEditorService, Aut
         }
 
         private List<Object> sources() throws Exception {
+            return currentSourceScope().sources();
+        }
+
+        private SourceScope currentSourceScope() throws Exception {
             final Object sourceSet = invoke(outer, profile.sourceSetGetter());
-            final Object values = sourceSet == null ? null : invoke(sourceSet, profile.sourcesGetter());
-            if (!(values instanceof Iterable<?> iterable)) return List.of();
+            final Object rawSources = sourceSet == null ? null : invoke(sourceSet, profile.sourcesGetter());
             final List<Object> result = new ArrayList<>();
-            iterable.forEach(result::add);
-            return result;
+            if (rawSources instanceof Iterable<?> iterable) {
+                iterable.forEach(result::add);
+            }
+            final Object scopeAnchor = rawSources != null ? rawSources : (sourceSet != null ? sourceSet : outer);
+            return new SourceScope(resolveActiveModelId(), scopeAnchor, result);
         }
 
         private String identity(final Object source) throws Exception {
@@ -512,6 +549,80 @@ public final class PhysicsEditorCoordinator implements PhysicsEditorService, Aut
             header.putClientProperty(STATE_MARKER, null);
             table.putClientProperty(INSTALL_MARKER, null);
             header.repaint();
+        }
+    }
+
+    private String resolveActiveModelId() {
+        try {
+            final Optional<String> resolved = activeModelIdentity.get();
+            if (resolved != null && resolved.isPresent()) {
+                final String value = resolved.get().strip();
+                if (!value.isEmpty()) return value;
+            }
+        } catch (RuntimeException ignored) {
+            // Fall back to the native source collection identity when no active model ID is available.
+        }
+        return null;
+    }
+
+    private Map<String, Boolean> readRetained(final SourceScope scope) {
+        synchronized (lock) {
+            expungeStaleSourceKeysLocked();
+            if (scope.modelId() != null) {
+                final Map<String, Boolean> byModel = retainedByModel.get(scope.modelId());
+                return byModel == null ? Map.of() : byModel;
+            }
+            if (scope.anchor() == null) return Map.of();
+            final Map<String, Boolean> byAnchor = retainedBySourceList.get(IdentityWeakKey.lookup(scope.anchor()));
+            return byAnchor == null ? Map.of() : byAnchor;
+        }
+    }
+
+    private void writeRetained(final SourceScope scope, final Map<String, Boolean> snapshot) {
+        synchronized (lock) {
+            expungeStaleSourceKeysLocked();
+            if (scope.modelId() != null) {
+                retainedByModel.put(scope.modelId(), snapshot);
+            } else if (scope.anchor() != null) {
+                retainedBySourceList.put(new IdentityWeakKey(scope.anchor(), sourceListQueue), snapshot);
+            }
+        }
+    }
+
+    private void expungeStaleSourceKeysLocked() {
+        Object ref;
+        while ((ref = sourceListQueue.poll()) != null) {
+            retainedBySourceList.remove(ref);
+        }
+    }
+
+    private record SourceScope(String modelId, Object anchor, List<Object> sources) {}
+
+    private static final class IdentityWeakKey extends WeakReference<Object> {
+        private final int identityHash;
+
+        private IdentityWeakKey(final Object referent, final ReferenceQueue<Object> queue) {
+            super(referent, queue);
+            this.identityHash = System.identityHashCode(referent);
+        }
+
+        private static IdentityWeakKey lookup(final Object referent) {
+            return new IdentityWeakKey(referent, null);
+        }
+
+        @Override
+        public int hashCode() {
+            return identityHash;
+        }
+
+        @Override
+        @SuppressWarnings("ReferenceEquality")
+        public boolean equals(final Object other) {
+            if (this == other) return true;
+            if (!(other instanceof IdentityWeakKey that)) return false;
+            final Object left = this.get();
+            final Object right = that.get();
+            return left != null && left == right;
         }
     }
 

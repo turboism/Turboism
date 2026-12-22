@@ -1,0 +1,521 @@
+package dev.turboism.plugin.mcp;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import dev.turboism.sdk.cubism.CubismFacade;
+import dev.turboism.sdk.cubism.export.RuntimeAnimationAssetKind;
+import dev.turboism.sdk.cubism.export.RuntimeAnimationExporter;
+import dev.turboism.sdk.cubism.id.ParameterId;
+import dev.turboism.sdk.cubism.model.*;
+import dev.turboism.sdk.ui.*;
+import java.lang.reflect.Proxy;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+import java.util.concurrent.*;
+import org.junit.jupiter.api.Test;
+
+class McpAnimationExportDomainTest {
+
+    @Test
+    void plansExportsValidatesAndWritesBoundedZipWithWriteGrant() throws Exception {
+        final var f = new Fixture();
+        final var executeReq = f.plan("anim-op-1");
+        assertEquals(0, f.writes);
+        assertEquals(0, f.handle.closes);
+
+        final var started = f.execute(executeReq);
+        assertEquals("QUEUED", started.get("phase"));
+        f.worker.runNext();
+
+        assertEquals("WRITING", f.result("anim-op-1").get("phase"));
+        assertEquals(1, f.writes);
+        final Map<String, byte[]> zip = McpMocPackageTest.unzip(f.written);
+        assertTrue(zip.containsKey("Idle.motion3.json"));
+        assertTrue(zip.containsKey("Idle.exp3.json"));
+        assertTrue(zip.containsKey("Idle.pose3.json"));
+        assertTrue(zip.containsKey("Idle.fade.json"));
+        assertTrue(zip.containsKey("Idle.userdata3.json"));
+        assertTrue(zip.containsKey("export-manifest.json"));
+
+        RuntimeAnimationExporter.validate(
+                RuntimeAnimationAssetKind.MOTION3, new String(zip.get("Idle.motion3.json"), StandardCharsets.UTF_8));
+        RuntimeAnimationExporter.validate(
+                RuntimeAnimationAssetKind.EXP3, new String(zip.get("Idle.exp3.json"), StandardCharsets.UTF_8));
+        RuntimeAnimationExporter.validate(
+                RuntimeAnimationAssetKind.POSE3, new String(zip.get("Idle.pose3.json"), StandardCharsets.UTF_8));
+        RuntimeAnimationExporter.validate(
+                RuntimeAnimationAssetKind.FADE, new String(zip.get("Idle.fade.json"), StandardCharsets.UTF_8));
+        RuntimeAnimationExporter.validate(
+                RuntimeAnimationAssetKind.USERDATA3,
+                new String(zip.get("Idle.userdata3.json"), StandardCharsets.UTF_8));
+
+        f.complete(true);
+        final var done = f.result("anim-op-1");
+        assertEquals("WRITTEN", done.get("outcome"));
+        assertEquals(true, done.get("fileWriteConfirmed"));
+        assertEquals(f.written.length, done.get("archiveBytes"));
+        assertEquals(1, f.handle.closes);
+
+        // Idempotent replay returns cached result without rewriting
+        assertEquals(done, f.execute(executeReq));
+        assertEquals(1, f.writes);
+    }
+
+    @Test
+    void staleSceneAndCancellationFailClosedWithoutWrite() {
+        final var f = new Fixture();
+        final var req = f.plan("stale-op");
+        f.durationFrames = 120; // scene mutated after plan
+        f.execute(req);
+        f.worker.runNext();
+        assertEquals("NOT_WRITTEN", f.result("stale-op").get("outcome"));
+        assertEquals("STALE_STATE", f.result("stale-op").get("code"));
+        assertEquals(0, f.writes);
+
+        final var cancelReq = f.plan("cancel-op");
+        f.execute(cancelReq);
+        f.cancel("cancel-op");
+        f.worker.runNext();
+        assertEquals("CANCELLED", f.result("cancel-op").get("outcome"));
+        assertEquals(0, f.writes);
+    }
+
+    private static final class Fixture {
+        int durationFrames = 60;
+        int writes = 0;
+        int grantCount = 0;
+        byte[] written;
+        CompletableFuture<UserFileWriteResult> pendingWrite;
+        McpFileGrantDomainTest.Handle handle;
+        final McpFileGrantDomainTest.Fixture grants = new McpFileGrantDomainTest.Fixture();
+        final ManualExecutor worker = new ManualExecutor();
+        final McpAnimationExportDomain domain;
+        final McpToolCatalog catalog;
+        long now = 0L;
+
+        Fixture() {
+            final UserFileAccessService files = (UserFileAccessService) Proxy.newProxyInstance(
+                    UserFileAccessService.class.getClassLoader(),
+                    new Class<?>[] {UserFileAccessService.class},
+                    (proxy, method, args) -> {
+                        if ("writeBytesAtomicBounded".equals(method.getName())) {
+                            writes++;
+                            written = (byte[]) args[1];
+                            pendingWrite = new CompletableFuture<>();
+                            return pendingWrite;
+                        }
+                        throw new UnsupportedOperationException(method.getName());
+                    });
+            final var execution = new McpExecutionBridge(new UiScheduler() {
+                @Override
+                public dev.turboism.sdk.plugin.Registration runOnUiThread(final Runnable work) {
+                    work.run();
+                    return () -> {};
+                }
+
+                @Override
+                public dev.turboism.sdk.plugin.Registration runOnUiThreadLater(
+                        final Runnable work, final java.time.Duration delay) {
+                    work.run();
+                    return () -> {};
+                }
+            });
+            final AnimationAttribute attr = new AnimationAttribute() {
+                @Override
+                public String id() {
+                    return "ParamAngleX";
+                }
+
+                @Override
+                public String name() {
+                    return "Angle X";
+                }
+
+                @Override
+                public String guid() {
+                    return "attr-1";
+                }
+
+                @Override
+                public String effectId() {
+                    return "Parameter";
+                }
+
+                @Override
+                public Optional<ParameterId> parameterId() {
+                    return Optional.of(new ParameterId("ParamAngleX"));
+                }
+
+                @Override
+                public AnimationAttributeKind kind() {
+                    return AnimationAttributeKind.FLOAT;
+                }
+
+                @Override
+                public boolean active() {
+                    return true;
+                }
+
+                @Override
+                public boolean editable() {
+                    return true;
+                }
+
+                @Override
+                public List<AnimationKeyframe> keyframes() {
+                    return List.of(keyframe(0, 0.0), keyframe(30, 15.0));
+                }
+            };
+            final AnimationTrack track = new AnimationTrack() {
+                @Override
+                public String guid() {
+                    return "track-1";
+                }
+
+                @Override
+                public String name() {
+                    return "Model";
+                }
+
+                @Override
+                public AnimationTrackKind kind() {
+                    return AnimationTrackKind.LIVE2D_MODEL;
+                }
+
+                @Override
+                public int startFrame() {
+                    return 0;
+                }
+
+                @Override
+                public int durationFrames() {
+                    return durationFrames;
+                }
+
+                @Override
+                public List<Integer> keyframeFrames() {
+                    return List.of(0, 30);
+                }
+
+                @Override
+                public boolean visible() {
+                    return true;
+                }
+
+                @Override
+                public boolean editable() {
+                    return true;
+                }
+
+                @Override
+                public boolean muted() {
+                    return false;
+                }
+
+                @Override
+                public boolean repeat() {
+                    return false;
+                }
+
+                @Override
+                public List<AnimationTrack> children() {
+                    return List.of();
+                }
+
+                @Override
+                public List<AnimationAttribute> attributes() {
+                    return List.of(attr);
+                }
+
+                @Override
+                public Optional<String> linkedModelGuid() {
+                    return Optional.empty();
+                }
+
+                @Override
+                public Optional<String> linkedSceneGuid() {
+                    return Optional.empty();
+                }
+            };
+            final AnimationScene scene = new AnimationScene() {
+                @Override
+                public String name() {
+                    return "Scene1";
+                }
+
+                @Override
+                public String guid() {
+                    return "scene-1";
+                }
+
+                @Override
+                public Optional<String> tag() {
+                    return Optional.empty();
+                }
+
+                @Override
+                public Map<Integer, String> markers() {
+                    return Map.of(15, "Half");
+                }
+
+                @Override
+                public int startFrame() {
+                    return 0;
+                }
+
+                @Override
+                public int durationFrames() {
+                    return durationFrames;
+                }
+
+                @Override
+                public double framesPerSecond() {
+                    return 30.0;
+                }
+
+                @Override
+                public int width() {
+                    return 1920;
+                }
+
+                @Override
+                public int height() {
+                    return 1080;
+                }
+
+                @Override
+                public boolean loopMotion() {
+                    return true;
+                }
+
+                @Override
+                public int workspaceStartFrame() {
+                    return 0;
+                }
+
+                @Override
+                public int workspaceEndFrame() {
+                    return durationFrames;
+                }
+
+                @Override
+                public List<AnimationTrack> tracks() {
+                    return List.of(track);
+                }
+
+                @Override
+                public int playheadFrame() {
+                    return 0;
+                }
+
+                @Override
+                public boolean current() {
+                    return true;
+                }
+
+                @Override
+                public AnimationCurveType defaultCurveType() {
+                    return AnimationCurveType.LINEAR;
+                }
+            };
+            final AnimationDocument doc = new AnimationDocument() {
+                @Override
+                public String animationName() {
+                    return "MainAnim";
+                }
+
+                @Override
+                public int sceneCount() {
+                    return 1;
+                }
+
+                @Override
+                public Optional<String> currentSceneName() {
+                    return Optional.of("Scene1");
+                }
+
+                @Override
+                public List<String> sceneNames() {
+                    return List.of("Scene1");
+                }
+
+                @Override
+                public List<AnimationScene> scenes() {
+                    return List.of(scene);
+                }
+            };
+            final CubismModel model = (CubismModel) Proxy.newProxyInstance(
+                    CubismModel.class.getClassLoader(), new Class<?>[] {CubismModel.class}, (proxy, method, args) -> {
+                        if ("animationDocuments".equals(method.getName())) {
+                            return List.of(doc);
+                        }
+                        throw new UnsupportedOperationException(method.getName());
+                    });
+            final CubismModelAccess modelAccess = (CubismModelAccess) Proxy.newProxyInstance(
+                    CubismModelAccess.class.getClassLoader(),
+                    new Class<?>[] {CubismModelAccess.class},
+                    (proxy, method, args) -> {
+                        if ("active".equals(method.getName())) {
+                            return model;
+                        }
+                        throw new UnsupportedOperationException(method.getName());
+                    });
+            final CubismFacade cubism = (CubismFacade) Proxy.newProxyInstance(
+                    CubismFacade.class.getClassLoader(), new Class<?>[] {CubismFacade.class}, (proxy, method, args) -> {
+                        if ("model".equals(method.getName())) {
+                            return modelAccess;
+                        }
+                        throw new UnsupportedOperationException(method.getName());
+                    });
+            this.domain = new McpAnimationExportDomain(cubism, files, grants.domain, execution, () -> now, worker);
+            this.catalog = domain.tools();
+        }
+
+        String grant() {
+            final String id = "grant" + grantCount++;
+            final var args = new LinkedHashMap<>(grants.args(id));
+            args.put("mode", "WRITE");
+            args.put("allowedExtensions", List.of("zip"));
+            grants.call(McpFileGrantDomain.REQUEST, args);
+            handle = new McpFileGrantDomainTest.Handle();
+            handle.mode = UserFileMode.WRITE;
+            grants.grant(handle);
+            return (String) grants.status(id).get("grantId");
+        }
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> plan(final String operationId) {
+            final var out = call(
+                    McpAnimationExportDomain.PLAN,
+                    Map.of(
+                            "operationId",
+                            operationId,
+                            "grantId",
+                            grant(),
+                            "writePolicy",
+                            "REPLACE_AUTHORIZED_FILE",
+                            "settings",
+                            Map.of(
+                                    "baseName",
+                                    "Idle",
+                                    "kinds",
+                                    List.of("MOTION3", "EXP3", "POSE3", "FADE", "USERDATA3"),
+                                    "fadeInTime",
+                                    0.5,
+                                    "fadeOutTime",
+                                    0.5),
+                            "budgets",
+                            Map.of("maxArchiveBytes", 1024 * 1024)));
+            assertEquals(true, out.get("ok"), out.toString());
+            return (Map<String, Object>) out.get("executeRequest");
+        }
+
+        Map<String, Object> execute(final Map<String, Object> req) {
+            return call(McpAnimationExportDomain.EXECUTE, req);
+        }
+
+        Map<String, Object> result(final String operationId) {
+            return call(McpAnimationExportDomain.RESULT, Map.of("operationId", operationId));
+        }
+
+        Map<String, Object> cancel(final String operationId) {
+            return call(McpAnimationExportDomain.CANCEL, Map.of("operationId", operationId));
+        }
+
+        void complete(final boolean writtenOk) {
+            pendingWrite.complete(new UserFileWriteResult(
+                    writtenOk,
+                    writtenOk
+                            ? Optional.empty()
+                            : Optional.of(new UserFileError(UserFileErrorCode.IO_FAILURE, "disk full"))));
+        }
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> call(final String tool, final Map<String, Object> args) {
+            return McpRequestRegistry.inSession(grants.session, () -> {
+                final var res = catalog.call(tool, new LinkedHashMap<>(args));
+                return (Map<String, Object>) res.get("structuredContent");
+            });
+        }
+
+        private static AnimationKeyframe keyframe(final int frame, final double value) {
+            return new AnimationKeyframe() {
+                @Override
+                public int frame() {
+                    return frame;
+                }
+
+                @Override
+                public OptionalDouble value() {
+                    return OptionalDouble.of(value);
+                }
+
+                @Override
+                public Optional<Point2> pointValue() {
+                    return Optional.empty();
+                }
+
+                @Override
+                public Optional<AnimationCurveType> curveType() {
+                    return Optional.of(AnimationCurveType.LINEAR);
+                }
+
+                @Override
+                public Optional<AnimationBezierHandle> inHandle() {
+                    return Optional.empty();
+                }
+
+                @Override
+                public Optional<AnimationBezierHandle> outHandle() {
+                    return Optional.empty();
+                }
+            };
+        }
+    }
+
+    private static final class ManualExecutor extends AbstractExecutorService {
+        final Queue<Runnable> tasks = new ArrayDeque<>();
+        boolean shutdown;
+
+        void runNext() {
+            final Runnable next = tasks.poll();
+            if (next != null) {
+                next.run();
+            }
+        }
+
+        @Override
+        public void execute(final Runnable command) {
+            if (shutdown) {
+                throw new RejectedExecutionException();
+            }
+            tasks.add(command);
+        }
+
+        @Override
+        public void shutdown() {
+            shutdown = true;
+        }
+
+        @Override
+        public List<Runnable> shutdownNow() {
+            shutdown = true;
+            return List.of();
+        }
+
+        @Override
+        public boolean isShutdown() {
+            return shutdown;
+        }
+
+        @Override
+        public boolean isTerminated() {
+            return shutdown && tasks.isEmpty();
+        }
+
+        @Override
+        public boolean awaitTermination(final long timeout, final TimeUnit unit) {
+            return true;
+        }
+    }
+}

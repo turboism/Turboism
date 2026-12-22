@@ -55,7 +55,7 @@ final class McpHistoryConvenienceToolsTest {
                 domain.tools()
                         .registration(McpHistoryCommandDomain.HISTORY_UNDO)
                         .effect());
-        assertFalse(domain.tools()
+        assertTrue(domain.tools()
                 .registration(McpHistoryCommandDomain.HISTORY_READ)
                 .transactionEligible());
         assertFalse(domain.tools()
@@ -143,8 +143,8 @@ final class McpHistoryConvenienceToolsTest {
                 tools.registration(McpHistoryCommandDomain.HISTORY_UNDO).affinity());
         tools.call(McpHistoryCommandDomain.HISTORY_READ, Map.of());
         assertEquals(1, dispatches.get());
-        assertThrows(
-                IllegalArgumentException.class, () -> tools.callRaw(McpHistoryCommandDomain.HISTORY_READ, Map.of()));
+        tools.callRaw(McpHistoryCommandDomain.HISTORY_READ, Map.of());
+        assertEquals(1, dispatches.get());
         assertThrows(
                 IllegalArgumentException.class,
                 () -> tools.callRaw(

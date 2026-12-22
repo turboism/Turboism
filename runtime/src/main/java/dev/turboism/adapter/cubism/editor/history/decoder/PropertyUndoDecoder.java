@@ -1,7 +1,72 @@
 package dev.turboism.adapter.cubism.editor.history.decoder;
 
-/** Rejects generic {@code PropertyUndo} entries until an exact domain descriptor matches. */
+import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.sdk.cubism.history.HistoryEditContext;
+import dev.turboism.sdk.cubism.history.HistoryOrigin;
+import dev.turboism.sdk.cubism.history.HistoryTarget;
+import java.awt.Color;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+
+/**
+ * Decodes {@code PropertyUndo} entries for exact admitted model targets and allowlisted properties.
+ *
+ * <p>Uses only verified reflection selectors and strict type-checked value encoding. Unknown
+ * targets, unmapped properties, or arbitrary value objects fail closed without invoking
+ * {@link Object#toString()} on untrusted host objects.</p>
+ */
 final class PropertyUndoDecoder implements NativeHistoryDecoder {
+
+    private static final String NAME = "cubism.editor-history.semantic.property.name";
+    private static final String OBJECT = "cubism.editor-history.semantic.property.object";
+    private static final String PREVIOUS = "cubism.editor-history.semantic.property.previous";
+    private static final String POST = "cubism.editor-history.semantic.property.post";
+
+    private static final String PARAMETER_CLASS = "cubism.editor-model.parameter-source.class";
+    private static final String PARAMETER_ID = "cubism.editor-model.parameter-source.id";
+    private static final String PARAMETER_NAME = "cubism.editor-model.parameter-source.name";
+    private static final String PARAMETER_GROUP_CLASS = "object-context-menu.parameter-group.class";
+    private static final String PARAMETER_GROUP_ID = "object-context-menu.parameter-group-id";
+    private static final String ID_VALUE = "cubism.editor-model.id.value";
+
+    private static final Set<String> MODEL_TARGET_ALIASES = Set.of(
+            "cubism.editor-model.art-mesh-source.class",
+            "cubism.editor-model.warp-source.class",
+            "cubism.editor-model.rotation-source.class",
+            "cubism.editor-model.part-source.class",
+            "cubism.editor-model.glue-source.class",
+            "cubism.editor-model.parameter-controllable-source.id",
+            "cubism.editor-model.parameter-controllable-source.local-name",
+            "cubism.editor-model.part-source.id",
+            "cubism.editor-model.part-id.value",
+            ID_VALUE);
+
+    private static final Map<String, String> PROPERTY_ALIASES = Map.ofEntries(
+            Map.entry("opacity", "opacity"),
+            Map.entry("draworder", "drawOrder"),
+            Map.entry("multiplycolor", "multiplyColor"),
+            Map.entry("screencolor", "screenColor"),
+            Map.entry("visible", "visible"),
+            Map.entry("visibility", "visible"),
+            Map.entry("isvisible", "visible"),
+            Map.entry("locked", "locked"),
+            Map.entry("lock", "locked"),
+            Map.entry("islocked", "locked"),
+            Map.entry("name", "name"),
+            Map.entry("id", "id"),
+            Map.entry("culling", "culling"),
+            Map.entry("labelcolor", "labelColor"),
+            Map.entry("angle", "angle"),
+            Map.entry("scale", "scale"),
+            Map.entry("reflectx", "reflectX"),
+            Map.entry("reflecty", "reflectY"),
+            Map.entry("col", "col"),
+            Map.entry("row", "row"),
+            Map.entry("value", "value"),
+            Map.entry("intensity", "intensity"));
 
     @Override
     public NativeHistoryDecodeResult decode(
@@ -10,6 +75,145 @@ final class PropertyUndoDecoder implements NativeHistoryDecoder {
             final NativeHistoryDecodeContext context,
             final int depth,
             final NativeHistoryDecoderRegistry registry) {
-        return NativeHistoryDecodeResult.unsupported("history.semantic-operation-unmapped");
+        final VerifiedMemberResolver resolver = context.resolver();
+        final Object rawName = resolver.invoke(NAME, entry);
+        final String property = normalizeProperty(rawName);
+        if (property == null) {
+            return NativeHistoryDecodeResult.unsupported("history.semantic-operation-unmapped");
+        }
+        final Object targetObject = resolver.invoke(OBJECT, entry);
+        final Optional<HistoryTarget> target = resolveTarget(resolver, targetObject);
+        if (target.isEmpty()) {
+            return NativeHistoryDecodeResult.unsupported("history.semantic-operation-unmapped");
+        }
+        final HistoryTarget trustedTarget = target.orElseThrow();
+        final Optional<SemanticHistoryOperationCatalog.Descriptor> descriptor =
+                SemanticHistoryOperationCatalog.descriptor(trustedTarget.type(), property);
+        if (descriptor.isEmpty()) {
+            return NativeHistoryDecodeResult.unsupported("history.semantic-operation-unmapped");
+        }
+        final SemanticHistoryOperationCatalog.Descriptor trustedDescriptor = descriptor.orElseThrow();
+        final HistoryEditContext editContext = editContextFor(trustedDescriptor);
+        if (editContext == null) {
+            return NativeHistoryDecodeResult.unsupported("history.semantic-operation-unmapped");
+        }
+        final Object previous = resolver.invoke(PREVIOUS, entry);
+        final Object post = resolver.invoke(POST, entry);
+        final Optional<String> encodedBefore = encodeValue(trustedDescriptor.valueKind(), previous);
+        final Optional<String> encodedAfter = encodeValue(trustedDescriptor.valueKind(), post);
+        if ((previous != null && encodedBefore.isEmpty()) || (post != null && encodedAfter.isEmpty())) {
+            return NativeHistoryDecodeResult.unsupported("history.value-codec-unavailable");
+        }
+        return NativeHistoryDecodeResult.decoded(SemanticHistoryDetailFactory.set(
+                label,
+                HistoryOrigin.hostUnattributed(),
+                trustedTarget,
+                property,
+                encodedBefore,
+                encodedAfter,
+                editContext));
+    }
+
+    private static String normalizeProperty(final Object rawName) {
+        if (!(rawName instanceof String text)) {
+            return null;
+        }
+        final String normalized = text.strip().toLowerCase(Locale.ROOT);
+        return PROPERTY_ALIASES.get(normalized);
+    }
+
+    private static Optional<HistoryTarget> resolveTarget(
+            final VerifiedMemberResolver resolver, final Object targetObject) {
+        if (targetObject == null) {
+            return Optional.empty();
+        }
+        if (hasAllAliases(resolver, MODEL_TARGET_ALIASES)) {
+            final Optional<HistoryTarget> modelTarget = ModelTargetProjection.resolve(resolver, targetObject);
+            if (modelTarget.isPresent()) {
+                return modelTarget;
+            }
+        }
+        if (hasAllAliases(resolver, Set.of(PARAMETER_CLASS, PARAMETER_ID, ID_VALUE))
+                && resolver.isExactInstance(PARAMETER_CLASS, targetObject)) {
+            final Object rawId = resolver.invoke(PARAMETER_ID, targetObject);
+            final Object idValue = rawId == null ? null : resolver.invoke(ID_VALUE, rawId);
+            final String id = ModelTargetProjection.semanticString(idValue);
+            final String name = resolver.hasAlias(PARAMETER_NAME)
+                    ? ModelTargetProjection.semanticString(resolver.invoke(PARAMETER_NAME, targetObject))
+                    : "";
+            if (!id.isEmpty() || !name.isEmpty()) {
+                return Optional.of(new HistoryTarget(
+                        "PARAMETER",
+                        id.isEmpty() ? Optional.empty() : Optional.of(id),
+                        name.isEmpty() ? Optional.empty() : Optional.of(name)));
+            }
+        }
+        if (hasAllAliases(resolver, Set.of(PARAMETER_GROUP_CLASS, PARAMETER_GROUP_ID))
+                && resolver.isExactInstance(PARAMETER_GROUP_CLASS, targetObject)) {
+            final Object rawId = resolver.invoke(PARAMETER_GROUP_ID, targetObject);
+            final String id = rawId instanceof String
+                    ? ModelTargetProjection.semanticString(rawId)
+                    : (rawId != null && resolver.hasAlias(ID_VALUE)
+                            ? ModelTargetProjection.semanticString(resolver.invoke(ID_VALUE, rawId))
+                            : "");
+            if (!id.isEmpty()) {
+                return Optional.of(new HistoryTarget("PARAMETER_GROUP", Optional.of(id), Optional.empty()));
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static boolean hasAllAliases(final VerifiedMemberResolver resolver, final Set<String> aliases) {
+        return aliases.stream().allMatch(resolver::hasAlias);
+    }
+
+    private static HistoryEditContext editContextFor(final SemanticHistoryOperationCatalog.Descriptor descriptor) {
+        if (descriptor.supports(HistoryEditContext.Kind.OBJECT)) {
+            return new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of());
+        }
+        if (descriptor.supports(HistoryEditContext.Kind.DEFAULT_FORM)) {
+            return new HistoryEditContext(HistoryEditContext.Kind.DEFAULT_FORM, Optional.empty(), List.of());
+        }
+        return null;
+    }
+
+    private static Optional<String> encodeValue(
+            final SemanticHistoryOperationCatalog.ValueKind kind, final Object value) {
+        if (value == null) {
+            return Optional.empty();
+        }
+        return switch (kind) {
+            case TEXT, TARGET_ID -> {
+                final String text = ModelTargetProjection.semanticString(value);
+                yield text.isEmpty() ? Optional.empty() : Optional.of(text);
+            }
+            case BOOLEAN -> value instanceof Boolean flag ? Optional.of(Boolean.toString(flag)) : Optional.empty();
+            case INTEGER ->
+                value instanceof Byte || value instanceof Short || value instanceof Integer || value instanceof Long
+                        ? Optional.of(Long.toString(((Number) value).longValue()))
+                        : Optional.empty();
+            case NUMBER -> {
+                if (!(value instanceof Number number)) {
+                    yield Optional.empty();
+                }
+                final double numeric = number.doubleValue();
+                if (!Double.isFinite(numeric)) {
+                    yield Optional.empty();
+                }
+                yield Optional.of(Double.toString(numeric));
+            }
+            case COLOR -> encodeColor(value);
+            case BOUNDED_COLLECTION -> Optional.empty();
+        };
+    }
+
+    private static Optional<String> encodeColor(final Object value) {
+        if (value instanceof Color color) {
+            return Optional.of(SemanticHistoryValueCodec.rgb(color.getRed(), color.getGreen(), color.getBlue()));
+        }
+        if (value instanceof String text) {
+            return SemanticHistoryValueCodec.color(text);
+        }
+        return Optional.empty();
     }
 }

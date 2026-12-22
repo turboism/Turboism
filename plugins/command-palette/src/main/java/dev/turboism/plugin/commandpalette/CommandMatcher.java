@@ -34,9 +34,10 @@ public final class CommandMatcher {
      * One palette row: its stable identifier and display name, plus the dispatch payload
      * implied by {@link #kind()} — {@link #command()} for a {@link Kind#COMMAND} row,
      * {@link #pluginId()} for the owner of a {@link Kind#ACTION} row (whose {@link #id()}
-     * is the action id). The unused payload slot is {@code null}.
+     * is the action id) — and an optional declared keyboard {@link #shortcut()}. The unused
+     * payload slot is {@code null}.
      */
-    public record Entry(Kind kind, String id, String name, EditorCommand command, String pluginId) {
+    public record Entry(Kind kind, String id, String name, EditorCommand command, String pluginId, String shortcut) {
         public Entry {
             Objects.requireNonNull(kind, "kind");
             Objects.requireNonNull(id, "id");
@@ -46,16 +47,29 @@ public final class CommandMatcher {
             } else {
                 Objects.requireNonNull(pluginId, "pluginId");
             }
+            shortcut = shortcut == null || shortcut.isBlank() ? null : shortcut.trim();
         }
 
-        /** A host-command row. */
+        /** A host-command row without a declared shortcut. */
         public static Entry command(final EditorCommand command, final String id, final String name) {
-            return new Entry(Kind.COMMAND, id, name, command, null);
+            return command(command, id, name, null);
+        }
+
+        /** A host-command row with an optional keyboard shortcut. */
+        public static Entry command(
+                final EditorCommand command, final String id, final String name, final String shortcut) {
+            return new Entry(Kind.COMMAND, id, name, command, null, shortcut);
         }
 
         /** A plugin-action row owned by {@code pluginId}; {@code id} is the action id. */
         public static Entry action(final String pluginId, final String actionId, final String name) {
-            return new Entry(Kind.ACTION, actionId, name, null, pluginId);
+            return action(pluginId, actionId, name, null);
+        }
+
+        /** A plugin-action row owned by {@code pluginId} with an optional keyboard shortcut. */
+        public static Entry action(
+                final String pluginId, final String actionId, final String name, final String shortcut) {
+            return new Entry(Kind.ACTION, actionId, name, null, pluginId, shortcut);
         }
     }
 

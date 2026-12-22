@@ -2,10 +2,10 @@ package dev.turboism.adapter.cubism.optimization.baking;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
+import dev.turboism.adapter.cubism.optimization.ModuleClassFileTransformer;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.core.runtime.work.FatalErrors;
-import java.lang.instrument.ClassFileTransformer;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
 import java.util.LinkedHashMap;
@@ -18,6 +18,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.FieldVisitor;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
@@ -40,7 +41,7 @@ import org.objectweb.asm.Type;
  * in {@link System#getProperties()} via {@link SlotBridgeEmitter}, so woven host classes never
  * depend on Turboism classes.</p>
  */
-public final class AnimationBakingTransformer implements ClassFileTransformer {
+public final class AnimationBakingTransformer implements ModuleClassFileTransformer {
 
     /** Transformation outcome recorded for diagnostics and verification tests. */
     public enum Outcome {
@@ -143,16 +144,6 @@ public final class AnimationBakingTransformer implements ClassFileTransformer {
 
     @Override
     public byte[] transform(
-            final ClassLoader loader,
-            final String className,
-            final Class<?> classBeingRedefined,
-            final ProtectionDomain protectionDomain,
-            final byte[] classfileBuffer) {
-        return transform((Module) null, loader, className, classBeingRedefined, protectionDomain, classfileBuffer);
-    }
-
-    @Override
-    public byte[] transform(
             final Module module,
             final ClassLoader loader,
             final String className,
@@ -205,6 +196,13 @@ public final class AnimationBakingTransformer implements ClassFileTransformer {
         if (!owner.equals(reader.getClassName())) {
             return false;
         }
+        if (AnimationBakingTarget.VIEWPORT_DISPLAY_OWNER.equals(owner)
+                && !hasInstanceField(
+                        reader,
+                        AnimationBakingTarget.VIEWPORT_CANVAS_FIELD,
+                        AnimationBakingTarget.VIEWPORT_CANVAS_FIELD_DESCRIPTOR)) {
+            return false;
+        }
         if (references.isEmpty()) {
             return true;
         }
@@ -226,6 +224,30 @@ public final class AnimationBakingTransformer implements ClassFileTransformer {
             }
         }
         return true;
+    }
+
+    private static boolean hasInstanceField(
+            final ClassReader reader, final String expectedName, final String expectedDescriptor) {
+        final boolean[] found = {false};
+        reader.accept(
+                new ClassVisitor(Opcodes.ASM9) {
+                    @Override
+                    public FieldVisitor visitField(
+                            final int access,
+                            final String name,
+                            final String descriptor,
+                            final String signature,
+                            final Object value) {
+                        if ((access & Opcodes.ACC_STATIC) == 0
+                                && expectedName.equals(name)
+                                && expectedDescriptor.equals(descriptor)) {
+                            found[0] = true;
+                        }
+                        return null;
+                    }
+                },
+                ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+        return found[0];
     }
 
     private Map<String, String> expectedMethodsFor(final String owner, final byte[] referenceBytes) {
@@ -318,6 +340,13 @@ public final class AnimationBakingTransformer implements ClassFileTransformer {
                 }
                 if (isRepaintSuppressionMethod(owner, name, descriptor)) {
                     sites[0]++;
+                    if (AnimationBakingTarget.VIEWPORT_DISPLAY_OWNER.equals(owner)) {
+                        return new RepaintSuppressionVisitor(
+                                delegate,
+                                owner,
+                                AnimationBakingTarget.VIEWPORT_CANVAS_FIELD,
+                                AnimationBakingTarget.VIEWPORT_CANVAS_FIELD_DESCRIPTOR);
+                    }
                     return new RepaintSuppressionVisitor(delegate);
                 }
                 if (isFormAnimationMethod(owner, name)) {
@@ -555,8 +584,20 @@ public final class AnimationBakingTransformer implements ClassFileTransformer {
 
     /** Prepends a repaint suppression early-return guard to a void UI paint/display method. */
     private static final class RepaintSuppressionVisitor extends MethodVisitor {
+        private final String fieldOwner;
+        private final String fieldName;
+        private final String fieldDescriptor;
+
         RepaintSuppressionVisitor(final MethodVisitor mv) {
+            this(mv, null, null, null);
+        }
+
+        RepaintSuppressionVisitor(
+                final MethodVisitor mv, final String fieldOwner, final String fieldName, final String fieldDescriptor) {
             super(Opcodes.ASM9, mv);
+            this.fieldOwner = fieldOwner;
+            this.fieldName = fieldName;
+            this.fieldDescriptor = fieldDescriptor;
         }
 
         @Override
@@ -566,6 +607,9 @@ public final class AnimationBakingTransformer implements ClassFileTransformer {
             final Label proceed = new Label();
             SlotBridgeEmitter.emitPredicateConsult(mv, AnimationBakingBridge.SLOT_SUPPRESS_REPAINT, fallback);
             mv.visitVarInsn(Opcodes.ALOAD, 0);
+            if (fieldOwner != null) {
+                mv.visitFieldInsn(Opcodes.GETFIELD, fieldOwner, fieldName, fieldDescriptor);
+            }
             SlotBridgeEmitter.emitTest(mv);
             mv.visitJumpInsn(Opcodes.IFEQ, proceed);
             mv.visitInsn(Opcodes.RETURN);

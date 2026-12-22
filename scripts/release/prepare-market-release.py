@@ -542,16 +542,27 @@ def verify_release_roster_sync(repo_root: Path, manifest_path: Path, entries: li
                 )
 
 
-def select_publishable(prepared: list, project: str | None = None) -> list:
-    """Restrict publication to approved entries and honor an optional exact project."""
-    approved = [
-        item for item in prepared
-        if item["entry"]["publication"] == "approved"
-        and (project is None or item["entry"]["project"] == project)
-    ]
-    if project is not None and not approved:
-        raise MarketError(f"{project!r} is not approved for publication")
-    return approved
+def _normalize_projects(project: str | list[str] | tuple[str, ...] | set[str] | None) -> list[str] | None:
+    if project is None:
+        return None
+    if isinstance(project, str):
+        return [project] if project else None
+    filtered = [item for item in project if item]
+    return filtered or None
+
+
+def select_publishable(prepared: list, project: str | list[str] | tuple[str, ...] | set[str] | None = None) -> list:
+    """Restrict publication to approved entries and honor optional exact project(s)."""
+    requested = _normalize_projects(project)
+    approved_all = [item for item in prepared if item["entry"]["publication"] == "approved"]
+    if requested is None:
+        return approved_all
+    approved_by_project = {item["entry"]["project"]: item for item in approved_all}
+    for name in requested:
+        if name not in approved_by_project:
+            raise MarketError(f"{name!r} is not approved for publication")
+    requested_set = set(requested)
+    return [item for item in approved_all if item["entry"]["project"] in requested_set]
 
 
 def verify_withheld_dependencies(manifest_path: Path, prepared: list,
@@ -1231,22 +1242,31 @@ def is_channel_promotion(existing_channel: str, target_channel: str) -> bool:
     return channel_rank(target_channel) > channel_rank(existing_channel)
 
 
-def stage(repo_root: Path, manifest_path: Path, build_root: Path, output: Path,
-          revision: str, *, catalog: str | None = None,
-          catalog_sig: str | None = None,
-          release_channel: str | None = None, project: str | None = None) -> int:
+def _evaluate_release_items(
+    repo_root: Path,
+    manifest_path: Path,
+    build_root: Path | None,
+    *,
+    catalog: str | None = None,
+    catalog_sig: str | None = None,
+    release_channel: str | None = None,
+    project: str | list[str] | tuple[str, ...] | set[str] | None = None,
+    require_output: bool = False,
+    output: Path | None = None,
+    revision: str | None = None,
+) -> list[dict] | None:
     channel = _normalize_release_channel(release_channel)
     if channel == "nightly":
-        return 0
+        return None
     prepared = validate_selection(repo_root, manifest_path)
     approved = select_publishable(prepared, project)
     if not approved:
-        return 0
-    if revision is None or not SOURCE_SHA.match(revision):
+        return None
+    if require_output and (revision is None or not SOURCE_SHA.match(revision)):
         raise MarketError("--source-revision must be a 40-character hex commit SHA")
     if build_root is None:
         raise MarketError("--build-root is required when the selection is non-empty")
-    if output is None:
+    if require_output and output is None:
         raise MarketError("--output is required when the selection is non-empty")
     catalog_by_id: dict[str, dict] = {}
     artifact_loader = None
@@ -1256,55 +1276,97 @@ def stage(repo_root: Path, manifest_path: Path, build_root: Path, output: Path,
     verify_withheld_dependencies(
         manifest_path, prepared, approved, catalog_by_id if catalog is not None else None)
 
-    build_root = Path(os.path.abspath(build_root))
-    output = Path(os.path.abspath(output))
-    output.parent.mkdir(parents=True, exist_ok=True)
-    temporary = Path(tempfile.mkdtemp(prefix=output.name + ".tmp-", dir=output.parent))
+    resolved_build_root = Path(os.path.abspath(build_root))
     staged_items = []
     published_descriptors = {}
-    try:
-        for item in approved:
-            module = item["module"]
-            descriptor = dict(item["descriptor"])
-            entry = dict(item["entry"])
-            if channel in ("beta", "preview"):
-                entry["channel"] = CHANNEL_PREVIEW
-            _, tracked_raw = load_descriptor(repo_root, module)
-            jar, descriptor_sha256, localizations = jar_artifact(
-                build_root, module, tracked_raw,
-                descriptor["i18n"]["baseName"], descriptor["i18n"]["locales"],
-            )
-            data = jar.read_bytes()
-            if len(data) > MAX_JAR_BYTES:
-                raise MarketError(f"{jar}: JAR exceeds {MAX_JAR_BYTES} bytes")
-            if catalog is not None and not requires_catalog_release(
-                descriptor, tracked_raw, data, catalog_by_id.get(descriptor["id"], {}),
-                artifact_loader, target_channel=entry["channel"],
-            ):
-                published_descriptors[descriptor["id"]] = descriptor
-                continue
-            item = {
-                **item,
-                "entry": entry,
-                "descriptor": descriptor,
-                "jar_sha256": sha256(data),
-                "size": len(data),
-                "descriptor_sha256": descriptor_sha256,
-                "localizations": localizations,
-            }
-            canonical_name = f"{module}-{descriptor['version']}.jar"
-            (temporary / canonical_name).write_bytes(data)
-            staged_items.append(item)
+    for item in approved:
+        module = item["module"]
+        descriptor = dict(item["descriptor"])
+        entry = dict(item["entry"])
+        if channel in ("beta", "preview"):
+            entry["channel"] = CHANNEL_PREVIEW
+        _, tracked_raw = load_descriptor(repo_root, module)
+        jar, descriptor_sha256, localizations = jar_artifact(
+            resolved_build_root, module, tracked_raw,
+            descriptor["i18n"]["baseName"], descriptor["i18n"]["locales"],
+        )
+        data = jar.read_bytes()
+        if len(data) > MAX_JAR_BYTES:
+            raise MarketError(f"{jar}: JAR exceeds {MAX_JAR_BYTES} bytes")
+        if catalog is not None and not requires_catalog_release(
+            descriptor, tracked_raw, data, catalog_by_id.get(descriptor["id"], {}),
+            artifact_loader, target_channel=entry["channel"],
+        ):
             published_descriptors[descriptor["id"]] = descriptor
-        validate_published_dependencies(published_descriptors)
-        if not staged_items:
-            shutil.rmtree(temporary, ignore_errors=True)
-            if output.exists():
-                shutil.rmtree(output)
-            return 0
+            continue
+        staged_items.append({
+            **item,
+            "entry": entry,
+            "descriptor": descriptor,
+            "data": data,
+            "jar_sha256": sha256(data),
+            "size": len(data),
+            "descriptor_sha256": descriptor_sha256,
+            "localizations": localizations,
+        })
+        published_descriptors[descriptor["id"]] = descriptor
+    validate_published_dependencies(published_descriptors)
+    return staged_items
+
+
+def check_only(repo_root: Path, manifest_path: Path, build_root: Path | None,
+               *, catalog: str | None = None,
+               catalog_sig: str | None = None,
+               release_channel: str | None = None,
+               project: str | list[str] | tuple[str, ...] | set[str] | None = None) -> int:
+    """Validate built plugin JARs against the manifest and catalog without staging files."""
+    staged_items = _evaluate_release_items(
+        repo_root,
+        manifest_path,
+        build_root,
+        catalog=catalog,
+        catalog_sig=catalog_sig,
+        release_channel=release_channel,
+        project=project,
+        require_output=False,
+    )
+    return 0 if not staged_items else len(staged_items)
+
+
+def stage(repo_root: Path, manifest_path: Path, build_root: Path, output: Path,
+          revision: str, *, catalog: str | None = None,
+          catalog_sig: str | None = None,
+          release_channel: str | None = None,
+          project: str | list[str] | tuple[str, ...] | set[str] | None = None) -> int:
+    staged_items = _evaluate_release_items(
+        repo_root,
+        manifest_path,
+        build_root,
+        catalog=catalog,
+        catalog_sig=catalog_sig,
+        release_channel=release_channel,
+        project=project,
+        require_output=True,
+        output=output,
+        revision=revision,
+    )
+    if staged_items is None:
+        return 0
+    if not staged_items:
+        resolved_output = Path(os.path.abspath(output))
+        if resolved_output.exists():
+            shutil.rmtree(resolved_output)
+        return 0
+    resolved_output = Path(os.path.abspath(output))
+    resolved_output.parent.mkdir(parents=True, exist_ok=True)
+    temporary = Path(tempfile.mkdtemp(prefix=resolved_output.name + ".tmp-", dir=resolved_output.parent))
+    try:
+        for item in staged_items:
+            canonical_name = f"{item['module']}-{item['descriptor']['version']}.jar"
+            (temporary / canonical_name).write_bytes(item["data"])
         (temporary / SIDECAR_NAME).write_bytes(
             canonical_json(build_sidecar(revision, staged_items)) + b"\n")
-        commit_directory(temporary, output)
+        commit_directory(temporary, resolved_output)
     except BaseException:
         shutil.rmtree(temporary, ignore_errors=True)
         raise
@@ -1312,7 +1374,8 @@ def stage(repo_root: Path, manifest_path: Path, build_root: Path, output: Path,
 
 
 def plan(repo_root: Path, manifest_path: Path, *,
-         release_channel: str | None = None, project: str | None = None) -> int:
+         release_channel: str | None = None,
+         project: str | list[str] | tuple[str, ...] | set[str] | None = None) -> int:
     channel = _normalize_release_channel(release_channel)
     if channel == "nightly":
         return 0
@@ -1351,20 +1414,24 @@ def parse_args(argv):
     parser.add_argument("--release-channel",
                         help="optional release channel (stable, beta, preview, nightly); "
                              "beta maps to catalog channel preview and nightly is skipped")
-    parser.add_argument("--project", help="only select this approved Gradle plugin project")
+    parser.add_argument("--project", action="append",
+                        help="only select this approved Gradle plugin project (repeatable)")
     operation = parser.add_mutually_exclusive_group()
     operation.add_argument("--verify-bundled", type=Path,
                            help="check the staged plugin directory against source and the catalog")
     operation.add_argument("--plan", action="store_true",
                         help="validate manifest and source descriptors/i18n only; "
                              "print selected=N and exit before any build or staging")
+    operation.add_argument("--check-only", action="store_true",
+                        help="validate built JARs against the manifest and catalog without "
+                             "requiring --output or --source-revision and without writing files")
     return parser.parse_args(argv)
 
 
 def main(argv=None) -> int:
     args = parse_args(argv)
     manifest = args.manifest if args.manifest is not None else (args.repo_root / "packaging/market-plugins.json")
-    project = args.project or None
+    project = _normalize_projects(args.project)
     try:
         if args.verify_bundled is not None:
             if args.catalog is None:
@@ -1374,6 +1441,10 @@ def main(argv=None) -> int:
             return 0
         if args.plan:
             count = plan(args.repo_root, manifest, release_channel=args.release_channel, project=project)
+        elif args.check_only:
+            count = check_only(args.repo_root, manifest, args.build_root,
+                               catalog=args.catalog, catalog_sig=args.catalog_sig,
+                               release_channel=args.release_channel, project=project)
         else:
             count = stage(args.repo_root, manifest, args.build_root, args.output,
                           args.source_revision, catalog=args.catalog,
