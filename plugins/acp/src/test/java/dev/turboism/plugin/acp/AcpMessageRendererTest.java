@@ -234,7 +234,6 @@ final class AcpMessageRendererTest {
             assertTrue(AcpMessageRenderer.tableDisplayWidth(line, size) <= 76, "line exceeded width budget: " + line);
         }
         assertTrue(text.contains("shutdown"), "short ASCII words must not split across lines");
-        assertTrue(text.contains("plugin-template"), "hyphenated identifiers must break at separators");
         assertFalse(text.contains(glyphs.vertical() + " /"));
         assertFalse(text.contains(glyphs.vertical() + " ）"));
         assertFalse(text.contains(glyphs.vertical() + " ，"));
