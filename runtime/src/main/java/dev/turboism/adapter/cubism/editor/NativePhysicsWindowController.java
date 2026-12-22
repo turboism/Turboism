@@ -16,6 +16,7 @@ import static dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.ty
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService;
 import java.awt.Component;
@@ -32,7 +33,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CopyOnWriteArrayList;
 import javax.swing.JDialog;
-import javax.swing.JMenuItem;
 import javax.swing.SwingUtilities;
 
 /**
@@ -64,17 +64,19 @@ final class NativePhysicsWindowController {
     private static final String VIEWER_PANEL_TABS_GETTER = hostSymbol("viewerPanelTabsGetter");
     private static final String VIEWER_PANEL_PHYSICS_GETTER = hostSymbol("viewerPanelPhysicsGetter");
     private static final String VIEWER_STATE_GETTER = hostSymbol("viewerStateGetter");
-    private static final String VIEWER_MENU_BAR_GETTER = hostSymbol("viewerMenuBarGetter");
     private static final String VIEWER_FPS_COMBO_FIELD = hostSymbol("viewerFpsComboField");
     private static final String VIEWER_MOTION_MANAGER_GETTER = hostSymbol("viewerMotionManagerGetter");
     private static final String VIEWER_PREVIEW_MODE_FIELD = hostSymbol("viewerPreviewModeField");
     private static final String VIEWER_PREVIEW_ZOOM_FIELD = hostSymbol("viewerPreviewZoomField");
+    private static final String VIEWER_RANDOM_POSE_ACTION = hostSymbol("viewerRandomPoseAction");
     private static final String VIEWER_DIALOGS_GETTER = hostSymbol("viewerDialogsGetter");
+    private static final String MOTION_MANAGER_PLAYING_READ = hostSymbol("motionManagerPlayingRead");
     private static final String MOTION_MANAGER_SHUFFLE_GETTER = hostSymbol("motionManagerShuffleGetter");
     private static final String SHUFFLE_STATE_READ = hostSymbol("shuffleStateRead");
     private static final String SHUFFLE_STATE_WRITE = hostSymbol("shuffleStateWrite");
     private static final String FPS_COMBO_ITEMS = "getItems";
     private static final String FPS_COMBO_SELECTED_INDEX = "setSelectedIndex";
+    private static final String COMBO_SELECTED_INDEX_READ = "getSelectedIndex";
 
     private static final String FLAG_PHYSICS_GETTER = hostSymbol("flagPhysicsGetter");
     private static final String FLAG_PHYSICS_SETTER = hostSymbol("flagPhysicsSetter");
@@ -148,12 +150,6 @@ final class NativePhysicsWindowController {
     private static final String REDO_ACTION = "redo";
     private static final String OUTPUT_ROWS_COPY = hostSymbol("outputRowsCopy");
     private static final String OUTPUT_ROWS_PASTE = hostSymbol("outputRowsPaste");
-    private static final String RANDOM_POSE_LABEL_KEY = "CUB3-3266";
-
-    private static final String MESSAGE_BUNDLE_CLASS = hostSymbol("nativePhysicsWindowController.messageBundleClass");
-    private static final String MESSAGE_BUNDLE_INSTANCE_FIELD =
-            hostSymbol("nativePhysicsWindowController.messageBundleInstanceField");
-    private static final String MESSAGE_BUNDLE_LOOKUP = hostSymbol("nativePhysicsWindowController.messageBundleLookup");
 
     private static final String CONFIG_CLASS = "com.live2d.util.UUConfig";
     private static final String CONFIG_SINGLETON_FIELD =
@@ -168,7 +164,11 @@ final class NativePhysicsWindowController {
     private static final String VIEWER_FADE_TYPE_GETTER = hostSymbol("viewerFadeTypeGetter");
     private static final String VIEWER_FADE_DURATION_GETTER = hostSymbol("viewerFadeDurationGetter");
     private static final String VIEWER_INTERVAL_GETTER = hostSymbol("viewerIntervalGetter");
+    private static final String SLIDABLE_VALUE_READ = "getValue";
     private static final String SLIDABLE_VALUE_WRITE = "setValue";
+    private static final String OP_REPLACE_CURSOR = "cubism.model.physics.replace-cursor-tracking";
+    private static final String LABEL_REPLACE_CURSOR = "Turboism: Replace Physics Cursor Tracking";
+    private static final float CURSOR_WEIGHT_TOLERANCE = 1.0E-5F;
     private static final String PLAYLIST_ITEMS_SETTER = "setList";
     private static final String APP_CONTROLLER_CLASS = hostSymbol("nativePhysicsWindowController.appControllerClass");
     private static final String APP_CONTROLLER_SINGLETON_FIELD =
@@ -253,11 +253,14 @@ final class NativePhysicsWindowController {
     static List<PhysicsSimulatorService.CursorTrackingBinding> replaceCursorTrackingSettings(
             final List<PhysicsSimulatorService.CursorTrackingBinding> bindings) {
         Objects.requireNonNull(bindings, "bindings");
+        final PhysicsAuthoringRuntime authoring = NativePhysicsSimulatorBridge.requireAuthoringRuntime();
         return EditorHostThread.dispatch(OPERATION_REPLACE_CURSOR, () -> {
             final NativePhysicsSimulatorBridge.HostContext context = NativePhysicsSimulatorBridge.hostContext();
             final Map<String, Object> guidsByParameterId = guidsByParameterId(context);
+            final Object viewerSetting = invoke(context.source(), MODEL_VIEWER_SETTING_GETTER);
             final List<Object> settings = trackCursorSettings(context);
-            settings.clear();
+            final List<PhysicsSimulatorService.CursorTrackingBinding> existing = cursorTrackingSettings();
+            final List<Object> nextEntries = new ArrayList<>(bindings.size());
             for (final PhysicsSimulatorService.CursorTrackingBinding binding : bindings) {
                 final Object guid = guidsByParameterId.get(binding.parameterId());
                 if (guid == null) {
@@ -272,11 +275,59 @@ final class NativePhysicsWindowController {
                         guid,
                         trackCursorType(context.loader(), binding.axis()));
                 invoke(setting, TRACK_CURSOR_WEIGHT_SETTER, Float.valueOf(binding.weight()));
-                settings.add(setting);
+                nextEntries.add(setting);
             }
-            invoke(context.source(), UPDATE_MODEL_INSTANCES);
+            if (sameCursorBindings(existing, bindings)) {
+                return existing;
+            }
+            final List<Object> beforeEntries = new ArrayList<>(settings);
+            final Object undoTarget = viewerSetting != null ? viewerSetting : context.source();
+            final String subjectId = "physics:cursor-tracking";
+            authoring
+                    .authoringWriter()
+                    .apply(EditorAuthoringWrite.of(OP_REPLACE_CURSOR, LABEL_REPLACE_CURSOR)
+                            .subject(subjectId)
+                            .refusalLabel("PhysicsSimulator.replaceCursorTrackingSettings")
+                            .admit((edit, transactionLabel) -> authoring.admitSimpleUndo(
+                                    edit,
+                                    transactionLabel,
+                                    undoTarget,
+                                    () -> invoke(context.source(), UPDATE_MODEL_INSTANCES)))
+                            .mutate(() -> {
+                                settings.clear();
+                                settings.addAll(nextEntries);
+                                invoke(context.source(), UPDATE_MODEL_INSTANCES);
+                            })
+                            .verifyApplied(() -> settings.size() == nextEntries.size())
+                            .compensate(() -> {
+                                settings.clear();
+                                settings.addAll(beforeEntries);
+                                invoke(context.source(), UPDATE_MODEL_INSTANCES);
+                            })
+                            .restored(() -> settings.size() == beforeEntries.size())
+                            .refresh(PhysicsAuthoringRuntime.PHYSICS_REFRESH_REQUIREMENTS)
+                            .afterCommit(() -> authoring.notifyCommitted(subjectId, LABEL_REPLACE_CURSOR))
+                            .build());
             return cursorTrackingSettings();
         });
+    }
+
+    private static boolean sameCursorBindings(
+            final List<PhysicsSimulatorService.CursorTrackingBinding> existing,
+            final List<PhysicsSimulatorService.CursorTrackingBinding> requested) {
+        if (existing.size() != requested.size()) {
+            return false;
+        }
+        for (int i = 0; i < existing.size(); i++) {
+            final PhysicsSimulatorService.CursorTrackingBinding left = existing.get(i);
+            final PhysicsSimulatorService.CursorTrackingBinding right = requested.get(i);
+            if (!Objects.equals(left.parameterId(), right.parameterId())
+                    || left.axis() != right.axis()
+                    || Math.abs(left.weight() - right.weight()) > CURSOR_WEIGHT_TOLERANCE) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** Resets every parameter of the active model to its authored default value. */
@@ -682,7 +733,7 @@ final class NativePhysicsWindowController {
             applyEditHistory(context, REDO_ACTION);
         }
         if (request.triggerRandomPose()) {
-            clickMenuItem(window, RANDOM_POSE_LABEL_KEY);
+            triggerRandomPose(window);
         }
     }
 
@@ -693,48 +744,21 @@ final class NativePhysicsWindowController {
         invoke(undoManager, action);
     }
 
-    /** Clicks the simulator menu item whose localized label matches the requested host key. */
-    private static void clickMenuItem(final ViewerWindow window, final String labelKey) {
-        final String label = localizedLabel(window.viewer().getClass().getClassLoader(), labelKey);
-        final JMenuItem item = findMenuItem(invoke(window.viewer(), VIEWER_MENU_BAR_GETTER), label);
-        if (item == null) {
+    /**
+     * Triggers the simulator's random-pose action through the verified host symbol selector.
+     * Fails closed with {@link UnsupportedOperationException} when the host does not expose it.
+     */
+    static void triggerRandomPose(final ViewerWindow window) {
+        final Object viewer = window == null ? null : window.viewer();
+        if (viewer == null || VIEWER_RANDOM_POSE_ACTION == null || VIEWER_RANDOM_POSE_ACTION.isBlank()) {
             throw new UnsupportedOperationException(ERR_UNSUPPORTED_ACTION);
         }
-        item.doClick();
-    }
-
-    private static JMenuItem findMenuItem(final Object menuBar, final String label) {
-        if (menuBar == null) {
-            return null;
-        }
-        final Object swingMenuBar = ReflectAccess.tryInvokeZeroArg(menuBar, "getJMenuBar");
-        if (!(swingMenuBar instanceof javax.swing.JMenuBar bar)) {
-            return null;
-        }
-        for (int menuIndex = 0; menuIndex < bar.getMenuCount(); menuIndex++) {
-            final javax.swing.JMenu menu = bar.getMenu(menuIndex);
-            if (menu == null) {
-                continue;
-            }
-            for (int itemIndex = 0; itemIndex < menu.getItemCount(); itemIndex++) {
-                final JMenuItem item = menu.getItem(itemIndex);
-                if (item != null && label != null && label.equals(item.getText())) {
-                    return item;
-                }
-            }
-        }
-        return null;
-    }
-
-    private static String localizedLabel(final ClassLoader loader, final String key) {
         try {
-            final Object bundle = NativePhysicsSimulatorBridge.getStaticField(
-                    type(loader, MESSAGE_BUNDLE_CLASS), MESSAGE_BUNDLE_INSTANCE_FIELD);
-            final Object text = invoke(bundle, MESSAGE_BUNDLE_LOOKUP, key, new String[0]);
-            return text instanceof String resolved ? resolved : key;
-        } catch (RuntimeException | LinkageError failure) {
-            return key;
+            viewer.getClass().getMethod(VIEWER_RANDOM_POSE_ACTION);
+        } catch (NoSuchMethodException missing) {
+            throw new UnsupportedOperationException(ERR_UNSUPPORTED_ACTION, missing);
         }
+        invoke(viewer, VIEWER_RANDOM_POSE_ACTION);
     }
 
     private static void applyPlaylistMutation(
@@ -900,7 +924,11 @@ final class NativePhysicsWindowController {
     }
 
     private static PhysicsSimulatorService.SimulatorWindowState snapshot(final ViewerWindow window) {
-        final NativePhysicsSimulatorBridge.HostContext context = NativePhysicsSimulatorBridge.hostContext();
+        return snapshot(NativePhysicsSimulatorBridge.hostContext(), window);
+    }
+
+    static PhysicsSimulatorService.SimulatorWindowState snapshot(
+            final NativePhysicsSimulatorBridge.HostContext context, final ViewerWindow window) {
         if (window == null) {
             final PhysicsSimulatorService.SimulatorWindowState closed =
                     PhysicsSimulatorService.SimulatorWindowState.closed(true);
@@ -955,14 +983,45 @@ final class NativePhysicsWindowController {
                 settingFps(context),
                 readFloat(readFieldOrNull(viewer, VIEWER_PREVIEW_ZOOM_FIELD), NEUTRAL_ZOOM),
                 previewModeOf(readInt(readFieldOrNull(viewer, VIEWER_PREVIEW_MODE_FIELD), PREVIEW_MODE_A_INDEX)),
-                readBoolean(invoke(shuffle, SHUFFLE_STATE_READ), false),
+                readPlayingState(motionManager),
                 readBoolean(invoke(viewerState, FLAG_LOOP_GETTER), false),
                 readBoolean(invoke(shuffle, SHUFFLE_STATE_READ), false),
-                PhysicsSimulatorService.FadeType.NONE,
-                DEFAULT_FADE_DURATION_MILLIS,
-                DEFAULT_INTERVAL_MILLIS,
+                readFadeType(viewer),
+                readSlidableInt(viewer, VIEWER_FADE_DURATION_GETTER, DEFAULT_FADE_DURATION_MILLIS),
+                readSlidableInt(viewer, VIEWER_INTERVAL_GETTER, DEFAULT_INTERVAL_MILLIS),
                 settings == null ? "" : guidText(invoke(settings, SELECTED_PLAYLIST_GETTER)),
                 settings == null ? "" : guidText(invoke(settings, SELECTED_SCENE_GROUP_GETTER)));
+    }
+
+    private static boolean readPlayingState(final Object motionManager) {
+        if (motionManager == null) {
+            return false;
+        }
+        return readBoolean(ReflectAccess.tryInvokeZeroArg(motionManager, MOTION_MANAGER_PLAYING_READ), false);
+    }
+
+    private static PhysicsSimulatorService.FadeType readFadeType(final Object viewer) {
+        final Object combo = ReflectAccess.tryInvokeZeroArg(viewer, VIEWER_FADE_TYPE_GETTER);
+        if (combo == null) {
+            return PhysicsSimulatorService.FadeType.NONE;
+        }
+        return fadeTypeOf(readInt(ReflectAccess.tryInvokeZeroArg(combo, COMBO_SELECTED_INDEX_READ), FADE_INDEX_NONE));
+    }
+
+    private static PhysicsSimulatorService.FadeType fadeTypeOf(final int index) {
+        return switch (index) {
+            case FADE_INDEX_LINEAR -> PhysicsSimulatorService.FadeType.LINEAR;
+            case FADE_INDEX_EASE -> PhysicsSimulatorService.FadeType.EASE;
+            default -> PhysicsSimulatorService.FadeType.NONE;
+        };
+    }
+
+    private static int readSlidableInt(final Object viewer, final String getter, final int fallback) {
+        final Object slidable = ReflectAccess.tryInvokeZeroArg(viewer, getter);
+        if (slidable == null) {
+            return fallback;
+        }
+        return readInt(ReflectAccess.tryInvokeZeroArg(slidable, SLIDABLE_VALUE_READ), fallback);
     }
 
     private static PhysicsSimulatorService.PreviewMode previewModeOf(final int index) {

@@ -146,7 +146,9 @@ public enum CubismOperation {
     /** Moves a deformer's whole form to a new position. */
     MOVE_DEFORMER("cubism.model.deformer.move"),
     /** Changes an ArtMesh color. */
-    SET_DRAWABLE_COLOR("cubism.model.art-mesh.set-color");
+    SET_DRAWABLE_COLOR("cubism.model.art-mesh.set-color"),
+    /** Updates model physics settings or simulator physics configuration. */
+    UPDATE_PHYSICS_SETTINGS("cubism.model.physics.update");
 
     private final String id;
 
