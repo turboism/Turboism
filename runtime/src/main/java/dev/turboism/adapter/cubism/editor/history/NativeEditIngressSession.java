@@ -3,7 +3,9 @@ package dev.turboism.adapter.cubism.editor.history;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
+import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
@@ -340,7 +342,7 @@ public final class NativeEditIngressSession implements AutoCloseable {
         }
         if (current == null) return;
         try {
-            NativeEditBeginBridge.drain(beforeSink);
+            NativeEditBeginBridge.drain(this::onNativeEditStarted);
             current.drain();
             synchronized (bindLock) {
                 drainCount++;
@@ -348,6 +350,11 @@ public final class NativeEditIngressSession implements AutoCloseable {
         } catch (RuntimeException ignored) {
             // A drain failure must not escape onto the host event thread.
         }
+    }
+
+    private void onNativeEditStarted(final Optional<String> label) {
+        historyEvents.before(HistoryLifecycleEvent.Kind.RECORD, Optional.empty());
+        beforeSink.nativeEditStarted(label);
     }
 
     /** {@return the number of native edit starts the hook handed to this session} */

@@ -183,7 +183,12 @@ public final class NativeEditIngress implements AutoCloseable {
                         .isPresent()
                 ? HistoryLifecycleEvent.Kind.TRANSACTION
                 : HistoryLifecycleEvent.Kind.RECORD;
-        historyEvents.before(kind, Optional.empty());
+        // Native RECORD edits emit HistoryLifecycleEvent.Before from the verified beginEdit entry
+        // hook (via NativeEditIngressSession) before the host mutates the model. Only Turboism-owned
+        // TRANSACTION commits emit Before here when they arrive at undo admission.
+        if (kind == HistoryLifecycleEvent.Kind.TRANSACTION) {
+            historyEvents.before(kind, Optional.empty());
+        }
         try {
             acceptCommit(event);
         } finally {

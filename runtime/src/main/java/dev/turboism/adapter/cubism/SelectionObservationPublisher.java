@@ -217,9 +217,10 @@ public final class SelectionObservationPublisher implements AutoCloseable {
             // attempt complete — a failure here must not permanently suppress the
             // next observation of the same host state.
             SelectionObservation.commit(
-                    observedSelection,
-                    new SelectionObservation(source, version, current),
-                    (previous, identity) -> eventBroker.publishRuntime(new SelectionChangedEvent(previous, identity)));
+                    observedSelection, new SelectionObservation(source, version, current), (previous, identity) -> {
+                        eventBroker.publishRuntime(new SelectionChangedEvent(previous, identity));
+                        documentEvents.selectionChanged();
+                    });
             publishDocumentSwitch(probe.documentId());
             lastProbe = probe;
             lastProbeVersion = version;

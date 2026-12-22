@@ -22,6 +22,7 @@ public final class PartLifecycleCoordinator implements AutoCloseable {
     private final LifecycleRegistrationSupport<PluginHooks> registrations;
     private final ThreadLocal<Boolean> partWriteActive = ThreadLocal.withInitial(() -> false);
     private final ThreadLocal<Boolean> partNameWriteActive = ThreadLocal.withInitial(() -> false);
+    private final ThreadLocal<NativeInvocation> nativeInvocation = new ThreadLocal<>();
 
     public PartLifecycleCoordinator() {
         this(LifecycleRegistrationSupport.defaultExecutors());
@@ -293,6 +294,171 @@ public final class PartLifecycleCoordinator implements AutoCloseable {
                 broker.publishRuntime(new PartNameEvent.On(detached, oldName, finalName));
             }
             broker.publishRuntime(new PartNameEvent.After(detached, finalName));
+        }
+    }
+
+    /** Returns whether any plugin hook or event subscriber can observe a native Part write. */
+    boolean nativeWriteObservable() {
+        if (!registrations.registrations().isEmpty()) {
+            return true;
+        }
+        final RuntimeEventBroker broker = registrations.eventBroker();
+        return broker != null
+                && (broker.hasObserversFor(PartOpacityEvent.Before.class)
+                        || broker.hasObserversFor(PartOpacityEvent.On.class)
+                        || broker.hasObserversFor(PartOpacityEvent.After.class)
+                        || broker.hasObserversFor(PartNameEvent.Before.class)
+                        || broker.hasObserversFor(PartNameEvent.On.class)
+                        || broker.hasObserversFor(PartNameEvent.After.class));
+    }
+
+    NativeInvocation beginNativeOpacity(final Part part, final float requestedOpacity) {
+        Objects.requireNonNull(part, "part");
+        if (partWriteActive.get() || nativeInvocation.get() != null) {
+            return NativeInvocation.correlatedOpacity(part, requestedOpacity);
+        }
+        float effectiveOpacity = requestedOpacity;
+        for (LifecycleRegistrationSupport.Registration<PluginHooks> registration : registrations.registrations()) {
+            final PluginHooks plugin = registration.plugin();
+            if (!plugin.interceptAllowed()) continue;
+            for (PartHooks hook : plugin.entrypoints()) {
+                try {
+                    final float transformed = hook.beforeSetPartOpacity(part, effectiveOpacity);
+                    if (Float.isFinite(transformed)) effectiveOpacity = transformed;
+                    else plugin.logger().warn("Ignored non-finite beforeSetPartOpacity result for " + OPERATION_ID);
+                } catch (Throwable failure) {
+                    FatalErrors.rethrowIfFatal(failure);
+                    registrations.logHookFailure(plugin, "beforeSetPartOpacity", failure);
+                }
+            }
+        }
+        final RuntimeEventBroker broker = registrations.eventBroker();
+        if (broker != null && broker.hasObserversFor(PartOpacityEvent.Before.class)) {
+            final Part detached = DetachedPart.capture(part, part.name(), part.getOpacity());
+            effectiveOpacity = broker.publishRuntimeTransform(
+                    PartOpacityEvent.Before.class,
+                    effectiveOpacity,
+                    candidate -> {
+                        final PartOpacityEvent.Before.Callback callback =
+                                PartOpacityEvent.Before.openCallback(detached, requestedOpacity, candidate);
+                        return new RuntimeEventBroker.TransformCallback() {
+                            @Override
+                            public PartOpacityEvent.Before event() {
+                                return callback.event();
+                            }
+
+                            @Override
+                            public void close() {
+                                callback.close();
+                            }
+                        };
+                    },
+                    event -> ((PartOpacityEvent.Before) event).opacity());
+        }
+        if (!Float.isFinite(effectiveOpacity)) {
+            effectiveOpacity = requestedOpacity;
+        }
+        final NativeInvocation invocation = NativeInvocation.opacity(part, effectiveOpacity, part.getOpacity());
+        nativeInvocation.set(invocation);
+        return invocation;
+    }
+
+    NativeInvocation beginNativeName(final Part part, final String requestedName) {
+        Objects.requireNonNull(part, "part");
+        if (partNameWriteActive.get() || nativeInvocation.get() != null) {
+            return NativeInvocation.correlatedName(part, requestedName);
+        }
+        if (requestedName == null || requestedName.isBlank()) {
+            return NativeInvocation.correlatedName(part, requestedName);
+        }
+        String effectiveName = requestedName;
+        for (LifecycleRegistrationSupport.Registration<PluginHooks> registration : registrations.registrations()) {
+            final PluginHooks plugin = registration.plugin();
+            if (!plugin.interceptAllowed()) continue;
+            for (PartHooks hook : plugin.entrypoints()) {
+                try {
+                    effectiveName = requireName(hook.beforeSetPartName(part, effectiveName));
+                } catch (Throwable failure) {
+                    FatalErrors.rethrowIfFatal(failure);
+                    registrations.logHookFailure(plugin, "beforeSetPartName", failure);
+                }
+            }
+        }
+        final RuntimeEventBroker broker = registrations.eventBroker();
+        if (broker != null && broker.hasObserversFor(PartNameEvent.Before.class)) {
+            final Part detached = DetachedPart.capture(part, part.name(), part.getOpacity());
+            effectiveName = broker.publishRuntimeTransform(
+                    PartNameEvent.Before.class,
+                    effectiveName,
+                    candidate -> {
+                        final PartNameEvent.Before.Callback callback =
+                                PartNameEvent.Before.openCallback(detached, requestedName, candidate);
+                        return new RuntimeEventBroker.TransformCallback() {
+                            @Override
+                            public PartNameEvent.Before event() {
+                                return callback.event();
+                            }
+
+                            @Override
+                            public void close() {
+                                callback.close();
+                            }
+                        };
+                    },
+                    event -> ((PartNameEvent.Before) event).name(),
+                    value -> value != null && !value.isBlank());
+        }
+        final NativeInvocation invocation = NativeInvocation.name(part, effectiveName, part.name());
+        nativeInvocation.set(invocation);
+        return invocation;
+    }
+
+    @SuppressWarnings("ReferenceEquality")
+    void completeNative(final NativeInvocation invocation, final boolean succeeded) {
+        if (invocation.correlated()) {
+            return;
+        }
+        if (nativeInvocation.get() != invocation) {
+            return;
+        }
+        nativeInvocation.remove();
+        if (!succeeded) {
+            return;
+        }
+        final Part part = invocation.part();
+        switch (invocation.kind()) {
+            case OPACITY -> publishCompletion(part, invocation.oldOpacity(), part.getOpacity());
+            case NAME -> publishNameCompletion(part, invocation.oldName(), part.name());
+        }
+    }
+
+    enum NativeKind {
+        OPACITY,
+        NAME
+    }
+
+    record NativeInvocation(
+            NativeKind kind,
+            Part part,
+            float effectiveOpacity,
+            float oldOpacity,
+            String effectiveName,
+            String oldName,
+            boolean correlated) {
+        static NativeInvocation opacity(final Part part, final float effective, final float oldValue) {
+            return new NativeInvocation(NativeKind.OPACITY, part, effective, oldValue, null, null, false);
+        }
+
+        static NativeInvocation correlatedOpacity(final Part part, final float requested) {
+            return new NativeInvocation(NativeKind.OPACITY, part, requested, requested, null, null, true);
+        }
+
+        static NativeInvocation name(final Part part, final String effective, final String oldValue) {
+            return new NativeInvocation(NativeKind.NAME, part, 0f, 0f, effective, oldValue, false);
+        }
+
+        static NativeInvocation correlatedName(final Part part, final String requested) {
+            return new NativeInvocation(NativeKind.NAME, part, 0f, 0f, requested, requested, true);
         }
     }
 

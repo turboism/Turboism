@@ -93,7 +93,12 @@ public final class ProjectDocumentLifecycleEvents {
                 ProjectDocumentLifecycleEvent.Operation.SWITCH_ACTIVE, identity, documentKind));
         publish(new ProjectDocumentLifecycleEvent.After(
                 ProjectDocumentLifecycleEvent.Operation.SWITCH_ACTIVE, true, identity, documentKind));
-        publishSemantic(CubismOperation.SWITCH_DOCUMENT, identity);
+        publishSemantic(CubismOperation.SWITCH_DOCUMENT, CubismOperationOrigin.TURBOISM_API, identity, true);
+    }
+
+    /** Announces an observed Editor selection change as a semantic operation. */
+    public void selectionChanged() {
+        publishSemantic(CubismOperation.CHANGE_SELECTION, CubismOperationOrigin.HOST_UI, Optional.empty(), true);
     }
 
     /**
@@ -103,12 +108,16 @@ public final class ProjectDocumentLifecycleEvents {
      * The correlation payload carries the document identity as its subject and never a native
      * label, because a label is never an identity.</p>
      */
-    private void publishSemantic(final CubismOperation operation, final Optional<String> documentId) {
-        publishSemantic(operation, documentId, true);
+    private void publishSemantic(
+            final CubismOperation operation, final Optional<String> documentId, final boolean succeeded) {
+        publishSemantic(operation, CubismOperationOrigin.TURBOISM_API, documentId, succeeded);
     }
 
     private void publishSemantic(
-            final CubismOperation operation, final Optional<String> documentId, final boolean succeeded) {
+            final CubismOperation operation,
+            final CubismOperationOrigin origin,
+            final Optional<String> subjectId,
+            final boolean succeeded) {
         final RuntimeEventBroker broker = eventBroker;
         if (broker == null) {
             return;
@@ -116,8 +125,8 @@ public final class ProjectDocumentLifecycleEvents {
         final CubismOperationEvent event = new CubismOperationEvent(
                 semanticSequence.incrementAndGet(),
                 Objects.requireNonNull(operation, "operation"),
-                CubismOperationOrigin.TURBOISM_API,
-                Objects.requireNonNull(documentId, "documentId"),
+                Objects.requireNonNull(origin, "origin"),
+                Objects.requireNonNull(subjectId, "subjectId"),
                 Optional.empty());
         try {
             if (succeeded) {

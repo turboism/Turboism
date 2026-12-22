@@ -52,6 +52,9 @@ dev.turboism.bootstrap.MeshInterpolationHookContributor
 dev.turboism.bootstrap.ShaderUniformHookContributor
 dev.turboism.bootstrap.FpsHookContributor
 dev.turboism.bootstrap.ParameterHookContributor
+dev.turboism.bootstrap.DrawableHookContributor
+dev.turboism.bootstrap.DeformerHookContributor
+dev.turboism.bootstrap.PartHookContributor
 dev.turboism.bootstrap.ProjectLifecycleHookContributor
 dev.turboism.bootstrap.FileChooserHistoryHookContributor
 dev.turboism.bootstrap.ExportSettingsHookContributor

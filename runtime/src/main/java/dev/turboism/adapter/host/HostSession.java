@@ -382,7 +382,28 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
 
     @Override
     public dev.turboism.ui.context.NativeObjectContextMenuBridge.Handler objectContextMenuHandler() {
-        return binding.objectContextMenuHandler();
+        final dev.turboism.ui.context.NativeObjectContextMenuBridge.Handler delegate =
+                binding.objectContextMenuHandler();
+        if (delegate == null) {
+            return null;
+        }
+        return (menu, location, source) -> {
+            if (menu != null && location != null && source != null) {
+                try {
+                    coordinators
+                            .editorObjectLifecycle()
+                            .semantic()
+                            .publishObserved(
+                                    dev.turboism.sdk.cubism.event.CubismOperation.OPEN_CONTEXT_MENU,
+                                    dev.turboism.sdk.cubism.event.CubismOperationOrigin.HOST_UI,
+                                    java.util.Optional.of(location.name()));
+                } catch (Throwable ignored) {
+                    dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(ignored);
+                    // Observing a native context menu must never disturb Cubism's menu popup.
+                }
+            }
+            return delegate.augment(menu, location, source);
+        };
     }
 
     /**

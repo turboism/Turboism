@@ -25,6 +25,7 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
 
     private final LifecycleRegistrationSupport<PluginHooks> registrations;
     private final ThreadLocal<Boolean> lifecycleActive = ThreadLocal.withInitial(() -> false);
+    private final ThreadLocal<NativeInvocation> nativeInvocation = new ThreadLocal<>();
 
     public DrawableLifecycleCoordinator() {
         this(LifecycleRegistrationSupport.defaultExecutors());
@@ -368,6 +369,274 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
             operation.run();
         } finally {
             lifecycleActive.remove();
+        }
+    }
+
+    /** Returns whether any plugin hook or event subscriber can observe a native Drawable write. */
+    boolean nativeWriteObservable() {
+        if (!registrations.registrations().isEmpty()) {
+            return true;
+        }
+        final RuntimeEventBroker broker = registrations.eventBroker();
+        return broker != null
+                && (broker.hasObserversFor(DrawableOpacityEvent.Before.class)
+                        || broker.hasObserversFor(DrawableOpacityEvent.On.class)
+                        || broker.hasObserversFor(DrawableOpacityEvent.After.class)
+                        || broker.hasObserversFor(DrawableVisibilityEvent.Before.class)
+                        || broker.hasObserversFor(DrawableVisibilityEvent.On.class)
+                        || broker.hasObserversFor(DrawableVisibilityEvent.After.class)
+                        || broker.hasObserversFor(DrawableLockEvent.Before.class)
+                        || broker.hasObserversFor(DrawableLockEvent.On.class)
+                        || broker.hasObserversFor(DrawableLockEvent.After.class));
+    }
+
+    NativeInvocation beginNativeOpacity(final Drawable drawable, final float requested) {
+        Objects.requireNonNull(drawable, "drawable");
+        if (lifecycleActive.get() || nativeInvocation.get() != null) {
+            return NativeInvocation.correlatedOpacity(drawable, requested);
+        }
+        float effective = requested;
+        for (LifecycleRegistrationSupport.Registration<PluginHooks> registration : registrations.registrations()) {
+            final PluginHooks plugin = registration.plugin();
+            if (plugin.interceptAllowed()) {
+                for (DrawableHooks hook : plugin.entrypoints()) {
+                    try {
+                        final float transformed = hook.beforeSetDrawableOpacity(drawable, effective);
+                        if (Float.isFinite(transformed)) effective = transformed;
+                        else
+                            plugin.logger()
+                                    .warn("Ignored non-finite beforeSetDrawableOpacity result for "
+                                            + OPACITY_OPERATION_ID);
+                    } catch (Throwable failure) {
+                        FatalErrors.rethrowIfFatal(failure);
+                        registrations.logHookFailure(plugin, "beforeSetDrawableOpacity", failure);
+                    }
+                }
+            }
+        }
+        final RuntimeEventBroker broker = registrations.eventBroker();
+        if (broker != null && broker.hasObserversFor(DrawableOpacityEvent.Before.class)) {
+            final Drawable detached = DetachedDrawable.capture(drawable, drawable.getOpacity());
+            effective = broker.publishRuntimeTransform(
+                    DrawableOpacityEvent.Before.class,
+                    effective,
+                    candidate -> {
+                        final DrawableOpacityEvent.Before.Callback callback =
+                                DrawableOpacityEvent.Before.openCallback(detached, requested, candidate);
+                        return new RuntimeEventBroker.TransformCallback() {
+                            @Override
+                            public DrawableOpacityEvent.Before event() {
+                                return callback.event();
+                            }
+
+                            @Override
+                            public void close() {
+                                callback.close();
+                            }
+                        };
+                    },
+                    event -> ((DrawableOpacityEvent.Before) event).opacity());
+        }
+        if (!Float.isFinite(effective)) {
+            effective = requested;
+        }
+        final NativeInvocation invocation = NativeInvocation.opacity(drawable, effective, drawable.getOpacity());
+        nativeInvocation.set(invocation);
+        return invocation;
+    }
+
+    NativeInvocation beginNativeVisible(final Drawable drawable, final boolean requested) {
+        Objects.requireNonNull(drawable, "drawable");
+        if (lifecycleActive.get() || nativeInvocation.get() != null) {
+            return NativeInvocation.correlatedFlag(NativeKind.VISIBLE, drawable, requested);
+        }
+        boolean effective = requested;
+        for (LifecycleRegistrationSupport.Registration<PluginHooks> registration : registrations.registrations()) {
+            final PluginHooks plugin = registration.plugin();
+            if (plugin.interceptAllowed()) {
+                for (DrawableHooks hook : plugin.entrypoints()) {
+                    try {
+                        effective = hook.beforeSetDrawableVisible(drawable, effective);
+                    } catch (Throwable failure) {
+                        FatalErrors.rethrowIfFatal(failure);
+                        registrations.logHookFailure(plugin, "beforeSetDrawableVisible", failure);
+                    }
+                }
+            }
+        }
+        final RuntimeEventBroker broker = registrations.eventBroker();
+        if (broker != null && broker.hasObserversFor(DrawableVisibilityEvent.Before.class)) {
+            final Drawable detached = DetachedDrawable.capture(drawable, drawable.getOpacity());
+            effective = broker.publishRuntimeTransform(
+                    DrawableVisibilityEvent.Before.class,
+                    effective,
+                    candidate -> {
+                        final DrawableVisibilityEvent.Before.Callback callback =
+                                DrawableVisibilityEvent.Before.openCallback(detached, requested, candidate);
+                        return new RuntimeEventBroker.TransformCallback() {
+                            @Override
+                            public DrawableVisibilityEvent.Before event() {
+                                return callback.event();
+                            }
+
+                            @Override
+                            public void close() {
+                                callback.close();
+                            }
+                        };
+                    },
+                    event -> ((DrawableVisibilityEvent.Before) event).visible(),
+                    ignored -> true);
+        }
+        final NativeInvocation invocation =
+                NativeInvocation.flag(NativeKind.VISIBLE, drawable, effective, drawable.visible());
+        nativeInvocation.set(invocation);
+        return invocation;
+    }
+
+    NativeInvocation beginNativeLocked(final Drawable drawable, final boolean requested) {
+        Objects.requireNonNull(drawable, "drawable");
+        if (lifecycleActive.get() || nativeInvocation.get() != null) {
+            return NativeInvocation.correlatedFlag(NativeKind.LOCKED, drawable, requested);
+        }
+        boolean effective = requested;
+        for (LifecycleRegistrationSupport.Registration<PluginHooks> registration : registrations.registrations()) {
+            final PluginHooks plugin = registration.plugin();
+            if (plugin.interceptAllowed()) {
+                for (DrawableHooks hook : plugin.entrypoints()) {
+                    try {
+                        effective = hook.beforeSetDrawableLocked(drawable, effective);
+                    } catch (Throwable failure) {
+                        FatalErrors.rethrowIfFatal(failure);
+                        registrations.logHookFailure(plugin, "beforeSetDrawableLocked", failure);
+                    }
+                }
+            }
+        }
+        final RuntimeEventBroker broker = registrations.eventBroker();
+        if (broker != null && broker.hasObserversFor(DrawableLockEvent.Before.class)) {
+            final Drawable detached = DetachedDrawable.capture(drawable, drawable.getOpacity());
+            effective = broker.publishRuntimeTransform(
+                    DrawableLockEvent.Before.class,
+                    effective,
+                    candidate -> {
+                        final DrawableLockEvent.Before.Callback callback =
+                                DrawableLockEvent.Before.openCallback(detached, requested, candidate);
+                        return new RuntimeEventBroker.TransformCallback() {
+                            @Override
+                            public DrawableLockEvent.Before event() {
+                                return callback.event();
+                            }
+
+                            @Override
+                            public void close() {
+                                callback.close();
+                            }
+                        };
+                    },
+                    event -> ((DrawableLockEvent.Before) event).locked(),
+                    ignored -> true);
+        }
+        final NativeInvocation invocation =
+                NativeInvocation.flag(NativeKind.LOCKED, drawable, effective, drawable.locked());
+        nativeInvocation.set(invocation);
+        return invocation;
+    }
+
+    @SuppressWarnings("ReferenceEquality")
+    void completeNative(final NativeInvocation invocation, final boolean succeeded) {
+        if (invocation.correlated()) {
+            return;
+        }
+        if (nativeInvocation.get() != invocation) {
+            return;
+        }
+        nativeInvocation.remove();
+        if (!succeeded) {
+            return;
+        }
+        final Drawable drawable = invocation.drawable();
+        final RuntimeEventBroker broker = registrations.eventBroker();
+        switch (invocation.kind()) {
+            case OPACITY -> {
+                final float oldValue = invocation.oldFloat();
+                final float newValue = drawable.getOpacity();
+                publish(OPACITY_OPERATION_ID, plugin -> hook -> {
+                    if (Float.compare(oldValue, newValue) != 0)
+                        hook.onDrawableOpacityChanged(drawable, oldValue, newValue);
+                    hook.afterSetDrawableOpacity(drawable, newValue);
+                });
+                if (broker != null) {
+                    final Drawable detached = DetachedDrawable.capture(drawable, newValue);
+                    if (Float.compare(oldValue, newValue) != 0) {
+                        broker.publishRuntime(new DrawableOpacityEvent.On(detached, oldValue, newValue));
+                    }
+                    broker.publishRuntime(new DrawableOpacityEvent.After(detached, newValue));
+                }
+            }
+            case VISIBLE -> {
+                final boolean oldValue = invocation.oldFlag();
+                final boolean newValue = drawable.visible();
+                publish(VISIBILITY_OPERATION_ID, plugin -> hook -> {
+                    if (oldValue != newValue) hook.onDrawableVisibilityChanged(drawable, oldValue, newValue);
+                    hook.afterSetDrawableVisible(drawable, newValue);
+                });
+                if (broker != null) {
+                    final Drawable detached = DetachedDrawable.capture(drawable, drawable.getOpacity());
+                    if (oldValue != newValue) {
+                        broker.publishRuntime(new DrawableVisibilityEvent.On(detached, oldValue, newValue));
+                    }
+                    broker.publishRuntime(new DrawableVisibilityEvent.After(detached, newValue));
+                }
+            }
+            case LOCKED -> {
+                final boolean oldValue = invocation.oldFlag();
+                final boolean newValue = drawable.locked();
+                publish(LOCK_OPERATION_ID, plugin -> hook -> {
+                    if (oldValue != newValue) hook.onDrawableLockChanged(drawable, oldValue, newValue);
+                    hook.afterSetDrawableLocked(drawable, newValue);
+                });
+                if (broker != null) {
+                    final Drawable detached = DetachedDrawable.capture(drawable, drawable.getOpacity());
+                    if (oldValue != newValue) {
+                        broker.publishRuntime(new DrawableLockEvent.On(detached, oldValue, newValue));
+                    }
+                    broker.publishRuntime(new DrawableLockEvent.After(detached, newValue));
+                }
+            }
+        }
+    }
+
+    enum NativeKind {
+        OPACITY,
+        VISIBLE,
+        LOCKED
+    }
+
+    record NativeInvocation(
+            NativeKind kind,
+            Drawable drawable,
+            float effectiveFloat,
+            float oldFloat,
+            boolean effectiveFlag,
+            boolean oldFlag,
+            boolean correlated) {
+        static NativeInvocation opacity(final Drawable drawable, final float effective, final float oldValue) {
+            return new NativeInvocation(NativeKind.OPACITY, drawable, effective, oldValue, false, false, false);
+        }
+
+        static NativeInvocation correlatedOpacity(final Drawable drawable, final float requested) {
+            return new NativeInvocation(NativeKind.OPACITY, drawable, requested, requested, false, false, true);
+        }
+
+        static NativeInvocation flag(
+                final NativeKind kind, final Drawable drawable, final boolean effective, final boolean oldValue) {
+            return new NativeInvocation(kind, drawable, 0f, 0f, effective, oldValue, false);
+        }
+
+        static NativeInvocation correlatedFlag(
+                final NativeKind kind, final Drawable drawable, final boolean requested) {
+            return new NativeInvocation(kind, drawable, 0f, 0f, requested, requested, true);
         }
     }
 

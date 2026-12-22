@@ -153,46 +153,84 @@ parameter-palette rows therefore report real host selections through the shared
 commit path.
 
 Document and model identity transitions produce events through that same commit
-path, and an active-document identity change also publishes
+path: an active-document identity change also publishes
 `ProjectDocumentLifecycleEvent.On`/`After` plus the semantic
-`CubismOperation.SWITCH_DOCUMENT`. The object-selection list itself is only as
-live as the host bridge that supplies it; a connection whose reviewed surface
-reports no object selection honestly reports an empty selection rather than a
-fabricated one.
+`CubismOperation.SWITCH_DOCUMENT`, and any committed selection transition also
+publishes `CubismOperation.CHANGE_SELECTION` (`HOST_UI`). The object-selection
+list itself is only as live as the host bridge that supplies it; a connection
+whose reviewed surface reports no object selection honestly reports an empty
+selection rather than a fabricated one.
 
 ## Native origins and remaining gaps
 
-`TURBOISM_API` producers describe runtime-owned API operations. The native
-history ingress also publishes confirmed host edits with `HOST_UI`, `UNDO`
-and `REDO` origins. Committed native entries are decoded structurally;
-unclassified entries fall back to `EXECUTE_EDITOR_COMMAND`. Turboism-authored
-entries are suppressed by object provenance, avoiding duplicate publication.
-These observations publish `On` and `After`, since the host already performed
-the edit. The separately verified native edit-begin hook can publish a generic
-`Before` with `HOST_UI`; it is not proof of a completed edit and is not paired
-with a later completion by assuming the native presentation label is identity.
-`HOST_INTERNAL` still has no producer.
+`TURBOISM_API` producers describe runtime-owned API operations. Verified native
+bytecode hooks also observe and synchronously intercept host-initiated writes
+through the existing lifecycle coordinators (`ParameterLifecycleCoordinator`,
+`DrawableLifecycleCoordinator`, `DeformerLifecycleCoordinator`,
+`PartLifecycleCoordinator`), publishing `Before` (synchronous transform gated
+by `turboism.cubism.model.intercept`), `On`, and `After`:
 
-This native history coverage does not establish synchronous interception or
-per-object before/on/after ingress for every part, drawable or deformer
-mutation. Native parameter and project-file bridges have their own event
-families. Exact host admission and available native evidence determine what
-can be observed; a catalog enum by itself does not enable a producer.
+- **Parameters** (`TURBOISM_PARAMETER_HOOK`): canonical parameter-palette value
+  writes (`cubism.editor-model.parameter-operation.set-value`, Cubism 5.0+).
+- **Drawables** (`TURBOISM_DRAWABLE_HOOK`): `ACDrawableForm#setOpacity`,
+  `ACParameterControllableSource#setVisible`, and
+  `ACParameterControllableSource#setLocked` (Cubism 5.0+).
+- **Deformers** (`TURBOISM_DEFORMER_HOOK`): `ACDeformerForm#setOpacity`,
+  `ACParameterControllableSource#setVisible`,
+  `ACParameterControllableSource#setLocked`, and
+  `CRotationDeformerSource#setBaseAngle` (Cubism 5.0+).
+- **Parts** (`TURBOISM_PART_HOOK`): `ACParameterControllableSource#setLocalName`
+  (Cubism 5.0+) and `CPartForm#setOpacity` (Cubism 5.3+, gated on exact
+  verified selector presence).
 
-The project/document operation values `OPEN_DOCUMENT`, `SAVE_DOCUMENT`,
-`CLOSE_DOCUMENT` and `SWITCH_DOCUMENT` now have producers: the project-file
+Every native bytecode hook is gated on exact-selector verification before class
+retransformation, fails open when model identity or host state is unavailable,
+and correlates against thread-local coordinator write guards so SDK-initiated
+writes never fire native hooks a second time.
+
+The native history ingress also publishes confirmed host edits with `HOST_UI`,
+`UNDO` and `REDO` origins. Committed native entries are decoded structurally
+through exact-class allowlisted decoders (including `PropertyUndoDecoder` for
+verified property undo nodes) and separated semantic channels (for example,
+drawable `opacity` -> `SET_DRAWABLE_OPACITY`, `drawOrder` ->
+`SET_DRAWABLE_KEYFORM_DRAW_ORDER`, `multiplyColor`/`screenColor` ->
+`SET_DRAWABLE_COLOR`, plus cataloged visibility, lock, geometry, deformer grid/
+form, part name/opacity, hierarchy, and selection channels). Genuinely
+unclassifiable or mixed multi-fact entries fall back to
+`EXECUTE_EDITOR_COMMAND`. Turboism-authored entries are suppressed by object
+provenance, avoiding duplicate publication. Confirmed history observations
+publish `On` and `After`, since the host already performed the edit. The
+separately verified native edit-begin hook (`NativeEditBeginBridge` /
+`NativeEditIngressSession`) emits both the generic `CubismOperationLifecycleEvent.Before`
+(`HOST_UI`) and `HistoryLifecycleEvent.Before` (`RECORD`) when native
+`beginEdit` is entered, rather than post-commit; it is not proof of a completed
+edit and is not paired with a later completion by assuming the native
+presentation label is identity. `HOST_INTERNAL` still has no producer.
+
+Exact host admission and available native evidence determine what can be
+observed; a catalog enum by itself does not enable a producer.
+
+The project/document, selection, and UI operation values `OPEN_DOCUMENT`,
+`SAVE_DOCUMENT`, `CLOSE_DOCUMENT`, `SWITCH_DOCUMENT`, `CHANGE_SELECTION`, and
+`OPEN_CONTEXT_MENU` all have verified runtime producers: the project-file
 coordinator publishes the first three when it settles a model or animation file
-operation, and the selection observer publishes the switch when the active
-document identity changes.
+operation, the selection observer publishes `SWITCH_DOCUMENT` and
+`CHANGE_SELECTION` when document or selection state commits, and `HostSession`
+publishes `OPEN_CONTEXT_MENU` (`HOST_UI`) when the verified object context-menu
+seam augments a host popup menu.
 
-`OPEN_PROJECT`, `CLOSE_PROJECT`, `IMPORT_PROJECT`, `EXPORT_PROJECT`,
-`SAVE_DOCUMENT_AS`, `RELOAD_DOCUMENT`, `CHANGE_SELECTION`, and
-`SET_PARAMETER_GROUP_LABEL_COLOR` still have no semantic-operation producer.
+The remaining eleven `CubismOperation` constants have no verified host selector
+contract and therefore remain intentionally unproduced (explicit host
+exclusions):
 
-The model-maintenance and context-menu values (`REINITIALIZE_MODEL`,
-`REINITIALIZE_TEXTURE_ATLAS`, `IMPORT_PARAMETER_VALUES`,
-`EXPORT_PARAMETER_VALUES`, `OPEN_CONTEXT_MENU`) also have no
-semantic-operation producer yet.
+- Project-lifecycle and save-as/reload operations without verified host seams:
+  `OPEN_PROJECT`, `CLOSE_PROJECT`, `IMPORT_PROJECT`, `EXPORT_PROJECT`,
+  `SAVE_DOCUMENT_AS`, `RELOAD_DOCUMENT`.
+- Parameter-group label color without a verified native write seam:
+  `SET_PARAMETER_GROUP_LABEL_COLOR`.
+- Model-maintenance and parameter-value import/export operations without
+  verified host seams: `REINITIALIZE_MODEL`, `REINITIALIZE_TEXTURE_ATLAS`,
+  `IMPORT_PARAMETER_VALUES`, `EXPORT_PARAMETER_VALUES`.
 
 ## Trusted compatibility paths
 

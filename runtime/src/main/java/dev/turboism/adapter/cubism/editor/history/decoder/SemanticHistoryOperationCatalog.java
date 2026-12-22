@@ -38,6 +38,7 @@ public final class SemanticHistoryOperationCatalog {
             object("ART_MESH", "labelColor", ValueKind.COLOR),
             object("PARAMETER", "value", ValueKind.NUMBER),
             object("PART", "name", ValueKind.TEXT),
+            form("PART", "opacity", ValueKind.NUMBER),
             object("PART", "visible", ValueKind.BOOLEAN),
             object("PART", "locked", ValueKind.BOOLEAN),
             object("PART", "keyforms", ValueKind.INTEGER),
@@ -98,23 +99,61 @@ public final class SemanticHistoryOperationCatalog {
     }
 
     /**
-     * Calculates whether the pair is an admitted appearance channel.
+     * Calculates whether the pair is an admitted form-scoped colour channel ({@code multiplyColor}
+     * or {@code screenColor}).
      *
-     * <p>Appearance means a form-scoped scalar fact: opacity, draw order and the two colours. A
-     * geometry channel such as vertex positions is form-scoped as well, so geometry is excluded by
-     * its value kind rather than by scope — which is what keeps a move or a mesh edit from ever
-     * being reported as a colour change. An object-scoped fact such as a name is excluded by scope,
-     * not by kind, so the two exclusions are deliberately separate.</p>
+     * @param targetType the projected target type
+     * @param property   the projected property name
+     * @return whether this channel carries a form-scoped colour fact
+     */
+    public static boolean isColorChannel(final String targetType, final String property) {
+        return descriptor(targetType, property)
+                .filter(Descriptor::formScoped)
+                .filter(descriptor -> descriptor.valueKind() == ValueKind.COLOR)
+                .isPresent();
+    }
+
+    /**
+     * Calculates whether the pair is an admitted form-scoped opacity channel.
+     *
+     * @param targetType the projected target type
+     * @param property   the projected property name
+     * @return whether this channel carries a form-scoped opacity fact
+     */
+    public static boolean isOpacityChannel(final String targetType, final String property) {
+        return "opacity".equals(property)
+                && descriptor(targetType, property)
+                        .filter(Descriptor::formScoped)
+                        .filter(descriptor -> descriptor.valueKind() == ValueKind.NUMBER)
+                        .isPresent();
+    }
+
+    /**
+     * Calculates whether the pair is an admitted form-scoped draw-order channel.
+     *
+     * @param targetType the projected target type
+     * @param property   the projected property name
+     * @return whether this channel carries a form-scoped draw-order fact
+     */
+    public static boolean isDrawOrderChannel(final String targetType, final String property) {
+        return "drawOrder".equals(property)
+                && descriptor(targetType, property)
+                        .filter(Descriptor::formScoped)
+                        .filter(descriptor -> descriptor.valueKind() == ValueKind.INTEGER)
+                        .isPresent();
+    }
+
+    /**
+     * Calculates whether the pair is an admitted appearance channel (colour, opacity, or draw order).
      *
      * @param targetType the projected target type
      * @param property   the projected property name
      * @return whether an appearance change on this channel is a fact the runtime trusts
      */
     public static boolean isAppearanceChannel(final String targetType, final String property) {
-        return descriptor(targetType, property)
-                .filter(Descriptor::formScoped)
-                .filter(descriptor -> descriptor.valueKind() != ValueKind.BOUNDED_COLLECTION)
-                .isPresent();
+        return isColorChannel(targetType, property)
+                || isOpacityChannel(targetType, property)
+                || isDrawOrderChannel(targetType, property);
     }
 
     private static Map.Entry<Key, Descriptor> form(
