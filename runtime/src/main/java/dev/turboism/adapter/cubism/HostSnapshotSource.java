@@ -184,6 +184,55 @@ public interface HostSnapshotSource {
     }
 
     /**
+     * One coherent active-document and selection read at SDK level, without building a project
+     * snapshot.
+     *
+     * <p>A source whose underlying read already produces SDK snapshots overrides this so callers
+     * that do not need project metadata skip both project traversal and intermediate {@code Host*}
+     * projections. The default delegates to {@link #observe()} and keeps the host-typed observation
+     * in {@link SdkDocumentObservation#host()} for the caller to project as before.</p>
+     *
+     * @return one document-and-selection observation owned by this source; never null
+     */
+    default SdkDocumentObservation observeSdkDocument() {
+        return new SdkDocumentObservation(observe(), null, null, null);
+    }
+
+    /**
+     * Returns the invalidation token for one {@link #observeSdkDocument()} result.
+     *
+     * <p>The default applies {@link #versionOf(Observation)} to a host-shaped observation, or
+     * {@link #invalidationToken()} for an SDK-shaped one the source did not specialize; a source
+     * that fills {@link SdkDocumentObservation#evidence()} overrides this to compare only what
+     * was observed instead of re-reading the host.</p>
+     *
+     * @param observed a result returned by this source; never null
+     * @return the token that corresponds to the supplied observation
+     */
+    default long versionOfSdkDocument(final SdkDocumentObservation observed) {
+        Objects.requireNonNull(observed, "observed");
+        return observed.host() != null ? versionOf(observed.host()) : invalidationToken();
+    }
+
+    /**
+     * The result of {@link #observeSdkDocument()}: either {@link #host()} carrying the raw
+     * observation for the caller to project, or SDK-level {@link #document()}/{@link #selection()}
+     * with {@link #evidence()} the producing source recognizes for versioning.
+     */
+    record SdkDocumentObservation(
+            Observation host, DocumentSnapshot document, SelectionSnapshot selection, Object evidence) {
+        public SdkDocumentObservation {
+            if (host != null && (document != null || selection != null || evidence != null)) {
+                throw new IllegalArgumentException(
+                        "SdkDocumentObservation carries either a host observation or SDK snapshots");
+            }
+            if (host == null && evidence == null) {
+                throw new IllegalArgumentException("SDK-shaped observation requires evidence for versioning");
+            }
+        }
+    }
+
+    /**
      * One coherent observation of the host, created by the source that produced it.
      *
      * <p>{@code evidence} is opaque to everyone but the producing source: it is how a source keeps the

@@ -1233,9 +1233,13 @@ class DeclarativeSettingsRendererTest {
                         OptimizationPreset.CUSTOM.configValue(),
                         ((SettingsControl.Option) combo.getSelectedItem()).value());
 
-                // 3. Flipping the remaining unchecked checkboxes switches preset to HEAVY_EDITING.
-                for (final JCheckBox box : boxes) {
-                    if (!box.isSelected()) {
+                // 3. Flipping the remaining conflict-free checkboxes switches preset to HEAVY_EDITING.
+                for (final OptimizationCatalog.UiRow row : OptimizationCatalog.uiRows()) {
+                    final JCheckBox box = findCheckBoxByName(boxes, row.contributionId());
+                    final boolean target = OptimizationPreset.HEAVY_EDITING
+                            .targetFlag(row.members().get(0))
+                            .orElseThrow();
+                    if (target && !box.isSelected()) {
                         box.doClick();
                     }
                 }
@@ -1244,12 +1248,19 @@ class DeclarativeSettingsRendererTest {
                         ((SettingsControl.Option) combo.getSelectedItem()).value());
                 for (int index = 0; index < sections.size(); index++) {
                     if (index == jvmSectionIndex) continue;
-                    assertGroupCheckBoxState(findGroupToggleCheckBox(sections.get(index)), true, false);
+                    final boolean isLegacy = index == legacySectionIndex;
+                    assertGroupCheckBoxState(findGroupToggleCheckBox(sections.get(index)), !isLegacy, isLegacy);
                 }
 
                 // 4. Selecting CUSTOM manually preserves all current checkbox states.
                 selectOption(combo, OptimizationPreset.CUSTOM.configValue());
-                assertTrue(boxes.stream().allMatch(JCheckBox::isSelected));
+                for (final OptimizationCatalog.UiRow row : OptimizationCatalog.uiRows()) {
+                    final JCheckBox box = findCheckBoxByName(boxes, row.contributionId());
+                    final boolean expected = OptimizationPreset.HEAVY_EDITING
+                            .targetFlag(row.members().get(0))
+                            .orElseThrow();
+                    assertEquals(expected, box.isSelected(), "CUSTOM preserves state for " + row.contributionId());
+                }
 
                 // 5. Selecting BALANCED and clicking OK/Apply persists BALANCED cleanly (no unchecked overwrite).
                 selectOption(combo, OptimizationPreset.BALANCED.configValue());
