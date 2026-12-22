@@ -70,6 +70,10 @@ public enum CubismOperation {
     CREATE_WARP_MORPH_KEYFORM("cubism.model.warp-deformer.morph-keyform.create"),
     /** Creates an absolute opacity blend key on a neutral Warp parent. */
     CREATE_WARP_OPACITY_MORPH_KEYFORM("cubism.model.warp-deformer.opacity-morph-keyform.create"),
+    /** Creates an absolute transform blend key on a Rotation Deformer. */
+    CREATE_ROTATION_MORPH_KEYFORM("cubism.model.rotation-deformer.morph-keyform.create"),
+    /** Creates an absolute opacity blend key on a Rotation Deformer. */
+    CREATE_ROTATION_OPACITY_MORPH_KEYFORM("cubism.model.rotation-deformer.opacity-morph-keyform.create"),
     /** Creates one non-basic ArtMesh morph member with an absolute stored form. */
     CREATE_DRAWABLE_MORPH_KEYFORM("cubism.model.art-mesh.morph-keyform.create"),
     /** Changes only the absolute positions of an existing ArtMesh morph member. */

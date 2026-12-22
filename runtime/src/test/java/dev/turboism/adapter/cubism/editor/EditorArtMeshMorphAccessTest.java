@@ -50,12 +50,7 @@ class EditorArtMeshMorphAccessTest {
                 "forms-immutable",
                 "targets-immutable",
                 "extended-active",
-                "extended-disabled",
                 "locked",
-                "deformer",
-                "constraints",
-                "repeat",
-                "range",
                 "default-not-key",
                 "shared",
                 "null",
@@ -67,12 +62,7 @@ class EditorArtMeshMorphAccessTest {
                 case "forms-immutable" -> f.source.forms.immutable = true;
                 case "targets-immutable" -> f.source.targets.targets.immutable = true;
                 case "extended-active" -> f.source.extended = new Object(); // Source-level: not parameter m's settings.
-                case "extended-disabled" -> f.source.extensions.add(new EditorArtMeshMorphFixture.Extended());
                 case "locked" -> f.source.locked = true;
-                case "deformer" -> f.source.deformer = new Object();
-                case "constraints" -> f.source.targets.constraints.entries.add(new Object());
-                case "repeat" -> f.model.parameters.get(2).repeat = true;
-                case "range" -> f.model.parameters.get(2).maximum = 2;
                 case "default-not-key" -> f.source.grid.bindings.get(0).defaultValue = .25f;
                 case "shared" -> f.source.grid.rows.put("f0", f.source.grid.rows.get("f1"));
                 case "null", "zero" ->
@@ -383,6 +373,114 @@ class EditorArtMeshMorphAccessTest {
             assertThrows(RuntimeException.class, () -> target.setDrawOrder(700));
             assertEquals(mutations, f.mutations);
             assertEquals(begins, f.begins);
+        });
+    }
+
+    @Test
+    void nestedPartAndParentDeformerMorphCreateEditAndUndoPreserveHierarchy() throws Exception {
+        onEdt(f -> {
+            final var nestedPart = new EditorArtMeshMorphFixture.PartNode(f.source);
+            final var outerPart = new EditorArtMeshMorphFixture.PartNode(nestedPart);
+            f.model.rootChildren.clear();
+            f.model.rootChildren.add(outerPart);
+            final var parentDeformer = new Object();
+            f.source.deformer = parentDeformer;
+
+            final var before = f.state();
+            assertSame(nestedPart, before.parentPart);
+            assertSame(parentDeformer, before.parentDeformer);
+
+            final var target = f.create(.5f);
+            target.setPositions(EditorArtMeshMorphTransactionTest.U);
+            assertEquals(
+                    EditorArtMeshMorphTransactionTest.U, f.key(.5f).snapshot().positions());
+            assertTrue(before.protectedUnchanged(f.state()));
+
+            f.undo();
+            assertTrue(before.protectedUnchanged(f.state()));
+            f.undo();
+            assertTrue(before.sameValues(f.state()));
+            assertSame(nestedPart, f.state().parentPart);
+            assertSame(parentDeformer, f.state().parentDeformer);
+        });
+    }
+
+    @Test
+    void preexistingWeightConstraintsArePreservedAcrossMorphEdits() throws Exception {
+        onEdt(f -> {
+            final var constraintA = new Object();
+            final var constraintB = new Object();
+            f.source.targets.constraints.entries.add(constraintA);
+            f.source.targets.constraints.entries.add(constraintB);
+
+            final var before = f.state();
+            final var target = f.create(.5f);
+            target.setPositions(EditorArtMeshMorphTransactionTest.U);
+            target.setDrawOrder(650);
+
+            assertEquals(List.of(constraintA, constraintB), f.source.targets.constraints.entries);
+            assertTrue(before.protectedUnchanged(f.state()));
+            assertEquals(650, f.key(.5f).snapshot().drawOrder());
+        });
+    }
+
+    @Test
+    void extendedInterpolationRecordsUndoAndRebuildsOnWriteUndoAndRedo() throws Exception {
+        onEdt(f -> {
+            final var ext = new EditorArtMeshMorphFixture.Extended();
+            f.source.extensions.add(ext);
+
+            final var target = f.create(.5f);
+            assertEquals(1, ext.undoRecorded);
+            assertEquals(1, ext.setupCalls);
+            assertEquals(1, ext.updateCalls);
+
+            target.setPositions(EditorArtMeshMorphTransactionTest.U);
+            assertEquals(2, ext.undoRecorded);
+            assertEquals(2, ext.setupCalls);
+            assertEquals(2, ext.updateCalls);
+
+            f.undo();
+            assertEquals(1, ext.undoApplied);
+            assertEquals(3, ext.setupCalls);
+            assertEquals(3, ext.updateCalls);
+
+            f.redo();
+            assertEquals(1, ext.redoApplied);
+            assertEquals(4, ext.setupCalls);
+            assertEquals(4, ext.updateCalls);
+            assertEquals(
+                    EditorArtMeshMorphTransactionTest.U, f.key(.5f).snapshot().positions());
+        });
+    }
+
+    @Test
+    void repeatAndNonZeroDefaultParametersValidateAgainstDefaultAndRange() throws Exception {
+        onEdt(f -> {
+            final var param = f.model.parameters.get(2);
+            param.repeat = true;
+            param.minimum = -1f;
+            param.defaultValue = .5f;
+            param.maximum = 2f;
+
+            // Default value (and within snap epsilon) must be rejected without mutation.
+            assertThrows(IllegalArgumentException.class, () -> f.create(.5f));
+            assertThrows(IllegalArgumentException.class, () -> f.create(.5005f));
+            assertThrows(IllegalArgumentException.class, () -> f.create(-1.5f));
+            assertThrows(IllegalArgumentException.class, () -> f.create(2.5f));
+            assertEquals(0, f.mutations);
+
+            // Key 0f is valid when defaultValue is 0.5f, and negative/above-1 keys are valid.
+            final var atZero = f.create(0f);
+            assertEquals(0f, atZero.keyValue());
+            atZero.setPositions(EditorArtMeshMorphTransactionTest.U);
+            assertEquals(
+                    EditorArtMeshMorphTransactionTest.U, f.key(0f).snapshot().positions());
+
+            final var aboveOne = f.create(1.75f);
+            assertEquals(1.75f, aboveOne.keyValue());
+            final var negative = f.create(-.5f);
+            assertEquals(-.5f, negative.keyValue());
         });
     }
 }
