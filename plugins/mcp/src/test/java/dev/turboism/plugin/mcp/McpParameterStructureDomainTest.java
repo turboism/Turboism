@@ -160,7 +160,7 @@ class McpParameterStructureDomainTest {
         final McpExecutionBridge execution =
                 new McpExecutionBridge(FakeDirectUiScheduler.immediateWithAssertionLater());
         final McpToolCatalog tools = new McpParameterStructureDomain(
-                        facade, execution, () -> new McpStoredAuthoringDomain.Context(model, binding()), () -> now)
+                        execution, () -> new McpStoredAuthoringDomain.Context(model, binding()), () -> now)
                 .tools();
 
         Fixture() {

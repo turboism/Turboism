@@ -327,45 +327,6 @@ final class TurboMeshPlacement {
                 source, texture, settings, options, context.logger()::info);
     }
 
-    /** UI turn: re-resolve the drawable, confirm the preview, and write the plan atomically. */
-    private void commitPlan(
-            final ArtMeshId target,
-            final String sourceSummary,
-            final String keyformWarning,
-            final TurboMeshPlanner.PlacementPlan plan) {
-        final Drawable drawable = findDrawable(target);
-        if (drawable == null) {
-            return;
-        }
-        if (confirmMode() != ConfirmMode.NEVER) {
-            final UiHostCapabilityService ui =
-                    context.services().find(UiHostCapabilityService.class).orElse(null);
-            if (ui != null) {
-                if (!confirmPlacement(ui, sourceSummary, keyformWarning, plan)) {
-                    return;
-                }
-            }
-        }
-        try {
-            drawable.replaceGeometry(plan.geometry());
-        } catch (UnsupportedOperationException e) {
-            notify("WARNING", text("turbo-mesh.status.write-unavailable"));
-            return;
-        } catch (RuntimeException e) {
-            notify("ERROR", text("turbo-mesh.status.write-failed") + ": " + e.getMessage());
-            return;
-        }
-        final TurboMeshPlanner.Stats stats = plan.stats();
-        notify(
-                "INFO",
-                text("turbo-mesh.status.applied")
-                        + " — "
-                        + stats.boundaryPoints() + "/" + stats.interiorPoints()
-                        + " pts, " + stats.regionCount() + " regions, "
-                        + stats.separatorEdges() + " separator edges, "
-                        + stats.triangleCount() + " tris");
-    }
-
     /**
      * Confirmation gate: shows the before/after preview using a runtime-rendered choice dialog
      * and waits for the user. Returns whether the placement may proceed. Dialog denial degrades
