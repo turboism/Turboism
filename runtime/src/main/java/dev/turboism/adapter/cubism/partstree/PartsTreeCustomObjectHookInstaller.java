@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.partstree;
 
+import dev.turboism.adapter.cubism.optimization.LoadedClassIndex;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.ui.partstree.PartsTreeCustomObjectCoordinator;
 import java.lang.instrument.Instrumentation;
@@ -137,11 +138,12 @@ public final class PartsTreeCustomObjectHookInstaller implements AutoCloseable {
 
     private void collectTreeCellRendererTargets() {
         final String rendererPackage = profile.partsTreeTablePrefix().replace('/', '.');
-        for (final Class<?> loaded : instrumentation.getAllLoadedClasses()) {
-            if (loaded.getClassLoader() == hostLoader
-                    && loaded.getName().startsWith(rendererPackage)
-                    && TreeCellRenderer.class.isAssignableFrom(loaded)
-                    && !targetClasses.contains(loaded)) {
+        for (final Class<?> loaded : LoadedClassIndex.snapshot(instrumentation)
+                .select(
+                        hostLoader,
+                        candidate -> candidate.getName().startsWith(rendererPackage)
+                                && TreeCellRenderer.class.isAssignableFrom(candidate))) {
+            if (!targetClasses.contains(loaded)) {
                 targetClasses.add(loaded);
             }
         }

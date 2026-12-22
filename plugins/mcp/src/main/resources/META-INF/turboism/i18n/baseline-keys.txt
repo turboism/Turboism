@@ -4,6 +4,8 @@ button.copy-stdio-config
 button.refresh
 history.client
 history.detail
+history.empty.guidance
+history.empty.title
 history.event
 history.event.request
 history.event.session-closed
@@ -31,6 +33,9 @@ settings.require-auth-for-read
 settings.session-idle-timeout-minutes
 settings.title
 status.agent-prompt-copied
+status.copy-failed
 status.endpoint-copied
+status.last-refreshed
+status.server-unavailable
 status.stdio-config-copied
 window.connection-title

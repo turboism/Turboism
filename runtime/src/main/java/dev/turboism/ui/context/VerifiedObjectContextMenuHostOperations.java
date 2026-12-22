@@ -8,6 +8,7 @@ import java.util.Comparator;
 import java.util.Objects;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 
 /** Shared fail-closed host implementation; exact-version reflection is supplied by narrow adapters. */
 public final class VerifiedObjectContextMenuHostOperations
@@ -17,24 +18,46 @@ public final class VerifiedObjectContextMenuHostOperations
     private final NativeAppender appender;
     private final CopyOnWriteArrayList<Entry> entries = new CopyOnWriteArrayList<>();
     private final PersistentAppender persistentAppender;
+    private final Consumer<Location> onMenuOpened;
 
+    /** Creates host operations with a transient appender and no menu-open observer. */
     public VerifiedObjectContextMenuHostOperations(
             final SelectionResolver selectionResolver, final NativeAppender appender) {
-        this.selectionResolver = Objects.requireNonNull(selectionResolver, "selectionResolver");
-        this.appender = Objects.requireNonNull(appender, "appender");
-        this.persistentAppender = (menu, contribution, action) -> {
-            appender.append(menu, contribution, action);
-            return () -> {};
-        };
+        this(
+                selectionResolver,
+                appender,
+                (menu, contribution, action) -> {
+                    appender.append(menu, contribution, action);
+                    return () -> {};
+                },
+                location -> {});
     }
 
+    /** Creates host operations with transient and persistent appenders and no menu-open observer. */
     public VerifiedObjectContextMenuHostOperations(
             final SelectionResolver selectionResolver,
             final NativeAppender appender,
             final PersistentAppender persistentAppender) {
+        this(selectionResolver, appender, persistentAppender, location -> {});
+    }
+
+    /**
+     * Creates host operations with transient and persistent appenders plus a menu-open observer.
+     *
+     * @param selectionResolver resolves the SDK selection for a native menu source
+     * @param appender appends contributed items to transient menus
+     * @param persistentAppender appends contributed items to persistent menus
+     * @param onMenuOpened invoked safely whenever a native object context menu opens
+     */
+    public VerifiedObjectContextMenuHostOperations(
+            final SelectionResolver selectionResolver,
+            final NativeAppender appender,
+            final PersistentAppender persistentAppender,
+            final Consumer<Location> onMenuOpened) {
         this.selectionResolver = Objects.requireNonNull(selectionResolver, "selectionResolver");
         this.appender = Objects.requireNonNull(appender, "appender");
         this.persistentAppender = Objects.requireNonNull(persistentAppender, "persistentAppender");
+        this.onMenuOpened = Objects.requireNonNull(onMenuOpened, "onMenuOpened");
     }
 
     @Override
@@ -57,6 +80,13 @@ public final class VerifiedObjectContextMenuHostOperations
                 "augment invoked location=" + location
                         + " source=" + source.getClass().getName()
                         + " entries=" + entries.size());
+        try {
+            onMenuOpened.accept(location);
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            dev.turboism.runtime.log.RuntimeDiagnostics.error(
+                    "context-menu", "Object context-menu open observation failed safely", failure);
+        }
         if (entries.isEmpty()) return menu;
         try {
             final ContextMenuSelection selection = selectionResolver.resolve(location, source);

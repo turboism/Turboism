@@ -173,7 +173,7 @@ final class McpStoredAuthoringDomainTest {
             assertEquals("UNKNOWN", support.get("writerSelectors"));
             assertEquals("UNKNOWN", support.get("writePermission"));
             assertTrue(eligibility.stream().allMatch(row -> "UNPROVEN".equals(row.get("hostWriteAdmission"))));
-            assertFalse(fixture.tools.registration(tool).transactionEligible());
+            assertTrue(fixture.tools.registration(tool).transactionEligible());
         }
     }
 

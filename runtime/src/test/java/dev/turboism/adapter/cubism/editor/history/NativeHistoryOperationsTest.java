@@ -109,34 +109,139 @@ class NativeHistoryOperationsTest {
     }
 
     @Test
-    void anAppearanceChannelChangeProvesTheDrawableColorOperation() {
-        for (final String property : List.of("opacity", "drawOrder", "multiplyColor", "screenColor")) {
-            final NativeHistoryOperations.Resolution resolution = NativeHistoryOperations.resolve(appearance(property));
+    void artMeshOpacityDrawOrderAndColorChannelsResolveToDistinctOperations() {
+        final NativeHistoryOperations.Resolution opacity = NativeHistoryOperations.resolve(appearance("opacity"));
+        assertEquals(CubismOperation.SET_DRAWABLE_OPACITY, opacity.operation());
+        assertEquals(Optional.of("mesh-1"), opacity.subjectId());
 
-            assertEquals(
-                    CubismOperation.SET_DRAWABLE_COLOR,
-                    resolution.operation(),
-                    property + " is an admitted appearance channel");
-            assertEquals(Optional.of("mesh-1"), resolution.subjectId(), property);
+        final NativeHistoryOperations.Resolution drawOrder = NativeHistoryOperations.resolve(appearance("drawOrder"));
+        assertEquals(CubismOperation.SET_DRAWABLE_KEYFORM_DRAW_ORDER, drawOrder.operation());
+        assertEquals(Optional.of("mesh-1"), drawOrder.subjectId());
+
+        for (final String colorProperty : List.of("multiplyColor", "screenColor")) {
+            final NativeHistoryOperations.Resolution color = NativeHistoryOperations.resolve(appearance(colorProperty));
+            assertEquals(CubismOperation.SET_DRAWABLE_COLOR, color.operation(), colorProperty);
+            assertEquals(Optional.of("mesh-1"), color.subjectId(), colorProperty);
         }
     }
 
     @Test
-    void aValueChangeOutsideTheAppearanceChannelsStaysGeneric() {
+    void aValueChangeOutsideMappedOperationsStaysGeneric() {
         assertEquals(
                 CubismOperation.EXECUTE_EDITOR_COMMAND,
                 NativeHistoryOperations.resolve(appearance("name")).operation());
     }
 
     @Test
-    void aVertexPositionsChangeStaysGenericAndNeverProvesAMove() {
-        // The catalog admits vertexPositions as a bounded fact but forbids deriving a movement
-        // verdict from coordinates, so a geometry-only entry is the generic editor command.
+    void aVertexPositionsChangeProvesKeyformPositionsAndNeverProvesAMove() {
         final NativeHistoryOperations.Resolution resolution =
                 NativeHistoryOperations.resolve(appearance("vertexPositions"));
 
-        assertEquals(CubismOperation.EXECUTE_EDITOR_COMMAND, resolution.operation());
-        assertTrue(resolution.subjectId().isEmpty(), "a generic entry claims no subject");
+        assertEquals(CubismOperation.SET_DRAWABLE_KEYFORM_POSITIONS, resolution.operation());
+        assertEquals(Optional.of("mesh-1"), resolution.subjectId());
+    }
+
+    @Test
+    void singleTargetAdmittedPropertiesResolveToTypedOperationsWithSubjectId() {
+        assertTyped("ART_MESH", "mesh-1", "visible", CubismOperation.SET_DRAWABLE_VISIBLE);
+        assertTyped("ART_MESH", "mesh-1", "locked", CubismOperation.SET_DRAWABLE_LOCKED);
+        assertTyped("ART_MESH", "mesh-1", "meshTopology", CubismOperation.REPLACE_DRAWABLE_GEOMETRY);
+
+        assertTyped("WARP_DEFORMER", "warp-1", "opacity", CubismOperation.SET_DEFORMER_OPACITY);
+        assertTyped("WARP_DEFORMER", "warp-1", "visible", CubismOperation.SET_DEFORMER_VISIBLE);
+        assertTyped("WARP_DEFORMER", "warp-1", "locked", CubismOperation.SET_DEFORMER_LOCKED);
+        assertTyped("WARP_DEFORMER", "warp-1", "controlPointPositions", CubismOperation.REPLACE_WARP_DEFORMER_GRID);
+        assertTyped("WARP_DEFORMER", "warp-1", "col", CubismOperation.REPLACE_WARP_DEFORMER_GRID);
+        assertTyped("WARP_DEFORMER", "warp-1", "row", CubismOperation.REPLACE_WARP_DEFORMER_GRID);
+
+        assertTyped("ROTATION_DEFORMER", "rot-1", "opacity", CubismOperation.SET_DEFORMER_OPACITY);
+        assertTyped("ROTATION_DEFORMER", "rot-1", "visible", CubismOperation.SET_DEFORMER_VISIBLE);
+        assertTyped("ROTATION_DEFORMER", "rot-1", "locked", CubismOperation.SET_DEFORMER_LOCKED);
+        assertTyped("ROTATION_DEFORMER", "rot-1", "angle", CubismOperation.SET_ROTATION_DEFORMER_BASE_ANGLE);
+        assertTyped("ROTATION_DEFORMER", "rot-1", "origin", CubismOperation.REPLACE_ROTATION_DEFORMER_FORM);
+        assertTyped("ROTATION_DEFORMER", "rot-1", "scale", CubismOperation.REPLACE_ROTATION_DEFORMER_FORM);
+        assertTyped("ROTATION_DEFORMER", "rot-1", "reflectX", CubismOperation.REPLACE_ROTATION_DEFORMER_FORM);
+        assertTyped("ROTATION_DEFORMER", "rot-1", "reflectY", CubismOperation.REPLACE_ROTATION_DEFORMER_FORM);
+
+        assertTyped("PART", "PartA", "name", CubismOperation.SET_PART_NAME);
+        assertTyped("PART", "PartA", "opacity", CubismOperation.SET_PART_OPACITY);
+
+        assertTyped("PARAMETER", "ParamAngleX", "value", CubismOperation.SET_PARAMETER_VALUE);
+        assertTyped("PARAMETER_GROUP", "ParamGroup1", "labelColor", CubismOperation.SET_PARAMETER_GROUP_LABEL_COLOR);
+
+        final HistoryEntryDetail selection = new HistoryEntryDetail(
+                "Select",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget("DOCUMENT", Optional.empty(), Optional.empty())),
+                List.of(change("selection")),
+                Optional.empty(),
+                Optional.empty());
+        final NativeHistoryOperations.Resolution selectionRes = NativeHistoryOperations.resolve(selection);
+        assertEquals(CubismOperation.CHANGE_SELECTION, selectionRes.operation());
+        assertTrue(selectionRes.subjectId().isEmpty());
+    }
+
+    @Test
+    void uniformGroupsResolveTypedOperationsAndRotationFormPromotionWithSubjectId() {
+        final HistoryEntryDetail groupedOpacity =
+                group(leaf("ART_MESH", "mesh-1", "opacity"), leaf("ART_MESH", "mesh-1", "opacity"));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(CubismOperation.SET_DRAWABLE_OPACITY, Optional.of("mesh-1")),
+                NativeHistoryOperations.resolve(groupedOpacity));
+
+        final HistoryEntryDetail groupedWarpGrid =
+                group(leaf("WARP_DEFORMER", "warp-1", "col"), leaf("WARP_DEFORMER", "warp-1", "row"));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.REPLACE_WARP_DEFORMER_GRID, Optional.of("warp-1")),
+                NativeHistoryOperations.resolve(groupedWarpGrid));
+
+        final HistoryEntryDetail groupedRotationForm =
+                group(leaf("ROTATION_DEFORMER", "rot-1", "angle"), leaf("ROTATION_DEFORMER", "rot-1", "scale"));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.REPLACE_ROTATION_DEFORMER_FORM, Optional.of("rot-1")),
+                NativeHistoryOperations.resolve(groupedRotationForm));
+
+        final HistoryEntryDetail mixedOpacityAndDrawOrder =
+                group(leaf("ART_MESH", "mesh-1", "opacity"), leaf("ART_MESH", "mesh-1", "drawOrder"));
+        assertEquals(
+                CubismOperation.EXECUTE_EDITOR_COMMAND,
+                NativeHistoryOperations.resolve(mixedOpacityAndDrawOrder).operation());
+    }
+
+    private static void assertTyped(
+            final String targetType,
+            final String targetId,
+            final String property,
+            final CubismOperation expectedOperation) {
+        final NativeHistoryOperations.Resolution resolution =
+                NativeHistoryOperations.resolve(leaf(targetType, targetId, property));
+        assertEquals(expectedOperation, resolution.operation(), targetType + "." + property);
+        assertEquals(Optional.of(targetId), resolution.subjectId(), targetType + "." + property);
+    }
+
+    private static HistoryEntryDetail leaf(final String targetType, final String targetId, final String property) {
+        return new HistoryEntryDetail(
+                "Edit",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget(targetType, Optional.of(targetId), Optional.of(targetId))),
+                List.of(change(property)),
+                Optional.empty(),
+                Optional.empty());
+    }
+
+    private static HistoryEntryDetail group(final HistoryEntryDetail... children) {
+        return new HistoryEntryDetail(
+                "Edit",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(),
+                List.of(),
+                Optional.of(new HistoryGroup(Optional.empty(), children.length, List.of(children), false)),
+                Optional.empty());
     }
 
     @Test

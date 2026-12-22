@@ -91,12 +91,15 @@ public final class EditorEditParameterKeySelectorContract {
         )
     );
 
-    /** {@code MoveParameterKey}: {@code rearrangeKeyformsOnParameter}. */
+    /** {@code MoveParameterKey}: {@code rearrangeKeyformsOnParameter} plus {@code removeKey} for forceOverwrite. */
     public static final Set<String> MOVE_PARAMETER_KEY_REQUIRED_ALIASES = unionAll(
         EditorEditSessionSelectorContract.EDIT_SESSION_WRITE_ENVELOPE_ALIASES,
         OBJECT_KEYFORM_LOOKUP_ALIASES,
         KEYFORM_WRITE_APPLY_ALIASES,
-        Set.of("cubism.editor-model.keyform-grid.rearrange-keys")
+        Set.of(
+            "cubism.editor-model.keyform-grid.rearrange-keys",
+            "cubism.editor-model.keyform-grid.remove-key"
+        )
     );
 
     /** {@code GetParameterKeys}: enumerate one object's parameter bindings and their keys. */

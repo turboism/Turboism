@@ -37,7 +37,7 @@ final class McpAssetSourceDomain {
                     McpAssetSourceSchemas.definition(name),
                     McpOperationEffect.READ,
                     McpExecutionAffinity.UI_THREAD,
-                    false,
+                    true,
                     McpVersionSupport.exact(
                             "cubism.editor-model.texture.read",
                             versions,

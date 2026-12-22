@@ -69,7 +69,7 @@ final class McpSourcePropertiesDomain {
                         McpSourcePropertiesSchemas.readDefinition(),
                         McpOperationEffect.READ,
                         McpExecutionAffinity.UI_THREAD,
-                        false,
+                        true,
                         execution,
                         this::read),
                 McpRegisteredTool.typed(

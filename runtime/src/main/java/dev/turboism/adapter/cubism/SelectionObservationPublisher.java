@@ -11,6 +11,10 @@ import dev.turboism.sdk.cubism.DocumentKind;
 import dev.turboism.sdk.cubism.DocumentSnapshot;
 import dev.turboism.sdk.cubism.ModelSnapshot;
 import dev.turboism.sdk.cubism.SelectionSnapshot;
+import dev.turboism.sdk.cubism.event.CubismOperation;
+import dev.turboism.sdk.cubism.event.CubismOperationEvent;
+import dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent;
+import dev.turboism.sdk.cubism.event.CubismOperationOrigin;
 import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
 import dev.turboism.sdk.cubism.event.SelectionChangedEvent;
 import dev.turboism.sdk.cubism.service.query.SelectionSummary;
@@ -19,6 +23,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
@@ -65,6 +70,7 @@ public final class SelectionObservationPublisher implements AutoCloseable {
     private final AtomicBoolean readInFlight = new AtomicBoolean();
     private final dev.turboism.adapter.cubism.lifecycle.ProjectDocumentLifecycleEvents documentEvents =
             new dev.turboism.adapter.cubism.lifecycle.ProjectDocumentLifecycleEvents();
+    private final AtomicLong operationSequence = new AtomicLong();
     private String observedDocumentId;
     private boolean documentBaselineEstablished;
 
@@ -117,15 +123,20 @@ public final class SelectionObservationPublisher implements AutoCloseable {
 
     private void onSubscriptionDemand(final Class<?> subscribedType) {
         if (subscribedType.isAssignableFrom(SelectionChangedEvent.class)
-                || subscribedType.isAssignableFrom(ProjectDocumentLifecycleEvent.class)) {
+                || subscribedType.isAssignableFrom(ProjectDocumentLifecycleEvent.class)
+                || subscribedType.isAssignableFrom(CubismOperationLifecycleEvent.class)
+                || subscribedType.isAssignableFrom(CubismOperationLifecycleEvent.On.class)
+                || subscribedType.isAssignableFrom(CubismOperationLifecycleEvent.After.class)) {
             signalDemand();
         }
     }
 
-    /** Activates observation when any plugin subscribes to selection or document-switch events. */
+    /** Activates observation when any plugin subscribes to selection, document-switch, or operation events. */
     private boolean hasDemand() {
         return eventBroker.hasObserversFor(SelectionChangedEvent.class)
-                || eventBroker.hasObserversFor(ProjectDocumentLifecycleEvent.class);
+                || eventBroker.hasObserversFor(ProjectDocumentLifecycleEvent.class)
+                || eventBroker.hasObserversFor(CubismOperationLifecycleEvent.On.class)
+                || eventBroker.hasObserversFor(CubismOperationLifecycleEvent.After.class);
     }
 
     private void scheduleNext() {
@@ -214,9 +225,23 @@ public final class SelectionObservationPublisher implements AutoCloseable {
             // attempt complete — a failure here must not permanently suppress the
             // next observation of the same host state.
             SelectionObservation.commit(
-                    observedSelection,
-                    new SelectionObservation(source, version, current),
-                    (previous, identity) -> eventBroker.publishRuntime(new SelectionChangedEvent(previous, identity)));
+                    observedSelection, new SelectionObservation(source, version, current), (previous, identity) -> {
+                        eventBroker.publishRuntime(new SelectionChangedEvent(previous, identity));
+                        final Optional<String> subjectId =
+                                identity.selectedModelObjectIds().size() == 1
+                                        ? Optional.of(identity.selectedModelObjectIds()
+                                                .get(0)
+                                                .value())
+                                        : Optional.ofNullable(probe.documentId());
+                        final CubismOperationEvent operationEvent = new CubismOperationEvent(
+                                operationSequence.incrementAndGet(),
+                                CubismOperation.CHANGE_SELECTION,
+                                CubismOperationOrigin.HOST_UI,
+                                subjectId,
+                                Optional.empty());
+                        eventBroker.publishRuntime(new CubismOperationLifecycleEvent.On(operationEvent));
+                        eventBroker.publishRuntime(new CubismOperationLifecycleEvent.After(operationEvent, true));
+                    });
             publishDocumentSwitch(probe.documentId());
             lastProbe = probe;
             lastProbeVersion = version;

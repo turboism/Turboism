@@ -75,7 +75,7 @@ final class McpSkinningDomain {
                         definition(false),
                         McpOperationEffect.READ,
                         McpExecutionAffinity.UI_THREAD,
-                        false,
+                        true,
                         execution,
                         arguments -> inspect()),
                 McpRegisteredTool.typed(

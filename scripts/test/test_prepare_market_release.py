@@ -1332,6 +1332,147 @@ class CommittedPluginVersionTest(unittest.TestCase):
         self.assertIn("contaminated plugin entry 'native/pi-mcp-extension.mjs'", res.stderr)
         self.assertFalse(self.output.exists())
 
+    def test_check_only_rejects_unbumped_changed_jar_without_output_or_revision(self):
+        self.publish_once_then_catalog("stable")
+        shutil.rmtree(self.output)
+        mcp_jar = self.build_root / "mcp/libs/mcp-0.42.0-SNAPSHOT-market-publish.jar"
+        with zipfile.ZipFile(mcp_jar, "a") as archive:
+            archive.writestr("dev/turboism/plugin/fixture/Extra.class", b"changed-bytecode")
+
+        result = run_script(
+            self.tmp,
+            "--manifest", str(self.manifest),
+            "--build-root", str(self.build_root),
+            "--catalog", str(self.catalog_path),
+            "--check-only",
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("dev.turboism.plugin.mcp: commit a version above 0.1.0 for the changed plugin content", result.stderr)
+        self.assertFalse((self.tmp / "build/market-release").exists())
+        self.assertFalse(self.output.exists())
+
+    def test_check_only_accepts_unchanged_and_bumped_jars_without_writing_files(self):
+        self.publish_once_then_catalog("stable")
+        shutil.rmtree(self.output)
+
+        unchanged = run_script(
+            self.tmp,
+            "--manifest", str(self.manifest),
+            "--build-root", str(self.build_root),
+            "--catalog", str(self.catalog_path),
+            "--check-only",
+        )
+        self.assertEqual(unchanged.returncode, 0, unchanged.stderr)
+        self.assertEqual(unchanged.stdout.strip(), "selected=0")
+        self.assertFalse((self.tmp / "build/market-release").exists())
+        self.assertFalse(self.output.exists())
+
+        descriptor = json.loads(self.fixture.mcp_descriptor.read_text())
+        descriptor["version"] = "0.1.1"
+        self.fixture.mcp_descriptor.write_text(json.dumps(descriptor) + "\n")
+        self.fixture.build_modules([("mcp", self.fixture.mcp_descriptor.read_bytes())])
+        mcp_jar = self.build_root / "mcp/libs/mcp-0.42.0-SNAPSHOT-market-publish.jar"
+        with zipfile.ZipFile(mcp_jar, "a") as archive:
+            archive.writestr("dev/turboism/plugin/fixture/Extra.class", b"changed-bytecode")
+
+        bumped = run_script(
+            self.tmp,
+            "--manifest", str(self.manifest),
+            "--build-root", str(self.build_root),
+            "--catalog", str(self.catalog_path),
+            "--check-only",
+        )
+        self.assertEqual(bumped.returncode, 0, bumped.stderr)
+        self.assertEqual(bumped.stdout.strip(), "selected=1")
+        self.assertFalse((self.tmp / "build/market-release").exists())
+        self.assertFalse(self.output.exists())
+
+    def test_check_only_requires_build_root_and_enforces_dependencies(self):
+        missing_build_root = run_script(
+            self.tmp,
+            "--manifest", str(self.manifest),
+            "--check-only",
+        )
+        self.assertNotEqual(missing_build_root.returncode, 0)
+        self.assertIn("error: --build-root", missing_build_root.stderr)
+
+        descriptor = json.loads(self.fixture.backup_descriptor.read_text())
+        descriptor["dependencies"] = [{
+            "id": "dev.turboism.plugin.mcp", "version": "[0.2.0,0.3.0)",
+            "type": "required", "ordering": "after", "reason": "fixture",
+        }]
+        self.fixture.backup_descriptor.write_text(json.dumps(descriptor) + "\n")
+        self.fixture.build_modules([("webdav-backup", self.fixture.backup_descriptor.read_bytes())])
+        self.write_catalog([])
+        incompatible = run_script(
+            self.tmp,
+            "--manifest", str(self.manifest),
+            "--build-root", str(self.build_root),
+            "--catalog", str(self.catalog_path),
+            "--check-only",
+        )
+        self.assertNotEqual(incompatible.returncode, 0)
+        self.assertIn("publication provides 0.1.0", incompatible.stderr)
+
+    def test_repeatable_project_selection_in_plan_check_only_and_stage(self):
+        self.publish_once_then_catalog("stable")
+        shutil.rmtree(self.output)
+
+        # Empty --project preserves full selection (used by workflow_dispatch blank input).
+        blank_plan = run_script(self.tmp, "--manifest", str(self.manifest), "--project", "", "--plan")
+        self.assertEqual(blank_plan.returncode, 0, blank_plan.stderr)
+        self.assertEqual(blank_plan.stdout.strip(), "selected=2")
+
+        # Repeatable --project selects multiple plugins in one invocation.
+        multi_plan = run_script(
+            self.tmp,
+            "--manifest", str(self.manifest),
+            "--project", ":plugins:mcp",
+            "--project", ":plugins:webdav-backup",
+            "--plan",
+        )
+        self.assertEqual(multi_plan.returncode, 0, multi_plan.stderr)
+        self.assertEqual(multi_plan.stdout.strip(), "selected=2")
+
+        # Modify webdav-backup without bumping; checking only mcp passes while checking both fails.
+        backup_jar = self.build_root / "webdav-backup/libs/webdav-backup-0.42.0-SNAPSHOT-market-publish.jar"
+        with zipfile.ZipFile(backup_jar, "a") as archive:
+            archive.writestr("dev/turboism/plugin/fixture/Extra.class", b"changed-bytecode")
+
+        mcp_only = run_script(
+            self.tmp,
+            "--manifest", str(self.manifest),
+            "--build-root", str(self.build_root),
+            "--catalog", str(self.catalog_path),
+            "--check-only",
+            "--project", ":plugins:mcp",
+        )
+        self.assertEqual(mcp_only.returncode, 0, mcp_only.stderr)
+        self.assertEqual(mcp_only.stdout.strip(), "selected=0")
+
+        both = run_script(
+            self.tmp,
+            "--manifest", str(self.manifest),
+            "--build-root", str(self.build_root),
+            "--catalog", str(self.catalog_path),
+            "--check-only",
+            "--project", ":plugins:mcp",
+            "--project", ":plugins:webdav-backup",
+        )
+        self.assertNotEqual(both.returncode, 0)
+        self.assertIn("dev.turboism.plugin.webdav: commit a version above 0.1.0 for the changed plugin content", both.stderr)
+
+        # Any unapproved project in a repeatable --project list fails closed.
+        unknown = run_script(
+            self.tmp,
+            "--manifest", str(self.manifest),
+            "--project", ":plugins:mcp",
+            "--project", ":plugins:metrics",
+            "--plan",
+        )
+        self.assertNotEqual(unknown.returncode, 0)
+        self.assertIn("':plugins:metrics' is not approved for publication", unknown.stderr)
+
 
 class WorkflowStaticTest(unittest.TestCase):
     def test_all_checkouts_drop_persisted_credentials(self):

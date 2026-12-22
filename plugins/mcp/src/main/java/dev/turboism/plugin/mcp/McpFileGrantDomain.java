@@ -48,7 +48,7 @@ final class McpFileGrantDomain implements AutoCloseable {
                     McpFileGrantSchemas.definition(name),
                     name.equals(STATUS) ? McpOperationEffect.READ : McpOperationEffect.EXTERNAL_SIDE_EFFECT,
                     McpExecutionAffinity.DIRECT,
-                    false,
+                    name.equals(STATUS),
                     execution,
                     args -> call(name, args)));
         return McpToolCatalog.of(tools);

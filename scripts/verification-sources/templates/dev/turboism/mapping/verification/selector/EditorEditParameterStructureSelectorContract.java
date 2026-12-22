@@ -116,7 +116,11 @@ public final class EditorEditParameterStructureSelectorContract {
 
     /** {@code AddParameter}: the verified parameter-create path. */
     public static final Set<String> ADD_PARAMETER_REQUIRED_ALIASES = unionAll(
-        EditorParameterStructureSelectorContract.PARAMETER_CREATE_REQUIRED_ALIASES
+        EditorParameterStructureSelectorContract.PARAMETER_CREATE_REQUIRED_ALIASES,
+        Set.of(
+            "cubism.editor-model.model-handler.class",
+            "cubism.editor-model.model-handler.create-free-id-default"
+        )
     );
 
     /** {@code AddParameterGroup}: the verified group-create path. */
@@ -203,7 +207,11 @@ public final class EditorEditParameterStructureSelectorContract {
      */
     public static final Set<String> EDIT_PARAMETER_GROUP_NEW_ID_ALIASES = unionAll(
         EDIT_PARAMETER_GROUP_REQUIRED_ALIASES,
-        Set.of("cubism.editor-model.parameter-group.set-id")
+        Set.of(
+            "cubism.editor-model.parameter-group.set-id",
+            "cubism.editor-model.parameter-group-id.create",
+            "cubism.editor-model.simple-undo.create"
+        )
     );
 
     /** {@code DeleteParameter}: remove one parameter source through the model handler. */
@@ -242,8 +250,10 @@ public final class EditorEditParameterStructureSelectorContract {
         EditorEditSessionSelectorContract.EDIT_SESSION_WRITE_ENVELOPE_ALIASES,
         PARAMETER_TREE_LOOKUP_ALIASES,
         Set.of(
+            "cubism.editor-model.parameter-group.guid",
             "cubism.editor-model.parameter-group.remove",
             "cubism.editor-model.parameter-group-handler.add-group-child",
+            "cubism.editor-model.simple-undo.create",
             "cubism.editor-model.complete-pack.update-parameter"
         )
     );

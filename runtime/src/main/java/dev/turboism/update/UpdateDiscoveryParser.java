@@ -5,11 +5,9 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import dev.turboism.core.FrameworkBuildInfo;
+import dev.turboism.core.io.StrictUtf8;
 import dev.turboism.runtime.json.RuntimeJson;
-import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
-import java.nio.charset.CodingErrorAction;
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
@@ -71,17 +69,12 @@ public final class UpdateDiscoveryParser {
         if (bytes.length == 0 || bytes.length > MAX_BYTES) {
             throw invalid("discovery document size is outside the allowed bound");
         }
-        if (bytes.length >= 3 && (bytes[0] & 0xff) == 0xef && (bytes[1] & 0xff) == 0xbb && (bytes[2] & 0xff) == 0xbf) {
+        if (StrictUtf8.hasBom(bytes)) {
             throw invalid("UTF-8 BOM is not accepted");
         }
         final String source;
         try {
-            source = StandardCharsets.UTF_8
-                    .newDecoder()
-                    .onMalformedInput(CodingErrorAction.REPORT)
-                    .onUnmappableCharacter(CodingErrorAction.REPORT)
-                    .decode(ByteBuffer.wrap(bytes))
-                    .toString();
+            source = StrictUtf8.decodeStrict(bytes);
         } catch (CharacterCodingException invalidUtf8) {
             throw invalid("discovery document is not valid UTF-8", invalidUtf8);
         }

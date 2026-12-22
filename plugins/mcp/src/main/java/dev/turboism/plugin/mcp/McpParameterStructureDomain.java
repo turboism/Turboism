@@ -47,7 +47,7 @@ final class McpParameterStructureDomain {
                 McpParameterStructureSchemas.definition(READ),
                 McpOperationEffect.READ,
                 McpExecutionAffinity.UI_THREAD,
-                false,
+                true,
                 execution,
                 this::read)));
     }

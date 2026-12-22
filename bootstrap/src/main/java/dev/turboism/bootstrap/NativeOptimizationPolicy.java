@@ -106,7 +106,9 @@ final class NativeOptimizationPolicy {
         if (environment.safeMode()
                 || (startupPolicy != null
                         && (startupPolicy.safeMode()
-                                || startupPolicy.disabledHookIds().contains(VerifiedUniformLocationInstaller.HOOK_ID)))) {
+                                || startupPolicy
+                                        .disabledHookIds()
+                                        .contains(VerifiedUniformLocationInstaller.HOOK_ID)))) {
             return false;
         }
         return VerifiedUniformLocationInstaller.admitted(
@@ -484,5 +486,9 @@ final class NativeOptimizationPolicy {
         dev.turboism.adapter.cubism.optimization.physics.PhysicsAccelerationBridge.setConfiguredDefault(enabled);
         dev.turboism.adapter.cubism.optimization.physicsviewer.PhysicsViewerBridge.setConfiguredDefault(enabled);
         return enabled;
+    }
+
+    static boolean animationBakingEnabled(final HookEnvironment environment) {
+        return requested(environment, OptimizationCatalog.ANIMATION_BAKING);
     }
 }

@@ -215,6 +215,7 @@
       "flagPhysicsLogGetter": "r",
       "flagPhysicsLogSetter": "f",
       "flagPhysicsSetter": "e",
+      "flagPlayingGetter": "m",
       "frameDescriptor": "(Lcom/live2d/graphics3d/a;Lcom/live2d/type/CRect;Lcom/live2d/type/CRect;)V",
       "frameForMesh": "a",
       "gatedChooserMethod": "a",

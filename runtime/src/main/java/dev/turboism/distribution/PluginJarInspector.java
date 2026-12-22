@@ -7,6 +7,7 @@ import dev.turboism.core.archive.StrictZipArchive;
 import dev.turboism.core.descriptor.DescriptorParseException;
 import dev.turboism.core.descriptor.PluginDescriptorParser;
 import dev.turboism.core.io.Sha256;
+import dev.turboism.core.io.StrictUtf8;
 import dev.turboism.core.plugin.PluginJarContract;
 import dev.turboism.runtime.json.RuntimeJson;
 import dev.turboism.sdk.plugin.PluginDescriptor;
@@ -123,10 +124,7 @@ final class PluginJarInspector {
         final ByteArrayOutputStream output = new ByteArrayOutputStream((int) entry.expanded());
         archive.consume(entry, output);
         final byte[] bytes = output.toByteArray();
-        require(
-                bytes.length < 3 || (bytes[0] & 255) != 0xef || (bytes[1] & 255) != 0xbb || (bytes[2] & 255) != 0xbf,
-                "PLUGIN_DESCRIPTOR_BOM",
-                DESCRIPTOR);
+        require(!StrictUtf8.hasBom(bytes), "PLUGIN_DESCRIPTOR_BOM", DESCRIPTOR);
         return bytes;
     }
 

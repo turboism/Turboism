@@ -375,19 +375,21 @@ class ProtectedExportOrchestratorTest {
     }
 
     @Test
-    void rejectsWhenSelectionCarriesForeignDeformer() throws Exception {
+    void flattensDirectlyWithoutMutatingEditorSelection() throws Exception {
         final Fixture fixture = new Fixture(tempDir);
-        // The selector reports an extra unplanned deformer beside the target —
-        // applying would consume a foreign object, so flatten must refuse.
+        // Even if the UI selector would inject a foreign deformer on selection,
+        // direct model-layer deformer baking never touches UI selection state.
         fixture.host.selectsExtraDeformer = true;
         final ProtectedExportOrchestrator orchestrator = fixture.orchestrator();
         assertTrue(orchestrator.requestExport(fixture.outerDialog, fixture.planner));
 
         final ProtectedExportOrchestrator.Report report = fixture.awaitReport();
-        assertEquals(ProtectedExportOrchestrator.FLATTEN_FAILED_KEY, report.failureKey());
-        assertFalse(report.published());
-        // The copy mutation never ran: all deformers survive on the copy model.
-        assertEquals(3, fixture.host.copy.model.deformers.size());
+        assertNull(report.failureKey(), "unexpected failure: " + report.failureKey() + " " + report.failureDetail());
+        assertTrue(report.published());
+        assertEquals(0, fixture.host.selectionMutations.get(), "editor selection must never be mutated during flatten");
+        assertEquals(0, fixture.host.nativeModalExportCalls.get(), "native modal export dialog must never open");
+        assertEquals(1, fixture.host.programmaticExportCalls.get(), "programmatic MOC bundle export must run");
+        assertEquals(3, fixture.host.bakeCalls.get(), "all 3 deformers must bake directly at the model layer");
         orchestrator.close();
     }
 
@@ -1110,10 +1112,9 @@ class ProtectedExportOrchestratorTest {
     @Test
     void refusesApplyWhenSelectionSwitchesActiveDocument() throws Exception {
         final Fixture fixture = new Fixture(tempDir);
-        // selectSource returns with the original document active again — the
-        // supervisor probe reproduced an apply landing after exactly this
-        // reentrancy. The apply must never run, and the original's dirty and
-        // undo state must stay untouched.
+        // If host reentrancy switches the active document back to the original
+        // during deformer baking, the post-bake liveness check must reject and
+        // leave the original's dirty and undo state untouched.
         fixture.host.switchActiveDocOnSelect = true;
         final ProtectedExportOrchestrator orchestrator = fixture.orchestrator();
         assertTrue(orchestrator.requestExport(fixture.outerDialog, fixture.planner));
@@ -1121,7 +1122,7 @@ class ProtectedExportOrchestratorTest {
         final ProtectedExportOrchestrator.Report report = fixture.awaitReport();
         assertEquals(ProtectedExportOrchestrator.FLATTEN_FAILED_KEY, report.failureKey());
         assertFalse(report.published());
-        assertEquals(0, fixture.host.applyCalls.get(), "apply must not run after the selection switched documents");
+        assertEquals(0, fixture.host.selectionMutations.get(), "editor selection must never be mutated");
         assertFalse(fixture.host.original.modified, "original dirty flag must stay untouched");
         assertTrue(report.originalRestored());
         assertTrue(report.cleanedUp(), "cleanup errors: " + report.cleanupErrors());
@@ -1150,9 +1151,8 @@ class ProtectedExportOrchestratorTest {
     @Test
     void ignoresCompletionCallbackArrivingAfterTimeout() throws Exception {
         final Fixture fixture = new Fixture(tempDir);
-        // The native flow never completes — the session times out, disarms, and
-        // clears the export window. A callback landing afterwards must be a
-        // no-op: no second report and certainly no publication.
+        // The export never completes — the session times out, disarms, and
+        // clears the export window without publishing or opening a modal dialog.
         fixture.host.exportCompletes = false;
         final ProtectedExportOrchestrator orchestrator = fixture.orchestrator();
         assertTrue(orchestrator.requestExport(fixture.outerDialog, fixture.planner));
@@ -1160,9 +1160,8 @@ class ProtectedExportOrchestratorTest {
         final ProtectedExportOrchestrator.Report report = fixture.awaitReport();
         assertEquals(ProtectedExportOrchestrator.EXPORT_TIMEOUT_KEY, report.failureKey());
         assertFalse(report.published());
-        assertNotNull(fixture.host.completion, "the fake must retain the gated completion callback");
-        fixture.host.completion.accept(fixture.realPick, List.of("late.moc3"));
-        assertNull(fixture.reports.poll(2L, TimeUnit.SECONDS), "a late callback must not produce another report");
+        assertEquals(0, fixture.host.nativeModalExportCalls.get(), "native modal export dialog must never open");
+        assertNull(fixture.reports.poll(2L, TimeUnit.SECONDS), "no second report may arrive after timeout");
         assertTrue(fixture.destinationFiles().isEmpty());
         orchestrator.close();
     }
@@ -1200,6 +1199,55 @@ class ProtectedExportOrchestratorTest {
                 "expected hybrid mode publish: " + report.failureKey() + " " + report.failureDetail());
         assertTrue(report.published());
         assertFalse(fixture.host.copy.model.deformers.isEmpty(), "over-budget deformers should remain unflattened");
+        assertTrue(report.originalRestored());
+        orchestrator.close();
+    }
+
+    @Test
+    void hybridModeFlattensUnaffectedDeformersAndRetainsOnlyExtendedInterpolationSubtreeHeadlessly() throws Exception {
+        final Fixture fixture = new Fixture(tempDir);
+        // Default fixture model has 3 deformers: g-root (parent=null), g-leaf (parent=g-root), g-unbound
+        // (parent=g-root).
+        // Add an independent unaffected deformer g-independent (parent=null) and mark only g-leaf as using
+        // extended interpolation: g-unbound and g-independent must be flattened, while g-leaf and its parent g-root
+        // must be retained — all without mutating UI selection or opening a modal export dialog.
+        fixture.host.original.model.deformers.add(new ProtectedExportTestFixtures.FakeDeformer("g-independent", null));
+        fixture.host.extendedInterpolationDeformerGuids.add("g-leaf");
+        fixture.host.stagedMocBytes = Moc3HardeningAndWatermarkTest.buildMinimalValidMoc3();
+        final ProtectedExportHardeningPolicy hybridOnly = new ProtectedExportHardeningPolicy(
+                false,
+                false,
+                ProtectedExportHardeningPolicy.CdiMode.KEEP,
+                false,
+                false,
+                false,
+                false,
+                ProtectedExportHardeningPolicy.DeformerMode.HYBRID_OBFUSCATE,
+                128,
+                false,
+                "",
+                "",
+                java.util.Set.of(),
+                java.util.Set.of());
+        final ProtectedExportOrchestrator orchestrator = fixture.orchestrator(() -> hybridOnly);
+        assertTrue(orchestrator.requestExport(fixture.outerDialog, fixture.planner));
+
+        final ProtectedExportOrchestrator.Report report = fixture.awaitReport();
+        assertNull(
+                report.failureKey(),
+                "expected hybrid mode publish: " + report.failureKey() + " " + report.failureDetail());
+        assertTrue(report.published());
+        final java.util.Set<String> survivingGuids = fixture.host.copy.model.deformers.stream()
+                .map(d -> d.guid)
+                .collect(java.util.stream.Collectors.toSet());
+        assertEquals(
+                java.util.Set.of("g-leaf", "g-root"),
+                survivingGuids,
+                "only extended-interpolation deformer and its parent chain may survive");
+        assertEquals(2, fixture.host.bakeCalls.get(), "both unaffected deformers (g-unbound, g-independent) must bake");
+        assertEquals(0, fixture.host.selectionMutations.get(), "editor selection must never be mutated");
+        assertEquals(0, fixture.host.nativeModalExportCalls.get(), "no native modal export dialog may open");
+        assertEquals(1, fixture.host.programmaticExportCalls.get(), "programmatic MOC bundle export must run");
         assertTrue(report.originalRestored());
         orchestrator.close();
     }

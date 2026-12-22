@@ -82,8 +82,16 @@ class EditorOrdinaryKeyformWriteSupportTest {
                                     Operation.ART_MESH_DRAW_ORDERS,
                                     Operation.ART_MESH_VALUES,
                                     Operation.ART_MESH_VALUES_WITH_OPACITY);
-                        case WARP -> Set.of(Operation.WARP_CONTROL_POINTS);
-                        case ROTATION -> Set.of(Operation.ROTATION_FORMS);
+                        case WARP ->
+                            Set.of(
+                                    Operation.WARP_CONTROL_POINTS,
+                                    Operation.WARP_VALUES,
+                                    Operation.WARP_VALUES_WITH_OPACITY);
+                        case ROTATION ->
+                            Set.of(
+                                    Operation.ROTATION_FORMS,
+                                    Operation.ROTATION_VALUES,
+                                    Operation.ROTATION_VALUES_WITH_OPACITY);
                     };
             assertEquals(expected, support.operationSelectors().keySet());
             assertTrue(support.operationSelectors().values().stream().allMatch(c -> c == Check.PRESENT));
@@ -92,6 +100,30 @@ class EditorOrdinaryKeyformWriteSupportTest {
             assertTrue(noWriter.operationSelectors().values().stream().allMatch(c -> c == Check.ABSENT));
             var unreviewed = EditorOrdinaryKeyformWriteSupport.read(resolver("5.4.00", "", "", false), kind, true);
             assertEquals(Check.ABSENT, unreviewed.reviewedHost());
+        }
+    }
+
+    @Test
+    void deformerOpacitySelectorObservationIsIndependentOfGeometry() {
+        for (var kind : List.of(EditorObjectReadCore.Kind.WARP, EditorObjectReadCore.Kind.ROTATION)) {
+            var baseOp =
+                    kind == EditorObjectReadCore.Kind.WARP ? Operation.WARP_CONTROL_POINTS : Operation.ROTATION_FORMS;
+            var valuesOp = kind == EditorObjectReadCore.Kind.WARP ? Operation.WARP_VALUES : Operation.ROTATION_VALUES;
+            var opacityOp = kind == EditorObjectReadCore.Kind.WARP
+                    ? Operation.WARP_VALUES_WITH_OPACITY
+                    : Operation.ROTATION_VALUES_WITH_OPACITY;
+            var missingAliases = kind == EditorObjectReadCore.Kind.WARP
+                    ? List.of(
+                            "cubism.editor-model.deformer-form.opacity",
+                            "cubism.editor-model.deformer-form.set-opacity")
+                    : List.of("cubism.editor-model.deformer-form.opacity");
+            for (String missing : missingAliases) {
+                var absent = EditorOrdinaryKeyformWriteSupport.read(resolver("5.3.02", missing, "", false), kind, true);
+                assertEquals(Check.PRESENT, absent.writerSelectors(), missing);
+                assertEquals(Check.PRESENT, absent.selectorsFor(baseOp), missing);
+                assertEquals(Check.PRESENT, absent.selectorsFor(valuesOp), missing);
+                assertEquals(Check.ABSENT, absent.selectorsFor(opacityOp), missing);
+            }
         }
     }
 
@@ -118,6 +150,8 @@ class EditorOrdinaryKeyformWriteSupportTest {
         var all = new HashSet<>(EditorHistoryReadSelectorContract.REQUIRED_ALIASES);
         for (var kind : EditorObjectReadCore.Kind.values()) all.addAll(aliases(kind));
         all.addAll(EditorArtMeshKeyformSelectorContract.OPACITY_REQUIRED_ALIASES);
+        all.addAll(EditorWarpAuthoringSelectorContract.OPACITY_WRITE_ALIASES);
+        all.addAll(EditorRotationAuthoringSelectorContract.OPACITY_WRITE_ALIASES);
         var selectors = all.stream()
                 .filter(a -> !a.equals(missingAlias))
                 .map(a -> StaticSelector.classSelector(a, "host/MustNeverBeLoaded"))

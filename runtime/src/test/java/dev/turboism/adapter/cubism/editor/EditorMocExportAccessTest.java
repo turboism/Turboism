@@ -11,6 +11,7 @@ import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.selector.EditorMocExportSelectorContract;
 import dev.turboism.sdk.cubism.model.CubismMocExport;
 import dev.turboism.sdk.cubism.model.CubismMocExportSettings;
+import dev.turboism.sdk.cubism.model.CubismMocFormat;
 import java.awt.image.BufferedImage;
 import java.util.*;
 import javax.swing.SwingUtilities;
@@ -20,9 +21,16 @@ class EditorMocExportAccessTest {
     private static final String P = "cubism.editor-model.official-export.";
     private static final CubismMocExportSettings SETTINGS =
             new CubismMocExportSettings(512, 256, 100, true, false, true, false, true);
+    private static final CubismMocExportSettings LEGACY_500_SETTINGS =
+            new CubismMocExportSettings(512, 256, 100, true, false, true, false, false);
     private static final CubismMocExportSettings DISPLAY_INFO_SETTINGS =
             new CubismMocExportSettings(512, 256, 100, true, false, true, false, true, true);
+    private static final CubismMocExportSettings BUNDLE_SETTINGS = new CubismMocExportSettings(
+            512, 256, 100, true, false, true, false, true, true, Optional.of(CubismMocFormat.V5_00_00), true, true);
     private static final String DISPLAY_INFO = "{\"Version\":1,\"ArtMeshes\":[{\"Id\":\"Mesh1\",\"Name\":\"Mesh\"}]}";
+    private static final String PHYSICS_JSON = "{\"Version\":3,\"Meta\":{\"PhysicsSettingCount\":1}}";
+    private static final String MODEL_JSON =
+            "{\"Version\":3,\"FileReferences\":{\"Moc\":\"model.moc3\",\"Textures\":[\"model.2048/texture_00.png\"]}}";
 
     @Test
     void copiesOfficialBytesAndTexturesWithEverySettingExplicitOnEdt() {
@@ -61,10 +69,31 @@ class EditorMocExportAccessTest {
     @Test
     void rejectsMissingCapabilityWrongVersionAndStaleModelBeforeExport() {
         Source source = new Source();
-        // Versions whose host exporter lacks MOC 5.3 format or unreviewed hosts.
+        // Unreviewed hosts, unsupported format/flag combinations, missing capability, stale model.
+        CubismMocExportSettings v530Settings = new CubismMocExportSettings(
+                512,
+                256,
+                100,
+                true,
+                false,
+                true,
+                false,
+                true,
+                false,
+                Optional.of(CubismMocFormat.V5_03_00),
+                false,
+                false);
         assertThrows(
                 UnsupportedOperationException.class,
-                () -> access("5.2.03", true, false).exportMoc("model", source, source.current, SETTINGS));
+                () -> access("5.2.03", true, false).exportMoc("model", source, source.current, v530Settings));
+        CubismMocExportSettings invisibleAliasSettings =
+                new CubismMocExportSettings(512, 256, 100, true, false, true, true, false);
+        assertThrows(
+                UnsupportedOperationException.class,
+                () -> access("5.2.03", true, false).exportMoc("model", source, source.current, invisibleAliasSettings));
+        assertThrows(
+                UnsupportedOperationException.class,
+                () -> access("5.0.02", true, false).exportMoc("model", source, source.current, SETTINGS));
         assertThrows(
                 UnsupportedOperationException.class,
                 () -> access("5.4.00", true, false).exportMoc("model", source, source.current, SETTINGS));
@@ -81,10 +110,43 @@ class EditorMocExportAccessTest {
     void exportsOnEveryAdmittedGeneration() {
         for (String version : EditorMocExportSelectorContract.SUPPORTED_CUBISM_VERSIONS) {
             Source source = new Source();
-            CubismMocExport export = access(version, true, false).exportMoc("model", source, source.current, SETTINGS);
+            CubismMocExportSettings versionSettings = version.compareTo("5.0.03") < 0 ? LEGACY_500_SETTINGS : SETTINGS;
+            CubismMocExport export =
+                    access(version, true, false).exportMoc("model", source, source.current, versionSettings);
             assertEquals(1, source.calls, version);
             assertEquals('M', export.moc3()[0], version);
             assertEquals(2, export.textures().size(), version);
+            Format expectedDefault = version.compareTo("5.3.00") >= 0 ? Format.V530 : Format.V500;
+            assertEquals(expectedDefault, source.settings.values.get(0), version);
+        }
+    }
+
+    @Test
+    void exportsRequestedTargetFormatAndRuntimeBundlePayloads() {
+        Source source = new Source();
+        CubismMocExport export = access(EditorModelVerificationManifest.CUBISM_VERSION_5_3_05, true, false)
+                .exportMoc("model", source, source.current, BUNDLE_SETTINGS);
+        assertEquals(Format.V500, source.settings.values.get(0));
+        assertEquals(Optional.of(DISPLAY_INFO), export.displayInfoJson());
+        assertEquals(Optional.of(MODEL_JSON), export.modelJson());
+        assertEquals(Optional.of(PHYSICS_JSON), export.physicsJson());
+    }
+
+    @Test
+    void supportsAllLegacyMocFormatsOnCubism50() {
+        for (CubismMocFormat fmt : List.of(
+                CubismMocFormat.V3_00_00,
+                CubismMocFormat.V3_03_00,
+                CubismMocFormat.V4_00_00,
+                CubismMocFormat.V4_02_00,
+                CubismMocFormat.V5_00_00)) {
+            Source source = new Source();
+            CubismMocExportSettings settings = new CubismMocExportSettings(
+                    512, 256, 100, true, false, true, false, false, false, Optional.of(fmt), true, true);
+            CubismMocExport export = access("5.0.00", true, false).exportMoc("model", source, source.current, settings);
+            assertEquals(1, source.calls, fmt.name());
+            assertTrue(export.modelJson().isPresent(), fmt.name());
+            assertTrue(export.physicsJson().isPresent(), fmt.name());
         }
     }
 
@@ -206,7 +268,7 @@ class EditorMocExportAccessTest {
                 version,
                 EditorMocExportSelectorContract.ADAPTER_SLICE_ID,
                 capabilities,
-                selectors(),
+                selectors(version),
                 Source.class.getClassLoader());
         return new EditorMocExportAccess(resolver, (identity, model) -> {
             if (stale) throw new IllegalStateException("stale model");
@@ -214,10 +276,23 @@ class EditorMocExportAccessTest {
     }
 
     private static List<StaticSelector> selectors() {
+        return selectors("5.3.05");
+    }
+
+    private static List<StaticSelector> selectors(final String version) {
+        final boolean hasExtendEdge = version.compareTo("5.0.03") >= 0;
+        final boolean hasV530 = version.compareTo("5.3.00") >= 0;
         List<StaticSelector> out = new ArrayList<>();
         out.add(StaticSelector.constructor(P + "exporter-create", internal(Exporter.class), "()V", 1));
         out.add(StaticSelector.constructor(P + "settings-create", internal(Settings.class), "()V", 1));
-        out.add(StaticSelector.field(P + "format-530", internal(Format.class), "V530", type(Format.class), 9));
+        out.add(StaticSelector.field(P + "format-300", internal(Format.class), "V300", type(Format.class), 9));
+        out.add(StaticSelector.field(P + "format-330", internal(Format.class), "V330", type(Format.class), 9));
+        out.add(StaticSelector.field(P + "format-400", internal(Format.class), "V400", type(Format.class), 9));
+        out.add(StaticSelector.field(P + "format-420", internal(Format.class), "V420", type(Format.class), 9));
+        out.add(StaticSelector.field(P + "format-500", internal(Format.class), "V500", type(Format.class), 9));
+        if (hasV530) {
+            out.add(StaticSelector.field(P + "format-530", internal(Format.class), "V530", type(Format.class), 9));
+        }
         out.add(method(P + "exporter-settings", Exporter.class, "settings", "(" + type(Settings.class) + ")V"));
         out.add(method(
                 P + "export",
@@ -228,9 +303,14 @@ class EditorMocExportAccessTest {
         for (String field : List.of("origin-x", "origin-y", "pixels-per-unit")) {
             out.add(method(P + "set-" + field, Settings.class, "number", "(F)V"));
         }
-        for (String field :
-                List.of("invisible-part", "sketch-part", "invisible-mesh", "invisible-alias", "extend-edge")) {
+        for (String field : List.of("invisible-part", "sketch-part", "invisible-mesh")) {
             out.add(method(P + "set-" + field, Settings.class, "flag", "(Z)V"));
+        }
+        if (hasV530) {
+            out.add(method(P + "set-invisible-alias", Settings.class, "flag", "(Z)V"));
+        }
+        if (hasExtendEdge) {
+            out.add(method(P + "set-extend-edge", Settings.class, "flag", "(Z)V"));
         }
         out.add(method(P + "moc-bytes", Result.class, "bytes", "()Ljava/util/List;"));
         out.add(method(P + "texture-images", Result.class, "images", "()Ljava/util/List;"));
@@ -249,6 +329,61 @@ class EditorMocExportAccessTest {
                 DisplayInfoFormatter.class,
                 "format",
                 "(" + type(Result.class) + "ZZ)Ljava/lang/String;"));
+        out.add(StaticSelector.constructor(
+                EditorMocExportSelectorContract.MODEL_JSON_CREATE_ALIAS, internal(ModelJsonBuilder.class), "()V", 1));
+        out.add(StaticSelector.field(
+                EditorMocExportSelectorContract.MODEL_JSON_FORMAT_V3_ALIAS,
+                internal(ModelJsonFormat.class),
+                "V3",
+                type(ModelJsonFormat.class),
+                9));
+        out.add(method(
+                EditorMocExportSelectorContract.MODEL_JSON_SET_FORMAT_ALIAS,
+                ModelJsonBuilder.class,
+                "setFormat",
+                "(" + type(ModelJsonFormat.class) + ")V"));
+        out.add(method(
+                EditorMocExportSelectorContract.MODEL_JSON_SET_MOC_ALIAS,
+                ModelJsonBuilder.class,
+                "setMoc",
+                "(Ljava/lang/String;)V"));
+        out.add(method(
+                EditorMocExportSelectorContract.MODEL_JSON_TEXTURES_ALIAS,
+                ModelJsonBuilder.class,
+                "textures",
+                "()Ljava/util/List;"));
+        out.add(method(
+                EditorMocExportSelectorContract.MODEL_JSON_SET_PHYSICS_ALIAS,
+                ModelJsonBuilder.class,
+                "setPhysics",
+                "(Ljava/lang/String;)V"));
+        out.add(method(
+                EditorMocExportSelectorContract.MODEL_JSON_SET_DISPLAY_INFO_ALIAS,
+                ModelJsonBuilder.class,
+                "setDisplayInfo",
+                "(Ljava/lang/String;)V"));
+        out.add(method(
+                EditorMocExportSelectorContract.MODEL_JSON_FORMAT_ALIAS,
+                ModelJsonBuilder.class,
+                "format",
+                "(Z)Ljava/lang/String;"));
+        out.add(method(
+                EditorMocExportSelectorContract.PHYSICS_SETTINGS_SET_ALIAS,
+                Source.class,
+                "physicsSet",
+                "()" + type(PhysicsSet.class)));
+        out.add(method(
+                EditorMocExportSelectorContract.PHYSICS_VERIFIED_SET_ALIAS,
+                PhysicsSet.class,
+                "verified",
+                "(" + type(Source.class) + "Z)Ljava/lang/Object;"));
+        out.add(StaticSelector.constructor(
+                EditorMocExportSelectorContract.PHYSICS_JSON_CREATE_ALIAS, internal(PhysicsFormatter.class), "()V", 1));
+        out.add(method(
+                EditorMocExportSelectorContract.PHYSICS_JSON_FORMAT_ALIAS,
+                PhysicsFormatter.class,
+                "format",
+                "(" + type(Source.class) + "Ljava/lang/Object;)Ljava/lang/String;"));
         out.add(method(
                 "cubism.editor-model.model-source.current-instance", Source.class, "current", "()Ljava/lang/Object;"));
         out.add(method(
@@ -271,7 +406,68 @@ class EditorMocExportAccessTest {
     }
 
     public enum Format {
+        V300,
+        V330,
+        V400,
+        V420,
+        V500,
         V530
+    }
+
+    public enum ModelJsonFormat {
+        V3
+    }
+
+    public static final class ModelJsonBuilder {
+        final List<String> textures = new ArrayList<>();
+        String moc;
+        String physics;
+        String displayInfo;
+        ModelJsonFormat format;
+
+        public ModelJsonBuilder() {}
+
+        public void setFormat(ModelJsonFormat value) {
+            format = value;
+        }
+
+        public void setMoc(String value) {
+            moc = value;
+        }
+
+        public List<String> textures() {
+            return textures;
+        }
+
+        public void setPhysics(String value) {
+            physics = value;
+        }
+
+        public void setDisplayInfo(String value) {
+            displayInfo = value;
+        }
+
+        public String format(boolean pretty) {
+            assertNotNull(format);
+            assertNotNull(moc);
+            assertTrue(pretty);
+            return MODEL_JSON;
+        }
+    }
+
+    public static final class PhysicsSet {
+        public Object verified(Source source, boolean flag) {
+            assertNotNull(source);
+            return new Object();
+        }
+    }
+
+    public static final class PhysicsFormatter {
+        public String format(Source source, Object verified) {
+            assertNotNull(source);
+            assertNotNull(verified);
+            return PHYSICS_JSON;
+        }
     }
 
     public static final class Settings {
@@ -316,6 +512,7 @@ class EditorMocExportAccessTest {
         final Object current = new Object();
         final List<Object> instances = new ArrayList<>(List.of(current));
         final Manager manager = new Manager();
+        final PhysicsSet physicsSet = new PhysicsSet();
         final Result result = new Result();
         Settings settings;
         int calls;
@@ -333,6 +530,10 @@ class EditorMocExportAccessTest {
 
         public Manager manager() {
             return manager;
+        }
+
+        public PhysicsSet physicsSet() {
+            return physicsSet;
         }
     }
 

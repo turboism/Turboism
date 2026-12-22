@@ -18,6 +18,7 @@ final class LoadedClassSnapshot {
 
     private final Instrumentation instrumentation;
     private LoadedClassIndex captured;
+    private boolean active = true;
 
     /**
      * @param instrumentation the instrumentation to enumerate through, or {@code null} for an
@@ -39,9 +40,31 @@ final class LoadedClassSnapshot {
             if (instrumentation == null) {
                 throw new IllegalStateException("loaded-class snapshot requires instrumentation");
             }
-            captured = LoadedClassIndex.snapshot(instrumentation);
+            captured = LoadedClassIndex.captureFresh(instrumentation);
         }
         return captured;
+    }
+
+    /**
+     * Returns the shared runtime index while this install phase is active, or {@code null} after
+     * {@link #endPhase()} or when no instrumentation is bound.
+     *
+     * @return the active shared index, or {@code null}
+     */
+    synchronized dev.turboism.adapter.cubism.optimization.LoadedClassIndex sharedIfActive() {
+        if (!active || instrumentation == null) {
+            return null;
+        }
+        return current().unwrap();
+    }
+
+    /**
+     * Ends this install phase and drops the retained snapshot so subsequent calls (such as
+     * shutdown restoration) enumerate fresh loaded classes and references can be GC'd.
+     */
+    synchronized void endPhase() {
+        active = false;
+        captured = null;
     }
 
     /**

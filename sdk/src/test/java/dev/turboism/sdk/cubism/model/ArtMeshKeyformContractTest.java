@@ -39,6 +39,12 @@ class ArtMeshKeyformContractTest {
         final var setter = ArtMeshKeyform.class.getMethod("setDrawOrder", int.class);
         assertTrue(setter.isDefault());
         assertEquals(void.class, setter.getReturnType());
+        for (final float opacity : List.of(0F, 0.5F, 1F, -0.1F, 1.1F)) {
+            assertThrows(UnsupportedOperationException.class, () -> previousImplementation.setOpacity(opacity));
+        }
+        final var opacitySetter = ArtMeshKeyform.class.getMethod("setOpacity", float.class);
+        assertTrue(opacitySetter.isDefault());
+        assertEquals(void.class, opacitySetter.getReturnType());
     }
 
     @Test
@@ -49,7 +55,7 @@ class ArtMeshKeyformContractTest {
         assertEquals(
                 "5.0.00", ArtMeshKeyform.class.getAnnotation(CubismEditor.class).from());
         assertEquals(
-                Set.of("coordinates", "snapshot", "defaultKeyform", "setPositions", "setDrawOrder"),
+                Set.of("coordinates", "snapshot", "defaultKeyform", "setPositions", "setDrawOrder", "setOpacity"),
                 Arrays.stream(ArtMeshKeyform.class.getDeclaredMethods())
                         .filter(method -> !method.isSynthetic())
                         .map(java.lang.reflect.Method::getName)

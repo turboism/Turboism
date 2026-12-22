@@ -31,6 +31,7 @@ final class McpDeformPathDomain {
     private static final String ACTION_CREATE = "create";
     private static final String ACTION_REMOVE = "remove";
     private static final String ACTION_DEFORM = "deform";
+    private static final String ACTION_UPDATE_POINTS = "update_points";
     private static final String DEFAULT_BIND_METHOD = "LINE_AND_DIRECTION";
     private static final List<String> BIND_METHODS =
             List.of("DISTANCE_SIMPLE", "DISTANCE_AND_DIRECTION", "LINE_SIMPLE", "LINE_AND_DIRECTION");
@@ -63,7 +64,7 @@ final class McpDeformPathDomain {
                         inspectDefinition(),
                         McpOperationEffect.READ,
                         McpExecutionAffinity.UI_THREAD,
-                        false,
+                        true,
                         McpVersionSupport.exact(
                                 "cubism.editor-model.objects.read",
                                 versions,
@@ -137,7 +138,8 @@ final class McpDeformPathDomain {
                 case ACTION_CREATE -> createPath(artMeshId, arguments);
                 case ACTION_REMOVE -> removePath(artMeshId, arguments);
                 case ACTION_DEFORM -> deformAlongPath(artMeshId, arguments);
-                default -> error("INVALID_ARGUMENT", "action must be create, remove, or deform");
+                case ACTION_UPDATE_POINTS -> updatePathPoints(artMeshId, arguments);
+                default -> error("INVALID_ARGUMENT", "action must be create, remove, deform, or update_points");
             };
         } catch (CubismPermissionException denied) {
             return error("PERMISSION_DENIED", denied.getMessage());
@@ -180,6 +182,21 @@ final class McpDeformPathDomain {
                 entry("artMeshId", removed.artMeshId()),
                 entry("removedCurves", removed.removedCurves()),
                 entry("extensionRemoved", removed.extensionRemoved())));
+    }
+
+    private Map<String, Object> updatePathPoints(final String artMeshId, final Map<String, Object> args) {
+        final List<Point2> points = parsePointList(args.get("points"));
+        final Optional<String> curveId =
+                args.get("curveId") instanceof String text && !text.isBlank() ? Optional.of(text) : Optional.empty();
+        final DeformPathService.UpdatedCurve updated = cubism.deformPaths()
+                .updatePoints(new DeformPathService.UpdatePointsRequest(artMeshId, curveId, points));
+        final Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("ok", true);
+        payload.put("action", ACTION_UPDATE_POINTS);
+        payload.put("artMeshId", updated.artMeshId());
+        payload.put("curveId", updated.curveId());
+        payload.put("points", pointsPayload(updated.points()));
+        return envelope(payload);
     }
 
     private Map<String, Object> deformAlongPath(final String artMeshId, final Map<String, Object> args) {
@@ -411,6 +428,44 @@ final class McpDeformPathDomain {
     }
 
     private static Map<String, Object> inspectDefinition() {
+        final Map<String, Object> pointOut = object(
+                properties(
+                        entry("id", stringSchema()),
+                        entry("x", numberSchema()),
+                        entry("y", numberSchema()),
+                        entry("corner", booleanSchema())),
+                List.of("id", "x", "y", "corner"));
+        final Map<String, Object> curveOut = object(
+                properties(
+                        entry("curveId", stringSchema()),
+                        entry("open", booleanSchema()),
+                        entry("lineWidth", numberSchema()),
+                        entry("lineHardnessPercent", numberSchema()),
+                        entry("points", array(pointOut))),
+                List.of("curveId", "open", "lineWidth", "lineHardnessPercent", "points"));
+        final Map<String, Object> pathSetOut = object(
+                properties(
+                        entry("artMeshId", stringSchema()),
+                        entry("editLevel", nonNegativeInteger()),
+                        entry("maxBindCount", nonNegativeInteger()),
+                        entry("bindMethod", stringSchema()),
+                        entry("curves", array(curveOut))),
+                List.of("artMeshId", "editLevel", "maxBindCount", "bindMethod", "curves"));
+        final Map<String, Object> inspectOk = object(
+                properties(
+                        entry("ok", booleanSchema()),
+                        entry("availability", enumSchema(List.of("AVAILABLE", "UNAVAILABLE"))),
+                        entry("pathSets", array(pathSetOut))),
+                List.of("ok", "availability", "pathSets"));
+        final Map<String, Object> inspectErr = object(
+                properties(
+                        entry("ok", constant(false)),
+                        entry(
+                                "error",
+                                object(
+                                        properties(entry("code", stringSchema()), entry("message", stringSchema())),
+                                        List.of("code", "message")))),
+                List.of("ok", "error"));
         return linked(
                 entry("name", INSPECT),
                 entry("title", "Inspect native Deform Paths"),
@@ -418,7 +473,7 @@ final class McpDeformPathDomain {
                         "description",
                         "Lists native Cubism Deform Path curves and control points on one ArtMesh or across the active model."),
                 entry("inputSchema", object(properties(entry("artMeshId", text(4096))), List.of())),
-                entry("outputSchema", Map.of("type", "object", "additionalProperties", true)),
+                entry("outputSchema", oneOf(inspectOk, inspectErr)),
                 entry("annotations", Map.of("readOnlyHint", true, "destructiveHint", false, "idempotentHint", true)));
     }
 
@@ -445,7 +500,9 @@ final class McpDeformPathDomain {
                         Map.of("type", "object", "additionalProperties", Map.of("type", "number"))));
         final Map<String, Object> inputSchema = object(
                 properties(
-                        entry("action", enumSchema(List.of(ACTION_CREATE, ACTION_REMOVE, ACTION_DEFORM))),
+                        entry(
+                                "action",
+                                enumSchema(List.of(ACTION_CREATE, ACTION_REMOVE, ACTION_DEFORM, ACTION_UPDATE_POINTS))),
                         entry("artMeshId", text(4096)),
                         entry("points", boundedArray(pointSchema, MIN_CURVE_POINTS, MAX_CURVE_POINTS)),
                         entry("open", Map.of("type", "boolean")),

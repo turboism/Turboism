@@ -5,7 +5,6 @@ import dev.turboism.mapping.verification.selector.EditorArtMeshMorphSelectorCont
 import dev.turboism.mapping.verification.selector.EditorObjectReadSelectorContract;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot;
-import dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot.Coordinate;
 import dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot.Form;
 import dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot.MorphKey;
 import dev.turboism.sdk.cubism.model.Point2;
@@ -228,11 +227,7 @@ final class EditorArtMeshMorphState {
     /** Admission is stricter than recovery: a partial add may leave a temporary orphan form. */
     String validateDomain(final String parameterGuid) {
         parameter(parameterGuid);
-        final var defaults = snapshot.axes().stream()
-                .map(axis -> new Coordinate(axis.parameterGuid(), axis.defaultValue()))
-                .toList();
-        final String base =
-                EditorArtMeshKeyformAccess.select(snapshot, defaults).formGuid();
+        final String base = EditorArtMeshKeyformAccess.selectMorphDomainBase(snapshot);
         final Map<String, Integer> refs = new HashMap<>();
         snapshot.cells().forEach(cell -> refs.merge(cell.formGuid(), 1, Integer::sum));
         final Map<String, List<Float>> keys = new HashMap<>();

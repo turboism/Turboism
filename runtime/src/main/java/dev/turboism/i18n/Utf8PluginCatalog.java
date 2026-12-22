@@ -1,11 +1,9 @@
 package dev.turboism.i18n;
 
+import dev.turboism.core.io.StrictUtf8;
 import java.io.IOException;
 import java.io.StringReader;
-import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
-import java.nio.charset.CodingErrorAction;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -14,8 +12,6 @@ import java.util.Optional;
 import java.util.Properties;
 
 final class Utf8PluginCatalog {
-
-    private static final byte[] UTF8_BOM = {(byte) 0xEF, (byte) 0xBB, (byte) 0xBF};
 
     private Utf8PluginCatalog() {}
 
@@ -57,7 +53,7 @@ final class Utf8PluginCatalog {
     }
 
     private static Map<String, String> parse(final byte[] bytes) throws CatalogException {
-        if (startsWithBom(bytes)) {
+        if (StrictUtf8.hasBom(bytes)) {
             throw new CatalogException("I18N_CATALOG_BOM", "", "Catalog must be UTF-8 without BOM.");
         }
         final String text = decode(bytes);
@@ -93,12 +89,7 @@ final class Utf8PluginCatalog {
 
     private static String decode(final byte[] bytes) throws CatalogException {
         try {
-            return StandardCharsets.UTF_8
-                    .newDecoder()
-                    .onMalformedInput(CodingErrorAction.REPORT)
-                    .onUnmappableCharacter(CodingErrorAction.REPORT)
-                    .decode(ByteBuffer.wrap(bytes))
-                    .toString();
+            return StrictUtf8.decodeStrict(bytes);
         } catch (CharacterCodingException exception) {
             throw new CatalogException("I18N_CATALOG_INVALID_UTF8", "", "Catalog contains malformed UTF-8.");
         }
@@ -133,18 +124,6 @@ final class Utf8PluginCatalog {
             count++;
         }
         return count;
-    }
-
-    private static boolean startsWithBom(final byte[] bytes) {
-        if (bytes.length < UTF8_BOM.length) {
-            return false;
-        }
-        for (int index = 0; index < UTF8_BOM.length; index++) {
-            if (bytes[index] != UTF8_BOM[index]) {
-                return false;
-            }
-        }
-        return true;
     }
 
     private static void record(

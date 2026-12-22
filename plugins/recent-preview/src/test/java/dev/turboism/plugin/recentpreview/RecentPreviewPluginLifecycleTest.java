@@ -182,6 +182,81 @@ final class RecentPreviewPluginLifecycleTest {
     }
 
     @Test
+    void replayPublishesValidCachedEntriesAndSkipsCorruptEntries() throws Exception {
+        final RecentFileSummary validFile = new RecentFileSummary(new RecentFileId("valid-1"), "Valid.cmo3");
+        final RecentFileSummary corruptFile = new RecentFileSummary(new RecentFileId("corrupt-1"), "Corrupt.cmo3");
+        final byte[] validPng = encodePng(120, 80);
+        final byte[] corruptPng = validPng.clone();
+        corruptPng[32] ^= 0x01; // Corrupt IHDR CRC-32.
+
+        final java.util.Map<String, byte[]> diskCache = java.util.Map.of(
+                dev.turboism.plugin.recentpreview.cache.PreviewCacheIndex.imageRelativePath("valid-1"), validPng,
+                dev.turboism.plugin.recentpreview.cache.PreviewCacheIndex.imageRelativePath("corrupt-1"), corruptPng);
+
+        final List<RecentPreviewRenderer> renderers = new ArrayList<>();
+        final AtomicInteger refreshes = new AtomicInteger();
+        final List<String> warnings = new ArrayList<>();
+        final RecordingEventBus events = new RecordingEventBus();
+        final RecordingCacheBroker cacheBroker = new RecordingCacheBroker();
+        final RecentPreviewPlugin plugin = new RecentPreviewPlugin();
+
+        final PluginContext base = context(
+                List.of(validFile, corruptFile),
+                renderers,
+                request -> CompletableFuture.failedStage(new UnsupportedOperationException("no live capture")),
+                refreshes,
+                warnings,
+                new RecordingTaskScheduler(),
+                events,
+                cacheBroker);
+        final PluginStorage seededStorage = (PluginStorage) Proxy.newProxyInstance(
+                PluginStorage.class.getClassLoader(), new Class<?>[] {PluginStorage.class}, (proxy, method, args) -> {
+                    if (method.getName().equals("readBytes")) {
+                        final dev.turboism.sdk.storage.StoragePath path =
+                                (dev.turboism.sdk.storage.StoragePath) args[0];
+                        return CompletableFuture.completedStage(new StorageReadResult<>(
+                                Optional.ofNullable(diskCache.get(path.relativePath())), Optional.empty(), false));
+                    }
+                    return Proxy.getInvocationHandler(base.storage()).invoke(base.storage(), method, args);
+                });
+        final PluginContext seededContext = (PluginContext) Proxy.newProxyInstance(
+                PluginContext.class.getClassLoader(), new Class<?>[] {PluginContext.class}, (proxy, method, args) -> {
+                    if (method.getName().equals("storage")) {
+                        return seededStorage;
+                    }
+                    return Proxy.getInvocationHandler(base).invoke(base, method, args);
+                });
+
+        plugin.init(seededContext);
+        plugin.enable();
+        awaitCondition(() -> !events.published.isEmpty());
+
+        assertEquals(1, events.published.size());
+        final RecentPreviewCapturedEvent initial = (RecentPreviewCapturedEvent) events.published.get(0);
+        assertEquals(validFile.id(), initial.id());
+        assertEquals("Valid.cmo3", initial.displayName());
+        assertEquals(120, initial.image().width());
+        assertEquals(80, initial.image().height());
+
+        events.published.clear();
+        cacheBroker.requestReplay().toCompletableFuture().join();
+        assertEquals(1, events.published.size());
+        final RecentPreviewCapturedEvent replayed = (RecentPreviewCapturedEvent) events.published.get(0);
+        assertEquals(validFile.id(), replayed.id());
+        assertEquals(120, replayed.image().width());
+        assertEquals(80, replayed.image().height());
+        plugin.shutdown();
+    }
+
+    private static byte[] encodePng(final int width, final int height) throws Exception {
+        final java.awt.image.BufferedImage image =
+                new java.awt.image.BufferedImage(width, height, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        final java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        assertTrue(javax.imageio.ImageIO.write(image, "png", out));
+        return out.toByteArray();
+    }
+
+    @Test
     void openedAndSavedModelsCaptureAfterInputGoesIdleAndRepeatedSavesCoalesce() throws Exception {
         final RecentFileSummary file = new RecentFileSummary(new RecentFileId("one"), "One.cmo3");
         final List<RecentPreviewRenderer> renderers = new ArrayList<>();
