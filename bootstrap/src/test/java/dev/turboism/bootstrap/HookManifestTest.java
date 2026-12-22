@@ -42,6 +42,7 @@ final class HookManifestTest {
                         MeshEditAccelerationHookContributor.class,
                         AtlasTileBboxHookContributor.class,
                         AtlasCacheReuseHookContributor.class,
+                        AnimationBakingHookContributor.class,
                         ModelOpenAccelerationHookContributor.class,
                         RuntimeExportAccelerationHookContributor.class,
                         MeshInterpolationHookContributor.class,

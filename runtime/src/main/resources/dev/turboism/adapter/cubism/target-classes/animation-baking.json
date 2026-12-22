@@ -1,0 +1,106 @@
+{
+  "default": [
+    "com/live2d/cubism/appCtrlImpl/a",
+    "com/live2d/cubism/doc/animation/CSceneInstance",
+    "com/live2d/cubism/doc/animation/movie/track/CMvTrack_Group_Instance",
+    "com/live2d/cubism/doc/animation/movie/track/CMvTrack_Live2DModel_Instance",
+    "com/live2d/cubism/doc/animation/movie/effect/attr/CMvAttrF",
+    "com/live2d/cubism/view/palette/timeline/insidePanel/headerPanel/HeaderRowEditPanel",
+    "com/live2d/cubism/view/palette/timeline/insidePanel/graphEditor/GraphEditor",
+    "com/live2d/graphics3d/view/glWrapper/GLJPanelWrapper$c"
+  ],
+  "values": {
+    "default": {
+      "bakePhysicsMethod": "h",
+      "bakeMotionSyncMethod": "g",
+      "sceneBakeMethod": "updateSceneForBake",
+      "viewportDisplayMethod": "display"
+    },
+    "overrides": {
+      "5.0.00": {
+        "bakePhysicsMethod": "f",
+        "bakeMotionSyncMethod": "e",
+        "sceneBakeMethod": "updateSceneForBake",
+        "viewportDisplayMethod": "display"
+      },
+      "5.0.01": {
+        "bakePhysicsMethod": "f",
+        "bakeMotionSyncMethod": "e",
+        "sceneBakeMethod": "updateSceneForBake",
+        "viewportDisplayMethod": "display"
+      },
+      "5.0.02": {
+        "bakePhysicsMethod": "f",
+        "bakeMotionSyncMethod": "e",
+        "sceneBakeMethod": "updateSceneForBake",
+        "viewportDisplayMethod": "display"
+      },
+      "5.0.03": {
+        "bakePhysicsMethod": "g",
+        "bakeMotionSyncMethod": "f",
+        "sceneBakeMethod": "updateSceneForBake",
+        "viewportDisplayMethod": "display"
+      },
+      "5.0.04": {
+        "bakePhysicsMethod": "g",
+        "bakeMotionSyncMethod": "f",
+        "sceneBakeMethod": "updateSceneForBake",
+        "viewportDisplayMethod": "display"
+      },
+      "5.0.05": {
+        "bakePhysicsMethod": "g",
+        "bakeMotionSyncMethod": "f",
+        "sceneBakeMethod": "updateSceneForBake",
+        "viewportDisplayMethod": "display"
+      },
+      "5.0.06": {
+        "bakePhysicsMethod": "g",
+        "bakeMotionSyncMethod": "f",
+        "sceneBakeMethod": "updateSceneForBake",
+        "viewportDisplayMethod": "display"
+      },
+      "5.1.00": {
+        "bakePhysicsMethod": "g",
+        "bakeMotionSyncMethod": "f",
+        "sceneBakeMethod": "updateSceneForBake",
+        "viewportDisplayMethod": "display"
+      },
+      "5.1.01": {
+        "bakePhysicsMethod": "g",
+        "bakeMotionSyncMethod": "f",
+        "sceneBakeMethod": "updateSceneForBake",
+        "viewportDisplayMethod": "display"
+      },
+      "5.1.02": {
+        "bakePhysicsMethod": "g",
+        "bakeMotionSyncMethod": "f",
+        "sceneBakeMethod": "updateSceneForBake",
+        "viewportDisplayMethod": "display"
+      },
+      "5.1.03": {
+        "bakePhysicsMethod": "g",
+        "bakeMotionSyncMethod": "f",
+        "sceneBakeMethod": "updateSceneForBake",
+        "viewportDisplayMethod": "display"
+      },
+      "5.2.00": {
+        "bakePhysicsMethod": "g",
+        "bakeMotionSyncMethod": "f",
+        "sceneBakeMethod": "updateSceneForBake",
+        "viewportDisplayMethod": "display"
+      },
+      "5.2.01": {
+        "bakePhysicsMethod": "g",
+        "bakeMotionSyncMethod": "f",
+        "sceneBakeMethod": "updateSceneForBake",
+        "viewportDisplayMethod": "display"
+      },
+      "5.2.02": {
+        "bakePhysicsMethod": "g",
+        "bakeMotionSyncMethod": "f",
+        "sceneBakeMethod": "updateSceneForBake",
+        "viewportDisplayMethod": "display"
+      }
+    }
+  }
+}
