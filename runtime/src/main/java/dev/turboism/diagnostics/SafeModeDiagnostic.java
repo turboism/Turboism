@@ -44,12 +44,6 @@ public record SafeModeDiagnostic(Code code, String capability, String message) {
                 "Host Cubism version " + hostVersion + " is outside the adapter's supported scope.");
     }
 
-    /** @deprecated use {@link #hostVersionUnsupported(String, String)} */
-    @Deprecated
-    public static SafeModeDiagnostic hostVersionUnsupported(final String hostVersion) {
-        return hostVersionUnsupported("adapter.host", hostVersion);
-    }
-
     /**
      * @param capabilityId capability the host does not expose
      * @return diagnostic for a connected, in-scope host that simply does not provide this capability

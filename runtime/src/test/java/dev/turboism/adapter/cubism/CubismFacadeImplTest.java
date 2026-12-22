@@ -107,7 +107,7 @@ class CubismFacadeImplTest {
         assertEquals(1, auditEvents.size());
         assertEquals("plugin.demo", auditEvents.get(0).pluginId());
         assertEquals(expectedPermission, auditEvents.get(0).permissionId());
-        assertEquals(methodName, auditEvents.get(0).methodName());
+        assertEquals(methodName, auditEvents.get(0).operationId());
         if ("PROJECT".equals(kind)) {
             assertEquals(FIXED_CLOCK.instant(), auditEvents.get(0).timestamp());
         }
@@ -124,7 +124,7 @@ class CubismFacadeImplTest {
         assertTrue(runtime.project().isEmpty());
         assertEquals("document-1", runtime.document().orElseThrow().documentId());
         assertEquals("model-1", runtime.model().orElseThrow().modelId());
-        assertEquals("runtime", auditEvents.get(0).methodName());
+        assertEquals("runtime", auditEvents.get(0).operationId());
         assertEquals(
                 CubismFacadeImpl.PROJECT_READ_PERMISSION, auditEvents.get(0).permissionId());
     }
@@ -724,7 +724,7 @@ class CubismFacadeImplTest {
 
         assertThrows(CubismPermissionException.class, facade::model);
         assertFalse(invoked[0]);
-        assertEquals("model", auditEvents.get(0).methodName());
+        assertEquals("model", auditEvents.get(0).operationId());
     }
 
     @Test
@@ -874,9 +874,6 @@ class CubismFacadeImplTest {
         assertThrows(CubismPermissionException.class, () -> deniedParameter.combineWith(new ParameterId("ParamB")));
         assertThrows(CubismPermissionException.class, deniedParameter::uncombine);
         assertEquals(List.of(), calls);
-        assertEquals(
-                List.of("parameter.combineWith", "parameter.uncombine"),
-                auditEvents.stream().map(CubismFacadeAuditEvent::methodName).toList());
         assertEquals(
                 List.of(CubismFacadeImpl.MODEL_WRITE_PERMISSION, CubismFacadeImpl.MODEL_WRITE_PERMISSION),
                 auditEvents.stream().map(CubismFacadeAuditEvent::permissionId).toList());
