@@ -2,28 +2,39 @@ package dev.turboism.plugin.uitheme.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.theme.ThemeStatusSnapshot;
 import dev.turboism.sdk.ui.DialogRequest;
 import dev.turboism.sdk.ui.FileChooserRequest;
 import dev.turboism.sdk.ui.StatusNotification;
 import dev.turboism.test.ui.RecordingUiHost;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.Reader;
+import java.nio.charset.StandardCharsets;
+import java.text.MessageFormat;
 import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Properties;
 import org.junit.jupiter.api.Test;
 
 class ThemePackageStatusServiceTest {
 
+    private static final PluginLocalization ENGLISH =
+            loadBundle("/META-INF/turboism/i18n/messages_en.properties", Locale.ENGLISH);
+    private static final PluginLocalization JAPANESE =
+            loadBundle("/META-INF/turboism/i18n/messages_ja.properties", Locale.JAPANESE);
+
     @Test
     void checkThemeStatus_emitsInfoWithThemeDetails_whenThemeAvailable() {
-        // Given
         RecordingUiHost uiHost = new RecordingUiHost(Optional.empty());
         ThemePackageStatusService service =
-                new ThemePackageStatusService(new AvailableThemeStatusReader("aurora", "Aurora"), uiHost);
+                new ThemePackageStatusService(new AvailableThemeStatusReader("aurora", "Aurora"), uiHost, ENGLISH);
 
-        // When
         service.checkThemeStatus();
 
-        // Then
         assertEquals(
                 List.of(new StatusNotification(
                         "ui-theme.package.status.available", "INFO", "Theme package available: Aurora (aurora)")),
@@ -32,14 +43,12 @@ class ThemePackageStatusServiceTest {
 
     @Test
     void checkThemeStatus_emitsWarning_whenThemeUnavailable() {
-        // Given
         RecordingUiHost uiHost = new RecordingUiHost(Optional.empty());
-        ThemePackageStatusService service = new ThemePackageStatusService(new UnavailableThemeStatusReader(), uiHost);
+        ThemePackageStatusService service =
+                new ThemePackageStatusService(new UnavailableThemeStatusReader(), uiHost, ENGLISH);
 
-        // When
         service.checkThemeStatus();
 
-        // Then
         assertEquals(
                 List.of(new StatusNotification(
                         "ui-theme.package.status.unavailable", "WARNING", "Theme package is not available")),
@@ -47,15 +56,26 @@ class ThemePackageStatusServiceTest {
     }
 
     @Test
-    void handleThemePackageImport_requestsZipFileShowsConfirmationAndEmitsStarted_whenConfirmed() {
-        // Given
-        RecordingUiHost uiHost = new RecordingUiHost(Optional.of("themes/aurora.zip"), true);
-        ThemePackageStatusService service = new ThemePackageStatusService(new UnavailableThemeStatusReader(), uiHost);
+    void checkThemeStatus_usesLocalizedMessagesInNonEnglishLocale() {
+        RecordingUiHost uiHost = new RecordingUiHost(Optional.empty());
+        ThemePackageStatusService service =
+                new ThemePackageStatusService(new UnavailableThemeStatusReader(), uiHost, JAPANESE);
 
-        // When
+        service.checkThemeStatus();
+
+        assertEquals(
+                List.of(new StatusNotification("ui-theme.package.status.unavailable", "WARNING", "テーマパッケージは利用できません")),
+                uiHost.notifications());
+    }
+
+    @Test
+    void handleThemePackageImport_requestsZipFileShowsConfirmationAndEmitsStarted_whenConfirmed() {
+        RecordingUiHost uiHost = new RecordingUiHost(Optional.of("themes/aurora.zip"), true);
+        ThemePackageStatusService service =
+                new ThemePackageStatusService(new UnavailableThemeStatusReader(), uiHost, ENGLISH);
+
         service.handleThemePackageImport();
 
-        // Then
         assertEquals(
                 List.of(new FileChooserRequest("ui-theme.package.import.file", "Import theme package", List.of("zip"))),
                 uiHost.fileRequests());
@@ -73,14 +93,12 @@ class ThemePackageStatusServiceTest {
 
     @Test
     void handleThemePackageImport_doesNotConfirmOrNotify_whenNoFileSelected() {
-        // Given
         RecordingUiHost uiHost = new RecordingUiHost(Optional.empty(), true);
-        ThemePackageStatusService service = new ThemePackageStatusService(new UnavailableThemeStatusReader(), uiHost);
+        ThemePackageStatusService service =
+                new ThemePackageStatusService(new UnavailableThemeStatusReader(), uiHost, ENGLISH);
 
-        // When
         service.handleThemePackageImport();
 
-        // Then
         assertEquals(1, uiHost.fileRequests().size());
         assertEquals(List.of(), uiHost.dialogs());
         assertEquals(List.of(), uiHost.notifications());
@@ -88,16 +106,46 @@ class ThemePackageStatusServiceTest {
 
     @Test
     void handleThemePackageImport_doesNotNotify_whenConfirmationDeclined() {
-        // Given
         RecordingUiHost uiHost = new RecordingUiHost(Optional.of("themes/aurora.zip"), false);
-        ThemePackageStatusService service = new ThemePackageStatusService(new UnavailableThemeStatusReader(), uiHost);
+        ThemePackageStatusService service =
+                new ThemePackageStatusService(new UnavailableThemeStatusReader(), uiHost, ENGLISH);
 
-        // When
         service.handleThemePackageImport();
 
-        // Then
         assertEquals(1, uiHost.dialogs().size());
         assertEquals(List.of(), uiHost.notifications());
+    }
+
+    private static PluginLocalization loadBundle(final String resource, final Locale locale) {
+        final Properties properties = new Properties();
+        try (Reader reader = new InputStreamReader(
+                Objects.requireNonNull(ThemePackageStatusServiceTest.class.getResourceAsStream(resource), resource),
+                StandardCharsets.UTF_8)) {
+            properties.load(reader);
+        } catch (IOException failure) {
+            throw new IllegalStateException("Failed to load " + resource, failure);
+        }
+        return new PluginLocalization() {
+            @Override
+            public Locale locale() {
+                return locale;
+            }
+
+            @Override
+            public String text(final String key) {
+                return properties.getProperty(key, key);
+            }
+
+            @Override
+            public String format(final String key, final Object... arguments) {
+                return MessageFormat.format(text(key), arguments);
+            }
+
+            @Override
+            public boolean contains(final String key) {
+                return properties.containsKey(key);
+            }
+        };
     }
 
     private record AvailableThemeStatusReader(String themeId, String displayName)
