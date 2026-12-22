@@ -2036,8 +2036,12 @@ final class FrameworkUpdateDownloaderTest {
         localServer.setExecutor(serverPool);
         localServer.createContext("/", exchange -> {
             peakInFlight.accumulateAndGet(inFlight.incrementAndGet(), Math::max);
+            boolean active = true;
             try {
                 Thread.sleep(30L);
+                // Release slot before sending response so pipelining cannot overlap teardown.
+                inFlight.decrementAndGet();
+                active = false;
                 final String path = exchange.getRequestURI().getPath();
                 if (path.equals("/objects/" + fallbackHash + "/payload")) {
                     // Reject range requests with 200 full payload so this delta JAR falls back cleanly.
@@ -2055,7 +2059,7 @@ final class FrameworkUpdateDownloaderTest {
                 Thread.currentThread().interrupt();
                 exchange.close();
             } finally {
-                inFlight.decrementAndGet();
+                if (active) inFlight.decrementAndGet();
             }
         });
         localServer.start();
@@ -2115,18 +2119,25 @@ final class FrameworkUpdateDownloaderTest {
         localServer.createContext("/", exchange -> {
             final boolean isObjectRange = exchange.getRequestURI().getPath().equals("/objects/" + newHash + "/payload")
                     && exchange.getRequestHeaders().getFirst("Range") != null;
+            boolean active = false;
             if (isObjectRange) {
                 rangeRequests.incrementAndGet();
                 rangePeak.accumulateAndGet(rangeInFlight.incrementAndGet(), Math::max);
+                active = true;
             }
             try {
-                if (isObjectRange) Thread.sleep(50L);
+                if (isObjectRange) {
+                    Thread.sleep(50L);
+                    // Release slot before sending response so pipelining cannot overlap teardown.
+                    rangeInFlight.decrementAndGet();
+                    active = false;
+                }
                 serveReleaseExchange(exchange, release, true, null);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 exchange.close();
             } finally {
-                if (isObjectRange) rangeInFlight.decrementAndGet();
+                if (active) rangeInFlight.decrementAndGet();
             }
         });
         localServer.start();
