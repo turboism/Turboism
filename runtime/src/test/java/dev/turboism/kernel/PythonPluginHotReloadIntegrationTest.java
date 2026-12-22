@@ -313,6 +313,7 @@ final class PythonPluginHotReloadIntegrationTest {
                   "language": "python",
                   "entry": "main.py",
                   "hotReload": %s,
+                  "permissions": [{"id": "turboism.file.write", "scope": "application", "reason": "Write test marker files"}],
                   "environment": {"requiresCubism": false, "ui": "none"}
                 }
                 """.formatted(pluginId, version, hotReload);

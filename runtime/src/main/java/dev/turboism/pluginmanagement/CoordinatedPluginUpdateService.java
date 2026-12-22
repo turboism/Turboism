@@ -577,7 +577,9 @@ public class CoordinatedPluginUpdateService {
                 }
 
                 final CatalogArtifact artifact = update.release().artifact();
-                final Path tempDownload = Files.createTempFile(stagingPackages, "coord-download-", ".jar");
+                final boolean isZip = artifact.isZip();
+                final Path tempDownload =
+                        Files.createTempFile(stagingPackages, "coord-download-", isZip ? ".zip" : ".jar");
                 tempDownloadFiles.add(tempDownload);
 
                 try {
@@ -603,18 +605,21 @@ public class CoordinatedPluginUpdateService {
                     return DownloadResult.cancelled();
                 }
 
-                // Strict verification reusing inspectDownloadedJar
-                final RuntimePluginAutoUpdater.JarCheckResult check =
-                        RuntimePluginAutoUpdater.inspectDownloadedJar(update, tempDownload, activeCubism);
+                // Strict verification reusing inspectDownloadedJar / inspectDownloadedZip
+                final RuntimePluginAutoUpdater.JarCheckResult check = isZip
+                        ? RuntimePluginAutoUpdater.inspectDownloadedZip(update, tempDownload)
+                        : RuntimePluginAutoUpdater.inspectDownloadedJar(update, tempDownload, activeCubism);
                 if (check != RuntimePluginAutoUpdater.JarCheckResult.VALID) {
                     cleanupTemp(tempDownloadFiles, preparedList);
                     return DownloadResult.failure(
                             "PLUGIN_VERIFICATION_FAILED",
-                            "Downloaded JAR failed verification check (" + check + ") for " + update.pluginId());
+                            "Downloaded " + (isZip ? "ZIP" : "JAR") + " failed verification check (" + check + ") for "
+                                    + update.pluginId());
                 }
 
                 // Verify actual descriptor dual API compatibility
-                final PluginDescriptor descriptor = readJarDescriptor(tempDownload);
+                final PluginDescriptor descriptor =
+                        isZip ? readPythonZipDescriptor(tempDownload) : readJarDescriptor(tempDownload);
                 if (descriptor == null) {
                     cleanupTemp(tempDownloadFiles, preparedList);
                     return DownloadResult.failure(
@@ -636,20 +641,35 @@ public class CoordinatedPluginUpdateService {
                                     + targetApiVersion.get());
                 }
 
-                // Prepare via LocalPluginJarPreparer
-                final LocalPluginJarPreparer preparer = new LocalPluginJarPreparer();
-                final LocalPluginJarPreparer.Preparation prep = preparer.prepare(tempDownload, stagingPackages);
-                Files.deleteIfExists(tempDownload);
-                tempDownloadFiles.remove(tempDownload);
+                final PreparedPluginJar prepared;
+                if (isZip) {
+                    final PythonPluginZipInstaller.PreparationResult pyPrep =
+                            PythonPluginZipInstaller.prepareZip(tempDownload, stagingPackages);
+                    Files.deleteIfExists(tempDownload);
+                    tempDownloadFiles.remove(tempDownload);
+                    if (!pyPrep.accepted() || pyPrep.prepared() == null) {
+                        cleanupTemp(tempDownloadFiles, preparedList);
+                        return DownloadResult.failure(
+                                pyPrep.code(),
+                                "Plugin " + update.pluginId() + " rejected by preflight: " + pyPrep.code());
+                    }
+                    prepared = pyPrep.prepared();
+                } else {
+                    // Prepare via LocalPluginJarPreparer
+                    final LocalPluginJarPreparer preparer = new LocalPluginJarPreparer();
+                    final LocalPluginJarPreparer.Preparation prep = preparer.prepare(tempDownload, stagingPackages);
+                    Files.deleteIfExists(tempDownload);
+                    tempDownloadFiles.remove(tempDownload);
 
-                if (prep instanceof LocalPluginJarPreparer.PreparationRejected rejected) {
-                    cleanupTemp(tempDownloadFiles, preparedList);
-                    return DownloadResult.failure(
-                            rejected.code(),
-                            "Plugin " + update.pluginId() + " rejected by preflight: " + rejected.code());
+                    if (prep instanceof LocalPluginJarPreparer.PreparationRejected rejected) {
+                        cleanupTemp(tempDownloadFiles, preparedList);
+                        return DownloadResult.failure(
+                                rejected.code(),
+                                "Plugin " + update.pluginId() + " rejected by preflight: " + rejected.code());
+                    }
+
+                    prepared = ((LocalPluginJarPreparer.Prepared) prep).value();
                 }
-
-                final PreparedPluginJar prepared = ((LocalPluginJarPreparer.Prepared) prep).value();
                 preparedList.add(prepared);
             }
 
@@ -714,7 +734,7 @@ public class CoordinatedPluginUpdateService {
         final Map<String, PluginVersion> postUpdateVersions = new HashMap<>();
 
         for (Map.Entry<String, Path> entry : installedJarMap.entrySet()) {
-            final PluginDescriptor d = readJarDescriptor(entry.getValue());
+            final PluginDescriptor d = readInstalledDescriptor(entry.getValue());
             if (d != null) {
                 final List<ResolvedDependency> reqDeps = d.dependencies().stream()
                         .filter(dep -> "required".equalsIgnoreCase(dep.type()))
@@ -741,12 +761,27 @@ public class CoordinatedPluginUpdateService {
             } else if ("INSTALL".equals(op.type())) {
                 try {
                     final Path staged = Path.of(op.stagedJar());
-                    if (!PluginJarPreflight.matches(
-                            staged, op.pluginId(), op.version(), op.descriptorSha256(), op.jarSha256(), op.jarSize())) {
+                    final boolean matched = op.isPythonZip()
+                            ? PythonPluginZipInstaller.matches(
+                                    staged,
+                                    op.pluginId(),
+                                    op.version(),
+                                    op.descriptorSha256(),
+                                    op.jarSha256(),
+                                    op.jarSize())
+                            : PluginJarPreflight.matches(
+                                    staged,
+                                    op.pluginId(),
+                                    op.version(),
+                                    op.descriptorSha256(),
+                                    op.jarSha256(),
+                                    op.jarSize());
+                    if (!matched) {
                         return CommitResult.conflict(
                                 "Existing pending plugin bytes differ from its recorded intent: " + op.pluginId());
                     }
-                    final PluginDescriptor d = readJarDescriptor(staged);
+                    final PluginDescriptor d =
+                            op.isPythonZip() ? readPythonZipDescriptor(staged) : readJarDescriptor(staged);
                     if (d == null) {
                         return CommitResult.conflict(
                                 "Existing pending plugin '" + op.pluginId() + "' metadata is invalid.");
@@ -913,13 +948,20 @@ public class CoordinatedPluginUpdateService {
         }
         final Map<String, Path> result = new HashMap<>();
         try (var entries = Files.list(pluginsDir)) {
-            for (Path path : entries.filter(c -> Files.isRegularFile(c, LinkOption.NOFOLLOW_LINKS))
-                    .filter(c -> c.getFileName().toString().endsWith(".jar"))
-                    .toList()) {
-                final PluginDescriptor d = readJarDescriptor(path);
-                if (d != null) {
-                    if (result.putIfAbsent(d.id(), path) != null) {
-                        throw new IllegalStateException("Ambiguous installed plugin ID: " + d.id());
+            for (Path path : entries.toList()) {
+                String id = null;
+                if (Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)
+                        && path.getFileName().toString().endsWith(".jar")) {
+                    final PluginDescriptor d = readJarDescriptor(path);
+                    if (d != null) id = d.id();
+                } else if (PythonPluginZipInstaller.isPythonPluginDirectory(path)) {
+                    id = PythonPluginZipInstaller.readMetadata(path, java.util.Locale.ROOT, false)
+                            .map(PluginArchiveMetadata::id)
+                            .orElse(null);
+                }
+                if (id != null) {
+                    if (result.putIfAbsent(id, path) != null) {
+                        throw new IllegalStateException("Ambiguous installed plugin ID: " + id);
                     }
                 }
             }
@@ -927,6 +969,28 @@ public class CoordinatedPluginUpdateService {
             throw new IllegalStateException("Could not scan installed plugins", failure);
         }
         return result;
+    }
+
+    private static PluginDescriptor readInstalledDescriptor(final Path installedPath) {
+        if (PythonPluginZipInstaller.isPythonPluginDirectory(installedPath)) {
+            try {
+                final Path normalized = installedPath.toAbsolutePath().normalize();
+                final Path parent = normalized.getParent();
+                if (parent == null) return null;
+                return dev.turboism.kernel.PythonPluginManifestReader.read(parent, normalized)
+                        .descriptor();
+            } catch (Exception e) {
+                return null;
+            }
+        }
+        return readJarDescriptor(installedPath);
+    }
+
+    private static PluginDescriptor readPythonZipDescriptor(final Path zipPath) {
+        final PythonPluginZipInstaller.InspectionResult inspected = PythonPluginZipInstaller.inspectZip(zipPath);
+        return inspected.valid() && inspected.value() != null
+                ? inspected.value().descriptor()
+                : null;
     }
 
     private static PluginDescriptor readJarDescriptor(final Path jarPath) {
