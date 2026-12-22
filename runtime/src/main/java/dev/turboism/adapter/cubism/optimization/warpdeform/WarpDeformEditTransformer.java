@@ -41,11 +41,6 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
     private static final int EXPECTED_SELECTION_MESH_UPDATE_SITES = 1;
 
     private static final String SYSTEM_OWNER = "java/lang/System";
-    private static final String GET_PROPERTIES_METHOD = "getProperties";
-    private static final String GET_PROPERTIES_DESCRIPTOR = "()Ljava/util/Properties;";
-    private static final String PROPERTIES_OWNER = "java/util/Properties";
-    private static final String PROPERTIES_GET_METHOD = "get";
-    private static final String PROPERTIES_GET_DESCRIPTOR = "(Ljava/lang/Object;)Ljava/lang/Object;";
     private static final String ATOMIC_BOOLEAN_OWNER = "java/util/concurrent/atomic/AtomicBoolean";
     private static final String ATOMIC_GET_METHOD = "get";
     private static final String ATOMIC_GET_DESCRIPTOR = "()Z";
@@ -1499,11 +1494,7 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
     }
 
     private static void emitActiveSlotCheck(final MethodVisitor out, final Label fallback) {
-        out.visitMethodInsn(
-                Opcodes.INVOKESTATIC, SYSTEM_OWNER, GET_PROPERTIES_METHOD, GET_PROPERTIES_DESCRIPTOR, false);
-        out.visitLdcInsn(WarpDeformEditBridge.ACTIVE_PROPERTY);
-        out.visitMethodInsn(
-                Opcodes.INVOKEVIRTUAL, PROPERTIES_OWNER, PROPERTIES_GET_METHOD, PROPERTIES_GET_DESCRIPTOR, false);
+        SlotBridgeEmitter.emitGetSlot(out, WarpDeformEditBridge.ACTIVE_PROPERTY);
         out.visitInsn(Opcodes.DUP);
         out.visitTypeInsn(Opcodes.INSTANCEOF, ATOMIC_BOOLEAN_OWNER);
         final Label castOk = new Label();

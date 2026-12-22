@@ -5,6 +5,7 @@ import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
+import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.nio.file.Path;
@@ -35,12 +36,6 @@ import org.objectweb.asm.Opcodes;
  */
 public final class RenderPassTraversalTransformer implements ClassFileTransformer {
 
-    private static final String SYSTEM_OWNER = "java/lang/System";
-    private static final String GET_PROPERTIES_METHOD = "getProperties";
-    private static final String GET_PROPERTIES_DESCRIPTOR = "()Ljava/util/Properties;";
-    private static final String PROPERTIES_OWNER = "java/util/Properties";
-    private static final String PROPERTIES_GET_METHOD = "get";
-    private static final String PROPERTIES_GET_DESCRIPTOR = "(Ljava/lang/Object;)Ljava/lang/Object;";
     private static final String THROWABLE_OWNER = "java/lang/Throwable";
 
     private static final String STRING_ARRAY_DESCRIPTOR = "[Ljava/lang/String;";
@@ -1345,12 +1340,7 @@ public final class RenderPassTraversalTransformer implements ClassFileTransforme
             super.visitVarInsn(Opcodes.ASTORE, postLabelsLocal);
 
             super.visitLabel(tryStart);
-            super.visitMethodInsn(
-                    Opcodes.INVOKESTATIC, SYSTEM_OWNER, GET_PROPERTIES_METHOD, GET_PROPERTIES_DESCRIPTOR, false);
-            super.visitInsn(Opcodes.DUP);
-            super.visitLdcInsn(RenderPassTraversalBridge.PRE_DRAW_LABELS_PROPERTY);
-            super.visitMethodInsn(
-                    Opcodes.INVOKEVIRTUAL, PROPERTIES_OWNER, PROPERTIES_GET_METHOD, PROPERTIES_GET_DESCRIPTOR, false);
+            SlotBridgeEmitter.emitGetSlot(mv, RenderPassTraversalBridge.PRE_DRAW_LABELS_PROPERTY);
             super.visitInsn(Opcodes.DUP);
             super.visitTypeInsn(Opcodes.INSTANCEOF, STRING_ARRAY_DESCRIPTOR);
             super.visitJumpInsn(Opcodes.IFEQ, skipPre);
@@ -1362,9 +1352,7 @@ public final class RenderPassTraversalTransformer implements ClassFileTransforme
             super.visitInsn(Opcodes.POP);
 
             super.visitLabel(checkPost);
-            super.visitLdcInsn(RenderPassTraversalBridge.POST_DRAW_LABELS_PROPERTY);
-            super.visitMethodInsn(
-                    Opcodes.INVOKEVIRTUAL, PROPERTIES_OWNER, PROPERTIES_GET_METHOD, PROPERTIES_GET_DESCRIPTOR, false);
+            SlotBridgeEmitter.emitGetSlot(mv, RenderPassTraversalBridge.POST_DRAW_LABELS_PROPERTY);
             super.visitInsn(Opcodes.DUP);
             super.visitTypeInsn(Opcodes.INSTANCEOF, STRING_ARRAY_DESCRIPTOR);
             super.visitJumpInsn(Opcodes.IFEQ, skipPost);
