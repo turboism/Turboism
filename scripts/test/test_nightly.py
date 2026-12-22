@@ -260,7 +260,10 @@ class NightlyWorkflowTest(unittest.TestCase):
         self.assertIn("github.ref == 'refs/heads/main'",text)
     def test_sdk_keeps_its_reviewed_bytes_while_product_jars_get_identity(self):
         text = (ROOT / 'gradle/common-java.gradle.kts').read_text()
-        self.assertIn('project.path != ":sdk" && turboismBuildNumber.isNotEmpty()', text)
+        self.assertIn(
+            'project.path != ":sdk" && turboismBuildNumber.isNotEmpty()',
+            ' '.join(text.split()),
+        )
         # The SDK surface is guarded by one reviewed snapshot that ships in the
         # repository and is diffed on every check. The pre-1.0 per-version anchor
         # table and its reconstruction machinery are gone, so the gate must be the
