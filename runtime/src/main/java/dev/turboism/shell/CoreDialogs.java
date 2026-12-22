@@ -130,6 +130,27 @@ final class CoreDialogs {
         return Integer.valueOf(JOptionPane.YES_OPTION).equals(pane.getValue());
     }
 
+    /** Shows an error dialog with Retry and Cancel buttons and returns {@code true} when Retry is chosen. */
+    static boolean retryPrompt(
+            final Window owner,
+            final String title,
+            final String message,
+            final String retryLabel,
+            final String cancelLabel) {
+        final JOptionPane pane = new JOptionPane(
+                message,
+                JOptionPane.ERROR_MESSAGE,
+                JOptionPane.DEFAULT_OPTION,
+                null,
+                new Object[] {retryLabel, cancelLabel},
+                retryLabel);
+        final JDialog dialog = pane.createDialog(owner, title);
+        TurboismWindowFactory.style(dialog);
+        dialog.setVisible(true);
+        dialog.dispose();
+        return retryLabel.equals(pane.getValue());
+    }
+
     static boolean confirmScrollable(
             final Window owner, final String title, final String message, final String accept, final String keep) {
         final javax.swing.JTextArea text = new javax.swing.JTextArea(message, 18, 72);
