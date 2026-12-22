@@ -32,11 +32,8 @@ import java.util.function.Consumer;
 public final class UiThemePlugin implements TurboismPlugin {
 
     private static final String STATUS_ACTION_ID = "ui-theme.package.status.check";
-    private static final String STATUS_ACTION_LABEL = "Check Theme Package Status";
     private static final String MANAGER_ACTION_ID = "ui-theme.manager.open";
-    private static final String MANAGER_ACTION_LABEL = "Theme Manager";
     private static final String APPLY_BUILTIN_ACTION_ID = "ui-theme.appearance.apply-builtin";
-    private static final String APPLY_BUILTIN_ACTION_LABEL = "Apply Built-in Theme";
 
     private PluginContext context;
     private PluginLogger logger;
@@ -52,7 +49,8 @@ public final class UiThemePlugin implements TurboismPlugin {
         this.logger = context.logger();
         this.themePackageStatusService = new ThemePackageStatusService(
                 () -> this.context.cubismRead().themeStatus(),
-                this.context.services().require(UiHostCapabilityService.class));
+                this.context.services().require(UiHostCapabilityService.class),
+                this.context.localization());
         this.builtinThemeAppearanceService = new BuiltinThemeAppearanceService(
                 getClass().getClassLoader(),
                 this.context.services().require(AppearanceService.class),
@@ -86,12 +84,16 @@ public final class UiThemePlugin implements TurboismPlugin {
 
     @Override
     public void enable() {
-        registerAction(STATUS_ACTION_ID, STATUS_ACTION_LABEL, ignored -> themePackageStatusService.checkThemeStatus());
+        registerAction(
+                STATUS_ACTION_ID,
+                context.localization().text("action.statusCheck"),
+                ignored -> themePackageStatusService.checkThemeStatus());
         themeCacheInitialized = false;
-        registerAction(MANAGER_ACTION_ID, MANAGER_ACTION_LABEL, ignored -> openThemeManager());
+        registerAction(
+                MANAGER_ACTION_ID, context.localization().text("action.themeManager"), ignored -> openThemeManager());
         registerAction(
                 APPLY_BUILTIN_ACTION_ID,
-                APPLY_BUILTIN_ACTION_LABEL,
+                context.localization().text("action.applyBuiltin"),
                 ignored -> builtinThemeAppearanceService.applyDefault());
         // The Turboism top-level menu keeps a single theme entry; all theme
         // workflows (apply/import/export/delete) live inside the manager window.

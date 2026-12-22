@@ -114,10 +114,50 @@ class UiThemePluginTest {
                         .map(ActionRegistry.Action::id)
                         .toList());
         assertEquals(
+                List.of("action.statusCheck", "action.themeManager", "action.applyBuiltin"),
+                context.actions().actions().stream()
+                        .map(ActionRegistry.Action::label)
+                        .toList());
+        assertEquals(
                 List.of("Turboism/menu.themeManager"),
                 context.menus().contributions().stream()
                         .map(MenuRegistry.MenuContribution::menuPath)
                         .toList());
+    }
+
+    @Test
+    void allBundledI18nFilesMatchBaselineKeysWithNonBlankValues() throws Exception {
+        final List<String> baselineKeys;
+        try (java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.InputStreamReader(
+                java.util.Objects.requireNonNull(
+                        getClass().getResourceAsStream("/META-INF/turboism/i18n/baseline-keys.txt"),
+                        "baseline-keys.txt"),
+                java.nio.charset.StandardCharsets.UTF_8))) {
+            baselineKeys = reader.lines().filter(line -> !line.isBlank()).toList();
+        }
+        final java.util.Set<String> expected = new java.util.LinkedHashSet<>(baselineKeys);
+        assertEquals(expected.size(), baselineKeys.size(), "baseline-keys.txt must not contain duplicate keys");
+
+        final List<String> bundles = List.of(
+                "messages.properties",
+                "messages_en.properties",
+                "messages_ja.properties",
+                "messages_ko.properties",
+                "messages_zh_Hans.properties",
+                "messages_zh_Hant.properties");
+        for (String bundle : bundles) {
+            final String resource = "/META-INF/turboism/i18n/" + bundle;
+            final Properties properties = new Properties();
+            try (java.io.Reader reader = new java.io.InputStreamReader(
+                    java.util.Objects.requireNonNull(getClass().getResourceAsStream(resource), resource),
+                    java.nio.charset.StandardCharsets.UTF_8)) {
+                properties.load(reader);
+            }
+            assertEquals(expected, properties.stringPropertyNames(), "Key mismatch in " + bundle);
+            for (String key : expected) {
+                assertTrue(!properties.getProperty(key, "").isBlank(), "Blank value for " + key + " in " + bundle);
+            }
+        }
     }
 
     @Test
@@ -161,8 +201,13 @@ class UiThemePluginTest {
         assertNotNull(request);
         assertTrue(request.actions().stream()
                 .map(dev.turboism.sdk.ui.ChoiceDialogAction::id)
-                .anyMatch("import"::equals));
-        context.uiHost().lastChoiceListener().onResult(request.options().get(0).id(), "import");
+                .anyMatch("manage-packages"::equals));
+        context.uiHost().lastChoiceListener().onResult(request.options().get(0).id(), "manage-packages");
+
+        dev.turboism.sdk.ui.ChoiceDialogRequest packageDialog = context.uiHost().lastChoiceRequest();
+        assertNotNull(packageDialog);
+        assertEquals("ui-theme.manager.packages", packageDialog.id());
+        context.uiHost().lastChoiceListener().onResult("import", "");
 
         final List<StatusNotification> notifications = awaitNotifications(context.uiHost(), 5);
         assertEquals(
@@ -468,7 +513,9 @@ class UiThemePluginTest {
                         case "theme.selection.applied" ->
                             "Theme applied: " + arguments[0]
                                     + ". Restart Cubism Editor to ensure the theme is applied correctly.";
-                        case "theme.selection.failed" -> "Theme apply failed: {0}";
+                        case "theme.selection.failed" -> "Theme apply failed: " + arguments[0];
+                        case "theme.package.status.available" ->
+                            "Theme package available: " + arguments[0] + " (" + arguments[1] + ")";
                         default -> key;
                     };
                 }
