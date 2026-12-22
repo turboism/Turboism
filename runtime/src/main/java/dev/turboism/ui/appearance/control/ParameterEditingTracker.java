@@ -26,6 +26,14 @@ final class ParameterEditingTracker {
     private final Map<JComponent, Overlay> rows = new WeakHashMap<>();
 
     void apply(final Component owner, final ParameterEditorControls controls, final boolean disabled) {
+        apply(owner, controls, disabled, null);
+    }
+
+    void apply(
+            final Component owner,
+            final ParameterEditorControls controls,
+            final boolean disabled,
+            final String statusTooltip) {
         if (controls == null) return;
         Overlay overlay = rows.get(controls.row());
         if (overlay == null && !disabled) return;
@@ -33,7 +41,7 @@ final class ParameterEditingTracker {
             overlay = new Overlay(controls.row());
             rows.put(controls.row(), overlay);
         }
-        overlay.set(owner, controls, disabled);
+        overlay.set(owner, controls, disabled, statusTooltip);
         if (overlay.empty()) {
             overlay.restore();
             rows.remove(controls.row());
@@ -48,6 +56,7 @@ final class ParameterEditingTracker {
     private static final class Overlay extends JComponent {
         private final WeakReference<JComponent> row;
         private final Map<Component, List<WeakReference<JComponent>>> owners = new WeakHashMap<>();
+        private final Map<Component, String> ownerTooltips = new WeakHashMap<>();
         private final Map<JComponent, Boolean> originalEnabled = new WeakHashMap<>();
         private final ComponentAdapter resize = new ComponentAdapter() {
             @Override
@@ -69,10 +78,23 @@ final class ParameterEditingTracker {
             fit();
         }
 
-        void set(final Component owner, final ParameterEditorControls controls, final boolean disabled) {
-            if (disabled)
+        void set(
+                final Component owner,
+                final ParameterEditorControls controls,
+                final boolean disabled,
+                final String statusTooltip) {
+            if (disabled) {
                 owners.put(owner, List.of(new WeakReference<>(controls.drag()), new WeakReference<>(controls.value())));
-            else owners.remove(owner);
+                if (statusTooltip != null && !statusTooltip.isBlank()) {
+                    ownerTooltips.put(owner, statusTooltip);
+                } else {
+                    ownerTooltips.remove(owner);
+                }
+            } else {
+                owners.remove(owner);
+                ownerTooltips.remove(owner);
+            }
+            setToolTipText(resolveTooltip());
             final Set<JComponent> locked = Collections.newSetFromMap(new IdentityHashMap<>());
             for (var targets : owners.values()) {
                 for (var ref : targets) {
@@ -101,6 +123,15 @@ final class ParameterEditingTracker {
             if (!components.add(target)) return;
             for (Component child : target.getComponents())
                 if (child instanceof JComponent component) collect(component, components);
+        }
+
+        private String resolveTooltip() {
+            for (final String tooltip : ownerTooltips.values()) {
+                if (tooltip != null && !tooltip.isBlank()) {
+                    return tooltip;
+                }
+            }
+            return null;
         }
 
         boolean empty() {
@@ -184,6 +215,8 @@ final class ParameterEditingTracker {
             }
             originalEnabled.clear();
             owners.clear();
+            ownerTooltips.clear();
+            setToolTipText(null);
             final JComponent current = row.get();
             if (current != null) {
                 current.removeComponentListener(resize);

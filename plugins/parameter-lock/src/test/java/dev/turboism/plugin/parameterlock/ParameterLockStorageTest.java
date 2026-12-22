@@ -68,12 +68,77 @@ class ParameterLockStorageTest {
     }
 
     @Test
+    void scopeKeyUsesNormalizedFilePathWhenPresentAndFallsBackToGuid() {
+        final dev.turboism.sdk.cubism.DocumentSnapshot savedA = new dev.turboism.sdk.cubism.DocumentSnapshot(
+                "doc-1",
+                "hero.cmo3",
+                "hero_v1.cmo3",
+                java.util.Optional.of(java.nio.file.Path.of("project/./hero_v1.cmo3")),
+                java.util.Optional.empty(),
+                dev.turboism.sdk.cubism.DocumentKind.MODEL,
+                java.util.Optional.of("c1"),
+                java.util.Optional.empty());
+        final dev.turboism.sdk.cubism.DocumentSnapshot savedB = new dev.turboism.sdk.cubism.DocumentSnapshot(
+                "doc-1",
+                "hero_copy.cmo3",
+                "hero_v2.cmo3",
+                java.util.Optional.of(java.nio.file.Path.of("project/hero_v2.cmo3")),
+                java.util.Optional.empty(),
+                dev.turboism.sdk.cubism.DocumentKind.MODEL,
+                java.util.Optional.of("c1"),
+                java.util.Optional.empty());
+        final dev.turboism.sdk.cubism.DocumentSnapshot unsaved = new dev.turboism.sdk.cubism.DocumentSnapshot(
+                "doc-2",
+                "untitled.cmo3",
+                "untitled.cmo3",
+                java.util.Optional.empty(),
+                java.util.Optional.empty(),
+                dev.turboism.sdk.cubism.DocumentKind.MODEL,
+                java.util.Optional.empty(),
+                java.util.Optional.empty());
+
+        final String keyA = ParameterLockStorage.scopeKeyFor(savedA, "shared-guid");
+        final String keyB = ParameterLockStorage.scopeKeyFor(savedB, "shared-guid");
+        final String keyUnsaved = ParameterLockStorage.scopeKeyFor(unsaved, "shared-guid");
+
+        assertNotEquals(keyA, keyB);
+        assertTrue(keyA.startsWith("file:"));
+        assertFalse(keyA.contains("/./"));
+        assertEquals("shared-guid", keyUnsaved);
+        assertEquals("shared-guid", ParameterLockStorage.scopeKeyFor(null, "shared-guid"));
+    }
+
+    @Test
     void missingFileReturnsEmptyDataWithoutError() throws Exception {
         final ParameterLockData result =
                 lockStorage.load("non-existent-guid").toCompletableFuture().get(5, TimeUnit.SECONDS);
         assertNotNull(result);
         assertEquals("non-existent-guid", result.modelGuid());
         assertTrue(result.lockedParameterIds().isEmpty());
+    }
+
+    @Test
+    void fileScopedLoadFallsBackToLegacyModelGuidUntilFileScopedSnapshotExists() throws Exception {
+        final String legacyGuid = "legacy-model-guid";
+        final String fileScope = "file:project/hero.cmo3";
+        assertTrue(lockStorage
+                .save(ParameterLockData.of(legacyGuid, Set.of("ParamAngleX")))
+                .toCompletableFuture()
+                .get(5, TimeUnit.SECONDS));
+
+        final ParameterLockData migrated =
+                lockStorage.load(fileScope, legacyGuid).toCompletableFuture().get(5, TimeUnit.SECONDS);
+        assertEquals(fileScope, migrated.modelGuid());
+        assertEquals(Set.of("ParamAngleX"), migrated.lockedParameterIds());
+
+        // Saving an explicit empty file-scoped set overrides legacy fallback.
+        assertTrue(lockStorage
+                .save(ParameterLockData.of(fileScope, Set.of()))
+                .toCompletableFuture()
+                .get(5, TimeUnit.SECONDS));
+        final ParameterLockData isolated =
+                lockStorage.load(fileScope, legacyGuid).toCompletableFuture().get(5, TimeUnit.SECONDS);
+        assertTrue(isolated.lockedParameterIds().isEmpty());
     }
 
     @Test
