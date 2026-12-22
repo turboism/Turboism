@@ -535,13 +535,13 @@ LangString PLUGIN_DESC_dev_turboism_plugin_warp_row_column_deform ${LANG_JAPANES
 LangString PLUGIN_NAME_dev_turboism_plugin_warp_row_column_deform ${LANG_KOREAN} "워프 행/열 변형 0.1.1"
 LangString PLUGIN_DESC_dev_turboism_plugin_warp_row_column_deform ${LANG_KOREAN} "바깥쪽 가장자리 핸들이나 그리드 직접 선택으로 워프 디포머 제어점을 행 또는 열 단위로 일괄 이동하는 사용자 정의 임시 변형 도구를 추가합니다."
 LangString PLUGIN_NAME_dev_turboism_plugin_webdav ${LANG_ENGLISH} "WebDAV Auto-Backup Sync Plugin 0.68.6"
-LangString PLUGIN_DESC_dev_turboism_plugin_webdav ${LANG_ENGLISH} "Uploads Cubism auto-backup artifacts to a WebDAV endpoint (JDK HttpClient only)."
+LangString PLUGIN_DESC_dev_turboism_plugin_webdav ${LANG_ENGLISH} "Automatically uploads Cubism backups to a WebDAV server."
 LangString PLUGIN_NAME_dev_turboism_plugin_webdav ${LANG_SIMPCHINESE} "WebDAV 自动备份同步插件 0.68.6"
-LangString PLUGIN_DESC_dev_turboism_plugin_webdav ${LANG_SIMPCHINESE} "Turboism的WebDAV 自动备份同步插件。"
+LangString PLUGIN_DESC_dev_turboism_plugin_webdav ${LANG_SIMPCHINESE} "自动将 Cubism 备份上传到 WebDAV 服务器。"
 LangString PLUGIN_NAME_dev_turboism_plugin_webdav ${LANG_JAPANESE} "WebDAV 自動バックアップ同期プラグイン 0.68.6"
-LangString PLUGIN_DESC_dev_turboism_plugin_webdav ${LANG_JAPANESE} "TurboismのWebDAV 自動バックアップ同期プラグイン。"
+LangString PLUGIN_DESC_dev_turboism_plugin_webdav ${LANG_JAPANESE} "Cubism のバックアップを WebDAV サーバーへ自動アップロードします。"
 LangString PLUGIN_NAME_dev_turboism_plugin_webdav ${LANG_KOREAN} "WebDAV 자동 백업 동기화 플러그인 0.68.6"
-LangString PLUGIN_DESC_dev_turboism_plugin_webdav ${LANG_KOREAN} "Turboism WebDAV 자동 백업 동기화 플러그인입니다."
+LangString PLUGIN_DESC_dev_turboism_plugin_webdav ${LANG_KOREAN} "Cubism 백업을 WebDAV 서버로 자동 업로드합니다."
 
 ; Initialize first-party plugin selection states (all selected by default).
 Function InitPluginSelectionDefaults

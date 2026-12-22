@@ -7,7 +7,7 @@ status: preview
 delivery: store-candidate
 category: workflow
 tags: backup, webdav, automation
-turboismApi: "[0.70.4,)"
+turboismApi: "[0.70.18,)"
 requiresCubism: true
 interface: none
 ---
@@ -36,7 +36,7 @@ Cubism のバックアップ成果物を、ユーザーが設定した WebDAV �
 
 ## 要件と互換性
 
-- **SDK API 範囲:** `[0.70.4,)`。
+- **SDK API 範囲:** `[0.70.18,)`。
 - **Cubism:** Cubism が必要です。Turboism は現在、レビュー済みの厳密な Editor 成果物 `5.0.00` から `5.3.04` を受け入れます。このプラグインは、宣言されたサービスと機能が利用可能な場合にのみ、各ホスト向け機能を公開します。
 - **インターフェースモード:** `none`（設定項目は共有のプラグイン設定ウィンドウが描画します）。
 - **プラグインの依存関係:** 宣言されていません。
@@ -76,6 +76,7 @@ Cubism のバックアップ成果物を、ユーザーが設定した WebDAV �
 | `turboism.action.register` | `application` | 保存済みエンドポイントを確認する backup.webdav.test-connection コマンドを登録します。 |
 | `turboism.ui.settings.contribute` | `application` | WebDAV エンドポイントの設定項目を共有のプラグイン設定ウィンドウに提供します。 |
 | `turboism.ui.dialog.contribute` | `application` | 接続テストの結果をランタイムが描画するダイアログで通知します。 |
+| `turboism.ui.status.notify` | `application` | WebDAV のバックアップまたは接続確認が失敗したときにステータスバー通知を表示します。 |
 | `turboism.cubism.model.observe` | `application` | 保存トリガー型バックアップを開始するため、モデルとアニメーションの保存ライフサイクルを監視します。 |
 | `turboism.network.fetch` | `application` | JDK HttpClient（MKCOL/PROPFIND/PUT/DELETE）でバックアップ成果物をユーザー設定の WebDAV エンドポイントへアップロードします。リダイレクトは一切追随しません。 |
 

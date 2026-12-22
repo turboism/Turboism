@@ -7,7 +7,7 @@ status: preview
 delivery: store-candidate
 category: workflow
 tags: backup, webdav, automation
-turboismApi: "[0.70.4,)"
+turboismApi: "[0.70.18,)"
 requiresCubism: true
 interface: none
 ---
@@ -36,7 +36,7 @@ Uploads Cubism backup artifacts to a WebDAV endpoint configured by the user.
 
 ## Requirements and compatibility
 
-- **SDK API range:** `[0.70.4,)`.
+- **SDK API range:** `[0.70.18,)`.
 - **Cubism:** Requires Cubism. Turboism currently admits exact reviewed Editor artifacts `5.0.00` through `5.3.04`; this plugin exposes each host-facing feature only when its declared services and capabilities are available.
 - **Interface mode:** `none` (controls are rendered by the shared Plugin Settings window).
 - **Plugin dependencies:** None declared.
@@ -76,6 +76,7 @@ No capabilities are declared in the plugin manifest.
 | `turboism.action.register` | `application` | Registers the backup.webdav.test-connection command that probes the saved endpoint. |
 | `turboism.ui.settings.contribute` | `application` | Contributes the WebDAV endpoint controls to the shared Plugin Settings window. |
 | `turboism.ui.dialog.contribute` | `application` | Reports the connection-test outcome through a runtime-rendered dialog. |
+| `turboism.ui.status.notify` | `application` | Displays status-bar alerts when a WebDAV backup or connection check fails. |
 | `turboism.cubism.model.observe` | `application` | Observes model and animation save lifecycle to trigger save-triggered backups. |
 | `turboism.network.fetch` | `application` | Uploads backup artifacts to the user-configured WebDAV endpoint through the JDK HttpClient (MKCOL/PROPFIND/PUT/DELETE); redirects are never followed. |
 
