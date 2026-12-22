@@ -94,126 +94,6 @@ final class McpKeyformWriteDomain {
                 this::manage)));
     }
 
-    private Map<String, Object> write(Map<String, Object> args) {
-        String id = "";
-        OperationKey key = null;
-        boolean reserved = false;
-        try {
-            requireWriteArgs(args);
-            id = identity(args.get("operationId"), 128);
-            String session = McpRequestRegistry.currentSessionId();
-            key = new OperationKey(session, id);
-            String fingerprint = McpDigests.canonicalJsonSha256Hex(args);
-            synchronized (operations) {
-                var previous = operations.get(key);
-                if (previous != null)
-                    return envelope(
-                            previous.fingerprint().equals(fingerprint)
-                                    ? previous.output()
-                                    : output(
-                                            id,
-                                            "NOT_APPLIED",
-                                            "OPERATION_ID_CONFLICT",
-                                            "Operation identity already belongs to another request",
-                                            null,
-                                            null,
-                                            List.of()));
-            }
-            var prepared = prepare(args, session);
-            var current = prepared.context();
-            var plans = prepared.targets();
-            var plannedSummaries = prepared.summaries();
-            // Resolve mandatory transaction admission before reserving the operation. No fallback setters.
-            var transactions = cubism.authoringTransactions();
-            synchronized (operations) {
-                if (McpWriteResults.sessionEntryCount(operations, OperationKey::session, session) >= MAX_OPERATIONS)
-                    return envelope(output(
-                            id,
-                            "NOT_APPLIED",
-                            "RESULT_STORE_FULL",
-                            "Result retention is full; no operation was started. Results are retained until this server stops",
-                            null,
-                            null,
-                            List.of()));
-                operations.put(
-                        key,
-                        new Operation(
-                                fingerprint,
-                                output(
-                                        id,
-                                        "RUNNING",
-                                        "RUNNING",
-                                        "Host transaction has not returned",
-                                        null,
-                                        null,
-                                        List.of())));
-                reserved = true;
-            }
-            var result = transactions.execute(AuthoringTransactionOptions.of("MCP ordinary keyforms"), () -> {
-                verify(current, plans, false, !prepared.allowHistoryAdvance());
-                for (var target : plans) apply(current.model(), target.plan());
-                verify(current, plans, true, false); // Whole snapshots, including unedited fields and forms.
-                return Boolean.TRUE;
-            });
-            String outcome =
-                    switch (result.outcome()) {
-                        case COMMITTED -> "APPLIED";
-                        case NO_CHANGE -> "NO_CHANGE";
-                        case ROLLED_BACK -> "ROLLED_BACK";
-                        case RECOVERY_FAILED -> "OUTCOME_UNKNOWN";
-                        default -> "NOT_APPLIED";
-                    };
-            boolean verified = false;
-            if (result.successful()) {
-                try {
-                    verify(current, plans, true, false);
-                    verified = true;
-                } catch (RuntimeException failure) {
-                    outcome = "APPLIED_WITH_READBACK_WARNING";
-                }
-            }
-            final boolean readbackVerified = verified;
-            var summaries = plannedSummaries.stream()
-                    .map(summary -> {
-                        var copy = new LinkedHashMap<String, Object>(summary);
-                        copy.put("readbackVerified", readbackVerified);
-                        return Collections.unmodifiableMap(copy);
-                    })
-                    .toList();
-            var terminal = new LinkedHashMap<>(output(
-                    id,
-                    outcome,
-                    result.diagnosticId().isPresent() ? "TRANSACTION_DIAGNOSTIC" : "NONE",
-                    result.diagnosticId().isPresent()
-                            ? "See the SDK transaction diagnostic identity"
-                            : "Use this receipt as historical operation evidence; rediscover before another write",
-                    result.outcome().name(),
-                    result.receipt().map(McpKeyformWriteDomain::receipt).orElse(null),
-                    summaries));
-            terminal.put("diagnosticId", result.diagnosticId().orElse(null));
-            // Retain a stable terminal response before returning to HTTP. Never evict and silently replay.
-            finish(key, terminal);
-            if (result.successful() || result.outcome() == AuthoringTransactionOutcome.RECOVERY_FAILED)
-                plans.forEach(t -> snapshots.invalidate(t.snapshot().snapshotId()));
-            return envelope(terminal);
-        } catch (RuntimeException failure) {
-            String outcome = reserved ? "OUTCOME_UNKNOWN" : "NOT_APPLIED";
-            String code = reserved ? "RESULT_UNKNOWN" : classify(failure);
-            var response = output(
-                    id,
-                    outcome,
-                    code,
-                    reserved
-                            ? "Transaction did not return authoritative outcome; inspect host history and geometry before any retry"
-                            : "Preflight rejected; no transaction was started. Rediscover identity, capability and stored snapshots",
-                    null,
-                    null,
-                    List.of());
-            if (reserved) finish(key, response);
-            return envelope(response);
-        }
-    }
-
     private Map<String, Object> preview(Map<String, Object> args) {
         try {
             requireWriteArgs(args);
@@ -321,42 +201,10 @@ final class McpKeyformWriteDomain {
         return new Prepared(current, List.copyOf(plans), plannedSummaries, edits, points, allowHistoryAdvance);
     }
 
-    private Map<String, Object> result(Map<String, Object> args) {
-        try {
-            fields(args, "operationId");
-            String id = identity(args.get("operationId"), 128);
-            synchronized (operations) {
-                var operation = operations.get(new OperationKey(McpRequestRegistry.currentSessionId(), id));
-                return envelope(
-                        operation == null
-                                ? output(
-                                        id,
-                                        "OUTCOME_UNKNOWN",
-                                        "NOT_FOUND",
-                                        "No retained result in this session/server; absence does not prove the host was unchanged",
-                                        null,
-                                        null,
-                                        List.of())
-                                : operation.output());
-            }
-        } catch (RuntimeException failure) {
-            return envelope(
-                    output("", "NOT_APPLIED", "INVALID_ARGUMENT", "Invalid result query", null, null, List.of()));
-        }
-    }
-
     /** Releases every retained operation of a closed or expired session. */
     void dropSession(String session) {
         synchronized (operations) {
             operations.keySet().removeIf(key -> key.session().equals(session));
-        }
-    }
-
-    private void finish(OperationKey key, Map<String, Object> output) {
-        synchronized (operations) {
-            var before = operations.get(key);
-            operations.put(
-                    key, new Operation(before.fingerprint(), Collections.unmodifiableMap(new LinkedHashMap<>(output))));
         }
     }
 

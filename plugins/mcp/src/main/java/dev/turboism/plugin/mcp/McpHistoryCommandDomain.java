@@ -705,11 +705,6 @@ final class McpHistoryCommandDomain {
                 entry("additionalProperties", false));
     }
 
-    private static Map<String, Object> enumSchema(final String description, final List<String> values) {
-        return immutableMap(
-                entry("type", "string"), entry("description", description), entry("enum", List.copyOf(values)));
-    }
-
     private static Map<String, Object> constantSchema(final Object value) {
         return immutableMap(entry("const", value));
     }
@@ -728,10 +723,6 @@ final class McpHistoryCommandDomain {
                 entry("description", description),
                 entry("minimum", minimum),
                 entry("maximum", maximum));
-    }
-
-    private static Map<String, Object> nonNegativeLongSchema(final String description) {
-        return immutableMap(entry("type", "integer"), entry("description", description), entry("minimum", 0));
     }
 
     private static Map<String, Object> booleanSchema() {

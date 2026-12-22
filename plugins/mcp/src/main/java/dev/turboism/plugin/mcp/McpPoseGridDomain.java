@@ -464,30 +464,6 @@ final class McpPoseGridDomain {
                 || !a.managerBindingId().equals(b.managerBindingId())) throw new ScanFailed("SCOPE_CHANGED");
     }
 
-    private Map<String, Object> validateRaster(Map<String, Object> args) {
-        try {
-            String id = text(args.get("operationId"), 128);
-            Job job;
-            synchronized (jobs) {
-                job = jobs.get(new Key(McpRequestRegistry.currentSessionId(), id));
-            }
-            if (job == null) throw McpRasterValidation.fail("NOT_FOUND");
-            Map<String, Object> metadata;
-            List<Map<String, Object>> images;
-            synchronized (job) {
-                if (!job.terminal) throw McpRasterValidation.fail("STILL_RUNNING");
-                if (job.imagesReleased) throw McpRasterValidation.fail("IMAGES_RELEASED");
-                metadata = job.completed;
-                images = List.copyOf(job.images);
-            }
-            return envelope(McpRasterValidation.analyze(args, metadata, images), List.of());
-        } catch (McpRasterValidation.Failure failure) {
-            return envelope(Map.of("ok", false, "error", failure.code), List.of());
-        } catch (RuntimeException failure) {
-            return envelope(Map.of("ok", false, "error", "RASTER_CHECK_FAILED"), List.of());
-        }
-    }
-
     /**
      * Releases every scan a closed or expired session owns. A job that still restores its baseline
      * keeps its own retention until it terminates; only retained identities are dropped here.
@@ -495,36 +471,6 @@ final class McpPoseGridDomain {
     void dropSession(String session) {
         synchronized (jobs) {
             jobs.keySet().removeIf(key -> key.session().equals(session));
-        }
-    }
-
-    private Map<String, Object> query(String name, Map<String, Object> args) {
-        try {
-            fields(args, "operationId");
-            String id = text(args.get("operationId"), 128);
-            Job job;
-            synchronized (jobs) {
-                job = jobs.get(new Key(McpRequestRegistry.currentSessionId(), id));
-            }
-            if (job == null) {
-                var unknown = new LinkedHashMap<>(error(
-                        id,
-                        "NOT_FOUND",
-                        "No result in this session/server; absence does not prove unchanged host state"));
-                unknown.put("outcome", "OUTCOME_UNKNOWN");
-                return envelope(unknown, List.of());
-            }
-            if (name.equals(CANCEL) && !job.terminal) job.cancel.set(true);
-            if (name.equals(RELEASE) && !job.release())
-                return envelope(
-                        error(
-                                id,
-                                "STILL_RUNNING",
-                                "Images cannot be released before the scan and restoration terminate"),
-                        List.of());
-            return name.equals(RESULT) ? job.result() : envelope(job.status(), List.of());
-        } catch (RuntimeException failure) {
-            return envelope(error("", "INVALID_ARGUMENT", "Invalid scan query"), List.of());
         }
     }
 

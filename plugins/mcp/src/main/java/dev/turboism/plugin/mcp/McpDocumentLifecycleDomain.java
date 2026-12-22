@@ -20,7 +20,6 @@ final class McpDocumentLifecycleDomain {
     private final Supplier<Map<String, Object>> authoring;
     private final LongSupplier clock;
     private final Map<String, Snapshot> snapshots = new LinkedHashMap<>();
-    private final Map<Key, Operation> operations = new HashMap<>();
 
     McpDocumentLifecycleDomain(
             CubismFacade cubism,
@@ -85,134 +84,6 @@ final class McpDocumentLifecycleDomain {
         }
     }
 
-    private Map<String, Object> create(Map<String, Object> args) {
-        final Operation op;
-        try {
-            op = admit(args);
-        } catch (RuntimeException e) {
-            return error(code(e));
-        }
-        synchronized (operations) {
-            if (op.claimed) return envelope(op.output);
-            op.claimed = true;
-        }
-        try {
-            return execution.ui(() -> {
-                run(op);
-                return envelope(op.output);
-            });
-        } catch (RuntimeException e) {
-            synchronized (operations) {
-                if (op.output.get("outcome").equals("QUEUED"))
-                    op.output = output(op.key.id, "NOT_APPLIED", "CANCELED_BEFORE_HOST", null, null, false);
-                else if (op.output.get("outcome").equals("RUNNING"))
-                    op.output = output(op.key.id, "OUTCOME_UNKNOWN", "EXECUTION_LOST", null, null, false);
-                return envelope(op.output);
-            }
-        }
-    }
-
-    private Map<String, Object> createOnUi(Map<String, Object> args) {
-        try {
-            var op = admit(args);
-            run(op);
-            return envelope(op.output);
-        } catch (RuntimeException e) {
-            return error(code(e));
-        }
-    }
-
-    private Operation admit(Map<String, Object> args) {
-        fields(args, "snapshotId", "operationId");
-        String operation = text(args.get("operationId"), 128);
-        String id = text(args.get("snapshotId"), 128);
-        String fingerprint = digest(args);
-        var key = new Key(session(), operation);
-        if (key.session.isBlank()) throw new Rejected("SESSION_REQUIRED");
-        synchronized (operations) {
-            var old = operations.get(key);
-            if (old != null) {
-                if (!old.fingerprint.equals(fingerprint)) throw new Rejected("OPERATION_ID_CONFLICT");
-                return old;
-            }
-            if (McpWriteResults.sessionEntryCount(operations, Key::session, key.session) >= 128)
-                throw new Rejected("RESULT_STORE_FULL");
-            Snapshot snapshot;
-            synchronized (snapshots) {
-                prune();
-                snapshot = snapshots.get(id);
-            }
-            if (snapshot == null || !snapshot.session.equals(key.session)) throw new Rejected("SNAPSHOT_NOT_FOUND");
-            var op = new Operation(key, fingerprint, snapshot);
-            operations.put(key, op);
-            return op;
-        }
-    }
-
-    private void run(Operation op) {
-        synchronized (operations) {
-            if (!op.output.get("outcome").equals("QUEUED")) return;
-            op.output = output(op.key.id, "RUNNING", "RUNNING", null, null, false);
-        }
-        boolean dispatched = false;
-        try {
-            if (clock.getAsLong() - op.snapshot.created >= TTL) throw new Stale();
-            if (!op.snapshot.state.equals(capture())) throw new Stale();
-            checkCapacity(op.snapshot.state);
-            if (!commands.isAvailable() || !commands.available().contains(EditorCommand.NEW_MODEL))
-                throw new Rejected("UNAVAILABLE");
-            if (clock.getAsLong() - op.snapshot.created >= TTL || !op.snapshot.state.equals(capture()))
-                throw new Stale();
-            McpRequestRegistry.throwIfCancelled();
-            dispatched = true;
-            var result = commands.execute(EditorCommand.NEW_MODEL);
-            if (result == null || !EditorCommand.NEW_MODEL.id().equals(result.commandId())) {
-                finish(op, "OUTCOME_UNKNOWN", "RESULT_COMMAND_MISMATCH", null, null, false);
-                return;
-            }
-            if (!result.executed()) {
-                finish(
-                        op,
-                        result.status() == EditorCommandResult.Status.FAILED ? "OUTCOME_UNKNOWN" : "NOT_APPLIED",
-                        result.status().name(),
-                        result.status().name(),
-                        null,
-                        false);
-                return;
-            }
-            Map<String, Object> after;
-            try {
-                after = capture();
-                if (!after.equals(capture())) throw new Stale();
-            } catch (RuntimeException e) {
-                finish(
-                        op,
-                        "OUTCOME_UNKNOWN",
-                        "POST_COMMAND_READ_FAILED",
-                        result.status().name(),
-                        null,
-                        false);
-                return;
-            }
-            boolean ready = newTarget(op.snapshot.state, after);
-            finish(
-                    op,
-                    ready ? "READY" : "EXECUTED_NOT_READY",
-                    ready ? "NEW_ACTIVE_MODEL_OBSERVED" : "NO_CONFIRMED_NEW_ACTIVE_MODEL",
-                    result.status().name(),
-                    after,
-                    ready);
-        } catch (RuntimeException e) {
-            finish(
-                    op,
-                    dispatched ? "OUTCOME_UNKNOWN" : "NOT_APPLIED",
-                    dispatched ? "HOST_OUTCOME_UNKNOWN" : code(e),
-                    null,
-                    null,
-                    false);
-        }
-    }
-
     @SuppressWarnings("unchecked")
     static void checkCapacity(Map<String, Object> state) {
         if (state.get("project") == null) {
@@ -227,40 +98,6 @@ final class McpDocumentLifecycleDomain {
                                 .mapToInt(c -> ((List<?>) c.get("documentIds")).size())
                                 .sum()
                         >= 256) throw new Budget();
-    }
-
-    @SuppressWarnings("unchecked")
-    private static boolean newTarget(Map<String, Object> before, Map<String, Object> after) {
-        if (!(after.get("activeDocument") instanceof Map<?, ?> active)
-                || !"MODEL".equals(active.get("kind"))
-                || after.get("authoringState") == null) return false;
-        var oldProject = (Map<String, Object>) before.get("project");
-        var newProject = (Map<String, Object>) after.get("project");
-        if (oldProject == null && before.get("activeDocument") != null) return false;
-        if (!Boolean.TRUE.equals(after.get("hostObserved"))) return false;
-        if (newProject == null
-                || oldProject != null && !Objects.equals(oldProject.get("projectId"), newProject.get("projectId")))
-            return false;
-        var oldDocs = oldProject == null
-                ? List.<Map<String, Object>>of()
-                : (List<Map<String, Object>>) oldProject.get("documents");
-        var newDocs = (List<Map<String, Object>>) newProject.get("documents");
-        if (newDocs.size() != oldDocs.size() + 1
-                || oldDocs.stream()
-                        .anyMatch(d -> d.get("documentId").equals(active.get("documentId"))
-                                || Objects.equals(d.get("modelId"), active.get("modelId")))) return false;
-        if (!newDocs.stream()
-                .filter(d -> !d.get("documentId").equals(active.get("documentId")))
-                .toList()
-                .equals(oldDocs)) return false;
-        if (before.get("activeDocument") instanceof Map<?, ?> previous
-                && previous.get("documentId").equals(active.get("documentId"))) return false;
-        if (oldProject != null) {
-            var oldContents = (List<Map<String, Object>>) oldProject.get("contents");
-            var newContents = (List<Map<String, Object>>) newProject.get("contents");
-            for (var old : oldContents) if (!newContents.contains(old)) return false;
-        }
-        return true;
     }
 
     Map<String, Object> expectedSnapshot(String id) {
@@ -392,46 +229,11 @@ final class McpDocumentLifecycleDomain {
         return Collections.unmodifiableMap(row);
     }
 
-    private Map<String, Object> result(Map<String, Object> args) {
-        fields(args, "operationId");
-        String id = text(args.get("operationId"), 128);
-        synchronized (operations) {
-            var op = operations.get(new Key(session(), id));
-            return envelope(op == null ? output(id, "OUTCOME_UNKNOWN", "NOT_FOUND", null, null, false) : op.output);
-        }
-    }
-
-    /** Releases every document snapshot and retained operation of a closed or expired session. */
+    /** Releases every document snapshot of a closed or expired session. */
     void dropSession(String session) {
         synchronized (snapshots) {
             snapshots.values().removeIf(snapshot -> snapshot.session().equals(session));
         }
-        synchronized (operations) {
-            operations.keySet().removeIf(key -> key.session().equals(session));
-        }
-    }
-
-    private void finish(
-            Operation op, String outcome, String code, String status, Map<String, Object> state, boolean ready) {
-        synchronized (operations) {
-            op.output = output(op.key.id, outcome, code, status, state, ready);
-        }
-    }
-
-    private static Map<String, Object> output(
-            String id, String outcome, String code, String status, Map<String, Object> state, boolean ready) {
-        var out = new LinkedHashMap<String, Object>();
-        out.put("ok", Set.of("QUEUED", "RUNNING", "READY").contains(outcome));
-        out.put("operationId", id);
-        out.put("outcome", outcome);
-        out.put("code", code);
-        out.put("nativeStatus", status);
-        out.put("afterState", state);
-        out.put("authoringReady", ready);
-        out.put("existingModelContentsVerified", false);
-        out.put("persistenceVerified", false);
-        out.put("retrySafe", false);
-        return Collections.unmodifiableMap(out);
     }
 
     private void prune() {
@@ -468,23 +270,6 @@ final class McpDocumentLifecycleDomain {
     }
 
     private record Snapshot(String session, Map<String, Object> state, long created) {}
-
-    private record Key(String session, String id) {}
-
-    private static final class Operation {
-        final Key key;
-        final String fingerprint;
-        final Snapshot snapshot;
-        boolean claimed;
-        volatile Map<String, Object> output;
-
-        Operation(Key key, String fingerprint, Snapshot snapshot) {
-            this.key = key;
-            this.fingerprint = fingerprint;
-            this.snapshot = snapshot;
-            output = output(key.id, "QUEUED", "QUEUED", null, null, false);
-        }
-    }
 
     private static final class Stale extends IllegalStateException {}
 

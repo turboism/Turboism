@@ -616,7 +616,6 @@ final class McpHttpServer implements AutoCloseable {
                 poses::dropSession,
                 authoringSnapshots::dropSession,
                 keyforms::dropSession,
-                masks::dropSession,
                 properties::dropSession,
                 blendShapes::dropSession,
                 parameterStructure::dropSession,
@@ -1258,11 +1257,6 @@ final class McpHttpServer implements AutoCloseable {
             timings.append(' ').append(current).append('=').append((now - markNanos) / 1_000_000L);
             markNanos = now;
             this.current = name;
-        }
-
-        /** Milliseconds spent inside the last entered stage. */
-        private long lastStageMillis() {
-            return (System.nanoTime() - markNanos) / 1_000_000L;
         }
 
         private String profile() {

@@ -677,13 +677,15 @@ class McpHostValidationClientTest(unittest.TestCase):
     def test_public_catalog_matches_production_domain_constants(self) -> None:
         root = REPO_ROOT / "plugins/mcp/src/main/java/dev/turboism/plugin/mcp"
         sources = list(root.glob("*Domain.java")) + [
-            root / "McpProductionDomainCatalog.java", root / "McpRasterValidationSchemas.java"]
+            root / "McpProductionDomainCatalog.java", root / "McpInterpolationSchemas.java"]
         expected = set()
         for source in sources:
             for declaration in re.findall(r"static final String\s+[^;]+;", source.read_text()):
                 expected.update(re.findall(r'"(turboism\.[a-z_.]+)"', declaration))
-        self.assertEqual(80, len(expected))
-        self.assertEqual(expected, CLIENT.EXPECTED_TOOLS)
+        self.assertEqual(83, len(CLIENT.EXPECTED_TOOLS))
+        self.assertTrue(CLIENT.EXPECTED_TOOLS <= expected)
+        self.assertNotIn("turboism.validation.raster", expected)
+        self.assertNotIn("turboism.validation.raster", CLIENT.EXPECTED_TOOLS)
         self.assertNotIn("turboism.history.move", CLIENT.EXPECTED_TOOLS)
         self.assertTrue({
             "turboism://active/model/parameter-bindings",

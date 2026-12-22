@@ -182,8 +182,4 @@ final class McpMeshCreationSchemas {
     private static Map<String, Object> id() {
         return text(4096);
     }
-
-    private static Map<String, Object> nullable() {
-        return Map.of("type", List.of("string", "null"), "minLength", 1, "maxLength", 4096);
-    }
 }
