@@ -31,6 +31,8 @@ import org.junit.jupiter.api.io.TempDir;
 
 class PluginCatalogDownloadTest {
     private static final URI ARTIFACT = URI.create("https://github.com/turboism/test/releases/download/v1/test.jar");
+    private static final URI ZIP_ARTIFACT =
+            URI.create("https://github.com/turboism/test/releases/download/v1/test.zip");
     private static final byte[] BYTES = new byte[] {1, 2, 3, 4};
 
     @TempDir
@@ -429,7 +431,15 @@ class PluginCatalogDownloadTest {
     @Test
     void unsafeCatalogFilenameIsRejectedBeforeNetworkAccess() throws Exception {
         final AtomicInteger requests = new AtomicInteger();
-        for (String fileName : List.of("../test.jar", "test.jar?x=1", "test%2f.jar", "test.jar#x", "test.zip")) {
+        for (String fileName : List.of(
+                "../test.jar",
+                "test.jar?x=1",
+                "test%2f.jar",
+                "test.jar#x",
+                "test.zip",
+                "test.tar.gz",
+                "test.JAR",
+                "test.Jar")) {
             final CatalogArtifact entry = new CatalogArtifact(
                     CatalogArtifact.MEDIA_TYPE, fileName, ARTIFACT.toString(), hash(), "0".repeat(64), BYTES.length);
             assertThrows(
@@ -440,7 +450,129 @@ class PluginCatalogDownloadTest {
                             })
                             .downloadArtifact(entry, home.resolve("unsafe.jar")));
         }
+        for (String fileName : List.of(
+                "../test.zip",
+                "test.zip?x=1",
+                "test%2f.zip",
+                "test.zip#x",
+                "test.jar",
+                "test.tar.gz",
+                "test.ZIP",
+                "test.Zip")) {
+            final CatalogArtifact entry = new CatalogArtifact(
+                    CatalogArtifact.MEDIA_TYPE_ZIP,
+                    fileName,
+                    ZIP_ARTIFACT.toString(),
+                    hash(),
+                    "0".repeat(64),
+                    BYTES.length);
+            assertThrows(
+                    IOException.class,
+                    () -> client(uri -> {
+                                requests.incrementAndGet();
+                                return new Response();
+                            })
+                            .downloadArtifact(entry, home.resolve("unsafe.zip")));
+        }
+        for (String mediaType : List.of("application/octet-stream", "APPLICATION/ZIP", "APPLICATION/JAVA-ARCHIVE")) {
+            final CatalogArtifact entry = new CatalogArtifact(
+                    mediaType, "test.zip", ZIP_ARTIFACT.toString(), hash(), "0".repeat(64), BYTES.length);
+            assertThrows(
+                    IOException.class,
+                    () -> client(uri -> {
+                                requests.incrementAndGet();
+                                return new Response();
+                            })
+                            .downloadArtifact(entry, home.resolve("unsupported-media.zip")));
+        }
         assertEquals(0, requests.get());
+    }
+
+    @Test
+    void downloadsZipArtifactThroughExactApiAndCdnContractWithMatchingAcceptHeader() throws Exception {
+        final List<URI> requests = new ArrayList<>();
+        final List<String> acceptHeaders = new ArrayList<>();
+        final Path target = home.resolve("accelerated.zip");
+        client(uri -> {
+                    requests.add(uri);
+                    return uri.getHost().equals("api.turboism.dev")
+                            ? recordingRedirect(zipCdnUri().toString(), acceptHeaders)
+                            : recordingResponse(acceptHeaders);
+                })
+                .downloadArtifact(zipArtifact(), target);
+        assertEquals(List.of(zipApiUri(), zipCdnUri()), requests);
+        assertEquals(List.of(CatalogArtifact.MEDIA_TYPE_ZIP, CatalogArtifact.MEDIA_TYPE_ZIP), acceptHeaders);
+        assertArrayEquals(BYTES, Files.readAllBytes(target));
+    }
+
+    @Test
+    void zipArtifactFallsBackToSignedGithubReleaseUrlWithMatchingAcceptHeader() throws Exception {
+        final List<URI> requests = new ArrayList<>();
+        final List<String> acceptHeaders = new ArrayList<>();
+        final Path target = home.resolve("fallback.zip");
+        client(uri -> {
+                    requests.add(uri);
+                    return uri.getHost().equals("api.turboism.dev")
+                            ? recordingResponse(404, acceptHeaders)
+                            : recordingResponse(acceptHeaders);
+                })
+                .downloadArtifact(zipArtifact(), target);
+        assertEquals(List.of(zipApiUri(), ZIP_ARTIFACT), requests);
+        assertEquals(List.of(CatalogArtifact.MEDIA_TYPE_ZIP, CatalogArtifact.MEDIA_TYPE_ZIP), acceptHeaders);
+        assertArrayEquals(BYTES, Files.readAllBytes(target));
+    }
+
+    @Test
+    void jarArtifactSendsJarAcceptHeaderOnApiAndCdn() throws Exception {
+        final List<String> acceptHeaders = new ArrayList<>();
+        final Path target = home.resolve("accept-check.jar");
+        client(uri -> uri.getHost().equals("api.turboism.dev")
+                        ? recordingRedirect(cdnUri().toString(), acceptHeaders)
+                        : recordingResponse(acceptHeaders))
+                .downloadArtifact(artifact(), target);
+        assertEquals(List.of(CatalogArtifact.MEDIA_TYPE, CatalogArtifact.MEDIA_TYPE), acceptHeaders);
+        assertArrayEquals(BYTES, Files.readAllBytes(target));
+    }
+
+    @Test
+    void uriOverloadSelectsAcceptHeaderByExtension() throws Exception {
+        final List<String> jarAcceptHeaders = new ArrayList<>();
+        client(uri -> recordingResponse(jarAcceptHeaders))
+                .downloadArtifact(ARTIFACT, BYTES.length, hash(), home.resolve("uri-check.jar"));
+        assertEquals(List.of(CatalogArtifact.MEDIA_TYPE), jarAcceptHeaders);
+
+        final List<String> zipAcceptHeaders = new ArrayList<>();
+        client(uri -> recordingResponse(zipAcceptHeaders))
+                .downloadArtifact(ZIP_ARTIFACT, BYTES.length, hash(), home.resolve("uri-check.zip"));
+        assertEquals(List.of(CatalogArtifact.MEDIA_TYPE_ZIP), zipAcceptHeaders);
+
+        assertThrows(
+                IOException.class,
+                () -> client(uri -> new Response())
+                        .downloadArtifact(
+                                URI.create("https://github.com/turboism/test/releases/download/v1/test.ZIP"),
+                                BYTES.length,
+                                hash(),
+                                home.resolve("uppercase.zip")));
+    }
+
+    @Test
+    void zipMirrorRedirectCannotChangeHashOrFilename() throws Exception {
+        final String expected = zipCdnUri().toString();
+        for (String location : List.of(
+                expected.replace(hash(), "0".repeat(64)),
+                expected.replace("test.zip", "other.zip"),
+                expected.replace("test.zip", "test.jar"))) {
+            final AtomicInteger requests = new AtomicInteger();
+            assertThrows(
+                    IOException.class,
+                    () -> client(uri -> {
+                                requests.incrementAndGet();
+                                return redirect(location);
+                            })
+                            .downloadArtifact(zipArtifact(), home.resolve("redirect.zip")));
+            assertEquals(1, requests.get());
+        }
     }
 
     @Test
@@ -463,12 +595,60 @@ class PluginCatalogDownloadTest {
                 CatalogArtifact.MEDIA_TYPE, "test.jar", ARTIFACT.toString(), hash(), "0".repeat(64), BYTES.length);
     }
 
+    private static CatalogArtifact zipArtifact() throws IOException {
+        return new CatalogArtifact(
+                CatalogArtifact.MEDIA_TYPE_ZIP,
+                "test.zip",
+                ZIP_ARTIFACT.toString(),
+                hash(),
+                "0".repeat(64),
+                BYTES.length);
+    }
+
     private static URI apiUri() throws IOException {
         return URI.create("https://api.turboism.dev/v1/plugins/artifacts/" + hash() + "/test.jar");
     }
 
     private static URI cdnUri() throws IOException {
         return URI.create("https://dl.turboism.dev/plugins/" + hash() + "/test.jar");
+    }
+
+    private static URI zipApiUri() throws IOException {
+        return URI.create("https://api.turboism.dev/v1/plugins/artifacts/" + hash() + "/test.zip");
+    }
+
+    private static URI zipCdnUri() throws IOException {
+        return URI.create("https://dl.turboism.dev/plugins/" + hash() + "/test.zip");
+    }
+
+    private static Response recordingResponse(final List<String> acceptHeaders) throws IOException {
+        return recordingResponse(200, acceptHeaders);
+    }
+
+    private static Response recordingResponse(final int status, final List<String> acceptHeaders) throws IOException {
+        return new Response() {
+            @Override
+            public int getResponseCode() {
+                acceptHeaders.add(getRequestProperty("Accept"));
+                return status;
+            }
+        };
+    }
+
+    private static Response recordingRedirect(final String location, final List<String> acceptHeaders)
+            throws IOException {
+        return new Response() {
+            @Override
+            public int getResponseCode() {
+                acceptHeaders.add(getRequestProperty("Accept"));
+                return 302;
+            }
+
+            @Override
+            public String getHeaderField(String name) {
+                return "Location".equals(name) ? location : null;
+            }
+        };
     }
 
     private static Response response(final int status) throws IOException {

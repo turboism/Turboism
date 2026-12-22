@@ -65,9 +65,10 @@ public final class PluginCatalogClient {
     private static final int MAX_REDIRECTS = 5;
     private static final Set<Integer> REDIRECT_STATUSES = Set.of(301, 302, 303, 307, 308);
     private static final Pattern GITHUB_RELEASE_PATH = Pattern.compile(
-            "/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/releases/download/[^/?#]+/[A-Za-z0-9][A-Za-z0-9._-]*\\.jar");
+            "/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/releases/download/[^/?#]+/[A-Za-z0-9][A-Za-z0-9._-]*\\.(?:jar|zip)");
     private static final Pattern SHA256_PATTERN = Pattern.compile("[0-9a-f]{64}");
-    private static final Pattern ARTIFACT_FILE_NAME_PATTERN = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]*\\.jar");
+    private static final Pattern ARTIFACT_FILE_NAME_PATTERN =
+            Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]*\\.(?:jar|zip)");
     private static final int RESPONSE_READ_BUFFER_BYTES = 8192;
     private static final int ARTIFACT_READ_BUFFER_BYTES = 16 * 1024;
     private static final int ARTIFACT_WRITE_BUFFER_BYTES = 64 * 1024;
@@ -351,7 +352,13 @@ public final class PluginCatalogClient {
             final DownloadControl control,
             final Consumer<DownloadProgress> progress)
             throws IOException {
-        downloadArtifact(artifactUrl, expectedSize, expectedSha256, destination, control, progress, null);
+        Objects.requireNonNull(artifactUrl, "artifactUrl");
+        final String acceptMediaType =
+                artifactUrl.getRawPath() != null && artifactUrl.getRawPath().endsWith(".zip")
+                        ? PluginCatalog.CatalogArtifact.MEDIA_TYPE_ZIP
+                        : PluginCatalog.CatalogArtifact.MEDIA_TYPE;
+        downloadArtifact(
+                artifactUrl, expectedSize, expectedSha256, destination, control, progress, null, acceptMediaType);
     }
 
     /**
@@ -389,6 +396,15 @@ public final class PluginCatalogClient {
                 || !ARTIFACT_FILE_NAME_PATTERN.matcher(fileName).matches()) {
             throw new IOException("invalid catalog artifact fileName: " + fileName);
         }
+        final String mediaType = artifact.mediaType();
+        final boolean isJarMedia = PluginCatalog.CatalogArtifact.MEDIA_TYPE.equals(mediaType);
+        final boolean isZipMedia = PluginCatalog.CatalogArtifact.MEDIA_TYPE_ZIP.equals(mediaType);
+        if (!isJarMedia && !isZipMedia) {
+            throw new IOException("unsupported catalog artifact mediaType: " + mediaType);
+        }
+        if ((isJarMedia && !fileName.endsWith(".jar")) || (isZipMedia && !fileName.endsWith(".zip"))) {
+            throw new IOException("catalog artifact fileName extension does not match mediaType: " + fileName);
+        }
         downloadArtifact(
                 URI.create(artifact.url()),
                 artifact.size(),
@@ -396,7 +412,8 @@ public final class PluginCatalogClient {
                 destination,
                 control,
                 progress,
-                fileName);
+                fileName,
+                mediaType);
     }
 
     private void downloadArtifact(
@@ -406,13 +423,15 @@ public final class PluginCatalogClient {
             final Path destination,
             final DownloadControl control,
             final Consumer<DownloadProgress> progress,
-            final String signedFileName)
+            final String signedFileName,
+            final String acceptMediaType)
             throws IOException {
         Objects.requireNonNull(artifactUrl, "artifactUrl");
         Objects.requireNonNull(expectedSha256, "expectedSha256");
         Objects.requireNonNull(destination, "destination");
         Objects.requireNonNull(control, "control");
         Objects.requireNonNull(progress, "progress");
+        Objects.requireNonNull(acceptMediaType, "acceptMediaType");
         if (expectedSize <= 0L || expectedSize > PluginCatalogVerifier.MAX_ARTIFACT_BYTES) {
             throw new IOException("expected artifact size is outside the 1..16 MiB bound: " + expectedSize);
         }
@@ -439,7 +458,8 @@ public final class PluginCatalogClient {
                         control,
                         progress,
                         System.nanoTime() + mirrorNanos,
-                        cdn);
+                        cdn,
+                        acceptMediaType);
                 return;
             } catch (DownloadFailure failure) {
                 if (!mirrorUnavailable(failure)) throw failure;
@@ -450,7 +470,15 @@ public final class PluginCatalogClient {
         for (int attempt = 1; ; attempt++) {
             try {
                 downloadAttempt(
-                        artifactUrl, expectedSize, expectedSha256, destination, control, progress, deadlineNanos, null);
+                        artifactUrl,
+                        expectedSize,
+                        expectedSha256,
+                        destination,
+                        control,
+                        progress,
+                        deadlineNanos,
+                        null,
+                        acceptMediaType);
                 return;
             } catch (DownloadFailure failure) {
                 if (attempt >= artifactAttempts
@@ -484,7 +512,8 @@ public final class PluginCatalogClient {
             final DownloadControl control,
             final Consumer<DownloadProgress> progress,
             final long deadlineNanos,
-            final URI approvedCdn)
+            final URI approvedCdn,
+            final String acceptMediaType)
             throws IOException {
         URI currentUri = artifactUrl;
         for (int redirects = 0; ; redirects++) {
@@ -508,7 +537,7 @@ public final class PluginCatalogClient {
                 connection.setConnectTimeout(timeoutMillis(Math.min(CONNECT_TIMEOUT.toNanos(), remaining)));
                 setDownloadReadTimeout(connection, deadlineNanos);
                 connection.setRequestMethod("GET");
-                connection.setRequestProperty("Accept", PluginCatalog.CatalogArtifact.MEDIA_TYPE);
+                connection.setRequestProperty("Accept", acceptMediaType);
                 connection.setRequestProperty("Accept-Encoding", "identity");
 
                 final int status;
