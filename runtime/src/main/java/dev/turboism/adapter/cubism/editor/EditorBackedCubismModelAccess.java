@@ -117,6 +117,8 @@ public final class EditorBackedCubismModelAccess
             new java.util.concurrent.ConcurrentHashMap<>();
 
     private final EditorNativeControlAppearanceAccess nativeControlAppearanceAccess;
+    private final PhysicsAuthoringRuntime physicsAuthoringRuntime;
+    private volatile java.util.function.BiConsumer<String, String> physicsCommitPublisher = (subject, label) -> {};
 
     private final EditorDocumentReadAccess documentReadAccess;
     private final EditorModelInstanceAccess modelInstanceAccess;
@@ -167,8 +169,10 @@ public final class EditorBackedCubismModelAccess
         this.hierarchyEditAccess = new EditorObjectHierarchyEditAccess(
                 resolver, this::requireCurrent, this.authoringCoordinator, this::authoringParticipationBinding);
 
-        this.documentReadAccess =
-                new EditorDocumentReadAccess(resolver, this::requireCurrent, this.authoringCoordinator);
+        this.physicsAuthoringRuntime =
+                new PhysicsAuthoringRuntime(this.authoringWriter, resolver, this::publishPhysicsCommitted);
+        this.documentReadAccess = new EditorDocumentReadAccess(
+                resolver, this::requireCurrent, this.authoringCoordinator, this.physicsAuthoringRuntime);
         this.modelInstanceAccess = new EditorModelInstanceAccess(resolver, this::requireCurrent);
         this.mocExportAccess = new EditorMocExportAccess(resolver, this::requireCurrent);
         this.renderPixelsAccess = new EditorRenderPixelsAccess(resolver, this::requireCurrent);
@@ -222,6 +226,24 @@ public final class EditorBackedCubismModelAccess
                         options, () -> ParameterLifecycleCoordinator.runWithSuppressedCompletionObservers(work::run));
             }
         };
+    }
+
+    /**
+     * Binds the session semantic event publisher for committed physics mutations.
+     *
+     * @param publisher callback receiving {@code (subjectId, label)} after a physics transaction commits
+     */
+    public void bindPhysicsCommitPublisher(final java.util.function.BiConsumer<String, String> publisher) {
+        this.physicsCommitPublisher = publisher == null ? (subject, label) -> {} : publisher;
+    }
+
+    /** Returns the authoring runtime shared with host-scoped physics simulator mutations. */
+    public PhysicsAuthoringRuntime physicsAuthoringRuntime() {
+        return physicsAuthoringRuntime;
+    }
+
+    private void publishPhysicsCommitted(final String subjectId, final String label) {
+        physicsCommitPublisher.accept(subjectId, label);
     }
 
     /**
@@ -375,6 +397,7 @@ public final class EditorBackedCubismModelAccess
                 switch (parent.kind()) {
                     case PART -> model.parts().find(new PartId(parent.id()));
                     case ART_MESH -> throw new IllegalArgumentException("an ArtMesh cannot be used as a parent");
+                    case GLUE -> throw new IllegalArgumentException("a Glue cannot be used as a parent");
                     case WARP_DEFORMER -> model.warpDeformers().find(new DeformerId(parent.id()));
                     case ROTATION_DEFORMER -> model.rotationDeformers().find(new DeformerId(parent.id()));
                 };

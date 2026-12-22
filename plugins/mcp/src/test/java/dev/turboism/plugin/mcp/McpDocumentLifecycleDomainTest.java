@@ -71,11 +71,11 @@ class McpDocumentLifecycleDomainTest {
     }
 
     @Test
-    void readToolRegistrationIsReadOnlyAndNotTransactionEligible() {
+    void readToolRegistrationIsReadOnlyAndTransactionEligible() {
         var f = new Fixture();
         assertEquals(1, f.tools.definitions().size());
         assertTrue(f.tools.registration(McpDocumentLifecycleDomain.READ).exactOutputSchema());
-        assertFalse(f.tools.registration(McpDocumentLifecycleDomain.READ).transactionEligible());
+        assertTrue(f.tools.registration(McpDocumentLifecycleDomain.READ).transactionEligible());
         assertEquals(
                 McpOperationEffect.READ,
                 f.tools.registration(McpDocumentLifecycleDomain.READ).effect());
@@ -104,7 +104,7 @@ class McpDocumentLifecycleDomainTest {
                 () -> new McpStoredAuthoringDomain.Context(model, f.binding());
         var readers = McpToolCatalog.combine(
                 new McpSpatialSummaryDomain(f.execution, context).tools(),
-                new McpParameterStructureDomain(f.facade, f.execution, context).tools());
+                new McpParameterStructureDomain(f.execution, context).tools());
         var refs = new McpReferenceDomain(f.facade, f.execution, documents, readers);
         final var spatial = (Map<?, ?>) readers.call(McpSpatialSummaryDomain.READ, Map.of("contains", "eye", "page", 2))
                 .get("structuredContent");

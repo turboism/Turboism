@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.baking;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
@@ -36,7 +37,8 @@ public record AnimationBakingTarget(
     public static final String TARGET_CLASSES_RESOURCE = "animation-baking";
 
     /** Internal name of the Cubism application command dispatcher hosting bake commands. */
-    public static final String APP_CTRL_COMMANDS_OWNER = "com/live2d/cubism/appCtrlImpl/a";
+    public static final String APP_CTRL_COMMANDS_OWNER =
+            TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, "appCtrlCommandsOwner");
 
     /** Descriptor of {@code command_BakePhysics} and {@code command_BakeMotionSync}. */
     public static final String BAKE_COMMAND_DESCRIPTOR = "(Lcom/live2d/cubism/CEAppCtrl;)V";
@@ -64,7 +66,15 @@ public record AnimationBakingTarget(
             "com/live2d/cubism/view/palette/timeline/insidePanel/graphEditor/GraphEditor";
 
     /** Internal name of the Cubism OpenGL viewport display listener. */
-    public static final String VIEWPORT_DISPLAY_OWNER = "com/live2d/graphics3d/view/glWrapper/GLJPanelWrapper$c";
+    public static final String VIEWPORT_DISPLAY_OWNER =
+            TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, "viewportDisplayOwner");
+
+    /** Field name storing the enclosing wrapper on {@link #VIEWPORT_DISPLAY_OWNER}. */
+    public static final String VIEWPORT_CANVAS_FIELD = OptimizationHostNames.DISPLAY_CANVAS_FIELD;
+
+    /** Field descriptor of {@link #VIEWPORT_CANVAS_FIELD}. */
+    public static final String VIEWPORT_CANVAS_FIELD_DESCRIPTOR =
+            "Lcom/live2d/graphics3d/view/glWrapper/GLJPanelWrapper;";
 
     /** Standard timeline and Graph Editor repaint method name. */
     public static final String PAINT_EXE_METHOD = "paint_exe";
@@ -191,6 +201,23 @@ public record AnimationBakingTarget(
      */
     public Set<String> targetOwners() {
         return Set.copyOf(targetClasses);
+    }
+
+    /**
+     * Returns the immutable ordered list of internal class names rewritten by
+     * {@link AnimationBakingTransformer}.
+     *
+     * @return rewritten host owners for this Cubism version
+     */
+    public List<String> rewrittenOwners() {
+        return List.of(
+                APP_CTRL_COMMANDS_OWNER,
+                SCENE_INSTANCE_OWNER,
+                TRACK_GROUP_INSTANCE_OWNER,
+                TRACK_MODEL_INSTANCE_OWNER,
+                HEADER_ROW_EDIT_PANEL_OWNER,
+                GRAPH_EDITOR_OWNER,
+                VIEWPORT_DISPLAY_OWNER);
     }
 
     private static Optional<AnimationBakingTarget> resolveForVersion(

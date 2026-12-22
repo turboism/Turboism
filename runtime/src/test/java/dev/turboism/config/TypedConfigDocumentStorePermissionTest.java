@@ -287,6 +287,44 @@ class TypedConfigDocumentStorePermissionTest {
         }
     }
 
+    @Test
+    void cacheHitSkipsTightenTreeWhileStatChangeAndFailedReadInvalidateCache() throws Exception {
+        assumePosixAvailable(temporary);
+        final Path root = temporary.resolve("config-cache");
+        final TypedConfigDocumentStore store = new TypedConfigDocumentStore(root);
+        store.writeAtomic("plugin/cache.cfg", document("k=v1"));
+
+        final Path file = root.resolve("plugin/cache.cfg");
+        // Loosening permissions without changing (mtime, size, fileKey) leaves the stat fingerprint
+        // unchanged; a cache hit serves the cached document without walking tightenTree(path).
+        Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-r--r--"));
+        final Optional<StoredDocument> cached = store.read("plugin/cache.cfg");
+        assertEquals("v1", cached.orElseThrow().encodedValues().get("k"));
+        assertEquals(
+                PosixFilePermissions.fromString("rw-r--r--"),
+                Files.getPosixFilePermissions(file),
+                "cache hit must skip tightenTree permission walk");
+
+        // An external content/mtime edit changes the stat fingerprint, triggering re-read and tightenTree.
+        Files.writeString(file, encode(document("k=v2-updated")));
+        Files.setLastModifiedTime(file, java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis() + 5000));
+        final Optional<StoredDocument> refreshed = store.read("plugin/cache.cfg");
+        assertEquals("v2-updated", refreshed.orElseThrow().encodedValues().get("k"));
+        assertEquals(FILE_OWNER_ONLY, Files.getPosixFilePermissions(file), "stat change must re-run tightenTree");
+
+        // A subsequent writeAtomic refreshes the cache immediately.
+        store.writeAtomic("plugin/cache.cfg", document("k=v3"));
+        assertEquals(
+                "v3",
+                store.read("plugin/cache.cfg").orElseThrow().encodedValues().get("k"));
+
+        // Corrupting the file invalidates the cache and fails closed.
+        Files.writeString(file, "corrupt\n");
+        Files.setLastModifiedTime(
+                file, java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis() + 10000));
+        assertThrows(java.io.IOException.class, () -> store.read("plugin/cache.cfg"));
+    }
+
     private static StoredDocument document(final String encodedPair) {
         final String[] parts = encodedPair.split("=", 2);
         return new StoredDocument(1, 0, Map.of(parts[0], parts[1]));

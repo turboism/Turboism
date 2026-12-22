@@ -16,7 +16,54 @@ public final class EditorFileCommandsVerificationManifest {
         "cubism.editor-command.file.save-scene",
         "cubism.editor-command.file.save-model",
         "cubism.editor-command.file.open-model",
-        "cubism.editor-command.canvas.model-source"
+        "cubism.editor-command.canvas.model-source",
+        "cubism.editor-command.file.model.all-objects",
+        "cubism.editor-command.file.model.all-parts",
+        "cubism.editor-command.file.model.all-parameters",
+        "cubism.editor-command.file.model.update-param-instance",
+        "cubism.editor-command.file.object.get-id",
+        "cubism.editor-command.file.object.get-name",
+        "cubism.editor-command.file.object.set-name",
+        "cubism.editor-command.file.param.get-id",
+        "cubism.editor-command.file.param.get-name",
+        "cubism.editor-command.file.param.set-name",
+        "cubism.editor-command.file.param.get-min",
+        "cubism.editor-command.file.param.set-min",
+        "cubism.editor-command.file.param.get-default",
+        "cubism.editor-command.file.param.set-default",
+        "cubism.editor-command.file.param.get-max",
+        "cubism.editor-command.file.param.set-max",
+        "cubism.editor-command.file.param.is-repeat",
+        "cubism.editor-command.file.param.set-repeat",
+        "cubism.editor-command.file.param.get-description",
+        "cubism.editor-command.file.param.set-description",
+        "cubism.editor-command.file.physics.settings-set",
+        "cubism.editor-command.file.physics.verified-set",
+        "cubism.editor-command.file.physics.exporter-create",
+        "cubism.editor-command.file.physics.export-json",
+        "cubism.editor-command.file.scene.animation",
+        "cubism.editor-command.file.animation.current-scene",
+        "cubism.editor-command.file.animation.resource-manager",
+        "cubism.editor-command.file.scene.all-tracks",
+        "cubism.editor-command.file.scene.movie-info",
+        "cubism.editor-command.file.movie-info.fps",
+        "cubism.editor-command.file.movie-info.duration",
+        "cubism.editor-command.file.track.live2d-model",
+        "cubism.editor-command.file.track.reset-model",
+        "cubism.editor-command.file.track.resource-ref",
+        "cubism.editor-command.file.resource.linked-model-create",
+        "cubism.editor-command.file.resource.file-base",
+        "cubism.editor-command.file.resource.set-src-file",
+        "cubism.editor-command.file.resource.fire-reload"
+    );
+    public static final Set<String> IMPORT_SCENE_ALIASES = Set.of(
+        "cubism.editor-command.file.import-scene.instance",
+        "cubism.editor-command.file.import-scene.execute"
+    );
+    public static final Set<String> EXPORT_TEMPLATE_ALIASES = Set.of(
+        "cubism.editor-command.file.export-template.instance",
+        "cubism.editor-command.file.export-template.meta-create",
+        "cubism.editor-command.file.export-template.execute"
     );
 
     static PinnedVerifiedResolverWorkflow.Manifest forArtifact(final HostArtifactDigest artifact) {
@@ -196,9 +243,16 @@ public final class EditorFileCommandsVerificationManifest {
         String verificationId, String version, String profile,
         long size, String artifactSha256, String sliceId
     ) {
+        final java.util.HashSet<String> aliases = new java.util.HashSet<>(REQUIRED_ALIASES);
+        if (version.compareTo("5.0.03") >= 0) {
+            aliases.addAll(IMPORT_SCENE_ALIASES);
+        }
+        if (version.compareTo("5.1.00") >= 0) {
+            aliases.addAll(EXPORT_TEMPLATE_ALIASES);
+        }
         return new PinnedVerifiedResolverWorkflow.Manifest(
             verificationId, version, profile, size, artifactSha256,
-            sliceId, Set.of(CAPABILITY_ID), REQUIRED_ALIASES
+            sliceId, Set.of(CAPABILITY_ID), Set.copyOf(aliases)
         );
     }
 

@@ -279,12 +279,6 @@ public final class ParameterCsvService {
         return new ParseResult(List.copyOf(rows), List.copyOf(errors));
     }
 
-    /** @deprecated use {@link #parseCsvStrict(String)} */
-    @Deprecated
-    static List<CsvRow> parseCsv(final String csvText) {
-        return parseCsvStrict(csvText).rows();
-    }
-
     /**
      * Supplies the text of the CSV file the user picked to
      * {@link ParameterCsvService#importCsv()}.

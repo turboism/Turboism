@@ -66,7 +66,7 @@ final class McpDocumentFileDomain {
                 McpDocumentFileSchemas.definition(RESULT),
                 McpOperationEffect.READ,
                 McpExecutionAffinity.DIRECT,
-                false,
+                true,
                 execution,
                 this::result);
         var open = McpRegisteredTool.typed(

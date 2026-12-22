@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.bytecode.ui;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.internal.Requirements;
 import dev.turboism.sdk.ui.context.ContextMenuRegistry.Location;
@@ -114,19 +115,7 @@ public final class ObjectContextMenuNativeMethodTransformer implements ClassFile
                                 super.visitTryCatchBlock(tryStart, tryEnd, handler, "java/lang/Throwable");
                                 super.visitLabel(tryStart);
                                 super.visitInsn(Opcodes.DUP);
-                                super.visitMethodInsn(
-                                        Opcodes.INVOKESTATIC,
-                                        "java/lang/System",
-                                        "getProperties",
-                                        "()Ljava/util/Properties;",
-                                        false);
-                                super.visitLdcInsn(PROPERTY_PREFIX + location.name());
-                                super.visitMethodInsn(
-                                        Opcodes.INVOKEVIRTUAL,
-                                        "java/util/Properties",
-                                        "get",
-                                        "(Ljava/lang/Object;)Ljava/lang/Object;",
-                                        false);
+                                SlotBridgeEmitter.emitGetSlot(mv, PROPERTY_PREFIX + location.name());
                                 super.visitTypeInsn(Opcodes.CHECKCAST, "java/util/function/BiFunction");
                                 super.visitInsn(Opcodes.DUP);
                                 super.visitJumpInsn(Opcodes.IFNULL, callbackMissing);

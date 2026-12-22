@@ -21,6 +21,8 @@ import org.objectweb.asm.Opcodes;
  */
 public final class PhysicsAccelerationTransformer implements ClassFileTransformer {
 
+    private static final String CONTRACT_ID = "physics-acceleration";
+
     private static final String FAILURE_SOURCE_MISMATCH = "physics acceleration source is not the reviewed artifact";
     private static final String FAILURE_METHOD_ABSENT = "reviewed physics evaluator method absent";
     private static final String FAILURE_SHAPE_MISMATCH = "physics evaluator method shape mismatch";
@@ -178,8 +180,8 @@ public final class PhysicsAccelerationTransformer implements ClassFileTransforme
 
     private boolean matchesShape(
             final byte[] bytes, final String owner, final String descriptor, final List<String> expected) {
-        final List<String> actual =
-                ReviewedMethodShape.read(bytes, owner, PhysicsAccelerationTarget.TARGET_METHOD_NAME, descriptor);
+        final List<String> actual = ReviewedMethodShape.readObserved(
+                CONTRACT_ID, "default", bytes, owner, PhysicsAccelerationTarget.TARGET_METHOD_NAME, descriptor);
         if (actual == null) {
             failure = FAILURE_METHOD_ABSENT;
             return false;
@@ -193,7 +195,8 @@ public final class PhysicsAccelerationTransformer implements ClassFileTransforme
 
     private static List<String> requireShape(
             final byte[] bytes, final String owner, final String method, final String descriptor) {
-        final List<String> shape = ReviewedMethodShape.read(bytes, owner, method, descriptor);
+        final List<String> shape =
+                ReviewedMethodShape.readObserved(CONTRACT_ID, "default", bytes, owner, method, descriptor);
         if (shape == null) {
             throw new IllegalArgumentException(FAILURE_METHOD_ABSENT + ": " + owner + "." + method + descriptor);
         }

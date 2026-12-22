@@ -1,11 +1,14 @@
 package dev.turboism.bootstrap;
 
+import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -135,47 +138,53 @@ final class VerifiedHookInstallerSupport {
             final String absentMessage,
             final String removalFailureMessage)
             throws Exception {
+        if (unmodifiableMessage != null && !instrumentation.isModifiableClass(type)) {
+            throw new IllegalStateException(unmodifiableMessage);
+        }
+        final LoadedBytesCache cache = HookInstrumentation.captureCacheOf(instrumentation);
+        if (cache != null) {
+            final byte[] cached = cache.get(type);
+            if (cached != null) {
+                return cached;
+            }
+        }
         final long captureStartedAt = System.nanoTime();
+        final byte[] captured;
         try {
-            return captureLoadedBytesUncounted(
-                    instrumentation, type, unmodifiableMessage, absentMessage, removalFailureMessage);
+            captured = captureLoadedBytesUncounted(instrumentation, type, absentMessage, removalFailureMessage);
         } finally {
             HookInstallCostProbe.recordLoadedCapture(System.nanoTime() - captureStartedAt);
         }
+        if (cache != null) {
+            cache.put(type, captured);
+        }
+        return captured;
     }
 
     private static byte[] captureLoadedBytesUncounted(
             final Instrumentation instrumentation,
             final Class<?> type,
-            final String unmodifiableMessage,
             final String absentMessage,
             final String removalFailureMessage)
             throws Exception {
-        if (unmodifiableMessage != null && !instrumentation.isModifiableClass(type)) {
-            throw new IllegalStateException(unmodifiableMessage);
-        }
         final AtomicReference<byte[]> result = new AtomicReference<>();
-        final ClassFileTransformer observer = new ClassFileTransformer() {
-            @Override
-            public byte[] transform(
-                    final Module module,
-                    final ClassLoader loader,
-                    final String name,
-                    final Class<?> redefined,
-                    final ProtectionDomain domain,
-                    final byte[] bytes) {
-                if (redefined == type && bytes != null) result.set(bytes.clone());
-                return null;
-            }
-        };
-        instrumentation.addTransformer(observer, true);
-        try {
-            instrumentation.retransformClasses(type);
-        } finally {
-            if (!instrumentation.removeTransformer(observer) && removalFailureMessage != null) {
-                throw new IllegalStateException(removalFailureMessage);
-            }
-        }
+        final ClassFileTransformer observer = TargetedClassFileTransformer.of(
+                new ClassFileTransformer() {
+                    @Override
+                    public byte[] transform(
+                            final Module module,
+                            final ClassLoader loader,
+                            final String name,
+                            final Class<?> redefined,
+                            final ProtectionDomain domain,
+                            final byte[] bytes) {
+                        if (redefined == type && bytes != null) result.set(bytes.clone());
+                        return null;
+                    }
+                },
+                Set.of(type.getName().replace('.', '/')));
+        HookInstrumentation.captureLoadedBytesRaw(
+                instrumentation, observer, new Class<?>[] {type}, removalFailureMessage);
         if (result.get() == null) {
             throw new IllegalStateException(absentMessage);
         }
@@ -183,11 +192,13 @@ final class VerifiedHookInstallerSupport {
     }
 
     /**
-     * Captures the loaded bytes of every class in {@code types} through one retransformation.
+     * Captures the loaded bytes of every class in {@code types} through one retransformation,
+     * reusing phase-cached bytes for any unmodified class already captured in the same install
+     * phase.
      *
      * <p>A hook that verifies several dependencies otherwise pays one retransformation per class.
-     * The JVM accepts the whole set in one call, and every hook still receives the same bytes it
-     * would have read one class at a time.</p>
+     * The JVM accepts the whole uncached set in one call, and every hook still receives the same
+     * bytes it would have read one class at a time.</p>
      *
      * @param instrumentation the instrumentation the hook installs through
      * @param types the classes whose current definitions must be observed
@@ -222,42 +233,64 @@ final class VerifiedHookInstallerSupport {
                 }
             }
         }
+        final LoadedBytesCache cache = HookInstrumentation.captureCacheOf(instrumentation);
+        final Map<Class<?>, byte[]> cachedHits = new LinkedHashMap<>();
+        final List<Class<?>> misses = new ArrayList<>();
+        for (final Class<?> type : requested) {
+            final byte[] cached = cache == null ? null : cache.get(type);
+            if (cached != null) {
+                cachedHits.put(type, cached);
+            } else {
+                misses.add(type);
+            }
+        }
+        if (misses.isEmpty()) {
+            return cachedHits;
+        }
         final long captureStartedAt = System.nanoTime();
+        final Map<Class<?>, byte[]> observed = new ConcurrentHashMap<>();
         try {
-            final Map<Class<?>, byte[]> observed = new ConcurrentHashMap<>();
-            final ClassFileTransformer observer = new ClassFileTransformer() {
-                @Override
-                public byte[] transform(
-                        final Module module,
-                        final ClassLoader loader,
-                        final String name,
-                        final Class<?> redefined,
-                        final ProtectionDomain domain,
-                        final byte[] bytes) {
-                    if (redefined != null && bytes != null) observed.putIfAbsent(redefined, bytes.clone());
-                    return null;
-                }
-            };
-            instrumentation.addTransformer(observer, true);
-            try {
-                instrumentation.retransformClasses(requested.toArray(Class<?>[]::new));
-            } finally {
-                if (!instrumentation.removeTransformer(observer) && removalFailureMessage != null) {
-                    throw new IllegalStateException(removalFailureMessage);
-                }
+            final Set<String> missInternalNames = new LinkedHashSet<>(misses.size());
+            for (final Class<?> miss : misses) {
+                missInternalNames.add(miss.getName().replace('.', '/'));
             }
-            final Map<Class<?>, byte[]> result = new LinkedHashMap<>();
-            for (final Class<?> type : requested) {
-                final byte[] bytes = observed.get(type);
-                if (bytes == null) {
-                    throw new IllegalStateException(absentMessage);
-                }
-                result.put(type, bytes);
-            }
-            return result;
+            final ClassFileTransformer observer = TargetedClassFileTransformer.of(
+                    new ClassFileTransformer() {
+                        @Override
+                        public byte[] transform(
+                                final Module module,
+                                final ClassLoader loader,
+                                final String name,
+                                final Class<?> redefined,
+                                final ProtectionDomain domain,
+                                final byte[] bytes) {
+                            if (redefined != null && bytes != null) observed.putIfAbsent(redefined, bytes.clone());
+                            return null;
+                        }
+                    },
+                    missInternalNames);
+            HookInstrumentation.captureLoadedBytesRaw(
+                    instrumentation, observer, misses.toArray(Class<?>[]::new), removalFailureMessage);
         } finally {
             HookInstallCostProbe.recordLoadedCapture(System.nanoTime() - captureStartedAt);
         }
+        final Map<Class<?>, byte[]> result = new LinkedHashMap<>(requested.size());
+        for (final Class<?> type : requested) {
+            final byte[] cached = cachedHits.get(type);
+            if (cached != null) {
+                result.put(type, cached);
+                continue;
+            }
+            final byte[] bytes = observed.get(type);
+            if (bytes == null) {
+                throw new IllegalStateException(absentMessage);
+            }
+            if (cache != null) {
+                cache.put(type, bytes);
+            }
+            result.put(type, bytes);
+        }
+        return result;
     }
 
     /**

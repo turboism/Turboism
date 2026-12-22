@@ -1,9 +1,7 @@
 package dev.turboism.distribution;
 
-import java.nio.ByteBuffer;
+import dev.turboism.core.io.StrictUtf8;
 import java.nio.charset.CharacterCodingException;
-import java.nio.charset.CodingErrorAction;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -128,12 +126,7 @@ final class NestedZipDirectory {
     private String decode(int at, int length) throws DistributionValidationException {
         valid(at >= 0 && at + (long) length <= bytes.length);
         try {
-            return StandardCharsets.UTF_8
-                    .newDecoder()
-                    .onMalformedInput(CodingErrorAction.REPORT)
-                    .onUnmappableCharacter(CodingErrorAction.REPORT)
-                    .decode(ByteBuffer.wrap(bytes, at, length))
-                    .toString();
+            return StrictUtf8.decodeStrict(bytes, at, length);
         } catch (CharacterCodingException exception) {
             invalid();
             return "";

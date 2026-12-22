@@ -118,14 +118,7 @@ dev.turboism.sdk.cubism.mesh.MirrorAxisState
 dev.turboism.sdk.cubism.mesh.VertexSelection
 dev.turboism.sdk.cubism.mesh.automesh.AutoMeshComputeException
 dev.turboism.sdk.cubism.model.AlphaComposition
-dev.turboism.sdk.cubism.model.AnimationAttribute
 dev.turboism.sdk.cubism.model.AnimationAttributeKind
-dev.turboism.sdk.cubism.model.AnimationBezierHandle
-dev.turboism.sdk.cubism.model.AnimationCurveType
-dev.turboism.sdk.cubism.model.AnimationDocument
-dev.turboism.sdk.cubism.model.AnimationKeyframe
-dev.turboism.sdk.cubism.model.AnimationScene
-dev.turboism.sdk.cubism.model.AnimationTrack
 dev.turboism.sdk.cubism.model.AnimationTrackKind
 dev.turboism.sdk.cubism.model.ArtMeshKeyform
 dev.turboism.sdk.cubism.model.ArtMeshMorphKeyform
@@ -215,7 +208,6 @@ dev.turboism.sdk.ui.HorizontalToolbarContribution
 dev.turboism.sdk.ui.OverlayContribution
 dev.turboism.sdk.ui.SelectionTableDialogResultListener
 dev.turboism.sdk.ui.UserFileError
-dev.turboism.sdk.ui.UserFileErrorCode
 dev.turboism.sdk.ui.ViewportSnapshot
 dev.turboism.sdk.ui.context.PanelTabSelection
 dev.turboism.sdk.ui.dialog.HostDialogAction

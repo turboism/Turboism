@@ -4,7 +4,7 @@ import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
-import java.lang.instrument.ClassFileTransformer;
+import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
 import java.util.HashSet;
@@ -31,7 +31,9 @@ import org.objectweb.asm.Opcodes;
  * compatibility while honoring live {@code setInternalFormat}/{@code setFormat}/{@code setBufferType}
  * changes.</p>
  */
-public final class RenderTextureColorPoolTransformer implements ClassFileTransformer {
+public final class RenderTextureColorPoolTransformer implements TargetedClassFileTransformer {
+
+    private static final String CONTRACT_ID = "render-texture-color-pool";
 
     /** Internal name of {@code GRenderTexture}. */
     public static final String RENDER_TEXTURE_OWNER = "com/live2d/graphics3d/texture/GRenderTexture";
@@ -99,6 +101,16 @@ public final class RenderTextureColorPoolTransformer implements ClassFileTransfo
     private volatile int matches;
     private volatile int sites;
 
+    @Override
+    public Set<String> targetInternalNames() {
+        return poolAcquireShape != null ? Set.of(RENDER_TEXTURE_OWNER, POOL_LEASE_OWNER) : Set.of(RENDER_TEXTURE_OWNER);
+    }
+
+    @Override
+    public boolean matchesExpectedLoader(final ClassLoader candidateLoader) {
+        return candidateLoader == loader;
+    }
+
     /**
      * Captures and verifies official reference shapes for {@code GRenderTexture} and optionally the
      * Cubism 5.3 {@code rendering/b} lease pool.
@@ -119,7 +131,9 @@ public final class RenderTextureColorPoolTransformer implements ClassFileTransfo
         Objects.requireNonNull(renderTextureReference, "renderTextureReference");
         requireConstantDynamicSupport(renderTextureReference, RENDER_TEXTURE_OWNER);
 
-        renderTextureShape = ReviewedMethodShape.read(
+        renderTextureShape = ReviewedMethodShape.resolveExpected(
+                CONTRACT_ID,
+                "default",
                 renderTextureReference,
                 RENDER_TEXTURE_OWNER,
                 GET_PRESET_COLOR_TYPE_METHOD,
@@ -133,8 +147,13 @@ public final class RenderTextureColorPoolTransformer implements ClassFileTransfo
         }
 
         if (poolReference != null) {
-            poolAcquireShape = ReviewedMethodShape.read(
-                    poolReference, POOL_LEASE_OWNER, ACQUIRE_LEASE_METHOD, ACQUIRE_LEASE_DESCRIPTOR);
+            poolAcquireShape = ReviewedMethodShape.resolveExpected(
+                    CONTRACT_ID,
+                    "default",
+                    poolReference,
+                    POOL_LEASE_OWNER,
+                    ACQUIRE_LEASE_METHOD,
+                    ACQUIRE_LEASE_DESCRIPTOR);
             if (poolAcquireShape == null) {
                 throw new IllegalArgumentException(
                         "reviewed pool acquire method absent: " + POOL_LEASE_OWNER + "." + ACQUIRE_LEASE_METHOD);
@@ -194,13 +213,18 @@ public final class RenderTextureColorPoolTransformer implements ClassFileTransfo
     }
 
     private byte[] transformRenderTexture(final byte[] bytes) {
-        requireConstantDynamicSupport(bytes, RENDER_TEXTURE_OWNER);
-        final List<String> observed = ReviewedMethodShape.read(
-                bytes, RENDER_TEXTURE_OWNER, GET_PRESET_COLOR_TYPE_METHOD, GET_PRESET_COLOR_TYPE_DESCRIPTOR);
+        final ClassReader reader = HostClassWriters.newClassReader(bytes);
+        requireConstantDynamicSupport(reader, RENDER_TEXTURE_OWNER);
+        final List<String> observed = ReviewedMethodShape.readObserved(
+                CONTRACT_ID,
+                "default",
+                bytes,
+                RENDER_TEXTURE_OWNER,
+                GET_PRESET_COLOR_TYPE_METHOD,
+                GET_PRESET_COLOR_TYPE_DESCRIPTOR);
         if (!renderTextureShape.equals(observed)) {
             throw new IllegalArgumentException("GRenderTexture.getPresetColorType shape mismatch");
         }
-        final ClassReader reader = new ClassReader(bytes);
         final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
         final int[] applied = {0};
         reader.accept(
@@ -231,13 +255,13 @@ public final class RenderTextureColorPoolTransformer implements ClassFileTransfo
     }
 
     private byte[] transformPool(final byte[] bytes) {
-        final List<String> observed =
-                ReviewedMethodShape.read(bytes, POOL_LEASE_OWNER, ACQUIRE_LEASE_METHOD, ACQUIRE_LEASE_DESCRIPTOR);
+        final ClassReader reader = HostClassWriters.newClassReader(bytes);
+        final List<String> observed = ReviewedMethodShape.readObserved(
+                CONTRACT_ID, "default", bytes, POOL_LEASE_OWNER, ACQUIRE_LEASE_METHOD, ACQUIRE_LEASE_DESCRIPTOR);
         if (!poolAcquireShape.equals(observed)) {
             throw new IllegalArgumentException("rendering/b lease acquisition shape mismatch");
         }
-        final PoolSlice slice = inspectPoolAcquireSlice(bytes);
-        final ClassReader reader = new ClassReader(bytes);
+        final PoolSlice slice = inspectPoolAcquireSlice(reader);
         final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
         final int[] applied = {0};
         reader.accept(
@@ -267,22 +291,25 @@ public final class RenderTextureColorPoolTransformer implements ClassFileTransfo
     }
 
     private static void requireConstantDynamicSupport(final byte[] classBytes, final String owner) {
+        requireConstantDynamicSupport(HostClassWriters.newClassReader(classBytes), owner);
+    }
+
+    private static void requireConstantDynamicSupport(final ClassReader reader, final String owner) {
         final int[] version = {0};
-        new ClassReader(classBytes)
-                .accept(
-                        new ClassVisitor(Opcodes.ASM9) {
-                            @Override
-                            public void visit(
-                                    final int ver,
-                                    final int access,
-                                    final String name,
-                                    final String signature,
-                                    final String superName,
-                                    final String[] interfaces) {
-                                version[0] = ver & 0xFFFF;
-                            }
-                        },
-                        ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+        reader.accept(
+                new ClassVisitor(Opcodes.ASM9) {
+                    @Override
+                    public void visit(
+                            final int ver,
+                            final int access,
+                            final String name,
+                            final String signature,
+                            final String superName,
+                            final String[] interfaces) {
+                        version[0] = ver & 0xFFFF;
+                    }
+                },
+                ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
         if (version[0] < Opcodes.V11) {
             throw new IllegalArgumentException(owner + " classfile major version < 55: " + version[0]);
         }
@@ -335,206 +362,199 @@ public final class RenderTextureColorPoolTransformer implements ClassFileTransfo
     private record PoolSlice(int startExclusiveInsn, int endInclusiveInsn) {}
 
     private static PoolSlice inspectPoolAcquireSlice(final byte[] bytes) {
+        return inspectPoolAcquireSlice(HostClassWriters.newClassReader(bytes));
+    }
+
+    private static PoolSlice inspectPoolAcquireSlice(final ClassReader reader) {
         final int[] store13Ordinal = {-1};
         final int[] sliceBounds = {-1, -1};
         final int[] arrayListCount = {0};
         final Set<Label> skippedLabels = new HashSet<>();
         final Set<Label> externalTargets = new HashSet<>();
-        new ClassReader(bytes)
-                .accept(
-                        new ClassVisitor(Opcodes.ASM9) {
-                            @Override
-                            public MethodVisitor visitMethod(
-                                    final int access,
-                                    final String name,
-                                    final String descriptor,
-                                    final String signature,
-                                    final String[] exceptions) {
-                                if (!ACQUIRE_LEASE_METHOD.equals(name)
-                                        || !ACQUIRE_LEASE_DESCRIPTOR.equals(descriptor)) {
-                                    return null;
-                                }
-                                return new MethodVisitor(Opcodes.ASM9) {
-                                    int insnIndex;
-                                    int lastCheckcastOrdinal = -1;
-                                    int candidateStore8Ordinal = -1;
-                                    boolean awaitingStore8Use;
-                                    boolean awaitingIfNonNull;
-                                    boolean inPoolFilter;
+        reader.accept(
+                new ClassVisitor(Opcodes.ASM9) {
+                    @Override
+                    public MethodVisitor visitMethod(
+                            final int access,
+                            final String name,
+                            final String descriptor,
+                            final String signature,
+                            final String[] exceptions) {
+                        if (!ACQUIRE_LEASE_METHOD.equals(name) || !ACQUIRE_LEASE_DESCRIPTOR.equals(descriptor)) {
+                            return null;
+                        }
+                        return new MethodVisitor(Opcodes.ASM9) {
+                            int insnIndex;
+                            int lastCheckcastOrdinal = -1;
+                            int candidateStore8Ordinal = -1;
+                            boolean awaitingStore8Use;
+                            boolean awaitingIfNonNull;
+                            boolean inPoolFilter;
 
-                                    private void clearCandidateAwait() {
-                                        awaitingStore8Use = false;
+                            private void clearCandidateAwait() {
+                                awaitingStore8Use = false;
+                                awaitingIfNonNull = false;
+                            }
+
+                            @Override
+                            public void visitLabel(final Label label) {
+                                if (sliceBounds[0] >= 0 && sliceBounds[1] < 0) {
+                                    skippedLabels.add(label);
+                                }
+                            }
+
+                            @Override
+                            public void visitVarInsn(final int opcode, final int varIndex) {
+                                final int idx = insnIndex++;
+                                if (opcode == Opcodes.ASTORE && varIndex == POOL_ENTRY_LOCAL) {
+                                    store13Ordinal[0] = idx;
+                                    inPoolFilter = false;
+                                } else if (sliceBounds[0] == idx - 1
+                                        && !(opcode == Opcodes.ALOAD && varIndex == POOL_ENTRY_LOCAL)) {
+                                    // Expect ALOAD 13 immediately after ASTORE 13.
+                                    sliceBounds[0] = -1;
+                                }
+                                if (opcode == Opcodes.ASTORE
+                                        && varIndex == POOL_SELECTED_LOCAL
+                                        && lastCheckcastOrdinal == idx - 1
+                                        && sliceBounds[0] >= 0
+                                        && sliceBounds[1] < 0) {
+                                    candidateStore8Ordinal = idx;
+                                    awaitingStore8Use = true;
+                                    awaitingIfNonNull = false;
+                                } else if (awaitingStore8Use) {
+                                    awaitingStore8Use = false;
+                                    if (opcode == Opcodes.ALOAD && varIndex == POOL_SELECTED_LOCAL) {
+                                        awaitingIfNonNull = true;
+                                    } else {
+                                        candidateStore8Ordinal = -1;
                                         awaitingIfNonNull = false;
                                     }
-
-                                    @Override
-                                    public void visitLabel(final Label label) {
-                                        if (sliceBounds[0] >= 0 && sliceBounds[1] < 0) {
-                                            skippedLabels.add(label);
-                                        }
-                                    }
-
-                                    @Override
-                                    public void visitVarInsn(final int opcode, final int varIndex) {
-                                        final int idx = insnIndex++;
-                                        if (opcode == Opcodes.ASTORE && varIndex == POOL_ENTRY_LOCAL) {
-                                            store13Ordinal[0] = idx;
-                                            inPoolFilter = false;
-                                        } else if (sliceBounds[0] == idx - 1
-                                                && !(opcode == Opcodes.ALOAD && varIndex == POOL_ENTRY_LOCAL)) {
-                                            // Expect ALOAD 13 immediately after ASTORE 13.
-                                            sliceBounds[0] = -1;
-                                        }
-                                        if (opcode == Opcodes.ASTORE
-                                                && varIndex == POOL_SELECTED_LOCAL
-                                                && lastCheckcastOrdinal == idx - 1
-                                                && sliceBounds[0] >= 0
-                                                && sliceBounds[1] < 0) {
-                                            candidateStore8Ordinal = idx;
-                                            awaitingStore8Use = true;
-                                            awaitingIfNonNull = false;
-                                        } else if (awaitingStore8Use) {
-                                            awaitingStore8Use = false;
-                                            if (opcode == Opcodes.ALOAD && varIndex == POOL_SELECTED_LOCAL) {
-                                                awaitingIfNonNull = true;
-                                            } else {
-                                                candidateStore8Ordinal = -1;
-                                                awaitingIfNonNull = false;
-                                            }
-                                        } else {
-                                            clearCandidateAwait();
-                                        }
-                                        if (store13Ordinal[0] == idx - 1
-                                                && opcode == Opcodes.ALOAD
-                                                && varIndex == POOL_ENTRY_LOCAL) {
-                                            sliceBounds[0] = store13Ordinal[0];
-                                            inPoolFilter = true;
-                                        }
-                                    }
-
-                                    @Override
-                                    public void visitTypeInsn(final int opcode, final String type) {
-                                        final int idx = insnIndex++;
-                                        clearCandidateAwait();
-                                        if (opcode == Opcodes.NEW && ARRAY_LIST_OWNER.equals(type)) {
-                                            arrayListCount[0]++;
-                                        }
-                                        if (opcode == Opcodes.CHECKCAST && LEASE_OWNER.equals(type)) {
-                                            lastCheckcastOrdinal = idx;
-                                        }
-                                    }
-
-                                    @Override
-                                    public void visitJumpInsn(final int opcode, final Label label) {
-                                        final int idx = insnIndex++;
-                                        if (awaitingIfNonNull
-                                                && opcode == Opcodes.IFNONNULL
-                                                && candidateStore8Ordinal == idx - 2) {
-                                            sliceBounds[1] = candidateStore8Ordinal;
-                                        }
-                                        clearCandidateAwait();
-                                        if (sliceBounds[0] < 0 || sliceBounds[1] >= 0) {
-                                            externalTargets.add(label);
-                                        }
-                                    }
-
-                                    @Override
-                                    public void visitTryCatchBlock(
-                                            final Label start,
-                                            final Label end,
-                                            final Label handler,
-                                            final String type) {
-                                        externalTargets.add(start);
-                                        externalTargets.add(end);
-                                        externalTargets.add(handler);
-                                    }
-
-                                    @Override
-                                    public void visitInsn(final int opcode) {
-                                        insnIndex++;
-                                        clearCandidateAwait();
-                                    }
-
-                                    @Override
-                                    public void visitIntInsn(final int opcode, final int operand) {
-                                        insnIndex++;
-                                        clearCandidateAwait();
-                                    }
-
-                                    @Override
-                                    public void visitFieldInsn(
-                                            final int opcode,
-                                            final String owner,
-                                            final String name,
-                                            final String desc) {
-                                        insnIndex++;
-                                        clearCandidateAwait();
-                                    }
-
-                                    @Override
-                                    public void visitMethodInsn(
-                                            final int opcode,
-                                            final String owner,
-                                            final String name,
-                                            final String desc,
-                                            final boolean itf) {
-                                        insnIndex++;
-                                        clearCandidateAwait();
-                                    }
-
-                                    @Override
-                                    public void visitLdcInsn(final Object value) {
-                                        insnIndex++;
-                                        clearCandidateAwait();
-                                    }
-
-                                    @Override
-                                    public void visitIincInsn(final int varIndex, final int increment) {
-                                        insnIndex++;
-                                        clearCandidateAwait();
-                                    }
-
-                                    @Override
-                                    public void visitTableSwitchInsn(
-                                            final int min, final int max, final Label dflt, final Label... labels) {
-                                        insnIndex++;
-                                        clearCandidateAwait();
-                                        if (sliceBounds[0] < 0 || sliceBounds[1] >= 0) {
-                                            externalTargets.add(dflt);
-                                            for (final Label l : labels) externalTargets.add(l);
-                                        }
-                                    }
-
-                                    @Override
-                                    public void visitLookupSwitchInsn(
-                                            final Label dflt, final int[] keys, final Label[] labels) {
-                                        insnIndex++;
-                                        clearCandidateAwait();
-                                        if (sliceBounds[0] < 0 || sliceBounds[1] >= 0) {
-                                            externalTargets.add(dflt);
-                                            for (final Label l : labels) externalTargets.add(l);
-                                        }
-                                    }
-
-                                    @Override
-                                    public void visitInvokeDynamicInsn(
-                                            final String name,
-                                            final String desc,
-                                            final Handle bsm,
-                                            final Object... args) {
-                                        insnIndex++;
-                                        clearCandidateAwait();
-                                    }
-
-                                    @Override
-                                    public void visitMultiANewArrayInsn(final String desc, final int dims) {
-                                        insnIndex++;
-                                        clearCandidateAwait();
-                                    }
-                                };
+                                } else {
+                                    clearCandidateAwait();
+                                }
+                                if (store13Ordinal[0] == idx - 1
+                                        && opcode == Opcodes.ALOAD
+                                        && varIndex == POOL_ENTRY_LOCAL) {
+                                    sliceBounds[0] = store13Ordinal[0];
+                                    inPoolFilter = true;
+                                }
                             }
-                        },
-                        ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+
+                            @Override
+                            public void visitTypeInsn(final int opcode, final String type) {
+                                final int idx = insnIndex++;
+                                clearCandidateAwait();
+                                if (opcode == Opcodes.NEW && ARRAY_LIST_OWNER.equals(type)) {
+                                    arrayListCount[0]++;
+                                }
+                                if (opcode == Opcodes.CHECKCAST && LEASE_OWNER.equals(type)) {
+                                    lastCheckcastOrdinal = idx;
+                                }
+                            }
+
+                            @Override
+                            public void visitJumpInsn(final int opcode, final Label label) {
+                                final int idx = insnIndex++;
+                                if (awaitingIfNonNull
+                                        && opcode == Opcodes.IFNONNULL
+                                        && candidateStore8Ordinal == idx - 2) {
+                                    sliceBounds[1] = candidateStore8Ordinal;
+                                }
+                                clearCandidateAwait();
+                                if (sliceBounds[0] < 0 || sliceBounds[1] >= 0) {
+                                    externalTargets.add(label);
+                                }
+                            }
+
+                            @Override
+                            public void visitTryCatchBlock(
+                                    final Label start, final Label end, final Label handler, final String type) {
+                                externalTargets.add(start);
+                                externalTargets.add(end);
+                                externalTargets.add(handler);
+                            }
+
+                            @Override
+                            public void visitInsn(final int opcode) {
+                                insnIndex++;
+                                clearCandidateAwait();
+                            }
+
+                            @Override
+                            public void visitIntInsn(final int opcode, final int operand) {
+                                insnIndex++;
+                                clearCandidateAwait();
+                            }
+
+                            @Override
+                            public void visitFieldInsn(
+                                    final int opcode, final String owner, final String name, final String desc) {
+                                insnIndex++;
+                                clearCandidateAwait();
+                            }
+
+                            @Override
+                            public void visitMethodInsn(
+                                    final int opcode,
+                                    final String owner,
+                                    final String name,
+                                    final String desc,
+                                    final boolean itf) {
+                                insnIndex++;
+                                clearCandidateAwait();
+                            }
+
+                            @Override
+                            public void visitLdcInsn(final Object value) {
+                                insnIndex++;
+                                clearCandidateAwait();
+                            }
+
+                            @Override
+                            public void visitIincInsn(final int varIndex, final int increment) {
+                                insnIndex++;
+                                clearCandidateAwait();
+                            }
+
+                            @Override
+                            public void visitTableSwitchInsn(
+                                    final int min, final int max, final Label dflt, final Label... labels) {
+                                insnIndex++;
+                                clearCandidateAwait();
+                                if (sliceBounds[0] < 0 || sliceBounds[1] >= 0) {
+                                    externalTargets.add(dflt);
+                                    for (final Label l : labels) externalTargets.add(l);
+                                }
+                            }
+
+                            @Override
+                            public void visitLookupSwitchInsn(
+                                    final Label dflt, final int[] keys, final Label[] labels) {
+                                insnIndex++;
+                                clearCandidateAwait();
+                                if (sliceBounds[0] < 0 || sliceBounds[1] >= 0) {
+                                    externalTargets.add(dflt);
+                                    for (final Label l : labels) externalTargets.add(l);
+                                }
+                            }
+
+                            @Override
+                            public void visitInvokeDynamicInsn(
+                                    final String name, final String desc, final Handle bsm, final Object... args) {
+                                insnIndex++;
+                                clearCandidateAwait();
+                            }
+
+                            @Override
+                            public void visitMultiANewArrayInsn(final String desc, final int dims) {
+                                insnIndex++;
+                                clearCandidateAwait();
+                            }
+                        };
+                    }
+                },
+                ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
 
         if (arrayListCount[0] != 1 || sliceBounds[0] < 0 || sliceBounds[1] <= sliceBounds[0]) {
             throw new IllegalArgumentException("unrecognized rendering/b candidate selection structure");

@@ -1,4 +1,7 @@
 {
+  "format": "turboism.host-table/v2",
+  "schemaVersion": 2,
+  "supportedSince": "5.0.00",
   "default": [
     "com/live2d/core/ICopyable$b",
     "com/live2d/core/a",
@@ -212,6 +215,7 @@
       "flagPhysicsLogGetter": "r",
       "flagPhysicsLogSetter": "f",
       "flagPhysicsSetter": "e",
+      "flagPlayingGetter": "m",
       "frameDescriptor": "(Lcom/live2d/graphics3d/a;Lcom/live2d/type/CRect;Lcom/live2d/type/CRect;)V",
       "frameForMesh": "a",
       "gatedChooserMethod": "a",
@@ -557,7 +561,16 @@
       "windowJDialogMethod": "e",
       "workspaceAppendMethod": "a",
       "workspaceMethod": "b",
-      "workspaceOperationDescriptor": "(Lcom/live2d/cubism/view/context/actionManager/N;)V"
+      "workspaceOperationDescriptor": "(Lcom/live2d/cubism/view/context/actionManager/N;)V",
+      "nativePhysicsParameterOverview.parameterPanelClass": "com.live2d.cubism.view.palette.timeline.insidePanel.attribute.a.c",
+      "nativePhysicsParameterOverview.simulatorAttributeOwnerClass": "com.live2d.cubism.doc.modeling.ui.viewer.ViewerUI_Panel$d",
+      "nonInteractiveSkinningCore.generatedOwner": "com/live2d/cubism/doc/model/affecter/glue/a/TurboismSkinningCore",
+      "nonInteractiveSkinningCore.lookupOwner": "com/live2d/cubism/doc/model/affecter/glue/a/TurboismSkinningLookup",
+      "modelTabOperations.supportedSince": "5.3.00",
+      "coreParameterRepeat.supportedSince": "5.3.00",
+      "nativeIconCatalog.supportedSince": "5.2.00",
+      "modelingSelection.supportedSince": "5.2.00",
+      "textureAtlasNativeInvocation.supportedSince": "5.2.00"
     }
   }
 }

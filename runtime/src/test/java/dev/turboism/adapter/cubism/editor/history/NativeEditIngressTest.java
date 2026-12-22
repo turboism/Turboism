@@ -162,6 +162,46 @@ class NativeEditIngressTest {
     }
 
     @Test
+    void observeRecordedEntryDoesNotEmitPostCommitHistoryLifecycleBefore() throws Exception {
+        final dev.turboism.core.runtime.RuntimeScheduler scheduler = dev.turboism.testkit.RuntimeTestKit.scheduler();
+        try {
+            final dev.turboism.core.event.RuntimeEventBroker broker =
+                    new dev.turboism.core.event.RuntimeEventBroker(scheduler);
+            final List<dev.turboism.sdk.cubism.event.HistoryLifecycleEvent> historyEventsList =
+                    new java.util.concurrent.CopyOnWriteArrayList<>();
+            final java.util.concurrent.CountDownLatch delivered = new java.util.concurrent.CountDownLatch(2);
+            final dev.turboism.core.event.RuntimeEventBroker.Owner owner = broker.admit("test.observer");
+            broker.subscribe(owner.key(), dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.class, event -> {
+                historyEventsList.add(event);
+                delivered.countDown();
+            });
+            owner.activate();
+
+            final HistoryLifecycleEvents historyEvents = new HistoryLifecycleEvents();
+            historyEvents.attachEventBroker(broker);
+            final NativeUndoIngressObserverTest.Manager manager = new NativeUndoIngressObserverTest.Manager();
+            final NativeEditIngress ingress =
+                    new NativeEditIngress(resolver(), manager, (o, r, s, l) -> {}, () -> {}, historyEvents);
+            ingress.attach();
+
+            manager.commit(new PartMembershipEntry("BodyMesh", true));
+            assertEquals(1, ingress.drain());
+            assertTrue(delivered.await(5, java.util.concurrent.TimeUnit.SECONDS));
+
+            assertFalse(
+                    historyEventsList.stream()
+                            .anyMatch(e -> e instanceof dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Before),
+                    "observeRecordedEntry() must not emit post-commit HistoryLifecycleEvent.Before");
+            assertTrue(historyEventsList.stream()
+                    .anyMatch(e -> e instanceof dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.On));
+            assertTrue(historyEventsList.stream()
+                    .anyMatch(e -> e instanceof dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.After));
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
     void aPublisherFailureIsCountedInsteadOfEscapingTheDrain() {
         final NativeUndoIngressObserverTest.Manager manager = new NativeUndoIngressObserverTest.Manager();
         final NativeEditIngress ingress = new NativeEditIngress(resolver(), manager, (o, r, s, l) -> {

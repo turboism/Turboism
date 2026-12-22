@@ -31,7 +31,7 @@ class McpParameterStructureDomainTest {
         assertEquals(0, f.transactions);
         assertEquals(1, f.tools.definitions().size());
         assertTrue(f.tools.registration(McpParameterStructureDomain.READ).exactOutputSchema());
-        assertFalse(f.tools.registration(McpParameterStructureDomain.READ).transactionEligible());
+        assertTrue(f.tools.registration(McpParameterStructureDomain.READ).transactionEligible());
     }
 
     @Test
@@ -160,7 +160,7 @@ class McpParameterStructureDomainTest {
         final McpExecutionBridge execution =
                 new McpExecutionBridge(FakeDirectUiScheduler.immediateWithAssertionLater());
         final McpToolCatalog tools = new McpParameterStructureDomain(
-                        facade, execution, () -> new McpStoredAuthoringDomain.Context(model, binding()), () -> now)
+                        execution, () -> new McpStoredAuthoringDomain.Context(model, binding()), () -> now)
                 .tools();
 
         Fixture() {

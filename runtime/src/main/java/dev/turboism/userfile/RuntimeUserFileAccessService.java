@@ -5,6 +5,7 @@ import dev.turboism.adapter.cubism.command.ResolvedEditorFileCommand;
 import dev.turboism.cleanup.CleanupEvidenceCollector;
 import dev.turboism.core.io.DurableFile;
 import dev.turboism.core.io.DurableWriteException;
+import dev.turboism.core.io.StrictUtf8;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.failure.RuntimeFailure;
 import dev.turboism.failure.RuntimeFailureDomain;
@@ -31,9 +32,7 @@ import dev.turboism.task.RuntimePluginTaskScheduler;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
-import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -474,12 +473,7 @@ public final class RuntimeUserFileAccessService
             return new UserFileReadResult<>(Optional.empty(), bytes.error(), false);
         }
         try {
-            final String value = StandardCharsets.UTF_8
-                    .newDecoder()
-                    .onMalformedInput(CodingErrorAction.REPORT)
-                    .onUnmappableCharacter(CodingErrorAction.REPORT)
-                    .decode(ByteBuffer.wrap(bytes.value().orElseThrow()))
-                    .toString();
+            final String value = StrictUtf8.decodeStrict(bytes.value().orElseThrow());
             return new UserFileReadResult<>(Optional.of(value), Optional.empty(), bytes.truncated());
         } catch (CharacterCodingException exception) {
             return readFailure(UserFileErrorCode.IO_FAILURE);

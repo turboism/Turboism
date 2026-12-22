@@ -71,7 +71,7 @@ final class McpAtlasDomain implements AutoCloseable {
                         McpAtlasSchemas.definition(READ),
                         McpOperationEffect.READ,
                         McpExecutionAffinity.UI_THREAD,
-                        false,
+                        true,
                         McpVersionSupport.exact(
                                 "cubism.texture-atlas.layout",
                                 versions,
@@ -89,7 +89,7 @@ final class McpAtlasDomain implements AutoCloseable {
                         McpAtlasSchemas.definition(PLAN),
                         McpOperationEffect.READ,
                         McpExecutionAffinity.UI_THREAD,
-                        false,
+                        true,
                         McpVersionSupport.exact(
                                 "cubism.texture-atlas.layout",
                                 versions,
@@ -107,7 +107,7 @@ final class McpAtlasDomain implements AutoCloseable {
                         McpAtlasSchemas.definition(APPLY),
                         McpOperationEffect.UNDOABLE_WRITE,
                         McpExecutionAffinity.DIRECT,
-                        false,
+                        true,
                         McpVersionSupport.exact(
                                 "cubism.texture-atlas.layout",
                                 versions,
@@ -125,7 +125,7 @@ final class McpAtlasDomain implements AutoCloseable {
                         McpAtlasSchemas.definition(RESULT),
                         McpOperationEffect.READ,
                         McpExecutionAffinity.DIRECT,
-                        false,
+                        true,
                         execution,
                         this::result),
                 McpRegisteredTool.typed(

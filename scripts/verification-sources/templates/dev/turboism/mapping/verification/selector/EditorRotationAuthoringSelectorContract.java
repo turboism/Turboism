@@ -33,5 +33,15 @@ public final class EditorRotationAuthoringSelectorContract {
         "cubism.editor-model.model-source.update-instances", "cubism.editor-model.app-controller.instance",
         "cubism.editor-model.app-controller.complete-pack", "cubism.editor-model.complete-pack.update-part-palette",
         "cubism.editor-model.complete-pack.update-deformer-palette", "cubism.editor-model.complete-pack.repaint-canvas");
+
+    /** Opacity is an independent extension; rotation-only writers retain their admission. */
+    public static final Set<String> OPACITY_WRITE_ALIASES;
+    static {
+        final var aliases = new java.util.HashSet<>(WRITE_ALIASES);
+        aliases.add("cubism.editor-model.deformer-form.opacity");
+        aliases.add("cubism.editor-model.deformer-form.set-opacity");
+        OPACITY_WRITE_ALIASES = Set.copyOf(aliases);
+    }
+
     private EditorRotationAuthoringSelectorContract() { }
 }

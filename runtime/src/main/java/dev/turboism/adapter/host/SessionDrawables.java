@@ -476,6 +476,11 @@ final class SessionDrawable implements Drawable {
             public void setDrawOrder(final int drawOrder) {
                 host.guardedVoid(generation, () -> target.setDrawOrder(drawOrder));
             }
+
+            @Override
+            public void setOpacity(final float opacity) {
+                host.guardedVoid(generation, () -> target.setOpacity(opacity));
+            }
         };
     }
 

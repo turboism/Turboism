@@ -3,18 +3,18 @@ package dev.turboism.update;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import dev.turboism.core.io.ConfinedPaths;
 import dev.turboism.core.io.DurableFile;
 import dev.turboism.core.io.PathLocks;
+import dev.turboism.core.io.RecoveryBackups;
 import dev.turboism.core.io.Sha256;
 import dev.turboism.core.io.WriteOptions;
 import dev.turboism.runtime.json.RuntimeJson;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
-import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.BasicFileAttributes;
@@ -38,47 +38,19 @@ public final class UpdateFileSupport {
 
     /**
      * Suffix of the single bounded recovery image kept when a document can no longer be read as the
-     * current schema. Named after the whole file ({@code update-state.json.corrupt.bak}) so a user
-     * can find it next to the document it preserves, and rewritten rather than appended so the
-     * retention is exactly one image.
+     * current schema. Retention is exactly one image.
      */
-    static final String UNREADABLE_SUFFIX = ".corrupt.bak";
+    static final String UNREADABLE_SUFFIX = RecoveryBackups.SUFFIX;
 
-    /**
-     * Win32 {@code ERROR_NOT_A_REPARSE_POINT} ({@code 0x1126}) reason emitted when Wine marks a
-     * Unix mount boundary as a reparse point and rejects {@code FSCTL_GET_REPARSE_POINT}.
-     */
-    static final String WINE_MOUNT_POINT_REASON = "Unknown error: 0x1126";
+    /** Shared Wine mount-boundary error reason delegated to {@link ConfinedPaths}. */
+    static final String WINE_MOUNT_POINT_REASON = ConfinedPaths.WINE_MOUNT_POINT_REASON;
 
-    interface AncestorProbe {
-        BasicFileAttributes readNoFollow(Path path) throws IOException;
-
-        BasicFileAttributes readFollowing(Path path) throws IOException;
-
-        Path toRealPath(Path path) throws IOException;
-    }
-
-    private static final AncestorProbe SYSTEM_ANCESTOR_PROBE = new AncestorProbe() {
-        @Override
-        public BasicFileAttributes readNoFollow(final Path path) throws IOException {
-            return Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
-        }
-
-        @Override
-        public BasicFileAttributes readFollowing(final Path path) throws IOException {
-            return Files.readAttributes(path, BasicFileAttributes.class);
-        }
-
-        @Override
-        public Path toRealPath(final Path path) throws IOException {
-            return path.toRealPath();
-        }
-    };
+    interface AncestorProbe extends ConfinedPaths.AncestorProbe {}
 
     private UpdateFileSupport() {}
 
     static Path normalizeHome(final Path requestedHome) {
-        return Objects.requireNonNull(requestedHome, "home").toAbsolutePath().normalize();
+        return ConfinedPaths.normalize(Objects.requireNonNull(requestedHome, "home"));
     }
 
     static Object lockFor(final Path path) {
@@ -87,52 +59,24 @@ public final class UpdateFileSupport {
 
     /**
      * Reads ancestor attributes without following links, accepting non-redirecting Unix mount
-     * boundaries under Wine where {@code NOFOLLOW_LINKS} fails with {@code 0x1126}.
+     * boundaries under Wine via {@link ConfinedPaths}.
      */
     static BasicFileAttributes ancestorAttributesIfPresent(final Path path) throws IOException {
-        return ancestorAttributesIfPresent(path, SYSTEM_ANCESTOR_PROBE);
+        return ConfinedPaths.ancestorAttributesIfPresent(path);
     }
 
     static BasicFileAttributes ancestorAttributesIfPresent(final Path path, final AncestorProbe probe)
             throws IOException {
-        Objects.requireNonNull(path, "path");
-        Objects.requireNonNull(probe, "probe");
-        try {
-            return probe.readNoFollow(path);
-        } catch (NoSuchFileException missing) {
-            return null;
-        } catch (FileSystemException failure) {
-            if (!WINE_MOUNT_POINT_REASON.equals(failure.getReason())) {
-                throw failure;
-            }
-            return verifyMountBoundaryDirectory(path, probe, failure);
-        }
-    }
-
-    private static BasicFileAttributes verifyMountBoundaryDirectory(
-            final Path path, final AncestorProbe probe, final FileSystemException originalFailure) throws IOException {
-        final BasicFileAttributes resolved;
-        final Path real;
-        try {
-            resolved = probe.readFollowing(path);
-            real = probe.toRealPath(path);
-        } catch (IOException secondary) {
-            originalFailure.addSuppressed(secondary);
-            throw originalFailure;
-        }
-        final Path expected = path.toAbsolutePath().normalize();
-        if (resolved == null
-                || !resolved.isDirectory()
-                || resolved.isSymbolicLink()
-                || resolved.isOther()
-                || !expected.equals(real)) {
-            throw originalFailure;
-        }
-        return resolved;
+        return ConfinedPaths.ancestorAttributesIfPresent(path, probe);
     }
 
     static ObjectNode readObject(final Path home, final Path path) throws IOException {
-        rejectSymlinkChain(home, path);
+        return readObject(home, path, ConfinedPaths.SYSTEM_PROBE);
+    }
+
+    static ObjectNode readObject(final Path home, final Path path, final ConfinedPaths.AncestorProbe probe)
+            throws IOException {
+        rejectSymlinkChain(home, path, probe);
         if (!Files.exists(path, LinkOption.NOFOLLOW_LINKS)) return null;
         if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) || Files.size(path) > MAX_FILE_BYTES) {
             throw new IOException("update state file rejected");
@@ -145,55 +89,60 @@ public final class UpdateFileSupport {
     }
 
     static void writeAtomic(final Path home, final Path path, final ObjectNode object) throws IOException {
+        writeAtomic(home, path, object, ConfinedPaths.SYSTEM_PROBE, null);
+    }
+
+    static void writeAtomic(
+            final Path home,
+            final Path path,
+            final ObjectNode object,
+            final ConfinedPaths.AncestorProbe probe,
+            final ConfinedPaths.AttributeReader attributeReader)
+            throws IOException {
         Objects.requireNonNull(object, "object");
         final byte[] bytes = JSON.writerWithDefaultPrettyPrinter().writeValueAsBytes(object);
         if (bytes.length > MAX_FILE_BYTES) throw new IOException("update state is too large");
-        writeAtomic(home, path, bytes);
+        writeAtomic(home, path, bytes, probe, attributeReader);
     }
 
-    private static void writeAtomic(final Path home, final Path path, final byte[] bytes) throws IOException {
-        final Path parent = path.getParent();
-        if (parent == null || !path.startsWith(home)) throw new IOException("update path escaped home");
-        rejectSymlinkChain(home, parent);
+    private static void writeAtomic(
+            final Path home,
+            final Path path,
+            final byte[] bytes,
+            final ConfinedPaths.AncestorProbe probe,
+            final ConfinedPaths.AttributeReader attributeReader)
+            throws IOException {
+        final Path normalizedHome = normalizeHome(home);
+        final Path confined = ConfinedPaths.confine(normalizedHome, path);
+        final Path parent = confined.getParent();
+        if (parent == null) throw new IOException("update path escaped home");
+        ConfinedPaths.rejectSymlinkChain(normalizedHome, parent, probe);
         Files.createDirectories(parent);
-        rejectSymlinkChain(home, parent);
-        if (Files.exists(path, LinkOption.NOFOLLOW_LINKS) && Files.isSymbolicLink(path)) {
+        final ConfinedPaths.ParentIdentity parentIdentity = attributeReader == null
+                ? ConfinedPaths.captureParent(normalizedHome, parent, probe)
+                : ConfinedPaths.captureParent(normalizedHome, parent, attributeReader);
+        if (Files.exists(confined, LinkOption.NOFOLLOW_LINKS) && Files.isSymbolicLink(confined)) {
             throw new IOException("update state file is symbolic link");
         }
-        // The chain is re-checked while the previous state file is still visible: a directory that
-        // turned into a link during the write must not receive the new bytes.
-        DurableFile.at(path)
+        // The chain and parent identity are re-checked while the previous state file is still
+        // visible and again after publication.
+        DurableFile.at(confined)
                 .withOptions(STATE_WRITE)
-                .guardedBy((staged, target) -> rejectSymlinkChain(home, target))
+                .guardedBy(ConfinedPaths.publishGuard(parentIdentity))
                 .replace(bytes);
     }
 
     /** Returns the bounded recovery image path for {@code path}. */
     static Path unreadableSibling(final Path path) {
-        return path.resolveSibling(path.getFileName() + UNREADABLE_SUFFIX);
+        return RecoveryBackups.siblingOf(path);
     }
 
     /**
      * Keeps one copy of a stored document that the current reader cannot accept, before the caller
      * replaces it.
-     *
-     * <p>Only corrupt bytes, unknown fields and future {@code schemaVersion} documents reach this
-     * path: a document this build reads normally is overwritten with no extra copy, so a healthy
-     * installation never accumulates backups. The copy is written through the same atomic
-     * temporary-and-move path as the document itself, replaces any earlier image (retention is
-     * exactly one) and is best effort — a failed recovery copy must never block the write that
-     * follows or turn a save into data loss.</p>
      */
     static void preserveUnreadable(final Path home, final Path path) {
-        try {
-            rejectSymlinkChain(home, path);
-            if (Files.isSymbolicLink(path) || !Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) return;
-            if (Files.size(path) > MAX_FILE_BYTES) return;
-            final byte[] bytes = Files.readAllBytes(path);
-            writeAtomic(home, unreadableSibling(path), bytes);
-        } catch (IOException | RuntimeException unavailable) {
-            // Best effort by contract: the caller's write still proceeds.
-        }
+        RecoveryBackups.preserveUnreadable(home, path, MAX_FILE_BYTES, STATE_WRITE);
     }
 
     /** Copies a file via a temporary sibling, preserving the source for recovery. */
@@ -246,23 +195,12 @@ public final class UpdateFileSupport {
     }
 
     static void rejectSymlinkChain(final Path home, final Path requested) throws IOException {
-        final Path normalizedHome = normalizeHome(home);
-        final Path normalized = requested.toAbsolutePath().normalize();
-        if (!normalized.startsWith(normalizedHome)) throw new IOException("update path escaped home");
-        Path current = normalized;
-        while (current != null && current.startsWith(normalizedHome)) {
-            if (Files.exists(current, LinkOption.NOFOLLOW_LINKS) && Files.isSymbolicLink(current)) {
-                throw new IOException("symbolic link in update path");
-            }
-            if (current.equals(normalizedHome)) break;
-            current = current.getParent();
-        }
-        if (current == null || !current.equals(normalizedHome)) {
-            throw new IOException("update path escaped home");
-        }
-        if (Files.exists(normalizedHome, LinkOption.NOFOLLOW_LINKS) && Files.isSymbolicLink(normalizedHome)) {
-            throw new IOException("update home is symbolic link");
-        }
+        rejectSymlinkChain(home, requested, ConfinedPaths.SYSTEM_PROBE);
+    }
+
+    static void rejectSymlinkChain(final Path home, final Path requested, final ConfinedPaths.AncestorProbe probe)
+            throws IOException {
+        ConfinedPaths.rejectSymlinkChain(home, requested, probe);
     }
 
     static void report(final Consumer<String> diagnostic, final String code) {

@@ -17,6 +17,7 @@ import dev.turboism.mapping.draft.MappingReviewValidator;
 import dev.turboism.mapping.draft.MappingUpdateCandidateValidator;
 import dev.turboism.mapping.draft.MappingUpdateDiffValidator;
 import dev.turboism.mapping.draft.StrictJson;
+import dev.turboism.mapping.schema.BytecodeContractValidator;
 import dev.turboism.mapping.schema.MappingPackValidator;
 import dev.turboism.mapping.schema.ProfileValidator;
 import dev.turboism.mapping.verification.StaticVerificationRecordValidator;
@@ -66,6 +67,8 @@ class SchemaFixtureValidationTest {
         "default.json, runtime-config-v1, runtime-config",
         "minimal.json, diagnostic-report-v1, diagnostic-report",
         "draft.json, mapping-pack-v1, mapping-pack",
+        "verified.json, mapping-pack-v1, mapping-pack",
+        "verified.json, bytecode-contract-v1, bytecode-contract",
         "cubism-5-3-02.json, profile-v1, profile",
         "cubism-5-3-02-low-risk.json, static-verification-record-v1, static-verification-record",
         "minimal.json, mapping-update-candidate-v1, mapping-update-candidate",
@@ -128,6 +131,13 @@ class SchemaFixtureValidationTest {
         "unknown-field.json, mapping-pack-v1, mapping-pack, MAPPING_PACK_UNKNOWN_FIELD",
         "missing-entries.json, mapping-pack-v1, mapping-pack, MAPPING_PACK_MISSING",
         "bad-schema-version.json, mapping-pack-v1, mapping-pack, MAPPING_PACK_BAD_SCHEMA_VERSION",
+        "verified-missing-provenance.json, mapping-pack-v1, mapping-pack, MAPPING_PACK_VERIFIED_MISSING_PROVENANCE",
+        "verified-missing-contracts.json, mapping-pack-v1, mapping-pack, MAPPING_PACK_VERIFIED_MISSING_CONTRACTS",
+        "verified-bad-provenance.json, mapping-pack-v1, mapping-pack, MAPPING_PACK_VERIFIED_BAD_PROVENANCE",
+        "bad-schema-version.json, bytecode-contract-v1, bytecode-contract, BYTECODE_CONTRACT_BAD_SCHEMA_VERSION",
+        "empty-methods.json, bytecode-contract-v1, bytecode-contract, BYTECODE_CONTRACT_EMPTY_METHODS",
+        "negative-budget.json, bytecode-contract-v1, bytecode-contract, BYTECODE_CONTRACT_BAD_SCRATCH_SLOTS",
+        "unknown-field.json, bytecode-contract-v1, bytecode-contract, BYTECODE_CONTRACT_UNKNOWN_FIELD",
         "unknown-field.json, profile-v1, profile, PROFILE_UNKNOWN_FIELD",
         "empty-mapping-refs.json, profile-v1, profile, PROFILE_EMPTY_MAPPING_REFS",
         "bad-schema-version.json, profile-v1, profile, PROFILE_BAD_SCHEMA_VERSION",
@@ -224,6 +234,7 @@ class SchemaFixtureValidationTest {
             case "runtime-config" -> new RuntimeConfigValidator();
             case "diagnostic-report" -> new DiagnosticReportValidator();
             case "mapping-pack" -> new MappingPackValidator();
+            case "bytecode-contract" -> new BytecodeContractValidator();
             case "profile" -> new ProfileValidator();
             case "static-verification-record" -> new StaticVerificationRecordValidator();
             case "mapping-update-candidate" -> new MappingUpdateCandidateValidator();

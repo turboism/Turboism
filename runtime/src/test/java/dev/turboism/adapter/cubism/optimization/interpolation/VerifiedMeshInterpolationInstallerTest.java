@@ -32,14 +32,17 @@ final class VerifiedMeshInterpolationInstallerTest {
                 assertNotNull(installed);
                 assertTrue(NativeMeshInterpolationBridge.coefficientsEnabled());
                 System.setProperty("turboism.meshInterpolation.coefficients", "false");
+                NativeMeshInterpolationBridge.refreshFeatureFlags();
                 assertFalse(NativeMeshInterpolationBridge.coefficientsEnabled());
                 System.clearProperty("turboism.meshInterpolation.coefficients");
+                NativeMeshInterpolationBridge.refreshFeatureFlags();
                 assertTrue(NativeMeshInterpolationBridge.coefficientsEnabled());
             }
             assertFalse(NativeMeshInterpolationBridge.coefficientsEnabled());
         } finally {
             if (previous == null) System.clearProperty("turboism.meshInterpolation.coefficients");
             else System.setProperty("turboism.meshInterpolation.coefficients", previous);
+            NativeMeshInterpolationBridge.refreshFeatureFlags();
         }
     }
 

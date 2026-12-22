@@ -45,7 +45,7 @@ class McpMeshRigDomainTest {
         assertEquals(
                 McpOperationEffect.READ,
                 f.tools.registration(McpMeshRigDomain.PLAN).effect());
-        assertFalse(f.tools.registration(McpMeshRigDomain.PLAN).transactionEligible());
+        assertTrue(f.tools.registration(McpMeshRigDomain.PLAN).transactionEligible());
     }
 
     @Test

@@ -51,7 +51,7 @@ final class McpFileInspectDomain implements AutoCloseable {
                         McpFileInspectSchemas.definition(RESULT),
                         McpOperationEffect.READ,
                         McpExecutionAffinity.DIRECT,
-                        false,
+                        true,
                         execution,
                         this::result)));
     }

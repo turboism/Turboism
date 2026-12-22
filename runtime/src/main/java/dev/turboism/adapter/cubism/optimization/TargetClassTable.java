@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.optimization;
 import dev.turboism.mapping.verification.ReviewedResourceTable;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Reads reviewed target-class tables from the adapter's resource directory.
@@ -106,5 +107,42 @@ public final class TargetClassTable {
      */
     public static List<String> classes(final String name, final String version) {
         return ReviewedResourceTable.classes(name, version);
+    }
+
+    /**
+     * Loads a shared host symbol for one reviewed Cubism Editor version.
+     *
+     * @param version the Cubism Editor version key
+     * @param id the value id the {@code host-symbols} table declares
+     * @return the declared host symbol for {@code version}
+     * @throws IllegalStateException if the table, version, or {@code id} is not declared
+     */
+    public static String hostSymbol(final String version, final String id) {
+        return ReviewedResourceTable.hostSymbol(version, id);
+    }
+
+    /**
+     * Returns the immutable set of reviewed Cubism versions supported by a table.
+     *
+     * @param name the resource base name, as in {@link #load(String)}
+     * @return an immutable set of supported Cubism version strings in reviewed order
+     * @throws IllegalStateException if the resource is missing, malformed, or declares an
+     *     unreviewed {@code supportedSince} version
+     */
+    public static Set<String> supportedVersions(final String name) {
+        return ReviewedResourceTable.supportedVersions(name);
+    }
+
+    /**
+     * Returns the immutable set of reviewed Cubism versions from a table-declared
+     * {@code supportedSince} value key onward.
+     *
+     * @param name the resource base name, as in {@link #load(String)}
+     * @param sinceValueId the value id whose baseline value names the first supported version
+     * @return an immutable set of supported Cubism version strings in reviewed order
+     * @throws IllegalStateException if the table, value id, or declared version is invalid
+     */
+    public static Set<String> supportedVersions(final String name, final String sinceValueId) {
+        return ReviewedResourceTable.supportedVersions(name, sinceValueId);
     }
 }

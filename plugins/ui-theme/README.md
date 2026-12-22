@@ -76,6 +76,7 @@ No capabilities are declared in the plugin manifest.
 | `turboism.file.write` | `application` | Atomically stores, deletes, and exports bounded theme archives. |
 | `turboism.ui.status.notify` | `application` | Shows theme package status, import progress, and appearance apply results. |
 | `turboism.ui.appearance.modify` | `application` | Applies or restores a reviewed built-in theme through the semantic appearance service. |
+| `turboism.process.run` | `application` | Opens validated HTTP/HTTPS theme author URLs in the system default web browser. |
 
 ## Privacy and data
 

@@ -200,6 +200,43 @@ public interface AnimationAttribute {
         throw unavailable("Animation attribute evaluated baking");
     }
 
+    /**
+     * Updates the incoming and/or outgoing Bezier control handles of the
+     * keyframe at {@code frame} on a {@link AnimationAttributeKind#FLOAT}
+     * attribute in one host undo step. A {@code null} handle argument leaves
+     * that side unchanged; at least one handle must be non-null.
+     *
+     * @throws IllegalArgumentException when both handles are {@code null} or
+     *         the attribute is not a float attribute
+     * @throws IllegalStateException when no keyframe or Bezier point exists at
+     *         {@code frame}
+     * @throws UnsupportedOperationException when Bezier handle writes lack
+     *         exact verified host evidence
+     */
+    default void setBezierHandles(
+            final int frame, final AnimationBezierHandle inHandle, final AnimationBezierHandle outHandle) {
+        if (inHandle == null && outHandle == null) {
+            throw new IllegalArgumentException("at least one bezier handle must be non-null");
+        }
+        throw unavailable("Animation attribute bezier handle editing");
+    }
+
+    /**
+     * Updates the incoming Bezier control handle of the keyframe at
+     * {@code frame} in one host undo step.
+     */
+    default void setInHandle(final int frame, final AnimationBezierHandle handle) {
+        setBezierHandles(frame, Objects.requireNonNull(handle, "handle"), null);
+    }
+
+    /**
+     * Updates the outgoing Bezier control handle of the keyframe at
+     * {@code frame} in one host undo step.
+     */
+    default void setOutHandle(final int frame, final AnimationBezierHandle handle) {
+        setBezierHandles(frame, null, Objects.requireNonNull(handle, "handle"));
+    }
+
     private static UnsupportedOperationException unavailable(final String feature) {
         return new UnsupportedOperationException(feature + " is unavailable without exact verified host evidence.");
     }

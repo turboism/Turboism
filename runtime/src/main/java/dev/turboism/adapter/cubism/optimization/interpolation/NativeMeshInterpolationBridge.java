@@ -69,6 +69,15 @@ public final class NativeMeshInterpolationBridge {
     private static final LocalInterpolationCache LOCAL = new LocalInterpolationCache();
     private static final AtomicLong CACHE_DOMAINS = new AtomicLong();
     private static volatile boolean coefficientDefault;
+    private static volatile boolean coefficientsCached;
+    private static volatile boolean localRefreshCached;
+    private static volatile boolean curveCacheCached;
+    private static volatile boolean directUpdatesCached;
+
+    static {
+        refreshFeatureFlags();
+    }
+
     private static final AtomicLong ACCEPTED = new AtomicLong();
     private static final AtomicLong REFUSED = new AtomicLong();
     private static final AtomicLong DIRECT_UPDATE_BINDINGS = new AtomicLong();
@@ -92,6 +101,7 @@ public final class NativeMeshInterpolationBridge {
 
     /** Installer lifecycle switch. Disabling leaves transformed methods on the official path. */
     public static void enabled(boolean value) {
+        refreshFeatureFlags();
         enabled = value;
         CURVES.enabled(value);
         LOCAL.enabled(value);
@@ -137,11 +147,21 @@ public final class NativeMeshInterpolationBridge {
     }
 
     static boolean coefficientsEnabled() {
-        return Boolean.parseBoolean(System.getProperty(PROP_COEFFICIENTS, Boolean.toString(coefficientDefault)));
+        return coefficientsCached;
     }
 
     static void coefficientDefault(boolean value) {
         coefficientDefault = value;
+        refreshFeatureFlags();
+    }
+
+    /** Refreshes cached mesh-interpolation feature flags from system properties. */
+    public static void refreshFeatureFlags() {
+        coefficientsCached =
+                Boolean.parseBoolean(System.getProperty(PROP_COEFFICIENTS, Boolean.toString(coefficientDefault)));
+        localRefreshCached = Boolean.parseBoolean(System.getProperty(PROP_LOCAL_REFRESH, DEFAULT_ENABLED));
+        curveCacheCached = Boolean.parseBoolean(System.getProperty(PROP_CURVE_CACHE, DEFAULT_ENABLED));
+        directUpdatesCached = Boolean.parseBoolean(System.getProperty(PROP_DIRECT_UPDATES, DEFAULT_ENABLED));
     }
 
     /** Returns false only before mutation. Never rerun the official method after a partial write. */
@@ -665,11 +685,11 @@ public final class NativeMeshInterpolationBridge {
                 }
                 boolean coefficientMode = type == ellipse && coefficientsEnabled();
                 double angleScale = type == ellipse ? (double) h.radians().invokeExact() : 0d;
-                boolean localEnabled = Boolean.parseBoolean(System.getProperty(PROP_LOCAL_REFRESH, DEFAULT_ENABLED))
+                boolean localEnabled = localRefreshCached
                         && formAccess.local != null
                         && ((List<?>) h.morphSources().invokeExact(formOwner)).isEmpty()
                         && ((List<?>) h.morphExtended().invokeExact(extension)).isEmpty();
-                boolean curveCacheEnabled = Boolean.parseBoolean(System.getProperty(PROP_CURVE_CACHE, DEFAULT_ENABLED));
+                boolean curveCacheEnabled = curveCacheCached;
                 int geometryLength = geometryWordCount(size, srcCount, count, anchors, localEnabled, curveCacheEnabled);
                 int[] geometry = geometryLength > 0
                         ? fillGeometryInput(
@@ -712,8 +732,7 @@ public final class NativeMeshInterpolationBridge {
                         ? LocalInterpolationState.create(
                                 LOCAL, cacheDomain, geometry, geometryLength, formAccess.local, target, source, dst)
                         : null;
-                boolean directUpdates = directUpdated != null
-                        && Boolean.parseBoolean(System.getProperty(PROP_DIRECT_UPDATES, DEFAULT_ENABLED));
+                boolean directUpdates = directUpdated != null && directUpdatesCached;
                 try {
                     boolean[] notifications = local == null ? null : LOCAL.get(local.key);
                     if (notifications != null) {

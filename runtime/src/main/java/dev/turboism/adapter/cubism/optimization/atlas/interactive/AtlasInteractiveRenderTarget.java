@@ -2,7 +2,6 @@ package dev.turboism.adapter.cubism.optimization.atlas.interactive;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
-import dev.turboism.internal.ReviewedVersions;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.util.List;
@@ -19,10 +18,10 @@ public record AtlasInteractiveRenderTarget(HostArtifactDigest digest, String ver
     /** Explicit system-property switch overriding the derived preference. */
     public static final String ENABLE_PROPERTY = "turboism.optimization.atlasInteractiveRender";
 
-    /** All reviewed Cubism releases carrying the interactive atlas editor. */
-    public static final Set<String> SUPPORTED_VERSIONS = ReviewedVersions.since("5.0.00");
-
     private static final String TABLE = "atlas-interactive-render";
+
+    /** All reviewed Cubism releases carrying the interactive atlas editor. */
+    public static final Set<String> SUPPORTED_VERSIONS = TargetClassTable.supportedVersions(TABLE);
 
     // ---- Table value ids; the reviewed obfuscated names live in the table, not here ----
     private static final String CANVAS_OWNER = "canvasOwner";

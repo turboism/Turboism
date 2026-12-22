@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.textureatlas;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.internal.Requirements;
 import java.lang.instrument.ClassFileTransformer;
@@ -97,19 +98,7 @@ public final class TextureAtlasAutoLayoutTransformer implements ClassFileTransfo
                             final Label callbackFailure = new Label();
                             visitTryCatchBlock(callbackStart, callbackEnd, callbackFailure, "java/lang/Throwable");
                             visitLabel(callbackStart);
-                            visitMethodInsn(
-                                    Opcodes.INVOKESTATIC,
-                                    "java/lang/System",
-                                    "getProperties",
-                                    "()Ljava/util/Properties;",
-                                    false);
-                            visitLdcInsn(callbackKey);
-                            visitMethodInsn(
-                                    Opcodes.INVOKEVIRTUAL,
-                                    "java/util/Properties",
-                                    "get",
-                                    "(Ljava/lang/Object;)Ljava/lang/Object;",
-                                    false);
+                            SlotBridgeEmitter.emitGetSlot(mv, callbackKey);
                             visitInsn(Opcodes.DUP);
                             visitTypeInsn(Opcodes.INSTANCEOF, "java/util/function/Predicate");
                             visitJumpInsn(Opcodes.IFNE, callback);
@@ -185,19 +174,7 @@ public final class TextureAtlasAutoLayoutTransformer implements ClassFileTransfo
                         }
 
                         private void emitObserver(final String propertyKey) {
-                            visitMethodInsn(
-                                    Opcodes.INVOKESTATIC,
-                                    "java/lang/System",
-                                    "getProperties",
-                                    "()Ljava/util/Properties;",
-                                    false);
-                            visitLdcInsn(propertyKey);
-                            visitMethodInsn(
-                                    Opcodes.INVOKEVIRTUAL,
-                                    "java/util/Properties",
-                                    "get",
-                                    "(Ljava/lang/Object;)Ljava/lang/Object;",
-                                    false);
+                            SlotBridgeEmitter.emitGetSlot(mv, propertyKey);
                             final Label completionEnd = new Label();
                             visitInsn(Opcodes.DUP);
                             visitTypeInsn(Opcodes.INSTANCEOF, "java/util/function/Consumer");
@@ -218,19 +195,7 @@ public final class TextureAtlasAutoLayoutTransformer implements ClassFileTransfo
                         }
 
                         private void emitScaleLockVeto() {
-                            visitMethodInsn(
-                                    Opcodes.INVOKESTATIC,
-                                    "java/lang/System",
-                                    "getProperties",
-                                    "()Ljava/util/Properties;",
-                                    false);
-                            visitLdcInsn(SCALE_LOCK_VETO_KEY);
-                            visitMethodInsn(
-                                    Opcodes.INVOKEVIRTUAL,
-                                    "java/util/Properties",
-                                    "get",
-                                    "(Ljava/lang/Object;)Ljava/lang/Object;",
-                                    false);
+                            SlotBridgeEmitter.emitGetSlot(mv, SCALE_LOCK_VETO_KEY);
                             final Label absent = new Label();
                             final Label allowed = new Label();
                             visitInsn(Opcodes.DUP);

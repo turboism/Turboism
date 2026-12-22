@@ -80,7 +80,7 @@ class McpWarpValidationDomainTest {
         assertEquals(
                 McpOperationEffect.READ,
                 f.tools.registration(McpWarpValidationDomain.VALIDATE).effect());
-        assertFalse(f.tools.registration(McpWarpValidationDomain.VALIDATE).transactionEligible());
+        assertTrue(f.tools.registration(McpWarpValidationDomain.VALIDATE).transactionEligible());
     }
 
     @Test

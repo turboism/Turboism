@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.bytecode.automesh;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.automesh.host.AutoMeshFunnel;
 import dev.turboism.automesh.host.AutoMeshHostProfile;
 import dev.turboism.automesh.host.NativeAutoMeshBridge;
@@ -115,12 +116,6 @@ public final class AutoMeshFunnelTransformer implements ClassFileTransformer {
     private static final String BOOLEAN_TYPE = "java/lang/Boolean";
     private static final String BOOLEAN_VALUE = "booleanValue";
     private static final String BOOLEAN_VALUE_DESCRIPTOR = "()Z";
-    private static final String PROPERTIES_TYPE = "java/util/Properties";
-    private static final String PROPERTIES_GET = "get";
-    private static final String PROPERTIES_GET_DESCRIPTOR = "(Ljava/lang/Object;)Ljava/lang/Object;";
-    private static final String SYSTEM_TYPE = "java/lang/System";
-    private static final String SYSTEM_PROPERTIES = "getProperties";
-    private static final String SYSTEM_PROPERTIES_DESCRIPTOR = "()Ljava/util/Properties;";
     private static final String OBJECT_TYPE = "java/lang/Object";
     private static final String THROWABLE_TYPE = "java/lang/Throwable";
     private static final int RECEIVER_SLOT = 0;
@@ -291,7 +286,7 @@ public final class AutoMeshFunnelTransformer implements ClassFileTransformer {
             return new MethodVisitor(Opcodes.ASM9) {
                 @Override
                 public void visitLdcInsn(final Object value) {
-                    if (NativeAutoMeshBridge.callbackKey(site.funnel()).equals(value)) {
+                    if (SlotBridgeEmitter.matchesSlotLdc(value, NativeAutoMeshBridge.callbackKey(site.funnel()))) {
                         marker = true;
                     }
                 }
@@ -372,11 +367,7 @@ public final class AutoMeshFunnelTransformer implements ClassFileTransformer {
             final Label nativeBody = new Label();
             super.visitTryCatchBlock(tryStart, tryEnd, handler, THROWABLE_TYPE);
             super.visitLabel(tryStart);
-            super.visitMethodInsn(
-                    Opcodes.INVOKESTATIC, SYSTEM_TYPE, SYSTEM_PROPERTIES, SYSTEM_PROPERTIES_DESCRIPTOR, false);
-            super.visitLdcInsn(NativeAutoMeshBridge.callbackKey(site.funnel()));
-            super.visitMethodInsn(
-                    Opcodes.INVOKEVIRTUAL, PROPERTIES_TYPE, PROPERTIES_GET, PROPERTIES_GET_DESCRIPTOR, false);
+            SlotBridgeEmitter.emitGetSlot(mv, NativeAutoMeshBridge.callbackKey(site.funnel()));
             super.visitInsn(Opcodes.DUP);
             super.visitJumpInsn(Opcodes.IFNULL, noBridge);
             super.visitTypeInsn(Opcodes.CHECKCAST, FUNCTION_TYPE);

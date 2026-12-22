@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.temporarydeform;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.adapter.cubism.optimization.TransformOutcome;
 import dev.turboism.core.reflect.CodeSources;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -35,11 +36,7 @@ public final class TemporaryDeformNativeTransformer implements ClassFileTransfor
             "(Lcom/live2d/cubism/view/context/CEViewContext_ModelingView;)V";
 
     private static final String BICONSUMER = "java/util/function/BiConsumer";
-    private static final String SYSTEM_CLASS = "java/lang/System";
-    private static final String PROPERTIES_CLASS = "java/util/Properties";
     private static final String THROWABLE_CLASS = "java/lang/Throwable";
-    private static final String GET_PROPERTIES_DESCRIPTOR = "()Ljava/util/Properties;";
-    private static final String PROPERTIES_GET_DESCRIPTOR = "(Ljava/lang/Object;)Ljava/lang/Object;";
     private static final String BICONSUMER_ACCEPT_DESCRIPTOR = "(Ljava/lang/Object;Ljava/lang/Object;)V";
 
     private static final int EXPECTED_MANAGER_METHODS = 2;
@@ -195,9 +192,7 @@ public final class TemporaryDeformNativeTransformer implements ClassFileTransfor
 
         out.visitTryCatchBlock(tryStart, tryEnd, catchHandler, THROWABLE_CLASS);
         out.visitLabel(tryStart);
-        out.visitMethodInsn(Opcodes.INVOKESTATIC, SYSTEM_CLASS, "getProperties", GET_PROPERTIES_DESCRIPTOR, false);
-        out.visitLdcInsn(propertyKey);
-        out.visitMethodInsn(Opcodes.INVOKEVIRTUAL, PROPERTIES_CLASS, "get", PROPERTIES_GET_DESCRIPTOR, false);
+        SlotBridgeEmitter.emitGetSlot(out, propertyKey);
         out.visitInsn(Opcodes.DUP);
         out.visitTypeInsn(Opcodes.INSTANCEOF, BICONSUMER);
         out.visitJumpInsn(Opcodes.IFEQ, skip);

@@ -1,0 +1,65 @@
+{
+  "format": "turboism.bytecode.contract",
+  "schemaVersion": 1,
+  "contractId": "render-pass-traversal",
+  "status": "VERIFIED",
+  "cubismVersion": "*",
+  "methods": {
+    "renderImpl": {
+      "owner": "*",
+      "method": "b",
+      "descriptor": "*",
+      "hostSlots": {
+        "this": 0,
+        "export53": 4,
+        "minLocals": 4
+      },
+      "scratchSlots": {
+        "budget": 10,
+        "safetyMargin": 0,
+        "names": [
+          "preLabels",
+          "postLabels",
+          "tempInt",
+          "loopIdx",
+          "loopLimit",
+          "stack",
+          "entity",
+          "renderer",
+          "children",
+          "childIdx"
+        ]
+      }
+    },
+    "traverse": {
+      "owner": "*",
+      "method": "a",
+      "descriptor": "(Lcom/live2d/graphics3d/entity/GEntity;ZZZLjava/util/ArrayList;)V",
+      "hostSlots": {
+        "this": 0,
+        "entity": 1,
+        "inGroup": 2,
+        "ignored": 3,
+        "export": 4,
+        "out": 5
+      },
+      "scratchSlots": {
+        "budget": 7,
+        "safetyMargin": 0,
+        "names": [
+          "ignored",
+          "shouldDraw",
+          "renderer",
+          "nextInGroup",
+          "children",
+          "count",
+          "index"
+        ]
+      }
+    }
+  },
+  "metadata": {
+    "source": "turboism-reviewed-transformers",
+    "notes": "Host parameter slot bindings and dynamic scratch budgets for RenderPassTraversalTransformer."
+  }
+}

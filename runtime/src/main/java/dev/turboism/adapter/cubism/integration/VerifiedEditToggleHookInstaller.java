@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.integration;
 
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
+import dev.turboism.adapter.cubism.optimization.LoadedClassIndex;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -126,8 +127,8 @@ public final class VerifiedEditToggleHookInstaller implements AutoCloseable {
             throw new IllegalStateException("Class retransformation is unavailable.");
         }
         try {
-            instrumentation.addTransformer(transformer, true);
             System.getProperties().put(INGRESS_KEY, ingress);
+            instrumentation.addTransformer(transformer, true);
             retransform(BUILD_OWNER.replace('/', '.'));
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
@@ -138,10 +139,8 @@ public final class VerifiedEditToggleHookInstaller implements AutoCloseable {
     }
 
     private void retransform(final String className) {
-        for (final Class<?> loaded : instrumentation.getAllLoadedClasses()) {
-            if (!loaded.getName().equals(className)
-                    || loaded.getClassLoader() != hostClassLoader
-                    || !instrumentation.isModifiableClass(loaded)) {
+        for (final Class<?> loaded : LoadedClassIndex.snapshot(instrumentation).named(className)) {
+            if (loaded.getClassLoader() != hostClassLoader || !instrumentation.isModifiableClass(loaded)) {
                 continue;
             }
             try {

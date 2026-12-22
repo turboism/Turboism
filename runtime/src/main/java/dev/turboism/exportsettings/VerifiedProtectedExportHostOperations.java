@@ -2,17 +2,27 @@ package dev.turboism.exportsettings;
 
 import static dev.turboism.exportsettings.ProtectedExportHostVocabulary.*;
 
+import dev.turboism.adapter.cubism.editor.EditorMocExportAccess;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.mapping.verification.ProtectedExportVerificationManifest;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.ui.host.EdtDispatch;
+import dev.turboism.ui.host.EdtDispatchException;
+import java.awt.Component;
+import java.awt.GraphicsEnvironment;
 import java.io.File;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.BiConsumer;
+import javax.swing.JFileChooser;
+import javax.swing.JOptionPane;
+import javax.swing.filechooser.FileNameExtensionFilter;
 
 /**
  * {@link ProtectedExportHostOperations} backed solely by the pinned record slice of the
@@ -60,6 +70,8 @@ public final class VerifiedProtectedExportHostOperations implements ProtectedExp
             SELECTOR_SELECTED_DEFORMERS,
             EDIT_MODE_APPLY,
             MS_DOCUMENT,
+            MS_HANDLER,
+            MODEL_HANDLER_BAKE_DEFORMER,
             MS_INSTANCE,
             MS_DEFORMERS,
             MS_OBJECTS,
@@ -221,6 +233,7 @@ public final class VerifiedProtectedExportHostOperations implements ProtectedExp
             EDIT_MODE_BASE_CLASS,
             EDIT_MODE_CLASS,
             MODEL_SOURCE_CLASS,
+            MODEL_HANDLER_CLASS,
             MODEL_CLASS,
             DEFORMER_CLASS,
             WARP_CLASS,
@@ -390,6 +403,11 @@ public final class VerifiedProtectedExportHostOperations implements ProtectedExp
     private final ProtectedExportHostExportSurfaceOps exportSurfaceOps;
 
     public VerifiedProtectedExportHostOperations(final VerifiedMemberResolver resolver) {
+        this(resolver, null);
+    }
+
+    public VerifiedProtectedExportHostOperations(
+            final VerifiedMemberResolver resolver, final EditorMocExportAccess mocExportAccess) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         // Only an exact binding admits the legacy roster: a compatibility-bound plan keeps the
         // full alias family even when its contract generation is flagged.
@@ -405,7 +423,7 @@ public final class VerifiedProtectedExportHostOperations implements ProtectedExp
         // expose a partially wired host surface.
         this.modelOps = new ProtectedExportHostModelReadWriteOps(resolver, cubism52, admittedFeatureGates);
         this.settingsOps = new ProtectedExportHostSettingsOps(resolver, modelOps);
-        this.exportSurfaceOps = new ProtectedExportHostExportSurfaceOps(resolver);
+        this.exportSurfaceOps = new ProtectedExportHostExportSurfaceOps(resolver, mocExportAccess);
     }
 
     // ------------------------------------------------------------------
@@ -954,6 +972,16 @@ public final class VerifiedProtectedExportHostOperations implements ProtectedExp
     }
 
     @Override
+    public boolean usesExtendedInterpolationForSource(final Object controllableSource) {
+        return modelOps.usesExtendedInterpolationForSource(controllableSource);
+    }
+
+    @Override
+    public void bakeDeformer(final Object modelSource, final Object modelInstance, final Object deformer) {
+        modelOps.bakeDeformer(modelSource, modelInstance, deformer);
+    }
+
+    @Override
     public List<String> modelFeatureFlags(final Object modelSource) {
         return modelOps.modelFeatureFlags(modelSource);
     }
@@ -996,6 +1024,69 @@ public final class VerifiedProtectedExportHostOperations implements ProtectedExp
     @Override
     public Object newExportCompletionProxy(final BiConsumer<File, List<String>> callback) {
         return exportSurfaceOps.newExportCompletionProxy(callback);
+    }
+
+    private static final String MOC3_EXTENSION = ".moc3";
+    private static final String CMO3_EXTENSION = ".cmo3";
+    private static final String EXPORT_DIALOG_TITLE = "Export Protected MOC3";
+    private static final String MOC3_FILTER_DESCRIPTION = "Cubism Model (*.moc3)";
+    private static final String MOC3_FILTER_EXTENSION = "moc3";
+    private static final String OVERWRITE_DIALOG_TITLE = "Confirm Overwrite";
+
+    @Override
+    public File resolveExportDestination(final File sourceFile) {
+        Objects.requireNonNull(sourceFile, "sourceFile");
+        if (GraphicsEnvironment.isHeadless()) {
+            return null;
+        }
+        try {
+            return EdtDispatch.call(
+                    "protected export destination chooser", () -> promptForExportDestination(sourceFile));
+        } catch (EdtDispatchException failure) {
+            return null;
+        }
+    }
+
+    private File promptForExportDestination(final File sourceFile) {
+        final Object rawParent = mainFrame();
+        final Component parent = rawParent instanceof Component component ? component : null;
+        final String name = sourceFile.getName();
+        final String stem =
+                name.endsWith(CMO3_EXTENSION) ? name.substring(0, name.length() - CMO3_EXTENSION.length()) : name;
+        final JFileChooser chooser = new JFileChooser(sourceFile.getParentFile());
+        chooser.setDialogTitle(EXPORT_DIALOG_TITLE);
+        chooser.setFileFilter(new FileNameExtensionFilter(MOC3_FILTER_DESCRIPTION, MOC3_FILTER_EXTENSION));
+        chooser.setSelectedFile(new File(sourceFile.getParentFile(), stem + MOC3_EXTENSION));
+        if (chooser.showSaveDialog(parent) != JFileChooser.APPROVE_OPTION) {
+            return null;
+        }
+        final File picked = chooser.getSelectedFile();
+        if (picked == null) {
+            return null;
+        }
+        final File target = picked.getName().toLowerCase(Locale.ROOT).endsWith(MOC3_EXTENSION)
+                ? picked
+                : new File(picked.getParentFile(), picked.getName() + MOC3_EXTENSION);
+        if (target.exists()) {
+            final int confirm = JOptionPane.showConfirmDialog(
+                    parent,
+                    "Overwrite existing file \"" + target.getName() + "\"?",
+                    OVERWRITE_DIALOG_TITLE,
+                    JOptionPane.YES_NO_OPTION,
+                    JOptionPane.WARNING_MESSAGE);
+            if (confirm != JOptionPane.YES_OPTION) {
+                return null;
+            }
+        }
+        return target;
+    }
+
+    @Override
+    public List<String> exportMocBundleProgrammatically(
+            final Object modelSource, final Object modelInstance, final File stagedMocFile) throws IOException {
+        final boolean includePhysics = !modelOps.allPhysicsSettings(modelSource).isEmpty();
+        return exportSurfaceOps.exportMocBundleProgrammatically(
+                modelSource, modelInstance, stagedMocFile, includePhysics);
     }
 
     // ------------------------------------------------------------------

@@ -76,6 +76,7 @@ interface: none
 | `turboism.file.write` | `application` | 以原子方式存储、删除和导出受限的主题归档。 |
 | `turboism.ui.status.notify` | `application` | 显示主题包状态、导入进度和外观应用结果。 |
 | `turboism.ui.appearance.modify` | `application` | 通过语义外观服务应用或恢复经过审核的内置主题。 |
+| `turboism.process.run` | `application` | 在系统默认浏览器中打开经过验证的 HTTP/HTTPS 主题作者 URL。 |
 
 ## 隐私与数据
 

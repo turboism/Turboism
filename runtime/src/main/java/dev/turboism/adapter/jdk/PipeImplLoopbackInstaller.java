@@ -1,5 +1,6 @@
 package dev.turboism.adapter.jdk;
 
+import dev.turboism.adapter.cubism.optimization.LoadedClassIndex;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.instrument.Instrumentation;
 import java.util.Objects;
@@ -68,15 +69,10 @@ public final class PipeImplLoopbackInstaller {
 
     private static boolean targetAlreadyLoaded(final Instrumentation instrumentation) {
         try {
-            for (Class<?> loaded : instrumentation.getAllLoadedClasses()) {
-                if (loaded.getName().equals("sun.nio.ch.PipeImpl")) {
-                    return true;
-                }
-            }
+            return LoadedClassIndex.snapshot(instrumentation).containsName("sun.nio.ch.PipeImpl");
         } catch (RuntimeException failure) {
             return true;
         }
-        return false;
     }
 
     /** Why one {@link #install} attempt did or did not install the shim transformer. */

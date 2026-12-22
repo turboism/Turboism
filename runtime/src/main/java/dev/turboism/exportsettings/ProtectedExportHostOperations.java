@@ -1,6 +1,7 @@
 package dev.turboism.exportsettings;
 
 import java.io.File;
+import java.io.IOException;
 import java.util.List;
 import java.util.function.BiConsumer;
 
@@ -119,6 +120,12 @@ public interface ProtectedExportHostOperations {
 
     /** Applies the selected deformer into its target parameters on the main edit mode. */
     void applyDeformerToParameters(Object mainEditMode);
+
+    /**
+     * Bakes a single deformer directly into its children at the model layer via
+     * {@code ModelHandler.a(List, CModel, boolean)} without mutating editor UI selection.
+     */
+    void bakeDeformer(Object modelSource, Object modelInstance, Object deformer);
 
     // ------------------------------------------------------------------
     // Model source census
@@ -396,6 +403,11 @@ public interface ProtectedExportHostOperations {
     boolean usesExtendedInterpolation(Object modelSource);
 
     /**
+     * Whether a single parameter-controllable source (e.g. a deformer) uses extended interpolation.
+     */
+    boolean usesExtendedInterpolationForSource(Object controllableSource);
+
+    /**
      * Content feature families the host reports for a model source via its own
      * {@code contain*} gates — the authoritative semantic checks for content
      * the object census cannot see (blend/multiply/screen color, morph-target
@@ -520,6 +532,27 @@ public interface ProtectedExportHostOperations {
      * staged output file and the generated absolute-path list.
      */
     Object newExportCompletionProxy(BiConsumer<File, List<String>> callback);
+
+    /**
+     * Resolves the destination {@code .moc3} file for a protected export session without
+     * opening a native modal export dialog or file chooser redirection.
+     */
+    default File resolveExportDestination(final File sourceFile) {
+        final String name = sourceFile.getName();
+        final String stem = name.endsWith(".cmo3") ? name.substring(0, name.length() - 5) : name;
+        return new File(sourceFile.getParentFile(), stem + ".moc3");
+    }
+
+    /**
+     * Exports the bound copy's model source programmatically through {@code EditorMocExportAccess}
+     * into {@code stagedMocFile}'s parent directory, writing {@code .moc3}, texture PNGs,
+     * {@code .model3.json}, and optional {@code .physics3.json}/{@code .pose3.json}/{@code .cdi3.json}
+     * without opening any EDT modal dialog or file chooser redirection.
+     *
+     * @return immutable list of absolute paths of all written staged files
+     */
+    List<String> exportMocBundleProgrammatically(Object modelSource, Object modelInstance, File stagedMocFile)
+            throws IOException;
 
     // ------------------------------------------------------------------
     // Native file-cache force release (disposable copy cleanup)

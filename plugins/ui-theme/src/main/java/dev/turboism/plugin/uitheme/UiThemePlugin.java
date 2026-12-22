@@ -132,6 +132,9 @@ public final class UiThemePlugin implements TurboismPlugin {
 
     @Override
     public void shutdown() {
+        if (themeManagerService != null) {
+            themeManagerService.shutdown();
+        }
         logger.info("UiThemePlugin shutdown");
     }
 

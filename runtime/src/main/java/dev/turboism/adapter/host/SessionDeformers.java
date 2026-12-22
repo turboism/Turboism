@@ -101,23 +101,23 @@ final class SessionDeformers implements Deformers {
     }
 }
 
-final class SessionDeformer implements Deformer {
+abstract class AbstractSessionDeformer<T extends Deformer> implements Deformer {
     final DynamicCubismModelAccess host;
     final long generation;
     final long modelGeneration;
     final ModelId modelId;
-    final Deformer delegate;
+    final T delegate;
 
-    SessionDeformer(
+    AbstractSessionDeformer(
             final DynamicCubismModelAccess host,
             final long generation,
             final long modelGeneration,
             final ModelId modelId,
-            final Deformer delegate) {
+            final T delegate) {
         this.host = Objects.requireNonNull(host, "host");
         this.generation = generation;
         this.modelGeneration = modelGeneration;
-        this.modelId = Objects.requireNonNull(modelId, "modelId");
+        this.modelId = modelId;
         this.delegate = Objects.requireNonNull(delegate, "delegate");
     }
 
@@ -133,8 +133,8 @@ final class SessionDeformer implements Deformer {
 
     @Override
     public DeformerAppearance ui() {
-        final DeformerId id = id();
-        return host.appearanceDeformer(modelId, id, modelGeneration);
+        if (modelId == null) return DeformerAppearance.unavailable();
+        return host.appearanceDeformer(modelId, id(), modelGeneration);
     }
 
     @Override
@@ -275,6 +275,22 @@ final class SessionDeformer implements Deformer {
     @Override
     public List<dev.turboism.sdk.cubism.model.ParameterBinding> getCombinedParameterBindings() {
         return host.guarded(generation, delegate::getCombinedParameterBindings);
+    }
+}
+
+final class SessionDeformer extends AbstractSessionDeformer<Deformer> {
+    SessionDeformer(
+            final DynamicCubismModelAccess host,
+            final long generation,
+            final long modelGeneration,
+            final ModelId modelId,
+            final Deformer delegate) {
+        super(
+                Objects.requireNonNull(host, "host"),
+                generation,
+                modelGeneration,
+                Objects.requireNonNull(modelId, "modelId"),
+                delegate);
     }
 }
 
@@ -304,13 +320,7 @@ final class SessionWarpDeformers implements WarpDeformers {
     }
 }
 
-final class SessionWarpDeformer implements WarpDeformer {
-    final DynamicCubismModelAccess host;
-    final long generation;
-    final WarpDeformer delegate;
-    private final long modelGeneration;
-    private final ModelId modelId;
-
+final class SessionWarpDeformer extends AbstractSessionDeformer<WarpDeformer> implements WarpDeformer {
     SessionWarpDeformer(final DynamicCubismModelAccess host, final long generation, final WarpDeformer delegate) {
         this(host, generation, 0, null, delegate);
     }
@@ -321,167 +331,7 @@ final class SessionWarpDeformer implements WarpDeformer {
             final long modelGeneration,
             final ModelId modelId,
             final WarpDeformer delegate) {
-        this.host = Objects.requireNonNull(host, "host");
-        this.generation = generation;
-        this.delegate = Objects.requireNonNull(delegate, "delegate");
-        this.modelGeneration = modelGeneration;
-        this.modelId = modelId;
-    }
-
-    @Override
-    public DeformerAppearance ui() {
-        if (modelId == null) return DeformerAppearance.unavailable();
-        return host.appearanceDeformer(modelId, id(), modelGeneration);
-    }
-
-    @Override
-    public dev.turboism.sdk.cubism.model.OrdinaryKeyformWriteSupport ordinaryKeyformWriteSupport() {
-        return host.guarded(generation, delegate::ordinaryKeyformWriteSupport);
-    }
-
-    @Override
-    public DeformerId id() {
-        return host.guarded(generation, delegate::id);
-    }
-
-    @Override
-    public int index() {
-        return host.guarded(generation, delegate::index);
-    }
-
-    @Override
-    public java.util.Optional<PartId> parentPartId() {
-        return host.guarded(generation, delegate::parentPartId);
-    }
-
-    @Override
-    public java.util.Optional<DeformerId> parentDeformerId() {
-        return host.guarded(generation, delegate::parentDeformerId);
-    }
-
-    @Override
-    public List<dev.turboism.sdk.cubism.id.ParameterId> parameterIds() {
-        return host.guarded(generation, delegate::parameterIds);
-    }
-
-    @Override
-    public String name() {
-        return host.guarded(generation, delegate::name);
-    }
-
-    @Override
-    public void setName(final String name) {
-        host.guardedVoid(generation, () -> delegate.setName(name));
-    }
-
-    @Override
-    public void setParent(final Part parent, final int index) {
-        host.guardedVoid(generation, () -> delegate.setParent(host.unwrapPart(generation, parent), index));
-    }
-
-    @Override
-    public void setParent(final Deformer parent, final int index) {
-        host.guardedVoid(generation, () -> delegate.setParent(host.unwrapDeformer(generation, parent), index));
-    }
-
-    @Override
-    public boolean visible() {
-        return host.guarded(generation, delegate::visible);
-    }
-
-    @Override
-    public void setVisible(final boolean visible) {
-        host.guardedVoid(generation, () -> delegate.setVisible(visible));
-    }
-
-    @Override
-    public boolean locked() {
-        return host.guarded(generation, delegate::locked);
-    }
-
-    @Override
-    public void setLocked(final boolean locked) {
-        host.guardedVoid(generation, () -> delegate.setLocked(locked));
-    }
-
-    @Override
-    public boolean visibleInHierarchy() {
-        return host.guarded(generation, delegate::visibleInHierarchy);
-    }
-
-    @Override
-    public boolean lockedInHierarchy() {
-        return host.guarded(generation, delegate::lockedInHierarchy);
-    }
-
-    @Override
-    public float getOpacity() {
-        return host.guarded(generation, delegate::getOpacity);
-    }
-
-    @Override
-    public void setOpacity(final float opacity) {
-        host.guardedVoid(generation, () -> delegate.setOpacity(opacity));
-    }
-
-    @Override
-    public Color multiplyColor() {
-        return host.guarded(generation, delegate::multiplyColor);
-    }
-
-    @Override
-    public Color screenColor() {
-        return host.guarded(generation, delegate::screenColor);
-    }
-
-    @Override
-    public int parentPartIndex() {
-        return host.guarded(generation, delegate::parentPartIndex);
-    }
-
-    @Override
-    public void setId(final DeformerId id) {
-        host.guardedVoid(generation, () -> delegate.setId(id));
-    }
-
-    @Override
-    public void setMultiplyColor(final Color color) {
-        host.guardedVoid(generation, () -> delegate.setMultiplyColor(color));
-    }
-
-    @Override
-    public void setScreenColor(final Color color) {
-        host.guardedVoid(generation, () -> delegate.setScreenColor(color));
-    }
-
-    @Override
-    public void setTargetDeformer(final java.util.Optional<DeformerId> targetDeformer) {
-        host.guardedVoid(generation, () -> delegate.setTargetDeformer(targetDeformer));
-    }
-
-    @Override
-    public int parentDeformerIndex() {
-        return host.guarded(generation, delegate::parentDeformerIndex);
-    }
-
-    @Override
-    public dev.turboism.sdk.cubism.model.IntSequence parameters() {
-        return new SessionIntSequence(host, generation, host.guarded(generation, delegate::parameters));
-    }
-
-    @Override
-    public List<dev.turboism.sdk.cubism.model.ParameterBinding> getParameterBindings() {
-        return host.guarded(generation, delegate::getParameterBindings);
-    }
-
-    @Override
-    public List<dev.turboism.sdk.cubism.model.ParameterBinding> getNormalParameterBindings() {
-        return host.guarded(generation, delegate::getNormalParameterBindings);
-    }
-
-    @Override
-    public List<dev.turboism.sdk.cubism.model.ParameterBinding> getCombinedParameterBindings() {
-        return host.guarded(generation, delegate::getCombinedParameterBindings);
+        super(host, generation, modelGeneration, modelId, delegate);
     }
 
     @Override
@@ -557,6 +407,14 @@ final class SessionWarpDeformer implements WarpDeformer {
             List<dev.turboism.sdk.cubism.model.WarpKeyformPositions> edits) {
         host.guardedVoid(generation, () -> delegate.setOrdinaryKeyformPositions(expected, edits));
     }
+
+    @Override
+    public void setOrdinaryKeyformValues(
+            dev.turboism.sdk.cubism.model.WarpAuthoringSnapshot expected,
+            List<dev.turboism.sdk.cubism.model.WarpKeyformValues> edits) {
+        final var input = List.copyOf(edits);
+        host.guardedVoid(generation, () -> delegate.setOrdinaryKeyformValues(expected, input));
+    }
 }
 
 final class SessionRotationDeformers implements RotationDeformers {
@@ -586,13 +444,7 @@ final class SessionRotationDeformers implements RotationDeformers {
     }
 }
 
-final class SessionRotationDeformer implements RotationDeformer {
-    final DynamicCubismModelAccess host;
-    final long generation;
-    final RotationDeformer delegate;
-    private final long modelGeneration;
-    private final ModelId modelId;
-
+final class SessionRotationDeformer extends AbstractSessionDeformer<RotationDeformer> implements RotationDeformer {
     SessionRotationDeformer(
             final DynamicCubismModelAccess host, final long generation, final RotationDeformer delegate) {
         this(host, generation, 0, null, delegate);
@@ -604,167 +456,7 @@ final class SessionRotationDeformer implements RotationDeformer {
             final long modelGeneration,
             final ModelId modelId,
             final RotationDeformer delegate) {
-        this.host = Objects.requireNonNull(host, "host");
-        this.generation = generation;
-        this.delegate = Objects.requireNonNull(delegate, "delegate");
-        this.modelGeneration = modelGeneration;
-        this.modelId = modelId;
-    }
-
-    @Override
-    public DeformerAppearance ui() {
-        if (modelId == null) return DeformerAppearance.unavailable();
-        return host.appearanceDeformer(modelId, id(), modelGeneration);
-    }
-
-    @Override
-    public dev.turboism.sdk.cubism.model.OrdinaryKeyformWriteSupport ordinaryKeyformWriteSupport() {
-        return host.guarded(generation, delegate::ordinaryKeyformWriteSupport);
-    }
-
-    @Override
-    public DeformerId id() {
-        return host.guarded(generation, delegate::id);
-    }
-
-    @Override
-    public int index() {
-        return host.guarded(generation, delegate::index);
-    }
-
-    @Override
-    public java.util.Optional<PartId> parentPartId() {
-        return host.guarded(generation, delegate::parentPartId);
-    }
-
-    @Override
-    public java.util.Optional<DeformerId> parentDeformerId() {
-        return host.guarded(generation, delegate::parentDeformerId);
-    }
-
-    @Override
-    public List<dev.turboism.sdk.cubism.id.ParameterId> parameterIds() {
-        return host.guarded(generation, delegate::parameterIds);
-    }
-
-    @Override
-    public String name() {
-        return host.guarded(generation, delegate::name);
-    }
-
-    @Override
-    public void setName(final String name) {
-        host.guardedVoid(generation, () -> delegate.setName(name));
-    }
-
-    @Override
-    public void setParent(final Part parent, final int index) {
-        host.guardedVoid(generation, () -> delegate.setParent(host.unwrapPart(generation, parent), index));
-    }
-
-    @Override
-    public void setParent(final Deformer parent, final int index) {
-        host.guardedVoid(generation, () -> delegate.setParent(host.unwrapDeformer(generation, parent), index));
-    }
-
-    @Override
-    public boolean visible() {
-        return host.guarded(generation, delegate::visible);
-    }
-
-    @Override
-    public void setVisible(final boolean visible) {
-        host.guardedVoid(generation, () -> delegate.setVisible(visible));
-    }
-
-    @Override
-    public boolean locked() {
-        return host.guarded(generation, delegate::locked);
-    }
-
-    @Override
-    public void setLocked(final boolean locked) {
-        host.guardedVoid(generation, () -> delegate.setLocked(locked));
-    }
-
-    @Override
-    public boolean visibleInHierarchy() {
-        return host.guarded(generation, delegate::visibleInHierarchy);
-    }
-
-    @Override
-    public boolean lockedInHierarchy() {
-        return host.guarded(generation, delegate::lockedInHierarchy);
-    }
-
-    @Override
-    public float getOpacity() {
-        return host.guarded(generation, delegate::getOpacity);
-    }
-
-    @Override
-    public void setOpacity(final float opacity) {
-        host.guardedVoid(generation, () -> delegate.setOpacity(opacity));
-    }
-
-    @Override
-    public Color multiplyColor() {
-        return host.guarded(generation, delegate::multiplyColor);
-    }
-
-    @Override
-    public Color screenColor() {
-        return host.guarded(generation, delegate::screenColor);
-    }
-
-    @Override
-    public int parentPartIndex() {
-        return host.guarded(generation, delegate::parentPartIndex);
-    }
-
-    @Override
-    public void setId(final DeformerId id) {
-        host.guardedVoid(generation, () -> delegate.setId(id));
-    }
-
-    @Override
-    public void setMultiplyColor(final Color color) {
-        host.guardedVoid(generation, () -> delegate.setMultiplyColor(color));
-    }
-
-    @Override
-    public void setScreenColor(final Color color) {
-        host.guardedVoid(generation, () -> delegate.setScreenColor(color));
-    }
-
-    @Override
-    public void setTargetDeformer(final java.util.Optional<DeformerId> targetDeformer) {
-        host.guardedVoid(generation, () -> delegate.setTargetDeformer(targetDeformer));
-    }
-
-    @Override
-    public int parentDeformerIndex() {
-        return host.guarded(generation, delegate::parentDeformerIndex);
-    }
-
-    @Override
-    public dev.turboism.sdk.cubism.model.IntSequence parameters() {
-        return new SessionIntSequence(host, generation, host.guarded(generation, delegate::parameters));
-    }
-
-    @Override
-    public List<dev.turboism.sdk.cubism.model.ParameterBinding> getParameterBindings() {
-        return host.guarded(generation, delegate::getParameterBindings);
-    }
-
-    @Override
-    public List<dev.turboism.sdk.cubism.model.ParameterBinding> getNormalParameterBindings() {
-        return host.guarded(generation, delegate::getNormalParameterBindings);
-    }
-
-    @Override
-    public List<dev.turboism.sdk.cubism.model.ParameterBinding> getCombinedParameterBindings() {
-        return host.guarded(generation, delegate::getCombinedParameterBindings);
+        super(host, generation, modelGeneration, modelId, delegate);
     }
 
     @Override
@@ -821,5 +513,13 @@ final class SessionRotationDeformer implements RotationDeformer {
             dev.turboism.sdk.cubism.model.RotationAuthoringSnapshot expected,
             List<dev.turboism.sdk.cubism.model.RotationKeyformForm> edits) {
         host.guardedVoid(generation, () -> delegate.setOrdinaryKeyformForms(expected, List.copyOf(edits)));
+    }
+
+    @Override
+    public void setOrdinaryKeyformValues(
+            dev.turboism.sdk.cubism.model.RotationAuthoringSnapshot expected,
+            List<dev.turboism.sdk.cubism.model.RotationKeyformValues> edits) {
+        final var input = List.copyOf(edits);
+        host.guardedVoid(generation, () -> delegate.setOrdinaryKeyformValues(expected, input));
     }
 }

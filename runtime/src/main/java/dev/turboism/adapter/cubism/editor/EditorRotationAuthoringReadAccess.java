@@ -12,6 +12,8 @@ import dev.turboism.sdk.cubism.model.RotationAuthoringSnapshot.Form;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 import javax.swing.SwingUtilities;
 
 /** Stored Rotation observation, on the Editor thread. No evaluation or mutation selectors. */
@@ -60,6 +62,10 @@ final class EditorRotationAuthoringReadAccess {
             if (byBinding.put(binding, axis) != null)
                 throw new IllegalStateException("duplicate Rotation grid binding");
         }
+        final boolean opacityReadable = resolver.authorizesFeature(
+                EditorRotationAuthoringSelectorContract.ADAPTER_SLICE_ID,
+                "cubism.editor-model.read",
+                Set.of("cubism.editor-model.deformer-form.opacity"));
         var forms = new ArrayList<Form>();
         var cells = new ArrayList<Cell>();
         for (Object form : nativeForms) {
@@ -69,7 +75,12 @@ final class EditorRotationAuthoringReadAccess {
                     list(resolver.invoke("cubism.editor-history.semantic.keyform-grid.forms-for-guid", grid, guid));
             if (gridRows.isEmpty()) continue;
             String value = text(resolver.invoke("cubism.editor-model.form-guid.value", guid));
-            forms.add(new Form(value, value(form)));
+            forms.add(new Form(
+                    value,
+                    value(form),
+                    opacityReadable
+                            ? Optional.of(number(resolver.invoke("cubism.editor-model.deformer-form.opacity", form)))
+                            : Optional.empty()));
             for (Object row : gridRows) {
                 Object access = resolver.invoke("cubism.editor-history.semantic.keyform-on-grid.access-key", row);
                 var coordinates = new ArrayList<Coordinate>();

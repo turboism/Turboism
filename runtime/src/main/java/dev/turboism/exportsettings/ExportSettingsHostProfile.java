@@ -6,7 +6,6 @@ import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.adapter.cubism.profile.CubismExportHostProfile;
 import dev.turboism.compatibility.policy.ReviewedReleaseTable;
 import dev.turboism.internal.Requirements;
-import dev.turboism.internal.ReviewedVersions;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import dev.turboism.mapping.verification.StaticSelector;
@@ -75,7 +74,7 @@ public record ExportSettingsHostProfile(
     private static final String WINDOW_PANEL_VALUE = "windowPanel";
 
     /** Reviewed releases whose artifacts carry an export-settings record. */
-    private static final Set<String> SUPPORTED_HOST_VERSIONS = ReviewedVersions.since("5.1.00");
+    private static final Set<String> SUPPORTED_HOST_VERSIONS = TargetClassTable.supportedVersions(TABLE);
 
     private static final Map<HostArtifactDigest, ExportSettingsHostProfile> BY_ARTIFACT = buildProfilesByArtifact();
 
