@@ -29,7 +29,7 @@ class ParameterEditingTrackerTest {
             row.add(drag);
             row.add(field);
             var controls = new ParameterEditorControls(row, drag, field);
-            tracker.apply(label, controls, true);
+            tracker.apply(label, controls, true, "Locked (workspace-local) — click to unlock parameter");
             assertFalse(field.isEnabled());
             assertFalse(drag.isEnabled());
             assertTrue(label.isEnabled());
@@ -37,6 +37,8 @@ class ParameterEditingTrackerTest {
             Component shield = SwingUtilities.getDeepestComponentAt(row, 60, 10);
             assertNotSame(drag, shield);
             assertTrue(shield.contains(60, 10));
+            assertEquals(
+                    "Locked (workspace-local) — click to unlock parameter", ((JComponent) shield).getToolTipText());
             var image = new BufferedImage(180, 24, BufferedImage.TYPE_INT_RGB);
             Graphics graphics = image.getGraphics();
             row.paint(graphics);

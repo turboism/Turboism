@@ -48,14 +48,14 @@ final class McpMeshCreationDomain {
                         McpMeshCreationSchemas.definition(TRIANGULATE),
                         McpOperationEffect.READ,
                         McpExecutionAffinity.UI_THREAD,
-                        false,
+                        true,
                         execution,
                         this::triangulate),
                 McpRegisteredTool.typed(
                         McpMeshCreationSchemas.definition(PLAN),
                         McpOperationEffect.READ,
                         McpExecutionAffinity.UI_THREAD,
-                        false,
+                        true,
                         execution,
                         this::plan),
                 McpRegisteredTool.typed(
@@ -80,7 +80,7 @@ final class McpMeshCreationDomain {
                         McpMeshCreationSchemas.definition(RESULT),
                         McpOperationEffect.READ,
                         McpExecutionAffinity.DIRECT,
-                        false,
+                        true,
                         execution,
                         this::result)));
     }

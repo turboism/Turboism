@@ -373,6 +373,33 @@ def workflow_gates(root: Path, options: dict[str, dict[str, bool]]) -> dict[str,
     return gates
 
 
+def check_no_inline_run_expressions(document: dict, workflow_name: str = '<workflow>') -> None:
+    """Reject GitHub Actions `${{ ... }}` interpolation inside shell `run:` blocks."""
+    offenses: list[str] = []
+    for job_name, job in (document.get('jobs') or {}).items():
+        if not isinstance(job, dict):
+            continue
+        for index, step in enumerate(job.get('steps') or []):
+            if not isinstance(step, dict):
+                continue
+            run = step.get('run')
+            if not isinstance(run, str) or '${{' not in run:
+                continue
+            step_label = step.get('name') or f'step[{index}]'
+            for line in run.splitlines():
+                if '${{' in line:
+                    offenses.append(f'{workflow_name} ({job_name} / {step_label}): {line.strip()}')
+    assert not offenses, (
+        'workflow step `run:` blocks must pass `${{ ... }}` values through `env:`, not inline:\n  '
+        + '\n  '.join(offenses))
+
+
+def check_workflow_run_expressions(root: Path) -> None:
+    """Every workflow file keeps `${{ ... }}` expressions out of shell `run:` blocks."""
+    for path in sorted((root / '.github/workflows').glob('*.yml')):
+        check_no_inline_run_expressions(yaml.safe_load(path.read_text(encoding='utf-8')) or {}, path.name)
+
+
 # A full regression suite executes once in the repository; a second copy is
 # duplication, not extra coverage.
 DEDUP_MARKERS = (('node --test distribution/test/*.test.mjs', 'the Node distribution suite'),
@@ -438,9 +465,75 @@ def check_workflow(root: Path, gates: dict[str, set[str]]) -> None:
         assert not forbidden, f'unified {event} paths must stay scoped to channel/release inputs: {forbidden}'
     check_channel_topology(unified)
     check_history_gate(root)
+    check_plugin_version_bump_workflow(root)
     release_workflow = workflow_document(root, 'release.yml')
     check_windows_release_gate(release_workflow)
     check_fast_stable_promotion(release_workflow)
+
+
+def check_plugin_version_bump_workflow(root: Path) -> None:
+    """Guard the path-filtered PR live-catalog version-bump dry-run workflow."""
+    workflow = workflow_document(root, 'check-plugin-version-bumps.yml')
+    publish_workflow = workflow_document(root, 'publish-selected-plugins.yml')
+
+    triggers = workflow.get('on', workflow.get(True)) or {}
+    assert set(triggers) == {'pull_request'}, 'version-bump dry-run workflow must trigger on pull_request only'
+    pr_paths = set((triggers.get('pull_request') or {}).get('paths') or [])
+    publish_triggers = publish_workflow.get('on', publish_workflow.get(True)) or {}
+    publish_paths = set((publish_triggers.get('push') or {}).get('paths') or [])
+    missing_paths = sorted(publish_paths - pr_paths)
+    assert not missing_paths, f'check-plugin-version-bumps.yml missing publish-selected-plugins.yml paths: {missing_paths}'
+
+    assert workflow.get('permissions') == {'contents': 'read'}, 'PR catalog dry-run must be read-only'
+    assert 'secrets.' not in str(workflow), 'PR catalog dry-run must not consume secrets'
+    concurrency = workflow.get('concurrency') or {}
+    assert concurrency.get('cancel-in-progress') is True, 'PR catalog dry-run must set cancel-in-progress: true'
+    publish_concurrency = publish_workflow.get('concurrency') or {}
+    assert publish_concurrency.get('cancel-in-progress') is False, \
+        'publish-selected-plugins.yml must keep cancel-in-progress: false'
+
+    sha_pin = re.compile(r'^[^@]+@[0-9a-f]{40}$')
+    all_steps = [step for job in workflow['jobs'].values() for step in job.get('steps', [])]
+    for step in all_steps:
+        uses = step.get('uses')
+        if uses:
+            assert sha_pin.match(uses), f'action must be pinned by full 40-char commit SHA: {uses}'
+            assert not uses.startswith('actions/upload-artifact@'), 'PR catalog dry-run must not upload artifacts'
+    checkout_steps = [step for step in all_steps if step.get('uses', '').startswith('actions/checkout@')]
+    assert checkout_steps and all(
+        (step.get('with') or {}).get('persist-credentials') is False for step in checkout_steps
+    ), 'PR catalog dry-run checkout must set persist-credentials: false'
+
+    runs = '\n'.join(job_runs(job) for job in workflow['jobs'].values())
+    for marker in (
+        'scripts/release/prepare-market-release.py',
+        '--plan',
+        '--check-only',
+        '--catalog https://plugin.turboism.dev/api/v2/catalog.json',
+        'validatePluginMeta verifyFirstPartyPluginMetadata',
+        ':jar',
+    ):
+        assert marker in runs, f'check-plugin-version-bumps.yml lost required command marker: {marker}'
+
+    scope_steps = [step for step in all_steps if step.get('id') == 'scope']
+    assert len(scope_steps) == 1, 'check-plugin-version-bumps.yml must define a single scope selection step'
+    scope_env = scope_steps[0].get('env') or {}
+    assert scope_env.get('HEAD_SHA') == '${{ github.event.pull_request.head.sha }}', (
+        'check-plugin-version-bumps.yml scope step must pass github.event.pull_request.head.sha as HEAD_SHA'
+    )
+    scope_run = scope_steps[0].get('run', '')
+    assert '"HEAD^1", "HEAD"' in scope_run, (
+        'check-plugin-version-bumps.yml scope step must diff HEAD^1..HEAD on synthetic PR merge commits'
+    )
+    for non_plugin_path in (
+        '".github/workflows/check-plugin-version-bumps.yml"',
+        '".github/workflows/publish-selected-plugins.yml"',
+        '"scripts/release/prepare-market-release.py"',
+        '"scripts/test/test_prepare_market_release.py"',
+    ):
+        assert non_plugin_path not in scope_run, (
+            f'check-plugin-version-bumps.yml scope step must not force mode=all on non-plugin file {non_plugin_path}'
+        )
 
 
 def check_fast_stable_promotion(workflow: dict) -> None:
@@ -1064,9 +1157,30 @@ def self_test() -> None:
              'release gate must set -PturboismRelease=true')):
         rejected([{'run': broken}], expected, PACKAGING_GATE, release_flags=True)
 
+    # Inline `${{ ... }}` expressions inside step `run:` blocks must be rejected,
+    # while `env:`, `if:`, and `with:` remain valid places for GitHub Actions expressions.
+    try:
+        check_no_inline_run_expressions(
+            {'jobs': {'sign': {'steps': [{'name': 'Unsafe', 'run': 'echo "${{ inputs.version }}"'}]}}},
+            'fixture.yml')
+    except AssertionError as err:
+        assert 'fixture.yml' in str(err) and '${{ inputs.version }}' in str(err), str(err)
+    else:
+        raise AssertionError('inline run expression accepted')
+    check_no_inline_run_expressions(
+        {'jobs': {'sign': {
+            'if': "${{ inputs.channel == 'stable' }}",
+            'steps': [
+                {'uses': 'actions/checkout@v4', 'with': {'ref': '${{ inputs.source_sha }}'}},
+                {'name': 'Safe', 'env': {'VERSION': '${{ inputs.version }}'}, 'run': 'echo "$VERSION"'},
+            ],
+        }}},
+        'safe-fixture.yml')
+
 
 def contract(root: Path) -> None:
     self_test()
+    check_workflow_run_expressions(root)
     manifest = load_manifest(root)
     gates = workflow_gates(root, gate_options(manifest))
     check_workflow(root, gates)

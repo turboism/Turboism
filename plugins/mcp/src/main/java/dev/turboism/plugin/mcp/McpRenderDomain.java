@@ -72,22 +72,23 @@ final class McpRenderDomain {
                         definition(STATE, "Read current render state", object(Map.of()), stateSchema()),
                         McpOperationEffect.READ,
                         McpExecutionAffinity.UI_THREAD,
-                        false,
+                        true,
                         support,
                         execution,
                         this::state),
-                McpRegisteredTool.typed(
+                McpRegisteredTool.typedUiSnapshot(
                         definition(
                                 CAPTURE,
                                 "Render the current model pose (default 512 x 512)",
                                 captureInputSchema(),
                                 captureSchema()),
                         McpOperationEffect.READ,
-                        McpExecutionAffinity.UI_THREAD,
-                        false,
+                        true,
                         support,
                         execution,
-                        this::capture)));
+                        this::prepareCapture,
+                        this::snapshotCapture,
+                        this::computeCapture)));
     }
 
     private Map<String, Object> state(final Map<String, Object> arguments) {
@@ -115,6 +116,15 @@ final class McpRenderDomain {
     }
 
     Map<String, Object> capture(final Map<String, Object> arguments) {
+        final McpRegisteredTool.PrepareResult<CaptureRequest> prepared = prepareCapture(arguments);
+        if (prepared instanceof McpRegisteredTool.PrepareResult.Complete<CaptureRequest> complete) {
+            return complete.response();
+        }
+        final CaptureRequest request = ((McpRegisteredTool.PrepareResult.Ready<CaptureRequest>) prepared).value();
+        return computeCapture(snapshotCapture(request));
+    }
+
+    private McpRegisteredTool.PrepareResult<CaptureRequest> prepareCapture(final Map<String, Object> arguments) {
         try {
             if (!CAPTURE_FIELDS.containsAll(arguments.keySet())) throw new IllegalArgumentException(INVALID_FIELDS);
             int width = dimension(arguments.getOrDefault(WIDTH, DEFAULT_DIMENSION));
@@ -123,18 +133,43 @@ final class McpRenderDomain {
             var crop = arguments.containsKey("crop")
                     ? crop(arguments.get("crop"), width, height)
                     : new Crop(0, 0, width, height);
+            boolean hasExpectedState = arguments.containsKey("expectedState") && arguments.get("expectedState") != null;
+            Object expectedState = hasExpectedState ? arguments.get("expectedState") : null;
+            return new McpRegisteredTool.PrepareResult.Ready<>(
+                    new CaptureRequest(width, height, crop, hasExpectedState, expectedState));
+        } catch (RuntimeException failure) {
+            return new McpRegisteredTool.PrepareResult.Complete<>(failure(failure));
+        }
+    }
+
+    private CaptureSnapshot snapshotCapture(final CaptureRequest request) {
+        try {
             var before = context();
-            if (arguments.containsKey("expectedState") && arguments.get("expectedState") != null) {
-                requireExpected(arguments.get("expectedState"), before.state());
+            if (request.hasExpectedState()) {
+                requireExpected(request.expectedState(), before.state());
             }
-            CubismRenderedPixels pixels = before.model().renderPixels(width, height);
-            if (pixels.width() != width || pixels.height() != height)
+            CubismRenderedPixels pixels = before.model().renderPixels(request.width(), request.height());
+            if (pixels.width() != request.width() || pixels.height() != request.height())
                 throw new IllegalStateException("Native renderer returned incorrect dimensions");
             var after = context();
             if (!before.state().equals(after.state()))
                 throw new StaleState("Document, history or parameter pose changed during capture; image discarded");
+            return new CaptureSnapshot(request, pixels, after.state(), after.parameters(), null);
+        } catch (RuntimeException failure) {
+            return new CaptureSnapshot(request, null, null, null, failure(failure));
+        }
+    }
+
+    private Map<String, Object> computeCapture(final CaptureSnapshot snapshot) {
+        if (snapshot.error() != null) return snapshot.error();
+        try {
+            final CaptureRequest request = snapshot.request();
+            final Crop crop = request.crop();
+            final int width = request.width();
+            final int height = request.height();
             var raster = new BufferedImage(crop.width(), crop.height(), BufferedImage.TYPE_INT_ARGB);
-            raster.setRGB(0, 0, crop.width(), crop.height(), pixels.argb(), crop.y() * width + crop.x(), width);
+            raster.setRGB(
+                    0, 0, crop.width(), crop.height(), snapshot.pixels().argb(), crop.y() * width + crop.x(), width);
             var encoded = new ByteArrayOutputStream();
             try {
                 if (!ImageIO.write(raster, "png", encoded)) throw new IOException("PNG encoder unavailable");
@@ -148,8 +183,8 @@ final class McpRenderDomain {
             output.put("ok", true);
             output.put("captureId", UUID.randomUUID().toString());
             output.put("capturedAt", Instant.now().toString());
-            output.put("state", after.state());
-            output.put("parameters", after.parameters());
+            output.put("state", snapshot.state());
+            output.put("parameters", snapshot.parameters());
             output.put("width", crop.width());
             output.put("height", crop.height());
             output.put("renderWidth", width);
@@ -425,6 +460,15 @@ final class McpRenderDomain {
     }
 
     record Context(CubismModel model, Map<String, Object> state, List<Map<String, Object>> parameters) {}
+
+    private record CaptureRequest(int width, int height, Crop crop, boolean hasExpectedState, Object expectedState) {}
+
+    private record CaptureSnapshot(
+            CaptureRequest request,
+            CubismRenderedPixels pixels,
+            Map<String, Object> state,
+            List<Map<String, Object>> parameters,
+            Map<String, Object> error) {}
 
     private static final class AmbiguousParameters extends UnsupportedOperationException {}
 

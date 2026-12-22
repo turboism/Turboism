@@ -254,13 +254,16 @@ class EditorArtMeshKeyformTransactionTest {
                         IllegalArgumentException.class,
                         () -> f.mesh.setOrdinaryKeyforms(before, List.of(pos), invalid));
             var base = edit(f, 0, 0, A);
-            assertThrows(
-                    UnsupportedOperationException.class,
-                    () -> f.mesh.setOrdinaryKeyforms(
-                            before,
-                            List.of(base),
-                            List.of(new dev.turboism.sdk.cubism.model.ArtMeshKeyformDrawOrder(
-                                    tuple(0, 0), base.formGuid(), 120))));
+            assertEquals(
+                    "Default keyform is locked",
+                    assertThrows(
+                                    IllegalStateException.class,
+                                    () -> f.mesh.setOrdinaryKeyforms(
+                                            before,
+                                            List.of(base),
+                                            List.of(new dev.turboism.sdk.cubism.model.ArtMeshKeyformDrawOrder(
+                                                    tuple(0, 0), base.formGuid(), 120))))
+                            .getMessage());
             assertThrows(
                     IllegalArgumentException.class,
                     () -> f.mesh.setOrdinaryKeyforms(
@@ -649,16 +652,21 @@ class EditorArtMeshKeyformTransactionTest {
             assertThrows(
                     IllegalArgumentException.class,
                     () -> f.mesh.setOrdinaryKeyformDrawOrders(before, List.of(good, good)));
-            assertThrows(
-                    UnsupportedOperationException.class,
-                    () -> f.mesh.setOrdinaryKeyformDrawOrders(
-                            before,
-                            List.of(
-                                    good,
-                                    new dev.turboism.sdk.cubism.model.ArtMeshKeyformDrawOrder(
-                                            tuple(0, 0),
-                                            f.target(0, 0).snapshot().formGuid(),
-                                            120))));
+            assertEquals(
+                    "Default keyform is locked",
+                    assertThrows(
+                                    IllegalStateException.class,
+                                    () -> f.mesh.setOrdinaryKeyformDrawOrders(
+                                            before,
+                                            List.of(
+                                                    good,
+                                                    new dev.turboism.sdk.cubism.model.ArtMeshKeyformDrawOrder(
+                                                            tuple(0, 0),
+                                                            f.target(0, 0)
+                                                                    .snapshot()
+                                                                    .formGuid(),
+                                                            120))))
+                            .getMessage());
             assertThrows(
                     IllegalArgumentException.class,
                     () -> f.mesh.setOrdinaryKeyformDrawOrders(
@@ -711,9 +719,12 @@ class EditorArtMeshKeyformTransactionTest {
                 assertEquals(before, f.mesh.authoringSnapshot());
             }
             var base = edit(f, 0, 0, B);
-            assertThrows(
-                    UnsupportedOperationException.class,
-                    () -> f.mesh.setOrdinaryKeyformPositions(before, List.of(good, base)));
+            assertEquals(
+                    "Default keyform is locked",
+                    assertThrows(
+                                    IllegalStateException.class,
+                                    () -> f.mesh.setOrdinaryKeyformPositions(before, List.of(good, base)))
+                            .getMessage());
             assertEquals(0, f.host.snapshots);
             assertEquals(0, f.host.begins);
             f.target(1, 1).setPositions(B);
@@ -900,8 +911,12 @@ class EditorArtMeshKeyformTransactionTest {
                 return null;
             });
             assertEquals(AuthoringTransactionOutcome.NO_CHANGE, result.outcome());
-            assertThrows(
-                    UnsupportedOperationException.class, () -> f.target(0, 0).setPositions(A));
+            assertEquals(
+                    "Default keyform is locked",
+                    assertThrows(
+                                    IllegalStateException.class,
+                                    () -> f.target(0, 0).setPositions(A))
+                            .getMessage());
             assertEquals(0, f.host.begins);
             assertEquals(0, f.host.snapshots);
             assertEquals(0, f.host.dirtyMarks);
@@ -1187,10 +1202,16 @@ class EditorArtMeshKeyformTransactionTest {
                 assertThrows(IllegalArgumentException.class, () -> target.setDrawOrder(order));
             }
             final var base = f.target(0, 0);
-            assertThrows(UnsupportedOperationException.class, () -> base.setDrawOrder(600));
-            assertThrows(
-                    UnsupportedOperationException.class,
-                    () -> base.setDrawOrder(base.snapshot().drawOrder()));
+            assertEquals(
+                    "Default keyform is locked",
+                    assertThrows(IllegalStateException.class, () -> base.setDrawOrder(600))
+                            .getMessage());
+            assertEquals(
+                    "Default keyform is locked",
+                    assertThrows(
+                                    IllegalStateException.class,
+                                    () -> base.setDrawOrder(base.snapshot().drawOrder()))
+                            .getMessage());
             assertEquals(before, f.mesh.authoringSnapshot());
             assertEquals(history, f.host.history());
             assertEquals(0, f.host.begins);

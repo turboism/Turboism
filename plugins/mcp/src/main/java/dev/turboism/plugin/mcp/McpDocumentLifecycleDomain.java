@@ -47,7 +47,7 @@ final class McpDocumentLifecycleDomain {
                 McpDocumentLifecycleSchemas.definition(READ),
                 McpOperationEffect.READ,
                 McpExecutionAffinity.UI_THREAD,
-                false,
+                true,
                 execution,
                 this::read)));
     }

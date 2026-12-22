@@ -1545,42 +1545,15 @@ final class EditorPartOpacityAccess {
         }
 
         @Override
-        public void setUseOffscreen(final boolean value) {
-            EditorHostThread.dispatch("Cubism Part offscreen-drawing write", () -> {
-                current();
-                throw new UnsupportedOperationException(
-                        "Part offscreen-drawing writing is unavailable without verified host setter selectors.");
-            });
-        }
-
-        @Override
         public boolean invertClippingMask() {
             return extendedPartBoolean(
                     current(), "cubism.editor-model.part-source.invert-clipping-mask", "Part invert clipping mask");
         }
 
         @Override
-        public void setInvertClippingMask(final boolean value) {
-            EditorHostThread.dispatch("Cubism Part invert-clipping-mask write", () -> {
-                current();
-                throw new UnsupportedOperationException(
-                        "Part invert-clipping-mask writing is unavailable without verified host setter selectors.");
-            });
-        }
-
-        @Override
         public boolean enableDrawOrderGroup() {
             return extendedPartBoolean(
                     current(), "cubism.editor-model.part-source.enable-draw-order-group", "Part draw-order group");
-        }
-
-        @Override
-        public void setEnableDrawOrderGroup(final boolean value) {
-            EditorHostThread.dispatch("Cubism Part draw-order-group write", () -> {
-                current();
-                throw new UnsupportedOperationException(
-                        "Part draw-order-group writing is unavailable without verified host setter selectors.");
-            });
         }
 
         @Override

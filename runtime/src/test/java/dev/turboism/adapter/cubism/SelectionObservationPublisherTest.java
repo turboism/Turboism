@@ -363,6 +363,66 @@ class SelectionObservationPublisherTest {
         assertEquals(List.of(Optional.of("doc-1"), Optional.empty(), Optional.of("doc-2")), List.copyOf(observed));
     }
 
+    @Test
+    void selectionTransitionPublishesChangeSelectionOperationLifecycleEvents() throws Exception {
+        final MutableHostSource source = new MutableHostSource();
+        harness(source);
+        final List<String> phases = new java.util.concurrent.CopyOnWriteArrayList<>();
+        final CountDownLatch delivered = new CountDownLatch(2);
+        final RuntimeEventBroker.Owner owner = broker.admit("plugin.selection-op");
+        broker.subscribe(owner.key(), dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent.class, event -> {
+            final dev.turboism.sdk.cubism.event.CubismOperationEvent op = event.operation();
+            if (op.operation() == dev.turboism.sdk.cubism.event.CubismOperation.CHANGE_SELECTION) {
+                assertEquals(dev.turboism.sdk.cubism.event.CubismOperationOrigin.HOST_UI, op.origin());
+                if (event instanceof dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent.On) {
+                    phases.add("ON:" + op.subjectId().orElse(""));
+                    delivered.countDown();
+                } else if (event instanceof dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent.After) {
+                    phases.add("AFTER:" + op.subjectId().orElse(""));
+                    delivered.countDown();
+                }
+            }
+        });
+        owner.activate();
+
+        awaitBaselineCommit();
+        source.replaceSelection(List.of("mesh-face"));
+
+        assertTrue(
+                delivered.await(5, TimeUnit.SECONDS),
+                "subscribing to CubismOperationLifecycleEvent must publish CHANGE_SELECTION On and After");
+        assertEquals(List.of("ON:mesh-face", "AFTER:mesh-face"), phases);
+    }
+
+    @Test
+    void sessionSourcePollTicksInvokeActiveDocumentOnceAndNeverActiveProject() throws Exception {
+        final MutableProjectWorkspace workspace = new MutableProjectWorkspace();
+        workspace.openDocument(modelDocument("doc-1", "model-1"));
+        final AtomicInteger selectionCalls = new AtomicInteger();
+        final HostSnapshotSource source = HostSessionSnapshotSource.forSession(workspace, () -> {
+            selectionCalls.incrementAndGet();
+            return HostSnapshotSource.HostSelection.empty();
+        });
+        harness(source);
+        subscribe("plugin.alpha", new ArrayList<>(), new CountDownLatch(1));
+
+        // Wait for several idle poll ticks to complete.
+        Await.condition("expected multiple document reads", () -> selectionCalls.get() >= 3, Duration.ofSeconds(5));
+        publisher.close();
+        lane.close();
+
+        assertTrue(selectionCalls.get() >= 3);
+        assertEquals(
+                selectionCalls.get(),
+                workspace.activeDocumentCalls.get(),
+                "each poll tick must invoke activeDocument() exactly once");
+        assertEquals(0, workspace.activeProjectCalls.get(), "poll ticks must not call activeProject()");
+        assertEquals(
+                0,
+                workspace.activeProjectAndDocumentCalls.get(),
+                "poll ticks must not call activeProjectAndDocument()");
+    }
+
     // -- harness ------------------------------------------------------------
 
     private void harness(final HostSnapshotSource source) {
@@ -562,6 +622,9 @@ class SelectionObservationPublisherTest {
     /** Real-adapter composition fixture: mutable document/project/workspace snapshots. */
     private static final class MutableProjectWorkspace implements ProjectWorkspaceAdapter {
 
+        final AtomicInteger activeProjectCalls = new AtomicInteger();
+        final AtomicInteger activeDocumentCalls = new AtomicInteger();
+        final AtomicInteger activeProjectAndDocumentCalls = new AtomicInteger();
         private volatile Optional<DocumentSnapshot> document = Optional.empty();
 
         void openDocument(final DocumentSnapshot snapshot) {
@@ -574,12 +637,20 @@ class SelectionObservationPublisherTest {
 
         @Override
         public AdapterResult<Optional<ProjectSnapshot>> activeProject() {
+            activeProjectCalls.incrementAndGet();
             return AdapterResult.available(Optional.empty());
         }
 
         @Override
         public AdapterResult<Optional<DocumentSnapshot>> activeDocument() {
+            activeDocumentCalls.incrementAndGet();
             return AdapterResult.available(document);
+        }
+
+        @Override
+        public AdapterResult<ActiveProjectDocument> activeProjectAndDocument() {
+            activeProjectAndDocumentCalls.incrementAndGet();
+            return AdapterResult.available(new ActiveProjectDocument(Optional.empty(), document));
         }
 
         @Override

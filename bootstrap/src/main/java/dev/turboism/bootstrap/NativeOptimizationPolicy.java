@@ -90,6 +90,44 @@ final class NativeOptimizationPolicy {
     private NativeOptimizationPolicy() {}
 
     /**
+     * Resolves from immutable launch inputs whether the uniform-location cache is admitted to
+     * publish the uniform seam for this launch, so {@code @verified-deferred-gl-error-check} can
+     * select composed mode during concurrent bind before bridge publication runs.
+     *
+     * @param environment the phase environment carrying the launch plan and startup policy
+     * @param context the resolved launch context for host admission
+     * @return {@code true} when {@code UNIFORM_LOCATION_CACHE} is admitted for this launch
+     */
+    static boolean uniformSeamExpected(final HookEnvironment environment, final InstallContext context) {
+        if (!environment.plan().admitted(OptimizationCatalog.UNIFORM_LOCATION_CACHE)) {
+            return false;
+        }
+        final RuntimeStartupConfig startupPolicy = environment.startupPolicy();
+        if (environment.safeMode()
+                || (startupPolicy != null
+                        && (startupPolicy.safeMode()
+                                || startupPolicy
+                                        .disabledHookIds()
+                                        .contains(VerifiedUniformLocationInstaller.HOOK_ID)))) {
+            return false;
+        }
+        return VerifiedUniformLocationInstaller.admitted(
+                context.artifact(), context.policy(), true, context.jvmFeature());
+    }
+
+    /**
+     * Verifies the published uniform seam during sequential prepare after
+     * {@code @verified-uniform-location} has published its bridge in declaration order.
+     *
+     * @return {@link #SEAM_UNAVAILABLE} when the seam was not published or lacks a typed slot,
+     *     {@link #SEAM_NOT_READY} when the seam counters are not deferred-ready, or {@code null}
+     *     when the seam is ready for composed deferred error checks
+     */
+    static String uniformSeamPrepareFailure() {
+        return uniformSeamPublished() ? uniformSeamFailure() : SEAM_UNAVAILABLE;
+    }
+
+    /**
      * @return whether the uniform lifecycle of this launch published any seam slot, which decides
      *     whether the deferred error check composes with it or runs standalone
      */
@@ -376,19 +414,34 @@ final class NativeOptimizationPolicy {
 
     static boolean imageArchiveReuseEnabled(final HookEnvironment environment) {
         final boolean enabled = requested(environment, OptimizationCatalog.IMAGE_ARCHIVE_REUSE);
-        dev.turboism.adapter.cubism.optimization.image.ImageArchiveReuseBridge.setConfiguredDefault(enabled);
+        final boolean admitted = enabled
+                && environment
+                        .plan()
+                        .relationRefusal(OptimizationCatalog.IMAGE_ARCHIVE_REUSE)
+                        .isEmpty();
+        dev.turboism.adapter.cubism.optimization.image.ImageArchiveReuseBridge.setConfiguredDefault(admitted);
         return enabled;
     }
 
     static boolean floatArrayParseCacheEnabled(final HookEnvironment environment) {
         final boolean enabled = requested(environment, OptimizationCatalog.FLOAT_ARRAY_PARSE_CACHE);
-        dev.turboism.adapter.cubism.optimization.serialization.FloatArrayParseBridge.setConfiguredDefault(enabled);
+        final boolean admitted = enabled
+                && environment
+                        .plan()
+                        .relationRefusal(OptimizationCatalog.FLOAT_ARRAY_PARSE_CACHE)
+                        .isEmpty();
+        dev.turboism.adapter.cubism.optimization.serialization.FloatArrayParseBridge.setConfiguredDefault(admitted);
         return enabled;
     }
 
     static boolean textureUploadPreparationEnabled(final HookEnvironment environment) {
         final boolean enabled = requested(environment, OptimizationCatalog.TEXTURE_UPLOAD_PREPARATION);
-        dev.turboism.adapter.cubism.optimization.image.TextureUploadPreparationBridge.setConfiguredDefault(enabled);
+        final boolean admitted = enabled
+                && environment
+                        .plan()
+                        .relationRefusal(OptimizationCatalog.TEXTURE_UPLOAD_PREPARATION)
+                        .isEmpty();
+        dev.turboism.adapter.cubism.optimization.image.TextureUploadPreparationBridge.setConfiguredDefault(admitted);
         return enabled;
     }
 
@@ -433,5 +486,9 @@ final class NativeOptimizationPolicy {
         dev.turboism.adapter.cubism.optimization.physics.PhysicsAccelerationBridge.setConfiguredDefault(enabled);
         dev.turboism.adapter.cubism.optimization.physicsviewer.PhysicsViewerBridge.setConfiguredDefault(enabled);
         return enabled;
+    }
+
+    static boolean animationBakingEnabled(final HookEnvironment environment) {
+        return requested(environment, OptimizationCatalog.ANIMATION_BAKING);
     }
 }

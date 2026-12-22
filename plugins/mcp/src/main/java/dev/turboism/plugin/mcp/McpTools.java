@@ -464,17 +464,17 @@ final class McpTools {
                     entry("ok", true),
                     entry(
                             "project",
-                            read.activeProject()
+                            cubism.activeProject()
                                     .map(p -> linked(entry("projectId", p.projectId()), entry("name", p.name())))
                                     .orElse(null)),
                     entry(
                             "document",
-                            read.activeDocument()
+                            cubism.activeDocument()
                                     .map(McpTools::documentIdentity)
                                     .orElse(null)),
                     entry(
                             "model",
-                            read.activeModel().map(McpTools::modelIdentity).orElse(null)));
+                            cubism.activeModel().map(McpTools::modelIdentity).orElse(null)));
             final var selected = selection(read.selection());
             selected.values().removeIf(value -> value == null || value instanceof List<?> list && list.isEmpty());
             if (!selected.isEmpty()) result.put("selection", selected);
@@ -534,9 +534,11 @@ final class McpTools {
     private Map<String, Object> modelSnapshotOnUi() {
         return linked(
                 entry("ok", true),
-                entry("project", read.activeProject().map(McpTools::project).orElse(null)),
-                entry("document", read.activeDocument().map(McpTools::document).orElse(null)),
-                entry("model", read.activeModel().map(McpTools::model).orElse(null)),
+                entry("project", cubism.activeProject().map(McpTools::project).orElse(null)),
+                entry(
+                        "document",
+                        cubism.activeDocument().map(McpTools::document).orElse(null)),
+                entry("model", cubism.activeModel().map(McpTools::model).orElse(null)),
                 entry("selection", selection(read.selection())),
                 entry("parameters", list(read.parameters(), McpTools::parameterSnapshot)),
                 entry("modelObjects", list(read.modelObjects(), McpTools::modelObject)),
@@ -583,7 +585,7 @@ final class McpTools {
                     entry("ok", true),
                     entry(
                             "document",
-                            read.activeDocument()
+                            cubism.activeDocument()
                                     .map(McpTools::documentIdentity)
                                     .orElse(null)),
                     entry("availability", "UNAVAILABLE"),
@@ -597,8 +599,8 @@ final class McpTools {
                 entry("availability", "AVAILABLE"),
                 entry(
                         "document",
-                        read.activeDocument().map(McpTools::documentIdentity).orElse(null)),
-                entry("model", read.activeModel().map(McpTools::modelIdentity).orElse(null)),
+                        cubism.activeDocument().map(McpTools::documentIdentity).orElse(null)),
+                entry("model", cubism.activeModel().map(McpTools::modelIdentity).orElse(null)),
                 entry("selection", selection(read.selection())),
                 entry("objects", objects)));
     }

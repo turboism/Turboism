@@ -105,6 +105,37 @@ final class HostConnectionBinding {
         coordinators.editorUiLifecycle().connected(editorUiGeneration);
         bindParameterSurfaces(candidate);
         bindControlAppearance(candidate);
+        bindPhysicsAuthoring(candidate);
+    }
+
+    private void bindPhysicsAuthoring(final HostAdapterConnection candidate) {
+        if (candidate.modelAccess()
+                instanceof dev.turboism.adapter.cubism.editor.EditorBackedCubismModelAccess editorAccess) {
+            editorAccess.bindPhysicsCommitPublisher((subjectId, label) -> {
+                final Optional<String> subject = Optional.ofNullable(subjectId);
+                final Optional<String> presentation = Optional.ofNullable(label);
+                coordinators
+                        .editorObjectLifecycle()
+                        .semantic()
+                        .publishObserved(
+                                dev.turboism.sdk.cubism.event.CubismOperation.UPDATE_PHYSICS_SETTINGS,
+                                dev.turboism.sdk.cubism.event.CubismOperationOrigin.TURBOISM_API,
+                                subject,
+                                presentation);
+                coordinators
+                        .editorObjectLifecycle()
+                        .semantic()
+                        .publishObserved(
+                                dev.turboism.sdk.cubism.event.CubismOperation.UPDATE_MODEL,
+                                dev.turboism.sdk.cubism.event.CubismOperationOrigin.TURBOISM_API,
+                                subject,
+                                presentation);
+            });
+            dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.connectAuthoringRuntime(
+                    editorAccess.physicsAuthoringRuntime());
+        } else {
+            dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.disconnectAuthoringRuntime();
+        }
     }
 
     /**
@@ -150,7 +181,26 @@ final class HostConnectionBinding {
             admittedCapabilities = admittedCapabilities(descriptor.verificationEvidence());
             activeProviders = providers;
             workspaceLayoutCoordinator = candidate.workspaceLayoutCoordinator();
-            objectContextMenuHandler = candidate.objectContextMenuHandler(editorUiGeneration);
+            final dev.turboism.ui.context.NativeObjectContextMenuBridge.Handler delegateHandler =
+                    candidate.objectContextMenuHandler(editorUiGeneration);
+            objectContextMenuHandler = delegateHandler == null
+                    ? null
+                    : (menu, location, source) -> {
+                        if (menu != null && location != null && source != null) {
+                            try {
+                                coordinators
+                                        .editorObjectLifecycle()
+                                        .semantic()
+                                        .publishObserved(
+                                                dev.turboism.sdk.cubism.event.CubismOperation.OPEN_CONTEXT_MENU,
+                                                dev.turboism.sdk.cubism.event.CubismOperationOrigin.HOST_UI,
+                                                Optional.of(location.name()));
+                            } catch (Throwable failure) {
+                                dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(failure);
+                            }
+                        }
+                        return delegateHandler.augment(menu, location, source);
+                    };
             parameterPointMenuHandler = candidate.parameterPointMenuHandler(editorUiGeneration);
         }
         coordinators.editorUiLifecycle().ready(editorUiGeneration, providers.readyFamilies());
@@ -168,6 +218,7 @@ final class HostConnectionBinding {
      * @return the first failure of the pass, or a successful outcome
      */
     HostSessionCoordinators.Outcome release() {
+        dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.disconnectAuthoringRuntime();
         final HostSessionCoordinators.Outcome detached = coordinators.detachHostSurfaces();
         final HostAdapterConnection connection;
         final dev.turboism.ui.workspace.WorkspaceHostProvider workspaceProvider;

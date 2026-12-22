@@ -102,28 +102,4 @@ final class PermissionCheckedGlue implements dev.turboism.sdk.cubism.model.Glue 
         facade.requireModelWrite("glue.setDrawableB");
         delegate.setDrawableB(id);
     }
-
-    @Override
-    public dev.turboism.sdk.cubism.model.FloatSequence weightsA() {
-        facade.requireModelRead("glue.weightsA");
-        return delegate.weightsA();
-    }
-
-    @Override
-    public dev.turboism.sdk.cubism.model.FloatSequence weightsB() {
-        facade.requireModelRead("glue.weightsB");
-        return delegate.weightsB();
-    }
-
-    @Override
-    public void setWeightsA(final float[] weights) {
-        facade.requireModelWrite("glue.setWeightsA");
-        delegate.setWeightsA(Objects.requireNonNull(weights, "weights"));
-    }
-
-    @Override
-    public void setWeightsB(final float[] weights) {
-        facade.requireModelWrite("glue.setWeightsB");
-        delegate.setWeightsB(Objects.requireNonNull(weights, "weights"));
-    }
 }

@@ -1,8 +1,8 @@
 package dev.turboism.adapter.cubism.optimization.modelupdate.incremental;
 
+import dev.turboism.adapter.cubism.optimization.ExternalMutationVersion;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.modelupdate.DrawableFormDigest;
-import dev.turboism.adapter.cubism.optimization.modelupdate.ModelUpdateSkipBridge;
 import dev.turboism.adapter.cubism.optimization.modelupdate.incremental.IncrementalUpdateTarget.Dep;
 import dev.turboism.core.io.Sha256;
 import dev.turboism.core.reflect.HostHandles;
@@ -28,7 +28,6 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.LongAdder;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
@@ -182,6 +181,7 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
     private volatile byte[] previousDigest, previousInputs, currentInputs;
     private volatile boolean previousNarrowed;
     private volatile Properties installedProperties;
+    private boolean mutationVersionAcquired;
     private volatile Map<Object, List<Object>> childMap;
     private volatile Object childMapModel;
 
@@ -322,7 +322,10 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
                     || properties.containsKey(STATS_PROPERTY)) {
                 throw new IllegalStateException("incremental update slots occupied");
             }
+            boolean installed = false;
             try {
+                ExternalMutationVersion.acquire(properties);
+                mutationVersionAcquired = true;
                 properties.put(BEGIN_PROPERTY, beginCallback);
                 properties.put(END_PROPERTY, endCallback);
                 properties.put(MARK_PROPERTY, markCallback);
@@ -332,15 +335,21 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
                 properties.put(STATS_PROPERTY, statistics);
                 installedProperties = properties;
                 active.set(true);
-            } catch (RuntimeException | Error failure) {
-                properties.remove(BEGIN_PROPERTY, beginCallback);
-                properties.remove(END_PROPERTY, endCallback);
-                properties.remove(MARK_PROPERTY, markCallback);
-                properties.remove(DEFORM_PROPERTY, deformCallback);
-                properties.remove(FORM_PROPERTY, formCallback);
-                properties.remove(REINIT_PROPERTY, reinitCallback);
-                properties.remove(STATS_PROPERTY, statistics);
-                throw failure;
+                installed = true;
+            } finally {
+                if (!installed) {
+                    properties.remove(BEGIN_PROPERTY, beginCallback);
+                    properties.remove(END_PROPERTY, endCallback);
+                    properties.remove(MARK_PROPERTY, markCallback);
+                    properties.remove(DEFORM_PROPERTY, deformCallback);
+                    properties.remove(FORM_PROPERTY, formCallback);
+                    properties.remove(REINIT_PROPERTY, reinitCallback);
+                    properties.remove(STATS_PROPERTY, statistics);
+                    if (mutationVersionAcquired) {
+                        mutationVersionAcquired = false;
+                        ExternalMutationVersion.release(properties);
+                    }
+                }
             }
         }
         try {
@@ -528,8 +537,7 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
     }
 
     private static long readExternalMutationVersion() {
-        final Object slot = System.getProperties().get(ModelUpdateSkipBridge.MUTATION_VERSION_PROPERTY);
-        return slot instanceof AtomicLong counter ? counter.get() : 0L;
+        return ExternalMutationVersion.read();
     }
 
     /** Records an interpolated form instance; recorded means "parameters changed". */
@@ -933,6 +941,10 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
                 properties.remove(FORM_PROPERTY, formCallback);
                 properties.remove(REINIT_PROPERTY, reinitCallback);
                 properties.remove(STATS_PROPERTY, statistics);
+                if (mutationVersionAcquired) {
+                    mutationVersionAcquired = false;
+                    ExternalMutationVersion.release(properties);
+                }
             }
     }
 }

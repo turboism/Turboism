@@ -42,7 +42,7 @@ class McpRotationRigDomainTest {
         assertEquals(
                 McpOperationEffect.READ,
                 f.tools.registration(McpRotationRigDomain.PLAN).effect());
-        assertFalse(f.tools.registration(McpRotationRigDomain.PLAN).transactionEligible());
+        assertTrue(f.tools.registration(McpRotationRigDomain.PLAN).transactionEligible());
     }
 
     @Test

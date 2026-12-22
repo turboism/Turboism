@@ -95,34 +95,6 @@ public interface Glue {
         throw unavailable("Glue parameters");
     }
 
-    /** Returns the per-vertex weights on source ArtMesh A, each in {@code [0,1]}. */
-    default FloatSequence weightsA() {
-        throw unavailable("Glue vertex weights A");
-    }
-
-    /** Returns the per-vertex weights on destination ArtMesh B, each in {@code [0,1]}. */
-    default FloatSequence weightsB() {
-        throw unavailable("Glue vertex weights B");
-    }
-
-    /**
-     * Replaces the per-vertex weights on source ArtMesh A inside the native Undo envelope.
-     *
-     * @param weights per-vertex weight values in {@code [0,1]}
-     */
-    default void setWeightsA(final float[] weights) {
-        throw unavailable("Glue vertex-weight A editing");
-    }
-
-    /**
-     * Replaces the per-vertex weights on destination ArtMesh B inside the native Undo envelope.
-     *
-     * @param weights per-vertex weight values in {@code [0,1]}
-     */
-    default void setWeightsB(final float[] weights) {
-        throw unavailable("Glue vertex-weight B editing");
-    }
-
     private static UnsupportedOperationException unavailable(final String feature) {
         return new UnsupportedOperationException(feature + " is unavailable.");
     }

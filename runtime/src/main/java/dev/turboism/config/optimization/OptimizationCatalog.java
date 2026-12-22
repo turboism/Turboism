@@ -238,42 +238,6 @@ public final class OptimizationCatalog {
             "settings.optimization.matrix-scratch.tooltip",
             List.of());
 
-    public static final Optimization IMAGE_ARCHIVE_REUSE = new Optimization(
-            "imageArchiveReuse",
-            "image-archive-reuse",
-            Optimization.Access.PERSISTED_LAUNCHER,
-            List.of("turboism.optimization.imageArchiveReuse"),
-            List.of("TURBOISM_IMAGE_ARCHIVE_REUSE"),
-            Set.of("cubism.image-archive-reuse"),
-            Optional.of(new Optimization.Placement(SECTION_LEGACY, 128)),
-            "settings.optimization.image-archive-reuse",
-            "settings.optimization.image-archive-reuse.tooltip",
-            List.of());
-
-    public static final Optimization FLOAT_ARRAY_PARSE_CACHE = new Optimization(
-            "floatArrayParseCache",
-            "float-array-parse-cache",
-            Optimization.Access.PERSISTED_LAUNCHER,
-            List.of("turboism.optimization.floatArrayParseCache"),
-            List.of("TURBOISM_FLOAT_ARRAY_PARSE_CACHE"),
-            Set.of("cubism.float-array-parse-cache"),
-            Optional.of(new Optimization.Placement(SECTION_LEGACY, 129)),
-            "settings.optimization.float-array-parse-cache",
-            "settings.optimization.float-array-parse-cache.tooltip",
-            List.of());
-
-    public static final Optimization TEXTURE_UPLOAD_PREPARATION = new Optimization(
-            "textureUploadPreparation",
-            "texture-upload-preparation",
-            Optimization.Access.PERSISTED_LAUNCHER,
-            List.of("turboism.optimization.textureUploadPreparation"),
-            List.of("TURBOISM_TEXTURE_UPLOAD_PREPARATION"),
-            Set.of("cubism.texture-upload-preparation"),
-            Optional.of(new Optimization.Placement(SECTION_LEGACY, 127)),
-            "settings.optimization.texture-upload-preparation",
-            "settings.optimization.texture-upload-preparation.tooltip",
-            List.of());
-
     public static final Optimization WARP_POSITION_PROJECTION = new Optimization(
             "warpPositionProjection",
             "warp-position-projection",
@@ -677,6 +641,71 @@ public final class OptimizationCatalog {
             "settings.optimization.runtime-export-acceleration.tooltip",
             List.of());
 
+    /**
+     * Legacy {@code HOST_RESOLVED} image archive reuse hook; collides with premain rewrites from
+     * {@link #MODEL_OPEN_ACCELERATION} and {@link #RUNTIME_EXPORT_ACCELERATION}.
+     */
+    public static final Optimization IMAGE_ARCHIVE_REUSE = new Optimization(
+            "imageArchiveReuse",
+            "image-archive-reuse",
+            Optimization.Access.PERSISTED_LAUNCHER,
+            List.of("turboism.optimization.imageArchiveReuse"),
+            List.of("TURBOISM_IMAGE_ARCHIVE_REUSE"),
+            Set.of("cubism.image-archive-reuse"),
+            Optional.of(new Optimization.Placement(SECTION_LEGACY, 128)),
+            "settings.optimization.image-archive-reuse",
+            "settings.optimization.image-archive-reuse.tooltip",
+            List.of(
+                    new Optimization.Relation(
+                            Optimization.Relation.Kind.CONFLICTS,
+                            MODEL_OPEN_ACCELERATION,
+                            "modelOpenAcceleration-enabled"),
+                    new Optimization.Relation(
+                            Optimization.Relation.Kind.CONFLICTS,
+                            RUNTIME_EXPORT_ACCELERATION,
+                            "runtimeExportAcceleration-enabled")));
+
+    /**
+     * Legacy {@code HOST_RESOLVED} float-array parse cache hook; collides with premain rewrites
+     * from {@link #MODEL_OPEN_ACCELERATION} and {@link #RUNTIME_EXPORT_ACCELERATION}.
+     */
+    public static final Optimization FLOAT_ARRAY_PARSE_CACHE = new Optimization(
+            "floatArrayParseCache",
+            "float-array-parse-cache",
+            Optimization.Access.PERSISTED_LAUNCHER,
+            List.of("turboism.optimization.floatArrayParseCache"),
+            List.of("TURBOISM_FLOAT_ARRAY_PARSE_CACHE"),
+            Set.of("cubism.float-array-parse-cache"),
+            Optional.of(new Optimization.Placement(SECTION_LEGACY, 129)),
+            "settings.optimization.float-array-parse-cache",
+            "settings.optimization.float-array-parse-cache.tooltip",
+            List.of(
+                    new Optimization.Relation(
+                            Optimization.Relation.Kind.CONFLICTS,
+                            MODEL_OPEN_ACCELERATION,
+                            "modelOpenAcceleration-enabled"),
+                    new Optimization.Relation(
+                            Optimization.Relation.Kind.CONFLICTS,
+                            RUNTIME_EXPORT_ACCELERATION,
+                            "runtimeExportAcceleration-enabled")));
+
+    /**
+     * Legacy {@code HOST_RESOLVED} texture upload preparation hook; collides with premain texture
+     * factory rewrites from {@link #MODEL_OPEN_ACCELERATION}.
+     */
+    public static final Optimization TEXTURE_UPLOAD_PREPARATION = new Optimization(
+            "textureUploadPreparation",
+            "texture-upload-preparation",
+            Optimization.Access.PERSISTED_LAUNCHER,
+            List.of("turboism.optimization.textureUploadPreparation"),
+            List.of("TURBOISM_TEXTURE_UPLOAD_PREPARATION"),
+            Set.of("cubism.texture-upload-preparation"),
+            Optional.of(new Optimization.Placement(SECTION_LEGACY, 127)),
+            "settings.optimization.texture-upload-preparation",
+            "settings.optimization.texture-upload-preparation.tooltip",
+            List.of(new Optimization.Relation(
+                    Optimization.Relation.Kind.CONFLICTS, MODEL_OPEN_ACCELERATION, "modelOpenAcceleration-enabled")));
+
     /** Speeds up interactive pan, zoom, and tile drag in the Texture Atlas Editor window. */
     public static final Optimization ATLAS_INTERACTIVE_RENDER = new Optimization(
             "atlasInteractiveRender",
@@ -809,9 +838,6 @@ public final class OptimizationCatalog {
             MESH_INTERPOLATION,
             SHADER_UNIFORM,
             MATRIX_SCRATCH,
-            IMAGE_ARCHIVE_REUSE,
-            FLOAT_ARRAY_PARSE_CACHE,
-            TEXTURE_UPLOAD_PREPARATION,
             WARP_POSITION_PROJECTION,
             REINIT_PAIR_ELISION,
             CLIP_MASK_DEDUPLICATION,
@@ -841,6 +867,9 @@ public final class OptimizationCatalog {
             MESH_EDIT_ACCELERATION,
             MODEL_OPEN_ACCELERATION,
             RUNTIME_EXPORT_ACCELERATION,
+            IMAGE_ARCHIVE_REUSE,
+            FLOAT_ARRAY_PARSE_CACHE,
+            TEXTURE_UPLOAD_PREPARATION,
             MEMORY_LEAK_MITIGATION,
             PSD_PASS_THROUGH_BLEND,
             CANVAS_COMPOSITE_ELISION,
@@ -1065,6 +1094,29 @@ public final class OptimizationCatalog {
     /** Returns persisted optimizations enabled by default in clean configs and Balanced. */
     public static List<Optimization> defaultEnabled() {
         return DEFAULT_ENABLED;
+    }
+
+    /**
+     * Returns {@code true} when either {@code first} or {@code second} declares a {@code CONFLICTS}
+     * relation targeting the other.
+     */
+    public static boolean conflicts(final Optimization first, final Optimization second) {
+        Objects.requireNonNull(first, "first");
+        Objects.requireNonNull(second, "second");
+        if (first.equals(second)) {
+            return false;
+        }
+        return declaresConflict(first, second) || declaresConflict(second, first);
+    }
+
+    private static boolean declaresConflict(final Optimization source, final Optimization target) {
+        for (final Optimization.Relation relation : source.relations()) {
+            if (relation.kind() == Optimization.Relation.Kind.CONFLICTS
+                    && relation.target().equals(target)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Returns persisted optimizations promoted from v0.70.2 default-off to current default-on. */

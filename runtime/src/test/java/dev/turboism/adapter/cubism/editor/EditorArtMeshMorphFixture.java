@@ -55,6 +55,7 @@ final class EditorArtMeshMorphFixture implements EditorAuthoringTransactionCoord
     boolean partialAdd, wrongSeed, doubleAdd;
     boolean forceNativeNull;
     boolean warpMode;
+    boolean rotationMode;
     int instanceUpdates, repaints;
     Runnable afterMutation = () -> {};
     Runnable afterRefresh = () -> {};
@@ -75,6 +76,49 @@ final class EditorArtMeshMorphFixture implements EditorAuthoringTransactionCoord
         source.grid.rows.put("base", List.of(new Row(new AccessKey(List.of()))));
         source.deformer = new Object();
         resolver = resolver("5.3.02", null, null);
+    }
+
+    void boundWarp() {
+        warpMode = true;
+        source.deformer = new Object();
+        resolver = resolver("5.3.02", null, null);
+    }
+
+    void rotationDeformer(final boolean bound) {
+        rotationMode = true;
+        if (!bound) {
+            source.grid.bindings.clear();
+            source.grid.rows.clear();
+            source.forms.clear();
+            source.forms.add(new NativeForm(source, "base", source.positions));
+            source.grid.rows.put("base", List.of(new Row(new AccessKey(List.of()))));
+        }
+        source.deformer = new Object();
+        resolver = resolver("5.3.02", null, null);
+    }
+
+    EditorRotationMorphState rotationState() {
+        return new EditorRotationMorphState(resolver, source, model, model);
+    }
+
+    void createRotationMorph(
+            String parameter, float key, Float opacity, dev.turboism.sdk.cubism.model.RotationDeformerForm form) {
+        EditorRotationMorphAccess.create(
+                resolver,
+                new dev.turboism.sdk.cubism.id.DeformerId("rot"),
+                () -> currentSource,
+                model,
+                model,
+                new dev.turboism.sdk.cubism.id.ParameterId("Param" + parameter),
+                key,
+                opacity,
+                form,
+                () -> {
+                    if (denyTransaction) throw new UnsupportedOperationException("no coordinator");
+                },
+                () -> coordinator.isCreatedTargetRestored(binding, source),
+                contribution -> coordinator.mutate(binding, contribution),
+                this::refreshNative);
     }
 
     EditorWarpMorphState warpState() {
@@ -221,7 +265,7 @@ final class EditorArtMeshMorphFixture implements EditorAuthoringTransactionCoord
         add.accept(method(M + "model.parameter-set", Model.class, "self"));
         add.accept(method(M + "parameter-set.parameters", Model.class, "parameters"));
         add.accept(method(M + "model-source.root-part", Model.class, "self"));
-        add.accept(method(M + "part-source.children", Model.class, "children"));
+        add.accept(method(M + "part-source.children", PartContainer.class, "children"));
         add.accept(method(M + "parameter.source", Definition.class, "self"));
         add.accept(method(M + "parameter.value", Definition.class, "value"));
         for (String name : List.of("guid", "id", "name", "minimum", "maximum", "repeat"))
@@ -291,7 +335,8 @@ final class EditorArtMeshMorphFixture implements EditorAuthoringTransactionCoord
         add.accept(StaticSelector.classSelector(M + "undo-listener.class", name(Listener.class)));
         add.accept(StaticSelector.classSelector(M + "art-mesh.class", name(Mesh.class)));
         add.accept(StaticSelector.classSelector(M + "art-mesh-source.class", name(Source.class)));
-        add.accept(method(M + "model-source.all-art-meshes", Model.class, "children"));
+        add.accept(StaticSelector.classSelector(M + "part-source.class", name(PartContainer.class)));
+        add.accept(method(M + "model-source.all-art-meshes", Model.class, "allArtMeshes"));
         add.accept(method(M + "model.all-art-meshes", Model.class, "meshes"));
         add.accept(method(M + "art-mesh.source", Mesh.class, "source"));
         add.accept(method(M + "parameter-controllable-source.id", Source.class, "id"));
@@ -335,6 +380,38 @@ final class EditorArtMeshMorphFixture implements EditorAuthoringTransactionCoord
                     dev.turboism.mapping.verification.selector.EditorObjectWriteSelectorContract.WARP_REQUIRED_ALIASES)
                 s.putIfAbsent(alias, method(alias, Unused.class, "fail"));
         }
+        if (rotationMode) {
+            add.accept(method(M + "deformer-source.guid", Source.class, "guid"));
+            add.accept(method(M + "rotation-source.base-angle", Source.class, "baseAngle"));
+            add.accept(method(M + "rotation-source.keyforms", Source.class, "forms"));
+            add.accept(method(M + "rotation-form.angle", NativeForm.class, "angle"));
+            add.accept(method(M + "rotation-form.origin-x", NativeForm.class, "originX"));
+            add.accept(method(M + "rotation-form.origin-y", NativeForm.class, "originY"));
+            add.accept(method(M + "rotation-form.scale", NativeForm.class, "scale"));
+            add.accept(method(M + "rotation-form.reflect-x", NativeForm.class, "reflectX"));
+            add.accept(method(M + "rotation-form.reflect-y", NativeForm.class, "reflectY"));
+            add.accept(method(M + "rotation-form.set-angle", NativeForm.class, "setAngle", float.class));
+            add.accept(method(M + "rotation-form.set-origin-x", NativeForm.class, "setOriginX", float.class));
+            add.accept(method(M + "rotation-form.set-origin-y", NativeForm.class, "setOriginY", float.class));
+            add.accept(method(M + "rotation-form.set-scale", NativeForm.class, "setScale", float.class));
+            add.accept(method(M + "rotation-form.set-reflect-x", NativeForm.class, "setReflectX", boolean.class));
+            add.accept(method(M + "rotation-form.set-reflect-y", NativeForm.class, "setReflectY", boolean.class));
+            add.accept(method(M + "deformer-form.opacity", NativeForm.class, "opacity"));
+            add.accept(method(M + "deformer-form.set-opacity", NativeForm.class, "setOpacity", float.class));
+            add.accept(method(M + "deformer-form.multiply-color", NativeForm.class, "multiply"));
+            add.accept(method(M + "deformer-form.screen-color", NativeForm.class, "screen"));
+            add.accept(method(H + "deformer-form.source", NativeForm.class, "source"));
+            add.accept(method(M + "parameter-controllable.calculated-form", DeformerInstance.class, "calculated"));
+            add.accept(method(M + "parameter-controllable.interpolated-form", DeformerInstance.class, "interpolated"));
+            add.accept(method(M + "deformer.current-keyform", DeformerInstance.class, "currentKeyform"));
+            add.accept(method(M + "model-source.default-keyform-locked", Model.class, "defaultKeyformLocked"));
+            for (String alias :
+                    dev.turboism.mapping.verification.selector.EditorRotationAuthoringSelectorContract.READ_ALIASES)
+                s.putIfAbsent(alias, method(alias, Unused.class, "fail"));
+            for (String alias :
+                    dev.turboism.mapping.verification.selector.EditorObjectWriteSelectorContract
+                            .ROTATION_REQUIRED_ALIASES) s.putIfAbsent(alias, method(alias, Unused.class, "fail"));
+        }
         final var legacy = new HashSet<>(EditorObjectReadSelectorContract.REQUIRED_ALIASES);
         legacy.addAll(EditorHistoryReadSelectorContract.REQUIRED_ALIASES);
         for (String alias : legacy) s.putIfAbsent(alias, method(alias, Unused.class, "fail"));
@@ -349,6 +426,16 @@ final class EditorArtMeshMorphFixture implements EditorAuthoringTransactionCoord
             caps.addAll(dev.turboism.mapping.verification.selector.EditorWarpAuthoringSelectorContract.CAPABILITY_IDS);
             caps.add(
                     dev.turboism.mapping.verification.selector.EditorWarpAuthoringSelectorContract.WRITE_CAPABILITY_ID);
+        }
+        if (rotationMode) {
+            caps.addAll(
+                    dev.turboism.mapping.verification.selector.EditorRotationAuthoringSelectorContract.CAPABILITY_IDS);
+            caps.add(
+                    dev.turboism.mapping.verification.selector.EditorRotationAuthoringSelectorContract
+                            .WRITE_CAPABILITY_ID);
+            caps.add(
+                    dev.turboism.mapping.verification.selector.EditorDefaultKeyformLockReadSelectorContract
+                            .CAPABILITY_ID);
         }
         caps.remove(missingCapability);
         return TestVerifiedResolvers.create(
@@ -374,7 +461,86 @@ final class EditorArtMeshMorphFixture implements EditorAuthoringTransactionCoord
         }
     }
 
-    public static final class Extended {}
+    public interface PartContainer {
+        List<Object> children();
+    }
+
+    public static final class PartNode implements PartContainer {
+        final List<Object> children = new ArrayList<>();
+
+        PartNode(final Object... initial) {
+            children.addAll(List.of(initial));
+        }
+
+        @Override
+        public List<Object> children() {
+            return children;
+        }
+    }
+
+    public static final class DeformerInstance {
+        NativeForm calculated;
+        NativeForm interpolated;
+        NativeForm currentKeyform;
+
+        public NativeForm calculated() {
+            return calculated;
+        }
+
+        public NativeForm interpolated() {
+            return interpolated;
+        }
+
+        public NativeForm currentKeyform() {
+            return currentKeyform;
+        }
+    }
+
+    public static final class Extended {
+        int setupCalls;
+        int updateCalls;
+        int undoRecorded;
+        int undoApplied;
+        int redoApplied;
+        final ExtendedHandler handler = new ExtendedHandler(this);
+
+        public void setupFormStructure(final boolean a, final boolean b) {
+            setupCalls++;
+        }
+
+        public void updateInterpolatedForms(final boolean a) {
+            updateCalls++;
+        }
+
+        public ExtendedHandler getHandler() {
+            return handler;
+        }
+    }
+
+    public static final class ExtendedHandler {
+        final Extended owner;
+
+        ExtendedHandler(final Extended owner) {
+            this.owner = owner;
+        }
+
+        public void a(final Group group, final String label, final boolean flag) {
+            owner.undoRecorded++;
+            group.add(
+                    new Undo() {
+                        @Override
+                        public void undo() {
+                            owner.undoApplied++;
+                        }
+
+                        @Override
+                        public void redo() {
+                            owner.redoApplied++;
+                        }
+                    },
+                    true);
+        }
+    }
 
     public record Guid(String value) {}
 
@@ -483,6 +649,8 @@ final class EditorArtMeshMorphFixture implements EditorAuthoringTransactionCoord
         float[] positions;
         int order = 500;
         float opacity = 1;
+        float angle = 0f, originX = 0f, originY = 0f, scale = 1f;
+        boolean reflectX = false, reflectY = false;
         Color multiply = new Color(1, 1, 1, 1), screen = new Color(0, 0, 0, 1);
         String name = "form", notes, coordinate = "Canvas";
 
@@ -496,6 +664,12 @@ final class EditorArtMeshMorphFixture implements EditorAuthoringTransactionCoord
             final var f = new NativeForm(source, guid.value(), positions);
             f.order = order;
             f.opacity = opacity;
+            f.angle = angle;
+            f.originX = originX;
+            f.originY = originY;
+            f.scale = scale;
+            f.reflectX = reflectX;
+            f.reflectY = reflectY;
             f.multiply = multiply;
             f.screen = screen;
             f.name = name;
@@ -508,6 +682,12 @@ final class EditorArtMeshMorphFixture implements EditorAuthoringTransactionCoord
             positions = f.positions.clone();
             order = f.order;
             opacity = f.opacity;
+            angle = f.angle;
+            originX = f.originX;
+            originY = f.originY;
+            scale = f.scale;
+            reflectX = f.reflectX;
+            reflectY = f.reflectY;
             multiply = f.multiply;
             screen = f.screen;
             name = f.name;
@@ -572,6 +752,78 @@ final class EditorArtMeshMorphFixture implements EditorAuthoringTransactionCoord
             f.afterMutation.run();
         }
 
+        public float angle() {
+            return angle;
+        }
+
+        public float originX() {
+            return originX;
+        }
+
+        public float originY() {
+            return originY;
+        }
+
+        public float scale() {
+            return scale;
+        }
+
+        public boolean reflectX() {
+            return reflectX;
+        }
+
+        public boolean reflectY() {
+            return reflectY;
+        }
+
+        public void setAngle(final float value) {
+            edt();
+            angle = value;
+            final var f = CURRENT.get();
+            f.mutations++;
+            f.afterMutation.run();
+        }
+
+        public void setOriginX(final float value) {
+            edt();
+            originX = value;
+            final var f = CURRENT.get();
+            f.mutations++;
+            f.afterMutation.run();
+        }
+
+        public void setOriginY(final float value) {
+            edt();
+            originY = value;
+            final var f = CURRENT.get();
+            f.mutations++;
+            f.afterMutation.run();
+        }
+
+        public void setScale(final float value) {
+            edt();
+            scale = value;
+            final var f = CURRENT.get();
+            f.mutations++;
+            f.afterMutation.run();
+        }
+
+        public void setReflectX(final boolean value) {
+            edt();
+            reflectX = value;
+            final var f = CURRENT.get();
+            f.mutations++;
+            f.afterMutation.run();
+        }
+
+        public void setReflectY(final boolean value) {
+            edt();
+            reflectY = value;
+            final var f = CURRENT.get();
+            f.mutations++;
+            f.afterMutation.run();
+        }
+
         public void setOrder(final int value) {
             edt();
             this.order = value;
@@ -618,7 +870,9 @@ final class EditorArtMeshMorphFixture implements EditorAuthoringTransactionCoord
         }
 
         public boolean canAdd(final Definition p, final float value) {
-            return (CURRENT.get().warpMode ? Math.abs(value) > p.epsilon : value > p.epsilon)
+            return Math.abs(value - p.defaultValue) > p.epsilon
+                    && value >= p.minimum
+                    && value <= p.maximum
                     && targets.stream()
                             .noneMatch(t ->
                                     t.parameterGuid().equals(p.guid()) && Math.abs(t.value() - value) <= p.epsilon);
@@ -636,6 +890,7 @@ final class EditorArtMeshMorphFixture implements EditorAuthoringTransactionCoord
         final List<Object> extensions = new ArrayList<>();
         float[] positions = {8, 8, 264, 8, 264, 136, 8, 136};
         Model model;
+        float baseAngle = 0f;
         boolean locked;
         Object deformer, extended;
 
@@ -649,6 +904,10 @@ final class EditorArtMeshMorphFixture implements EditorAuthoringTransactionCoord
                                 new Coordinate(grid.bindings.get(0), i / 3 - 1),
                                 new Coordinate(grid.bindings.get(1), i % 3 - 1))))));
             }
+        }
+
+        public float baseAngle() {
+            return baseAngle;
         }
 
         public int row() {
@@ -718,9 +977,11 @@ final class EditorArtMeshMorphFixture implements EditorAuthoringTransactionCoord
         }
     }
 
-    public static final class Model {
+    public static final class Model implements PartContainer {
         final Source source;
         final List<Definition> parameters = new ArrayList<>();
+        final List<Object> rootChildren = new ArrayList<>();
+        boolean defaultKeyformLocked;
         Mesh mesh;
 
         Model(final Source source) {
@@ -728,6 +989,7 @@ final class EditorArtMeshMorphFixture implements EditorAuthoringTransactionCoord
             parameters.addAll(source.grid.bindings);
             parameters.add(new Definition("m", true));
             parameters.add(new Definition("n", true));
+            rootChildren.add(source);
             mesh = new Mesh(source);
         }
 
@@ -739,8 +1001,17 @@ final class EditorArtMeshMorphFixture implements EditorAuthoringTransactionCoord
             return parameters;
         }
 
-        public List<Source> children() {
+        @Override
+        public List<Object> children() {
+            return rootChildren;
+        }
+
+        public List<Source> allArtMeshes() {
             return List.of(source);
+        }
+
+        public boolean defaultKeyformLocked() {
+            return defaultKeyformLocked;
         }
 
         public List<Mesh> meshes() {
@@ -889,19 +1160,33 @@ final class EditorArtMeshMorphFixture implements EditorAuthoringTransactionCoord
                     .sorted(java.util.Comparator.comparingDouble(t -> t.value()))
                     .toList();
             final NativeForm base = source.forms.get(source.grid.bindings.isEmpty() ? 0 : 4);
-            NativeForm left = base, right = base;
-            float lo = 0, ratio = 0;
+            var knots = new ArrayList<java.util.Map.Entry<Float, NativeForm>>();
+            knots.add(java.util.Map.entry(p.defaultValue, base));
             for (Target target : targets) {
-                right = source.forms.stream()
+                NativeForm tf = source.forms.stream()
                         .filter(v -> v.guid.equals(target.formGuid()))
                         .findFirst()
                         .orElseThrow();
-                if (key <= target.value()) {
-                    ratio = (key - lo) / (target.value() - lo);
-                    break;
+                knots.add(java.util.Map.entry(target.value(), tf));
+            }
+            knots.sort(java.util.Comparator.comparingDouble(java.util.Map.Entry::getKey));
+            NativeForm left = base, right = base;
+            float ratio = 0f;
+            if (key <= knots.get(0).getKey()) {
+                left = right = knots.get(0).getValue();
+            } else if (key >= knots.get(knots.size() - 1).getKey()) {
+                left = right = knots.get(knots.size() - 1).getValue();
+            } else {
+                for (int i = 1; i < knots.size(); i++) {
+                    if (key <= knots.get(i).getKey()) {
+                        left = knots.get(i - 1).getValue();
+                        right = knots.get(i).getValue();
+                        float lo = knots.get(i - 1).getKey();
+                        float hi = knots.get(i).getKey();
+                        ratio = (key - lo) / (hi - lo);
+                        break;
+                    }
                 }
-                lo = target.value();
-                left = right;
             }
             final float[] expected = new float[base.positions.length];
             for (int i = 0; i < expected.length; i++) {

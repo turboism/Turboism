@@ -1,6 +1,7 @@
 package dev.turboism.bootstrap;
 
 import dev.turboism.adapter.cubism.optimization.animation.AnimationAccelerationBridge;
+import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
 import dev.turboism.adapter.cubism.optimization.clipmask.ClipMaskDeduplicationBridge;
 import dev.turboism.adapter.cubism.optimization.clipmask.ClipMaskScissorBridge;
 import dev.turboism.adapter.cubism.optimization.composite.CanvasCompositeElisionTarget;
@@ -63,7 +64,7 @@ final class DeclarativeHooks {
     private static final int PHYSICS_VIEWER_PROTOCOL = 4;
 
     /** Why a requested {@code mesaGlThread} without deferred checks can still hurt Mesa-only hosts. */
-    private static final String MESA_ONLY_RISK =
+    static final String MESA_ONLY_RISK =
             "; requested mesaGlThread lacks deferred checks; Mesa-only performance may regress";
 
     private static final List<DeclarativeHook> ALL = List.of(
@@ -275,19 +276,23 @@ final class DeclarativeHooks {
                                 return Outcome.refused(seamFailure);
                             }
                         }
-                        final boolean standalone = !seamPublished;
                         try {
                             final InstallContext context = InstallContext.of(environment);
                             if (!VerifiedDeferredGlErrorCheckInstaller.admitted(context)) {
                                 reporter.warn("deferred=INACTIVE reason=admission-refused" + MESA_ONLY_RISK);
                                 return Outcome.refused(VerifiedInstall.ADMISSION_REFUSED);
                             }
+                            final boolean standalone = !seamPublished
+                                    && !NativeOptimizationPolicy.uniformSeamExpected(environment, context);
                             final VerifiedDeferredGlErrorCheckInstaller installer =
                                     new VerifiedDeferredGlErrorCheckInstaller(context, standalone);
                             installer.install();
-                            reporter.info("deferred=ACTIVE targets=" + installer.targetDescription() + " mode="
-                                    + (standalone ? "standalone" : "composed"));
+                            reporter.infoAfterWeave(() -> "deferred=ACTIVE targets=" + installer.targetDescription()
+                                    + " mode=" + (standalone ? "standalone" : "composed"));
                             return Outcome.installed(installer);
+                        } catch (VerifiedDeferredGlErrorCheckInstaller.SeamRefusalException refusal) {
+                            reporter.warn("deferred=INACTIVE reason=" + refusal.reason() + MESA_ONLY_RISK);
+                            return Outcome.refused(refusal.reason());
                         } catch (Exception | Error failure) {
                             reporter.warn("deferred=INACTIVE reason=installation-failed" + MESA_ONLY_RISK);
                             throw failure;
@@ -490,6 +495,20 @@ final class DeclarativeHooks {
                     .withPreference(NativeOptimizationPolicy.overridden(
                             AnimationAccelerationBridge.VALIDATION_PROPERTY,
                             NativeOptimizationPolicy::warpDeformEditAccelerationEnabled)),
+            DeclarativeHook.of(OptimizationCatalog.ANIMATION_BAKING, (environment, reporter) -> {
+                        final InstallContext context = InstallContext.of(environment);
+                        if (!VerifiedAnimationBakingInstaller.admitted(context)) {
+                            return Outcome.refused(VerifiedInstall.ADMISSION_REFUSED);
+                        }
+                        final VerifiedAnimationBakingInstaller installer =
+                                new VerifiedAnimationBakingInstaller(context);
+                        installer.install();
+                        reporter.info("animationBaking=ACTIVE");
+                        return Outcome.installed(installer);
+                    })
+                    .withPreference(NativeOptimizationPolicy.overridden(
+                            AnimationBakingBridge.VALIDATION_PROPERTY,
+                            NativeOptimizationPolicy::animationBakingEnabled)),
             DeclarativeHook.of(
                             OptimizationCatalog.WARP_DEFORM_EDIT_ACCELERATION,
                             OptimizationCatalog.WARP_DEFORM_EDIT_ACCELERATION
@@ -696,6 +715,10 @@ final class DeclarativeHooks {
         static DeclarativeHook verified(
                 final Optimization optimization, final Function<InstallContext, VerifiedHookInstaller> installer) {
             return of(optimization, (environment, reporter) -> {
+                final var relation = environment.plan().relationRefusal(optimization);
+                if (relation.isPresent()) {
+                    return Outcome.refused(relation.get().reasonCode());
+                }
                 final long contextStartedAt = System.nanoTime();
                 final InstallContext context = InstallContext.of(environment);
                 HookInstallCostProbe.recordStep("contextMs", System.nanoTime() - contextStartedAt);

@@ -24,6 +24,7 @@ final class NativeArtMeshTargetAdapter implements TemporaryDeformContext.ArtMesh
     private static final String HOST_EDITABLE_FORM = hostSymbol("editableForm");
     private static final String HOST_MOVE_CANVAS_METHOD = hostSymbol("moveCanvasMethod");
     private static final String GUID_CLASS = "com.live2d.type.Guid";
+    private static final String TRANSFORM_INTERFACE = "com.live2d.doc.selection.ITransformBetweenLocalAndCanvas";
     private static final String GVECTOR2_CLASS = "com.live2d.graphics3d.type.GVector2";
     private static final String SET_UPDATED_FLAG_METHOD = "setUpdatedFlag";
     private static final String LOG_COMPONENT = "temporary-deform";
@@ -167,10 +168,8 @@ final class NativeArtMeshTargetAdapter implements TemporaryDeformContext.ArtMesh
                             .getMethod(HOST_EDITABLE_FORM, guidClass, boolean.class)
                             .invoke(actionContext, guid, false);
                     if (editableForm != null) {
-                        final List<?> editableRefs = (List<?>) editableForm
-                                .getClass()
-                                .getMethod("getAllPointRefEx", model.getClass())
-                                .invoke(editableForm, model);
+                        final Method getAllPointRefEx = resolveGetAllPointRefEx(editableForm.getClass());
+                        final List<?> editableRefs = (List<?>) getAllPointRefEx.invoke(editableForm, model);
                         if (editableRefs != null) {
                             return editableRefs;
                         }
@@ -181,6 +180,15 @@ final class NativeArtMeshTargetAdapter implements TemporaryDeformContext.ArtMesh
             }
         }
         return (List<?>) artMesh.getClass().getMethod("getAllPointRefEx").invoke(artMesh);
+    }
+
+    private Method resolveGetAllPointRefEx(final Class<?> formClass) throws NoSuchMethodException {
+        try {
+            final Class<?> transformInterface = Class.forName(TRANSFORM_INTERFACE, false, hostLoader);
+            return formClass.getMethod("getAllPointRefEx", transformInterface);
+        } catch (ClassNotFoundException | NoSuchMethodException fallback) {
+            return formClass.getMethod("getAllPointRefEx", model.getClass());
+        }
     }
 
     private void propagateModelChanges() throws ReflectiveOperationException {

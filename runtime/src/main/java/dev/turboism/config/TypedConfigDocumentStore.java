@@ -5,6 +5,7 @@ import dev.turboism.core.io.DurableWriteException;
 import dev.turboism.core.io.PrivateAclSupport;
 import dev.turboism.core.io.PublishGuard;
 import dev.turboism.core.io.Sha256;
+import dev.turboism.core.io.StrictUtf8;
 import dev.turboism.core.io.WriteOptions;
 import dev.turboism.home.AnchoredDirectoryTree;
 import dev.turboism.persistence.config.StoredDocument;
@@ -12,9 +13,7 @@ import dev.turboism.persistence.config.TypedConfigDocumentCodec;
 import dev.turboism.sdk.storage.StoragePath;
 import dev.turboism.sdk.storage.StorageRoot;
 import java.io.IOException;
-import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
-import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryStream;
 import java.nio.file.FileAlreadyExistsException;
@@ -23,6 +22,8 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.attribute.AclEntry;
 import java.nio.file.attribute.AclFileAttributeView;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.nio.file.attribute.FileTime;
 import java.nio.file.attribute.PosixFileAttributeView;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
@@ -33,6 +34,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -65,6 +67,7 @@ final class TypedConfigDocumentStore {
             WriteOptions.DEFAULT.withPermissions(WriteOptions.Permissions.OWNER_ONLY);
 
     private final Path root;
+    private final ConcurrentHashMap<String, CachedDocument> documentCache = new ConcurrentHashMap<>();
 
     TypedConfigDocumentStore(final Path root) throws IOException {
         this.root = AnchoredDirectoryTree.anchor(root);
@@ -74,21 +77,40 @@ final class TypedConfigDocumentStore {
     }
 
     Optional<StoredDocument> read(final String relativePath) throws IOException {
-        final Path path = resolve(relativePath, false);
-        if (!Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {
-            return Optional.empty();
-        }
-        final byte[] bytes = readDocumentBytes(path);
         try {
-            final String text = StandardCharsets.UTF_8
-                    .newDecoder()
-                    .onMalformedInput(CodingErrorAction.REPORT)
-                    .onUnmappableCharacter(CodingErrorAction.REPORT)
-                    .decode(ByteBuffer.wrap(bytes))
-                    .toString();
-            return Optional.of(TypedConfigDocumentCodec.decode(text));
+            final Path path = resolve(relativePath, false);
+            if (!Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {
+                documentCache.remove(relativePath);
+                return Optional.empty();
+            }
+            final BasicFileAttributes attributes =
+                    Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            if (!attributes.isRegularFile()) {
+                throw new IOException("typed config path is not a regular file");
+            }
+            if (attributes.size() > MAX_DOCUMENT_BYTES) {
+                throw new IOException("typed config document exceeds size limit");
+            }
+            final FileFingerprint fingerprint = FileFingerprint.from(attributes);
+            final CachedDocument cached = documentCache.get(relativePath);
+            if (cached != null && cached.fingerprint().equals(fingerprint)) {
+                return Optional.of(cached.document());
+            }
+            final byte[] bytes = readDocumentBytes(path);
+            final String text = StrictUtf8.decodeStrict(bytes);
+            final StoredDocument document = TypedConfigDocumentCodec.decode(text);
+            if (attributes.size() == bytes.length) {
+                documentCache.put(relativePath, new CachedDocument(fingerprint, document));
+            } else {
+                documentCache.remove(relativePath);
+            }
+            return Optional.of(document);
         } catch (CharacterCodingException exception) {
+            documentCache.remove(relativePath);
             throw new IOException("typed config document is not valid UTF-8", exception);
+        } catch (IOException | RuntimeException failure) {
+            documentCache.remove(relativePath);
+            throw failure;
         }
     }
 
@@ -98,8 +120,32 @@ final class TypedConfigDocumentStore {
         if (bytes.length > MAX_DOCUMENT_BYTES) {
             throw new IOException("typed config document exceeds size limit");
         }
-        writeFileAtomic(target, bytes);
+        try {
+            writeFileAtomic(target, bytes);
+        } catch (IOException | RuntimeException failure) {
+            documentCache.remove(relativePath);
+            throw failure;
+        }
+        try {
+            final BasicFileAttributes attributes =
+                    Files.readAttributes(target, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            if (attributes.isRegularFile() && attributes.size() == bytes.length) {
+                documentCache.put(relativePath, new CachedDocument(FileFingerprint.from(attributes), document));
+            } else {
+                documentCache.remove(relativePath);
+            }
+        } catch (IOException ignored) {
+            documentCache.remove(relativePath);
+        }
     }
+
+    private record FileFingerprint(FileTime lastModifiedTime, long size, Object fileKey) {
+        private static FileFingerprint from(final BasicFileAttributes attributes) {
+            return new FileFingerprint(attributes.lastModifiedTime(), attributes.size(), attributes.fileKey());
+        }
+    }
+
+    private record CachedDocument(FileFingerprint fingerprint, StoredDocument document) {}
 
     /**
      * Captures the bytes a document holds on disk right now as the recovery point that must exist
@@ -223,7 +269,7 @@ final class TypedConfigDocumentStore {
         if (bytes.length > MAX_DOCUMENT_BYTES) {
             throw new IOException("typed config document exceeds size limit");
         }
-        if (bytes.length >= 3 && bytes[0] == (byte) 0xEF && bytes[1] == (byte) 0xBB && bytes[2] == (byte) 0xBF) {
+        if (StrictUtf8.hasBom(bytes)) {
             throw new IOException("typed config document must not contain a BOM");
         }
         return bytes;

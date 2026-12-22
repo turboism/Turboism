@@ -23,10 +23,18 @@ final class McpKeyformWritePlan {
             List<ArtMeshKeyformValues> values)
             implements Plan {}
 
-    record Warp(WarpAuthoringSnapshot before, WarpAuthoringSnapshot after, List<WarpKeyformPositions> edits)
+    record Warp(
+            WarpAuthoringSnapshot before,
+            WarpAuthoringSnapshot after,
+            List<WarpKeyformPositions> edits,
+            List<WarpKeyformValues> values)
             implements Plan {}
 
-    record Rotation(RotationAuthoringSnapshot before, RotationAuthoringSnapshot after, List<RotationKeyformForm> edits)
+    record Rotation(
+            RotationAuthoringSnapshot before,
+            RotationAuthoringSnapshot after,
+            List<RotationKeyformForm> edits,
+            List<RotationKeyformValues> values)
             implements Plan {}
 
     static Plan prepare(Object snapshot, Object rawEdits) {
@@ -167,7 +175,10 @@ final class McpKeyformWritePlan {
     private static Warp warp(WarpAuthoringSnapshot before, List<?> raw) {
         var grid = grid(before);
         var edits = new ArrayList<WarpKeyformPositions>();
+        var values = new ArrayList<WarpKeyformValues>();
         var replacements = new HashMap<String, List<Point2>>();
+        var opacities = new HashMap<String, Float>();
+        var tuples = new LinkedHashMap<String, List<WarpAuthoringSnapshot.Coordinate>>();
         var existing = new HashMap<String, WarpAuthoringSnapshot.Form>();
         before.forms().forEach(f -> existing.put(f.formGuid(), f));
         int total = 0;
@@ -175,40 +186,65 @@ final class McpKeyformWritePlan {
             if (!(value instanceof Map<?, ?> candidate)) throw new IllegalArgumentException("Invalid warp edit");
             boolean hasFull = candidate.containsKey("controlPoints"),
                     hasDeltas = candidate.containsKey("controlPointDeltas"),
-                    hasOverrides = candidate.containsKey("controlPointOverrides");
+                    hasOverrides = candidate.containsKey("controlPointOverrides"),
+                    hasOpacity = candidate.containsKey("opacity");
             if (hasFull && (hasDeltas || hasOverrides))
                 throw new IllegalArgumentException(
                         "Specify either controlPoints or controlPointDeltas/controlPointOverrides");
-            if (!hasFull && !hasDeltas && !hasOverrides)
+            if (!hasFull && !hasDeltas && !hasOverrides && !hasOpacity)
                 throw new IllegalArgumentException(
-                        "Warp edit requires controlPoints, controlPointDeltas, or controlPointOverrides");
+                        "Warp edit requires controlPoints, controlPointDeltas, controlPointOverrides, or opacity");
             var keys = new ArrayList<>(List.of("formGuid", "coordinates"));
             if (hasFull) keys.add("controlPoints");
             if (hasDeltas) keys.add("controlPointDeltas");
             if (hasOverrides) keys.add("controlPointOverrides");
+            if (hasOpacity) keys.add("opacity");
             var edit = fields(value, keys.toArray(String[]::new));
             var coordinates = coordinates(edit.get("coordinates"));
             String guid = grid.target(edit, coordinates);
             if (!existing.containsKey(guid)) throw new IllegalArgumentException("Missing stored form");
-            final List<Point2> points;
-            if (hasFull) {
-                points = points(edit.get("controlPoints"));
-                if (points.size() != ((long) before.rows() + 1) * ((long) before.columns() + 1))
-                    throw new IllegalArgumentException("Wrong control point count");
-            } else {
-                points = applyPartialPoints(
-                        existing.get(guid).controlPoints(),
-                        hasOverrides ? edit.get("controlPointOverrides") : null,
-                        hasDeltas ? edit.get("controlPointDeltas") : null);
+            var coordList = coordinates.entrySet().stream()
+                    .map(c -> new WarpAuthoringSnapshot.Coordinate(c.getKey(), c.getValue()))
+                    .toList();
+            tuples.put(guid, coordList);
+            if (hasFull || hasDeltas || hasOverrides) {
+                final List<Point2> points;
+                if (hasFull) {
+                    points = points(edit.get("controlPoints"));
+                    if (points.size() != ((long) before.rows() + 1) * ((long) before.columns() + 1))
+                        throw new IllegalArgumentException("Wrong control point count");
+                } else {
+                    points = applyPartialPoints(
+                            existing.get(guid).controlPoints(),
+                            hasOverrides ? edit.get("controlPointOverrides") : null,
+                            hasDeltas ? edit.get("controlPointDeltas") : null);
+                }
+                total = pointBudget(total, points.size());
+                replacements.put(guid, points);
             }
-            total = pointBudget(total, points.size());
-            replacements.put(guid, points);
-            edits.add(new WarpKeyformPositions(
-                    coordinates.entrySet().stream()
-                            .map(c -> new WarpAuthoringSnapshot.Coordinate(c.getKey(), c.getValue()))
-                            .toList(),
-                    guid,
-                    points));
+            if (hasOpacity) {
+                float requestedOpacity = opacity(edit.get("opacity"));
+                float old = existing.get(guid)
+                        .opacity()
+                        .orElseThrow(() -> new UnsupportedOperationException("Stored ordinary opacity is unknown"));
+                if (old < 0 || old > 1) throw new UnsupportedOperationException("Unsupported stored ordinary opacity");
+                opacities.put(guid, requestedOpacity);
+            }
+        }
+        for (var entry : tuples.entrySet()) {
+            String guid = entry.getKey();
+            var old = existing.get(guid);
+            if (!replacements.isEmpty()) {
+                edits.add(new WarpKeyformPositions(
+                        entry.getValue(), guid, replacements.getOrDefault(guid, old.controlPoints())));
+            }
+            if (!opacities.isEmpty()) {
+                values.add(new WarpKeyformValues(
+                        entry.getValue(),
+                        guid,
+                        Optional.ofNullable(replacements.get(guid)),
+                        Optional.ofNullable(opacities.get(guid))));
+            }
         }
         var after = new WarpAuthoringSnapshot(
                 before.deformerId(),
@@ -220,9 +256,13 @@ final class McpKeyformWritePlan {
                 before.cells(),
                 before.forms().stream()
                         .map(f -> new WarpAuthoringSnapshot.Form(
-                                f.formGuid(), replacements.getOrDefault(f.formGuid(), f.controlPoints())))
+                                f.formGuid(),
+                                replacements.getOrDefault(f.formGuid(), f.controlPoints()),
+                                opacities.containsKey(f.formGuid())
+                                        ? Optional.of(opacities.get(f.formGuid()))
+                                        : f.opacity()))
                         .toList());
-        return new Warp(before, after, List.copyOf(edits));
+        return new Warp(before, after, List.copyOf(edits), List.copyOf(values));
     }
 
     static List<Point2> applyPartialPoints(final List<Point2> base, final Object rawOverrides, final Object rawDeltas) {
@@ -270,23 +310,55 @@ final class McpKeyformWritePlan {
     private static Rotation rotation(RotationAuthoringSnapshot before, List<?> raw) {
         var grid = grid(before);
         var edits = new ArrayList<RotationKeyformForm>();
+        var values = new ArrayList<RotationKeyformValues>();
         var replacements = new HashMap<String, RotationDeformerForm>();
-        var existing = new HashMap<String, RotationDeformerForm>();
-        before.forms().forEach(f -> existing.put(f.formGuid(), f.value()));
+        var opacities = new HashMap<String, Float>();
+        var tuples = new LinkedHashMap<String, List<RotationAuthoringSnapshot.Coordinate>>();
+        var existing = new HashMap<String, RotationAuthoringSnapshot.Form>();
+        before.forms().forEach(f -> existing.put(f.formGuid(), f));
         for (Object value : raw) {
-            var edit = fields(value, "formGuid", "coordinates", "form");
+            if (!(value instanceof Map<?, ?> candidate)) throw new IllegalArgumentException("Invalid rotation edit");
+            boolean hasForm = candidate.containsKey("form"), hasOpacity = candidate.containsKey("opacity");
+            if (!hasForm && !hasOpacity) throw new IllegalArgumentException("Rotation edit requires form or opacity");
+            var keys = new ArrayList<>(List.of("formGuid", "coordinates"));
+            if (hasForm) keys.add("form");
+            if (hasOpacity) keys.add("opacity");
+            var edit = fields(value, keys.toArray(String[]::new));
             var coordinates = coordinates(edit.get("coordinates"));
             String guid = grid.target(edit, coordinates);
             var previous = existing.get(guid);
             if (previous == null) throw new IllegalArgumentException("Missing stored form");
-            var replacement = applyPartialRotationForm(previous, edit.get("form"));
-            replacements.put(guid, replacement);
-            edits.add(new RotationKeyformForm(
+            tuples.put(
+                    guid,
                     coordinates.entrySet().stream()
                             .map(c -> new RotationAuthoringSnapshot.Coordinate(c.getKey(), c.getValue()))
-                            .toList(),
-                    guid,
-                    replacement));
+                            .toList());
+            if (hasForm) {
+                var replacement = applyPartialRotationForm(previous.value(), edit.get("form"));
+                replacements.put(guid, replacement);
+            }
+            if (hasOpacity) {
+                float requestedOpacity = opacity(edit.get("opacity"));
+                float old = previous.opacity()
+                        .orElseThrow(() -> new UnsupportedOperationException("Stored ordinary opacity is unknown"));
+                if (old < 0 || old > 1) throw new UnsupportedOperationException("Unsupported stored ordinary opacity");
+                opacities.put(guid, requestedOpacity);
+            }
+        }
+        for (var entry : tuples.entrySet()) {
+            String guid = entry.getKey();
+            var old = existing.get(guid);
+            if (!replacements.isEmpty()) {
+                edits.add(
+                        new RotationKeyformForm(entry.getValue(), guid, replacements.getOrDefault(guid, old.value())));
+            }
+            if (!opacities.isEmpty()) {
+                values.add(new RotationKeyformValues(
+                        entry.getValue(),
+                        guid,
+                        Optional.ofNullable(replacements.get(guid)),
+                        Optional.ofNullable(opacities.get(guid))));
+            }
         }
         var after = new RotationAuthoringSnapshot(
                 before.deformerId(),
@@ -296,9 +368,13 @@ final class McpKeyformWritePlan {
                 before.cells(),
                 before.forms().stream()
                         .map(f -> new RotationAuthoringSnapshot.Form(
-                                f.formGuid(), replacements.getOrDefault(f.formGuid(), f.value())))
+                                f.formGuid(),
+                                replacements.getOrDefault(f.formGuid(), f.value()),
+                                opacities.containsKey(f.formGuid())
+                                        ? Optional.of(opacities.get(f.formGuid()))
+                                        : f.opacity()))
                         .toList());
-        return new Rotation(before, after, List.copyOf(edits));
+        return new Rotation(before, after, List.copyOf(edits), List.copyOf(values));
     }
 
     static RotationDeformerForm applyPartialRotationForm(final RotationDeformerForm existing, final Object rawForm) {

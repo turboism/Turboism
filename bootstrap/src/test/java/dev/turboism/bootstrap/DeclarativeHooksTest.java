@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.optimization.animation.AnimationAccelerationBridge;
+import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
 import dev.turboism.adapter.cubism.optimization.clipmask.ClipMaskDeduplicationBridge;
 import dev.turboism.adapter.cubism.optimization.composite.CanvasCompositeElisionTransformer;
 import dev.turboism.adapter.cubism.optimization.drag.EditDragResponsivenessBridge;
@@ -94,6 +95,8 @@ final class DeclarativeHooksTest {
                     true,
                     "false",
                     false),
+            new GateCase("verified-animation-baking", AnimationBakingBridge.VALIDATION_PROPERTY, false, "true", true),
+            new GateCase("verified-animation-baking", AnimationBakingBridge.VALIDATION_PROPERTY, true, "false", false),
             new GateCase(
                     "verified-edit-drag-responsiveness",
                     EditDragResponsivenessBridge.VALIDATION_PROPERTY,
@@ -243,6 +246,38 @@ final class DeclarativeHooksTest {
                 OptimizationCatalog.UNIFORM_LOCATION_CACHE.key(), true);
         install(UPLOAD_ELISION, uploads);
         assertEquals("uniformLocationCache-enabled", reason(OptimizationCatalog.UPLOAD_ELISION));
+
+        final Map<String, Boolean> collidingLegacy = Map.of(
+                OptimizationCatalog.MODEL_OPEN_ACCELERATION.key(), true,
+                OptimizationCatalog.RUNTIME_EXPORT_ACCELERATION.key(), true,
+                OptimizationCatalog.IMAGE_ARCHIVE_REUSE.key(), true,
+                OptimizationCatalog.FLOAT_ARRAY_PARSE_CACHE.key(), true,
+                OptimizationCatalog.TEXTURE_UPLOAD_PREPARATION.key(), true);
+        install("verified-image-archive-reuse", collidingLegacy);
+        assertEquals("modelOpenAcceleration-enabled", reason(OptimizationCatalog.IMAGE_ARCHIVE_REUSE));
+        assertFalse(dev.turboism.adapter.cubism.optimization.image.ImageArchiveReuseBridge.enabledByPreference());
+
+        install("verified-float-array-parse-cache", collidingLegacy);
+        assertEquals("modelOpenAcceleration-enabled", reason(OptimizationCatalog.FLOAT_ARRAY_PARSE_CACHE));
+        assertFalse(dev.turboism.adapter.cubism.optimization.serialization.FloatArrayParseBridge.enabledByPreference());
+
+        install("verified-texture-upload-preparation", collidingLegacy);
+        assertEquals("modelOpenAcceleration-enabled", reason(OptimizationCatalog.TEXTURE_UPLOAD_PREPARATION));
+        assertFalse(
+                dev.turboism.adapter.cubism.optimization.image.TextureUploadPreparationBridge.enabledByPreference());
+
+        final Map<String, Boolean> exportOnlyLegacy = Map.of(
+                OptimizationCatalog.MODEL_OPEN_ACCELERATION.key(), false,
+                OptimizationCatalog.RUNTIME_EXPORT_ACCELERATION.key(), true,
+                OptimizationCatalog.IMAGE_ARCHIVE_REUSE.key(), true,
+                OptimizationCatalog.FLOAT_ARRAY_PARSE_CACHE.key(), true);
+        install("verified-image-archive-reuse", exportOnlyLegacy);
+        assertEquals("runtimeExportAcceleration-enabled", reason(OptimizationCatalog.IMAGE_ARCHIVE_REUSE));
+        assertFalse(dev.turboism.adapter.cubism.optimization.image.ImageArchiveReuseBridge.enabledByPreference());
+
+        install("verified-float-array-parse-cache", exportOnlyLegacy);
+        assertEquals("runtimeExportAcceleration-enabled", reason(OptimizationCatalog.FLOAT_ARRAY_PARSE_CACHE));
+        assertFalse(dev.turboism.adapter.cubism.optimization.serialization.FloatArrayParseBridge.enabledByPreference());
     }
 
     private static DeclarativeHooks.DeclarativeHook entry(final String key) {

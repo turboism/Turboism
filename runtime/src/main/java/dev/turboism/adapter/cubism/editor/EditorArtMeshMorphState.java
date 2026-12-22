@@ -2,24 +2,31 @@ package dev.turboism.adapter.cubism.editor;
 
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorArtMeshMorphSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorObjectReadSelectorContract;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot;
-import dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot.Coordinate;
 import dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot.Form;
 import dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot.MorphKey;
 import dev.turboism.sdk.cubism.model.Point2;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
+import java.util.Set;
 import javax.swing.SwingUtilities;
 
 /** Native references never escape this package; values include the observable protection domain. */
 final class EditorArtMeshMorphState {
+    final Object source;
+    final Object parentDeformer;
+    final Object parentPart;
     final ArtMeshAuthoringSnapshot snapshot;
     final Map<String, Attributes> attributes;
     final Map<String, Parameter> parameters;
@@ -28,12 +35,16 @@ final class EditorArtMeshMorphState {
     final Map<String, Object> formObjects;
     final List<Object> targetObjects;
     final List<Object> extensions;
+    final List<Object> constraintEntries;
     final Object formList;
     final Object targetList;
     final Object targetSet;
     final Object constraints;
 
     private EditorArtMeshMorphState(
+            final Object source,
+            final Object parentDeformer,
+            final Object parentPart,
             final ArtMeshAuthoringSnapshot snapshot,
             final Map<String, Attributes> attributes,
             final Map<String, Parameter> parameters,
@@ -42,10 +53,14 @@ final class EditorArtMeshMorphState {
             final Map<String, Object> formObjects,
             final List<Object> targetObjects,
             final List<Object> extensions,
+            final List<Object> constraintEntries,
             final Object formList,
             final Object targetList,
             final Object targetSet,
             final Object constraints) {
+        this.source = source;
+        this.parentDeformer = parentDeformer;
+        this.parentPart = parentPart;
         this.snapshot = snapshot;
         this.attributes = Map.copyOf(attributes);
         this.parameters = Map.copyOf(parameters);
@@ -54,6 +69,7 @@ final class EditorArtMeshMorphState {
         this.formObjects = Map.copyOf(formObjects);
         this.targetObjects = List.copyOf(targetObjects);
         this.extensions = List.copyOf(extensions);
+        this.constraintEntries = List.copyOf(constraintEntries);
         this.formList = formList;
         this.targetList = targetList;
         this.targetSet = targetSet;
@@ -88,17 +104,15 @@ final class EditorArtMeshMorphState {
         requireAuthorized(r);
         if (Boolean.TRUE.equals(
                         call(r, "cubism.editor-model.parameter-controllable-source.locked-in-hierarchy", source))
-                || call(r, "cubism.editor-model.parameter-controllable-source.target-deformer-source", source) != null
                 || call(r, "cubism.editor-model.parameter-controllable-source.extended-morph-set", source) != null)
             throw unsupported();
+        final Object parentDeformer =
+                call(r, "cubism.editor-model.parameter-controllable-source.target-deformer-source", source);
         final Object root = call(r, "cubism.editor-model.model-source.root-part", modelSource);
-        if (list(call(r, "cubism.editor-model.part-source.children", root)).stream()
-                .noneMatch(child -> child == source)) throw unsupported();
+        final Object parentPart = findParentPart(r, root, source);
+        if (parentPart == null) throw unsupported();
         final List<Object> extensions =
                 list(call(r, "cubism.editor-model.parameter-controllable-source.extensions", source));
-        for (final Object extension : extensions) {
-            if (r.isInstance("cubism.editor-model.extended-interpolation.class", extension)) throw unsupported();
-        }
         final Object forms = call(r, "cubism.editor-model.art-mesh-source.keyforms", source);
         final Object set = call(r, "cubism.editor-model.parameter-controllable.morph-target-set", source);
         if (call(r, "cubism.editor-model.morph-target-set.owner", set) != source) throw unsupported();
@@ -107,8 +121,8 @@ final class EditorArtMeshMorphState {
                 || !Boolean.FALSE.equals(call(r, "cubism.editor-model.native-list.immutable", targets)))
             throw unsupported();
         final Object constraints = call(r, "cubism.editor-model.morph-target-set.constraints", set);
-        if (!list(call(r, "cubism.editor-model.morph-constraints.entries", constraints))
-                .isEmpty()) throw unsupported();
+        final List<Object> constraintEntries =
+                list(call(r, "cubism.editor-model.morph-constraints.entries", constraints));
         final var snapshot = new EditorArtMeshAuthoringReadAccess(r).read(id, source);
         final var attributes = new LinkedHashMap<String, Attributes>();
         final var formObjects = new LinkedHashMap<String, Object>();
@@ -167,6 +181,9 @@ final class EditorArtMeshMorphState {
             if (call(r, "cubism.editor-model.morph-target.owner", target) != source) throw unsupported();
         }
         return new EditorArtMeshMorphState(
+                source,
+                parentDeformer,
+                parentPart,
                 snapshot,
                 attributes,
                 parameters,
@@ -175,27 +192,49 @@ final class EditorArtMeshMorphState {
                 formObjects,
                 targetObjects,
                 extensions,
+                constraintEntries,
                 forms,
                 targets,
                 set,
                 constraints);
     }
 
+    private static Object findParentPart(final VerifiedMemberResolver r, final Object rootPart, final Object target) {
+        if (rootPart == null) return null;
+        final var visited = Collections.newSetFromMap(new IdentityHashMap<Object, Boolean>());
+        final var queue = new ArrayDeque<Object>();
+        queue.add(rootPart);
+        visited.add(rootPart);
+        final boolean canCheckPartClass = r.authorizesFeature(
+                EditorObjectReadSelectorContract.ADAPTER_SLICE_ID,
+                EditorObjectReadSelectorContract.CAPABILITY_ID,
+                Set.of("cubism.editor-model.part-source.class"));
+        while (!queue.isEmpty()) {
+            final Object part = queue.poll();
+            for (final Object child : list(call(r, "cubism.editor-model.part-source.children", part))) {
+                if (child == target) return part;
+                if (child != null
+                        && visited.add(child)
+                        && ((canCheckPartClass && r.isInstance("cubism.editor-model.part-source.class", child))
+                                || rootPart.getClass().isInstance(child))) {
+                    queue.add(child);
+                }
+            }
+        }
+        return null;
+    }
+
     /** Admission is stricter than recovery: a partial add may leave a temporary orphan form. */
     String validateDomain(final String parameterGuid) {
         parameter(parameterGuid);
-        final var defaults = snapshot.axes().stream()
-                .map(axis -> new Coordinate(axis.parameterGuid(), axis.defaultValue()))
-                .toList();
-        final String base =
-                EditorArtMeshKeyformAccess.select(snapshot, defaults).formGuid();
+        final String base = EditorArtMeshKeyformAccess.selectMorphDomainBase(snapshot);
         final Map<String, Integer> refs = new HashMap<>();
         snapshot.cells().forEach(cell -> refs.merge(cell.formGuid(), 1, Integer::sum));
         final Map<String, List<Float>> keys = new HashMap<>();
         for (final MorphKey key : snapshot.morphKeys()) {
             final Parameter definition = parameter(key.parameterGuid());
             final float value = key.keyValue().orElseThrow(EditorArtMeshMorphState::unsupported);
-            validateKey(value, definition.epsilon());
+            validateKey(value, definition);
             final var prior = keys.computeIfAbsent(key.parameterGuid(), ignored -> new ArrayList<>());
             if (prior.stream().anyMatch(other -> Math.abs(other - value) <= definition.epsilon())) throw unsupported();
             prior.add(value);
@@ -210,20 +249,27 @@ final class EditorArtMeshMorphState {
         final Parameter p = parameters.get(guid);
         if (p == null) throw new NoSuchElementException("morph parameter GUID does not exist");
         if (!p.morph()
-                || p.repeat()
-                || p.minimum() != 0f
-                || p.defaultValue() != 0f
-                || p.maximum() != 1f
+                || !Float.isFinite(p.minimum())
+                || !Float.isFinite(p.defaultValue())
+                || !Float.isFinite(p.maximum())
+                || !Float.isFinite(p.epsilon())
+                || p.minimum() >= p.maximum()
+                || p.defaultValue() < p.minimum()
+                || p.defaultValue() > p.maximum()
                 || p.epsilon() < 0f
-                || p.epsilon() >= 1f
+                || p.epsilon() >= (p.maximum() - p.minimum())
                 || snapshot.axes().stream()
                         .anyMatch(axis -> axis.parameterGuid().equals(guid))) throw unsupported();
         return p;
     }
 
-    static void validateKey(final float key, final float epsilon) {
-        if (!Float.isFinite(key) || key <= epsilon || key > 1f) {
-            throw new IllegalArgumentException("morph key must be a non-basic value in (epsilon, 1]");
+    static void validateKey(final float key, final Parameter p) {
+        if (!Float.isFinite(key)
+                || key < p.minimum()
+                || key > p.maximum()
+                || Math.abs(key - p.defaultValue()) <= p.epsilon()) {
+            throw new IllegalArgumentException(
+                    "morph key must be within parameter range and distinct from default value");
         }
     }
 
@@ -245,11 +291,15 @@ final class EditorArtMeshMorphState {
     }
 
     boolean sameBindings(final EditorArtMeshMorphState other) {
-        return formList == other.formList
+        return source == other.source
+                && parentDeformer == other.parentDeformer
+                && parentPart == other.parentPart
+                && formList == other.formList
                 && targetList == other.targetList
                 && targetSet == other.targetSet
                 && constraints == other.constraints
                 && identities(extensions, other.extensions)
+                && identities(constraintEntries, other.constraintEntries)
                 && objectMap(parameterObjects, other.parameterObjects)
                 && parameters.equals(other.parameters);
     }
@@ -313,11 +363,15 @@ final class EditorArtMeshMorphState {
     /** Independent absolute seed: blendable fields interpolate; the new form keeps the base coordinate type. */
     Seed seed(final String parameterGuid, final float key, final String baseGuid) {
         final var knots = new ArrayList<Knot>();
-        knots.add(new Knot(0f, form(baseGuid)));
+        knots.add(new Knot(parameter(parameterGuid).defaultValue(), form(baseGuid)));
         snapshot.morphKeys().stream()
                 .filter(k -> k.parameterGuid().equals(parameterGuid))
                 .forEach(k -> knots.add(new Knot(k.keyValue().orElseThrow(), form(k.formGuid()))));
         knots.sort(Comparator.comparingDouble(Knot::key));
+        if (key <= knots.get(0).key()) {
+            final Form first = knots.get(0).form();
+            return seedBetween(first, first, 0f, baseGuid);
+        }
         for (int i = 1; i < knots.size(); i++) {
             final Knot lo = knots.get(i - 1), hi = knots.get(i);
             if (key <= hi.key()) {

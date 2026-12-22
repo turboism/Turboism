@@ -33,12 +33,6 @@ final class SessionGlues implements Glues {
     }
 
     @Override
-    public Glue create(final String name, final ArtMeshId drawableA, final ArtMeshId drawableB) {
-        return host.guarded(
-                generation, () -> new SessionGlue(host, generation, delegate.create(name, drawableA, drawableB)));
-    }
-
-    @Override
     public void remove(final Glue glue) {
         host.guardedVoid(generation, () -> delegate.remove(host.unwrapGlue(generation, glue)));
     }
@@ -138,25 +132,5 @@ final class SessionGlue implements Glue {
     @Override
     public void setDrawableB(final ArtMeshId id) {
         host.guardedVoid(generation, () -> delegate.setDrawableB(id));
-    }
-
-    @Override
-    public dev.turboism.sdk.cubism.model.FloatSequence weightsA() {
-        return new SessionFloatSequence(host, generation, host.guarded(generation, delegate::weightsA));
-    }
-
-    @Override
-    public dev.turboism.sdk.cubism.model.FloatSequence weightsB() {
-        return new SessionFloatSequence(host, generation, host.guarded(generation, delegate::weightsB));
-    }
-
-    @Override
-    public void setWeightsA(final float[] weights) {
-        host.guardedVoid(generation, () -> delegate.setWeightsA(weights));
-    }
-
-    @Override
-    public void setWeightsB(final float[] weights) {
-        host.guardedVoid(generation, () -> delegate.setWeightsB(weights));
     }
 }

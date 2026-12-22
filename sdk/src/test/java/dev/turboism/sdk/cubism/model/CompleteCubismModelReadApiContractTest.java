@@ -18,7 +18,6 @@ class CompleteCubismModelReadApiContractTest {
         assertMethods(
                 CubismModel.class,
                 "animationDocuments",
-                "artPaths",
                 "autoYure",
                 "canvas",
                 "currentModelInstance",
@@ -85,9 +84,7 @@ class CompleteCubismModelReadApiContractTest {
                 "setAlphaComposition",
                 "setDefaultOrder",
                 "setEditColor",
-                "setEnableDrawOrderGroup",
                 "setId",
-                "setInvertClippingMask",
                 "setLocked",
                 "setMaskIds",
                 "setMultiplyColor",
@@ -97,7 +94,6 @@ class CompleteCubismModelReadApiContractTest {
                 "setScreenColor",
                 "setShortName",
                 "setSketch",
-                "setUseOffscreen",
                 "setVisible",
                 "shortName",
                 "sketch",
@@ -255,6 +251,7 @@ class CompleteCubismModelReadApiContractTest {
                 "evaluationSnapshot",
                 "setCurrentKeyformCanvasPositions",
                 "setOrdinaryKeyformPositions",
+                "setOrdinaryKeyformValues",
                 "morphSnapshot",
                 "createOpacityMorphKeyform",
                 "createMorphKeyform");
@@ -265,7 +262,12 @@ class CompleteCubismModelReadApiContractTest {
                 "replaceForm",
                 "setBaseAngle",
                 "authoringSnapshot",
-                "setOrdinaryKeyformForms");
+                "evaluationSnapshot",
+                "setOrdinaryKeyformForms",
+                "setOrdinaryKeyformValues",
+                "morphSnapshot",
+                "createOpacityMorphKeyform",
+                "createMorphKeyform");
         assertMethods(
                 Glue.class,
                 "drawableA",
@@ -282,11 +284,7 @@ class CompleteCubismModelReadApiContractTest {
                 "setDrawableB",
                 "setId",
                 "setIntensity",
-                "setName",
-                "setWeightsA",
-                "setWeightsB",
-                "weightsA",
-                "weightsB");
+                "setName");
         assertMethods(
                 ParameterBindingBatchOperations.class,
                 "invert",
@@ -369,7 +367,13 @@ class CompleteCubismModelReadApiContractTest {
                         .getMethod("setOrdinaryKeyformPositions", ArtMeshAuthoringSnapshot.class, java.util.List.class)
                         .getReturnType());
         assertMethods(
-                ArtMeshKeyform.class, "coordinates", "snapshot", "defaultKeyform", "setPositions", "setDrawOrder");
+                ArtMeshKeyform.class,
+                "coordinates",
+                "snapshot",
+                "defaultKeyform",
+                "setPositions",
+                "setDrawOrder",
+                "setOpacity");
         assertEquals(
                 ArtMeshMorphKeyform.class,
                 Drawable.class

@@ -557,6 +557,14 @@ final class SessionWarpDeformer implements WarpDeformer {
             List<dev.turboism.sdk.cubism.model.WarpKeyformPositions> edits) {
         host.guardedVoid(generation, () -> delegate.setOrdinaryKeyformPositions(expected, edits));
     }
+
+    @Override
+    public void setOrdinaryKeyformValues(
+            dev.turboism.sdk.cubism.model.WarpAuthoringSnapshot expected,
+            List<dev.turboism.sdk.cubism.model.WarpKeyformValues> edits) {
+        final var input = List.copyOf(edits);
+        host.guardedVoid(generation, () -> delegate.setOrdinaryKeyformValues(expected, input));
+    }
 }
 
 final class SessionRotationDeformers implements RotationDeformers {
@@ -793,9 +801,41 @@ final class SessionRotationDeformer implements RotationDeformer {
     }
 
     @Override
+    public dev.turboism.sdk.cubism.model.RotationEvaluationSnapshot evaluationSnapshot() {
+        return host.guarded(generation, delegate::evaluationSnapshot);
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.model.RotationMorphSnapshot morphSnapshot() {
+        return host.guarded(generation, delegate::morphSnapshot);
+    }
+
+    @Override
+    public void createOpacityMorphKeyform(
+            final dev.turboism.sdk.cubism.id.ParameterId parameter, final float key, final float opacity) {
+        host.guardedVoid(generation, () -> delegate.createOpacityMorphKeyform(parameter, key, opacity));
+    }
+
+    @Override
+    public void createMorphKeyform(
+            final dev.turboism.sdk.cubism.id.ParameterId parameter,
+            final float key,
+            final RotationDeformerForm absoluteForm) {
+        host.guardedVoid(generation, () -> delegate.createMorphKeyform(parameter, key, absoluteForm));
+    }
+
+    @Override
     public void setOrdinaryKeyformForms(
             dev.turboism.sdk.cubism.model.RotationAuthoringSnapshot expected,
             List<dev.turboism.sdk.cubism.model.RotationKeyformForm> edits) {
         host.guardedVoid(generation, () -> delegate.setOrdinaryKeyformForms(expected, List.copyOf(edits)));
+    }
+
+    @Override
+    public void setOrdinaryKeyformValues(
+            dev.turboism.sdk.cubism.model.RotationAuthoringSnapshot expected,
+            List<dev.turboism.sdk.cubism.model.RotationKeyformValues> edits) {
+        final var input = List.copyOf(edits);
+        host.guardedVoid(generation, () -> delegate.setOrdinaryKeyformValues(expected, input));
     }
 }

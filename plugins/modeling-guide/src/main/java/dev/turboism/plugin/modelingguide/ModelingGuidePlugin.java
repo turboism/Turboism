@@ -1,5 +1,6 @@
 package dev.turboism.plugin.modelingguide;
 
+import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
 import dev.turboism.sdk.cubism.guide.GuideId;
@@ -32,6 +33,9 @@ import java.util.concurrent.atomic.AtomicLong;
 public final class ModelingGuidePlugin implements TurboismPlugin {
 
     static final String BUTTON_ID = "modeling-guide.direction-constraint";
+    static final String RESET_ANGLES_ACTION_ID = "modeling-guide.reset-angles";
+
+    private static final String I18N_RESET_ANGLES = "action.reset_angles";
 
     private static final int BUTTON_ORDER = 30;
     private static final int STATE_OFF = 0;
@@ -81,6 +85,7 @@ public final class ModelingGuidePlugin implements TurboismPlugin {
             track(context.eventBus().subscribe(HistoryLifecycleEvent.After.class, this::onHistoryAfter));
             track(context.eventBus().subscribe(ProjectDocumentLifecycleEvent.After.class, this::onDocumentAfter));
             track(guideService.observe(this::onGuidesObserved));
+            registerResetAnglesAction();
             if (!cleanupRegistered) {
                 context.disposableScope().register(this::cleanupUi);
                 cleanupRegistered = true;
@@ -108,11 +113,6 @@ public final class ModelingGuidePlugin implements TurboismPlugin {
                 service.setDirectionConstraintEnabled(false);
             } catch (RuntimeException failure) {
                 logger.warn("Modeling guide constraint reset failed: " + failure.getMessage());
-            }
-            try {
-                service.resetGuideAngles();
-            } catch (RuntimeException failure) {
-                logger.warn("Modeling guide angle reset failed: " + failure.getMessage());
             }
         }
         closeTracked();
@@ -164,6 +164,53 @@ public final class ModelingGuidePlugin implements TurboismPlugin {
         } catch (RuntimeException failure) {
             logger.warn("Modeling guide registration cleanup failed: " + failure.getMessage());
         }
+    }
+
+    private void registerResetAnglesAction() {
+        final ActionRegistry actions = context == null ? null : context.actions();
+        if (actions == null) {
+            return;
+        }
+        final String label =
+                context.localization() != null ? context.localization().text(I18N_RESET_ANGLES) : "Reset Guide Angles";
+        try {
+            track(actions.register(
+                    RESET_ANGLES_ACTION_ID,
+                    ActionRegistry.Action.of(RESET_ANGLES_ACTION_ID, label, ignored -> resetGuideAnglesExplicitly())));
+        } catch (RuntimeException failure) {
+            logger.warn("Modeling guide reset action registration failed: " + failure.getMessage());
+        }
+    }
+
+    /** Explicitly resets all guide angles for the active model and persists the reset. */
+    void resetGuideAnglesExplicitly() {
+        if (!enabled.get() || context == null) {
+            return;
+        }
+        context.uiScheduler().runOnUiThread(() -> {
+            final ModelingGuideService service = guideService;
+            if (!enabled.get() || service == null || !service.isAvailable()) {
+                return;
+            }
+            applyingAngles = true;
+            try {
+                service.resetGuideAngles();
+            } catch (RuntimeException failure) {
+                logger.warn("Modeling guide angle reset failed: " + failure.getMessage());
+                return;
+            } finally {
+                applyingAngles = false;
+            }
+            final String modelId = activeModelId();
+            if (modelId != null) {
+                final List<ModelingGuide> live = service.guides();
+                loadedModelId = modelId;
+                anglesApplied = true;
+                observedGuidesForModel = !live.isEmpty();
+                reconcileLoaded(modelId, live);
+            }
+            logger.info("Modeling guide angles explicitly reset");
+        });
     }
 
     private void toggleConstraint() {

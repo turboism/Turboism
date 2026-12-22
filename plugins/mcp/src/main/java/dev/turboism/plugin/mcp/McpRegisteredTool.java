@@ -5,6 +5,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Function;
 
 /** One typed MCP registration with separate standalone and in-process invocation paths. */
 final class McpRegisteredTool {
@@ -12,6 +13,17 @@ final class McpRegisteredTool {
     @FunctionalInterface
     interface Handler {
         Map<String, Object> call(Map<String, Object> arguments);
+    }
+
+    /** Result of pre-EDT argument preparation: either a validated input or an early response envelope. */
+    sealed interface PrepareResult<P> {
+        record Ready<P>(P value) implements PrepareResult<P> {}
+
+        record Complete<P>(Map<String, Object> response) implements PrepareResult<P> {
+            public Complete {
+                Objects.requireNonNull(response, "response");
+            }
+        }
     }
 
     /** JSON-Pointer prefix that addresses a definition in the enclosing schema document root. */
@@ -99,8 +111,101 @@ final class McpRegisteredTool {
                 affinity,
                 transactionEligible,
                 Objects.requireNonNull(versionSupport, "versionSupport"),
-                isExactSchema(definition.get(OUTPUT_SCHEMA), 0, definitionsOf(definition.get(OUTPUT_SCHEMA))),
+                isExactSchema(
+                        definition.get(OUTPUT_SCHEMA),
+                        0,
+                        definitionsOf(definition.get(OUTPUT_SCHEMA)),
+                        new java.util.HashSet<>()),
                 checkedRaw,
+                standalone);
+    }
+
+    /**
+     * Registers a UI-thread tool split into a brief EDT snapshot phase and an off-EDT compute phase.
+     *
+     * <p>Standalone invocation keeps {@link McpExecutionAffinity#UI_THREAD} routing, runs only
+     * {@code snapshot} on the UI scheduler, checks cancellation via
+     * {@link McpRequestRegistry#throwIfCancelled()}, and executes {@code compute} on the calling
+     * MCP worker thread. In-process {@link #invokeRaw(Map)} executes both phases sequentially on
+     * the caller thread without re-enqueuing onto the UI scheduler.</p>
+     */
+    static <S> McpRegisteredTool typedUiSnapshot(
+            final Map<String, Object> publicDefinition,
+            final McpOperationEffect effect,
+            final boolean transactionEligible,
+            final McpVersionSupport versionSupport,
+            final McpExecutionBridge execution,
+            final Function<Map<String, Object>, S> snapshot,
+            final Function<S, Map<String, Object>> compute) {
+        return typedUiSnapshot(
+                publicDefinition,
+                effect,
+                transactionEligible,
+                versionSupport,
+                execution,
+                arguments -> new PrepareResult.Ready<>(arguments),
+                snapshot,
+                compute);
+    }
+
+    /**
+     * Registers a UI-thread tool split into pre-EDT argument preparation, a brief EDT snapshot
+     * phase, and an off-EDT compute phase.
+     *
+     * <p>When {@code prepare} returns {@link PrepareResult.Complete}, the standalone path returns
+     * that response immediately on the calling MCP worker thread without hopping to the UI thread.</p>
+     */
+    static <P, S> McpRegisteredTool typedUiSnapshot(
+            final Map<String, Object> publicDefinition,
+            final McpOperationEffect effect,
+            final boolean transactionEligible,
+            final McpVersionSupport versionSupport,
+            final McpExecutionBridge execution,
+            final Function<Map<String, Object>, PrepareResult<P>> prepare,
+            final Function<P, S> snapshot,
+            final Function<S, Map<String, Object>> compute) {
+        final Map<String, Object> definition = immutableDefinition(publicDefinition);
+        requiredText(definition, "name");
+        requiredText(definition, "title");
+        requiredText(definition, "description");
+        requiredSchema(definition, INPUT_SCHEMA);
+        requiredSchema(definition, OUTPUT_SCHEMA);
+        final McpExecutionBridge checkedExecution = Objects.requireNonNull(execution, "execution");
+        final Function<Map<String, Object>, PrepareResult<P>> checkedPrepare =
+                Objects.requireNonNull(prepare, "prepare");
+        final Function<P, S> checkedSnapshot = Objects.requireNonNull(snapshot, "snapshot");
+        final Function<S, Map<String, Object>> checkedCompute = Objects.requireNonNull(compute, "compute");
+        final Handler inProcess = arguments -> {
+            final PrepareResult<P> prepared = Objects.requireNonNull(checkedPrepare.apply(arguments), "prepared");
+            if (prepared instanceof PrepareResult.Complete<P> complete) {
+                return complete.response();
+            }
+            final P input = ((PrepareResult.Ready<P>) prepared).value();
+            return checkedCompute.apply(checkedSnapshot.apply(input));
+        };
+        final Handler standalone = arguments -> {
+            McpRequestRegistry.throwIfCancelled();
+            final PrepareResult<P> prepared = Objects.requireNonNull(checkedPrepare.apply(arguments), "prepared");
+            if (prepared instanceof PrepareResult.Complete<P> complete) {
+                return complete.response();
+            }
+            final P input = ((PrepareResult.Ready<P>) prepared).value();
+            final S captured = checkedExecution.ui(() -> checkedSnapshot.apply(input));
+            McpRequestRegistry.throwIfCancelled();
+            return checkedCompute.apply(captured);
+        };
+        return new McpRegisteredTool(
+                definition,
+                effect,
+                McpExecutionAffinity.UI_THREAD,
+                transactionEligible,
+                Objects.requireNonNull(versionSupport, "versionSupport"),
+                isExactSchema(
+                        definition.get(OUTPUT_SCHEMA),
+                        0,
+                        definitionsOf(definition.get(OUTPUT_SCHEMA)),
+                        new java.util.HashSet<>()),
+                inProcess,
                 standalone);
     }
 
@@ -201,21 +306,30 @@ final class McpRegisteredTool {
      *
      * @param definitions the enclosing document definitions, or {@code null} when none apply
      */
-    private static boolean isExactSchema(final Object value, final int depth, final Map<String, Object> definitions) {
+    private static boolean isExactSchema(
+            final Object value,
+            final int depth,
+            final Map<String, Object> definitions,
+            final java.util.Set<String> activeRefs) {
         if (!(value instanceof Map<?, ?> schema) || depth > MAX_SCHEMA_DEPTH) return false;
 
         if (schema.get("$ref") instanceof String pointer) {
-            return definitions != null
-                    && pointer.startsWith(DEFINITIONS_POINTER)
-                    && isExactSchema(
-                            definitions.get(pointer.substring(DEFINITIONS_POINTER.length())), depth + 1, definitions);
+            if (definitions == null || !pointer.startsWith(DEFINITIONS_POINTER)) return false;
+            final String key = pointer.substring(DEFINITIONS_POINTER.length());
+            if (!definitions.containsKey(key)) return false;
+            if (!activeRefs.add(key)) return true;
+            try {
+                return isExactSchema(definitions.get(key), depth + 1, definitions, activeRefs);
+            } finally {
+                activeRefs.remove(key);
+            }
         }
 
         final Object oneOf = schema.get("oneOf");
         if (oneOf instanceof java.util.List<?> alternatives) {
             return !alternatives.isEmpty()
                     && alternatives.stream()
-                            .allMatch(alternative -> isExactSchema(alternative, depth + 1, definitions));
+                            .allMatch(alternative -> isExactSchema(alternative, depth + 1, definitions, activeRefs));
         }
 
         final Object type = schema.get("type");
@@ -224,7 +338,7 @@ final class McpRegisteredTool {
             for (Object alternative : alternatives) {
                 final LinkedHashMap<Object, Object> narrowed = new LinkedHashMap<>(schema);
                 narrowed.put("type", alternative);
-                if (!isExactSchema(narrowed, depth + 1, definitions)) return false;
+                if (!isExactSchema(narrowed, depth + 1, definitions, activeRefs)) return false;
             }
             return true;
         }
@@ -234,13 +348,13 @@ final class McpRegisteredTool {
             final Object propertiesValue = schema.get("properties");
             if (!(propertiesValue instanceof Map<?, ?> properties)) return false;
             for (Object propertySchema : properties.values()) {
-                if (!isExactSchema(propertySchema, depth + 1, definitions)) return false;
+                if (!isExactSchema(propertySchema, depth + 1, definitions, activeRefs)) return false;
             }
             return true;
         }
 
         if ("array".equals(type) || schema.containsKey("items")) {
-            return isExactSchema(schema.get("items"), depth + 1, definitions);
+            return isExactSchema(schema.get("items"), depth + 1, definitions, activeRefs);
         }
 
         if (type instanceof String primitive) {

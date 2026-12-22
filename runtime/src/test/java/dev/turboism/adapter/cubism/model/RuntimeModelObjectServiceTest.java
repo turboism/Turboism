@@ -206,24 +206,24 @@ final class RuntimeModelObjectServiceTest {
         final MutableDrawable meshB = model.addDrawable("MeshB", "Mesh B", root);
         final RuntimeModelObjectService service = service(model, () -> true);
 
-        final var created = service.create(new ModelObjectCreateRequest.Glue("Seam Glue", meshA.id(), meshB.id()));
-        assertEquals(ModelObjectKind.GLUE, created.reference().kind());
-        assertEquals("Seam Glue", created.name());
-        assertTrue(service.list().stream().anyMatch(d -> d.reference().equals(created.reference())));
+        final var existing = model.addGlue("Glue1", "Seam Glue", meshA.id(), meshB.id());
+        final ModelObjectReference ref =
+                new ModelObjectReference(ModelObjectKind.GLUE, existing.id().value());
+        assertTrue(service.list().stream().anyMatch(d -> d.reference().equals(ref)));
 
-        final var renamed = service.rename(created.reference(), "Renamed Seam Glue");
+        final var renamed = service.rename(ref, "Renamed Seam Glue");
         assertEquals("Renamed Seam Glue", renamed.name());
 
         final ModelObjectOperationException reparentFailure = assertThrows(
                 ModelObjectOperationException.class,
                 () -> service.reparent(
-                        created.reference(),
+                        ref,
                         new ModelObjectReference(ModelObjectKind.PART, root.id().value()),
                         0));
         assertTrue(reparentFailure.getMessage().contains("Glue"));
 
-        service.delete(created.reference(), ModelObjectDeletePolicy.REJECT_REFERENCED);
-        assertFalse(model.contains(created.reference()));
+        service.delete(ref, ModelObjectDeletePolicy.REJECT_REFERENCED);
+        assertFalse(model.contains(ref));
     }
 
     @Test
@@ -387,6 +387,12 @@ final class RuntimeModelObjectServiceTest {
             return rotations;
         }
 
+        MutableGlue addGlue(final String id, final String name, final ArtMeshId a, final ArtMeshId b) {
+            final MutableGlue glue = new MutableGlue(id, name, a, b);
+            glues.values.add(glue);
+            return glue;
+        }
+
         @Override
         public Glues glues() {
             return glues;
@@ -406,19 +412,6 @@ final class RuntimeModelObjectServiceTest {
                         .filter(value -> value.id().equals(id))
                         .findFirst()
                         .orElseThrow(() -> new NoSuchElementException(id.value()));
-            }
-
-            @Override
-            public dev.turboism.sdk.cubism.model.Glue create(
-                    final String name, final ArtMeshId drawableA, final ArtMeshId drawableB) {
-                if (drawableA.equals(drawableB)) {
-                    throw new IllegalArgumentException("drawableA and drawableB must differ");
-                }
-                drawables.find(drawableA);
-                drawables.find(drawableB);
-                final MutableGlue created = new MutableGlue(next("Glue"), name, drawableA, drawableB);
-                values.add(created);
-                return created;
             }
 
             @Override

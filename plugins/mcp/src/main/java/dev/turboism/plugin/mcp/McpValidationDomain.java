@@ -62,7 +62,7 @@ final class McpValidationDomain {
                 definition(),
                 McpOperationEffect.READ,
                 McpExecutionAffinity.UI_THREAD,
-                false,
+                true,
                 McpVersionSupport.exact(
                         "cubism.editor-model.objects.read",
                         versions,
@@ -320,29 +320,25 @@ final class McpValidationDomain {
                 entry(
                         "outputSchema",
                         oneOf(
-                                linked(
-                                        entry("type", "object"),
-                                        entry(
-                                                "properties",
-                                                properties(
-                                                        entry("ok", constant(true)),
-                                                        entry("state", McpDocumentFileSchemas.state()),
-                                                        entry("kind", stringSchema()),
-                                                        entry("checks", array(stringSchema())),
-                                                        entry("checkedCount", nonNegativeInteger()),
-                                                        entry("totalFindings", nonNegativeInteger()),
-                                                        entry("verdict", enumSchema(List.of("PASS", "FINDINGS"))),
-                                                        entry("results", Map.of("type", "array")))),
-                                        entry(
-                                                "required",
-                                                List.of(
-                                                        "ok",
-                                                        "kind",
-                                                        "checkedCount",
-                                                        "totalFindings",
-                                                        "verdict",
-                                                        "results")),
-                                        entry("additionalProperties", true)),
+                                object(
+                                        properties(
+                                                entry("ok", constant(true)),
+                                                entry("state", McpDocumentFileSchemas.state()),
+                                                entry("kind", enumSchema(KINDS)),
+                                                entry("checks", array(enumSchema(ALL_CHECKS))),
+                                                entry("checkedCount", nonNegativeInteger()),
+                                                entry("totalFindings", nonNegativeInteger()),
+                                                entry("verdict", enumSchema(List.of("PASS", "FINDINGS"))),
+                                                entry("results", array(validationResultSchema()))),
+                                        List.of(
+                                                "ok",
+                                                "state",
+                                                "kind",
+                                                "checks",
+                                                "checkedCount",
+                                                "totalFindings",
+                                                "verdict",
+                                                "results")),
                                 object(properties(
                                         entry("ok", constant(false)),
                                         entry("error", text(128)),
@@ -354,5 +350,51 @@ final class McpValidationDomain {
                                 "destructiveHint", false,
                                 "idempotentHint", true,
                                 "openWorldHint", false)));
+    }
+
+    private static Map<String, Object> validationResultSchema() {
+        final Map<String, Object> warpFinding = object(properties(
+                entry("category", constant(CHECK_WARP)),
+                entry("code", stringSchema()),
+                entry("severity", stringSchema()),
+                entry("scope", stringSchema()),
+                entry("formGuid", stringSchema()),
+                entry("row", nonNegativeInteger()),
+                entry("column", nonNegativeInteger()),
+                entry("controlPointIndices", array(nonNegativeInteger())),
+                entry("observedMinimumAbsJacobianRatio", numberSchema()),
+                entry("threshold", numberSchema())));
+        final Map<String, Object> geometryFinding = object(properties(
+                entry("category", constant(CHECK_GEOMETRY)),
+                entry("code", stringSchema()),
+                entry("severity", stringSchema()),
+                entry("scope", stringSchema()),
+                entry("formGuid", nullable(stringSchema())),
+                entry("triangleIndex", nullable(nonNegativeInteger())),
+                entry("relatedTriangleIndex", nullable(nonNegativeInteger())),
+                entry("indices", array(nonNegativeInteger())),
+                entry("observed", nullable(numberSchema())),
+                entry("threshold", nullable(numberSchema()))));
+        final Map<String, Object> continuityFinding = object(properties(
+                entry("category", constant(CHECK_CONTINUITY)),
+                entry("parameterGuid", stringSchema()),
+                entry(
+                        "centerCoordinates",
+                        array(object(
+                                properties(entry("parameterGuid", stringSchema()), entry("value", numberSchema()))))),
+                entry("formGuids", array(stringSchema())),
+                entry("axisValues", array(numberSchema())),
+                entry("code", stringSchema()),
+                entry("severity", stringSchema()),
+                entry("component", stringSchema()),
+                entry("pointIndex", nullable(nonNegativeInteger())),
+                entry("observed", numberSchema()),
+                entry("threshold", numberSchema())));
+        return object(properties(
+                entry("objectId", stringSchema()),
+                entry("findingCount", nonNegativeInteger()),
+                entry("verdict", enumSchema(List.of("PASS", "FINDINGS", "SKIPPED"))),
+                entry("error", nullable(stringSchema())),
+                entry("findings", array(oneOf(warpFinding, geometryFinding, continuityFinding)))));
     }
 }

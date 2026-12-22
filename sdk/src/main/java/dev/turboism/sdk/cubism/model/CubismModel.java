@@ -371,16 +371,6 @@ public interface CubismModel {
     @CubismEditor(from = "5.0.00")
     Glues glues();
 
-    /**
-     * Returns the model's ArtPath collection (Wave 2 fail-closed surface).
-     *
-     * @throws UnsupportedOperationException when the backend does not expose ArtPath access
-     */
-    @CubismEditor(from = "5.0.00")
-    default ArtPaths artPaths() {
-        throw new UnsupportedOperationException("Cubism ArtPath access is unavailable.");
-    }
-
     /** Runs one host model-instance update pass, re-evaluating the model's current state. */
     void update();
 }

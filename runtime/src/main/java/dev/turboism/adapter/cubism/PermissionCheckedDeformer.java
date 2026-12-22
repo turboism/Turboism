@@ -314,6 +314,19 @@ final class PermissionCheckedWarpDeformer extends PermissionCheckedDeformer
     }
 
     @Override
+    public void setOrdinaryKeyformValues(
+            final dev.turboism.sdk.cubism.model.WarpAuthoringSnapshot expected,
+            final List<dev.turboism.sdk.cubism.model.WarpKeyformValues> edits) {
+        facade.requireModelWrite("warpDeformer.setOrdinaryKeyformValues");
+        final var input = List.copyOf(edits);
+        facade.runSemantic(
+                CubismOperation.SET_WARP_KEYFORM_POSITIONS_BATCH,
+                warp.id().value(),
+                warp::authoringSnapshot,
+                () -> warp.setOrdinaryKeyformValues(expected, input));
+    }
+
+    @Override
     public dev.turboism.sdk.cubism.model.WarpMorphSnapshot morphSnapshot() {
         facade.requireModelRead("warpDeformer.morphSnapshot");
         return warp.morphSnapshot();
@@ -327,7 +340,6 @@ final class PermissionCheckedWarpDeformer extends PermissionCheckedDeformer
         facade.requireModelWrite("warpDeformer.createOpacityMorphKeyform");
         if (java.util.Objects.requireNonNull(parameterId, "parameterId").value().isBlank()
                 || !Float.isFinite(keyValue)
-                || keyValue == 0f
                 || !Float.isFinite(absoluteOpacity)
                 || absoluteOpacity < 0f
                 || absoluteOpacity > 1f) throw new IllegalArgumentException("invalid Warp opacity morph key");
@@ -346,8 +358,8 @@ final class PermissionCheckedWarpDeformer extends PermissionCheckedDeformer
         facade.requireModelWrite("warpDeformer.createMorphKeyform");
         Objects.requireNonNull(parameterId, "parameterId");
         final var input = List.copyOf(controls);
-        if (!Float.isFinite(keyValue) || keyValue == 0f)
-            throw new IllegalArgumentException("nonzero morph key required");
+        if (!Float.isFinite(keyValue) || input.isEmpty())
+            throw new IllegalArgumentException("finite morph key and non-empty controls required");
         facade.runSemantic(
                 CubismOperation.CREATE_WARP_MORPH_KEYFORM,
                 warp.id().value() + ":" + parameterId.value() + ":" + Float.toString(keyValue),
@@ -401,6 +413,52 @@ final class PermissionCheckedRotationDeformer extends PermissionCheckedDeformer
     }
 
     @Override
+    public dev.turboism.sdk.cubism.model.RotationEvaluationSnapshot evaluationSnapshot() {
+        facade.requireModelRead("rotationDeformer.evaluationSnapshot");
+        return rotation.evaluationSnapshot();
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.model.RotationMorphSnapshot morphSnapshot() {
+        facade.requireModelRead("rotationDeformer.morphSnapshot");
+        return rotation.morphSnapshot();
+    }
+
+    @Override
+    public void createOpacityMorphKeyform(
+            final dev.turboism.sdk.cubism.id.ParameterId parameterId,
+            final float keyValue,
+            final float absoluteOpacity) {
+        facade.requireModelWrite("rotationDeformer.createOpacityMorphKeyform");
+        if (java.util.Objects.requireNonNull(parameterId, "parameterId").value().isBlank()
+                || !Float.isFinite(keyValue)
+                || !Float.isFinite(absoluteOpacity)
+                || absoluteOpacity < 0f
+                || absoluteOpacity > 1f) throw new IllegalArgumentException("invalid Rotation opacity morph key");
+        facade.runSemantic(
+                CubismOperation.CREATE_ROTATION_OPACITY_MORPH_KEYFORM,
+                rotation.id().value() + ":" + parameterId.value() + ":" + Float.toString(keyValue),
+                rotation::morphSnapshot,
+                () -> rotation.createOpacityMorphKeyform(parameterId, keyValue, absoluteOpacity));
+    }
+
+    @Override
+    public void createMorphKeyform(
+            final dev.turboism.sdk.cubism.id.ParameterId parameterId,
+            final float keyValue,
+            final dev.turboism.sdk.cubism.model.RotationDeformerForm absoluteForm) {
+        facade.requireModelWrite("rotationDeformer.createMorphKeyform");
+        Objects.requireNonNull(parameterId, "parameterId");
+        Objects.requireNonNull(absoluteForm, "absoluteForm");
+        if (!Float.isFinite(keyValue)) throw new IllegalArgumentException("finite morph key required");
+        facade.runSemantic(
+                CubismOperation.CREATE_ROTATION_MORPH_KEYFORM,
+                rotation.id().value() + ":" + parameterId.value() + ":" + Float.toString(keyValue),
+                rotation::morphSnapshot,
+                () -> rotation.createMorphKeyform(parameterId, keyValue, absoluteForm));
+    }
+
+    @Override
     public void setOrdinaryKeyformForms(
             final dev.turboism.sdk.cubism.model.RotationAuthoringSnapshot expected,
             final List<dev.turboism.sdk.cubism.model.RotationKeyformForm> edits) {
@@ -411,6 +469,19 @@ final class PermissionCheckedRotationDeformer extends PermissionCheckedDeformer
                 rotation.id().value(),
                 rotation::authoringSnapshot,
                 () -> rotation.setOrdinaryKeyformForms(expected, input));
+    }
+
+    @Override
+    public void setOrdinaryKeyformValues(
+            final dev.turboism.sdk.cubism.model.RotationAuthoringSnapshot expected,
+            final List<dev.turboism.sdk.cubism.model.RotationKeyformValues> edits) {
+        facade.requireModelWrite("rotationDeformer.setOrdinaryKeyformValues");
+        final var input = List.copyOf(edits);
+        facade.runSemantic(
+                CubismOperation.SET_ROTATION_KEYFORM_FORMS_BATCH,
+                rotation.id().value(),
+                rotation::authoringSnapshot,
+                () -> rotation.setOrdinaryKeyformValues(expected, input));
     }
 
     @Override

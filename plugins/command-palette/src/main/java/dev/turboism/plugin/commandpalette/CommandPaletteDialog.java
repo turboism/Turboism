@@ -34,6 +34,7 @@ import java.text.MessageFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.function.Predicate;
 import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
@@ -99,6 +100,7 @@ final class CommandPaletteDialog {
     private final PluginContext context;
     private final PluginLogger logger;
     private final RecentCommandStore recentStore;
+    private final PinnedCommandStore pinnedStore;
     private final java.util.function.Supplier<String> hintText;
     private final JDialog dialog;
     private final HintField input;
@@ -124,16 +126,29 @@ final class CommandPaletteDialog {
     private long suppressFocusLossUntilNanos;
 
     CommandPaletteDialog(final PluginContext context, final java.util.function.Supplier<String> hintText) {
-        this(context, new RecentCommandStore(context.storage(), context.logger()), hintText);
+        this(
+                context,
+                new RecentCommandStore(context.storage(), context.logger()),
+                new PinnedCommandStore(context.storage(), context.logger()),
+                hintText);
     }
 
     CommandPaletteDialog(
             final PluginContext context,
             final RecentCommandStore recentStore,
             final java.util.function.Supplier<String> hintText) {
+        this(context, recentStore, new PinnedCommandStore(context.storage(), context.logger()), hintText);
+    }
+
+    CommandPaletteDialog(
+            final PluginContext context,
+            final RecentCommandStore recentStore,
+            final PinnedCommandStore pinnedStore,
+            final java.util.function.Supplier<String> hintText) {
         this.context = Objects.requireNonNull(context, "context");
         this.logger = context.logger();
         this.recentStore = Objects.requireNonNull(recentStore, "recentStore");
+        this.pinnedStore = Objects.requireNonNull(pinnedStore, "pinnedStore");
         this.hintText = Objects.requireNonNull(hintText, "hintText");
         dialog = TurboismWindowFactory.dialog(null, "", false);
         if (dialog == null) {
@@ -237,7 +252,7 @@ final class CommandPaletteDialog {
 
         // Result list
         model = new DefaultListModel<>();
-        list = createSectionedResultList(model);
+        list = createSectionedResultList(model, pinnedStore::isPinned);
         list.setBackground(listBg);
         listScroll = new JScrollPane(list);
         listScroll.setBorder(BorderFactory.createEmptyBorder(4, 0, 4, 0));
@@ -295,7 +310,8 @@ final class CommandPaletteDialog {
         footerSelectionLabel.setFont(footerSelectionLabel
                 .getFont()
                 .deriveFont(Math.max(10f, footerSelectionLabel.getFont().getSize() - 2f)));
-        footerHintsLabel = new JLabel(text("palette.footer.hints", "Enter to run · Tab to complete · Esc to close"));
+        footerHintsLabel = new JLabel(
+                text("palette.footer.hints", "Enter to run · Tab to complete · Alt+P to pin · Esc to close"));
         footerHintsLabel.setForeground(mutedFg);
         footerHintsLabel.setHorizontalAlignment(SwingConstants.RIGHT);
         footerHintsLabel.setFont(footerSelectionLabel.getFont());
@@ -387,10 +403,16 @@ final class CommandPaletteDialog {
 
     /** Creates the sectioned result list with non-selectable headers and fixed cell metrics. */
     static JList<PaletteRow> createSectionedResultList(final DefaultListModel<PaletteRow> model) {
+        return createSectionedResultList(model, id -> false);
+    }
+
+    /** Creates the sectioned result list with non-selectable headers, pin state, and fixed cell metrics. */
+    static JList<PaletteRow> createSectionedResultList(
+            final DefaultListModel<PaletteRow> model, final Predicate<String> isPinned) {
         final JList<PaletteRow> result = new JList<>(model);
         result.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         result.setSelectionModel(new SelectableRowSelectionModel(model));
-        result.setCellRenderer(new SectionedRowRenderer());
+        result.setCellRenderer(new SectionedRowRenderer(isPinned));
         result.setFocusable(false);
         result.setFixedCellHeight(ROW_HEIGHT);
         // Preserve the fixed-width invariant so BasicListUI never measures offscreen HTML cells.
@@ -512,7 +534,8 @@ final class CommandPaletteDialog {
         clearQueryButton.setText(text("palette.action.clear", "Clear Query"));
         clearInputButton.setToolTipText(text("palette.action.clear-input.tooltip", "Clear search"));
         dismissErrorButton.setToolTipText(text("palette.action.dismiss.tooltip", "Dismiss"));
-        footerHintsLabel.setText(text("palette.footer.hints", "Enter to run · Tab to complete · Esc to close"));
+        footerHintsLabel.setText(
+                text("palette.footer.hints", "Enter to run · Tab to complete · Alt+P to pin · Esc to close"));
     }
 
     private void installKeys() {
@@ -525,6 +548,9 @@ final class CommandPaletteDialog {
         component
                 .getInputMap(JComponent.WHEN_FOCUSED)
                 .put(KeyStroke.getKeyStroke(KeyEvent.VK_TAB, InputEvent.SHIFT_DOWN_MASK), "selectPrevious");
+        component
+                .getInputMap(JComponent.WHEN_FOCUSED)
+                .put(KeyStroke.getKeyStroke(KeyEvent.VK_P, InputEvent.ALT_DOWN_MASK), "togglePin");
 
         component.getActionMap().put("escape", new AbstractAction() {
             @Override
@@ -560,6 +586,12 @@ final class CommandPaletteDialog {
                 moveSelection(-1);
             }
         });
+        component.getActionMap().put("togglePin", new AbstractAction() {
+            @Override
+            public void actionPerformed(final ActionEvent event) {
+                togglePinSelection();
+            }
+        });
     }
 
     private void onQueryChanged() {
@@ -578,7 +610,9 @@ final class CommandPaletteDialog {
         final List<PaletteRow> rows = PaletteRow.buildRows(
                 query,
                 entries,
+                pinnedStore.snapshot(),
                 recentStore.snapshot(),
+                text("palette.section.pinned", "Pinned"),
                 text("palette.section.recent", "Recent"),
                 text("palette.section.all", "All Commands"));
         model.clear();
@@ -643,6 +677,20 @@ final class CommandPaletteDialog {
             list.ensureIndexIsVisible(next);
         }
         updateFooter();
+    }
+
+    /** Toggles the pinned favorite state of the currently selected row. */
+    void togglePinSelection() {
+        final CommandMatcher.Entry entry = selectedEntry();
+        if (entry == null) {
+            Toolkit.getDefaultToolkit().beep();
+            return;
+        }
+        pinnedStore.toggle(entry.id());
+        populateRows(entry.id());
+        updateGhost();
+        relayout();
+        list.repaint();
     }
 
     /** Accepts the ghost suffix (or the top match's name) as the new query. */
@@ -889,9 +937,14 @@ final class CommandPaletteDialog {
             footerSelectionLabel.setText(" ");
             return;
         }
-        final String source = entry.kind() == CommandMatcher.Kind.COMMAND
-                ? text("palette.source.command", "Editor Command")
-                : text("palette.source.action", "Plugin Action");
+        final String source;
+        if (entry.kind() == CommandMatcher.Kind.COMMAND) {
+            source = text("palette.source.command", "Editor Command");
+        } else if (CommandCatalog.SHELL_PLUGIN_ID.equals(entry.pluginId())) {
+            source = text("palette.source.shell", "Core Shell");
+        } else {
+            source = text("palette.source.action", "Plugin Action");
+        }
         footerSelectionLabel.setText(source + " · " + entry.id());
     }
 
@@ -1065,20 +1118,33 @@ final class CommandPaletteDialog {
      */
     static final class MatchRenderer extends JPanel implements ListCellRenderer<CommandMatcher.Match> {
 
+        private final JLabel pinIndicator = new JLabel();
         private final JLabel name = new JLabel();
         private final JLabel id = new JLabel();
+        private final Component shortcutSpacer = Box.createHorizontalStrut(8);
+        private final JLabel shortcutBadge = new JLabel();
 
         MatchRenderer() {
             setLayout(new BoxLayout(this, BoxLayout.X_AXIS));
             setOpaque(true);
+            pinIndicator.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 6));
+            pinIndicator.setVisible(false);
             id.setHorizontalAlignment(JLabel.RIGHT);
             final Font idFont =
                     id.getFont().deriveFont(Math.max(10f, id.getFont().getSize() - 1f));
             id.setFont(idFont);
+            shortcutBadge.setHorizontalAlignment(SwingConstants.CENTER);
+            shortcutBadge.setOpaque(true);
+            shortcutBadge.setFont(idFont.deriveFont(Font.BOLD, Math.max(10f, idFont.getSize() - 1f)));
+            shortcutBadge.setVisible(false);
+            shortcutSpacer.setVisible(false);
+            add(pinIndicator);
             add(name);
             add(Box.createHorizontalGlue());
-            add(Box.createHorizontalStrut(16));
+            add(Box.createHorizontalStrut(12));
             add(id);
+            add(shortcutSpacer);
+            add(shortcutBadge);
             setBorder(BorderFactory.createEmptyBorder(4, 12, 4, 12));
         }
 
@@ -1089,25 +1155,48 @@ final class CommandPaletteDialog {
                 final int index,
                 final boolean selected,
                 final boolean focused) {
-            applyMatch(value, selected);
+            applyMatch(value, selected, false);
             return this;
         }
 
         void applyMatch(final CommandMatcher.Match value, final boolean selected) {
+            applyMatch(value, selected, false);
+        }
+
+        void applyMatch(final CommandMatcher.Match value, final boolean selected, final boolean pinned) {
             final Color background = selected
                     ? color("List.selectionBackground", new Color(0x2563EB))
                     : color("List.background", Color.WHITE);
             final Color foreground =
                     selected ? color("List.selectionForeground", Color.WHITE) : color("List.foreground", Color.BLACK);
             final Color secondary = PaletteColors.secondaryForeground(background, foreground, selected);
-            final String highlightHex =
-                    PaletteColors.toHex(PaletteColors.highlightColor(background, foreground, selected));
+            final Color highlight = PaletteColors.highlightColor(background, foreground, selected);
+            final String highlightHex = PaletteColors.toHex(highlight);
 
             setBackground(background);
+            pinIndicator.setVisible(pinned);
+            pinIndicator.setIcon(pinned ? new PinIcon(highlight) : null);
             name.setForeground(foreground);
             id.setForeground(secondary);
             name.setText(markup(value.entry().name(), value.nameHits(), highlightHex));
             id.setText(markup(value.entry().id(), value.idHits(), highlightHex));
+
+            final String shortcut = value.entry().shortcut();
+            final boolean hasShortcut = shortcut != null && !shortcut.isBlank();
+            shortcutSpacer.setVisible(hasShortcut);
+            shortcutBadge.setVisible(hasShortcut);
+            if (hasShortcut) {
+                final Color badgeBg = PaletteColors.badgeBackground(background, foreground, selected);
+                final Color badgeBorder = PaletteColors.badgeBorder(background, foreground, selected);
+                final Color badgeFg = PaletteColors.badgeForeground(badgeBg, foreground, selected);
+                shortcutBadge.setBackground(badgeBg);
+                shortcutBadge.setForeground(badgeFg);
+                shortcutBadge.setBorder(BorderFactory.createCompoundBorder(
+                        BorderFactory.createLineBorder(badgeBorder, 1), BorderFactory.createEmptyBorder(1, 5, 1, 5)));
+                shortcutBadge.setText(shortcut);
+            } else {
+                shortcutBadge.setText("");
+            }
         }
 
         Color renderedNameForeground() {
@@ -1120,6 +1209,26 @@ final class CommandPaletteDialog {
 
         String renderedNameText() {
             return name.getText();
+        }
+
+        boolean isPinIndicatorVisible() {
+            return pinIndicator.isVisible();
+        }
+
+        boolean isShortcutBadgeVisible() {
+            return shortcutBadge.isVisible();
+        }
+
+        String renderedShortcutText() {
+            return shortcutBadge.getText();
+        }
+
+        Color renderedShortcutForeground() {
+            return shortcutBadge.getForeground();
+        }
+
+        Color renderedShortcutBackground() {
+            return shortcutBadge.getBackground();
         }
 
         /**
@@ -1178,8 +1287,10 @@ final class CommandPaletteDialog {
         private final MatchRenderer itemRenderer = new MatchRenderer();
         private final JPanel headerPanel = new JPanel(new BorderLayout());
         private final JLabel headerLabel = new JLabel();
+        private final Predicate<String> isPinned;
 
-        SectionedRowRenderer() {
+        SectionedRowRenderer(final Predicate<String> isPinned) {
+            this.isPinned = isPinned != null ? isPinned : id -> false;
             headerPanel.setOpaque(true);
             headerPanel.setBorder(BorderFactory.createEmptyBorder(6, 12, 2, 12));
             headerLabel.setFont(headerLabel
@@ -1204,10 +1315,51 @@ final class CommandPaletteDialog {
                 return headerPanel;
             }
             if (value instanceof PaletteRow.Item item) {
-                itemRenderer.applyMatch(item.match(), selected);
+                itemRenderer.applyMatch(
+                        item.match(),
+                        selected,
+                        isPinned.test(item.match().entry().id()));
                 return itemRenderer;
             }
             return headerPanel;
+        }
+    }
+
+    /** Crisp 12x12 vector pin icon for pinned command rows. */
+    private static final class PinIcon implements Icon {
+        private final Color color;
+
+        PinIcon(final Color color) {
+            this.color = color;
+        }
+
+        @Override
+        public void paintIcon(final Component c, final Graphics g, final int x, final int y) {
+            final Graphics2D g2 = (Graphics2D) g.create();
+            try {
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g2.setColor(color);
+                g2.setStroke(new BasicStroke(1.3f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                // Pin head
+                g2.fillRoundRect(x + 3, y + 1, 6, 3, 2, 2);
+                // Pin collar
+                g2.fillRect(x + 4, y + 4, 4, 2);
+                g2.drawLine(x + 2, y + 6, x + 10, y + 6);
+                // Pin needle
+                g2.drawLine(x + 6, y + 6, x + 6, y + 11);
+            } finally {
+                g2.dispose();
+            }
+        }
+
+        @Override
+        public int getIconWidth() {
+            return 12;
+        }
+
+        @Override
+        public int getIconHeight() {
+            return 12;
         }
     }
 

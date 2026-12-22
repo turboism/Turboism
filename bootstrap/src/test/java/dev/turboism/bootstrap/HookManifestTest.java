@@ -42,7 +42,6 @@ final class HookManifestTest {
                         MeshEditAccelerationHookContributor.class,
                         AtlasTileBboxHookContributor.class,
                         AtlasCacheReuseHookContributor.class,
-                        AnimationBakingHookContributor.class,
                         ModelOpenAccelerationHookContributor.class,
                         RuntimeExportAccelerationHookContributor.class,
                         MeshInterpolationHookContributor.class,
@@ -122,6 +121,8 @@ final class HookManifestTest {
                         // Declarative: warp-deform edit acceleration, one token per weave.
                         DeclarativeHookContributor.class,
                         DeclarativeHookContributor.class,
+                        // Order-sensitive: animation baking must follow edit-drag and animation-acceleration.
+                        DeclarativeHookContributor.class,
                         DeclarativeHookContributor.class,
                         DeclarativeHookContributor.class,
                         // Declarative hot-path family continued: atlas, leak, PSD and picker weaves.
@@ -158,6 +159,24 @@ final class HookManifestTest {
             assertEquals(HookContributor.Phase.HOST_RESOLVED, contributor.phase(), contributor.id());
             assertInstanceOf(ReportedHookContributor.class, contributor);
         }
+    }
+
+    @Test
+    void animationBakingFollowsEditDragAndAnimationAccelerationInManifestOrder() throws Exception {
+        final List<HookContributor> contributors = HookManifest.load(HookManifestTest.class.getClassLoader());
+        final List<String> ids = contributors.stream().map(HookContributor::id).toList();
+        final int dragIndex = ids.indexOf("TURBOISM_EDIT_DRAG_RESPONSIVENESS");
+        final int animIndex = ids.indexOf("TURBOISM_ANIMATION_ACCELERATION");
+        final int bakingIndex = ids.indexOf("TURBOISM_ANIMATION_BAKING");
+        assertTrue(dragIndex >= 0, "manifest must declare TURBOISM_EDIT_DRAG_RESPONSIVENESS");
+        assertTrue(animIndex >= 0, "manifest must declare TURBOISM_ANIMATION_ACCELERATION");
+        assertTrue(bakingIndex >= 0, "manifest must declare TURBOISM_ANIMATION_BAKING");
+        assertTrue(bakingIndex > dragIndex, "animation baking must install after edit drag responsiveness");
+        assertTrue(bakingIndex > animIndex, "animation baking must install after animation acceleration");
+        assertEquals(
+                HookContributor.Phase.HOST_RESOLVED,
+                contributors.get(bakingIndex).phase(),
+                "animation baking must install in HOST_RESOLVED phase");
     }
 
     @Test

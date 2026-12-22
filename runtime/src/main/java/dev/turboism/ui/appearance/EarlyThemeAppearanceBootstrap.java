@@ -1,5 +1,7 @@
 package dev.turboism.ui.appearance;
 
+import dev.turboism.core.io.ConfinedPaths;
+import dev.turboism.core.io.StrictUtf8;
 import dev.turboism.persistence.config.StoredDocument;
 import dev.turboism.persistence.config.TypedConfigDocumentCodec;
 import java.awt.Color;
@@ -7,10 +9,7 @@ import java.beans.PropertyChangeListener;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
-import java.nio.charset.CodingErrorAction;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -83,11 +82,21 @@ public final class EarlyThemeAppearanceBootstrap {
     private final Path home;
     private final ClassLoader hostClassLoader;
     private final Runnable injected;
+    private final ConfinedPaths.AncestorProbe probe;
 
     public EarlyThemeAppearanceBootstrap(final Path home, final ClassLoader hostClassLoader, final Runnable injected) {
-        this.home = Objects.requireNonNull(home, "home").toAbsolutePath().normalize();
+        this(home, hostClassLoader, injected, ConfinedPaths.SYSTEM_PROBE);
+    }
+
+    EarlyThemeAppearanceBootstrap(
+            final Path home,
+            final ClassLoader hostClassLoader,
+            final Runnable injected,
+            final ConfinedPaths.AncestorProbe probe) {
+        this.home = ConfinedPaths.normalize(Objects.requireNonNull(home, "home"));
         this.hostClassLoader = Objects.requireNonNull(hostClassLoader, "hostClassLoader");
         this.injected = Objects.requireNonNull(injected, "injected");
+        this.probe = Objects.requireNonNull(probe, "probe");
     }
 
     /** Starts the wait-and-inject loop on a daemon thread; never blocks startup. */
@@ -193,7 +202,7 @@ public final class EarlyThemeAppearanceBootstrap {
         return colors;
     }
 
-    private Optional<String> readSelectionThemeId() {
+    Optional<String> readSelectionThemeId() {
         final Path document = home.resolve(CONFIG_DIR).resolve(PLUGIN_ID).resolve(SELECTION_PATH);
         if (!Files.exists(document, LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(document)) {
             return Optional.empty();
@@ -244,12 +253,7 @@ public final class EarlyThemeAppearanceBootstrap {
 
     private static String decodeUtf8(final byte[] bytes) throws IOException {
         try {
-            return StandardCharsets.UTF_8
-                    .newDecoder()
-                    .onMalformedInput(CodingErrorAction.REPORT)
-                    .onUnmappableCharacter(CodingErrorAction.REPORT)
-                    .decode(ByteBuffer.wrap(bytes))
-                    .toString();
+            return StrictUtf8.decodeStrict(bytes);
         } catch (CharacterCodingException exception) {
             throw new IOException("selection document is not valid UTF-8", exception);
         }
@@ -275,22 +279,7 @@ public final class EarlyThemeAppearanceBootstrap {
 
     /** Rejects symbolic links along the target path and its ancestors up to the home root. */
     private void rejectSymlinkChain(final Path path) throws IOException {
-        Path current = path.toAbsolutePath().normalize();
-        while (current != null && current.startsWith(home)) {
-            if (Files.isSymbolicLink(current)) {
-                throw new IOException("symbolic link rejected");
-            }
-            if (current.equals(home)) {
-                break;
-            }
-            current = current.getParent();
-        }
-        if (current == null || !current.equals(home)) {
-            throw new IOException("path escaped Turboism home");
-        }
-        if (Files.isSymbolicLink(home)) {
-            throw new IOException("Turboism home symbolic link rejected");
-        }
+        ConfinedPaths.rejectSymlinkChain(home, path, probe);
     }
 
     private static Optional<String> diagnosed(final String reason, final String detail) {

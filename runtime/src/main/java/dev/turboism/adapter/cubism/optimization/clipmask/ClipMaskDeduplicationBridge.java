@@ -119,7 +119,7 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
     private final MethodHandle poolRelease;
 
     // Per-frame caches (host rendering is single-threaded)
-    private final DigestTable currentFrameMasks = new DigestTable(64);
+    final DigestTable currentFrameMasks = new DigestTable(64);
     private final Map<Object, ResolvedClip> resolvedRenderers = new IdentityHashMap<>(64);
     private final Set<Object> heldLeases = Collections.newSetFromMap(new IdentityHashMap<>(64));
     private final ArrayList<Object> heldLeaseList = new ArrayList<>(16);
@@ -170,7 +170,20 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
 
     private static final ResolvedClip NO_CLIP = new ResolvedClip(null, true);
 
-    private record CachedMaskEntry(Object lease, Object renderTexture, Object scale) {}
+    record CachedMaskEntry(Object renderSystem, Object[] masks, Object lease, Object renderTexture, Object scale) {
+
+        boolean matches(final Object expectedRenderSystem, final Object[] expectedMasks, final int maskCount) {
+            if (renderSystem != expectedRenderSystem || masks.length != maskCount) {
+                return false;
+            }
+            for (int index = 0; index < maskCount; index++) {
+                if (masks[index] != expectedMasks[index]) {
+                    return false;
+                }
+            }
+            return true;
+        }
+    }
 
     public ClipMaskDeduplicationBridge(final ClassLoader loader, final String cubismVersion)
             throws ReflectiveOperationException {
@@ -402,7 +415,8 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
             final ResolvedClip resolved = resolveRenderer(renderer);
             if (resolved == null || resolved.maskCount == 0) return false;
 
-            final CachedMaskEntry cached = frameMask(frameMaskKey(renderSystem, resolved.digest));
+            final CachedMaskEntry cached = frameMask(
+                    frameMaskKey(renderSystem, resolved.digest), renderSystem, resolved.masks, resolved.maskCount);
             if (cached != null) {
                 final Object curMaterial = getCurMaterial.invokeExact(renderer);
                 if (curMaterial != null) {
@@ -433,7 +447,7 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
             final ResolvedClip resolved = resolveRenderer(renderer);
             if (resolved == null || resolved.maskCount == 0) return;
             final long frameKey = frameMaskKey(renderSystem, resolved.digest);
-            if (frameMask(frameKey) != null) return;
+            if (frameMask(frameKey, renderSystem, resolved.masks, resolved.maskCount) != null) return;
             if (heldLeases.size() >= MAX_HELD_LEASES) return;
             final Object renderTexture = getRenderTexture.invokeExact(lease);
             if (renderTexture == null) return;
@@ -442,7 +456,9 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
             if (width <= 0 || height <= 0) return;
             final Object scale = gVector2Constructor.invokeExact(1.0f / (float) width, 1.0f / (float) height);
 
-            currentFrameMasks.put(frameKey, new CachedMaskEntry(lease, renderTexture, scale));
+            final Object[] maskSnapshot = Arrays.copyOf(resolved.masks, resolved.maskCount);
+            currentFrameMasks.put(
+                    frameKey, new CachedMaskEntry(renderSystem, maskSnapshot, lease, renderTexture, scale));
             if (heldLeases.add(lease)) {
                 heldLeaseList.add(lease);
             }
@@ -598,8 +614,9 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
         }
     }
 
-    private CachedMaskEntry frameMask(final long digest) {
-        return (CachedMaskEntry) currentFrameMasks.get(digest);
+    private CachedMaskEntry frameMask(
+            final long digest, final Object renderSystem, final Object[] masks, final int maskCount) {
+        return currentFrameMasks.get(digest, renderSystem, masks, maskCount);
     }
 
     static long frameMaskKey(final Object renderSystem, final long digest) {
@@ -672,36 +689,40 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
      * {@code HashMap<Long, ...>} would box a {@link Long} per lookup. Keys are probed linearly
      * and the table is sized for the frame's distinct mask sets.</p>
      */
-    private static final class DigestTable {
+    static final class DigestTable {
 
         private long[] keys;
-        private Object[] values;
+        private CachedMaskEntry[] values;
         private boolean[] used;
         private int size;
 
         DigestTable(final int capacity) {
             final int table = Integer.highestOneBit(Math.max(4, capacity - 1)) * 2;
             keys = new long[table];
-            values = new Object[table];
+            values = new CachedMaskEntry[table];
             used = new boolean[table];
         }
 
-        Object get(final long digest) {
+        CachedMaskEntry get(final long digest, final Object renderSystem, final Object[] masks, final int maskCount) {
             final int mask = keys.length - 1;
             int slot = hash(digest) & mask;
             while (used[slot]) {
-                if (keys[slot] == digest) return values[slot];
+                final CachedMaskEntry entry = values[slot];
+                if (keys[slot] == digest && entry.matches(renderSystem, masks, maskCount)) {
+                    return entry;
+                }
                 slot = (slot + 1) & mask;
             }
             return null;
         }
 
-        void put(final long digest, final Object value) {
+        void put(final long digest, final CachedMaskEntry value) {
             if ((size + 1) * 2 > keys.length) grow();
             final int mask = keys.length - 1;
             int slot = hash(digest) & mask;
             while (used[slot]) {
-                if (keys[slot] == digest) {
+                if (keys[slot] == digest
+                        && values[slot].matches(value.renderSystem(), value.masks(), value.masks().length)) {
                     values[slot] = value;
                     return;
                 }
@@ -722,10 +743,10 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
 
         private void grow() {
             final long[] previousKeys = keys;
-            final Object[] previousValues = values;
+            final CachedMaskEntry[] previousValues = values;
             final boolean[] previousUsed = used;
             keys = new long[previousKeys.length * 2];
-            values = new Object[keys.length];
+            values = new CachedMaskEntry[keys.length];
             used = new boolean[keys.length];
             size = 0;
             for (int index = 0; index < previousUsed.length; index++) {

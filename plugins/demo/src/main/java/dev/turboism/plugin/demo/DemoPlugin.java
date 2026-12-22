@@ -1,8 +1,6 @@
 package dev.turboism.plugin.demo;
 
 import dev.turboism.sdk.action.ActionRegistry;
-import dev.turboism.sdk.cubism.model.ArtPath;
-import dev.turboism.sdk.cubism.model.ArtPaths;
 import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.event.SubscribeEvent;
 import dev.turboism.sdk.i18n.PluginLocalization;
@@ -101,14 +99,6 @@ public class DemoPlugin implements TurboismPlugin {
     @Override
     public void shutdown() throws Exception {
         logger.info("DemoPlugin shutdown");
-    }
-
-    /** Demonstrates fail-closed Wave 2 ArtPath inspection on the active model. */
-    static java.util.List<String> summarizeArtPaths(final ArtPaths artPaths) {
-        if (!artPaths.supported()) {
-            return java.util.List.of();
-        }
-        return artPaths.all().stream().map(ArtPath::name).toList();
     }
 
     /**

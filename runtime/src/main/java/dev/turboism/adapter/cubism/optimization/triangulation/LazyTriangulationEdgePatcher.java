@@ -1,8 +1,8 @@
 package dev.turboism.adapter.cubism.optimization.triangulation;
 
+import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -128,7 +128,7 @@ final class LazyTriangulationEdgePatcher implements Opcodes {
     static byte[] patchShape(byte[] bytes, Function<String, byte[]> definitions, String bridge) {
         ClassReader reader = new ClassReader(bytes);
         require(reader.getClassName().equals(H), "host owner");
-        DataWriter writer = new DataWriter(reader, definitions);
+        ClassWriter writer = HostClassWriters.newDefinitionFrameWriter(reader, definitions);
         int[] methods = {0};
         reader.accept(
                 new ClassVisitor(ASM9, writer) {
@@ -453,47 +453,6 @@ final class LazyTriangulationEdgePatcher implements Opcodes {
             mv.visitInsn(ATHROW);
             mv.visitMaxs(0, maxLocals + 10);
             mv.visitEnd();
-        }
-    }
-
-    private static final class DataWriter extends ClassWriter {
-        private final Function<String, byte[]> definitions;
-        private final Map<String, ClassReader> metadata = new HashMap<>();
-
-        DataWriter(ClassReader reader, Function<String, byte[]> definitions) {
-            super(reader, COMPUTE_FRAMES | COMPUTE_MAXS);
-            this.definitions = definitions;
-        }
-
-        private ClassReader type(String name) {
-            return metadata.computeIfAbsent(name, n -> {
-                byte[] bytes = definitions.apply(n);
-                require(bytes != null, "unresolved hierarchy bytes " + n);
-                ClassReader reader = new ClassReader(bytes);
-                require(reader.getClassName().equals(n), "hierarchy name mismatch " + n);
-                return reader;
-            });
-        }
-
-        private boolean ancestor(String ancestor, String child) {
-            if (ancestor.equals(child) || ancestor.equals("java/lang/Object")) return true;
-            ClassReader c = type(child);
-            if (c.getSuperName() != null && ancestor(ancestor, c.getSuperName())) return true;
-            for (String iface : c.getInterfaces()) if (ancestor(ancestor, iface)) return true;
-            return false;
-        }
-
-        @Override
-        protected String getCommonSuperClass(String first, String second) {
-            require(!first.startsWith("[") && !second.startsWith("["), "unreviewed array merge");
-            if (ancestor(first, second)) return first;
-            if (ancestor(second, first)) return second;
-            if ((type(first).getAccess() & ACC_INTERFACE) != 0 || (type(second).getAccess() & ACC_INTERFACE) != 0)
-                return "java/lang/Object";
-            do {
-                first = type(first).getSuperName();
-            } while (!ancestor(first, second));
-            return first;
         }
     }
 }

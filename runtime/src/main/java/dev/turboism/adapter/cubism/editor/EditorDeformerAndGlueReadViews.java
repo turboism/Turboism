@@ -511,6 +511,32 @@ final class EditorDeformerAndGlueReadViews {
                     resolver,
                     new DeformerId(ref.id()),
                     () -> current().source(),
+                    modelSource,
+                    expected,
+                    edits,
+                    () -> {
+                        if (authoringCoordinator == null
+                                || !resolver.authorizesFeature(
+                                        "adapter.editor-model.readwrite",
+                                        "cubism.editor-history.read",
+                                        EditorHistoryReadSelectorContract.REQUIRED_ALIASES)) {
+                            throw new UnsupportedOperationException(
+                                    "Stored Warp batches require the authoring transaction coordinator");
+                        }
+                    },
+                    (form, property, label, mutation, applied, compensation, restored) -> writes.writeWarpKeyforms(
+                            modelSource, current().source(), label, mutation, applied, compensation, restored));
+        }
+
+        @Override
+        public void setOrdinaryKeyformValues(
+                final dev.turboism.sdk.cubism.model.WarpAuthoringSnapshot expected,
+                final List<dev.turboism.sdk.cubism.model.WarpKeyformValues> edits) {
+            EditorWarpKeyformAccess.writeValues(
+                    resolver,
+                    new DeformerId(ref.id()),
+                    () -> current().source(),
+                    modelSource,
                     expected,
                     edits,
                     () -> {
@@ -587,6 +613,80 @@ final class EditorDeformerAndGlueReadViews {
         }
 
         @Override
+        public dev.turboism.sdk.cubism.model.RotationEvaluationSnapshot evaluationSnapshot() {
+            return EditorHostThread.dispatch("Rotation evaluated snapshot", () -> {
+                final DeformerRef value = current();
+                return new EditorRotationEvaluationAccess(resolver)
+                        .read(new DeformerId(ref.id()), value.source(), value.instance(), modelSource);
+            });
+        }
+
+        @Override
+        public dev.turboism.sdk.cubism.model.RotationMorphSnapshot morphSnapshot() {
+            return EditorHostThread.dispatch(
+                    "Rotation morph snapshot",
+                    () -> new EditorRotationMorphState(resolver, current().source(), modelSource, model)
+                            .snapshot(new DeformerId(ref.id())));
+        }
+
+        @Override
+        public void createOpacityMorphKeyform(
+                final ParameterId parameterId, final float keyValue, final float absoluteOpacity) {
+            createRotationMorph(parameterId, keyValue, absoluteOpacity, null);
+        }
+
+        @Override
+        public void createMorphKeyform(
+                final ParameterId parameterId, final float keyValue, final RotationDeformerForm absoluteForm) {
+            createRotationMorph(parameterId, keyValue, null, Objects.requireNonNull(absoluteForm, "absoluteForm"));
+        }
+
+        private void createRotationMorph(
+                final ParameterId parameterId,
+                final float keyValue,
+                final Float absoluteOpacity,
+                final RotationDeformerForm absoluteForm) {
+            final Runnable requireTransaction = () -> {
+                if (authoringCoordinator == null
+                        || !resolver.authorizesFeature(
+                                "adapter.editor-model.readwrite",
+                                "cubism.editor-history.read",
+                                EditorHistoryReadSelectorContract.REQUIRED_ALIASES))
+                    throw new UnsupportedOperationException("Rotation morph requires authoring coordinator");
+            };
+            EditorHostThread.dispatch(
+                    "Rotation morph source identity", () -> current().source());
+            final java.util.function.Supplier<Object> replaySource =
+                    () -> core.replayDeformerSource(identity, modelSource, model, ref);
+            EditorRotationMorphAccess.create(
+                    resolver,
+                    new DeformerId(ref.id()),
+                    replaySource,
+                    modelSource,
+                    model,
+                    parameterId,
+                    keyValue,
+                    absoluteOpacity,
+                    absoluteForm,
+                    requireTransaction,
+                    () -> authoringCoordinator.isCreatedTargetRestored(
+                            Objects.requireNonNull(authoringBinding.get(), "authoring binding"), ref.source()),
+                    contribution -> {
+                        requireTransaction.run();
+                        authoringCoordinator.mutate(
+                                Objects.requireNonNull(authoringBinding.get(), "authoring binding"), contribution);
+                    },
+                    () -> {
+                        replaySource.get();
+                        resolver.invoke("cubism.editor-model.model-source.update-instances", modelSource);
+                        writes.refresh(
+                                resolver.invokeStatic("cubism.editor-model.app-controller.instance"),
+                                Kind.ROTATION,
+                                true);
+                    });
+        }
+
+        @Override
         public void setOrdinaryKeyformForms(
                 final dev.turboism.sdk.cubism.model.RotationAuthoringSnapshot expected,
                 final List<dev.turboism.sdk.cubism.model.RotationKeyformForm> edits) {
@@ -595,6 +695,33 @@ final class EditorDeformerAndGlueReadViews {
                     resolver,
                     new DeformerId(ref.id()),
                     () -> current().source(),
+                    modelSource,
+                    expected,
+                    edits,
+                    () -> {
+                        if (authoringCoordinator == null
+                                || !resolver.authorizesFeature(
+                                        "adapter.editor-model.readwrite",
+                                        "cubism.editor-history.read",
+                                        EditorHistoryReadSelectorContract.REQUIRED_ALIASES)) {
+                            throw new UnsupportedOperationException(
+                                    "Stored Rotation batches require the authoring transaction coordinator");
+                        }
+                    },
+                    (form, property, label, mutation, applied, compensation, restored) -> writes.writeRotationKeyforms(
+                            modelSource, current().source(), label, mutation, applied, compensation, restored));
+        }
+
+        @Override
+        public void setOrdinaryKeyformValues(
+                final dev.turboism.sdk.cubism.model.RotationAuthoringSnapshot expected,
+                final List<dev.turboism.sdk.cubism.model.RotationKeyformValues> edits) {
+            writes.requireWriteAuthorized(Kind.ROTATION);
+            EditorRotationKeyformAccess.writeValues(
+                    resolver,
+                    new DeformerId(ref.id()),
+                    () -> current().source(),
+                    modelSource,
                     expected,
                     edits,
                     () -> {

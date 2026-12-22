@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import dev.turboism.core.io.Sha256;
+import dev.turboism.core.io.StrictUtf8;
 import dev.turboism.core.plugin.PluginJarContract;
 import dev.turboism.core.version.PluginVersion;
 import dev.turboism.core.version.VersionRange;
@@ -19,10 +20,7 @@ import dev.turboism.runtime.json.RuntimeJson;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
-import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
-import java.nio.charset.CodingErrorAction;
-import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.KeyFactory;
 import java.security.MessageDigest;
@@ -851,17 +849,12 @@ public final class PluginCatalogVerifier {
     }
 
     private static ObjectNode parseStrictObject(final byte[] bytes, final String code, final String label) {
-        if (bytes.length >= 3 && (bytes[0] & 0xff) == 0xef && (bytes[1] & 0xff) == 0xbb && (bytes[2] & 0xff) == 0xbf) {
+        if (StrictUtf8.hasBom(bytes)) {
             throw reject(code, label + " must not start with a UTF-8 BOM");
         }
         final String text;
         try {
-            text = StandardCharsets.UTF_8
-                    .newDecoder()
-                    .onMalformedInput(CodingErrorAction.REPORT)
-                    .onUnmappableCharacter(CodingErrorAction.REPORT)
-                    .decode(ByteBuffer.wrap(bytes))
-                    .toString();
+            text = StrictUtf8.decodeStrict(bytes);
         } catch (CharacterCodingException invalidUtf8) {
             throw reject(code, label + " is not valid UTF-8", invalidUtf8);
         }

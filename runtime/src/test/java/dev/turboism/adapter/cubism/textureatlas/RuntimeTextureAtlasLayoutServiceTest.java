@@ -216,6 +216,67 @@ class RuntimeTextureAtlasLayoutServiceTest {
     }
 
     @Test
+    void completeAtlasValidationHonorsAllowRotationAndAllowScalingConstraints() {
+        final TextureAtlasLayoutConstraints rotateOnly = new TextureAtlasLayoutConstraints(16, 8, 1, 1, 1, true, false);
+        final RecordingProvider rotateProvider = new RecordingProvider(
+                new TextureAtlasAuthoringState("document-a", "model-a", "atlas-a", 7, rotateOnly, ITEMS, CURRENT));
+        final TextureAtlasLayoutCoordinator rotateCoordinator = new TextureAtlasLayoutCoordinator();
+        rotateCoordinator.connect(rotateProvider);
+        final RuntimeTextureAtlasLayoutService rotateService =
+                service(rotateCoordinator, permissions(), new ArrayList<>());
+        final TextureAtlasLayoutSnapshot rotateSnapshot =
+                rotateService.current().orElseThrow();
+
+        final TextureAtlasLayoutPlan rotatedUnscaled = new TextureAtlasLayoutPlan(
+                16,
+                8,
+                1,
+                List.of(
+                        new TextureAtlasPlacement("texture-a", 0, 1, 1, 3, 4, true),
+                        new TextureAtlasPlacement("texture-b", 0, 6, 1, 2, 2, false)));
+        final TextureAtlasLayoutPlan scaled = new TextureAtlasLayoutPlan(
+                16,
+                8,
+                1,
+                List.of("Turboism Atlas 1"),
+                List.of(
+                        new TextureAtlasPlacement("texture-a", 0, 1, 1, 2, 2, false),
+                        new TextureAtlasPlacement("texture-b", 0, 5, 1, 1, 1, false)),
+                0.5);
+        assertEquals(
+                Optional.of(TextureAtlasLayoutApplyStatus.APPLIED),
+                rotateService.apply(rotateSnapshot.target(), rotatedUnscaled).status());
+        assertEquals(
+                Optional.of(TextureAtlasLayoutFailureCode.PLAN_INVALID),
+                rotateService.apply(rotateSnapshot.target(), scaled).failureCode());
+
+        final TextureAtlasLayoutConstraints scaleAndRotate =
+                new TextureAtlasLayoutConstraints(16, 8, 1, 1, 1, true, true);
+        final RecordingProvider fullProvider = new RecordingProvider(
+                new TextureAtlasAuthoringState("document-a", "model-a", "atlas-a", 7, scaleAndRotate, ITEMS, CURRENT));
+        final TextureAtlasLayoutCoordinator fullCoordinator = new TextureAtlasLayoutCoordinator();
+        fullCoordinator.connect(fullProvider);
+        final RuntimeTextureAtlasLayoutService fullService = service(fullCoordinator, permissions(), new ArrayList<>());
+        final TextureAtlasLayoutSnapshot fullSnapshot = fullService.current().orElseThrow();
+
+        final TextureAtlasLayoutPlan rotatedAndPerPlacementScaled = new TextureAtlasLayoutPlan(
+                16,
+                8,
+                1,
+                List.of(
+                        new TextureAtlasPlacement("texture-a", 0, 1, 1, 2, 2, true),
+                        new TextureAtlasPlacement("texture-b", 0, 5, 1, 1, 1, false)));
+        assertEquals(
+                Optional.of(TextureAtlasLayoutApplyStatus.APPLIED),
+                fullService.apply(fullSnapshot.target(), scaled).status());
+        assertEquals(
+                Optional.of(TextureAtlasLayoutApplyStatus.APPLIED),
+                fullService
+                        .apply(fullSnapshot.target(), rotatedAndPerPlacementScaled)
+                        .status());
+    }
+
+    @Test
     void rejectsTrailingSparsePagesAndAcceptsEveryRepresentedDeclaredPage() {
         final TextureAtlasLayoutConstraints twoPages = new TextureAtlasLayoutConstraints(8, 8, 0, 0, 3, false, false);
         final List<TextureAtlasLayoutItem> items = List.of(

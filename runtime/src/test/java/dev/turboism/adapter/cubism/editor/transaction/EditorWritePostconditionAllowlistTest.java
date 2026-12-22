@@ -75,7 +75,14 @@ class EditorWritePostconditionAllowlistTest {
             "EditorNativeControlAppearanceAccess#cubism.model.set-native-label-color",
             "EditorPartOpacityAccess#cubism.part.set-opacity",
             "EditorTextureAtlasAppendAccess#cubism.texture.write",
-            "NativeBlendShapeBridge#cubism.object.blend-shapes");
+            "NativeBlendShapeBridge#cubism.object.blend-shapes",
+            "NativePhysicsBridge#cubism.model.physics.replace",
+            "NativePhysicsSimulationEngine#physics.adjustOutputScale",
+            "NativePhysicsSimulationEngine#physics.cleanInvalidParameters",
+            "NativePhysicsSimulationEngine#physics.importJson",
+            "NativePhysicsSimulationEngine#physics.resetCalculationFps",
+            "NativePhysicsWindowController#cubism.model.physics.replace-cursor-tracking",
+            "VerifiedTextureAtlasLayoutProviderEngine#cubism.texture-atlas.layout");
 
     /**
      * Sites whose operation id is computed per target family (one write shape for several

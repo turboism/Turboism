@@ -1595,61 +1595,6 @@
       "reason": "Exposed as exact provider-version metadata without range inference."
     },
     {
-      "sdkMethod": "dev.turboism.sdk.cubism.model.Glue#weightsA()Ldev/turboism/sdk/cubism/model/FloatSequence;",
-      "classification": "RUNTIME_UNAVAILABLE",
-      "endpoint": "",
-      "operation": "",
-      "effect": "READ",
-      "transactionEligible": false,
-      "undoVerification": "NOT_APPLICABLE",
-      "supportedVersions": [],
-      "reason": "Glue vertex-weight reading fails closed until host weight-array selectors are verified in editor-model.json."
-    },
-    {
-      "sdkMethod": "dev.turboism.sdk.cubism.model.Glue#weightsB()Ldev/turboism/sdk/cubism/model/FloatSequence;",
-      "classification": "RUNTIME_UNAVAILABLE",
-      "endpoint": "",
-      "operation": "",
-      "effect": "READ",
-      "transactionEligible": false,
-      "undoVerification": "NOT_APPLICABLE",
-      "supportedVersions": [],
-      "reason": "Glue vertex-weight reading fails closed until host weight-array selectors are verified in editor-model.json."
-    },
-    {
-      "sdkMethod": "dev.turboism.sdk.cubism.model.Glue#setWeightsA([F)V",
-      "classification": "RUNTIME_UNAVAILABLE",
-      "endpoint": "",
-      "operation": "",
-      "effect": "UNDOABLE_WRITE",
-      "transactionEligible": false,
-      "undoVerification": "NOT_APPLICABLE",
-      "supportedVersions": [],
-      "reason": "Glue vertex-weight editing fails closed until host weight-array write selectors are verified in editor-model.json."
-    },
-    {
-      "sdkMethod": "dev.turboism.sdk.cubism.model.Glue#setWeightsB([F)V",
-      "classification": "RUNTIME_UNAVAILABLE",
-      "endpoint": "",
-      "operation": "",
-      "effect": "UNDOABLE_WRITE",
-      "transactionEligible": false,
-      "undoVerification": "NOT_APPLICABLE",
-      "supportedVersions": [],
-      "reason": "Glue vertex-weight editing fails closed until host weight-array write selectors are verified in editor-model.json."
-    },
-    {
-      "sdkMethod": "dev.turboism.sdk.cubism.model.Glues#create(Ljava/lang/String;Ldev/turboism/sdk/cubism/id/ArtMeshId;Ldev/turboism/sdk/cubism/id/ArtMeshId;)Ldev/turboism/sdk/cubism/model/Glue;",
-      "classification": "RUNTIME_UNAVAILABLE",
-      "endpoint": "",
-      "operation": "",
-      "effect": "UNDOABLE_WRITE",
-      "transactionEligible": false,
-      "undoVerification": "NOT_APPLICABLE",
-      "supportedVersions": [],
-      "reason": "Glue creation fails closed until host creation selectors are verified in editor-model.json."
-    },
-    {
       "sdkMethod": "dev.turboism.sdk.cubism.model.Glues#remove(Ldev/turboism/sdk/cubism/model/Glue;)V",
       "classification": "EXCLUDED_WITH_REASON",
       "endpoint": "",

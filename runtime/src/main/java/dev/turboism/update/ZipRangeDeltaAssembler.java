@@ -3,12 +3,10 @@ package dev.turboism.update;
 import dev.turboism.core.io.Sha256;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
@@ -20,6 +18,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Reconstructs a target JAR byte-for-byte from a verified local JAR plus HTTP Range fetches.
@@ -84,6 +84,18 @@ final class ZipRangeDeltaAssembler {
         void check() throws IOException, InterruptedException;
     }
 
+    /** Single independent range-transfer unit executed during delta assembly. */
+    @FunctionalInterface
+    interface RangeTask {
+        void run() throws IOException, InterruptedException;
+    }
+
+    /** Runs independent range-transfer tasks with bounded concurrency, joining all before return. */
+    @FunctionalInterface
+    interface RangeTaskRunner {
+        void runAll(List<RangeTask> tasks) throws IOException, InterruptedException;
+    }
+
     /** Validated bounded HTTP 206 byte chunk paired with its strong ETag. */
     record RangeChunk(byte[] bytes, String etag) {}
 
@@ -138,6 +150,39 @@ final class ZipRangeDeltaAssembler {
             final ProgressListener progress,
             final ActivityCheck activity)
             throws IOException, InterruptedException {
+        return assemble(
+                localArchive,
+                remoteSize,
+                expectedSha256,
+                destination,
+                rangeBytes,
+                rangeStream,
+                progress,
+                activity,
+                tasks -> {
+                    for (final RangeTask task : tasks) {
+                        task.run();
+                    }
+                });
+    }
+
+    /**
+     * Attempts to assemble the target archive at {@code destination} using local entry reuse and
+     * bounded parallel HTTP Range fetches.
+     *
+     * @return verified network transfer summary, or empty when callers must fall back to full download
+     */
+    static Optional<Result> assemble(
+            final Path localArchive,
+            final long remoteSize,
+            final String expectedSha256,
+            final Path destination,
+            final RangeBytesFetcher rangeBytes,
+            final RangeStreamFetcher rangeStream,
+            final ProgressListener progress,
+            final ActivityCheck activity,
+            final RangeTaskRunner rangeRunner)
+            throws IOException, InterruptedException {
         Objects.requireNonNull(localArchive, "localArchive");
         Objects.requireNonNull(expectedSha256, "expectedSha256");
         Objects.requireNonNull(destination, "destination");
@@ -145,6 +190,7 @@ final class ZipRangeDeltaAssembler {
         Objects.requireNonNull(rangeStream, "rangeStream");
         Objects.requireNonNull(progress, "progress");
         Objects.requireNonNull(activity, "activity");
+        Objects.requireNonNull(rangeRunner, "rangeRunner");
 
         if (remoteSize < MIN_DELTA_OBJECT_BYTES || remoteSize > UpdateManifest.MAX_FILE_BYTES) {
             return Optional.empty();
@@ -192,51 +238,93 @@ final class ZipRangeDeltaAssembler {
                 planDelta(localLayout.get(), remoteLayout.get(), remoteSize, fetchedNetworkBytes);
         if (maybePlan.isEmpty()) return Optional.empty();
         final DeltaPlan plan = maybePlan.get();
+        final List<LocalCopy> localCopies = new ArrayList<>();
+        final List<RemoteRange> remoteRanges = new ArrayList<>();
+        long plannedOffset = 0L;
+        for (final Segment segment : plan.segments()) {
+            if (segment.targetOffset() != plannedOffset || segment.length() <= 0L) {
+                return Optional.empty();
+            }
+            if (segment instanceof LocalCopy copy) {
+                localCopies.add(copy);
+            } else if (segment instanceof RemoteRange range) {
+                remoteRanges.add(range);
+            }
+            plannedOffset += segment.length();
+        }
+        if (plannedOffset != cdOffset) return Optional.empty();
+
         final long totalNetworkBytes = fetchedNetworkBytes + plan.remoteRangeBytes();
         progress.onPlan(totalNetworkBytes);
         progress.onNetworkProgress(fetchedNetworkBytes, totalNetworkBytes);
 
-        final MessageDigest digest = Sha256.digest();
-        final long[] networkReceived = {fetchedNetworkBytes};
-        long written = 0L;
+        final AtomicLong networkReceived = new AtomicLong(fetchedNetworkBytes);
+        final AtomicBoolean rangeFailed = new AtomicBoolean();
         try (FileChannel localChannel =
                         FileChannel.open(localArchive, StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS);
-                OutputStream output =
-                        Files.newOutputStream(destination, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS)) {
+                FileChannel destChannel = FileChannel.open(
+                        destination, StandardOpenOption.READ, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS)) {
+            if (!remoteRanges.isEmpty()) {
+                final List<RangeTask> tasks = new ArrayList<>(remoteRanges.size());
+                for (final RemoteRange range : remoteRanges) {
+                    tasks.add(() -> {
+                        if (rangeFailed.get()) return;
+                        activity.check();
+                        final long[] rangePos = {range.targetOffset()};
+                        final long[] rangeWritten = {0L};
+                        try {
+                            final boolean ok = rangeStream.stream(
+                                    range.targetOffset(),
+                                    range.targetOffset() + range.length() - 1L,
+                                    etag,
+                                    (buf, off, len) -> {
+                                        if (rangeFailed.get()) {
+                                            throw new RangeAbortException();
+                                        }
+                                        activity.check();
+                                        if (len > range.length() - rangeWritten[0]) {
+                                            throw new IOException("Range stream exceeded expected length");
+                                        }
+                                        writeFully(destChannel, buf, off, len, rangePos[0]);
+                                        rangePos[0] += len;
+                                        rangeWritten[0] += len;
+                                        final long received = networkReceived.addAndGet(len);
+                                        progress.onNetworkProgress(
+                                                Math.min(received, totalNetworkBytes), totalNetworkBytes);
+                                    });
+                            if (!ok || rangeWritten[0] != range.length()) {
+                                rangeFailed.set(true);
+                            }
+                        } catch (RangeAbortException aborted) {
+                            // Another range already failed; exit cleanly so caller can fall back.
+                        }
+                    });
+                }
+                rangeRunner.runAll(tasks);
+                if (rangeFailed.get()) return Optional.empty();
+            }
+
             final byte[] copyBuffer = new byte[COPY_BUFFER_BYTES];
-            for (final Segment segment : plan.segments()) {
+            for (final LocalCopy copy : localCopies) {
                 activity.check();
-                if (segment.targetOffset() != written) return Optional.empty();
-                if (segment instanceof LocalCopy copy) {
-                    if (!copyLocalRange(
-                            localChannel, copy.localOffset(), copy.length(), copyBuffer, output, digest, activity)) {
-                        return Optional.empty();
-                    }
-                    written += copy.length();
-                } else if (segment instanceof RemoteRange range) {
-                    final long[] rangeWritten = {0L};
-                    final boolean ok = rangeStream.stream(
-                            range.targetOffset(), range.targetOffset() + range.length() - 1L, etag, (buf, off, len) -> {
-                                activity.check();
-                                output.write(buf, off, len);
-                                digest.update(buf, off, len);
-                                rangeWritten[0] += len;
-                                networkReceived[0] += len;
-                                progress.onNetworkProgress(
-                                        Math.min(networkReceived[0], totalNetworkBytes), totalNetworkBytes);
-                            });
-                    if (!ok || rangeWritten[0] != range.length()) return Optional.empty();
-                    written += range.length();
+                if (!copyLocalRange(
+                        localChannel,
+                        copy.localOffset(),
+                        copy.targetOffset(),
+                        copy.length(),
+                        copyBuffer,
+                        destChannel,
+                        activity)) {
+                    return Optional.empty();
                 }
             }
             activity.check();
-            if (written != cdOffset) return Optional.empty();
-            output.write(suffixBytes);
-            digest.update(suffixBytes);
-            written += suffixBytes.length;
+            writeFully(destChannel, suffixBytes, 0, suffixBytes.length, cdOffset);
+            if (destChannel.size() != remoteSize) return Optional.empty();
+            if (!hashChannel(destChannel, remoteSize, copyBuffer, activity).equals(expectedSha256)) {
+                return Optional.empty();
+            }
         }
-        if (written != remoteSize) return Optional.empty();
-        if (!Sha256.hex(digest).equals(expectedSha256)) return Optional.empty();
         return Optional.of(new Result(totalNetworkBytes));
     }
 
@@ -505,31 +593,67 @@ final class ZipRangeDeltaAssembler {
         return bytes;
     }
 
+    private static final class RangeAbortException extends IOException {
+        private RangeAbortException() {
+            super("Range delta aborted");
+        }
+    }
+
+    private static void writeFully(
+            final FileChannel channel, final byte[] bytes, final int offset, final int length, final long position)
+            throws IOException {
+        final ByteBuffer buf = ByteBuffer.wrap(bytes, offset, length);
+        long pos = position;
+        while (buf.hasRemaining()) {
+            final int written = channel.write(buf, pos);
+            if (written <= 0) throw new IOException("Failed to write range bytes to destination");
+            pos += written;
+        }
+    }
+
     private static boolean copyLocalRange(
-            final FileChannel channel,
-            final long offset,
+            final FileChannel sourceChannel,
+            final long sourceOffset,
+            final long targetOffset,
             final long length,
             final byte[] buffer,
-            final OutputStream output,
-            final MessageDigest digest,
+            final FileChannel destChannel,
             final ActivityCheck activity)
             throws IOException, InterruptedException {
         long remaining = length;
-        long pos = offset;
+        long srcPos = sourceOffset;
+        long dstPos = targetOffset;
         while (remaining > 0L) {
             activity.check();
             final int toRead = (int) Math.min(remaining, buffer.length);
             final ByteBuffer slice = ByteBuffer.wrap(buffer, 0, toRead);
             while (slice.hasRemaining()) {
-                final int read = channel.read(slice, pos);
+                final int read = sourceChannel.read(slice, srcPos);
                 if (read < 0) return false;
-                pos += read;
+                srcPos += read;
             }
-            output.write(buffer, 0, toRead);
-            digest.update(buffer, 0, toRead);
+            writeFully(destChannel, buffer, 0, toRead, dstPos);
+            dstPos += toRead;
             remaining -= toRead;
         }
         return true;
+    }
+
+    private static String hashChannel(
+            final FileChannel channel, final long expectedSize, final byte[] buffer, final ActivityCheck activity)
+            throws IOException, InterruptedException {
+        final MessageDigest digest = Sha256.digest();
+        long pos = 0L;
+        while (pos < expectedSize) {
+            activity.check();
+            final int toRead = (int) Math.min(expectedSize - pos, buffer.length);
+            final ByteBuffer slice = ByteBuffer.wrap(buffer, 0, toRead);
+            final int read = channel.read(slice, pos);
+            if (read < 0) throw new IOException("Assembled delta file truncated during verification");
+            digest.update(buffer, 0, read);
+            pos += read;
+        }
+        return Sha256.hex(digest);
     }
 
     /** Utility used by callers to validate bounded streaming reads from an open HTTP response. */

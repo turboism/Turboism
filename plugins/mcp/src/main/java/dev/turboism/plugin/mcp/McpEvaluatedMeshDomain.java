@@ -31,7 +31,7 @@ final class McpEvaluatedMeshDomain {
                 McpEvaluatedMeshSchemas.definition(),
                 McpOperationEffect.READ,
                 McpExecutionAffinity.UI_THREAD,
-                false,
+                true,
                 McpVersionSupport.exact(
                         "cubism.editor-model.objects.read",
                         versions,

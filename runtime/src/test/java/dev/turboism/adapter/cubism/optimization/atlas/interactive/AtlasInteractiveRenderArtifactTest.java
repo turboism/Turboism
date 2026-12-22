@@ -35,6 +35,9 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiPredicate;
 import java.util.function.Predicate;
 import java.util.jar.JarEntry;
@@ -438,6 +441,9 @@ class AtlasInteractiveRenderArtifactTest {
     private static final int CANVAS_HEIGHT = 256;
     private static final int DEEP_ZOOM_SCALE = 128;
     private static final double WHEEL_ZOOM_RATIO = 1.25d;
+    private static final double WHEEL_ZOOM_RATIO_SECOND = 1.5d;
+    private static final long SETTLE_WAIT_TIMEOUT_SECONDS = 2L;
+    private static final long MID_WHEEL_SLEEP_MS = 80L;
     private static final double LINKED_ZOOM_TARGET = 1.5d;
     private static final int LINKED_PAN_X = 42;
     private static final int LINKED_PAN_Y = 64;
@@ -892,6 +898,220 @@ class AtlasInteractiveRenderArtifactTest {
         }
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void wheelZoomSettleClearsActiveZoomAndRebuildsCrispSprite() throws Exception {
+        final InMemoryDefiningLoader syntheticLoader =
+                new InMemoryDefiningLoader(getClass().getClassLoader(), buildSyntheticHostClasses(false));
+        final AtlasInteractiveRenderTarget target = syntheticTarget(false);
+
+        try (AtlasInteractiveRenderBridge bridge = new AtlasInteractiveRenderBridge(syntheticLoader, target)) {
+            bridge.install();
+            final Predicate<Object[]> overlaySlot = (Predicate<Object[]>)
+                    System.getProperties().get(AtlasInteractiveRenderBridge.OVERLAY_RENDER_PROPERTY);
+            final Predicate<Object[]> wheelSlot = (Predicate<Object[]>)
+                    System.getProperties().get(AtlasInteractiveRenderBridge.WHEEL_ZERO_ROBOT_PROPERTY);
+            assertNotNull(overlaySlot);
+            assertNotNull(wheelSlot);
+
+            final Class<?> editLayerClass = Class.forName(
+                    AtlasInteractiveRenderTarget.EDIT_LAYER_OWNER.replace('/', '.'), true, syntheticLoader);
+            final Object editLayer = editLayerClass.getDeclaredConstructor().newInstance();
+            final ArrayList<Path2D> shapes = buildTriangleGridShapes();
+            setField(editLayer, AtlasInteractiveRenderTarget.DRAW_DATA_SHAPES_FIELD, shapes);
+
+            final Class<?> cameraClass =
+                    Class.forName(target.generation().cameraOwner().replace('/', '.'), true, syntheticLoader);
+            final Object camera = cameraClass.getDeclaredConstructor().newInstance();
+            final JComponent viewportCanvas = (JComponent) cameraClass
+                    .getMethod(AtlasInteractiveRenderTarget.VIEWPORT_CANVAS_GETTER_METHOD)
+                    .invoke(camera);
+            setField(viewportCanvas, "showingOverride", true);
+
+            // Seed initial crisp sprite at base transform.
+            final AffineTransform txBase = AffineTransform.getTranslateInstance(16.0d, 16.0d);
+            renderSyntheticOverlay(overlaySlot, editLayer, txBase);
+            assertEquals(1L, bridge.snapshot().get("overlaySpriteBuilds"));
+
+            // Trigger wheel zoom and attach a settle repaint hook that renders immediately on repaint().
+            final AffineTransform txZoom = AffineTransform.getScaleInstance(WHEEL_ZOOM_RATIO, WHEEL_ZOOM_RATIO);
+            final CountDownLatch firstSettleLatch = new CountDownLatch(1);
+            final AtomicReference<BufferedImage> settledImageRef = new AtomicReference<>();
+            setField(viewportCanvas, "onRepaint", (Runnable) () -> {
+                settledImageRef.set(renderSyntheticOverlay(overlaySlot, editLayer, txZoom));
+                firstSettleLatch.countDown();
+            });
+
+            assertTrue(wheelSlot.test(new Object[] {camera, 0, 0, WHEEL_ZOOM_RATIO}));
+            renderSyntheticOverlay(overlaySlot, editLayer, txZoom);
+            assertEquals(1L, bridge.snapshot().get("overlayZoomScaledHits"));
+            assertEquals(1L, bridge.snapshot().get("overlaySpriteBuilds"));
+
+            assertTrue(
+                    firstSettleLatch.await(SETTLE_WAIT_TIMEOUT_SECONDS, TimeUnit.SECONDS),
+                    "zoom settle timer must fire and trigger repaint");
+            assertEquals(2L, bridge.snapshot().get("overlaySpriteBuilds"));
+            assertEquals(1L, bridge.snapshot().get("overlayZoomScaledHits"));
+
+            final BufferedImage expectedZoomImg =
+                    new BufferedImage(CANVAS_WIDTH, CANVAS_HEIGHT, BufferedImage.TYPE_INT_ARGB);
+            drawReferenceOverlay(expectedZoomImg, shapes, txZoom);
+            assertImagesSimilar(expectedZoomImg, settledImageRef.get());
+
+            // A second wheel event arriving before settle must advance the generation counter and defer rebuild.
+            final AffineTransform txZoom2 =
+                    AffineTransform.getScaleInstance(WHEEL_ZOOM_RATIO_SECOND, WHEEL_ZOOM_RATIO_SECOND);
+            final CountDownLatch secondSettleLatch = new CountDownLatch(1);
+            setField(viewportCanvas, "onRepaint", (Runnable) () -> {
+                renderSyntheticOverlay(overlaySlot, editLayer, txZoom2);
+                secondSettleLatch.countDown();
+            });
+
+            assertTrue(wheelSlot.test(new Object[] {camera, 0, 0, WHEEL_ZOOM_RATIO}));
+            Thread.sleep(MID_WHEEL_SLEEP_MS);
+            assertTrue(wheelSlot.test(new Object[] {camera, 0, 0, WHEEL_ZOOM_RATIO_SECOND}));
+            renderSyntheticOverlay(overlaySlot, editLayer, txZoom2);
+            assertEquals(2L, bridge.snapshot().get("overlayZoomScaledHits"));
+            assertEquals(2L, bridge.snapshot().get("overlaySpriteBuilds"));
+
+            assertTrue(
+                    secondSettleLatch.await(SETTLE_WAIT_TIMEOUT_SECONDS, TimeUnit.SECONDS),
+                    "second wheel event must settle and rebuild crisp sprite");
+            assertEquals(3L, bridge.snapshot().get("overlaySpriteBuilds"));
+            assertEquals(2L, bridge.snapshot().get("overlayZoomScaledHits"));
+            assertEquals(0L, bridge.snapshot().get("failures"));
+        }
+    }
+
+    @Test
+    void overlayCacheRecompilesOnInteriorShapeReplacement() {
+        final AtlasInteractiveRenderSpriteCache cache = new AtlasInteractiveRenderSpriteCache();
+        final AtlasInteractiveRenderSpriteCache.RenderMetrics metrics =
+                new AtlasInteractiveRenderSpriteCache.RenderMetrics();
+        final Color fill = new Color(FILL_ARGB, true);
+        final Color stroke = new Color(STROKE_ARGB, true);
+        final AffineTransform identity = new AffineTransform();
+
+        final ArrayList<Path2D> shapes = new ArrayList<>();
+        shapes.add(buildRectPath(10.0f, 10.0f, 30.0f, 30.0f));
+        shapes.add(buildRectPath(70.0f, 10.0f, 30.0f, 30.0f));
+        shapes.add(buildRectPath(130.0f, 10.0f, 30.0f, 30.0f));
+
+        final BufferedImage first = renderCacheOverlay(cache, shapes, identity, fill, stroke, false, metrics);
+        assertEquals(1L, metrics.spriteBuilds);
+        assertEquals(0L, metrics.spriteHits);
+        assertTrue((first.getRGB(85, 25) >>> 24) > 0, "original interior shape should be rendered");
+        assertEquals(0, first.getRGB(85, 115) >>> 24, "new interior target should initially be empty");
+
+        // Replace only the interior element while keeping list size and endpoint identities unchanged.
+        shapes.set(1, buildRectPath(70.0f, 100.0f, 30.0f, 30.0f));
+        final BufferedImage second = renderCacheOverlay(cache, shapes, identity, fill, stroke, false, metrics);
+        assertEquals(2L, metrics.spriteBuilds);
+        assertEquals(0L, metrics.spriteHits);
+        assertEquals(0, second.getRGB(85, 25) >>> 24, "superseded interior shape must not be drawn");
+        assertTrue((second.getRGB(85, 115) >>> 24) > 0, "replacement interior shape must be rendered");
+
+        // Superseded CompiledOverlay must be evicted from latestSpriteByOverlay even during active wheel zoom.
+        shapes.set(1, buildRectPath(70.0f, 160.0f, 30.0f, 30.0f));
+        final AffineTransform zoomTx = AffineTransform.getScaleInstance(WHEEL_ZOOM_RATIO, WHEEL_ZOOM_RATIO);
+        renderCacheOverlay(cache, shapes, zoomTx, fill, stroke, true, metrics);
+        assertEquals(3L, metrics.spriteBuilds);
+        assertEquals(0L, metrics.zoomScaledHits);
+    }
+
+    @Test
+    void overlayCacheRecompilesOnInPlacePathMutationAndNormalizesNegativeZero() {
+        final AtlasInteractiveRenderSpriteCache cache = new AtlasInteractiveRenderSpriteCache();
+        final AtlasInteractiveRenderSpriteCache.RenderMetrics metrics =
+                new AtlasInteractiveRenderSpriteCache.RenderMetrics();
+        final Color fill = new Color(FILL_ARGB, true);
+        final Color stroke = new Color(STROKE_ARGB, true);
+        final AffineTransform identity = new AffineTransform();
+
+        final Path2D.Float mutablePath = buildRectPath(10.0f, 10.0f, 40.0f, 40.0f);
+        final ArrayList<Path2D> shapes = new ArrayList<>(List.of(mutablePath));
+
+        final BufferedImage first = renderCacheOverlay(cache, shapes, identity, fill, stroke, false, metrics);
+        assertEquals(1L, metrics.spriteBuilds);
+        assertTrue((first.getRGB(30, 30) >>> 24) > 0);
+        assertEquals(0, first.getRGB(130, 130) >>> 24);
+
+        // Mutate the exact same Path2D instance in place.
+        mutablePath.reset();
+        mutablePath.moveTo(110.0f, 110.0f);
+        mutablePath.lineTo(150.0f, 110.0f);
+        mutablePath.lineTo(150.0f, 150.0f);
+        mutablePath.lineTo(110.0f, 150.0f);
+        mutablePath.closePath();
+
+        final BufferedImage mutated = renderCacheOverlay(cache, shapes, identity, fill, stroke, false, metrics);
+        assertEquals(2L, metrics.spriteBuilds);
+        assertEquals(0L, metrics.spriteHits);
+        assertEquals(0, mutated.getRGB(30, 30) >>> 24, "old geometry must not be reused after in-place mutation");
+        assertTrue((mutated.getRGB(130, 130) >>> 24) > 0, "mutated geometry must be rendered");
+
+        // Negative zero coordinates must normalize to +0.0f and avoid redundant recompiles.
+        mutablePath.reset();
+        mutablePath.moveTo(0.0f, 0.0f);
+        mutablePath.lineTo(40.0f, 0.0f);
+        mutablePath.lineTo(40.0f, 40.0f);
+        mutablePath.lineTo(0.0f, 40.0f);
+        mutablePath.closePath();
+        renderCacheOverlay(cache, shapes, identity, fill, stroke, false, metrics);
+        assertEquals(3L, metrics.spriteBuilds);
+
+        mutablePath.reset();
+        mutablePath.moveTo(-0.0f, -0.0f);
+        mutablePath.lineTo(40.0f, -0.0f);
+        mutablePath.lineTo(40.0f, 40.0f);
+        mutablePath.lineTo(-0.0f, 40.0f);
+        mutablePath.closePath();
+        renderCacheOverlay(cache, shapes, identity, fill, stroke, false, metrics);
+        assertEquals(3L, metrics.spriteBuilds);
+        assertEquals(1L, metrics.spriteHits);
+    }
+
+    private static BufferedImage renderSyntheticOverlay(
+            final Predicate<Object[]> overlaySlot, final Object editLayer, final AffineTransform tx) {
+        final BufferedImage img = new BufferedImage(CANVAS_WIDTH, CANVAS_HEIGHT, BufferedImage.TYPE_INT_ARGB);
+        final Graphics2D g = img.createGraphics();
+        g.setClip(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
+        g.setTransform(tx);
+        assertTrue(overlaySlot.test(new Object[] {editLayer, g, new AffineTransform(tx), Boolean.FALSE}));
+        g.dispose();
+        return img;
+    }
+
+    private static BufferedImage renderCacheOverlay(
+            final AtlasInteractiveRenderSpriteCache cache,
+            final ArrayList<Path2D> shapes,
+            final AffineTransform tx,
+            final Color fill,
+            final Color stroke,
+            final boolean activeWheelZoom,
+            final AtlasInteractiveRenderSpriteCache.RenderMetrics metrics) {
+        final BufferedImage img = new BufferedImage(CANVAS_WIDTH, CANVAS_HEIGHT, BufferedImage.TYPE_INT_ARGB);
+        final Graphics2D g = img.createGraphics();
+        g.setClip(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
+        g.setTransform(tx);
+        assertTrue(
+                cache.renderOverlay(g, shapes, new AffineTransform(tx), fill, stroke, false, activeWheelZoom, metrics));
+        g.dispose();
+        return img;
+    }
+
+    private static Path2D.Float buildRectPath(final float x, final float y, final float width, final float height) {
+        final Path2D.Float path = new Path2D.Float();
+        path.moveTo(x, y);
+        path.lineTo(x + width, y);
+        path.lineTo(x + width, y + height);
+        path.lineTo(x, y + height);
+        path.closePath();
+        return path;
+    }
+
     private static void assertBakePathUntouched(final byte[] rewrittenEditLayer, final String version) {
         final ClassReader reader = new ClassReader(rewrittenEditLayer);
         final boolean[] sawBakeCopy = {false};
@@ -1191,6 +1411,8 @@ class AtlasInteractiveRenderArtifactTest {
                 "javax/swing/JPanel",
                 null);
         cw.visitField(Opcodes.ACC_PUBLIC, "lastZoom", "D", null, null);
+        cw.visitField(Opcodes.ACC_PUBLIC, "showingOverride", "Z", null, null);
+        cw.visitField(Opcodes.ACC_PUBLIC, "onRepaint", "Ljava/lang/Runnable;", null, null);
         final MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
         init.visitCode();
         init.visitVarInsn(Opcodes.ALOAD, 0);
@@ -1201,6 +1423,43 @@ class AtlasInteractiveRenderArtifactTest {
         init.visitInsn(Opcodes.RETURN);
         init.visitMaxs(0, 0);
         init.visitEnd();
+
+        final MethodVisitor isShowing = cw.visitMethod(Opcodes.ACC_PUBLIC, "isShowing", "()Z", null, null);
+        final org.objectweb.asm.Label superShowing = new org.objectweb.asm.Label();
+        isShowing.visitCode();
+        isShowing.visitVarInsn(Opcodes.ALOAD, 0);
+        isShowing.visitFieldInsn(
+                Opcodes.GETFIELD, AtlasInteractiveRenderTarget.VIEWPORT_CANVAS_OWNER, "showingOverride", "Z");
+        isShowing.visitJumpInsn(Opcodes.IFEQ, superShowing);
+        isShowing.visitInsn(Opcodes.ICONST_1);
+        isShowing.visitInsn(Opcodes.IRETURN);
+        isShowing.visitLabel(superShowing);
+        isShowing.visitVarInsn(Opcodes.ALOAD, 0);
+        isShowing.visitMethodInsn(Opcodes.INVOKESPECIAL, "javax/swing/JPanel", "isShowing", "()Z", false);
+        isShowing.visitInsn(Opcodes.IRETURN);
+        isShowing.visitMaxs(0, 0);
+        isShowing.visitEnd();
+
+        final MethodVisitor repaint = cw.visitMethod(Opcodes.ACC_PUBLIC, "repaint", "()V", null, null);
+        final org.objectweb.asm.Label doneRepaint = new org.objectweb.asm.Label();
+        repaint.visitCode();
+        repaint.visitVarInsn(Opcodes.ALOAD, 0);
+        repaint.visitMethodInsn(Opcodes.INVOKESPECIAL, "javax/swing/JPanel", "repaint", "()V", false);
+        repaint.visitVarInsn(Opcodes.ALOAD, 0);
+        repaint.visitFieldInsn(
+                Opcodes.GETFIELD,
+                AtlasInteractiveRenderTarget.VIEWPORT_CANVAS_OWNER,
+                "onRepaint",
+                "Ljava/lang/Runnable;");
+        repaint.visitInsn(Opcodes.DUP);
+        repaint.visitJumpInsn(Opcodes.IFNULL, doneRepaint);
+        repaint.visitMethodInsn(Opcodes.INVOKEINTERFACE, "java/lang/Runnable", "run", "()V", true);
+        repaint.visitInsn(Opcodes.RETURN);
+        repaint.visitLabel(doneRepaint);
+        repaint.visitInsn(Opcodes.POP);
+        repaint.visitInsn(Opcodes.RETURN);
+        repaint.visitMaxs(0, 0);
+        repaint.visitEnd();
 
         final MethodVisitor zoom = cw.visitMethod(
                 Opcodes.ACC_PUBLIC,

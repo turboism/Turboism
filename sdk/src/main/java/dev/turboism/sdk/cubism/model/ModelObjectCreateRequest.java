@@ -1,7 +1,6 @@
 package dev.turboism.sdk.cubism.model;
 
 import dev.turboism.sdk.CubismEditor;
-import dev.turboism.sdk.cubism.id.ArtMeshId;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -11,8 +10,7 @@ public sealed interface ModelObjectCreateRequest
         permits ModelObjectCreateRequest.Part,
                 ModelObjectCreateRequest.ArtMesh,
                 ModelObjectCreateRequest.WarpDeformer,
-                ModelObjectCreateRequest.RotationDeformer,
-                ModelObjectCreateRequest.Glue {
+                ModelObjectCreateRequest.RotationDeformer {
 
     /** Returns the kind of model object this request creates. */
     ModelObjectKind kind();
@@ -78,28 +76,6 @@ public sealed interface ModelObjectCreateRequest
         @Override
         public ModelObjectKind kind() {
             return ModelObjectKind.ROTATION_DEFORMER;
-        }
-    }
-
-    /** Creates a Glue binding two distinct ArtMeshes in the active model. */
-    record Glue(String name, ArtMeshId drawableA, ArtMeshId drawableB) implements ModelObjectCreateRequest {
-        public Glue {
-            name = ModelObjectDescriptor.normalizeName(name);
-            drawableA = Objects.requireNonNull(drawableA, "drawableA");
-            drawableB = Objects.requireNonNull(drawableB, "drawableB");
-            if (drawableA.equals(drawableB)) {
-                throw new IllegalArgumentException("drawableA and drawableB must be distinct");
-            }
-        }
-
-        @Override
-        public ModelObjectKind kind() {
-            return ModelObjectKind.GLUE;
-        }
-
-        @Override
-        public Optional<ModelObjectReference> parent() {
-            return Optional.empty();
         }
     }
 

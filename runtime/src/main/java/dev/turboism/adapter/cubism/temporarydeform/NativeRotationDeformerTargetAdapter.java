@@ -98,7 +98,7 @@ final class NativeRotationDeformerTargetAdapter
     @Override
     public float angleDegrees() {
         try {
-            return readFloat(resolveEditableForm(), "getAngle", "getAngles");
+            return readFloat(resolveEditableForm(), "getAngle");
         } catch (ReflectiveOperationException failure) {
             throw new IllegalStateException("failed to read RotationDeformer angle", failure);
         }
@@ -107,7 +107,7 @@ final class NativeRotationDeformerTargetAdapter
     @Override
     public float scale() {
         try {
-            return readFloat(resolveEditableForm(), "getScale", null);
+            return readFloat(resolveEditableForm(), "getScale");
         } catch (ReflectiveOperationException failure) {
             throw new IllegalStateException("failed to read RotationDeformer scale", failure);
         }
@@ -130,8 +130,8 @@ final class NativeRotationDeformerTargetAdapter
             final TransformBaseline base = strokeBaseline != null ? strokeBaseline : readBaseline();
             final Object form = resolveEditableForm();
             writeOrigin(form, base.origin().x() + originDelta.x(), base.origin().y() + originDelta.y());
-            writeFloat(form, "setAngle", "setAngles", base.angleDegrees() + angleDeltaDegrees);
-            writeFloat(form, "setScale", null, base.scale() * scaleMultiplier);
+            writeFloat(form, "setAngle", base.angleDegrees() + angleDeltaDegrees);
+            writeFloat(form, "setScale", base.scale() * scaleMultiplier);
             propagateModelChanges();
             notifySourceUpdated();
         } catch (ReflectiveOperationException failure) {
@@ -141,8 +141,7 @@ final class NativeRotationDeformerTargetAdapter
 
     private TransformBaseline readBaseline() throws ReflectiveOperationException {
         final Object form = resolveEditableForm();
-        return new TransformBaseline(
-                readOrigin(form), readFloat(form, "getAngle", "getAngles"), readFloat(form, "getScale", null));
+        return new TransformBaseline(readOrigin(form), readFloat(form, "getAngle"), readFloat(form, "getScale"));
     }
 
     private Object resolveEditableForm() throws ReflectiveOperationException {
@@ -200,28 +199,13 @@ final class NativeRotationDeformerTargetAdapter
         }
     }
 
-    private static float readFloat(final Object form, final String primary, final String secondary)
-            throws ReflectiveOperationException {
-        try {
-            return ((Number) form.getClass().getMethod(primary).invoke(form)).floatValue();
-        } catch (NoSuchMethodException fallback) {
-            if (secondary == null) {
-                throw fallback;
-            }
-            return ((Number) form.getClass().getMethod(secondary).invoke(form)).floatValue();
-        }
+    private static float readFloat(final Object form, final String methodName) throws ReflectiveOperationException {
+        return ((Number) form.getClass().getMethod(methodName).invoke(form)).floatValue();
     }
 
-    private static void writeFloat(final Object form, final String primary, final String secondary, final float value)
+    private static void writeFloat(final Object form, final String methodName, final float value)
             throws ReflectiveOperationException {
-        try {
-            form.getClass().getMethod(primary, float.class).invoke(form, value);
-        } catch (NoSuchMethodException fallback) {
-            if (secondary == null) {
-                throw fallback;
-            }
-            form.getClass().getMethod(secondary, float.class).invoke(form, value);
-        }
+        form.getClass().getMethod(methodName, float.class).invoke(form, value);
     }
 
     private void propagateModelChanges() throws ReflectiveOperationException {

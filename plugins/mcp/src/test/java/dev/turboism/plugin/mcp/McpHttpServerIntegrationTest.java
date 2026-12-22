@@ -17,6 +17,8 @@ import dev.turboism.sdk.cubism.ParameterSnapshot;
 import dev.turboism.sdk.cubism.ProjectContentKind;
 import dev.turboism.sdk.cubism.ProjectContentSnapshot;
 import dev.turboism.sdk.cubism.ProjectSnapshot;
+import dev.turboism.sdk.cubism.command.EditorCommandService;
+import dev.turboism.sdk.cubism.history.CubismHistory;
 import dev.turboism.sdk.cubism.model.ModelObjectCreateRequest;
 import dev.turboism.sdk.cubism.model.ModelObjectDescriptor;
 import dev.turboism.sdk.cubism.model.ModelObjectKind;
@@ -33,6 +35,8 @@ import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.PluginPaths;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.UiScheduler;
+import dev.turboism.sdk.ui.workspace.WorkspaceService;
+import dev.turboism.sdk.ui.workspace.layout.WorkspaceLayoutService;
 import dev.turboism.test.plugin.FakePluginPaths;
 import dev.turboism.test.ui.FakeDirectUiScheduler;
 import java.io.IOException;
@@ -219,7 +223,7 @@ final class McpHttpServerIntegrationTest {
             assertEquals(200, tools.statusCode());
             final List<Object> toolDefinitions =
                     new ArrayList<>(array(result(tools).get("tools")));
-            assertEquals(85, toolDefinitions.size());
+            assertEquals(94, toolDefinitions.size());
             Object toolCursor = result(tools).get("nextCursor");
             assertNull(toolCursor, "the full catalog must fit one tools/list page");
             while (toolCursor != null) {
@@ -242,7 +246,7 @@ final class McpHttpServerIntegrationTest {
                 toolDefinitions.addAll(array(result(page).get("tools")));
                 toolCursor = result(page).get("nextCursor");
             }
-            assertEquals(85, toolDefinitions.size());
+            assertEquals(94, toolDefinitions.size());
             assertEquals(
                     McpProductionDomainCatalog.APPLY,
                     object(toolDefinitions.get(0)).get("name"));
@@ -1435,8 +1439,8 @@ final class McpHttpServerIntegrationTest {
                 DocumentKind.MODEL,
                 Optional.empty(),
                 Optional.empty());
-        reads.read.document(document);
-        reads.read.model(model);
+        reads.cubism.document(document);
+        reads.cubism.model(model);
 
         final McpHttpServer server = McpHttpServer.start(dependencies(new CapturingLogger(), objects, reads));
         try {
@@ -1547,7 +1551,7 @@ final class McpHttpServerIntegrationTest {
                 DocumentKind.MODEL,
                 Optional.of("ContentA"),
                 Optional.empty());
-        reads.read.project(new ProjectSnapshot(
+        reads.cubism.project(new ProjectSnapshot(
                 "ProjectA",
                 "Demo Project",
                 Optional.of(Path.of("Projects/Demo")),
@@ -1559,8 +1563,8 @@ final class McpHttpServerIntegrationTest {
                         Optional.of(Path.of("Models/Demo.cmo3")),
                         List.of("DocA"),
                         List.of()))));
-        reads.read.document(document);
-        reads.read.model(model);
+        reads.cubism.document(document);
+        reads.cubism.model(model);
 
         final McpHttpServer server =
                 McpHttpServer.start(dependencies(new CapturingLogger(), new MutableObjects(), reads));
@@ -1668,6 +1672,225 @@ final class McpHttpServerIntegrationTest {
                                     sessionId,
                                     Map.of("jsonrpc", "2.0", "id", 52, "method", "tools/list"))
                             .statusCode());
+        } finally {
+            server.close();
+        }
+    }
+
+    @Test
+    void requireAuthForReadProtectsReadToolsResourceReadsAndDiscoveryMethods() throws Exception {
+        final var base = dependencies(new CapturingLogger(), new MutableObjects(), new FakeReadServices());
+        final var protectedDeps = new McpHttpServer.Dependencies(
+                base.logger(),
+                base.modelObjects(),
+                base.hierarchyQuery(),
+                base.selectionQuery(),
+                base.read(),
+                base.clipMasks(),
+                base.cubism(),
+                base.history(),
+                base.workspace(),
+                base.workspaceLayout(),
+                base.diagnostics(),
+                base.editorCommands(),
+                base.uiScheduler(),
+                base.stateDir(),
+                base.port(),
+                base.requestsPerMinute(),
+                true);
+        final McpHttpServer server = McpHttpServer.start(protectedDeps);
+        try {
+            final Map<String, Object> initialConnection =
+                    object(Json.parseObject(Files.readAllBytes(server.connectionFile())));
+            assertEquals(
+                    "tools/call, resources/read, discovery methods, and DELETE",
+                    object(initialConnection.get("authentication")).get("scope"));
+
+            // Session handshake, ping, and cancellation remain usable without a Bearer token.
+            final HttpResponse<byte[]> initResponse = request(
+                    server.endpoint(),
+                    null,
+                    null,
+                    false,
+                    Map.of(
+                            "jsonrpc",
+                            "2.0",
+                            "id",
+                            600,
+                            "method",
+                            "initialize",
+                            "params",
+                            Map.of(
+                                    "protocolVersion", McpProtocol.VERSION,
+                                    "capabilities", Map.of(),
+                                    "clientInfo", Map.of("name", "read-auth-test", "version", "1.0"))));
+            assertEquals(200, initResponse.statusCode());
+            final String sessionId =
+                    initResponse.headers().firstValue("MCP-Session-Id").orElseThrow();
+
+            assertEquals(
+                    202,
+                    request(
+                                    server.endpoint(),
+                                    null,
+                                    null,
+                                    true,
+                                    sessionId,
+                                    Map.of("jsonrpc", "2.0", "method", "notifications/initialized"))
+                            .statusCode());
+            assertEquals(
+                    200,
+                    request(
+                                    server.endpoint(),
+                                    null,
+                                    null,
+                                    true,
+                                    sessionId,
+                                    Map.of("jsonrpc", "2.0", "id", 601, "method", "ping"))
+                            .statusCode());
+            assertEquals(
+                    202,
+                    request(
+                                    server.endpoint(),
+                                    null,
+                                    null,
+                                    true,
+                                    sessionId,
+                                    Map.of(
+                                            "jsonrpc",
+                                            "2.0",
+                                            "method",
+                                            "notifications/cancelled",
+                                            "params",
+                                            Map.of("requestId", 999)))
+                            .statusCode());
+
+            final List<Map<String, Object>> protectedRequests = List.of(
+                    Map.of(
+                            "jsonrpc",
+                            "2.0",
+                            "id",
+                            610,
+                            "method",
+                            "tools/call",
+                            "params",
+                            Map.of("name", McpCapabilitiesDomain.CAPABILITIES_READ, "arguments", Map.of())),
+                    Map.of(
+                            "jsonrpc",
+                            "2.0",
+                            "id",
+                            611,
+                            "method",
+                            "resources/read",
+                            "params",
+                            Map.of("uri", McpProductionDomainCatalog.ACTIVE_DOCUMENT)),
+                    Map.of("jsonrpc", "2.0", "id", 612, "method", "resources/list", "params", Map.of()),
+                    Map.of("jsonrpc", "2.0", "id", 613, "method", "resources/templates/list", "params", Map.of()),
+                    Map.of("jsonrpc", "2.0", "id", 614, "method", "tools/list", "params", Map.of()),
+                    Map.of("jsonrpc", "2.0", "id", 615, "method", "prompts/list", "params", Map.of()),
+                    Map.of(
+                            "jsonrpc",
+                            "2.0",
+                            "id",
+                            616,
+                            "method",
+                            "prompts/get",
+                            "params",
+                            Map.of("name", "inspect_active_document")));
+
+            for (final Map<String, Object> payload : protectedRequests) {
+                final String method = (String) payload.get("method");
+                final HttpResponse<byte[]> denied = request(server.endpoint(), null, null, true, sessionId, payload);
+                assertEquals(401, denied.statusCode(), "Expected 401 without Bearer token for " + method);
+                assertTrue(
+                        denied.headers()
+                                .firstValue("WWW-Authenticate")
+                                .orElse("")
+                                .contains("turboism-mcp"),
+                        "Expected WWW-Authenticate header for " + method);
+
+                final HttpResponse<byte[]> granted =
+                        requestWithAuthorization(server.endpoint(), "Bearer " + bearer(), sessionId, payload);
+                assertEquals(200, granted.statusCode(), "Expected 200 with Bearer token for " + method);
+                assertNotNull(result(granted), "Expected JSON-RPC result for " + method);
+            }
+
+            // Live policy toggle updates enforcement and connection metadata without restart.
+            server.setRequireAuthForRead(false);
+            final Map<String, Object> relaxedConnection =
+                    object(Json.parseObject(Files.readAllBytes(server.connectionFile())));
+            assertEquals(
+                    "mutating tools/call methods and DELETE",
+                    object(relaxedConnection.get("authentication")).get("scope"));
+            for (final Map<String, Object> payload : protectedRequests) {
+                final String method = (String) payload.get("method");
+                final HttpResponse<byte[]> allowed = request(server.endpoint(), null, null, true, sessionId, payload);
+                assertEquals(200, allowed.statusCode(), "Expected 200 when requireAuthForRead=false for " + method);
+            }
+
+            server.setRequireAuthForRead(true);
+            final Map<String, Object> reprotectedConnection =
+                    object(Json.parseObject(Files.readAllBytes(server.connectionFile())));
+            assertEquals(
+                    "tools/call, resources/read, discovery methods, and DELETE",
+                    object(reprotectedConnection.get("authentication")).get("scope"));
+            final HttpResponse<byte[]> reblocked = request(
+                    server.endpoint(),
+                    null,
+                    null,
+                    true,
+                    sessionId,
+                    Map.of(
+                            "jsonrpc",
+                            "2.0",
+                            "id",
+                            617,
+                            "method",
+                            "resources/read",
+                            "params",
+                            Map.of("uri", McpProductionDomainCatalog.ACTIVE_DOCUMENT)));
+            assertEquals(401, reblocked.statusCode());
+        } finally {
+            server.close();
+        }
+    }
+
+    @Test
+    void defaultReadAuthDisabledAllowsUnauthenticatedResourceReadsAndDiscovery() throws Exception {
+        final McpHttpServer server =
+                McpHttpServer.start(dependencies(new CapturingLogger(), new MutableObjects(), new FakeReadServices()));
+        try {
+            ensureSession(server.endpoint());
+            final String sessionId = SESSIONS.get(server.endpoint());
+            final List<Map<String, Object>> readAndDiscovery = List.of(
+                    Map.of(
+                            "jsonrpc",
+                            "2.0",
+                            "id",
+                            620,
+                            "method",
+                            "resources/read",
+                            "params",
+                            Map.of("uri", McpProductionDomainCatalog.ACTIVE_DOCUMENT)),
+                    Map.of("jsonrpc", "2.0", "id", 621, "method", "resources/list", "params", Map.of()),
+                    Map.of("jsonrpc", "2.0", "id", 622, "method", "resources/templates/list", "params", Map.of()),
+                    Map.of("jsonrpc", "2.0", "id", 623, "method", "tools/list", "params", Map.of()),
+                    Map.of("jsonrpc", "2.0", "id", 624, "method", "prompts/list", "params", Map.of()),
+                    Map.of(
+                            "jsonrpc",
+                            "2.0",
+                            "id",
+                            625,
+                            "method",
+                            "prompts/get",
+                            "params",
+                            Map.of("name", "inspect_active_document")));
+            for (final Map<String, Object> payload : readAndDiscovery) {
+                final String method = (String) payload.get("method");
+                final HttpResponse<byte[]> response = request(server.endpoint(), null, null, true, sessionId, payload);
+                assertEquals(200, response.statusCode(), "Expected 200 by default for " + method);
+                assertNotNull(result(response), "Expected JSON-RPC result for " + method);
+            }
         } finally {
             server.close();
         }
@@ -2475,10 +2698,17 @@ final class McpHttpServerIntegrationTest {
                 reads.selection,
                 reads.read,
                 reads.clipMasks,
+                reads.cubism,
+                CubismHistory.unavailable(),
+                WorkspaceService.unavailable(),
+                WorkspaceLayoutService.unavailable(),
+                McpHttpServer.Dependencies.emptyDiagnostics(),
+                EditorCommandService.unavailable(),
                 uiScheduler,
                 stateDir,
                 0,
-                120);
+                120,
+                false);
     }
 
     private McpHttpServer.Dependencies dependencies(
@@ -2486,17 +2716,7 @@ final class McpHttpServerIntegrationTest {
             final ModelObjectService objects,
             final FakeReadServices reads,
             final Path stateDir) {
-        return new McpHttpServer.Dependencies(
-                logger,
-                objects,
-                reads.hierarchy,
-                reads.selection,
-                reads.read,
-                reads.clipMasks,
-                immediateUi(),
-                stateDir,
-                0,
-                120);
+        return dependencies(logger, objects, reads, stateDir, immediateUi());
     }
 
     private PluginContext pluginContext(
@@ -2532,7 +2752,7 @@ final class McpHttpServerIntegrationTest {
                                 .install(dev.turboism.sdk.mcp.McpConnectionService.class, connections)
                                 .fallback(dev.turboism.sdk.plugin.PluginServices.of((PluginContext) proxy))
                                 .build();
-                    case "cubism" -> McpHttpServer.Dependencies.unavailableCubism();
+                    case "cubism" -> reads.cubism;
                     case "diagnostics" -> McpHttpServer.Dependencies.emptyDiagnostics();
                     case "userFiles" -> dev.turboism.sdk.ui.UserFileAccessService.unavailable();
                     case "uiScheduler" -> immediateUi();

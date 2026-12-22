@@ -809,6 +809,10 @@
       ],
       [
         "dev.turboism.i18n",
+        "dev.turboism.core"
+      ],
+      [
+        "dev.turboism.i18n",
         "dev.turboism.internal"
       ],
       [
@@ -1074,6 +1078,10 @@
       [
         "dev.turboism.script",
         "dev.turboism.core"
+      ],
+      [
+        "dev.turboism.script",
+        "dev.turboism.permissions"
       ],
       [
         "dev.turboism.script",

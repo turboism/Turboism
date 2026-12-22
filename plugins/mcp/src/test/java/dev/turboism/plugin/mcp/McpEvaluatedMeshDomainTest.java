@@ -53,7 +53,7 @@ class McpEvaluatedMeshDomainTest {
                         .filter(r ->
                                 "live_parameter".equals(r.get("kind")) && "same-display".equals(r.get("parameterId")))
                         .count());
-        assertFalse(f.tools.registration(McpEvaluatedMeshDomain.READ).transactionEligible());
+        assertTrue(f.tools.registration(McpEvaluatedMeshDomain.READ).transactionEligible());
     }
 
     @Test

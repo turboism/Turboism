@@ -169,6 +169,11 @@ public final class EditorEditDeformerSelectorContract {
             "cubism.editor-model.warp-source.set-col",
             "cubism.editor-model.warp-source.set-row",
             "cubism.editor-model.warp-source.set-quad-transform",
+            "cubism.editor-model.parameter-controllable-source.extensions",
+            "cubism.editor-model.warp-bezier-extension.class",
+            "cubism.editor-model.warp-bezier-extension.edit-level",
+            "cubism.editor-model.warp-bezier-extension.set-bezier-col",
+            "cubism.editor-model.warp-bezier-extension.set-bezier-row",
             "cubism.editor-model.parameter-controllable-source.id"
         )
     );
@@ -206,6 +211,11 @@ public final class EditorEditDeformerSelectorContract {
             "cubism.editor-model.warp-source.row",
             "cubism.editor-model.warp-source.quad-transform",
             "cubism.editor-model.warp-form.positions",
+            "cubism.editor-model.parameter-controllable-source.extensions",
+            "cubism.editor-model.warp-bezier-extension.class",
+            "cubism.editor-model.warp-bezier-extension.edit-level",
+            "cubism.editor-model.warp-bezier-extension.set-bezier-col",
+            "cubism.editor-model.warp-bezier-extension.set-bezier-row",
             "cubism.editor-model.parameter-controllable-source.id",
             "cubism.editor-model.parameter-controllable-source.local-name"
         )
