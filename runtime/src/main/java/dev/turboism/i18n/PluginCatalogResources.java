@@ -6,6 +6,7 @@ import java.net.URISyntaxException;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -23,12 +24,15 @@ final class PluginCatalogResources {
         final List<byte[]> resources = new ArrayList<>();
         for (URL url : urlClassLoader.getURLs()) {
             final Path root = filePath(url);
-            if (Files.isDirectory(root)) {
+            if (Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS)) {
                 final Path resource = root.resolve(resourcePath).normalize();
-                if (!resource.startsWith(root.normalize())) {
+                if (!resource.startsWith(root)) {
                     throw new IOException("Catalog resource escaped the plugin root.");
                 }
-                if (Files.isRegularFile(resource)) {
+                if (!pathHasNoSymlinks(root, resource)) {
+                    throw new IOException("Catalog resource traversed a symbolic link.");
+                }
+                if (Files.isRegularFile(resource, LinkOption.NOFOLLOW_LINKS)) {
                     resources.add(Files.readAllBytes(resource));
                 }
             } else if (Files.isRegularFile(root)) {
@@ -43,6 +47,18 @@ final class PluginCatalogResources {
             }
         }
         return List.copyOf(resources);
+    }
+
+    private static boolean pathHasNoSymlinks(final Path root, final Path target) {
+        for (Path current = target; current != null; current = current.getParent()) {
+            if (Files.isSymbolicLink(current)) {
+                return false;
+            }
+            if (current.equals(root)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static Path filePath(final URL url) throws IOException {
