@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.25
+version: 0.68.26
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.25` |
+| Version | `0.68.26` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
 | Public catalog | 83 tools · 23 resources · 2 templates · 11 prompts |
 | Requires Cubism | Yes |
@@ -490,6 +490,12 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 | Resource returns permission denied | Check the plugin descriptor grant and the specific runtime permission named above. |
 
 ## Changelog
+
+### 0.68.26
+
+- Enforce Bearer authentication on read and discovery methods when `requireAuthForRead` is enabled.
+- Add inline feedback, empty states, and refresh status to `McpConnectionWindow`.
+- Unlock default, non-default-axis, shared-form, and opacity keyform writes across ArtMesh, Warp, and Rotation deformers.
 
 ### 0.68.25
 

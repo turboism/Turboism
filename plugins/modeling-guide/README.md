@@ -72,6 +72,7 @@ Enable **Modeling Guide** in **Plugin Management** and restart Cubism Editor if 
 
 | Permission | Scope | Why it is requested |
 |---|---|---|
+| `turboism.action.register` | `application` | Registers an explicit user action to reset modeling guide angles. |
 | `turboism.event.subscribe` | `application` | Subscribes to history and document lifecycle events for guide persistence. |
 | `turboism.cubism.project.read` | `application` | Reads the active document lifecycle so guide angles load with each project. |
 | `turboism.cubism.model.read` | `application` | Reads active model identity and native guide snapshots. |
