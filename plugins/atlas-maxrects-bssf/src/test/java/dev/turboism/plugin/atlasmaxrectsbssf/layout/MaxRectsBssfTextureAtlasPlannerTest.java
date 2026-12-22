@@ -185,6 +185,80 @@ class MaxRectsBssfTextureAtlasPlannerTest {
         assertEquals(forward, reverse);
     }
 
+    @Test
+    void largeSeededBatchPreservesDeterministicPlanWithinPrunedBudget() throws Exception {
+        final MaxRectsBssfTextureAtlasPlanner planner = new MaxRectsBssfTextureAtlasPlanner();
+        final TextureAtlasLayoutConstraints constraints =
+                new TextureAtlasLayoutConstraints(4096, 4096, 2, 2, 16, false, false);
+        // Warm up JIT on a small seeded batch before measuring the 1,000-item budget.
+        planner.plan(seededItems(100), constraints, false);
+
+        final List<TextureAtlasLayoutItem> items = seededItems(1000);
+        final TextureAtlasLayoutPlan serial = org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(
+                java.time.Duration.ofSeconds(4), () -> planner.plan(items, constraints, false));
+        final TextureAtlasLayoutPlan parallel = org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(
+                java.time.Duration.ofSeconds(4), () -> planner.plan(items, constraints, true));
+
+        assertEquals(1, serial.pageCount());
+        assertEquals(1000, serial.placements().size());
+        assertEquals(serial, parallel);
+        // SHA-256 prefix captured from the baseline all-pairs implementation for seed 42, 16..175 px, 4096x4096.
+        assertEquals("f4aaefe83930c05d", planDigest(serial));
+
+        final java.util.ArrayList<TextureAtlasLayoutItem> reversed = new java.util.ArrayList<>(items);
+        java.util.Collections.reverse(reversed);
+        assertEquals(serial, planner.plan(reversed, constraints, true));
+
+        final List<TextureAtlasPlacement> placements = serial.placements();
+        for (int index = 0; index < placements.size(); index++) {
+            final TextureAtlasPlacement placement = placements.get(index);
+            assertTrue(placement.x() >= constraints.edgeMargin());
+            assertTrue(placement.y() >= constraints.edgeMargin());
+            assertTrue((long) placement.x() + placement.width() <= constraints.pageWidth() - constraints.edgeMargin());
+            assertTrue(
+                    (long) placement.y() + placement.height() <= constraints.pageHeight() - constraints.edgeMargin());
+            for (int previous = 0; previous < index; previous++) {
+                assertPaddingSeparation(placement, placements.get(previous), constraints.itemPadding());
+            }
+        }
+    }
+
+    private static List<TextureAtlasLayoutItem> seededItems(final int count) {
+        final java.util.Random random = new java.util.Random(42L);
+        final java.util.ArrayList<TextureAtlasLayoutItem> items = new java.util.ArrayList<>(count);
+        for (int index = 0; index < count; index++) {
+            final int width = 16 + random.nextInt(160);
+            final int height = 16 + random.nextInt(160);
+            items.add(new TextureAtlasLayoutItem(
+                    String.format(java.util.Locale.ROOT, "item-%04d", index), width, height));
+        }
+        return List.copyOf(items);
+    }
+
+    private static String planDigest(final TextureAtlasLayoutPlan plan) throws Exception {
+        final java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
+        digest.update((plan.pageWidth() + "x" + plan.pageHeight() + ":" + plan.pageCount() + "\n")
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        for (TextureAtlasPlacement placement : plan.placements()) {
+            final String line = placement.textureId()
+                    + ","
+                    + placement.pageIndex()
+                    + ","
+                    + placement.x()
+                    + ","
+                    + placement.y()
+                    + ","
+                    + placement.width()
+                    + ","
+                    + placement.height()
+                    + ","
+                    + placement.rotated()
+                    + "\n";
+            digest.update(line.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
+        return java.util.HexFormat.of().formatHex(digest.digest()).substring(0, 16);
+    }
+
     private static TextureAtlasPlacement placement(
             final String textureId, final int x, final int y, final int width, final int height) {
         return new TextureAtlasPlacement(textureId, 0, x, y, width, height, false);

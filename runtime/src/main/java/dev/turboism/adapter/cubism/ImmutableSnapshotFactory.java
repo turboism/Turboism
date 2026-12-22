@@ -28,7 +28,7 @@ final class ImmutableSnapshotFactory {
         final Optional<ModelSnapshot> modelSnapshot = model.map(this::model);
         return new CubismRuntimeSnapshot(
                 project.map(this::project),
-                document.map(this::document),
+                document.map(active -> document(active, model, modelSnapshot)),
                 modelSnapshot,
                 selection(selection),
                 modelSnapshot.map(ModelSnapshot::objects).orElseGet(List::of),
@@ -48,14 +48,25 @@ final class ImmutableSnapshotFactory {
     }
 
     DocumentSnapshot document(final HostSnapshotSource.HostDocument document) {
+        return document(document, Optional.empty(), Optional.empty());
+    }
+
+    private DocumentSnapshot document(
+            final HostSnapshotSource.HostDocument document,
+            final Optional<HostSnapshotSource.HostModel> projectedSourceModel,
+            final Optional<ModelSnapshot> projectedModel) {
         Objects.requireNonNull(document, "document");
         final String relativePath = normalizedRelativePath(document.relativePath(), "relativePath");
+        final Optional<ModelSnapshot> documentModel =
+                document.model().isPresent() && document.model().equals(projectedSourceModel)
+                        ? projectedModel
+                        : document.model().map(this::model);
         return new DocumentSnapshot(
                 document.documentId(),
                 document.name(),
                 relativePath,
                 relativePath(document.filePath(), "filePath"),
-                document.model().map(this::model),
+                documentModel,
                 document.kind(),
                 document.contentId(),
                 document.animation().map(this::animation));

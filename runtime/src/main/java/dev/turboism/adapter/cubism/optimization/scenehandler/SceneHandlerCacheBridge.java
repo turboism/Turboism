@@ -230,8 +230,12 @@ public final class SceneHandlerCacheBridge implements AutoCloseable {
         }
         synchronized (stateLock) {
             try {
+                final long epochBeforeFlush = epoch;
+                flushPendingEntities();
+                if (epoch != epochBeforeFlush) {
+                    return handlers;
+                }
                 cache.put(sceneGraph, new CachedEntry(epoch, List.copyOf(list)));
-                clearPendingEntities();
                 hasLiveEntries = true;
             } catch (final Throwable failure) {
                 FatalErrors.rethrowIfFatal(failure);

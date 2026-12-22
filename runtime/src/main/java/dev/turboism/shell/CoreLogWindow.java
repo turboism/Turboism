@@ -6,6 +6,7 @@ import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.FlowLayout;
 import java.awt.Font;
+import java.awt.HeadlessException;
 import java.awt.Point;
 import java.awt.Toolkit;
 import java.awt.datatransfer.StringSelection;
@@ -15,8 +16,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JDialog;
@@ -51,25 +54,42 @@ final class CoreLogWindow implements AutoCloseable {
     private static final int KEYWORD_COLUMNS = 22;
     private static final int MONO_FONT_SIZE = 12;
     private static final int REFRESH_INTERVAL_MS = 1_000;
+    private static final int COPY_FEEDBACK_DURATION_MS = 3_000;
     private static final int BOTTOM_SCROLL_TOLERANCE_PX = 8;
     private static final int LEVEL_COUNT = 6;
 
     private static final String[] LEVEL_OPTIONS = {"TRACE", "DEBUG", "INFO", "WARN", "ERROR", "FATAL"};
 
+    record FilterResult(String text, int matchingEntries, int totalEntries) {}
+
     private final PluginLocalization i18n;
     private final RuntimeLogReader logs;
+    private final Consumer<String> clipboardWriter;
     private JDialog dialog;
     private JTextPane output;
     private JScrollPane scrollPane;
     private TableEmptyState logEmptyState;
     private JTextField keyword;
     private JComboBox<String> minimumLevel;
+    private JLabel matchCountLabel;
+    private JButton copyButton;
+    private JLabel copyStatusLabel;
     private String lastRenderedText;
+    private int lastTotalEntries = -1;
     private volatile Timer refreshTimer;
+    private volatile Timer copyFeedbackTimer;
 
     CoreLogWindow(final PluginLocalization i18n, final RuntimeLogReader logs) {
+        this(
+                i18n,
+                logs,
+                text -> Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(text), null));
+    }
+
+    CoreLogWindow(final PluginLocalization i18n, final RuntimeLogReader logs, final Consumer<String> clipboardWriter) {
         this.i18n = Objects.requireNonNull(i18n, "i18n");
         this.logs = Objects.requireNonNull(logs, "logs");
+        this.clipboardWriter = Objects.requireNonNull(clipboardWriter, "clipboardWriter");
     }
 
     void show() {
@@ -89,8 +109,11 @@ final class CoreLogWindow implements AutoCloseable {
         // the rest of the host session whenever that task never runs.
         final Timer scheduled = refreshTimer;
         if (scheduled != null) scheduled.stop();
+        final Timer scheduledCopyFeedback = copyFeedbackTimer;
+        if (scheduledCopyFeedback != null) scheduledCopyFeedback.stop();
         CoreDialogs.onEdt(() -> {
             if (refreshTimer != null) refreshTimer.stop();
+            if (copyFeedbackTimer != null) copyFeedbackTimer.stop();
             if (dialog != null) dialog.dispose();
             dialog = null;
             output = null;
@@ -98,14 +121,25 @@ final class CoreLogWindow implements AutoCloseable {
             logEmptyState = null;
             keyword = null;
             minimumLevel = null;
+            matchCountLabel = null;
+            copyButton = null;
+            copyStatusLabel = null;
             lastRenderedText = null;
+            lastTotalEntries = -1;
             refreshTimer = null;
+            copyFeedbackTimer = null;
         });
     }
 
     /** Test seam: reports whether the one-second refresh timer is still scheduled. */
     boolean refreshTimerRunning() {
         final Timer timer = refreshTimer;
+        return timer != null && timer.isRunning();
+    }
+
+    /** Test seam: reports whether the copy-feedback clear timer is still scheduled. */
+    boolean copyFeedbackTimerRunning() {
+        final Timer timer = copyFeedbackTimer;
         return timer != null && timer.isRunning();
     }
 
@@ -131,9 +165,17 @@ final class CoreLogWindow implements AutoCloseable {
         filters.add(new JLabel(i18n.text("logs.minimum-level")));
         filters.add(minimumLevel);
 
+        matchCountLabel = new JLabel(" ");
+        matchCountLabel.setBorder(BorderFactory.createEmptyBorder(0, TOOLBAR_GAP, 0, LAYOUT_GAP));
+        final JPanel topBar = new JPanel(new BorderLayout(LAYOUT_GAP, 0));
+        topBar.add(filters, BorderLayout.WEST);
+        topBar.add(matchCountLabel, BorderLayout.EAST);
+
         final JButton openDirectory = new JButton(i18n.text("logs.open-directory"));
         openDirectory.addActionListener(ignored -> openDirectory());
         final JButton copy = new JButton(i18n.text("logs.copy"));
+        copyButton = copy;
+        copy.setEnabled(false);
         copy.addActionListener(ignored -> copy());
         final JButton refresh = new JButton(i18n.text("common.refresh"));
         refresh.addActionListener(ignored -> refresh(false));
@@ -144,6 +186,12 @@ final class CoreLogWindow implements AutoCloseable {
         buttons.add(copy);
         buttons.add(refresh);
         buttons.add(close);
+
+        copyStatusLabel = new JLabel(" ");
+        copyStatusLabel.setBorder(BorderFactory.createEmptyBorder(0, LAYOUT_GAP, 0, TOOLBAR_GAP));
+        final JPanel footer = new JPanel(new BorderLayout(LAYOUT_GAP, 0));
+        footer.add(copyStatusLabel, BorderLayout.WEST);
+        footer.add(buttons, BorderLayout.EAST);
 
         keyword.getDocument().addDocumentListener(new DocumentListener() {
             @Override
@@ -166,31 +214,37 @@ final class CoreLogWindow implements AutoCloseable {
         value.addWindowListener(new WindowAdapter() {
             @Override
             public void windowClosing(final WindowEvent event) {
-                refreshTimer.stop();
+                stopTimers();
             }
 
             @Override
             public void windowClosed(final WindowEvent event) {
-                refreshTimer.stop();
+                stopTimers();
             }
         });
 
-        value.add(filters, BorderLayout.NORTH);
+        value.add(topBar, BorderLayout.NORTH);
         value.add(logEmptyState, BorderLayout.CENTER);
-        value.add(buttons, BorderLayout.SOUTH);
+        value.add(footer, BorderLayout.SOUTH);
         return value;
     }
 
     private void refresh(final boolean scrollToBottom) {
         if (output == null) return;
-        final String filtered = filter(
+        final FilterResult result = filterEntries(
                 logs.snapshot().lines(), keyword.getText(), Objects.toString(minimumLevel.getSelectedItem(), "INFO"));
-        if (!scrollToBottom && filtered.equals(lastRenderedText)) return;
+        final String filtered = result.text();
+        if (!scrollToBottom && filtered.equals(lastRenderedText) && result.totalEntries() == lastTotalEntries) return;
         final boolean followBottom = scrollToBottom || lastRenderedText == null || isAtBottom(scrollPane);
         final Point savedPosition =
                 scrollPane != null ? scrollPane.getViewport().getViewPosition() : null;
         render(output, filtered);
         lastRenderedText = filtered;
+        lastTotalEntries = result.totalEntries();
+        updateMatchCount(result);
+        if (copyButton != null) {
+            copyButton.setEnabled(!filtered.isEmpty());
+        }
         updateEmptyState(filtered);
         if (scrollPane == null) return;
         SwingUtilities.invokeLater(() -> {
@@ -206,6 +260,28 @@ final class CoreLogWindow implements AutoCloseable {
         });
     }
 
+    private void updateMatchCount(final FilterResult result) {
+        if (matchCountLabel == null) return;
+        if (hasActiveFilter()) {
+            matchCountLabel.setText(
+                    i18n.format("logs.count.filtered", result.matchingEntries(), result.totalEntries()));
+        } else {
+            matchCountLabel.setText(i18n.format("logs.count", result.totalEntries()));
+        }
+    }
+
+    private boolean hasActiveFilter() {
+        return (keyword != null && !keyword.getText().isBlank())
+                || (minimumLevel != null && minimumLevel.getSelectedIndex() > 0);
+    }
+
+    private void stopTimers() {
+        final Timer refresh = refreshTimer;
+        if (refresh != null) refresh.stop();
+        final Timer copyFeedback = copyFeedbackTimer;
+        if (copyFeedback != null) copyFeedback.stop();
+    }
+
     /** Reports whether the vertical scrollbar is already at the bottom edge. */
     static boolean isAtBottom(final JScrollPane pane) {
         if (pane == null) return true;
@@ -215,7 +291,7 @@ final class CoreLogWindow implements AutoCloseable {
     }
 
     private void hide() {
-        refreshTimer.stop();
+        stopTimers();
         dialog.setVisible(false);
     }
 
@@ -228,7 +304,34 @@ final class CoreLogWindow implements AutoCloseable {
     }
 
     private void copy() {
-        Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(output.getText()), null);
+        if (output == null) return;
+        final String content = output.getText();
+        if (content == null || content.isEmpty()) return;
+        try {
+            clipboardWriter.accept(content);
+            showCopyFeedback(i18n.text("logs.copy.success"), false);
+        } catch (IllegalStateException | HeadlessException | SecurityException failure) {
+            showCopyFeedback(i18n.text("logs.copy.failed"), true);
+        }
+    }
+
+    private void showCopyFeedback(final String message, final boolean error) {
+        if (copyStatusLabel == null) return;
+        final boolean dark = ShellThemeTokens.isDark(copyStatusLabel);
+        copyStatusLabel.setForeground(
+                error ? ShellThemeTokens.errorForeground(dark) : ShellThemeTokens.successForeground(dark));
+        copyStatusLabel.setText(message);
+        Timer timer = copyFeedbackTimer;
+        if (timer == null) {
+            timer = new Timer(COPY_FEEDBACK_DURATION_MS, ignored -> {
+                if (copyStatusLabel != null) {
+                    copyStatusLabel.setText(" ");
+                }
+            });
+            timer.setRepeats(false);
+            copyFeedbackTimer = timer;
+        }
+        timer.restart();
     }
 
     static void render(final JTextPane target, final String content) {
@@ -270,9 +373,7 @@ final class CoreLogWindow implements AutoCloseable {
             logEmptyState.showContent();
             return;
         }
-        final boolean hasFilter = (keyword != null && !keyword.getText().isBlank())
-                || (minimumLevel != null && minimumLevel.getSelectedIndex() > 0);
-        if (hasFilter) {
+        if (hasActiveFilter()) {
             logEmptyState.showEmpty(i18n.text("logs.empty.filtered"), i18n.text("common.clear-filters"), () -> {
                 if (keyword != null) keyword.setText("");
                 if (minimumLevel != null) minimumLevel.setSelectedIndex(0);
@@ -339,35 +440,52 @@ final class CoreLogWindow implements AutoCloseable {
     }
 
     static String filter(final List<String> lines, final String keyword, final String minimumLevel) {
+        return filterEntries(lines, keyword, minimumLevel).text();
+    }
+
+    static FilterResult filterEntries(final List<String> lines, final String keyword, final String minimumLevel) {
         final String query = Objects.toString(keyword, "").trim().toLowerCase(Locale.ROOT);
         final int minimum = severity(minimumLevel);
         final List<String> matches = new ArrayList<>();
         final List<String> entry = new ArrayList<>();
         int entryLevel = severity("INFO");
+        int totalEntries = 0;
+        int matchingEntries = 0;
         for (String line : Objects.requireNonNull(lines, "lines")) {
             final Matcher matcher = LEVEL.matcher(line);
             if (matcher.find()) {
-                appendIfMatching(matches, entry, entryLevel, minimum, query);
-                entry.clear();
+                if (!entry.isEmpty()) {
+                    totalEntries++;
+                    if (appendIfMatching(matches, entry, entryLevel, minimum, query)) {
+                        matchingEntries++;
+                    }
+                    entry.clear();
+                }
                 entryLevel = severity(matcher.group(1));
             }
             entry.add(line);
         }
-        appendIfMatching(matches, entry, entryLevel, minimum, query);
-        return String.join("\n", matches);
+        if (!entry.isEmpty()) {
+            totalEntries++;
+            if (appendIfMatching(matches, entry, entryLevel, minimum, query)) {
+                matchingEntries++;
+            }
+        }
+        return new FilterResult(String.join("\n", matches), matchingEntries, totalEntries);
     }
 
-    private static void appendIfMatching(
+    private static boolean appendIfMatching(
             final List<String> matches,
             final List<String> entry,
             final int level,
             final int minimum,
             final String query) {
-        if (entry.isEmpty() || level < minimum) return;
+        if (entry.isEmpty() || level < minimum) return false;
         if (!query.isEmpty()
                 && entry.stream()
-                        .noneMatch(line -> line.toLowerCase(Locale.ROOT).contains(query))) return;
+                        .noneMatch(line -> line.toLowerCase(Locale.ROOT).contains(query))) return false;
         matches.addAll(entry);
+        return true;
     }
 
     private static int severity(final String level) {

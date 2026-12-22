@@ -3,6 +3,8 @@ package dev.turboism.plugin.mcp;
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.cubism.ArtMeshSnapshot;
 import dev.turboism.sdk.cubism.ClipMaskSnapshot;
+import dev.turboism.sdk.cubism.CubismFacade;
+import dev.turboism.sdk.cubism.CubismRuntimeSnapshot;
 import dev.turboism.sdk.cubism.DeformerSnapshot;
 import dev.turboism.sdk.cubism.DocumentSnapshot;
 import dev.turboism.sdk.cubism.ModelObjectSnapshot;
@@ -51,7 +53,51 @@ final class McpHttpServerTestFixtures {
         final FakeHierarchyQuery hierarchy = new FakeHierarchyQuery();
         final FakeSelectionQuery selection = new FakeSelectionQuery();
         final FakeRead read = new FakeRead();
+        final FakeCubism cubism = new FakeCubism();
         final FakeClipMasks clipMasks = new FakeClipMasks();
+    }
+
+    static final class FakeCubism implements CubismFacade {
+        private Optional<ProjectSnapshot> project = Optional.empty();
+        private Optional<DocumentSnapshot> document = Optional.empty();
+        private Optional<ModelSnapshot> model = Optional.empty();
+
+        void project(final ProjectSnapshot value) {
+            project = Optional.of(value);
+        }
+
+        void document(final DocumentSnapshot value) {
+            document = Optional.of(value);
+        }
+
+        void model(final ModelSnapshot value) {
+            model = Optional.of(value);
+        }
+
+        @Override
+        public CubismRuntimeSnapshot runtime() {
+            return null;
+        }
+
+        @Override
+        public Optional<ProjectSnapshot> activeProject() {
+            return project;
+        }
+
+        @Override
+        public Optional<DocumentSnapshot> activeDocument() {
+            return document;
+        }
+
+        @Override
+        public Optional<ModelSnapshot> activeModel() {
+            return model;
+        }
+
+        @Override
+        public boolean isHostPresent() {
+            return false;
+        }
     }
 
     static final class FakeHierarchyQuery implements ModelHierarchyQueryService {
