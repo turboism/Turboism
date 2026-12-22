@@ -125,6 +125,42 @@ class LoadedClassSnapshotTest {
         }
     }
 
+    @Test
+    void runtimeInstallersSharePhaseSnapshotAndRefreshAfterEndPhase() {
+        final AtomicInteger enumerations = new AtomicInteger();
+        final Instrumentation raw = countingInstrumentation(enumerations, new ArrayList<>());
+        final LoadedClassSnapshot phase = new LoadedClassSnapshot(raw);
+        final Instrumentation wrappedA = HookInstrumentation.wrap(raw, "runtime-a", phase, null);
+        final Instrumentation wrappedB = HookInstrumentation.wrap(raw, "runtime-b", phase, null);
+
+        final var handleA = dev.turboism.adapter.cubism.optimization.PremainTransformerInstaller.install(
+                wrappedA,
+                Set.of("com.example.NotLoadedA"),
+                "TEST_A",
+                () -> new java.lang.instrument.ClassFileTransformer() {},
+                code -> {});
+        final var handleB = dev.turboism.adapter.cubism.optimization.PremainTransformerInstaller.install(
+                wrappedB,
+                Set.of("com.example.NotLoadedB"),
+                "TEST_B",
+                () -> new java.lang.instrument.ClassFileTransformer() {},
+                code -> {});
+        final var pipe = dev.turboism.adapter.jdk.PipeImplLoopbackInstaller.install(wrappedB, code -> {});
+        try {
+            assertEquals(1, enumerations.get(), "runtime installers in one phase must share one snapshot");
+
+            // After endPhase(), subsequent lookups take a fresh enumeration.
+            phase.endPhase();
+            assertTrue(dev.turboism.adapter.cubism.optimization.LoadedClassIndex.snapshot(wrappedA)
+                    .containsName(Target.class.getName()));
+            assertEquals(2, enumerations.get(), "after endPhase(), lookups must take a fresh enumeration");
+        } finally {
+            handleA.close();
+            handleB.close();
+            pipe.close();
+        }
+    }
+
     private static dev.turboism.mapping.verification.StaticSelector method(final String owner, final String name) {
         return dev.turboism.mapping.verification.StaticSelector.method(
                 owner + "." + name,

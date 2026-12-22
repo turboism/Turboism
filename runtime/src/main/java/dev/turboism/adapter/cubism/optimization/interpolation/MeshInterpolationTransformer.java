@@ -1,15 +1,17 @@
 package dev.turboism.adapter.cubism.optimization.interpolation;
 
+import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
-import java.lang.instrument.ClassFileTransformer;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import java.util.function.Consumer;
 import org.objectweb.asm.*;
 
 /** First-definition-only hook. Hash admission does not resolve any host class. */
-public final class MeshInterpolationTransformer implements ClassFileTransformer {
+public final class MeshInterpolationTransformer implements TargetedClassFileTransformer {
 
     private static final String CONTRACT_ID = "mesh-interpolation";
     public static final String OWNER = NativeMeshInterpolationBridge.EXTENSION.replace('.', '/');
@@ -25,6 +27,7 @@ public final class MeshInterpolationTransformer implements ClassFileTransformer 
     private volatile boolean propertyPatched;
     private final boolean projectSerializedCache;
     private final boolean optimizeInterpolation;
+    private final Set<String> targetInternalNames;
 
     public MeshInterpolationTransformer(Consumer<String> diagnostic) {
         this(diagnostic, false);
@@ -39,6 +42,20 @@ public final class MeshInterpolationTransformer implements ClassFileTransformer 
         this.diagnostic = java.util.Objects.requireNonNull(diagnostic);
         this.projectSerializedCache = projectSerializedCache;
         this.optimizeInterpolation = optimizeInterpolation;
+        final Set<String> targets = new LinkedHashSet<>();
+        if (optimizeInterpolation) {
+            targets.add(OWNER);
+        }
+        if (projectSerializedCache) {
+            targets.add(DerivedCacheSerializationPatch.OWNER);
+            targets.add(DerivedCacheSerializationPatch.PROPERTY_OWNER);
+        }
+        this.targetInternalNames = Set.copyOf(targets);
+    }
+
+    @Override
+    public Set<String> targetInternalNames() {
+        return targetInternalNames;
     }
     /**
      * @return {@code true} when the pinned interpolation extension was transformed

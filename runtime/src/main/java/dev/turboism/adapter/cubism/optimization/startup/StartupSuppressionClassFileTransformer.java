@@ -1,18 +1,19 @@
 package dev.turboism.adapter.cubism.optimization.startup;
 
+import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import dev.turboism.adapter.cubism.optimization.TransformOutcome;
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.core.reflect.CodeSources;
 import dev.turboism.core.runtime.work.FatalErrors;
-import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.IllegalClassFormatException;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
-final class StartupSuppressionClassFileTransformer implements ClassFileTransformer {
+final class StartupSuppressionClassFileTransformer implements TargetedClassFileTransformer {
 
     private final Path pinnedArtifact;
     private final StartupSuppressionProfile profile;
@@ -35,6 +36,16 @@ final class StartupSuppressionClassFileTransformer implements ClassFileTransform
         this.transformer = new StartupSuppressionTransformer(profile, policy);
         this.cleanup = Objects.requireNonNull(cleanup, "cleanup");
         this.diagnostic = Objects.requireNonNull(diagnostic, "diagnostic");
+    }
+
+    @Override
+    public Set<String> targetInternalNames() {
+        return Set.of(profile.targetOwner());
+    }
+
+    @Override
+    public boolean matchesExpectedLoader(final ClassLoader loader) {
+        return loader != null;
     }
 
     @Override

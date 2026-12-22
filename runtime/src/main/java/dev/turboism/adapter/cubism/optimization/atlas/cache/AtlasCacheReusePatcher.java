@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.atlas.cache;
 
+import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -74,88 +75,87 @@ public final class AtlasCacheReusePatcher {
      * method does not match the reviewed shape.
      */
     public static byte[] patch(final byte[] original) throws NotApplicable {
-        final Map<String, Integer> anchors = scan(original);
+        final ClassReader reader = HostClassWriters.newClassReader(original);
+        final Map<String, Integer> anchors = scan(reader);
         if (!shapeOk(anchors)) {
             throw new NotApplicable("anchor mismatch: " + anchors);
         }
-        final byte[] rewritten = rewrite(original);
+        final byte[] rewritten = rewrite(reader);
         patched = true;
         return rewritten;
     }
 
     /** Runs only the shape gate; the counts are returned for diagnostics. */
     public static Anchors inspect(final byte[] original) {
-        return new Anchors(scan(original));
+        return new Anchors(scan(HostClassWriters.newClassReader(original)));
     }
 
-    private static Map<String, Integer> scan(final byte[] original) {
+    private static Map<String, Integer> scan(final ClassReader reader) {
         final Map<String, Integer> anchors = new LinkedHashMap<>();
-        new ClassReader(original)
-                .accept(
-                        new ClassVisitor(Opcodes.ASM9) {
+        reader.accept(
+                new ClassVisitor(Opcodes.ASM9) {
+                    @Override
+                    public org.objectweb.asm.FieldVisitor visitField(
+                            final int access,
+                            final String name,
+                            final String descriptor,
+                            final String signature,
+                            final Object value) {
+                        // The delegate reads these exact fields reflectively; each must exist on
+                        // the reviewed class for the rewritten body to work.
+                        switch (name) {
+                            case "cachedAtlasImage" -> anchors.merge("fieldCache", 1, Integer::sum);
+                            case "width" -> anchors.merge("fieldW", 1, Integer::sum);
+                            case "height" -> anchors.merge("fieldH", 1, Integer::sum);
+                            case "modelImages" -> anchors.merge("fieldEntries", 1, Integer::sum);
+                            default -> {}
+                        }
+                        return null;
+                    }
+
+                    @Override
+                    public MethodVisitor visitMethod(
+                            final int access,
+                            final String name,
+                            final String descriptor,
+                            final String signature,
+                            final String[] exceptions) {
+                        if (!METHOD_NAME.equals(name)
+                                || !METHOD_DESC.equals(descriptor)
+                                || (access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0) {
+                            return null;
+                        }
+                        anchors.merge("method", 1, Integer::sum);
+                        return new MethodVisitor(Opcodes.ASM9) {
                             @Override
-                            public org.objectweb.asm.FieldVisitor visitField(
-                                    final int access,
-                                    final String name,
-                                    final String descriptor,
-                                    final String signature,
-                                    final Object value) {
-                                // The delegate reads these exact fields reflectively; each must exist on
-                                // the reviewed class for the rewritten body to work.
-                                switch (name) {
-                                    case "cachedAtlasImage" -> anchors.merge("fieldCache", 1, Integer::sum);
-                                    case "width" -> anchors.merge("fieldW", 1, Integer::sum);
-                                    case "height" -> anchors.merge("fieldH", 1, Integer::sum);
-                                    case "modelImages" -> anchors.merge("fieldEntries", 1, Integer::sum);
-                                    default -> {}
+                            public void visitMethodInsn(
+                                    final int opcode,
+                                    final String owner,
+                                    final String nm,
+                                    final String desc,
+                                    final boolean isInterface) {
+                                if (owner.equals(OWNER) && nm.equals(SETUP_NAME) && desc.equals(SETUP_DESC)) {
+                                    anchors.merge("setup", 1, Integer::sum);
+                                } else if (owner.equals(MANAGER) && nm.equals(OptimizationHostNames.MANAGER_MEMBER_A)) {
+                                    anchors.merge("managerRegister", 1, Integer::sum);
                                 }
-                                return null;
                             }
 
                             @Override
-                            public MethodVisitor visitMethod(
-                                    final int access,
-                                    final String name,
-                                    final String descriptor,
-                                    final String signature,
-                                    final String[] exceptions) {
-                                if (!METHOD_NAME.equals(name)
-                                        || !METHOD_DESC.equals(descriptor)
-                                        || (access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0) {
-                                    return null;
+                            public void visitFieldInsn(
+                                    final int opcode, final String owner, final String nm, final String desc) {
+                                if (opcode == Opcodes.GETFIELD && owner.equals(OWNER)) {
+                                    if (nm.equals("cachedImageManager")) {
+                                        anchors.merge("getManager", 1, Integer::sum);
+                                    } else if (nm.equals("cachedAtlasImage")) {
+                                        anchors.merge("getCache", 1, Integer::sum);
+                                    }
                                 }
-                                anchors.merge("method", 1, Integer::sum);
-                                return new MethodVisitor(Opcodes.ASM9) {
-                                    @Override
-                                    public void visitMethodInsn(
-                                            final int opcode,
-                                            final String owner,
-                                            final String nm,
-                                            final String desc,
-                                            final boolean isInterface) {
-                                        if (owner.equals(OWNER) && nm.equals(SETUP_NAME) && desc.equals(SETUP_DESC)) {
-                                            anchors.merge("setup", 1, Integer::sum);
-                                        } else if (owner.equals(MANAGER)
-                                                && nm.equals(OptimizationHostNames.MANAGER_MEMBER_A)) {
-                                            anchors.merge("managerRegister", 1, Integer::sum);
-                                        }
-                                    }
-
-                                    @Override
-                                    public void visitFieldInsn(
-                                            final int opcode, final String owner, final String nm, final String desc) {
-                                        if (opcode == Opcodes.GETFIELD && owner.equals(OWNER)) {
-                                            if (nm.equals("cachedImageManager")) {
-                                                anchors.merge("getManager", 1, Integer::sum);
-                                            } else if (nm.equals("cachedAtlasImage")) {
-                                                anchors.merge("getCache", 1, Integer::sum);
-                                            }
-                                        }
-                                    }
-                                };
                             }
-                        },
-                        ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+                        };
+                    }
+                },
+                ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
         return anchors;
     }
 
@@ -171,95 +171,93 @@ public final class AtlasCacheReusePatcher {
                 && a.getOrDefault("fieldEntries", 0) == 1;
     }
 
-    private static byte[] rewrite(final byte[] original) {
-        final ClassWriter writer = new ClassWriter(new ClassReader(original), ClassWriter.COMPUTE_MAXS);
-        new ClassReader(original)
-                .accept(
-                        new ClassVisitor(Opcodes.ASM9, writer) {
+    private static byte[] rewrite(final ClassReader reader) {
+        final ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
+        reader.accept(
+                new ClassVisitor(Opcodes.ASM9, writer) {
+                    @Override
+                    public MethodVisitor visitMethod(
+                            final int access,
+                            final String name,
+                            final String descriptor,
+                            final String signature,
+                            final String[] exceptions) {
+                        final MethodVisitor delegate =
+                                super.visitMethod(access, name, descriptor, signature, exceptions);
+                        if (!METHOD_NAME.equals(name)
+                                || !METHOD_DESC.equals(descriptor)
+                                || (access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0) {
+                            return delegate;
+                        }
+                        // Swallow the entire original body; emit the guarded rebuild.
+                        return new MethodVisitor(Opcodes.ASM9) {
                             @Override
-                            public MethodVisitor visitMethod(
-                                    final int access,
-                                    final String name,
-                                    final String descriptor,
-                                    final String signature,
-                                    final String[] exceptions) {
-                                final MethodVisitor delegate =
-                                        super.visitMethod(access, name, descriptor, signature, exceptions);
-                                if (!METHOD_NAME.equals(name)
-                                        || !METHOD_DESC.equals(descriptor)
-                                        || (access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0) {
-                                    return delegate;
-                                }
-                                // Swallow the entire original body; emit the guarded rebuild.
-                                return new MethodVisitor(Opcodes.ASM9) {
-                                    @Override
-                                    public void visitCode() {
-                                        delegate.visitCode();
-                                        final Label tail = new Label();
-                                        delegate.visitVarInsn(Opcodes.ILOAD, 1);
-                                        delegate.visitJumpInsn(Opcodes.IFEQ, tail);
-                                        delegate.visitLdcInsn(Type.getObjectType(OWNER));
-                                        delegate.visitVarInsn(Opcodes.ALOAD, 0);
-                                        delegate.visitVarInsn(Opcodes.ILOAD, 2);
-                                        delegate.visitMethodInsn(
-                                                Opcodes.INVOKESTATIC,
-                                                DELEGATE,
-                                                "tryReuse",
-                                                "(Ljava/lang/Class;Ljava/lang/Object;Z)Z",
-                                                false);
-                                        delegate.visitJumpInsn(Opcodes.IFNE, tail);
-                                        delegate.visitVarInsn(Opcodes.ALOAD, 0);
-                                        delegate.visitVarInsn(Opcodes.ILOAD, 2);
-                                        delegate.visitVarInsn(Opcodes.ALOAD, 3);
-                                        delegate.visitMethodInsn(
-                                                Opcodes.INVOKEVIRTUAL, OWNER, SETUP_NAME, SETUP_DESC, false);
-                                        delegate.visitLdcInsn(Type.getObjectType(OWNER));
-                                        delegate.visitVarInsn(Opcodes.ALOAD, 0);
-                                        delegate.visitVarInsn(Opcodes.ILOAD, 2);
-                                        delegate.visitMethodInsn(
-                                                Opcodes.INVOKESTATIC,
-                                                DELEGATE,
-                                                "rebuilt",
-                                                "(Ljava/lang/Class;Ljava/lang/Object;Z)V",
-                                                false);
-                                        delegate.visitLabel(tail);
-                                        // The branch targets need a frame: same locals as entry,
-                                        // empty stack — the implicit initial frame restated.
-                                        delegate.visitFrame(Opcodes.F_SAME, 0, null, 0, null);
-                                        delegate.visitVarInsn(Opcodes.ALOAD, 0);
-                                        delegate.visitFieldInsn(
-                                                Opcodes.GETFIELD,
-                                                OWNER,
-                                                "cachedImageManager",
-                                                "Lcom/live2d/graphics/cachedImage/CCachedImageManager;");
-                                        delegate.visitVarInsn(Opcodes.ALOAD, 0);
-                                        delegate.visitFieldInsn(
-                                                Opcodes.GETFIELD,
-                                                OWNER,
-                                                "cachedAtlasImage",
-                                                "Lcom/live2d/graphics/CImageResource;");
-                                        delegate.visitMethodInsn(
-                                                Opcodes.INVOKEVIRTUAL,
-                                                MANAGER,
-                                                OptimizationHostNames.MANAGER_METHOD_A,
-                                                "(Lcom/live2d/graphics/CImageResource;)V",
-                                                false);
-                                        delegate.visitInsn(Opcodes.RETURN);
-                                    }
-
-                                    @Override
-                                    public void visitMaxs(final int maxStack, final int maxLocals) {
-                                        delegate.visitMaxs(maxStack, maxLocals);
-                                    }
-
-                                    @Override
-                                    public void visitEnd() {
-                                        delegate.visitEnd();
-                                    }
-                                };
+                            public void visitCode() {
+                                delegate.visitCode();
+                                final Label tail = new Label();
+                                delegate.visitVarInsn(Opcodes.ILOAD, 1);
+                                delegate.visitJumpInsn(Opcodes.IFEQ, tail);
+                                delegate.visitLdcInsn(Type.getObjectType(OWNER));
+                                delegate.visitVarInsn(Opcodes.ALOAD, 0);
+                                delegate.visitVarInsn(Opcodes.ILOAD, 2);
+                                delegate.visitMethodInsn(
+                                        Opcodes.INVOKESTATIC,
+                                        DELEGATE,
+                                        "tryReuse",
+                                        "(Ljava/lang/Class;Ljava/lang/Object;Z)Z",
+                                        false);
+                                delegate.visitJumpInsn(Opcodes.IFNE, tail);
+                                delegate.visitVarInsn(Opcodes.ALOAD, 0);
+                                delegate.visitVarInsn(Opcodes.ILOAD, 2);
+                                delegate.visitVarInsn(Opcodes.ALOAD, 3);
+                                delegate.visitMethodInsn(Opcodes.INVOKEVIRTUAL, OWNER, SETUP_NAME, SETUP_DESC, false);
+                                delegate.visitLdcInsn(Type.getObjectType(OWNER));
+                                delegate.visitVarInsn(Opcodes.ALOAD, 0);
+                                delegate.visitVarInsn(Opcodes.ILOAD, 2);
+                                delegate.visitMethodInsn(
+                                        Opcodes.INVOKESTATIC,
+                                        DELEGATE,
+                                        "rebuilt",
+                                        "(Ljava/lang/Class;Ljava/lang/Object;Z)V",
+                                        false);
+                                delegate.visitLabel(tail);
+                                // The branch targets need a frame: same locals as entry,
+                                // empty stack — the implicit initial frame restated.
+                                delegate.visitFrame(Opcodes.F_SAME, 0, null, 0, null);
+                                delegate.visitVarInsn(Opcodes.ALOAD, 0);
+                                delegate.visitFieldInsn(
+                                        Opcodes.GETFIELD,
+                                        OWNER,
+                                        "cachedImageManager",
+                                        "Lcom/live2d/graphics/cachedImage/CCachedImageManager;");
+                                delegate.visitVarInsn(Opcodes.ALOAD, 0);
+                                delegate.visitFieldInsn(
+                                        Opcodes.GETFIELD,
+                                        OWNER,
+                                        "cachedAtlasImage",
+                                        "Lcom/live2d/graphics/CImageResource;");
+                                delegate.visitMethodInsn(
+                                        Opcodes.INVOKEVIRTUAL,
+                                        MANAGER,
+                                        OptimizationHostNames.MANAGER_METHOD_A,
+                                        "(Lcom/live2d/graphics/CImageResource;)V",
+                                        false);
+                                delegate.visitInsn(Opcodes.RETURN);
                             }
-                        },
-                        ClassReader.SKIP_DEBUG);
+
+                            @Override
+                            public void visitMaxs(final int maxStack, final int maxLocals) {
+                                delegate.visitMaxs(maxStack, maxLocals);
+                            }
+
+                            @Override
+                            public void visitEnd() {
+                                delegate.visitEnd();
+                            }
+                        };
+                    }
+                },
+                ClassReader.SKIP_DEBUG);
         return writer.toByteArray();
     }
 }

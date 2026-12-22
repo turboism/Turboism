@@ -10,6 +10,7 @@ import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -325,9 +326,23 @@ final class VerifiedInstall<T> implements AutoCloseable {
                 .toList());
         HookInstallCostProbe.recordStep("invalidateMs", System.nanoTime() - invalidateStartedAt);
         bridge.install();
+        final Map<ClassFileTransformer, Set<String>> targetNamesByTransformer = new IdentityHashMap<>();
+        final Set<ClassFileTransformer> wildcardTransformers = Collections.newSetFromMap(new IdentityHashMap<>());
         for (final WeaveTarget target : registered) {
-            if (registrations.add(target.transformer())) {
-                instrumentation.addTransformer(target.transformer(), true);
+            if (target.type() == null) {
+                wildcardTransformers.add(target.transformer());
+            } else {
+                targetNamesByTransformer
+                        .computeIfAbsent(target.transformer(), ignored -> new LinkedHashSet<>())
+                        .add(target.type().getName().replace('.', '/'));
+            }
+        }
+        for (final WeaveTarget target : registered) {
+            final ClassFileTransformer original = target.transformer();
+            if (registrations.add(original)) {
+                final Set<String> targetNames =
+                        wildcardTransformers.contains(original) ? Set.of() : targetNamesByTransformer.get(original);
+                HookInstrumentation.addTargetedTransformer(instrumentation, original, true, targetNames);
             }
         }
         // A target may declare no class of its own: a guard transformer observes the classes it is
