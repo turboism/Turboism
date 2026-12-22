@@ -176,7 +176,16 @@ def _strip_java_comments_and_strings(source: str) -> str:
     return "".join(output)
 
 ALL_RULES = (
-    "javadoc", "naming", "assets", "edt-dispatch", "controlchars", "startup-dialogs"
+    "javadoc",
+    "javadoc-constructors",
+    "javadoc-members",
+    "javadoc-tags",
+    "javadoc-packages",
+    "naming",
+    "assets",
+    "edt-dispatch",
+    "controlchars",
+    "startup-dialogs",
 )
 
 # License/startup/version-warning answering has exactly one audited implementation,
@@ -219,10 +228,43 @@ STARTUP_DIALOG_EXEMPT = (
 CONTROL_CHAR_PATTERN = re.compile(rb"[\x00-\x08\x0b\x0c\x0e-\x1f]")
 CONTROL_CHAR_JAVA_ROOTS = SOURCE_SCAN_ROOTS + ("buildSrc/src/main/java",)
 
-# The Javadoc backlog is closed. The ratchet that carried it down from 1253 is kept because it is
-# the mechanism that got here and is cheap to re-arm, but the maximum is now zero, so every rule
-# is enforced absolutely: any undocumented public type or non-@Override public method fails.
+# The Javadoc type/method backlog is closed and held at zero, so any undocumented public type or
+# non-@Override public method fails immediately. Depth checks (constructors, enum constants and
+# public fields, @param/@return tags, and package-info.java overviews) carry separate non-increasing
+# ratchet ceilings initialized to the audited baseline so new gaps fail immediately while legacy
+# documentation burns down safely.
 JAVADOC_BACKLOG_MAXIMUM = 0
+JAVADOC_CONSTRUCTOR_BACKLOG_MAXIMUM = 1402
+JAVADOC_MEMBER_BACKLOG_MAXIMUM = 3916
+JAVADOC_TAG_BACKLOG_MAXIMUM = 8776
+JAVADOC_PACKAGE_INFO_BACKLOG_MAXIMUM = 256
+
+JAVADOC_SCAN_RULES = (
+    "javadoc",
+    "javadoc-constructors",
+    "javadoc-members",
+    "javadoc-tags",
+    "javadoc-packages",
+)
+
+RATCHET_CONSTANTS = {
+    "javadoc": "JAVADOC_BACKLOG_MAXIMUM",
+    "javadoc-constructors": "JAVADOC_CONSTRUCTOR_BACKLOG_MAXIMUM",
+    "javadoc-members": "JAVADOC_MEMBER_BACKLOG_MAXIMUM",
+    "javadoc-tags": "JAVADOC_TAG_BACKLOG_MAXIMUM",
+    "javadoc-packages": "JAVADOC_PACKAGE_INFO_BACKLOG_MAXIMUM",
+}
+
+JAVADOC_KIND_TO_RULE = {
+    "type": "javadoc",
+    "method": "javadoc",
+    "constructor": "javadoc-constructors",
+    "enum-constant": "javadoc-members",
+    "field": "javadoc-members",
+    "param": "javadoc-tags",
+    "return": "javadoc-tags",
+    "package-info": "javadoc-packages",
+}
 
 
 def java_sources(root: Path, relative: str) -> list[Path]:
@@ -330,17 +372,79 @@ def _javadoc_findings(root: Path, sources: list[Path]) -> list[tuple[str, str, s
     return findings
 
 
-def check_javadoc(root: Path) -> list[str]:
+def _format_javadoc_finding(kind: str, name: str, display: str, line: str) -> str:
+    if kind == "param":
+        return f"missing @param tag for {name}: {display}:{line}"
+    if kind == "return":
+        return f"missing @return tag for {name}: {display}:{line}"
+    if kind == "package-info":
+        return f"undocumented package-info.java for {name}: {display}:{line}"
+    return f"undocumented public {kind} {name}: {display}:{line}"
+
+
+def _missing_package_info_findings(root: Path) -> list[str]:
+    failures = []
+    for relative in PRODUCTION_ROOTS:
+        package_dirs = sorted(
+            {
+                source.parent
+                for source in java_sources(root, relative)
+                if source.name != "package-info.java"
+            }
+        )
+        for package_dir in package_dirs:
+            if not (package_dir / "package-info.java").is_file():
+                display = package_dir.relative_to(root).as_posix()
+                failures.append(f"missing package-info.java: {display}")
+    return failures
+
+
+def _scan_javadoc_buckets(
+    root: Path,
+    *,
+    include_package_info: bool,
+) -> dict[str, list[str]]:
+    buckets: dict[str, list[str]] = {rule: [] for rule in JAVADOC_SCAN_RULES}
     sources = [
         source
         for relative in PRODUCTION_ROOTS + (PLUGIN_ROOT,)
         for source in java_sources(root, relative)
         if source.name != "package-info.java"
     ]
-    return [
-        f"undocumented public {kind} {name}: {display}:{line}"
-        for kind, name, display, line in _javadoc_findings(root, sources)
-    ]
+    if include_package_info:
+        sources.extend(
+            source
+            for relative in PRODUCTION_ROOTS
+            for source in java_sources(root, relative)
+            if source.name == "package-info.java"
+        )
+        buckets["javadoc-packages"].extend(_missing_package_info_findings(root))
+    for kind, name, display, line in _javadoc_findings(root, sources):
+        rule = JAVADOC_KIND_TO_RULE.get(kind)
+        if rule is None:
+            raise QualityToolError(f"javadoc helper produced unknown finding kind: {kind!r}")
+        buckets[rule].append(_format_javadoc_finding(kind, name, display, line))
+    return buckets
+
+
+def check_javadoc(root: Path) -> list[str]:
+    return _scan_javadoc_buckets(root, include_package_info=False)["javadoc"]
+
+
+def check_javadoc_constructors(root: Path) -> list[str]:
+    return _scan_javadoc_buckets(root, include_package_info=False)["javadoc-constructors"]
+
+
+def check_javadoc_members(root: Path) -> list[str]:
+    return _scan_javadoc_buckets(root, include_package_info=False)["javadoc-members"]
+
+
+def check_javadoc_tags(root: Path) -> list[str]:
+    return _scan_javadoc_buckets(root, include_package_info=False)["javadoc-tags"]
+
+
+def check_javadoc_packages(root: Path) -> list[str]:
+    return _scan_javadoc_buckets(root, include_package_info=True)["javadoc-packages"]
 
 
 def check_naming(root: Path) -> list[str]:
@@ -445,6 +549,10 @@ def check_controlchars(root: Path) -> list[str]:
 
 CHECKS = {
     "javadoc": check_javadoc,
+    "javadoc-constructors": check_javadoc_constructors,
+    "javadoc-members": check_javadoc_members,
+    "javadoc-tags": check_javadoc_tags,
+    "javadoc-packages": check_javadoc_packages,
     "naming": check_naming,
     "assets": check_assets,
     "edt-dispatch": check_edt_dispatch,
@@ -470,8 +578,8 @@ def main() -> int:
         "--ratchet",
         action="store_true",
         help=(
-            "enforce javadoc as a maximum instead of zero, so new undocumented public API fails "
-            "while the existing backlog burns down"
+            "enforce javadoc rules as non-increasing maximums instead of zero, so new "
+            "undocumented public API fails while existing backlogs burn down"
         ),
     )
     parser.add_argument(
@@ -479,9 +587,33 @@ def main() -> int:
         type=int,
         default=JAVADOC_BACKLOG_MAXIMUM,
         help=(
-            "override the recorded javadoc maximum; exists so the self-test can exercise both "
-            "ratchet branches without depending on the production constant's current value"
+            "override the recorded javadoc type/method maximum; exists so the self-test can "
+            "exercise both ratchet branches without depending on the production constant's value"
         ),
+    )
+    parser.add_argument(
+        "--constructor-backlog-maximum",
+        type=int,
+        default=JAVADOC_CONSTRUCTOR_BACKLOG_MAXIMUM,
+        help="override the recorded javadoc-constructors maximum for self-tests",
+    )
+    parser.add_argument(
+        "--member-backlog-maximum",
+        type=int,
+        default=JAVADOC_MEMBER_BACKLOG_MAXIMUM,
+        help="override the recorded javadoc-members maximum for self-tests",
+    )
+    parser.add_argument(
+        "--tag-backlog-maximum",
+        type=int,
+        default=JAVADOC_TAG_BACKLOG_MAXIMUM,
+        help="override the recorded javadoc-tags maximum for self-tests",
+    )
+    parser.add_argument(
+        "--package-info-backlog-maximum",
+        type=int,
+        default=JAVADOC_PACKAGE_INFO_BACKLOG_MAXIMUM,
+        help="override the recorded javadoc-packages maximum for self-tests",
     )
     args = parser.parse_args()
 
@@ -493,7 +625,20 @@ def main() -> int:
         return 2
 
     try:
-        results = {rule: CHECKS[rule](root) for rule in selected}
+        javadoc_buckets: dict[str, list[str]] | None = None
+        if any(rule in JAVADOC_SCAN_RULES for rule in selected):
+            javadoc_buckets = _scan_javadoc_buckets(
+                root,
+                include_package_info="javadoc-packages" in selected,
+            )
+        results = {
+            rule: (
+                javadoc_buckets[rule]
+                if javadoc_buckets is not None and rule in JAVADOC_SCAN_RULES
+                else CHECKS[rule](root)
+            )
+            for rule in selected
+        }
     except QualityToolError as error:
         print(f"FAIL: {error}", file=sys.stderr)
         return 2
@@ -503,8 +648,15 @@ def main() -> int:
             print(f"{rule}: {len(failures)} finding(s)")
         return 0
 
-    if args.ratchet and "javadoc" in results:
-        return _ratchet(results, selected, args.backlog_maximum)
+    if args.ratchet and any(rule in RATCHET_CONSTANTS for rule in selected):
+        maximums = {
+            "javadoc": args.backlog_maximum,
+            "javadoc-constructors": args.constructor_backlog_maximum,
+            "javadoc-members": args.member_backlog_maximum,
+            "javadoc-tags": args.tag_backlog_maximum,
+            "javadoc-packages": args.package_info_backlog_maximum,
+        }
+        return _ratchet(results, selected, maximums)
 
     failures = [failure for rule in selected for failure in results[rule]]
     if failures:
@@ -517,37 +669,63 @@ def main() -> int:
     return 0
 
 
-def _ratchet(results: dict[str, list[str]], selected: list[str], maximum: int) -> int:
-    """Enforces javadoc as a non-increasing maximum and the other rules absolutely."""
-    javadoc = results["javadoc"]
-    strict = [failure for rule in selected if rule != "javadoc" for failure in results[rule]]
+def _ratchet(
+    results: dict[str, list[str]],
+    selected: list[str],
+    maximums: dict[str, int],
+) -> int:
+    """Enforces javadoc rules as non-increasing maximums and the other rules absolutely."""
+    ratcheted = [rule for rule in selected if rule in RATCHET_CONSTANTS]
+    strict = [
+        failure
+        for rule in selected
+        if rule not in RATCHET_CONSTANTS
+        for failure in results[rule]
+    ]
 
     for failure in strict:
         print(f"FAIL: {failure}")
 
-    if len(javadoc) > maximum:
-        added = len(javadoc) - maximum
-        print(
-            f"FAIL: {added} new undocumented public API item(s): "
-            f"{len(javadoc)} findings exceeds the recorded backlog of {maximum}"
-        )
-        for failure in javadoc[:20]:
-            print(f"  {failure}")
-        return 1
+    exceeded = False
+    for rule in ratcheted:
+        findings = results[rule]
+        maximum = maximums[rule]
+        if len(findings) > maximum:
+            exceeded = True
+            added = len(findings) - maximum
+            label = "undocumented public API item(s)" if rule == "javadoc" else f"{rule} finding(s)"
+            print(
+                f"FAIL: {added} new {label}: "
+                f"{len(findings)} findings exceeds the recorded backlog of {maximum}"
+            )
+            for failure in findings[:20]:
+                print(f"  {failure}")
 
     if strict:
         print(f"\n{len(strict)} code-quality finding(s)")
         return 1
 
-    if len(javadoc) < maximum:
-        print(
-            f"FAIL: javadoc backlog is down to {len(javadoc)}; lower "
-            f"JAVADOC_BACKLOG_MAXIMUM to {len(javadoc)} so the ratchet keeps holding"
-        )
+    if exceeded:
         return 1
 
+    lowered = False
+    for rule in ratcheted:
+        findings = results[rule]
+        maximum = maximums[rule]
+        if len(findings) < maximum:
+            lowered = True
+            constant = RATCHET_CONSTANTS[rule]
+            print(
+                f"FAIL: {rule} backlog is down to {len(findings)}; lower "
+                f"{constant} to {len(findings)} so the ratchet keeps holding"
+            )
+
+    if lowered:
+        return 1
+
+    summary = ", ".join(f"{rule}={maximums[rule]}" for rule in ratcheted)
     print(
-        f"PASS: code quality clean; javadoc backlog holding at {maximum} "
+        f"PASS: code quality clean; javadoc backlogs holding at {summary} "
         "with no new undocumented public API"
     )
     return 0
