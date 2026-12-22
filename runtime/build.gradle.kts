@@ -520,12 +520,15 @@ val frameworkUpdateToolingFiles =
 // Serial lanes pin maxParallelForks = 1 on their own tasks.
 val runtimeTestParallelForks =
     (findProperty("runtimeTestForks") as String?)?.toInt()?.coerceAtLeast(1) ?: 1
+// Interrupts stuck runtime tests promptly with stack traces instead of idling until CI job timeout.
+val runtimeTestDefaultMethodTimeout = "90s"
 
 tasks.named<Test>("test") {
     inputs.files(frameworkUpdateToolingFiles)
     @Suppress("UNCHECKED_CAST")
     val buildMetadata = rootProject.extra["turboismBuildMetadata"] as Map<String, String>
     systemProperty("turboism.expectedFrameworkVersion", buildMetadata.getValue("version"))
+    systemProperty("junit.jupiter.execution.timeout.default", runtimeTestDefaultMethodTimeout)
     maxParallelForks = runtimeTestParallelForks
     // Host-structure AST inspection and 128 MiB user-file tests exceed Gradle's 512 MiB default
     // heap.
