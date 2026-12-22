@@ -73,7 +73,7 @@ final class McpImageRegistrationDomain implements AutoCloseable {
                         McpImageRegistrationSchemas.definition(RESULT),
                         McpOperationEffect.READ,
                         McpExecutionAffinity.DIRECT,
-                        false,
+                        true,
                         execution,
                         this::result),
                 McpRegisteredTool.typed(

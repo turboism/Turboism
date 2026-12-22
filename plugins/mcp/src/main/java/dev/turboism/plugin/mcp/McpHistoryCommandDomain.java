@@ -86,7 +86,7 @@ final class McpHistoryCommandDomain {
                         publicDefinition(definition),
                         effect(definition.name()),
                         McpExecutionAffinity.UI_THREAD,
-                        false,
+                        HISTORY_READ.equals(definition.name()),
                         versionSupport(definition.name()),
                         execution,
                         arguments -> toolEnvelope(call(definition.name(), arguments))))

@@ -7,7 +7,7 @@ status: preview
 delivery: store-candidate
 category: integration
 tags: mcp, automation, external-tools
-turboismApi: "[0.70.15,)"
+turboismApi: "[0.70.18,)"
 requiresCubism: true
 interface: swing
 ---
@@ -35,7 +35,7 @@ interface: swing
 
 ## 요구 사항 및 호환성
 
-- **SDK API 範囲:** `[0.70.15,)`。
+- **SDK API 範囲:** `[0.70.18,)`。
 - **Cubism:** Turboism は現在、レビュー済みの正確な Editor アーティファクト `5.0.00` から `5.3.04` を受け入れます。ホスト向けリソースは、その公開 SDK 機能を利用できないとき、クローズドに失敗します。空の成功結果を捏造することはありません。
 - **トランスポート:** プロトコル `2025-11-25` を使用する MCP Streamable HTTP。サポート対象の以前のプロトコルバージョンについては互換性ネゴシエーションを行います。
 - **インターフェースモード:** `swing`。ローカル MCP 接続情報ウィンドウを提供します。
@@ -252,7 +252,7 @@ url = "http://127.0.0.1:43123/mcp"
 
 ### 네트워크
 
-サーバーは `127.0.0.1` でのみ待ち受けます。リクエストの `Host` ヘッダーはループバック（`127.0.0.1`、`localhost`、または `[::1]`、任意で `:port` 付き）を指す必要があり、受け入れ可能なループバックオリジン、MCP プロトコルとセッション、1 MiB 以下の本文、および設定済みのレート制限が必要です。変更系ツール呼び出しとセッション終了にはさらに `Authorization: Bearer <トークン>`（`mcp.token` の内容）が必要で、読み取り専用メソッドには認証は不要です。システムプロパティ `turboism.mcp.requireAuthForRead=true` を設定すると、読み取り系を含むすべての `tools/call` に Bearer 認証が必須になります。リモートアクセス用には設計されていません。
+サーバーは `127.0.0.1` でのみ待ち受けます。リクエストの `Host` ヘッダーはループバック（`127.0.0.1`、`localhost`、または `[::1]`、任意で `:port` 付き）を指す必要があり、受け入れ可能なループバックオリジン、MCP プロトコルとセッション、1 MiB 以下の本文、および設定済みのレート制限が必要です。変更系ツール呼び出しとセッション終了にはさらに `Authorization: Bearer <トークン>`（`mcp.token` の内容）が必要で、読み取り専用メソッドには認証は不要です。システムプロパティ `turboism.mcp.requireAuthForRead=true` を設定すると、読み取り系を含むすべての `tools/call`、`resources/read`、および初期化後のディスカバリーメソッド（`resources/list`、`resources/templates/list`、`tools/list`、`prompts/list`、`prompts/get`）に Bearer 認証が必須になります。リモートアクセス用には設計されていません。
 
 ### 로컬 데이터
 
@@ -267,7 +267,7 @@ url = "http://127.0.0.1:43123/mcp"
 ## 상태 및 제한 사항
 
 - **ステータス:** プレビュー。
-- 安定したデフォルトポートは `43123` です。`turboism.mcp.port=0` を明示的に設定した場合のみエフェメラルポートを選択します。`turboism.mcp.requestsPerMinute` は高度なレート制限システムプロパティです。`turboism.mcp.requireAuthForRead`（`true`/`false`、デフォルト `false`）を設定すると、読み取り系 `tools/call` にも Bearer トークンが必須になります。
+- 安定したデフォルトポートは `43123` です。`turboism.mcp.port=0` を明示的に設定した場合のみエフェメラルポートを選択します。`turboism.mcp.requestsPerMinute` は高度なレート制限システムプロパティです。`turboism.mcp.requireAuthForRead`（`true`/`false`、デフォルト `false`）を設定すると、読み取り系 `tools/call`、`resources/read`、およびディスカバリーメソッド（`resources/list`、`resources/templates/list`、`tools/list`、`prompts/list`、`prompts/get`）にも Bearer トークンが必須になります。
 - GET SSE、リソースサブスクリプション、リスト変更通知、進行状況通知、MCP Tasks は実装されていません。
 - ワークスペース切り替えおよびデフォルトレイアウトの変更は、ランタイムが現在 `turboism.host.unsafe` でそれらをゲートしているため、意図的に利用不可です。
 - MCP セッションが、生のパスを受け取らずに実際の `UserFileHandle` 認可を受け取れるようになるまで、`EditorFileCommandRequest`、インポート/エクスポート、別名保存、バックアップ、その他のハンドルベースのファイルワークフローは利用できないままです。
@@ -292,7 +292,7 @@ url = "http://127.0.0.1:43123/mcp"
 
 ### 0.68.1
 
-- 플러그인이 실제로 사용하는 SDK 멤버에 맞춰 최소 Turboism API를 [0.70.15,)으로 올렸습니다.
+- 플러그인이 실제로 사용하는 SDK 멤버에 맞춰 최소 Turboism API를 [0.70.18,)으로 올렸습니다.
 
 ### 0.1.0
 

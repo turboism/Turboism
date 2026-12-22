@@ -24,11 +24,11 @@ import java.util.Optional;
  * <ul>
  *   <li>a decoded direct-hierarchy relation proves a parent change, and the moved object is its
  *       subject whatever its admitted type is;</li>
- *   <li>an entry whose every change is an admitted <em>appearance</em> channel proves a drawable
- *       colour change;</li>
- *   <li>anything else stays the conservative generic editor command. A geometry channel is
- *       deliberately not an appearance channel, so a move or a mesh edit is never reported as a
- *       colour change.</li>
+ *   <li>single-target and uniform grouped property changes map structurally by target type and
+ *       admitted property channel (splitting opacity, draw order, colour, visibility, lock, name,
+ *       parameter value, geometry, deformer grid/form, and document selection);</li>
+ *   <li>proven whole-object {@code MOVE} changes map to drawable or deformer moves;</li>
+ *   <li>mixed or unmapped entries stay the conservative generic editor command.</li>
  * </ul>
  */
 public final class NativeHistoryOperations {
@@ -44,100 +44,201 @@ public final class NativeHistoryOperations {
      */
     public static Resolution resolve(final HistoryEntryDetail detail) {
         if (detail == null) return Resolution.fallback();
-        final Optional<HistoryRelationChange> relation = relationOf(detail);
-        if (relation.isPresent()) {
-            final HistoryRelationChange value = relation.orElseThrow();
-            return new Resolution(
-                    value.after().state() == HistoryRelationChange.State.TARGET
-                            ? CubismOperation.SET_HIERARCHY_PARENT
-                            : CubismOperation.DETACH_HIERARCHY_PARENT,
-                    subjectOf(detail));
-        }
-        if (isAppearanceOnly(detail)) {
-            return new Resolution(appearanceOperation(detail), subjectOf(detail));
-        }
-        if (isMoveOnly(detail)) {
-            return new Resolution(moveOperation(detail), subjectOf(detail));
+        final Optional<Resolution> leaf = resolveLeaf(detail);
+        if (leaf.isPresent()) {
+            return leaf.orElseThrow();
         }
         if (detail.group().isPresent()) {
-            final HistoryGroup group = detail.group().orElseThrow();
-            final Optional<Resolution> grouped = appearanceAcrossGroup(group);
-            if (grouped.isPresent()) return grouped.orElseThrow();
-            final Optional<Resolution> moved = moveAcrossGroup(group);
-            if (moved.isPresent()) return moved.orElseThrow();
+            final Optional<Resolution> grouped =
+                    resolveAcrossGroup(detail.group().orElseThrow());
+            if (grouped.isPresent()) {
+                return grouped.orElseThrow();
+            }
         }
         return Resolution.fallback();
     }
 
     /**
-     * Maps a group whose every leaf proves the same appearance change on one subject.
-     *
-     * <p>The host commits one operator action as a group: a multiply-colour edit arrives as
-     * {@code GroupUndo[GroupUndo[SimpleUndo x keyform]]}, so the facts live on the children while
-     * the group carries none of its own. Reading only the top-level change list therefore cannot
-     * classify any grouped family, which is what left every native canvas and colour edit on the
-     * conservative fallback.</p>
-     *
-     * <p>A group is only accepted when it is provably complete and uniform: an unprojected or
-     * truncated child, a non-appearance leaf, or two leaves naming different objects all describe
-     * more than one fact and stay generic.</p>
+     * Maps a single non-group leaf detail to the semantic operation it proves.
      */
-    private static Optional<Resolution> appearanceAcrossGroup(final HistoryGroup group) {
-        final List<HistoryEntryDetail> leaves = new ArrayList<>();
-        if (!flatten(group, leaves, 0)) return Optional.empty();
-        if (leaves.isEmpty()) return Optional.empty();
-        if (!leaves.stream().allMatch(NativeHistoryOperations::isAppearanceOnly)) {
+    private static Optional<Resolution> resolveLeaf(final HistoryEntryDetail detail) {
+        final Optional<HistoryRelationChange> relation = relationOf(detail);
+        if (relation.isPresent()) {
+            final HistoryRelationChange value = relation.orElseThrow();
+            return Optional.of(new Resolution(
+                    value.after().state() == HistoryRelationChange.State.TARGET
+                            ? CubismOperation.SET_HIERARCHY_PARENT
+                            : CubismOperation.DETACH_HIERARCHY_PARENT,
+                    subjectOf(detail)));
+        }
+        if (isMoveOnly(detail)) {
+            return moveOperation(detail).map(operation -> new Resolution(operation, subjectOf(detail)));
+        }
+        if (detail.targets().size() != 1 || detail.changes().isEmpty()) {
             return Optional.empty();
         }
-        final Optional<String> subject = subjectOf(leaves.get(0));
-        if (subject.isEmpty()) return Optional.empty();
-        final boolean uniform = leaves.stream().allMatch(leaf -> subjectOf(leaf).equals(subject));
-        return uniform ? Optional.of(new Resolution(appearanceOperation(leaves.get(0)), subject)) : Optional.empty();
+        final String targetType = detail.targets().get(0).type();
+        CubismOperation resolved = null;
+        for (final HistoryChange change : detail.changes()) {
+            final Optional<CubismOperation> next = propertyOperation(targetType, change);
+            if (next.isEmpty()) {
+                return Optional.empty();
+            }
+            resolved = combineOperations(resolved, next.orElseThrow());
+            if (resolved == null) {
+                return Optional.empty();
+            }
+        }
+        if (resolved == null) {
+            return Optional.empty();
+        }
+        return Optional.of(new Resolution(resolved, subjectOf(detail)));
     }
 
     /**
-     * Maps a group whose every leaf proves the same whole-object move on one subject.
+     * Maps a group whose every leaf proves a uniform operation.
      *
-     * <p>A canvas drag commits one translation child per keyform of the same object, so the fact
-     * lives on the leaves. A non-MOVE leaf, an unnamed leaf, or two leaves naming different
-     * objects all describe more than one fact and stay generic.</p>
+     * <p>The host commits one operator action as a group: a colour, opacity, or canvas drag edit
+     * arrives as {@code GroupUndo[GroupUndo[SimpleUndo x keyform]]}, so the facts live on the
+     * children while the group carries none of its own. A group is only accepted when it is
+     * provably complete (not truncated) and every leaf resolves to the same operation (or
+     * compatible rotation-deformer form channels). When all leaves share one non-empty subject,
+     * that subject is preserved; when leaves span multiple distinct targets of the same operation,
+     * the operation is preserved with an empty subject.</p>
      */
-    private static Optional<Resolution> moveAcrossGroup(final HistoryGroup group) {
+    private static Optional<Resolution> resolveAcrossGroup(final HistoryGroup group) {
         final List<HistoryEntryDetail> leaves = new ArrayList<>();
-        if (!flatten(group, leaves, 0)) return Optional.empty();
-        if (leaves.isEmpty()) return Optional.empty();
-        if (!leaves.stream().allMatch(NativeHistoryOperations::isMoveOnly)) {
+        if (!flatten(group, leaves, 0) || leaves.isEmpty()) {
             return Optional.empty();
         }
-        final Optional<String> subject = subjectOf(leaves.get(0));
-        if (subject.isEmpty()) return Optional.empty();
-        final boolean uniform = leaves.stream().allMatch(leaf -> subjectOf(leaf).equals(subject));
-        return uniform ? Optional.of(new Resolution(moveOperation(leaves.get(0)), subject)) : Optional.empty();
+        CubismOperation combined = null;
+        Optional<String> sharedSubject = null;
+        boolean sameSubject = true;
+        for (final HistoryEntryDetail leaf : leaves) {
+            final Optional<Resolution> resolution = resolveLeaf(leaf);
+            if (resolution.isEmpty()) {
+                return Optional.empty();
+            }
+            final Resolution value = resolution.orElseThrow();
+            combined = combineOperations(combined, value.operation());
+            if (combined == null) {
+                return Optional.empty();
+            }
+            if (sharedSubject == null) {
+                sharedSubject = value.subjectId();
+            } else if (!sharedSubject.equals(value.subjectId())) {
+                sameSubject = false;
+            }
+        }
+        if (combined == null) {
+            return Optional.empty();
+        }
+        if (combined == CubismOperation.CHANGE_SELECTION) {
+            return Optional.of(new Resolution(combined, sameSubject ? sharedSubject : Optional.empty()));
+        }
+        if (!sameSubject || sharedSubject == null || sharedSubject.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(new Resolution(combined, sharedSubject));
+    }
+
+    /**
+     * Combines two proven operations within one leaf or uniform group.
+     *
+     * <p>Identical operations stay unchanged. Combining a rotation deformer's {@code angle} with
+     * any other rotation-deformer form field ({@code origin}, {@code scale}, {@code reflectX},
+     * {@code reflectY}) promotes to {@link CubismOperation#REPLACE_ROTATION_DEFORMER_FORM}. Any
+     * other mismatch returns {@code null} so the entry stays generic.</p>
+     */
+    private static CubismOperation combineOperations(final CubismOperation current, final CubismOperation next) {
+        if (current == null || current == next) {
+            return next;
+        }
+        if ((current == CubismOperation.SET_ROTATION_DEFORMER_BASE_ANGLE
+                        && next == CubismOperation.REPLACE_ROTATION_DEFORMER_FORM)
+                || (current == CubismOperation.REPLACE_ROTATION_DEFORMER_FORM
+                        && next == CubismOperation.SET_ROTATION_DEFORMER_BASE_ANGLE)) {
+            return CubismOperation.REPLACE_ROTATION_DEFORMER_FORM;
+        }
+        return null;
     }
 
     /**
      * Maps a proven move to the operation of its target's family.
      */
-    private static CubismOperation moveOperation(final HistoryEntryDetail detail) {
-        return "ART_MESH".equals(detail.targets().get(0).type())
-                ? CubismOperation.MOVE_DRAWABLE
-                : CubismOperation.MOVE_DEFORMER;
+    private static Optional<CubismOperation> moveOperation(final HistoryEntryDetail detail) {
+        final String targetType = detail.targets().get(0).type();
+        return switch (targetType) {
+            case "ART_MESH" -> Optional.of(CubismOperation.MOVE_DRAWABLE);
+            case "WARP_DEFORMER", "ROTATION_DEFORMER" -> Optional.of(CubismOperation.MOVE_DEFORMER);
+            default -> Optional.empty();
+        };
     }
 
     /**
-     * Maps an admitted appearance change to the operation of its target's family.
-     *
-     * <p>A deformer colour or opacity edit is not a drawable colour edit: the drawable operation
-     * is reserved for {@code ART_MESH} subjects. Deformer subjects claim the deformer opacity
-     * operation only when opacity is the entire change, and stay generic otherwise.</p>
+     * Maps one admitted property change on a single target type to its semantic operation.
      */
-    private static CubismOperation appearanceOperation(final HistoryEntryDetail detail) {
-        if ("ART_MESH".equals(detail.targets().get(0).type())) {
-            return CubismOperation.SET_DRAWABLE_COLOR;
+    private static Optional<CubismOperation> propertyOperation(final String targetType, final HistoryChange change) {
+        if (change.operation() != HistoryChange.Operation.SET
+                || change.relation().isPresent()
+                || change.property().isEmpty()) {
+            return Optional.empty();
         }
-        final boolean opacityOnly = detail.changes().stream()
-                .allMatch(change -> change.property().filter("opacity"::equals).isPresent());
-        return opacityOnly ? CubismOperation.SET_DEFORMER_OPACITY : CubismOperation.EXECUTE_EDITOR_COMMAND;
+        final String property = change.property().orElseThrow();
+        if (SemanticHistoryOperationCatalog.descriptor(targetType, property).isEmpty()) {
+            return Optional.empty();
+        }
+        if (SemanticHistoryOperationCatalog.isColorChannel(targetType, property)) {
+            return "ART_MESH".equals(targetType) ? Optional.of(CubismOperation.SET_DRAWABLE_COLOR) : Optional.empty();
+        }
+        if (SemanticHistoryOperationCatalog.isOpacityChannel(targetType, property)) {
+            return switch (targetType) {
+                case "ART_MESH" -> Optional.of(CubismOperation.SET_DRAWABLE_OPACITY);
+                case "WARP_DEFORMER", "ROTATION_DEFORMER" -> Optional.of(CubismOperation.SET_DEFORMER_OPACITY);
+                case "PART" -> Optional.of(CubismOperation.SET_PART_OPACITY);
+                default -> Optional.empty();
+            };
+        }
+        if (SemanticHistoryOperationCatalog.isDrawOrderChannel(targetType, property)) {
+            return Optional.of(CubismOperation.SET_DRAWABLE_KEYFORM_DRAW_ORDER);
+        }
+        return switch (targetType) {
+            case "ART_MESH" ->
+                switch (property) {
+                    case "visible" -> Optional.of(CubismOperation.SET_DRAWABLE_VISIBLE);
+                    case "locked" -> Optional.of(CubismOperation.SET_DRAWABLE_LOCKED);
+                    case "vertexPositions" -> Optional.of(CubismOperation.SET_DRAWABLE_KEYFORM_POSITIONS);
+                    case "meshTopology" -> Optional.of(CubismOperation.REPLACE_DRAWABLE_GEOMETRY);
+                    default -> Optional.empty();
+                };
+            case "WARP_DEFORMER" ->
+                switch (property) {
+                    case "visible" -> Optional.of(CubismOperation.SET_DEFORMER_VISIBLE);
+                    case "locked" -> Optional.of(CubismOperation.SET_DEFORMER_LOCKED);
+                    case "controlPointPositions", "col", "row" ->
+                        Optional.of(CubismOperation.REPLACE_WARP_DEFORMER_GRID);
+                    default -> Optional.empty();
+                };
+            case "ROTATION_DEFORMER" ->
+                switch (property) {
+                    case "visible" -> Optional.of(CubismOperation.SET_DEFORMER_VISIBLE);
+                    case "locked" -> Optional.of(CubismOperation.SET_DEFORMER_LOCKED);
+                    case "angle" -> Optional.of(CubismOperation.SET_ROTATION_DEFORMER_BASE_ANGLE);
+                    case "origin", "scale", "reflectX", "reflectY" ->
+                        Optional.of(CubismOperation.REPLACE_ROTATION_DEFORMER_FORM);
+                    default -> Optional.empty();
+                };
+            case "PART" -> "name".equals(property) ? Optional.of(CubismOperation.SET_PART_NAME) : Optional.empty();
+            case "PARAMETER" ->
+                "value".equals(property) ? Optional.of(CubismOperation.SET_PARAMETER_VALUE) : Optional.empty();
+            case "PARAMETER_GROUP" ->
+                "labelColor".equals(property)
+                        ? Optional.of(CubismOperation.SET_PARAMETER_GROUP_LABEL_COLOR)
+                        : Optional.empty();
+            case "DOCUMENT" ->
+                "selection".equals(property) ? Optional.of(CubismOperation.CHANGE_SELECTION) : Optional.empty();
+            default -> Optional.empty();
+        };
     }
 
     /**
@@ -176,28 +277,6 @@ public final class NativeHistoryOperations {
         final HistoryChange change = detail.changes().get(0);
         if (change.operation() != HistoryChange.Operation.SET) return Optional.empty();
         return change.relation();
-    }
-
-    /**
-     * Calculates whether every change is an admitted appearance channel of the same target.
-     *
-     * <p>An empty change list proves nothing, and a mixed list describes more than one fact, so
-     * neither selects a colour change.</p>
-     */
-    private static boolean isAppearanceOnly(final HistoryEntryDetail detail) {
-        if (detail.targets().size() != 1 || detail.changes().isEmpty()) return false;
-        final String targetType = detail.targets().get(0).type();
-        return detail.changes().stream().allMatch(change -> isAppearanceChange(targetType, change));
-    }
-
-    private static boolean isAppearanceChange(final String targetType, final HistoryChange change) {
-        if (change.operation() != HistoryChange.Operation.SET
-                || change.relation().isPresent()) {
-            return false;
-        }
-        final Optional<String> property = change.property();
-        return property.isPresent()
-                && SemanticHistoryOperationCatalog.isAppearanceChannel(targetType, property.orElseThrow());
     }
 
     /**

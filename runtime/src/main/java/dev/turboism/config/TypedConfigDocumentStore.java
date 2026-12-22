@@ -5,6 +5,7 @@ import dev.turboism.core.io.DurableWriteException;
 import dev.turboism.core.io.PrivateAclSupport;
 import dev.turboism.core.io.PublishGuard;
 import dev.turboism.core.io.Sha256;
+import dev.turboism.core.io.StrictUtf8;
 import dev.turboism.core.io.WriteOptions;
 import dev.turboism.home.AnchoredDirectoryTree;
 import dev.turboism.persistence.config.StoredDocument;
@@ -12,9 +13,7 @@ import dev.turboism.persistence.config.TypedConfigDocumentCodec;
 import dev.turboism.sdk.storage.StoragePath;
 import dev.turboism.sdk.storage.StorageRoot;
 import java.io.IOException;
-import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
-import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryStream;
 import java.nio.file.FileAlreadyExistsException;
@@ -98,12 +97,7 @@ final class TypedConfigDocumentStore {
                 return Optional.of(cached.document());
             }
             final byte[] bytes = readDocumentBytes(path);
-            final String text = StandardCharsets.UTF_8
-                    .newDecoder()
-                    .onMalformedInput(CodingErrorAction.REPORT)
-                    .onUnmappableCharacter(CodingErrorAction.REPORT)
-                    .decode(ByteBuffer.wrap(bytes))
-                    .toString();
+            final String text = StrictUtf8.decodeStrict(bytes);
             final StoredDocument document = TypedConfigDocumentCodec.decode(text);
             if (attributes.size() == bytes.length) {
                 documentCache.put(relativePath, new CachedDocument(fingerprint, document));
@@ -275,7 +269,7 @@ final class TypedConfigDocumentStore {
         if (bytes.length > MAX_DOCUMENT_BYTES) {
             throw new IOException("typed config document exceeds size limit");
         }
-        if (bytes.length >= 3 && bytes[0] == (byte) 0xEF && bytes[1] == (byte) 0xBB && bytes[2] == (byte) 0xBF) {
+        if (StrictUtf8.hasBom(bytes)) {
             throw new IOException("typed config document must not contain a BOM");
         }
         return bytes;

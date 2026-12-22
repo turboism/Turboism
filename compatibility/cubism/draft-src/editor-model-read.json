@@ -5591,6 +5591,12 @@
         "template": 67
       }
     ],
+    "cubism.editor-model.parameter-group.set-id": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 56
+      }
+    ],
     "cubism.editor-model.parameter-group.set-name": [
       {
         "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
@@ -6199,6 +6205,12 @@
         "template": 8
       }
     ],
+    "cubism.editor-model.part-source.set-color-composition": [
+      {
+        "versions": "5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
     "cubism.editor-model.part-source.set-default-order": [
       {
         "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
@@ -6206,6 +6218,12 @@
       }
     ],
     "cubism.editor-model.part-source.set-edit-color": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 57
+      }
+    ],
+    "cubism.editor-model.part-source.set-enable-draw-order-group": [
       {
         "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
         "template": 57
@@ -6223,6 +6241,12 @@
         "template": 77
       }
     ],
+    "cubism.editor-model.part-source.set-invert-clipping-mask": [
+      {
+        "versions": "5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
     "cubism.editor-model.part-source.set-local-name": [
       {
         "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
@@ -6233,6 +6257,12 @@
       {
         "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
         "template": 57
+      }
+    ],
+    "cubism.editor-model.part-source.set-use-offscreen": [
+      {
+        "versions": "5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
       }
     ],
     "cubism.editor-model.part-source.sketch": [
@@ -7502,6 +7532,18 @@
       }
     ],
     "cubism.editor-model.warp-bezier-extension.edit-level": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.warp-bezier-extension.set-bezier-col": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.warp-bezier-extension.set-bezier-row": [
       {
         "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
         "template": 8

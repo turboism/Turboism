@@ -78,7 +78,10 @@ final class HostSessionCoordinators {
                     editorObjectLifecycle.semantic()::publishObserved,
                     editorObjectLifecycle.semantic()::publishObservedStart,
                     javax.swing.SwingUtilities::invokeLater,
-                    editorObjectLifecycle.historyEvents());
+                    editorObjectLifecycle.historyEvents(),
+                    new dev.turboism.adapter.cubism.lifecycle.NativeHistoryObjectStatePublisher(
+                                    editorObjectLifecycle.drawable(), editorObjectLifecycle.deformer(), partLifecycle)
+                            ::publish);
 
     private final ProjectFileLifecycleCoordinator projectFileLifecycle = new ProjectFileLifecycleCoordinator();
     private final EditorLifecycleCoordinator editorLifecycleEvents = new EditorLifecycleCoordinator();
@@ -130,7 +133,7 @@ final class HostSessionCoordinators {
                     textureAtlasSelectionPersistence,
             final Supplier<Locale> effectiveLocale) {
         this.physicsEditorCoordinator = new PhysicsEditorCoordinator(
-                previewSurfaces, Objects.requireNonNull(effectiveLocale, "effectiveLocale"));
+                previewSurfaces, Objects.requireNonNull(effectiveLocale, "effectiveLocale"), this::activeModelId);
         this.textureAtlasSelection = new dev.turboism.adapter.cubism.textureatlas.TextureAtlasAutoLayoutSelection(
                 textureAtlasSelectionPersistence);
         this.textureAtlasAlgorithms.bindSelection(textureAtlasSelection);
@@ -138,6 +141,18 @@ final class HostSessionCoordinators {
                 new dev.turboism.adapter.cubism.textureatlas.TextureAtlasAutoLayoutDispatcher(
                         textureAtlasAlgorithms, textureAtlasSelection, runtimeTextureAtlasLayouts());
         registerProjectContentCleanup();
+    }
+
+    private java.util.Optional<String> activeModelId() {
+        if (!dynamicModelAccess.isAvailable()) {
+            return java.util.Optional.empty();
+        }
+        try {
+            return java.util.Optional.ofNullable(
+                    dynamicModelAccess.active().id().value());
+        } catch (RuntimeException ignored) {
+            return java.util.Optional.empty();
+        }
     }
 
     DynamicRuntimeHostAdapters dynamic() {
@@ -496,6 +511,7 @@ final class HostSessionCoordinators {
                 if (content.kind() == ProjectContentKind.MODEL) {
                     partsTreeCustomObjects.removeModel(content.contentId());
                     mirrorRelations.removeModel(content.contentId());
+                    physicsEditorCoordinator.removeModel(content.contentId());
                     dynamicModelAccess.releaseUnboundBorrowedModel();
                     // The closed document's atlas pages are the only instances the retained
                     // page outputs could still serve; keep them no longer.

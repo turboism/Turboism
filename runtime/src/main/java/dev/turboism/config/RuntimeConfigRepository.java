@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import dev.turboism.core.io.ConfinedPaths;
 import dev.turboism.core.io.DurableFile;
 import dev.turboism.core.io.PathLocks;
 import dev.turboism.core.io.WriteOptions;
@@ -55,15 +56,25 @@ public final class RuntimeConfigRepository {
     private final Path configPath;
     private final Object lock;
     private final Consumer<String> diagnostic;
+    private final ConfinedPaths.AncestorProbe probe;
+    private final ConfinedPaths.AttributeReader attributeReader;
 
     public RuntimeConfigRepository(final Path requestedHome, final Consumer<String> diagnostic) {
-        home = Objects.requireNonNull(requestedHome, "requestedHome")
-                .toAbsolutePath()
-                .normalize();
+        this(requestedHome, diagnostic, ConfinedPaths.SYSTEM_PROBE, null);
+    }
+
+    RuntimeConfigRepository(
+            final Path requestedHome,
+            final Consumer<String> diagnostic,
+            final ConfinedPaths.AncestorProbe probe,
+            final ConfinedPaths.AttributeReader attributeReader) {
+        home = ConfinedPaths.normalize(Objects.requireNonNull(requestedHome, "requestedHome"));
         configPath = home.resolve(CONFIG_FILE_NAME).normalize();
         if (!configPath.startsWith(home)) throw new IllegalArgumentException("config path escapes Turboism home");
         lock = PathLocks.forPath(configPath);
         this.diagnostic = Objects.requireNonNull(diagnostic, "diagnostic");
+        this.probe = Objects.requireNonNull(probe, "probe");
+        this.attributeReader = attributeReader;
     }
 
     /**
@@ -334,14 +345,16 @@ public final class RuntimeConfigRepository {
         final Path parent = configPath.getParent();
         try {
             Files.createDirectories(parent);
-            rejectSymlinkChain(parent);
+            final ConfinedPaths.ParentIdentity parentIdentity = attributeReader == null
+                    ? ConfinedPaths.captureParent(home, parent, probe)
+                    : ConfinedPaths.captureParent(home, parent, attributeReader);
             final byte[] bytes = JSON.writerWithDefaultPrettyPrinter().writeValueAsBytes(root);
             if (bytes.length > MAX_BYTES) throw failure("RUNTIME_CONFIG_TOO_LARGE");
-            // The chain is re-checked while the previous document is still visible: a directory that
-            // turned into a link during the write must not receive the new document.
+            // The chain and parent identity are re-checked while the previous document is still
+            // visible and again after publication.
             DurableFile.at(configPath)
                     .withOptions(CONFIG_WRITE)
-                    .guardedBy((staged, target) -> rejectSymlinkChain(target))
+                    .guardedBy(ConfinedPaths.publishGuard(parentIdentity))
                     .replace(bytes);
             try {
                 final BasicFileAttributes attributes =
@@ -417,18 +430,7 @@ public final class RuntimeConfigRepository {
     }
 
     private void rejectSymlinkChain(final Path path) throws IOException {
-        Path current = path.toAbsolutePath().normalize();
-        while (current != null && current.startsWith(home)) {
-            if (Files.exists(current, LinkOption.NOFOLLOW_LINKS) && Files.isSymbolicLink(current)) {
-                throw new IOException("symbolic link rejected");
-            }
-            if (current.equals(home)) break;
-            current = current.getParent();
-        }
-        if (current == null || !current.equals(home)) throw new IOException("path escaped Turboism home");
-        if (Files.exists(home, LinkOption.NOFOLLOW_LINKS) && Files.isSymbolicLink(home)) {
-            throw new IOException("Turboism home symbolic link rejected");
-        }
+        ConfinedPaths.rejectSymlinkChain(home, path, probe);
     }
 
     private IllegalStateException failure(final String code) {

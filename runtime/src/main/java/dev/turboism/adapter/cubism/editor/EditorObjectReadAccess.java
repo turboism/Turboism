@@ -880,6 +880,7 @@ final class EditorObjectReadAccess {
                     resolver,
                     new ArtMeshId(ref.id()),
                     () -> current().source(),
+                    modelSource,
                     coordinates,
                     () -> {
                         if (authoringCoordinator == null
@@ -902,6 +903,7 @@ final class EditorObjectReadAccess {
                     resolver,
                     new ArtMeshId(ref.id()),
                     () -> current().source(),
+                    modelSource,
                     expected,
                     edits,
                     () -> {
@@ -925,6 +927,7 @@ final class EditorObjectReadAccess {
                     resolver,
                     new ArtMeshId(ref.id()),
                     () -> current().source(),
+                    modelSource,
                     expected,
                     edits,
                     () -> {
@@ -948,6 +951,7 @@ final class EditorObjectReadAccess {
                     resolver,
                     new ArtMeshId(ref.id()),
                     () -> current().source(),
+                    modelSource,
                     expected,
                     edits,
                     () -> {
@@ -972,6 +976,7 @@ final class EditorObjectReadAccess {
                     resolver,
                     new ArtMeshId(ref.id()),
                     () -> current().source(),
+                    modelSource,
                     expected,
                     positions,
                     drawOrders,

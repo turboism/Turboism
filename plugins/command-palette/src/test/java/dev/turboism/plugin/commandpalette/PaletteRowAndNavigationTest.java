@@ -92,4 +92,61 @@ class PaletteRowAndNavigationTest {
             assertTrue(model.getElementAt(cursor).isSelectable());
         }
     }
+
+    @Test
+    void blankQueryPlacesPinnedAboveRecentWithoutDuplicatingPinnedInRecent() {
+        final List<PaletteRow> rows = PaletteRow.buildRows(
+                "",
+                ENTRIES,
+                List.of("other.action", "missing.pin"),
+                List.of("other.action", "copy"),
+                "Pinned",
+                "Recent",
+                "All Commands");
+
+        // [0:H Pinned, 1:other.action, 2:H Recent, 3:copy, 4:H All Commands, 5..8: 4 entries]
+        assertEquals(9, rows.size());
+        assertEquals(
+                "Pinned", assertInstanceOf(PaletteRow.Header.class, rows.get(0)).title());
+        assertEquals(
+                "other.action",
+                assertInstanceOf(PaletteRow.Item.class, rows.get(1))
+                        .match()
+                        .entry()
+                        .id());
+        assertEquals(
+                "Recent", assertInstanceOf(PaletteRow.Header.class, rows.get(2)).title());
+        assertEquals(
+                "copy",
+                assertInstanceOf(PaletteRow.Item.class, rows.get(3))
+                        .match()
+                        .entry()
+                        .id());
+        assertEquals(
+                "All Commands",
+                assertInstanceOf(PaletteRow.Header.class, rows.get(4)).title());
+
+        // When every recent item is already pinned, the Recent section is omitted completely.
+        final List<PaletteRow> noDuplicateRecent =
+                PaletteRow.buildRows("", ENTRIES, List.of("copy"), List.of("copy"), "Pinned", "Recent", "All Commands");
+        // [0:H Pinned, 1:copy, 2:H All Commands, 3..6: 4 entries]
+        assertEquals(7, noDuplicateRecent.size());
+        assertEquals(
+                "Pinned",
+                assertInstanceOf(PaletteRow.Header.class, noDuplicateRecent.get(0))
+                        .title());
+        assertEquals(
+                "All Commands",
+                assertInstanceOf(PaletteRow.Header.class, noDuplicateRecent.get(2))
+                        .title());
+
+        // Navigation skips all 3 section headers cleanly
+        final DefaultListModel<PaletteRow> model = new DefaultListModel<>();
+        model.addAll(rows);
+        assertEquals(1, PaletteRow.firstSelectableIndex(model));
+        assertEquals(3, PaletteRow.nextSelectableIndex(model, 1, 1));
+        assertEquals(5, PaletteRow.nextSelectableIndex(model, 3, 1));
+        assertEquals(1, PaletteRow.nextSelectableIndex(model, 8, 1));
+        assertEquals(8, PaletteRow.nextSelectableIndex(model, 1, -1));
+    }
 }

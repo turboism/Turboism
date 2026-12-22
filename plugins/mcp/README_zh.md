@@ -7,7 +7,7 @@ status: preview
 delivery: store-candidate
 category: integration
 tags: mcp, automation, external-tools
-turboismApi: "[0.70.15,)"
+turboismApi: "[0.70.18,)"
 requiresCubism: true
 interface: swing
 ---
@@ -36,7 +36,7 @@ interface: swing
 
 ## 要求与兼容性
 
-- **SDK API 范围：** `[0.70.15,)`。
+- **SDK API 范围：** `[0.70.18,)`。
 - **Cubism：** Turboism 当前仅接受经过审查的精确 Editor 构件 `5.0.00` 至 `5.3.04`。面向宿主的资源在其公开 SDK 能力不可用时会以关闭状态失败；它绝不会伪造空的成功结果。
 - **传输：** 使用协议 `2025-11-25` 的 MCP Streamable HTTP，并为受支持的较早协议版本进行兼容性协商。
 - **接口模式：** `swing`，提供本地 MCP 连接信息窗口。
@@ -324,7 +324,7 @@ url = "http://127.0.0.1:43123/mcp"
 
 ### 网络
 
-服务器仅监听 `127.0.0.1`。请求的 `Host` 头必须是回环地址（`127.0.0.1`、`localhost` 或 `[::1]`，可带 `:port`），并满足回环来源、MCP 协议与会话、1 MiB 正文上限和速率限制；写操作工具调用与会话关闭还要求 `Authorization: Bearer <令牌>`（即 `mcp.token` 的内容），只读方法无需凭据。设置系统属性 `turboism.mcp.requireAuthForRead=true` 可将 Bearer 要求扩展到所有 `tools/call`（包括读操作工具）。它并非为远程访问而设计。
+服务器仅监听 `127.0.0.1`。请求的 `Host` 头必须是回环地址（`127.0.0.1`、`localhost` 或 `[::1]`，可带 `:port`），并满足回环来源、MCP 协议与会话、1 MiB 正文上限和速率限制；写操作工具调用与会话关闭还要求 `Authorization: Bearer <令牌>`（即 `mcp.token` 的内容），只读方法无需凭据。设置系统属性 `turboism.mcp.requireAuthForRead=true` 可将 Bearer 要求扩展到所有 `tools/call`、`resources/read` 以及初始化后的发现方法（`resources/list`、`resources/templates/list`、`tools/list`、`prompts/list` 和 `prompts/get`）。它并非为远程访问而设计。
 
 ### 本地数据
 
@@ -339,7 +339,7 @@ url = "http://127.0.0.1:43123/mcp"
 ## 状态与限制
 
 - **状态：** 预览。
-- 稳定默认端口为 `43123`。仅在显式设置 `turboism.mcp.port=0` 时选择临时端口。`turboism.mcp.requestsPerMinute` 是高级速率限制系统属性。`turboism.mcp.requireAuthForRead`（`true`/`false`，默认 `false`）使读操作 `tools/call` 同样需要 Bearer 令牌。
+- 稳定默认端口为 `43123`。仅在显式设置 `turboism.mcp.port=0` 时选择临时端口。`turboism.mcp.requestsPerMinute` 是高级速率限制系统属性。`turboism.mcp.requireAuthForRead`（`true`/`false`，默认 `false`）使读操作 `tools/call`、`resources/read` 以及发现方法（`resources/list`、`resources/templates/list`、`tools/list`、`prompts/list` 和 `prompts/get`）同样需要 Bearer 令牌。
 - 未实现 GET SSE、资源订阅、列表变更通知、进度通知和 MCP Tasks。
 - 工作区切换和默认布局变更被有意设为不可用，因为运行时当前以 `turboism.host.unsafe` 对它们进行门控。
 - 在 MCP 会话无需接受原始路径即可获得真实 `UserFileHandle` 授权之前，`EditorFileCommandRequest`、导入/导出、另存为、备份和其他基于句柄的文件工作流始终不可用。
@@ -364,7 +364,7 @@ url = "http://127.0.0.1:43123/mcp"
 
 ### 0.68.1
 
-- 将最低 Turboism API 提升到 [0.70.15,)，与插件实际使用的 SDK 成员一致。
+- 将最低 Turboism API 提升到 [0.70.18,)，与插件实际使用的 SDK 成员一致。
 
 ### 0.1.0
 

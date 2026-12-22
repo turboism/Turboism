@@ -2,6 +2,7 @@ package dev.turboism.storage;
 
 import dev.turboism.cleanup.CleanupEvidenceCollector;
 import dev.turboism.core.io.DurableWriteException;
+import dev.turboism.core.io.StrictUtf8;
 import dev.turboism.home.AnchoredDirectoryTree;
 import dev.turboism.sdk.storage.StorageEntry;
 import dev.turboism.sdk.storage.StorageError;
@@ -14,10 +15,7 @@ import dev.turboism.sdk.storage.StorageRoot;
 import dev.turboism.sdk.storage.StorageWriteResult;
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
-import java.nio.charset.CodingErrorAction;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
@@ -115,12 +113,7 @@ final class ConfinedStorageBackend {
             return new StorageReadResult<>(Optional.empty(), bytes.error(), false);
         }
         try {
-            final String value = StandardCharsets.UTF_8
-                    .newDecoder()
-                    .onMalformedInput(CodingErrorAction.REPORT)
-                    .onUnmappableCharacter(CodingErrorAction.REPORT)
-                    .decode(ByteBuffer.wrap(bytes.value().orElseThrow()))
-                    .toString();
+            final String value = StrictUtf8.decodeStrict(bytes.value().orElseThrow());
             return new StorageReadResult<>(Optional.of(value), Optional.empty(), bytes.truncated());
         } catch (CharacterCodingException exception) {
             return readFailure(path, StorageErrorCode.IO_FAILURE);

@@ -557,6 +557,14 @@ final class SessionWarpDeformer implements WarpDeformer {
             List<dev.turboism.sdk.cubism.model.WarpKeyformPositions> edits) {
         host.guardedVoid(generation, () -> delegate.setOrdinaryKeyformPositions(expected, edits));
     }
+
+    @Override
+    public void setOrdinaryKeyformValues(
+            dev.turboism.sdk.cubism.model.WarpAuthoringSnapshot expected,
+            List<dev.turboism.sdk.cubism.model.WarpKeyformValues> edits) {
+        final var input = List.copyOf(edits);
+        host.guardedVoid(generation, () -> delegate.setOrdinaryKeyformValues(expected, input));
+    }
 }
 
 final class SessionRotationDeformers implements RotationDeformers {
@@ -821,5 +829,13 @@ final class SessionRotationDeformer implements RotationDeformer {
             dev.turboism.sdk.cubism.model.RotationAuthoringSnapshot expected,
             List<dev.turboism.sdk.cubism.model.RotationKeyformForm> edits) {
         host.guardedVoid(generation, () -> delegate.setOrdinaryKeyformForms(expected, List.copyOf(edits)));
+    }
+
+    @Override
+    public void setOrdinaryKeyformValues(
+            dev.turboism.sdk.cubism.model.RotationAuthoringSnapshot expected,
+            List<dev.turboism.sdk.cubism.model.RotationKeyformValues> edits) {
+        final var input = List.copyOf(edits);
+        host.guardedVoid(generation, () -> delegate.setOrdinaryKeyformValues(expected, input));
     }
 }

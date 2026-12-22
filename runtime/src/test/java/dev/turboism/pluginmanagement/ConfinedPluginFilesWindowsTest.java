@@ -43,6 +43,41 @@ class ConfinedPluginFilesWindowsTest {
         assertFalse(Files.exists(target));
     }
 
+    @Test
+    void acceptsVerifiedWineMountBoundaryAndRejectsSymbolicLink() throws Exception {
+        final Path canonicalHome = Files.createDirectory(home.toRealPath().resolve("wine-home"));
+        final Path target = canonicalHome.resolve("state/pending.json");
+        final dev.turboism.core.io.ConfinedPaths.AncestorProbe wineProbe =
+                new dev.turboism.core.io.ConfinedPaths.AncestorProbe() {
+                    @Override
+                    public BasicFileAttributes readNoFollow(final Path path) throws IOException {
+                        if (path.equals(canonicalHome)) {
+                            throw new java.nio.file.FileSystemException(
+                                    path.toString(), null, dev.turboism.core.io.ConfinedPaths.WINE_MOUNT_POINT_REASON);
+                        }
+                        return dev.turboism.core.io.ConfinedPaths.SYSTEM_PROBE.readNoFollow(path);
+                    }
+
+                    @Override
+                    public BasicFileAttributes readFollowing(final Path path) throws IOException {
+                        return dev.turboism.core.io.ConfinedPaths.SYSTEM_PROBE.readFollowing(path);
+                    }
+
+                    @Override
+                    public Path toRealPath(final Path path) throws IOException {
+                        return dev.turboism.core.io.ConfinedPaths.SYSTEM_PROBE.toRealPath(path);
+                    }
+                };
+        final ConfinedPluginFiles files = new ConfinedPluginFiles(canonicalHome, wineProbe);
+        final ConfinedPluginFiles.ParentIdentity parent = files.parent(target);
+        files.writeBytes(target, new byte[] {1}, parent, false);
+        assertTrue(Files.isRegularFile(target));
+
+        final Path external = Files.createDirectory(home.toRealPath().resolve("external"));
+        final Path linked = Files.createSymbolicLink(canonicalHome.resolve("linked"), external);
+        assertThrows(IOException.class, () -> files.rejectLinks(linked.resolve("state.json")));
+    }
+
     private static BasicFileAttributes attributes(Path path, Object key, FileTime creation) throws IOException {
         final BasicFileAttributes actual = Files.readAttributes(path, BasicFileAttributes.class);
         return new BasicFileAttributes() {

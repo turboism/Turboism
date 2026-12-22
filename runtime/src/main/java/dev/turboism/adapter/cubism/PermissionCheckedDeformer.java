@@ -314,6 +314,19 @@ final class PermissionCheckedWarpDeformer extends PermissionCheckedDeformer
     }
 
     @Override
+    public void setOrdinaryKeyformValues(
+            final dev.turboism.sdk.cubism.model.WarpAuthoringSnapshot expected,
+            final List<dev.turboism.sdk.cubism.model.WarpKeyformValues> edits) {
+        facade.requireModelWrite("warpDeformer.setOrdinaryKeyformValues");
+        final var input = List.copyOf(edits);
+        facade.runSemantic(
+                CubismOperation.SET_WARP_KEYFORM_POSITIONS_BATCH,
+                warp.id().value(),
+                warp::authoringSnapshot,
+                () -> warp.setOrdinaryKeyformValues(expected, input));
+    }
+
+    @Override
     public dev.turboism.sdk.cubism.model.WarpMorphSnapshot morphSnapshot() {
         facade.requireModelRead("warpDeformer.morphSnapshot");
         return warp.morphSnapshot();
@@ -456,6 +469,19 @@ final class PermissionCheckedRotationDeformer extends PermissionCheckedDeformer
                 rotation.id().value(),
                 rotation::authoringSnapshot,
                 () -> rotation.setOrdinaryKeyformForms(expected, input));
+    }
+
+    @Override
+    public void setOrdinaryKeyformValues(
+            final dev.turboism.sdk.cubism.model.RotationAuthoringSnapshot expected,
+            final List<dev.turboism.sdk.cubism.model.RotationKeyformValues> edits) {
+        facade.requireModelWrite("rotationDeformer.setOrdinaryKeyformValues");
+        final var input = List.copyOf(edits);
+        facade.runSemantic(
+                CubismOperation.SET_ROTATION_KEYFORM_FORMS_BATCH,
+                rotation.id().value(),
+                rotation::authoringSnapshot,
+                () -> rotation.setOrdinaryKeyformValues(expected, input));
     }
 
     @Override
