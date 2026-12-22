@@ -39,6 +39,11 @@
       "reason": "Adds the Command Palette entry to the Turboism top-level menu."
     },
     {
+      "id": "turboism.ui.status.notify",
+      "scope": "application",
+      "reason": "Reports command or plugin action execution failures in the host status bar."
+    },
+    {
       "id": "turboism.cubism.model.read",
       "scope": "application",
       "reason": "Executes read-tier Editor commands chosen in the palette."
@@ -66,7 +71,8 @@
   ],
   "capabilities": [
     "cubism.editor-commands.execute",
-    "action.catalog.invoke"
+    "action.catalog.invoke",
+    "ui.status.notify"
   ],
   "environment": {
     "requiresCubism": true,

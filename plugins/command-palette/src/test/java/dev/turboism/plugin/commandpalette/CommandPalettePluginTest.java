@@ -224,4 +224,311 @@ class CommandPalettePluginTest {
         org.junit.jupiter.api.Assertions.assertFalse(fresh.isDisplayable());
         assertEquals(2, context.scheduler.teardowns, "repeated lifecycle cleanup is idempotent");
     }
+
+    @Test
+    void openingDialogShowsInitialCommandsWithRecentCommandsFirst() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeFalse(java.awt.GraphicsEnvironment.isHeadless());
+        final java.util.Set<dev.turboism.sdk.cubism.command.EditorCommand> catalogCommands =
+                new java.util.LinkedHashSet<>();
+        for (final dev.turboism.sdk.cubism.command.EditorCommand cmd :
+                dev.turboism.sdk.cubism.command.EditorCommand.values()) {
+            catalogCommands.add(cmd);
+            if (catalogCommands.size() == 11) {
+                break;
+            }
+        }
+        catalogCommands.add(dev.turboism.sdk.cubism.command.EditorCommand.UNDO);
+        final int expectedSize = catalogCommands.size();
+        final DialogTestContext context = new DialogTestContext(
+                catalogCommands, dev.turboism.sdk.cubism.command.EditorCommandResult.Status.EXECUTED, true, null, true);
+        final CommandPaletteDialog[] holder = new CommandPaletteDialog[1];
+        try {
+            onEdt(() -> {
+                final CommandPaletteDialog dialog = new CommandPaletteDialog(context, () -> "Search");
+                holder[0] = dialog;
+                dialog.show();
+                final var list = field(dialog, "list", javax.swing.JList.class);
+                assertEquals(expectedSize, list.getModel().getSize());
+                assertEquals(CommandPaletteDialog.MAX_VISIBLE_ROWS, list.getVisibleRowCount());
+                assertEquals(0, list.getSelectedIndex());
+                assertEquals("list", field(dialog, "activeBodyCard", String.class));
+
+                final CommandMatcher.Entry undoEntry = CommandMatcher.Entry.command(
+                        dev.turboism.sdk.cubism.command.EditorCommand.UNDO,
+                        dev.turboism.sdk.cubism.command.EditorCommand.UNDO.id(),
+                        "Undo");
+                dialog.close();
+                dialog.execute(undoEntry);
+                dialog.show();
+                final CommandMatcher.Match first =
+                        (CommandMatcher.Match) list.getModel().getElementAt(0);
+                assertEquals(
+                        dev.turboism.sdk.cubism.command.EditorCommand.UNDO.id(),
+                        first.entry().id());
+            });
+        } finally {
+            if (holder[0] != null) {
+                onEdt(holder[0]::dispose);
+            }
+        }
+    }
+
+    @Test
+    void zeroMatchQueryAndEmptyCatalogShowLocalizedEmptyStateInsteadOfHidingBody() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeFalse(java.awt.GraphicsEnvironment.isHeadless());
+        final DialogTestContext populatedContext = new DialogTestContext(
+                java.util.Set.of(dev.turboism.sdk.cubism.command.EditorCommand.UNDO),
+                dev.turboism.sdk.cubism.command.EditorCommandResult.Status.EXECUTED,
+                true,
+                null,
+                true);
+        final DialogTestContext emptyContext = new DialogTestContext(
+                java.util.Set.of(),
+                dev.turboism.sdk.cubism.command.EditorCommandResult.Status.EXECUTED,
+                true,
+                null,
+                true);
+        final CommandPaletteDialog[] dialogs = new CommandPaletteDialog[2];
+        try {
+            onEdt(() -> {
+                final CommandPaletteDialog dialog = new CommandPaletteDialog(populatedContext, () -> "Search");
+                dialogs[0] = dialog;
+                dialog.show();
+                final var input = field(dialog, "input", javax.swing.JTextField.class);
+                input.setText("zzzz_no_such_command");
+                invokeMethod(dialog, "relayout");
+                final var emptyTitle = field(dialog, "emptyTitleLabel", javax.swing.JLabel.class);
+                final var bodyPanel = field(dialog, "bodyPanel", javax.swing.JPanel.class);
+                assertTrue(bodyPanel.isVisible());
+                assertEquals("empty", field(dialog, "activeBodyCard", String.class));
+                assertEquals("No matching commands", emptyTitle.getText());
+            });
+
+            onEdt(() -> {
+                final CommandPaletteDialog emptyDialog = new CommandPaletteDialog(emptyContext, () -> "Search");
+                dialogs[1] = emptyDialog;
+                emptyDialog.show();
+                final var emptyTitle = field(emptyDialog, "emptyTitleLabel", javax.swing.JLabel.class);
+                assertEquals("empty", field(emptyDialog, "activeBodyCard", String.class));
+                assertEquals("No commands available", emptyTitle.getText());
+            });
+        } finally {
+            for (final CommandPaletteDialog dialog : dialogs) {
+                if (dialog != null) {
+                    onEdt(dialog::dispose);
+                }
+            }
+        }
+    }
+
+    @Test
+    void failedCommandAndActionExecutionsNotifyHostStatusBarWithPlainWarnings() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeFalse(java.awt.GraphicsEnvironment.isHeadless());
+        for (final dev.turboism.sdk.cubism.command.EditorCommandResult.Status status :
+                dev.turboism.sdk.cubism.command.EditorCommandResult.Status.values()) {
+            if (status == dev.turboism.sdk.cubism.command.EditorCommandResult.Status.EXECUTED) {
+                continue;
+            }
+            final DialogTestContext context = new DialogTestContext(
+                    java.util.Set.of(dev.turboism.sdk.cubism.command.EditorCommand.UNDO), status, true, null, true);
+            final CommandPaletteDialog[] holder = new CommandPaletteDialog[1];
+            try {
+                onEdt(() -> {
+                    final CommandPaletteDialog dialog = new CommandPaletteDialog(context, () -> "Search");
+                    holder[0] = dialog;
+                    dialog.execute(CommandMatcher.Entry.command(
+                            dev.turboism.sdk.cubism.command.EditorCommand.UNDO, "undo", "Undo"));
+                });
+            } finally {
+                if (holder[0] != null) {
+                    onEdt(holder[0]::dispose);
+                }
+            }
+            assertEquals(1, context.notifications.size(), "expected warning for " + status);
+            final var notification = context.notifications.get(0);
+            assertEquals("WARNING", notification.severity());
+            assertTrue(notification.message().contains("Undo"));
+            org.junit.jupiter.api.Assertions.assertFalse(
+                    notification.message().contains(status.name()),
+                    "must not leak raw enum name " + status.name() + " in " + notification.message());
+        }
+
+        // Missing EditorCommandService
+        final DialogTestContext noCommandService = new DialogTestContext(null, null, true, null, true);
+        final CommandPaletteDialog[] holder = new CommandPaletteDialog[1];
+        try {
+            onEdt(() -> {
+                final CommandPaletteDialog dialog = new CommandPaletteDialog(noCommandService, () -> "Search");
+                holder[0] = dialog;
+                dialog.execute(CommandMatcher.Entry.command(
+                        dev.turboism.sdk.cubism.command.EditorCommand.UNDO, "undo", "Undo"));
+            });
+        } finally {
+            if (holder[0] != null) {
+                onEdt(holder[0]::dispose);
+            }
+        }
+        assertEquals(1, noCommandService.notifications.size());
+        assertEquals("WARNING", noCommandService.notifications.get(0).severity());
+
+        // ActionCatalogService.invoke throws RuntimeException
+        final DialogTestContext throwingAction = new DialogTestContext(
+                java.util.Set.of(),
+                dev.turboism.sdk.cubism.command.EditorCommandResult.Status.EXECUTED,
+                true,
+                new IllegalStateException("internal failure"),
+                true);
+        try {
+            onEdt(() -> {
+                final CommandPaletteDialog dialog = new CommandPaletteDialog(throwingAction, () -> "Search");
+                holder[0] = dialog;
+                dialog.execute(CommandMatcher.Entry.action("other.plugin", "other.run", "Run Other"));
+            });
+        } finally {
+            if (holder[0] != null) {
+                onEdt(holder[0]::dispose);
+            }
+        }
+        assertEquals(1, throwingAction.notifications.size());
+        assertEquals("WARNING", throwingAction.notifications.get(0).severity());
+        org.junit.jupiter.api.Assertions.assertFalse(
+                throwingAction.notifications.get(0).message().contains("IllegalStateException"));
+    }
+
+    @Test
+    void unavailableStatusServiceFallsBackToDismissibleInlineStatusLabel() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeFalse(java.awt.GraphicsEnvironment.isHeadless());
+        final DialogTestContext context = new DialogTestContext(
+                java.util.Set.of(dev.turboism.sdk.cubism.command.EditorCommand.UNDO),
+                dev.turboism.sdk.cubism.command.EditorCommandResult.Status.INVALID_STATE,
+                true,
+                null,
+                false);
+        final CommandPaletteDialog[] holder = new CommandPaletteDialog[1];
+        try {
+            onEdt(() -> {
+                final CommandPaletteDialog dialog = new CommandPaletteDialog(context, () -> "Search");
+                holder[0] = dialog;
+                dialog.show();
+                dialog.close();
+                dialog.execute(CommandMatcher.Entry.command(
+                        dev.turboism.sdk.cubism.command.EditorCommand.UNDO, "undo", "Undo"));
+                final var inlinePanel = field(dialog, "inlineStatusPanel", javax.swing.JPanel.class);
+                final var inlineLabel = field(dialog, "inlineStatusLabel", javax.swing.JLabel.class);
+                final var dismissButton = field(dialog, "inlineStatusDismiss", javax.swing.JButton.class);
+                assertTrue(inlinePanel.isVisible());
+                assertTrue(inlineLabel.getText().contains("Undo"));
+                dismissButton.doClick();
+                org.junit.jupiter.api.Assertions.assertFalse(inlinePanel.isVisible());
+            });
+        } finally {
+            if (holder[0] != null) {
+                onEdt(holder[0]::dispose);
+            }
+        }
+    }
+
+    private static <T> T field(final Object target, final String name, final Class<T> type) {
+        try {
+            final var declared = target.getClass().getDeclaredField(name);
+            declared.setAccessible(true);
+            return type.cast(declared.get(target));
+        } catch (ReflectiveOperationException failure) {
+            throw new AssertionError(failure);
+        }
+    }
+
+    private static void invokeMethod(final Object target, final String name) {
+        try {
+            final var method = target.getClass().getDeclaredMethod(name);
+            method.setAccessible(true);
+            method.invoke(target);
+        } catch (ReflectiveOperationException failure) {
+            throw new AssertionError(failure);
+        }
+    }
+
+    private static final class DialogTestContext extends FakePluginContext {
+        final List<dev.turboism.sdk.ui.StatusNotification> notifications = new ArrayList<>();
+        private final dev.turboism.sdk.cubism.command.EditorCommandService commandService;
+        private final dev.turboism.sdk.action.ActionCatalogService actionCatalogService;
+        private final dev.turboism.sdk.ui.UiHostCapabilityService uiHostService;
+
+        DialogTestContext(
+                final java.util.Set<dev.turboism.sdk.cubism.command.EditorCommand> availableCommands,
+                final dev.turboism.sdk.cubism.command.EditorCommandResult.Status executeStatus,
+                final boolean actionCatalogAvailable,
+                final RuntimeException actionInvokeFailure,
+                final boolean statusServiceAvailable) {
+            super(FakePluginContext.builder());
+            this.commandService = availableCommands == null
+                    ? dev.turboism.sdk.cubism.command.EditorCommandService.unavailable()
+                    : new dev.turboism.sdk.cubism.command.EditorCommandService() {
+                        @Override
+                        public java.util.Set<dev.turboism.sdk.cubism.command.EditorCommand> available() {
+                            return availableCommands;
+                        }
+
+                        @Override
+                        public dev.turboism.sdk.cubism.command.EditorCommandResult execute(
+                                final dev.turboism.sdk.cubism.command.EditorCommand command) {
+                            return new dev.turboism.sdk.cubism.command.EditorCommandResult(executeStatus, command.id());
+                        }
+
+                        @Override
+                        public dev.turboism.sdk.cubism.command.EditorCommandResult execute(
+                                final dev.turboism.sdk.cubism.command.EditorFileCommandRequest request) {
+                            return new dev.turboism.sdk.cubism.command.EditorCommandResult(
+                                    executeStatus, request.commandId());
+                        }
+
+                        @Override
+                        public dev.turboism.sdk.cubism.command.EditorCommandResult execute(
+                                final dev.turboism.sdk.cubism.command.EditorParameterizedRequest request) {
+                            return new dev.turboism.sdk.cubism.command.EditorCommandResult(
+                                    executeStatus, request.commandId());
+                        }
+                    };
+            this.actionCatalogService = !actionCatalogAvailable
+                    ? dev.turboism.sdk.action.ActionCatalogService.unavailable()
+                    : new dev.turboism.sdk.action.ActionCatalogService() {
+                        @Override
+                        public List<dev.turboism.sdk.action.ActionDescriptor> actions() {
+                            return List.of();
+                        }
+
+                        @Override
+                        public void invoke(final String pluginId, final String actionId) {
+                            if (actionInvokeFailure != null) {
+                                throw actionInvokeFailure;
+                            }
+                        }
+                    };
+            this.uiHostService = !statusServiceAvailable
+                    ? dev.turboism.sdk.ui.UiHostCapabilityService.unavailable()
+                    : (dev.turboism.sdk.ui.UiHostCapabilityService) java.lang.reflect.Proxy.newProxyInstance(
+                            dev.turboism.sdk.ui.UiHostCapabilityService.class.getClassLoader(),
+                            new Class<?>[] {dev.turboism.sdk.ui.UiHostCapabilityService.class},
+                            (proxy, method, args) -> {
+                                if ("isAvailable".equals(method.getName())) {
+                                    return true;
+                                }
+                                if ("notifyStatus".equals(method.getName())) {
+                                    notifications.add((dev.turboism.sdk.ui.StatusNotification) args[0]);
+                                    return (dev.turboism.sdk.plugin.Registration) () -> {};
+                                }
+                                throw new UnsupportedOperationException(method.getName());
+                            });
+        }
+
+        @Override
+        public dev.turboism.sdk.plugin.PluginServiceDirectory services() {
+            return dev.turboism.sdk.plugin.PluginServices.builder()
+                    .supply(dev.turboism.sdk.cubism.command.EditorCommandService.class, () -> commandService)
+                    .supply(dev.turboism.sdk.action.ActionCatalogService.class, () -> actionCatalogService)
+                    .supply(dev.turboism.sdk.ui.UiHostCapabilityService.class, () -> uiHostService)
+                    .fallback(dev.turboism.sdk.plugin.PluginServices.of(this))
+                    .build();
+        }
+    }
 }

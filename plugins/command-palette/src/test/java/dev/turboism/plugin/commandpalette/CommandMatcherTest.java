@@ -91,4 +91,36 @@ class CommandMatcherTest {
         final List<CommandMatcher.Match> matches = CommandMatcher.match("nm", ENTRIES);
         assertNull(CommandMatcher.completion("nm", matches.get(0)));
     }
+
+    @Test
+    void initialMatchesPlacesRecentCommandsFirstThenRemainingCatalogOrder() {
+        final List<String> recents =
+                List.of(CommandMatcher.entryKey(ENTRIES.get(3)), CommandMatcher.entryKey(ENTRIES.get(1)));
+        final List<CommandMatcher.Match> matches = CommandMatcher.initialMatches(ENTRIES, recents);
+
+        assertEquals(4, matches.size());
+        assertEquals("undo", matches.get(0).entry().id());
+        assertEquals("save", matches.get(1).entry().id());
+        assertEquals("new.model", matches.get(2).entry().id());
+        assertEquals("save.as", matches.get(3).entry().id());
+        for (final CommandMatcher.Match match : matches) {
+            assertEquals(0, match.nameHits().length);
+            assertEquals(0, match.idHits().length);
+        }
+    }
+
+    @Test
+    void initialMatchesSkipsUnknownOrDuplicateRecentsAndHandlesEmptyCatalog() {
+        assertTrue(CommandMatcher.initialMatches(List.of(), List.of("undo")).isEmpty());
+
+        final String undoKey = CommandMatcher.entryKey(ENTRIES.get(3));
+        final List<CommandMatcher.Match> matches =
+                CommandMatcher.initialMatches(ENTRIES, List.of("COMMAND::missing", undoKey, undoKey, ""));
+
+        assertEquals(4, matches.size());
+        assertEquals("undo", matches.get(0).entry().id());
+        assertEquals("new.model", matches.get(1).entry().id());
+        assertEquals("save", matches.get(2).entry().id());
+        assertEquals("save.as", matches.get(3).entry().id());
+    }
 }

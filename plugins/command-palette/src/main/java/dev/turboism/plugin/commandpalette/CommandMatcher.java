@@ -3,9 +3,13 @@ package dev.turboism.plugin.commandpalette;
 import dev.turboism.sdk.cubism.command.EditorCommand;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * Fuzzy query matching for the command palette.
@@ -70,6 +74,56 @@ public final class CommandMatcher {
         public int[] hits() {
             return nameHits.length > 0 ? nameHits : idHits;
         }
+    }
+
+    /**
+     * Returns a stable, locale-independent key identifying {@code entry} across catalog
+     * refreshes within a session.
+     */
+    public static String entryKey(final Entry entry) {
+        Objects.requireNonNull(entry, "entry");
+        return entry.kind().name() + ":" + (entry.pluginId() == null ? "" : entry.pluginId()) + ":" + entry.id();
+    }
+
+    /**
+     * Returns initial rows for a blank query: recently executed entries first (in
+     * most-recent-first order, skipping keys no longer in {@code entries}), followed by
+     * the remaining entries in their existing catalog order. Returned rows carry empty
+     * hit arrays so no characters are highlighted.
+     */
+    public static List<Match> initialMatches(final List<Entry> entries, final List<String> recentKeys) {
+        Objects.requireNonNull(entries, "entries");
+        if (entries.isEmpty()) {
+            return List.of();
+        }
+        final List<Match> ordered = new ArrayList<>(entries.size());
+        final Set<String> included = new HashSet<>(entries.size());
+        if (recentKeys != null && !recentKeys.isEmpty()) {
+            final Map<String, Entry> byKey = new HashMap<>(entries.size());
+            final Map<String, Entry> byId = new HashMap<>(entries.size());
+            for (final Entry entry : entries) {
+                byKey.putIfAbsent(entryKey(entry), entry);
+                byId.putIfAbsent(entry.id(), entry);
+            }
+            for (final String recentKey : recentKeys) {
+                if (recentKey == null || recentKey.isBlank()) {
+                    continue;
+                }
+                Entry entry = byKey.get(recentKey);
+                if (entry == null) {
+                    entry = byId.get(recentKey);
+                }
+                if (entry != null && included.add(entryKey(entry))) {
+                    ordered.add(new Match(entry, ordered.size(), new int[0], new int[0]));
+                }
+            }
+        }
+        for (final Entry entry : entries) {
+            if (included.add(entryKey(entry))) {
+                ordered.add(new Match(entry, ordered.size(), new int[0], new int[0]));
+            }
+        }
+        return List.copyOf(ordered);
     }
 
     /**

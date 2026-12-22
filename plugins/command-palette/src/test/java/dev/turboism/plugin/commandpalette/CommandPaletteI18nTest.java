@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import org.junit.jupiter.api.Test;
@@ -34,6 +35,31 @@ class CommandPaletteI18nTest {
                 final String key = CommandCatalog.key(command);
                 assertTrue(properties.containsKey(key), catalog.getKey() + " is missing a name for " + command.name());
                 assertFalse(properties.getProperty(key).isBlank(), "blank name for " + key);
+            }
+        }
+    }
+
+    @Test
+    void everyBaselineKeyExistsAndIsNonBlankInEveryLocale() throws IOException {
+        final List<String> baselineKeys;
+        try (InputStream stream = CommandPaletteI18nTest.class
+                .getClassLoader()
+                .getResourceAsStream("META-INF/turboism/i18n/baseline-keys.txt")) {
+            assertTrue(stream != null, "missing baseline-keys.txt");
+            baselineKeys = new String(stream.readAllBytes(), StandardCharsets.UTF_8)
+                    .lines()
+                    .map(String::trim)
+                    .filter(line -> !line.isEmpty() && !line.startsWith("#"))
+                    .toList();
+        }
+        assertFalse(baselineKeys.isEmpty(), "baseline-keys.txt must not be empty");
+        for (final Map.Entry<String, String> catalog : CATALOGS.entrySet()) {
+            final Properties properties = readCatalog(catalog.getKey());
+            for (final String key : baselineKeys) {
+                assertTrue(properties.containsKey(key), catalog.getKey() + " is missing baseline key " + key);
+                assertFalse(
+                        properties.getProperty(key).isBlank(),
+                        catalog.getKey() + " has blank value for baseline key " + key);
             }
         }
     }
