@@ -1,7 +1,6 @@
 package dev.turboism.adapter.ui;
 
-import dev.turboism.adapter.AdapterCallGuard;
-import dev.turboism.adapter.AdapterResult;
+import dev.turboism.diagnostics.AdapterResult;
 import dev.turboism.diagnostics.SafeModeDiagnostic;
 import dev.turboism.sdk.theme.ThemeStatusSnapshot;
 import java.util.Objects;

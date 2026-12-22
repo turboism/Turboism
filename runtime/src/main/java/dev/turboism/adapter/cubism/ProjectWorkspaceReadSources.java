@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism;
 
-import dev.turboism.adapter.AdapterResult;
+import dev.turboism.diagnostics.AdapterResult;
 import dev.turboism.diagnostics.SafeModeDiagnostic;
 import dev.turboism.hostread.ProjectWorkspaceHostReadResult;
 import dev.turboism.hostread.ProjectWorkspaceHostReadSource;

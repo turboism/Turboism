@@ -1,6 +1,5 @@
-package dev.turboism.adapter;
+package dev.turboism.diagnostics;
 
-import dev.turboism.diagnostics.SafeModeDiagnostic;
 import java.util.Objects;
 import java.util.Optional;
 

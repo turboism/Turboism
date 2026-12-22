@@ -4,12 +4,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.turboism.adapter.AdapterResult;
 import dev.turboism.adapter.cubism.CubismFacadeImpl;
 import dev.turboism.adapter.cubism.HostSnapshotSource;
 import dev.turboism.adapter.cubism.service.read.CubismReadCapabilityServiceImpl;
 import dev.turboism.adapter.cubism.service.read.CubismReadCapabilityServiceTestSupport;
 import dev.turboism.adapter.cubism.service.read.M12ReadSnapshotSource;
+import dev.turboism.diagnostics.AdapterResult;
 import dev.turboism.diagnostics.SafeModeDiagnostic;
 import dev.turboism.permissions.CubismPermissionGate;
 import dev.turboism.sdk.permission.PluginPermission;

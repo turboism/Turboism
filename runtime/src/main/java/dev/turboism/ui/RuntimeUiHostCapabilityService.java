@@ -1,6 +1,6 @@
 package dev.turboism.ui;
 
-import dev.turboism.adapter.AdapterResult;
+import dev.turboism.diagnostics.AdapterResult;
 import dev.turboism.diagnostics.SafeModeDiagnostic;
 import dev.turboism.internal.Requirements;
 import dev.turboism.permissions.PermissionChecker;

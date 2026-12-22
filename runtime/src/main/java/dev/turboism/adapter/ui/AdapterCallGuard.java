@@ -1,6 +1,6 @@
-package dev.turboism.adapter;
+package dev.turboism.adapter.ui;
 
-import dev.turboism.adapter.ui.AdapterHostException;
+import dev.turboism.diagnostics.AdapterResult;
 import dev.turboism.diagnostics.SafeModeDiagnostic;
 import java.util.Objects;
 import java.util.Optional;

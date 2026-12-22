@@ -1,8 +1,8 @@
 package dev.turboism.adapter.cubism;
 
-import dev.turboism.adapter.AdapterCallGuard;
-import dev.turboism.adapter.AdapterResult;
+import dev.turboism.adapter.ui.AdapterCallGuard;
 import dev.turboism.adapter.ui.AdapterHostException;
+import dev.turboism.diagnostics.AdapterResult;
 import dev.turboism.diagnostics.SafeModeDiagnostic;
 import dev.turboism.sdk.cubism.DocumentSnapshot;
 import dev.turboism.sdk.cubism.ProjectSnapshot;

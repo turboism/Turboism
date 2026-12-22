@@ -1,11 +1,11 @@
 package dev.turboism.adapter.host;
 
-import dev.turboism.adapter.AdapterResult;
 import dev.turboism.adapter.RuntimeHostAdapters;
 import dev.turboism.adapter.cubism.ProjectWorkspaceAdapter;
 import dev.turboism.adapter.cubism.backup.AutoBackupAdapter;
 import dev.turboism.core.runtime.UncheckedThrowableException;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.diagnostics.AdapterResult;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.ui.surface.StatusToolbarAdapter;
 import dev.turboism.ui.surface.UiSurfaceAdapter;

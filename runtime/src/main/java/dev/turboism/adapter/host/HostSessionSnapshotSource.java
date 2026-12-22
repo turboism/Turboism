@@ -1,8 +1,8 @@
 package dev.turboism.adapter.host;
 
-import dev.turboism.adapter.AdapterResult;
 import dev.turboism.adapter.cubism.HostSnapshotSource;
 import dev.turboism.adapter.cubism.ProjectWorkspaceAdapter;
+import dev.turboism.diagnostics.AdapterResult;
 import dev.turboism.sdk.cubism.AnimationSnapshot;
 import dev.turboism.sdk.cubism.ArtMeshSnapshot;
 import dev.turboism.sdk.cubism.DeformerSnapshot;

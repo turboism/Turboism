@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import dev.turboism.adapter.ui.VerifiedCxStatusBarHostAccessTest;
+import dev.turboism.diagnostics.AdapterResult;
 import dev.turboism.diagnostics.SafeModeDiagnostic;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.StatusBarVerificationManifest;

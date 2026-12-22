@@ -224,8 +224,8 @@ final class EditApiDispatchHookContributor implements HookContributor {
      */
     private static java.util.Optional<dev.turboism.sdk.cubism.id.DocumentId> activeDocument(
             final KernelRuntime runtime) {
-        final dev.turboism.adapter.AdapterResult<java.util.Optional<dev.turboism.sdk.cubism.DocumentSnapshot>> result =
-                runtime.hostAccess().adapters().projectWorkspace().activeDocument();
+        final dev.turboism.diagnostics.AdapterResult<java.util.Optional<dev.turboism.sdk.cubism.DocumentSnapshot>>
+                result = runtime.hostAccess().adapters().projectWorkspace().activeDocument();
         if (!result.isAvailable() || result.value().isEmpty()) {
             return java.util.Optional.empty();
         }

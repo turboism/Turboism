@@ -1,9 +1,9 @@
 package dev.turboism.adapter.host;
 
-import dev.turboism.adapter.AdapterResult;
 import dev.turboism.adapter.cubism.HostSnapshotSource;
 import dev.turboism.adapter.cubism.NativeLabelColorAuthoring;
 import dev.turboism.adapter.cubism.ProjectWorkspaceAdapter;
+import dev.turboism.diagnostics.AdapterResult;
 import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.sdk.cubism.DocumentKind;
 import dev.turboism.sdk.cubism.DocumentSnapshot;
