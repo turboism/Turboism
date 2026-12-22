@@ -1,0 +1,42 @@
+{
+  "format": "turboism.plugin.meta",
+  "schemaVersion": 3,
+  "id": "dev.turboism.validation.scene-palette-enhancer",
+  "name": "Scene Palette Enhancer Host Validation Exerciser",
+  "version": "0.0.0",
+  "description": "Task-local exerciser for scene-palette-enhancer on a real Cubism Editor host: temporary sort overlay, view-only restoration, and manual reordering contract.",
+  "entrypoints": [
+    "dev.turboism.validation.scenepalette.ScenePaletteEnhancerHostValidationPlugin"
+  ],
+  "turboismApi": "[0.67.0,1.0.0)",
+  "authors": [
+    {
+      "name": "Turboism Validation"
+    }
+  ],
+  "license": "Project License",
+  "website": "https://turboism.dev",
+  "resources": [],
+  "i18n": {
+    "baseName": "META-INF/turboism/i18n/messages",
+    "locales": []
+  },
+  "dependencies": [],
+  "permissions": [
+    {
+      "id": "turboism.event.subscribe",
+      "scope": "application",
+      "reason": "Observes SceneTableSnapshotEvent on the real Cubism Editor host for validation evidence."
+    }
+  ],
+  "capabilities": [],
+  "environment": {
+    "requiresCubism": true,
+    "ui": "none"
+  },
+  "category": "utility",
+  "tags": [
+    "validation",
+    "scene-palette"
+  ]
+}

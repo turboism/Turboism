@@ -148,6 +148,8 @@ dev.turboism.sdk.cubism.model.Parts
 dev.turboism.sdk.cubism.model.RawImageDetails
 dev.turboism.sdk.cubism.model.RawLayerBinding
 dev.turboism.sdk.cubism.model.RotationDeformers
+dev.turboism.sdk.cubism.model.RotationEvaluationSnapshot
+dev.turboism.sdk.cubism.model.RotationMorphSnapshot
 dev.turboism.sdk.cubism.model.WarpDeformers
 dev.turboism.sdk.cubism.model.WarpMorphSnapshot
 dev.turboism.sdk.cubism.model.YureDeformConfig
@@ -202,6 +204,8 @@ dev.turboism.sdk.task.TaskRunOutcome
 dev.turboism.sdk.task.TaskRunOutcomeStatus
 dev.turboism.sdk.task.TaskSubmissionStatus
 dev.turboism.sdk.ui.CanvasHintPosition
+dev.turboism.sdk.ui.ChoiceDialogAction
+dev.turboism.sdk.ui.ChoiceDialogDetailRow
 dev.turboism.sdk.ui.ChoiceDialogRefresher
 dev.turboism.sdk.ui.ChoiceDialogResultListener
 dev.turboism.sdk.ui.ColorPickerResultListener
