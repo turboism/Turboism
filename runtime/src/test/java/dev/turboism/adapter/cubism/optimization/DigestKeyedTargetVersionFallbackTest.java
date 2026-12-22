@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.optimization.animation.AnimationAccelerationTarget;
 import dev.turboism.adapter.cubism.optimization.atlas.interactive.AtlasInteractiveRenderTarget;
+import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingTarget;
 import dev.turboism.adapter.cubism.optimization.camera.CameraMatrixCacheTarget;
 import dev.turboism.adapter.cubism.optimization.composite.CanvasCompositeElisionTarget;
 import dev.turboism.adapter.cubism.optimization.cursor.CursorValidationElisionTarget;
@@ -102,6 +103,7 @@ final class DigestKeyedTargetVersionFallbackTest {
                         "animation-acceleration",
                         AnimationAccelerationTarget::of,
                         AnimationAccelerationTarget::forReviewedVersion),
+                new Family("animation-baking", AnimationBakingTarget::of, AnimationBakingTarget::forReviewedVersion),
                 new Family(
                         "atlas-interactive-render",
                         AtlasInteractiveRenderTarget::of,

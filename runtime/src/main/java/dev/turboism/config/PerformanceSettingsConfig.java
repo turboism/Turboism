@@ -49,6 +49,7 @@ public final class PerformanceSettingsConfig {
         CURSOR_VALIDATION_ELISION("cursorValidationElision", true),
         PARAMETER_ROW_REPAINT("parameterRowRepaint", true),
         CLIP_MASK_PICKER("clipMaskPicker", false),
+        ANIMATION_BAKING("animationBaking", false),
         WARP_DEFORM_EDIT_ACCELERATION("warpDeformEditAcceleration", true),
         MESH_TRIANGULATION_HASH("meshTriangulationHashFix", false),
         TRIANGULATION_EDGE_INDEX("meshTriangulationEdgeIndex", false),

@@ -97,12 +97,12 @@ V1_FIELDS = {
     "hooks", "guide", "launcher", "textureAtlas", "reduceAutoBackup",
     "meshTriangulationHashFix", "atlasTileBbox", "atlasCacheReuse", "meshTriangulationEdgeIndex",
     "atlasLoading", "atlasInteractiveRender", "triangulationSpatialIndex",
-    "modelOpenAcceleration", "runtimeExportAcceleration", "meshEditAcceleration", "memoryLeakMitigation", "psdPassThroughBlend", "clipMaskPicker",
+    "modelOpenAcceleration", "runtimeExportAcceleration", "meshEditAcceleration", "memoryLeakMitigation", "psdPassThroughBlend", "clipMaskPicker", "animationBaking",
 }
 ROOT_OPTIMIZATION_FIELDS = {
     "meshTriangulationHashFix", "atlasTileBbox", "atlasCacheReuse", "meshTriangulationEdgeIndex",
     "atlasLoading", "atlasInteractiveRender", "triangulationSpatialIndex",
-    "modelOpenAcceleration", "runtimeExportAcceleration", "meshEditAcceleration", "memoryLeakMitigation", "psdPassThroughBlend", "clipMaskPicker",
+    "modelOpenAcceleration", "runtimeExportAcceleration", "meshEditAcceleration", "memoryLeakMitigation", "psdPassThroughBlend", "clipMaskPicker", "animationBaking",
 }
 LEGACY_PROMOTED_DEFAULT_OFF_FIELDS = {
     "mesaGlThread", "meshInterpolation", "shaderUniform", "matrixScratch",
@@ -125,7 +125,7 @@ BOOLEAN_LAUNCHER_FIELDS = {"zgc", "modelUpdateSkip", "incrementalUpdate", "incre
 BOOLEAN_V1_FIELDS = {
     "reduceAutoBackup", "meshTriangulationHashFix", "atlasTileBbox", "atlasCacheReuse",
     "meshTriangulationEdgeIndex", "atlasLoading", "atlasInteractiveRender", "triangulationSpatialIndex",
-    "modelOpenAcceleration", "runtimeExportAcceleration", "meshEditAcceleration", "memoryLeakMitigation", "psdPassThroughBlend", "clipMaskPicker",
+    "modelOpenAcceleration", "runtimeExportAcceleration", "meshEditAcceleration", "memoryLeakMitigation", "psdPassThroughBlend", "clipMaskPicker", "animationBaking",
 }
 CUBISM_JVMS = {"graalvm", "bundled"}
 GC_MODES = {"g1", "zgc", "shenandoah"}
@@ -637,7 +637,7 @@ def check_config_migration_contract():
               "reduceAutoBackup", "meshTriangulationHashFix",
               "atlasTileBbox", "atlasCacheReuse", "meshTriangulationEdgeIndex",
               "atlasLoading", "atlasInteractiveRender", "triangulationSpatialIndex",
-              "modelOpenAcceleration", "runtimeExportAcceleration", "meshEditAcceleration", "memoryLeakMitigation", "psdPassThroughBlend", "clipMaskPicker",
+              "modelOpenAcceleration", "runtimeExportAcceleration", "meshEditAcceleration", "memoryLeakMitigation", "psdPassThroughBlend", "clipMaskPicker", "animationBaking",
           ))
           and '"zgc", "modelUpdateSkip", "incrementalUpdate"' in configure)
     check("CM6c merged documents with runtime boolean fields pass v1",
@@ -649,7 +649,7 @@ def check_config_migration_contract():
               "meshTriangulationEdgeIndex": False, "atlasLoading": False, "atlasInteractiveRender": True,
               "triangulationSpatialIndex": False,
               "modelOpenAcceleration": True, "runtimeExportAcceleration": False,
-              "memoryLeakMitigation": True, "psdPassThroughBlend": True, "clipMaskPicker": True,
+              "memoryLeakMitigation": True, "psdPassThroughBlend": True, "clipMaskPicker": True, "animationBaking": True,
               "launcher": {"cubismJvm": "bundled", "zgc": False,
                            "modelUpdateSkip": False, "incrementalUpdate": True, "uniformLocationCache": False},
           }) is not None)

@@ -1,0 +1,162 @@
+package dev.turboism.adapter.cubism.optimization.baking;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+final class AnimationBakingBridgeTest {
+
+    @BeforeEach
+    void setUp() {
+        System.clearProperty(AnimationBakingBridge.ENABLE_PROPERTY);
+        System.clearProperty(AnimationBakingBridge.VALIDATION_PROPERTY);
+        AnimationBakingBridge.resetForTesting();
+        AnimationBakingBridge.publish(true);
+    }
+
+    @AfterEach
+    void tearDown() {
+        System.clearProperty(AnimationBakingBridge.ENABLE_PROPERTY);
+        System.clearProperty(AnimationBakingBridge.VALIDATION_PROPERTY);
+        AnimationBakingBridge.unpublish();
+        AnimationBakingBridge.resetForTesting();
+    }
+
+    @Test
+    void runtimeEnableToggleAndValidationOverrideIsolatePackage() {
+        assertTrue(AnimationBakingBridge.isEnabled());
+
+        AnimationBakingBridge.setEnabled(false);
+        assertFalse(AnimationBakingBridge.isEnabled());
+
+        // Validation override takes precedence over runtime toggle and enable property.
+        System.setProperty(AnimationBakingBridge.ENABLE_PROPERTY, "false");
+        System.setProperty(AnimationBakingBridge.VALIDATION_PROPERTY, "true");
+        assertTrue(AnimationBakingBridge.isEnabled());
+
+        System.setProperty(AnimationBakingBridge.VALIDATION_PROPERTY, "false");
+        System.setProperty(AnimationBakingBridge.ENABLE_PROPERTY, "true");
+        assertFalse(AnimationBakingBridge.isEnabled());
+    }
+
+    @Test
+    void reentrantSessionsSuppressRepaintsAndFlushOnceOnOutermostExit() {
+        final List<Object> flushed = new ArrayList<>();
+        AnimationBakingBridge.setPostBakeFlushHandler(flushed::add);
+
+        final Object timeline = new Object();
+        final Object graphEditor = new Object();
+        final Object viewport = new Object();
+
+        assertFalse(AnimationBakingBridge.shouldSuppressRepaint(timeline));
+
+        final AnimationBakingBridge.SessionToken outer =
+                AnimationBakingBridge.enterBakeSession("physics", AnimationBakingBridge.BakeKind.PHYSICS_TO_ANIMATION);
+        final AnimationBakingBridge.SessionToken inner =
+                AnimationBakingBridge.enterBakeSession("scene", AnimationBakingBridge.BakeKind.SCENE_BAKE);
+
+        assertEquals(2, AnimationBakingBridge.activeSessionDepth());
+        assertTrue(AnimationBakingBridge.shouldSuppressRepaint(timeline));
+        assertTrue(AnimationBakingBridge.shouldSuppressRepaint(timeline));
+        assertTrue(AnimationBakingBridge.shouldSuppressRepaint(graphEditor));
+        assertTrue(AnimationBakingBridge.shouldSuppressRepaint(viewport));
+        assertTrue(flushed.isEmpty());
+
+        AnimationBakingBridge.exitBakeSession(inner);
+        assertEquals(1, AnimationBakingBridge.activeSessionDepth());
+        assertTrue(flushed.isEmpty(), "Must not flush until outermost bake session exits");
+
+        // Double-closing inner token must be idempotent.
+        AnimationBakingBridge.exitBakeSession(inner);
+        assertEquals(1, AnimationBakingBridge.activeSessionDepth());
+
+        AnimationBakingBridge.exitBakeSession(outer);
+        assertEquals(0, AnimationBakingBridge.activeSessionDepth());
+        assertFalse(AnimationBakingBridge.isBakingActive());
+        assertEquals(3, flushed.size(), "Each suppressed component should be flushed exactly once");
+        assertFalse(AnimationBakingBridge.shouldSuppressRepaint(timeline));
+    }
+
+    @Test
+    void dirtyParameterPropagationUsesExactIeee754BitsAndFallsBackOnStructuralOrFormAnimationChange() {
+        final Object model = new Object();
+        final AnimationBakingBridge.SessionToken token =
+                AnimationBakingBridge.enterBakeSession(model, AnimationBakingBridge.BakeKind.SCENE_BAKE);
+        try {
+            // Frame 0: first frame always requires full evaluation.
+            final double[] frame0 = {0.0d, 1.5d, -0.0d, Double.NaN};
+            assertNull(AnimationBakingBridge.computeDirtyParameters(model, frame0, 1L, false));
+
+            // Frame 1: exact same bit patterns -> empty dirty array.
+            final double[] frame1 = {0.0d, 1.5d, -0.0d, Double.NaN};
+            assertArrayEquals(new int[0], AnimationBakingBridge.computeDirtyParameters(model, frame1, 1L, false));
+
+            // Frame 2: +0.0 vs -0.0 bit change at index 2 and value change at index 1.
+            final double[] frame2 = {0.0d, 1.75d, +0.0d, Double.NaN};
+            assertArrayEquals(new int[] {1, 2}, AnimationBakingBridge.computeDirtyParameters(model, frame2, 1L, false));
+
+            // Frame 3: form animation active -> forces full evaluation (null).
+            assertNull(AnimationBakingBridge.computeDirtyParameters(model, frame2, 1L, true));
+
+            // Frame 4: structural version bump -> forces full evaluation (null).
+            assertNull(AnimationBakingBridge.computeDirtyParameters(model, frame2, 2L, false));
+
+            // Frame 5: back to incremental dirty tracking after structural update recorded.
+            assertArrayEquals(new int[0], AnimationBakingBridge.computeDirtyParameters(model, frame2, 2L, false));
+
+            // Explicit structural invalidation forces full evaluation on next frame.
+            AnimationBakingBridge.invalidateStructuralState(model);
+            assertNull(AnimationBakingBridge.computeDirtyParameters(model, frame2, 2L, false));
+        } finally {
+            AnimationBakingBridge.exitBakeSession(token);
+        }
+    }
+
+    @Test
+    void bakeScopedLookupCacheEliminatesRepeatedLinearScansAndClearsOnExit() {
+        final Object scope = new Object();
+        final Object trackObj = new Object();
+        final Object curveObj = new Object();
+        final AtomicInteger trackScans = new AtomicInteger(0);
+        final AtomicInteger curveScans = new AtomicInteger(0);
+
+        final AnimationBakingBridge.SessionToken token =
+                AnimationBakingBridge.enterBakeSession(scope, AnimationBakingBridge.BakeKind.PHYSICS_TO_ANIMATION);
+        try {
+            for (int frame = 0; frame < 50; frame++) {
+                final Object resolvedTrack =
+                        AnimationBakingBridge.resolveParameterTrack(scope, "ParamHairFront", () -> {
+                            trackScans.incrementAndGet();
+                            return trackObj;
+                        });
+                final Object resolvedCurve = AnimationBakingBridge.resolveCurveBuilder(scope, resolvedTrack, () -> {
+                    curveScans.incrementAndGet();
+                    return curveObj;
+                });
+                assertSame(trackObj, resolvedTrack);
+                assertSame(curveObj, resolvedCurve);
+            }
+            assertEquals(1, trackScans.get(), "Parameter-to-track linear scan should execute only once per bake run");
+            assertEquals(1, curveScans.get(), "Curve-builder lookup should execute only once per bake run");
+        } finally {
+            AnimationBakingBridge.exitBakeSession(token);
+        }
+
+        // After session exit, cache is cleared and outside-bake lookups invoke the stock resolver directly.
+        AnimationBakingBridge.resolveParameterTrack(scope, "ParamHairFront", () -> {
+            trackScans.incrementAndGet();
+            return trackObj;
+        });
+        assertEquals(2, trackScans.get());
+    }
+}

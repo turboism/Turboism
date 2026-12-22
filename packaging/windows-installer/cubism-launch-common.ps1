@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 # Shared, synthetic-testable Windows Cubism inventory and managed-launch helpers.
 # Cubism roots are read-only unless the user explicitly enables the separately
 # tracked, hash-guarded official-BAT integration.
@@ -40,7 +40,7 @@ $script:MesaGlThreadField = "mesaGlThread"
 $script:CubismRootOptimizationFields = @(
     "meshTriangulationHashFix", "atlasTileBbox", "atlasCacheReuse", "meshTriangulationEdgeIndex",
     "atlasLoading", "atlasInteractiveRender", "triangulationSpatialIndex",
-    "modelOpenAcceleration", "runtimeExportAcceleration", "meshEditAcceleration", "memoryLeakMitigation", "psdPassThroughBlend", "clipMaskPicker"
+    "modelOpenAcceleration", "runtimeExportAcceleration", "meshEditAcceleration", "memoryLeakMitigation", "psdPassThroughBlend", "clipMaskPicker", "animationBaking"
 )
 $script:CubismLauncherOptimizationFields = @(
     "modelUpdateSkip", "incrementalUpdate", "incrementalUpdateAffecters", "uniformLocationCache",

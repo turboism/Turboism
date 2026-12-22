@@ -522,6 +522,23 @@ public final class OptimizationCatalog {
             "settings.optimization.clip-mask-picker.tooltip",
             List.of());
 
+    /**
+     * Accelerates Physics-to-Animation and scene animation baking loops by suppressing intermediate
+     * timeline/Graph Editor/viewport repaints, propagating dirty parameters only, and caching
+     * invariant parameter-to-track and curve-builder lookups for the duration of a bake run.
+     */
+    public static final Optimization ANIMATION_BAKING = new Optimization(
+            "animationBaking",
+            "animation-baking",
+            Optimization.Access.PERSISTED_ROOT,
+            List.of("turboism.optimization.animationBaking"),
+            List.of("TURBOISM_ANIMATION_BAKING"),
+            Set.of("cubism.animation.baking"),
+            Optional.of(new Optimization.Placement(SECTION_EDITING, 64)),
+            "settings.optimization.animation-baking",
+            "settings.optimization.animation-baking.tooltip",
+            List.of());
+
     // ------------------------------------------------------------ root-level asset-load preferences
 
     public static final Optimization MESH_TRIANGULATION_HASH = new Optimization(
@@ -812,6 +829,7 @@ public final class OptimizationCatalog {
             CURSOR_VALIDATION_ELISION,
             PARAMETER_ROW_REPAINT,
             CLIP_MASK_PICKER,
+            ANIMATION_BAKING,
             MESH_TRIANGULATION_HASH,
             TRIANGULATION_EDGE_INDEX,
             ATLAS_TILE_BBOX,
@@ -891,6 +909,7 @@ public final class OptimizationCatalog {
                     List.of(CURSOR_VALIDATION_ELISION, SCENE_HANDLER_CACHE, MESH_HIT_TEST, PARAMETER_ROW_REPAINT),
                     Optional.empty()),
             singleRow(CLIP_MASK_PICKER, 54),
+            singleRow(ANIMATION_BAKING, 55),
             bundledRow(
                     "rendering-pipeline-cache",
                     SECTION_RENDERING,

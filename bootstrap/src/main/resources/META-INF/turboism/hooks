@@ -31,6 +31,7 @@ dev.turboism.bootstrap.TriangulationSpatialIndexHookContributor
 dev.turboism.bootstrap.MeshEditAccelerationHookContributor
 dev.turboism.bootstrap.AtlasTileBboxHookContributor
 dev.turboism.bootstrap.AtlasCacheReuseHookContributor
+dev.turboism.bootstrap.AnimationBakingHookContributor
 dev.turboism.bootstrap.ModelOpenAccelerationHookContributor
 dev.turboism.bootstrap.RuntimeExportAccelerationHookContributor
 # Mesh interpolation and shader uniform installed in the hand-wired agent's
