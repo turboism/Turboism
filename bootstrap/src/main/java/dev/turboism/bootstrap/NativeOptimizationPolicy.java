@@ -90,6 +90,42 @@ final class NativeOptimizationPolicy {
     private NativeOptimizationPolicy() {}
 
     /**
+     * Resolves from immutable launch inputs whether the uniform-location cache is admitted to
+     * publish the uniform seam for this launch, so {@code @verified-deferred-gl-error-check} can
+     * select composed mode during concurrent bind before bridge publication runs.
+     *
+     * @param environment the phase environment carrying the launch plan and startup policy
+     * @param context the resolved launch context for host admission
+     * @return {@code true} when {@code UNIFORM_LOCATION_CACHE} is admitted for this launch
+     */
+    static boolean uniformSeamExpected(final HookEnvironment environment, final InstallContext context) {
+        if (!environment.plan().admitted(OptimizationCatalog.UNIFORM_LOCATION_CACHE)) {
+            return false;
+        }
+        final RuntimeStartupConfig startupPolicy = environment.startupPolicy();
+        if (environment.safeMode()
+                || (startupPolicy != null
+                        && (startupPolicy.safeMode()
+                                || startupPolicy.disabledHookIds().contains(VerifiedUniformLocationInstaller.HOOK_ID)))) {
+            return false;
+        }
+        return VerifiedUniformLocationInstaller.admitted(
+                context.artifact(), context.policy(), true, context.jvmFeature());
+    }
+
+    /**
+     * Verifies the published uniform seam during sequential prepare after
+     * {@code @verified-uniform-location} has published its bridge in declaration order.
+     *
+     * @return {@link #SEAM_UNAVAILABLE} when the seam was not published or lacks a typed slot,
+     *     {@link #SEAM_NOT_READY} when the seam counters are not deferred-ready, or {@code null}
+     *     when the seam is ready for composed deferred error checks
+     */
+    static String uniformSeamPrepareFailure() {
+        return uniformSeamPublished() ? uniformSeamFailure() : SEAM_UNAVAILABLE;
+    }
+
+    /**
      * @return whether the uniform lifecycle of this launch published any seam slot, which decides
      *     whether the deferred error check composes with it or runs standalone
      */
