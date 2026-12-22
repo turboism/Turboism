@@ -87,6 +87,36 @@ class TypedConfigDocumentCodecTest {
         assertRejected("turboism-typed-config-v1\nschemaVersion=1\nrevision=0\ncount=0\n\n");
     }
 
+    @Test
+    void rejectsNonCanonicalBase64UrlTrailingBitsAlphabetAndCrLf() {
+        // 1-byte payload ("a"): canonical unpadded base64url is "YQ"; "YR" has a non-zero low bit.
+        assertRejected("turboism-typed-config-v1\nschemaVersion=1\nrevision=0\ncount=1\nYR:Yg\n");
+        assertRejected("turboism-typed-config-v1\nschemaVersion=1\nrevision=0\ncount=1\nYQ:Yh\n");
+        // 2-byte payload ("ab"): canonical unpadded base64url is "YWI"; "YWJ" has a non-zero low bit.
+        assertRejected("turboism-typed-config-v1\nschemaVersion=1\nrevision=0\ncount=1\nYWJ:YWI\n");
+        assertRejected("turboism-typed-config-v1\nschemaVersion=1\nrevision=0\ncount=1\nYWI:YWJ\n");
+        // Length mod 4 == 1 is never valid Base64URL.
+        assertRejected("turboism-typed-config-v1\nschemaVersion=1\nrevision=0\ncount=1\nY:Yg\n");
+        assertRejected("turboism-typed-config-v1\nschemaVersion=1\nrevision=0\ncount=1\nYQ:Y\n");
+        // Standard Base64 alphabet ('+' / '/') must be rejected (Base64URL uses '-' / '_').
+        assertRejected("turboism-typed-config-v1\nschemaVersion=1\nrevision=0\ncount=1\n+w:Yg\n");
+        assertRejected("turboism-typed-config-v1\nschemaVersion=1\nrevision=0\ncount=1\nYQ:/w\n");
+        // CRLF line endings are non-canonical.
+        assertRejected("turboism-typed-config-v1\r\nschemaVersion=1\r\nrevision=0\r\ncount=0\r\n");
+        assertRejected("turboism-typed-config-v1\nschemaVersion=1\nrevision=0\ncount=1\nYQ:Yg\r\n");
+    }
+
+    @Test
+    void acceptsEmptyValuesAndOrderedUnicodeKeys() throws IOException {
+        final Map<String, String> values = new LinkedHashMap<>();
+        values.put("empty", "");
+        values.put("key-with-url-chars-?>", "val-?>");
+        values.put("日本語", "値");
+        final StoredDocument expected = new StoredDocument(1, 3, values);
+        final String encoded = TypedConfigDocumentCodec.encode(expected);
+        assertEquals(expected, TypedConfigDocumentCodec.decode(encoded));
+    }
+
     private static StoredDocument assertDoesNotThrowDecode(final String text) {
         try {
             return TypedConfigDocumentCodec.decode(text);
