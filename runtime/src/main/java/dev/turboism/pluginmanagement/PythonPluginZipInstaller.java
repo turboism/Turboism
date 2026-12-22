@@ -35,8 +35,7 @@ final class PythonPluginZipInstaller {
     private static final int MAX_ENTRIES = 512;
     private static final int COPY_BUFFER_BYTES = 8192;
     private static final String STAGING_PREFIX = ".py-staging-";
-    private static final List<String> README_CANDIDATES =
-            List.of("README.md", "readme.md", "README.txt");
+    private static final List<String> README_CANDIDATES = List.of("README.md", "readme.md", "README.txt");
 
     private PythonPluginZipInstaller() {}
 
