@@ -14,7 +14,6 @@ public final class ScenePaletteEnhancerPlugin implements TurboismPlugin {
 
     private PluginContext context;
     private SceneTableSorter sorter;
-    private ManualOrderStore store;
 
     @Override
     public void init(final PluginContext context) {
@@ -27,17 +26,7 @@ public final class ScenePaletteEnhancerPlugin implements TurboismPlugin {
             throw new IllegalStateException("Scene Palette Enhancer must be initialized before enable.");
         }
         disable();
-        // Reuse one store across disable/enable cycles so a queued write from a previous
-        // enable cannot be overtaken by, and then overwrite, a newer write after re-enable.
-        if (store == null) {
-            if (context.storage().isAvailable()) {
-                store = ManualOrderStore.storage(context.storage(), context.logger());
-            } else {
-                store = ManualOrderStore.unavailable();
-                context.logger().info("Scene manual order storage is unavailable; persistence is disabled.");
-            }
-        }
-        sorter = new SceneTableSorter(context.services().require(SceneTableService.class), store, context.logger());
+        sorter = new SceneTableSorter(context.services().require(SceneTableService.class));
     }
 
     /** Forwards a scene-table header click to the active palette sorter. */
@@ -76,6 +65,5 @@ public final class ScenePaletteEnhancerPlugin implements TurboismPlugin {
     public void shutdown() {
         disable();
         context = null;
-        store = null;
     }
 }

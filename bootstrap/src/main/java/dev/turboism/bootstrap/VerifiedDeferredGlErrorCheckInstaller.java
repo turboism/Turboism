@@ -128,9 +128,29 @@ final class VerifiedDeferredGlErrorCheckInstaller implements AutoCloseable {
                 context, CANDIDATES, DeferredGlErrorCheckTarget::forReviewedVersion);
     }
 
+    /** Refusal thrown during sequential prepare when composed mode observes a missing or unready uniform seam. */
+    static final class SeamRefusalException extends IllegalStateException {
+        private final String reason;
+
+        SeamRefusalException(final String reason) {
+            super("deferred error check refused: " + reason);
+            this.reason = reason;
+        }
+
+        String reason() {
+            return reason;
+        }
+    }
+
     private static List<WeaveTarget> targets(
             final DeferredGlErrorCheckTarget target, final WeaveSource source, final boolean standaloneMode)
             throws Exception {
+        if (!standaloneMode) {
+            final String seamFailure = NativeOptimizationPolicy.uniformSeamPrepareFailure();
+            if (seamFailure != null) {
+                throw new SeamRefusalException(seamFailure);
+            }
+        }
         final Class<?> errorType = source.load(target.errorOwner());
         final Class<?> frameType = source.load(target.frameOwner());
         if (GlGetErrorElisionTransformer.isInstalled(source.loader(), target.errorOwner())) {
@@ -154,6 +174,7 @@ final class VerifiedDeferredGlErrorCheckInstaller implements AutoCloseable {
                         source,
                         errorReference,
                         UniformLocationLifecycleTransformer.Role.ERROR,
+                        target.version(),
                         errorType,
                         target.errorOwner(),
                         DeferredGlErrorCheckTarget.ERROR_METHOD,
@@ -167,6 +188,7 @@ final class VerifiedDeferredGlErrorCheckInstaller implements AutoCloseable {
                         source,
                         frameReference,
                         UniformLocationLifecycleTransformer.Role.FRAME,
+                        target.version(),
                         frameType,
                         target.frameOwner(),
                         DeferredGlErrorCheckTarget.FRAME_METHOD,
@@ -206,13 +228,14 @@ final class VerifiedDeferredGlErrorCheckInstaller implements AutoCloseable {
             final WeaveSource source,
             final byte[] reference,
             final UniformLocationLifecycleTransformer.Role role,
+            final String editorVersion,
             final Class<?> type,
             final String owner,
             final String method,
             final String descriptor) {
         try {
             final var probe = new UniformLocationLifecycleTransformer(
-                    source.loader(), source.artifact(), reference, role, HostArtifactDigest.cached(source.artifact()));
+                    source.loader(), source.artifact(), reference, role, editorVersion);
             final byte[] output = probe.transform(
                     type.getModule(),
                     source.loader(),

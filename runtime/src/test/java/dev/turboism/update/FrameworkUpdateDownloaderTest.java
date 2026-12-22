@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import dev.turboism.runtime.exec.RuntimeThreads;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URI;
@@ -1716,6 +1717,763 @@ final class FrameworkUpdateDownloaderTest {
                 localServer.stop(0);
             }
         }
+    }
+
+    @Test
+    void benchmarkConcurrentPoolSpeedupWithTwentyObjectsAndTwoDeltaJars() throws Exception {
+        final byte[] oldAgent = buildMultiEntrySyntheticJar("v1", new int[0]);
+        final byte[] newAgent = buildMultiEntrySyntheticJar("v2", new int[] {2, 10, 18});
+        final byte[] oldDeltaLib = buildMultiEntrySyntheticJar("v1", new int[0]);
+        final byte[] newDeltaLib = buildMultiEntrySyntheticJar("v2", new int[] {4, 14});
+        final Map<String, byte[]> payloadsByPath = new java.util.LinkedHashMap<>();
+        payloadsByPath.put("turboism-agent.jar", newAgent);
+        payloadsByPath.put("graal/lib/delta-lib.jar", newDeltaLib);
+        for (int i = 0; i < 18; i++) {
+            final byte[] obj = new byte[16 * 1024];
+            Arrays.fill(obj, (byte) (i + 10));
+            obj[0] = (byte) (i * 7 + 1);
+            payloadsByPath.put(String.format("graal/lib/obj-%02d.jar", i), obj);
+        }
+
+        final var release = buildMultiObjectRelease(
+                payloadsByPath,
+                Map.of(
+                        "turboism-agent.jar", oldAgent,
+                        "graal/lib/delta-lib.jar", oldDeltaLib));
+
+        final AtomicInteger inFlight = new AtomicInteger();
+        final AtomicInteger peakInFlight = new AtomicInteger();
+        final HttpServer localServer = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        final ExecutorService serverPool = Executors.newCachedThreadPool();
+        localServer.setExecutor(serverPool);
+        localServer.createContext("/", exchange -> {
+            final int active = inFlight.incrementAndGet();
+            peakInFlight.accumulateAndGet(active, Math::max);
+            try {
+                Thread.sleep(50L);
+                serveReleaseExchange(exchange, release, true, null);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                exchange.close();
+            } finally {
+                inFlight.decrementAndGet();
+            }
+        });
+        localServer.start();
+        final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor();
+        final ExecutorService serialIo =
+                RuntimeThreads.serialLane(RuntimeThreads.daemonThreadsWithFixedName("bench-serial-io"));
+        final ExecutorService concurrentIo =
+                RuntimeThreads.fixedLane(4, 64, RuntimeThreads.daemonThreads("bench-concurrent-io"));
+        try {
+            final var src = FrameworkUpdateSource.loopbackForTest(
+                    URI.create("http://127.0.0.1:" + localServer.getAddress().getPort() + "/"));
+
+            // Serial baseline (concurrency 1)
+            final Path serialRoot = Files.createTempDirectory(temporary, "bench-serial-");
+            final Path serialInstall = prepareInstallDir(
+                    serialRoot.resolve("install"),
+                    Map.of("turboism-agent.jar", oldAgent, "graal/lib/delta-lib.jar", oldDeltaLib));
+            peakInFlight.set(0);
+            final long serialStart = System.nanoTime();
+            final var serialResult = new FrameworkUpdateDownloader(
+                            serialRoot.resolve("cache"), src, release.verifier, serialIo, timer)
+                    .download(release.candidate, release.context, serialInstall, ignored -> {})
+                    .get(30, TimeUnit.SECONDS);
+            final long serialNanos = System.nanoTime() - serialStart;
+            final int serialPeak = peakInFlight.get();
+            assertEquals(1, serialPeak, "serial baseline must run 1 request at a time");
+            assertEquals(20, serialResult.objects().size());
+
+            // Concurrent bounded pool (4 workers)
+            final Path concurrentRoot = Files.createTempDirectory(temporary, "bench-concurrent-");
+            final Path concurrentInstall = prepareInstallDir(
+                    concurrentRoot.resolve("install"),
+                    Map.of("turboism-agent.jar", oldAgent, "graal/lib/delta-lib.jar", oldDeltaLib));
+            final List<FrameworkUpdateDownloader.Progress> progress = new ArrayList<>();
+            peakInFlight.set(0);
+            final long concurrentStart = System.nanoTime();
+            final var concurrentResult = new FrameworkUpdateDownloader(
+                            concurrentRoot.resolve("cache"), src, release.verifier, concurrentIo, timer)
+                    .download(release.candidate, release.context, concurrentInstall, progress::add)
+                    .get(30, TimeUnit.SECONDS);
+            final long concurrentNanos = System.nanoTime() - concurrentStart;
+            final int concurrentPeak = peakInFlight.get();
+
+            assertEquals(20, concurrentResult.objects().size());
+            for (final var expected : release.objectsByHash.entrySet()) {
+                assertArrayEquals(
+                        expected.getValue(),
+                        Files.readAllBytes(concurrentResult.objects().get(expected.getKey())));
+            }
+            assertTrue(
+                    concurrentPeak > 1 && concurrentPeak <= 4,
+                    "expected peak concurrency in [2, 4], got " + concurrentPeak);
+            final double speedup = (double) serialNanos / Math.max(1L, concurrentNanos);
+            assertTrue(
+                    speedup >= 2.5,
+                    String.format(
+                            "expected >= 2.5x speedup, got %.2fx (serial=%dms, concurrent=%dms, peak=%d)",
+                            speedup,
+                            TimeUnit.NANOSECONDS.toMillis(serialNanos),
+                            TimeUnit.NANOSECONDS.toMillis(concurrentNanos),
+                            concurrentPeak));
+            assertMonotonicProgressInvariants(progress, concurrentResult.downloadedBytes());
+        } finally {
+            localServer.stop(0);
+            serverPool.shutdownNow();
+            serialIo.shutdownNow();
+            concurrentIo.shutdownNow();
+            timer.shutdownNow();
+            assertTrue(serialIo.awaitTermination(5, TimeUnit.SECONDS));
+            assertTrue(concurrentIo.awaitTermination(5, TimeUnit.SECONDS));
+            assertTrue(timer.awaitTermination(5, TimeUnit.SECONDS));
+        }
+    }
+
+    @Test
+    void fullObjectDownloadsReuseKeepAliveConnectionsAndDisconnectOnTruncation() throws Exception {
+        final Map<String, byte[]> payloadsByPath = new java.util.LinkedHashMap<>();
+        for (int i = 0; i < 8; i++) {
+            final byte[] obj = new byte[8192];
+            Arrays.fill(obj, (byte) (i + 30));
+            obj[0] = (byte) i;
+            payloadsByPath.put(String.format("graal/lib/keepalive-%02d.jar", i), obj);
+        }
+        final var release = buildMultiObjectRelease(payloadsByPath, Map.of());
+        final var distinctClientPorts = java.util.concurrent.ConcurrentHashMap.<Integer>newKeySet();
+        final var connectionCloseSeen = new java.util.concurrent.atomic.AtomicBoolean();
+        final AtomicInteger objectHits = new AtomicInteger();
+
+        final HttpServer localServer = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        final ExecutorService serverPool = Executors.newCachedThreadPool();
+        localServer.setExecutor(serverPool);
+        localServer.createContext("/", exchange -> {
+            final String conn = exchange.getRequestHeaders().getFirst("Connection");
+            if (conn != null && conn.equalsIgnoreCase("close")) {
+                connectionCloseSeen.set(true);
+            }
+            if (exchange.getRequestURI().getPath().startsWith("/objects/")) {
+                objectHits.incrementAndGet();
+                distinctClientPorts.add(exchange.getRemoteAddress().getPort());
+            }
+            serveReleaseExchange(exchange, release, false, null);
+        });
+        localServer.start();
+        final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor();
+        final ExecutorService serialIo =
+                RuntimeThreads.serialLane(RuntimeThreads.daemonThreadsWithFixedName("keepalive-serial-io"));
+        try {
+            final Path root = Files.createTempDirectory(temporary, "keepalive-");
+            final Path install = Files.createDirectories(root.resolve("install"));
+            final var src = FrameworkUpdateSource.loopbackForTest(
+                    URI.create("http://127.0.0.1:" + localServer.getAddress().getPort() + "/"));
+            final var result = new FrameworkUpdateDownloader(
+                            root.resolve("cache"), src, release.verifier, serialIo, timer)
+                    .download(release.candidate, release.context, install, ignored -> {})
+                    .get(10, TimeUnit.SECONDS);
+            assertEquals(8, result.objects().size());
+            assertEquals(8, objectHits.get());
+            assertFalse(connectionCloseSeen.get(), "full-object fetches must not send Connection: close");
+            assertTrue(
+                    distinctClientPorts.size() < 8,
+                    "expected HTTP/1.1 keep-alive to reuse fewer TCP connections than 8 objects, saw "
+                            + distinctClientPorts.size());
+        } finally {
+            localServer.stop(0);
+            serverPool.shutdownNow();
+            serialIo.shutdownNow();
+            timer.shutdownNow();
+            assertTrue(serialIo.awaitTermination(5, TimeUnit.SECONDS));
+            assertTrue(timer.awaitTermination(5, TimeUnit.SECONDS));
+        }
+
+        // Verify truncated response still disconnects and retains valid partial without corrupting cache.
+        try (Fixture f = new Fixture()) {
+            final AtomicInteger attempts = new AtomicInteger();
+            f.handler = exchange -> {
+                final int attempt = attempts.incrementAndGet();
+                exchange.getResponseHeaders().set("ETag", "\"trunc-v1\"");
+                if (attempt == 1) {
+                    exchange.sendResponseHeaders(200, f.payload.length);
+                    exchange.getResponseBody().write(f.payload, 0, 4096);
+                    exchange.getResponseBody().flush();
+                    exchange.close();
+                } else {
+                    assertEquals("bytes=4096-", exchange.getRequestHeaders().getFirst("Range"));
+                    exchange.getResponseHeaders()
+                            .set("Content-Range", "bytes 4096-" + (f.payload.length - 1) + "/" + f.payload.length);
+                    send(exchange, 206, Arrays.copyOfRange(f.payload, 4096, f.payload.length));
+                }
+            };
+            final var resumed = f.download(ignored -> {}).get(10, TimeUnit.SECONDS);
+            assertEquals(2, attempts.get());
+            assertArrayEquals(f.payload, Files.readAllBytes(resumed.objects().get(f.hash)));
+        }
+    }
+
+    @Test
+    void fetchesManifestAndEnvelopeConcurrentlyAndStopsFailClosedBeforeObjects() throws Exception {
+        final ExecutorService poolIo =
+                RuntimeThreads.fixedLane(4, 64, RuntimeThreads.daemonThreads("manifest-concurrent-io"));
+        try (Fixture f = new Fixture()) {
+            final CountDownLatch bothArrived = new CountDownLatch(2);
+            final AtomicInteger docInFlight = new AtomicInteger();
+            final AtomicInteger docPeak = new AtomicInteger();
+            final HttpServer localServer = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+            localServer.setExecutor(f.serverThreads);
+            final AtomicInteger localObjectRequests = new AtomicInteger();
+            final String manifestHash = sha(f.manifest);
+            final String envelopeHash = sha(f.envelope);
+            final byte[] badEnvelope;
+            {
+                final var tree = UpdateFileSupport.JSON.readTree(f.envelope);
+                final byte[] sig =
+                        Base64.getDecoder().decode(tree.get("signature").asText());
+                sig[0] ^= 1;
+                ((com.fasterxml.jackson.databind.node.ObjectNode) tree)
+                        .put("signature", Base64.getEncoder().encodeToString(sig));
+                badEnvelope = UpdateFileSupport.JSON.writeValueAsBytes(tree);
+            }
+            final String badEnvelopeHash = sha(badEnvelope);
+            localServer.createContext("/", exchange -> {
+                final String path = exchange.getRequestURI().getPath();
+                if (path.equals("/documents/" + manifestHash)
+                        || path.equals("/documents/" + envelopeHash)
+                        || path.equals("/documents/" + badEnvelopeHash)) {
+                    docPeak.accumulateAndGet(docInFlight.incrementAndGet(), Math::max);
+                    try {
+                        bothArrived.countDown();
+                        bothArrived.await(5, TimeUnit.SECONDS);
+                        if (path.equals("/documents/" + manifestHash)) send(exchange, 200, f.manifest);
+                        else if (path.equals("/documents/" + envelopeHash)) send(exchange, 200, f.envelope);
+                        else send(exchange, 200, badEnvelope);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        exchange.close();
+                    } finally {
+                        docInFlight.decrementAndGet();
+                    }
+                } else {
+                    localObjectRequests.incrementAndGet();
+                    exchange.getResponseHeaders().set("ETag", "\"v1\"");
+                    send(exchange, 200, f.payload);
+                }
+            });
+            localServer.start();
+            try {
+                final var src = FrameworkUpdateSource.loopbackForTest(URI.create(
+                        "http://127.0.0.1:" + localServer.getAddress().getPort() + "/"));
+                final var downloader = new FrameworkUpdateDownloader(f.cache, src, f.verifier, poolIo, f.timer);
+                final var result = downloader
+                        .download(f.candidate, f.context, f.install, ignored -> {})
+                        .get(10, TimeUnit.SECONDS);
+                assertEquals(2, docPeak.get(), "manifest and envelope must be fetched concurrently");
+                assertArrayEquals(f.payload, Files.readAllBytes(result.objects().get(f.hash)));
+
+                // Fail-closed: corrupt signature envelope prevents any object request.
+                localObjectRequests.set(0);
+                final Path badCache = Files.createTempDirectory(temporary, "bad-sig-cache-");
+                final var badCapability = new UpdateIncrementalDiscovery(
+                        "2.0.0",
+                        "stable",
+                        50,
+                        "a".repeat(40),
+                        new UpdateIncrementalDiscovery.Reference(f.manifest.length, manifestHash),
+                        new UpdateIncrementalDiscovery.Reference(badEnvelope.length, badEnvelopeHash),
+                        f.closureHash);
+                final var badCandidate = new UpdateDiscovery.Candidate(
+                        UpdateVersion.parseInstalled("2.0.0"),
+                        "2.0.0",
+                        OptionalLong.of(50),
+                        Optional.empty(),
+                        List.of(),
+                        Optional.of("a".repeat(40)),
+                        Optional.of(badCapability));
+                final var badDownloader = new FrameworkUpdateDownloader(badCache, src, f.verifier, poolIo, f.timer);
+                assertThrows(
+                        ExecutionException.class,
+                        () -> badDownloader
+                                .download(badCandidate, f.context, f.install, ignored -> {})
+                                .get(10, TimeUnit.SECONDS));
+                assertEquals(0, localObjectRequests.get(), "no object request may start after signature failure");
+            } finally {
+                localServer.stop(0);
+            }
+        } finally {
+            poolIo.shutdownNow();
+            assertTrue(poolIo.awaitTermination(5, TimeUnit.SECONDS));
+        }
+    }
+
+    @Test
+    void parallelDeltaAndFullObjectsWithOneDeltaFallbackAndParallelRanges() throws Exception {
+        final byte[] oldDeltaOk = buildMultiEntrySyntheticJar("v1", new int[0]);
+        final byte[] newDeltaOk = buildMultiEntrySyntheticJar("v2", new int[] {1, 9, 17, 23});
+        final byte[] oldDeltaFallback = buildMultiEntrySyntheticJar("fb-v1", new int[0]);
+        final byte[] newDeltaFallback = buildMultiEntrySyntheticJar("fb-v2", new int[] {3, 15});
+        final String okHash = sha(newDeltaOk);
+        final String fallbackHash = sha(newDeltaFallback);
+
+        final Map<String, byte[]> payloadsByPath = new java.util.LinkedHashMap<>();
+        payloadsByPath.put("turboism-agent.jar", newDeltaOk);
+        payloadsByPath.put("graal/lib/fallback.jar", newDeltaFallback);
+        for (int i = 0; i < 6; i++) {
+            final byte[] obj = new byte[16 * 1024];
+            Arrays.fill(obj, (byte) (i + 50));
+            obj[0] = (byte) (i + 3);
+            payloadsByPath.put(String.format("graal/lib/full-%02d.jar", i), obj);
+        }
+        final var release = buildMultiObjectRelease(
+                payloadsByPath, Map.of("turboism-agent.jar", oldDeltaOk, "graal/lib/fallback.jar", oldDeltaFallback));
+
+        final AtomicInteger inFlight = new AtomicInteger();
+        final AtomicInteger peakInFlight = new AtomicInteger();
+        final var okBytesServed = new java.util.concurrent.atomic.AtomicLong();
+        final AtomicInteger fallbackFullFetches = new AtomicInteger();
+        final HttpServer localServer = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        final ExecutorService serverPool = Executors.newCachedThreadPool();
+        localServer.setExecutor(serverPool);
+        localServer.createContext("/", exchange -> {
+            peakInFlight.accumulateAndGet(inFlight.incrementAndGet(), Math::max);
+            try {
+                Thread.sleep(30L);
+                final String path = exchange.getRequestURI().getPath();
+                if (path.equals("/objects/" + fallbackHash + "/payload")) {
+                    // Reject range requests with 200 full payload so this delta JAR falls back cleanly.
+                    if (exchange.getRequestHeaders().getFirst("Range") == null) {
+                        fallbackFullFetches.incrementAndGet();
+                    }
+                    exchange.getResponseHeaders().set("ETag", "\"" + fallbackHash + "\"");
+                    send(exchange, 200, newDeltaFallback);
+                } else {
+                    serveReleaseExchange(exchange, release, true, (hash, served) -> {
+                        if (hash.equals(okHash)) okBytesServed.addAndGet(served);
+                    });
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                exchange.close();
+            } finally {
+                inFlight.decrementAndGet();
+            }
+        });
+        localServer.start();
+        final ExecutorService poolIo =
+                RuntimeThreads.fixedLane(4, 64, RuntimeThreads.daemonThreads("delta-parallel-io"));
+        final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor();
+        try {
+            final Path root = Files.createTempDirectory(temporary, "delta-parallel-");
+            final Path install = prepareInstallDir(
+                    root.resolve("install"),
+                    Map.of("turboism-agent.jar", oldDeltaOk, "graal/lib/fallback.jar", oldDeltaFallback));
+            final var src = FrameworkUpdateSource.loopbackForTest(
+                    URI.create("http://127.0.0.1:" + localServer.getAddress().getPort() + "/"));
+            final List<FrameworkUpdateDownloader.Progress> progress = new ArrayList<>();
+            final var result = new FrameworkUpdateDownloader(
+                            root.resolve("cache"), src, release.verifier, poolIo, timer)
+                    .stage(release.candidate, release.context, install, progress::add)
+                    .get(20, TimeUnit.SECONDS);
+            assertEquals(8, result.objects().size());
+            for (final var expected : release.objectsByHash.entrySet()) {
+                assertArrayEquals(
+                        expected.getValue(), Files.readAllBytes(result.objects().get(expected.getKey())));
+            }
+            assertTrue(
+                    okBytesServed.get() < newDeltaOk.length / 4L,
+                    "delta-eligible JAR should transfer < 25% of archive bytes, got " + okBytesServed.get());
+            assertEquals(1, fallbackFullFetches.get(), "fallback delta JAR must complete via full fetch");
+            assertTrue(
+                    peakInFlight.get() > 1 && peakInFlight.get() <= 4,
+                    "expected peak concurrency in [2, 4], got " + peakInFlight.get());
+            assertMonotonicProgressInvariants(progress, result.downloadedBytes());
+        } finally {
+            localServer.stop(0);
+            serverPool.shutdownNow();
+            poolIo.shutdownNow();
+            timer.shutdownNow();
+            assertTrue(poolIo.awaitTermination(5, TimeUnit.SECONDS));
+            assertTrue(timer.awaitTermination(5, TimeUnit.SECONDS));
+        }
+    }
+
+    @Test
+    void parallelizesIndependentZipRemoteRangeFetchesWithinSingleDeltaJar() throws Exception {
+        final byte[] oldJar = buildMultiEntrySyntheticJar("range-v1", new int[0]);
+        // Spaced > 32 KiB apart so ZipRangeDeltaAssembler plans 4 independent RemoteRange fetches.
+        final byte[] newJar = buildMultiEntrySyntheticJar("range-v2", new int[] {0, 6, 12, 18});
+        final String newHash = sha(newJar);
+        final var release =
+                buildMultiObjectRelease(Map.of("turboism-agent.jar", newJar), Map.of("turboism-agent.jar", oldJar));
+
+        final AtomicInteger rangeInFlight = new AtomicInteger();
+        final AtomicInteger rangePeak = new AtomicInteger();
+        final AtomicInteger rangeRequests = new AtomicInteger();
+        final HttpServer localServer = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        final ExecutorService serverPool = Executors.newCachedThreadPool();
+        localServer.setExecutor(serverPool);
+        localServer.createContext("/", exchange -> {
+            final boolean isObjectRange = exchange.getRequestURI().getPath().equals("/objects/" + newHash + "/payload")
+                    && exchange.getRequestHeaders().getFirst("Range") != null;
+            if (isObjectRange) {
+                rangeRequests.incrementAndGet();
+                rangePeak.accumulateAndGet(rangeInFlight.incrementAndGet(), Math::max);
+            }
+            try {
+                if (isObjectRange) Thread.sleep(50L);
+                serveReleaseExchange(exchange, release, true, null);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                exchange.close();
+            } finally {
+                if (isObjectRange) rangeInFlight.decrementAndGet();
+            }
+        });
+        localServer.start();
+        final ExecutorService poolIo =
+                RuntimeThreads.fixedLane(4, 64, RuntimeThreads.daemonThreads("range-parallel-io"));
+        final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor();
+        try {
+            final Path root = Files.createTempDirectory(temporary, "range-parallel-");
+            final Path install = prepareInstallDir(root.resolve("install"), Map.of("turboism-agent.jar", oldJar));
+            final var src = FrameworkUpdateSource.loopbackForTest(
+                    URI.create("http://127.0.0.1:" + localServer.getAddress().getPort() + "/"));
+            final List<FrameworkUpdateDownloader.Progress> progress = new ArrayList<>();
+            final var result = new FrameworkUpdateDownloader(
+                            root.resolve("cache"), src, release.verifier, poolIo, timer)
+                    .download(release.candidate, release.context, install, progress::add)
+                    .get(15, TimeUnit.SECONDS);
+            assertArrayEquals(newJar, Files.readAllBytes(result.objects().get(newHash)));
+            assertTrue(rangeRequests.get() >= 3, "expected multiple range requests, got " + rangeRequests.get());
+            assertTrue(
+                    rangePeak.get() > 1 && rangePeak.get() <= 4,
+                    "expected concurrent RemoteRange fetches in [2, 4], got " + rangePeak.get());
+            assertMonotonicProgressInvariants(progress, result.downloadedBytes());
+        } finally {
+            localServer.stop(0);
+            serverPool.shutdownNow();
+            poolIo.shutdownNow();
+            timer.shutdownNow();
+            assertTrue(poolIo.awaitTermination(5, TimeUnit.SECONDS));
+            assertTrue(timer.awaitTermination(5, TimeUnit.SECONDS));
+        }
+    }
+
+    @Test
+    void concurrentCancellationReleasesWriterLockAndRetainsValidPartials() throws Exception {
+        final Map<String, byte[]> payloadsByPath = new java.util.LinkedHashMap<>();
+        for (int i = 0; i < 4; i++) {
+            final byte[] obj = new byte[65536];
+            Arrays.fill(obj, (byte) (i + 70));
+            obj[0] = (byte) (i + 11);
+            payloadsByPath.put(String.format("graal/lib/cancel-%02d.jar", i), obj);
+        }
+        final var release = buildMultiObjectRelease(payloadsByPath, Map.of());
+        final CountDownLatch twoPartialsReceived = new CountDownLatch(2);
+        final CountDownLatch releaseServer = new CountDownLatch(1);
+        final var hashesWithPartial = java.util.concurrent.ConcurrentHashMap.<String>newKeySet();
+        final var resumeMode = new java.util.concurrent.atomic.AtomicBoolean();
+
+        final HttpServer localServer = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        final ExecutorService serverPool = Executors.newCachedThreadPool();
+        localServer.setExecutor(serverPool);
+        localServer.createContext("/", exchange -> {
+            final String path = exchange.getRequestURI().getPath();
+            if (path.startsWith("/objects/") && !resumeMode.get()) {
+                final String hash = path.substring("/objects/".length(), path.length() - "/payload".length());
+                final byte[] body = release.objectsByHash.get(hash);
+                exchange.getResponseHeaders().set("ETag", "\"" + hash + "\"");
+                exchange.sendResponseHeaders(200, body.length);
+                exchange.getResponseBody().write(body, 0, 4096);
+                exchange.getResponseBody().flush();
+                try {
+                    releaseServer.await(5, TimeUnit.SECONDS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+                exchange.close();
+            } else {
+                serveReleaseExchange(exchange, release, true, null);
+            }
+        });
+        localServer.start();
+        final ExecutorService poolIo =
+                RuntimeThreads.fixedLane(4, 64, RuntimeThreads.daemonThreads("cancel-concurrent-io"));
+        final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor();
+        try {
+            final Path root = Files.createTempDirectory(temporary, "cancel-concurrent-");
+            final Path cacheDir = root.resolve("cache");
+            final Path install = Files.createDirectories(root.resolve("install"));
+            final var src = FrameworkUpdateSource.loopbackForTest(
+                    URI.create("http://127.0.0.1:" + localServer.getAddress().getPort() + "/"));
+
+            final var first = new FrameworkUpdateDownloader(cacheDir, src, release.verifier, poolIo, timer)
+                    .download(release.candidate, release.context, install, p -> {
+                        if (p.phase() == FrameworkUpdateDownloader.Phase.RECEIVING
+                                && release.objectsByHash.containsKey(p.sha256())
+                                && p.received() >= 4096
+                                && hashesWithPartial.add(p.sha256())) {
+                            twoPartialsReceived.countDown();
+                        }
+                    });
+            assertTrue(twoPartialsReceived.await(5, TimeUnit.SECONDS));
+            assertTrue(first.cancel(true));
+            releaseServer.countDown();
+            poolIo.shutdown();
+            assertTrue(poolIo.awaitTermination(5, TimeUnit.SECONDS));
+
+            // Writer lock must be cleanly released and partial files valid and resumable.
+            try (FrameworkUpdateCache reopened = new FrameworkUpdateCache(cacheDir)) {
+                assertFalse(hashesWithPartial.isEmpty());
+                for (final String partialHash : hashesWithPartial) {
+                    final Path part = reopened.path("object", partialHash, "part");
+                    assertTrue(Files.exists(part), "valid partial must be retained for " + partialHash);
+                    assertEquals(4096L, Files.size(part));
+                    assertFalse(Files.exists(reopened.path("object", partialHash, "verified")));
+                }
+            }
+
+            // Subsequent download resumes cleanly from retained partials.
+            resumeMode.set(true);
+            final ExecutorService resumeIo =
+                    RuntimeThreads.fixedLane(4, 64, RuntimeThreads.daemonThreads("resume-concurrent-io"));
+            try {
+                final var resumed = new FrameworkUpdateDownloader(cacheDir, src, release.verifier, resumeIo, timer)
+                        .download(release.candidate, release.context, install, ignored -> {})
+                        .get(10, TimeUnit.SECONDS);
+                for (final var expected : release.objectsByHash.entrySet()) {
+                    assertArrayEquals(
+                            expected.getValue(),
+                            Files.readAllBytes(resumed.objects().get(expected.getKey())));
+                }
+            } finally {
+                resumeIo.shutdownNow();
+                assertTrue(resumeIo.awaitTermination(5, TimeUnit.SECONDS));
+            }
+        } finally {
+            localServer.stop(0);
+            serverPool.shutdownNow();
+            poolIo.shutdownNow();
+            timer.shutdownNow();
+            assertTrue(timer.awaitTermination(5, TimeUnit.SECONDS));
+        }
+    }
+
+    @Test
+    void concurrentCacheEtagWritesDoNotCollideOnTempFile() throws Exception {
+        final Path cacheDir =
+                Files.createTempDirectory(temporary, "etag-concurrent-").resolve("cache");
+        final ExecutorService writers = Executors.newFixedThreadPool(4);
+        try (FrameworkUpdateCache cache = new FrameworkUpdateCache(cacheDir)) {
+            final int workers = 4;
+            final int perWorker = 20;
+            final CountDownLatch ready = new CountDownLatch(workers);
+            final CountDownLatch go = new CountDownLatch(1);
+            final List<java.util.concurrent.Future<?>> futures = new ArrayList<>();
+            final Map<String, String> expectedEtags = new java.util.concurrent.ConcurrentHashMap<>();
+            for (int w = 0; w < workers; w++) {
+                final int workerId = w;
+                futures.add(writers.submit(() -> {
+                    ready.countDown();
+                    assertTrue(go.await(5, TimeUnit.SECONDS));
+                    for (int i = 0; i < perWorker; i++) {
+                        final String hash = sha(
+                                ("etag-key-" + workerId + "-" + i).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                        final String etag = "\"w" + workerId + "-i" + i + "\"";
+                        cache.pin("object", hash);
+                        cache.preflight(64L);
+                        cache.etag(cache.path("object", hash, "etag"), etag);
+                        expectedEtags.put(hash, etag);
+                    }
+                    return null;
+                }));
+            }
+            assertTrue(ready.await(5, TimeUnit.SECONDS));
+            go.countDown();
+            for (final var future : futures) {
+                future.get(15, TimeUnit.SECONDS);
+            }
+            assertFalse(Files.exists(cacheDir.resolve("etag-writing")));
+            for (final var entry : expectedEtags.entrySet()) {
+                assertEquals(entry.getValue(), cache.etag(cache.path("object", entry.getKey(), "etag")));
+            }
+        } finally {
+            writers.shutdownNow();
+            assertTrue(writers.awaitTermination(5, TimeUnit.SECONDS));
+        }
+    }
+
+    private record MultiObjectRelease(
+            UpdateManifestVerifier verifier,
+            UpdateDiscovery.Candidate candidate,
+            UpdateVerificationContext context,
+            byte[] manifestBytes,
+            String manifestHash,
+            byte[] envelopeBytes,
+            String envelopeHash,
+            Map<String, byte[]> objectsByHash) {}
+
+    private static MultiObjectRelease buildMultiObjectRelease(
+            final Map<String, byte[]> payloadsByPath, final Map<String, byte[]> installedByPath) throws Exception {
+        final var pair = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
+        final var verifier = new UpdateManifestVerifier(Map.of("ephemeral", pair.getPublic()));
+        final List<UpdateManifestEntry> entries = new ArrayList<>();
+        final Map<String, byte[]> objectsByHash = new java.util.LinkedHashMap<>();
+        final Map<String, Integer> closureMap = new java.util.TreeMap<>();
+        for (final var item : payloadsByPath.entrySet()) {
+            final String hash = sha(item.getValue());
+            entries.add(new UpdateManifestEntry(item.getKey(), item.getValue().length, hash));
+            objectsByHash.put(hash, item.getValue());
+            closureMap.put(hash, item.getValue().length);
+        }
+        final byte[] manifestBytes = new UpdateManifest(
+                        1, "ephemeral", "2.0.0", "stable", 50, "a".repeat(40), "1.0.0", "windows-x64", entries)
+                .toCanonicalBytes();
+        final Signature sign = Signature.getInstance("Ed25519");
+        sign.initSign(pair.getPrivate());
+        sign.update(manifestBytes);
+        final byte[] envelopeBytes = UpdateFileSupport.JSON.writeValueAsBytes(UpdateFileSupport.JSON
+                .createObjectNode()
+                .put("format", UpdateManifestVerifier.SIGNATURE_FORMAT)
+                .put("schemaVersion", 1)
+                .put("algorithm", "Ed25519")
+                .put("keyId", "ephemeral")
+                .put("manifestSha256", sha(manifestBytes))
+                .put("signature", Base64.getEncoder().encodeToString(sign.sign())));
+        final ArrayNode closure = UpdateFileSupport.JSON.createArrayNode();
+        closureMap.forEach((h, n) -> closure.addObject().put("bytes", n).put("sha256", h));
+        final String closureHash = sha(UpdateFileSupport.JSON.writeValueAsBytes(closure));
+        final String manifestHash = sha(manifestBytes);
+        final String envelopeHash = sha(envelopeBytes);
+        final var capability = new UpdateIncrementalDiscovery(
+                "2.0.0",
+                "stable",
+                50,
+                "a".repeat(40),
+                new UpdateIncrementalDiscovery.Reference(manifestBytes.length, manifestHash),
+                new UpdateIncrementalDiscovery.Reference(envelopeBytes.length, envelopeHash),
+                closureHash);
+        final var candidate = new UpdateDiscovery.Candidate(
+                UpdateVersion.parseInstalled("2.0.0"),
+                "2.0.0",
+                OptionalLong.of(50),
+                Optional.empty(),
+                List.of(),
+                Optional.of("a".repeat(40)),
+                Optional.of(capability));
+        final Map<String, String> installedHashes = new java.util.LinkedHashMap<>();
+        for (final var item : installedByPath.entrySet()) {
+            installedHashes.put(item.getKey(), sha(item.getValue()));
+        }
+        final var context = new UpdateVerificationContext(
+                "2.0.0",
+                "stable",
+                50,
+                "a".repeat(40),
+                "1.0.0",
+                "windows-x64",
+                InstalledBuild.of("1.0.0", OptionalLong.of(49), "1.0.0"),
+                installedHashes);
+        return new MultiObjectRelease(
+                verifier, candidate, context, manifestBytes, manifestHash, envelopeBytes, envelopeHash, objectsByHash);
+    }
+
+    private static Path prepareInstallDir(final Path installDir, final Map<String, byte[]> files) throws IOException {
+        Files.createDirectories(installDir);
+        for (final var item : files.entrySet()) {
+            final Path target = installDir.resolve(item.getKey());
+            if (target.getParent() != null) Files.createDirectories(target.getParent());
+            Files.write(target, item.getValue());
+        }
+        return installDir;
+    }
+
+    private static void serveReleaseExchange(
+            final HttpExchange exchange,
+            final MultiObjectRelease release,
+            final boolean supportRange,
+            final java.util.function.BiConsumer<String, Long> onObjectServed)
+            throws IOException {
+        final String path = exchange.getRequestURI().getPath();
+        if (path.equals("/documents/" + release.manifestHash)) {
+            send(exchange, 200, release.manifestBytes);
+        } else if (path.equals("/documents/" + release.envelopeHash)) {
+            send(exchange, 200, release.envelopeBytes);
+        } else if (path.startsWith("/objects/") && path.endsWith("/payload")) {
+            final String hash = path.substring("/objects/".length(), path.length() - "/payload".length());
+            final byte[] body = release.objectsByHash.get(hash);
+            if (body == null) {
+                send(exchange, 404, new byte[0]);
+                return;
+            }
+            exchange.getResponseHeaders().set("ETag", "\"" + hash + "\"");
+            final String range = exchange.getRequestHeaders().getFirst("Range");
+            if (supportRange && range != null && range.startsWith("bytes=")) {
+                final String[] bounds = range.substring("bytes=".length()).split("-", 2);
+                final int start = Integer.parseInt(bounds[0]);
+                final int end = bounds[1].isEmpty() ? body.length - 1 : Integer.parseInt(bounds[1]);
+                final byte[] slice = Arrays.copyOfRange(body, start, end + 1);
+                if (onObjectServed != null) onObjectServed.accept(hash, (long) slice.length);
+                exchange.getResponseHeaders().set("Content-Range", "bytes " + start + "-" + end + "/" + body.length);
+                send(exchange, 206, slice);
+            } else {
+                if (onObjectServed != null) onObjectServed.accept(hash, (long) body.length);
+                send(exchange, 200, body);
+            }
+        } else {
+            send(exchange, 404, new byte[0]);
+        }
+    }
+
+    private static void assertMonotonicProgressInvariants(
+            final List<FrameworkUpdateDownloader.Progress> progress, final long expectedDownloadedBytes) {
+        long previousDownloaded = 0L;
+        long previousVerified = 0L;
+        for (final var p : progress) {
+            assertTrue(p.received() <= p.total(), "received <= total violated: " + p);
+            assertTrue(p.verified() <= p.received(), "verified <= received violated: " + p);
+            assertTrue(p.downloadReceived() <= p.downloadTotal(), "downloadReceived <= downloadTotal violated: " + p);
+            assertTrue(
+                    p.downloadTotal() == 0L || p.downloadTotal() == expectedDownloadedBytes,
+                    "downloadTotal must be 0 or final downloadedBytes: " + p);
+            assertTrue(
+                    p.downloadReceived() >= previousDownloaded,
+                    "downloadReceived must be monotonic: " + previousDownloaded + " -> " + p.downloadReceived());
+            assertTrue(
+                    p.taskVerified() >= previousVerified,
+                    "taskVerified must be monotonic: " + previousVerified + " -> " + p.taskVerified());
+            previousDownloaded = p.downloadReceived();
+            previousVerified = p.taskVerified();
+        }
+    }
+
+    private static byte[] buildMultiEntrySyntheticJar(final String marker, final int[] changedIndices)
+            throws IOException {
+        final var changedSet = new java.util.HashSet<Integer>();
+        for (final int index : changedIndices) changedSet.add(index);
+        final var out = new java.io.ByteArrayOutputStream();
+        try (var zip = new java.util.zip.ZipOutputStream(out)) {
+            zip.setLevel(java.util.zip.Deflater.NO_COMPRESSION);
+            for (int i = 0; i < 36; i++) {
+                final var entry = new java.util.zip.ZipEntry(String.format("dev/turboism/module/Class%02d.class", i));
+                entry.setTime(0L);
+                zip.putNextEntry(entry);
+                final byte[] body = new byte[16 * 1024];
+                Arrays.fill(body, (byte) (i + 1));
+                if (changedSet.contains(i)) {
+                    final byte[] tag = (marker + "-" + i).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                    System.arraycopy(tag, 0, body, 0, Math.min(tag.length, body.length));
+                }
+                zip.write(body);
+                zip.closeEntry();
+            }
+            final var versionEntry = new java.util.zip.ZipEntry("META-INF/turboism/framework-version.properties");
+            versionEntry.setTime(0L);
+            zip.putNextEntry(versionEntry);
+            zip.write(("version=" + marker + "\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            zip.closeEntry();
+        }
+        return out.toByteArray();
     }
 
     private static byte[] buildSyntheticJar(final String marker) throws IOException {

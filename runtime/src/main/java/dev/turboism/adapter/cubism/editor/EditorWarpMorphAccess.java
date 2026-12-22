@@ -33,7 +33,7 @@ final class EditorWarpMorphAccess {
         final var input = controls == null ? null : List.copyOf(controls);
         if (opacity != null && (!Float.isFinite(opacity) || opacity < 0f || opacity > 1f))
             throw new IllegalArgumentException("invalid Warp opacity morph");
-        if (!Float.isFinite(key) || key == 0f) throw new IllegalArgumentException("nonzero morph key required");
+        if (!Float.isFinite(key)) throw new IllegalArgumentException("finite morph key required");
         EditorHostThread.dispatch("create Warp morph", () -> {
             requireTransaction.run();
             Object source = currentSource.get();
@@ -67,7 +67,7 @@ final class EditorWarpMorphAccess {
                             before.targetSet,
                             parameter.source(),
                             key))) throw new IllegalArgumentException("Warp morph parameter already has a key");
-            var undo = new EditorArtMeshMorphUndo(resolver, before.forms, before.targetSet, current, refresh);
+            var undo = new EditorArtMeshMorphUndo(resolver, source, before.forms, before.targetSet, current, refresh);
             Object[] created = new Object[1];
             Runnable unchanged = () -> {
                 if (!before.same(read.get())) throw new IllegalStateException("Warp morph state changed");
@@ -108,6 +108,7 @@ final class EditorWarpMorphAccess {
                             resolver.invoke("cubism.editor-model.warp-form.set-positions", form, values);
                         }
                         resolver.invoke("cubism.editor-model.deformer-form.set-opacity", form, targetOpacity);
+                        ExtendedInterpolationSync.rebuild(resolver, source);
                         // Verification reads stored forms and targets, not evaluated instances.
                         // Coalesce the expensive whole-model setup at the root commit.
                         // The Undo listener retains its immediate refresh for history replay.

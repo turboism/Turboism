@@ -225,18 +225,7 @@ class EditorWarpMorphTransactionTest {
     }
 
     @ParameterizedTest
-    @ValueSource(
-            strings = {
-                "snapshot",
-                "listener",
-                "root",
-                "duplicate",
-                "ordinary",
-                "range",
-                "constraints",
-                "locked",
-                "extended"
-            })
+    @ValueSource(strings = {"snapshot", "listener", "root", "duplicate", "locked", "extended"})
     void admissionRejectsWithoutNativeMutation(String fault) throws Exception {
         edt(f -> {
             switch (fault) {
@@ -244,9 +233,6 @@ class EditorWarpMorphTransactionTest {
                 case "listener" -> f.rejectListener = true;
                 case "root" -> f.rejectRoot = true;
                 case "duplicate" -> f.createWarpOpacity("m", 1, 0);
-                case "ordinary" -> f.source.grid.bindings.add(new EditorArtMeshMorphFixture.Definition("axis", false));
-                case "range" -> f.model.parameters.get(2).defaultValue = .5f;
-                case "constraints" -> f.source.targets.constraints.entries.add(new Object());
                 case "locked" -> f.source.locked = true;
                 case "extended" -> f.source.extended = new Object();
             }
@@ -372,6 +358,98 @@ class EditorWarpMorphTransactionTest {
                 assertTrue(removed.get());
                 assertEquals(before, f.history());
             });
+    }
+
+    @Test
+    void boundWarpDeformerResolvesDefaultBaseCellAndPreservesOrdinaryForms() throws Exception {
+        final Throwable[] failure = new Throwable[1];
+        SwingUtilities.invokeAndWait(() -> {
+            final var f = new EditorArtMeshMorphFixture();
+            f.boundWarp();
+            try {
+                final var before = f.warpState();
+                assertEquals("f4", before.baseGuid);
+                assertEquals(9, before.ordinaryGuids.size());
+
+                final var controls = java.util.List.of(
+                        new dev.turboism.sdk.cubism.model.Point2(10, 20),
+                        new dev.turboism.sdk.cubism.model.Point2(30, 40),
+                        new dev.turboism.sdk.cubism.model.Point2(50, 60),
+                        new dev.turboism.sdk.cubism.model.Point2(70, 80));
+
+                assertEquals(
+                        COMMITTED,
+                        f.transaction(() -> {
+                                    EditorWarpMorphAccess.create(
+                                            f.resolver,
+                                            new dev.turboism.sdk.cubism.id.DeformerId("warp"),
+                                            () -> f.currentSource,
+                                            f.model,
+                                            f.model,
+                                            new dev.turboism.sdk.cubism.id.ParameterId("Paramm"),
+                                            1f,
+                                            null,
+                                            controls,
+                                            () -> {},
+                                            () -> f.coordinator.isCreatedTargetRestored(f.binding, f.source),
+                                            c -> f.coordinator.mutate(f.binding, c),
+                                            f::refreshNative);
+                                    f.createWarpOpacity("n", 1f, .25f);
+                                })
+                                .outcome());
+
+                final var after = f.warpState();
+                assertTrue(before.protectedSame(after));
+                assertEquals("f4", after.baseGuid);
+                assertEquals(2, after.keys.size());
+                assertEquals(11, after.formRefs.size());
+
+                f.undo();
+                assertTrue(before.sameValues(f.warpState()));
+            } catch (Throwable t) {
+                failure[0] = t;
+            } finally {
+                EditorArtMeshMorphFixture.CURRENT.remove();
+            }
+        });
+        if (failure[0] != null) throw new AssertionError(failure[0]);
+    }
+
+    @Test
+    void warpMorphPreservesConstraintsSyncsExtendedInterpolationAndSupportsRepeatNonZeroDefault() throws Exception {
+        edt(f -> {
+            final var constraint = new Object();
+            f.source.targets.constraints.entries.add(constraint);
+            final var ext = new EditorArtMeshMorphFixture.Extended();
+            f.source.extensions.add(ext);
+            final var param = f.model.parameters.get(2);
+            param.repeat = true;
+            param.minimum = -1f;
+            param.defaultValue = .5f;
+            param.maximum = 2f;
+
+            assertThrows(IllegalArgumentException.class, () -> f.createWarpOpacity("m", .5f, .4f));
+            assertEquals(0, f.mutations);
+
+            final var before = f.warpState();
+            assertEquals(
+                    COMMITTED,
+                    f.transaction(() -> f.createWarpOpacity("m", 0f, .4f)).outcome());
+            assertEquals(java.util.List.of(constraint), f.source.targets.constraints.entries);
+            assertEquals(1, ext.undoRecorded);
+            assertEquals(1, ext.setupCalls);
+            assertEquals(1, ext.updateCalls);
+
+            final var snap = f.warpState().snapshot(new dev.turboism.sdk.cubism.id.DeformerId("warp"));
+            assertEquals(1, snap.keys().size());
+            assertEquals(0f, snap.keys().get(0).keyValue());
+            assertEquals(.4f, snap.keys().get(0).form().opacity());
+
+            f.undo();
+            assertEquals(1, ext.undoApplied);
+            assertEquals(2, ext.setupCalls);
+            assertTrue(before.sameValues(f.warpState()));
+        });
     }
 
     private static java.util.stream.Stream<String> reviewedVersions() {

@@ -50,7 +50,20 @@ final class OptimizationPresetTest {
 
         final Map<String, Boolean> heavy = OptimizationPreset.HEAVY_EDITING.flags();
         assertEquals(persistedCount, heavy.size());
-        assertTrue(heavy.values().stream().allMatch(Boolean::booleanValue));
+        final java.util.Set<Optimization> expectedHeavyOff = java.util.Set.of(
+                OptimizationCatalog.UNIFORM_LOCATION_CACHE,
+                OptimizationCatalog.TEXTURE_UPLOAD_PREPARATION,
+                OptimizationCatalog.FLOAT_ARRAY_PARSE_CACHE,
+                OptimizationCatalog.IMAGE_ARCHIVE_REUSE);
+        for (final Optimization optimization : OptimizationCatalog.persisted()) {
+            assertEquals(
+                    !expectedHeavyOff.contains(optimization),
+                    heavy.get(optimization.key()),
+                    "HEAVY_EDITING flag for " + optimization.key());
+        }
+        assertTrue(heavy.get(OptimizationCatalog.UPLOAD_ELISION.key()));
+        assertTrue(heavy.get(OptimizationCatalog.MODEL_OPEN_ACCELERATION.key()));
+        assertTrue(heavy.get(OptimizationCatalog.RUNTIME_EXPORT_ACCELERATION.key()));
     }
 
     @Test
@@ -67,6 +80,13 @@ final class OptimizationPresetTest {
                     OptimizationPreset.CUSTOM,
                     OptimizationPreset.detect(mutatedBalanced),
                     "Flipping " + optimization.key() + " from BALANCED must resolve to CUSTOM");
+
+            final Map<String, Boolean> mutatedHeavy = new LinkedHashMap<>(OptimizationPreset.HEAVY_EDITING.flags());
+            mutatedHeavy.put(optimization.key(), !mutatedHeavy.get(optimization.key()));
+            assertEquals(
+                    OptimizationPreset.CUSTOM,
+                    OptimizationPreset.detect(mutatedHeavy),
+                    "Flipping " + optimization.key() + " from HEAVY_EDITING must resolve to CUSTOM");
         }
     }
 
@@ -106,8 +126,15 @@ final class OptimizationPresetTest {
 
             OptimizationPreset.HEAVY_EDITING.apply(service);
             assertEquals(OptimizationPreset.HEAVY_EDITING, OptimizationPreset.detect(service));
+            assertTrue(service.enabled(OptimizationCatalog.UPLOAD_ELISION.key()));
+            assertTrue(service.enabled(OptimizationCatalog.MODEL_OPEN_ACCELERATION.key()));
+            assertTrue(service.enabled(OptimizationCatalog.RUNTIME_EXPORT_ACCELERATION.key()));
             assertTrue(service.enabled(OptimizationCatalog.INCREMENTAL_UPDATE.key()));
             assertTrue(service.enabled(OptimizationCatalog.ASYNC_READBACK.key()));
+            assertFalse(service.enabled(OptimizationCatalog.UNIFORM_LOCATION_CACHE.key()));
+            assertFalse(service.enabled(OptimizationCatalog.TEXTURE_UPLOAD_PREPARATION.key()));
+            assertFalse(service.enabled(OptimizationCatalog.FLOAT_ARRAY_PARSE_CACHE.key()));
+            assertFalse(service.enabled(OptimizationCatalog.IMAGE_ARCHIVE_REUSE.key()));
 
             OptimizationPreset.OFF.apply(service);
             assertEquals(OptimizationPreset.OFF, OptimizationPreset.detect(service));

@@ -5,6 +5,7 @@ import dev.turboism.internal.core.CoreUpdateService;
 import dev.turboism.internal.core.ShellHandle;
 import dev.turboism.internal.core.ShellServices;
 import dev.turboism.pluginmanagement.PluginAutoUpdateControl;
+import dev.turboism.runtime.exec.RuntimeThreads;
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.cubism.backup.EditorAutoBackupService;
 import dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService;
@@ -20,6 +21,8 @@ import dev.turboism.sdk.ui.settings.SettingsContribution;
 import dev.turboism.sdk.ui.toolbar.MainToolbarRegistry;
 import dev.turboism.shell.service.MainToolbarHomeEntryService;
 import java.util.Optional;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 
@@ -46,6 +49,7 @@ public final class CoreShell implements ShellHandle {
     private UpdateWindows updateWindows;
     private SettingsWindows settingsWindows;
     private PluginManagementWindows pluginWindows;
+    private ExecutorService pluginOperationExecutor;
     private volatile boolean closed;
     private final AtomicLong updateUiGeneration = new AtomicLong();
     private final AtomicLong pluginUpdateUiGeneration = new AtomicLong();
@@ -82,6 +86,9 @@ public final class CoreShell implements ShellHandle {
                 .orElseGet(FileChooserHistoryService::unavailable);
         this.plugins = services.plugins();
         this.closed = false;
+        this.pluginOperationExecutor =
+                RuntimeThreads.serialLane(RuntimeThreads.daemonThreadsWithFixedName("turboism-shell-plugin-op"));
+        context.disposableScope().register(pluginOperationExecutor::shutdownNow);
         this.homeEntryService = new MainToolbarHomeEntryService(
                 context.services().find(UiHostCapabilityService.class).orElseGet(UiHostCapabilityService::unavailable),
                 context.services().find(MainToolbarRegistry.class).orElseGet(MainToolbarRegistry::unavailable),
@@ -402,6 +409,10 @@ public final class CoreShell implements ShellHandle {
             historyProviderRegistration.unregister();
             historyProviderRegistration = null;
         }
+        final ExecutorService opExecutor = pluginOperationExecutor;
+        if (opExecutor != null) {
+            opExecutor.shutdownNow();
+        }
         // Release shell-owned windows immediately so timers and executors stop with the handle.
         // ShellWindowHost.close() is idempotent across both this path and disposableScope().
         final ShellWindowHost host = windowHost;
@@ -424,6 +435,11 @@ public final class CoreShell implements ShellHandle {
     /** Test seam: returns the shared shell window lifecycle host, or {@code null} before {@link #start}. */
     ShellWindowHost windowHost() {
         return windowHost;
+    }
+
+    /** Test seam: reports whether the plugin operation serial lane executor has been shut down. */
+    boolean pluginOperationExecutorShutdown() {
+        return pluginOperationExecutor != null && pluginOperationExecutor.isShutdown();
     }
 
     /** Test seam: returns the info window family owned by this shell. */
@@ -855,12 +871,32 @@ public final class CoreShell implements ShellHandle {
     }
 
     private void runOperation(final java.util.function.Supplier<CorePluginManagement.OperationResult> operation) {
+        final ExecutorService executor = pluginOperationExecutor;
+        if (closed || executor == null) {
+            return;
+        }
         try {
-            completeOperation(operation.get());
-        } catch (RuntimeException failure) {
-            completeOperation(CorePluginManagement.OperationResult.rejected(
-                    "PLUGIN_OPERATION_FAILED",
-                    localized("plugins.operation-failed", "Plugin operation failed safely.")));
+            executor.execute(() -> {
+                if (closed) {
+                    return;
+                }
+                CorePluginManagement.OperationResult result;
+                try {
+                    result = operation.get();
+                } catch (RuntimeException failure) {
+                    result = CorePluginManagement.OperationResult.rejected(
+                            "PLUGIN_OPERATION_FAILED",
+                            localized("plugins.operation-failed", "Plugin operation failed safely."));
+                }
+                final CorePluginManagement.OperationResult finalResult = result;
+                CoreDialogs.onEdt(() -> {
+                    if (!closed) {
+                        completeOperation(finalResult);
+                    }
+                });
+            });
+        } catch (RejectedExecutionException rejected) {
+            // Shell teardown already shut down the executor.
         }
     }
 

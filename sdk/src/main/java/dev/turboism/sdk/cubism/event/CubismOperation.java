@@ -146,7 +146,11 @@ public enum CubismOperation {
     /** Moves a deformer's whole form to a new position. */
     MOVE_DEFORMER("cubism.model.deformer.move"),
     /** Changes an ArtMesh color. */
-    SET_DRAWABLE_COLOR("cubism.model.art-mesh.set-color");
+    SET_DRAWABLE_COLOR("cubism.model.art-mesh.set-color"),
+    /** Creates an absolute transform blend key on a Rotation Deformer. */
+    CREATE_ROTATION_MORPH_KEYFORM("cubism.model.rotation-deformer.morph-keyform.create"),
+    /** Creates an absolute opacity blend key on a Rotation Deformer. */
+    CREATE_ROTATION_OPACITY_MORPH_KEYFORM("cubism.model.rotation-deformer.opacity-morph-keyform.create");
 
     private final String id;
 
