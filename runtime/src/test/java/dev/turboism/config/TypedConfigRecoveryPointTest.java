@@ -388,9 +388,12 @@ class TypedConfigRecoveryPointTest {
         store.writeAtomic(DOCUMENT, before);
         final Path point = store.recordRecoveryPoint(DOCUMENT, before);
         store.writeAtomic(DOCUMENT, document(2, 8, "enabled", "true"));
+        final java.nio.file.attribute.FileTime writtenTime = Files.getLastModifiedTime(root.resolve(DOCUMENT));
         final byte[] recovered = Files.readAllBytes(point);
 
         Files.write(root.resolve(DOCUMENT), recovered);
+        // Pin mtime to exercise coarse-tick filesystems where equal-size overwrites share one tick.
+        Files.setLastModifiedTime(root.resolve(DOCUMENT), writtenTime);
 
         final StoredDocument restored = store.read(DOCUMENT).orElseThrow();
         assertEquals(1, restored.schemaVersion());
