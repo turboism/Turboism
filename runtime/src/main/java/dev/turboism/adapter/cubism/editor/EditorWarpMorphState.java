@@ -16,7 +16,9 @@ final class EditorWarpMorphState {
     final int rows, columns;
     final boolean quad;
     final String sourceGuid, baseGuid;
-    final List<Object> extensions, formRefs, targetRefs;
+    final List<Object> extensions, bindingRefs, constraintEntries, formRefs, targetRefs;
+    final Set<String> boundParameterGuids, ordinaryGuids;
+    final Map<String, Object> ordinaryFormRefs;
     final Map<String, Stored> stored;
     final Map<String, Parameter> parameters;
     final List<Key> keys;
@@ -57,8 +59,6 @@ final class EditorWarpMorphState {
             throw unsupported();
         parent = call(r, "cubism.editor-model.parameter-controllable-source.target-deformer-source", source);
         extensions = list(call(r, "cubism.editor-model.parameter-controllable-source.extensions", source));
-        for (Object extension : extensions)
-            if (r.isInstance("cubism.editor-model.extended-interpolation.class", extension)) throw unsupported();
         sourceGuid = guid(r, call(r, "cubism.editor-model.deformer-source.guid", source));
         rows = integer(call(r, "cubism.editor-model.warp-source.row", source));
         columns = integer(call(r, "cubism.editor-model.warp-source.col", source));
@@ -66,7 +66,14 @@ final class EditorWarpMorphState {
         long count = ((long) rows + 1) * ((long) columns + 1);
         if (rows < 1 || columns < 1 || count > 1_000_000) throw unsupported();
         grid = call(r, "cubism.editor-model.parameter-controllable.keyform-grid", source);
-        if (!list(call(r, "cubism.editor-model.keyform-grid.bindings", grid)).isEmpty()) throw unsupported();
+        bindingRefs = list(call(r, "cubism.editor-model.keyform-grid.bindings", grid));
+        var defaultByBinding =
+                EditorMorphGridSupport.defaultByBinding(r, bindingRefs, EditorWarpMorphState::unsupported);
+        var boundParams = new HashSet<String>();
+        for (Object binding : bindingRefs) {
+            boundParams.add(guid(r, call(r, "cubism.editor-model.keyform-binding.parameter-guid", binding)));
+        }
+        boundParameterGuids = Set.copyOf(boundParams);
         forms = call(r, "cubism.editor-model.warp-source.keyforms", source);
         targetSet = call(r, "cubism.editor-model.parameter-controllable.morph-target-set", source);
         if (call(r, "cubism.editor-model.morph-target-set.owner", targetSet) != source) throw unsupported();
@@ -75,16 +82,17 @@ final class EditorWarpMorphState {
                 || !Boolean.FALSE.equals(call(r, "cubism.editor-model.native-list.immutable", targets)))
             throw unsupported();
         constraints = call(r, "cubism.editor-model.morph-target-set.constraints", targetSet);
-        if (!list(call(r, "cubism.editor-model.morph-constraints.entries", constraints))
-                .isEmpty()) throw unsupported();
+        constraintEntries = list(call(r, "cubism.editor-model.morph-constraints.entries", constraints));
         formRefs = list(forms);
         targetRefs = list(targets);
         if (formRefs.isEmpty() || formRefs.size() > 1_000_000 / count) throw unsupported();
         var formMap = new LinkedHashMap<String, Stored>();
+        var ordinaryForms = new LinkedHashMap<String, Object>();
         String base = null;
         for (Object form : formRefs) {
             if (call(r, "cubism.editor-history.semantic.deformer-form.source", form) != source) throw unsupported();
-            String id = formGuid(r, call(r, "cubism.editor-history.semantic.form.guid", form));
+            Object formGuidObj = call(r, "cubism.editor-history.semantic.form.guid", form);
+            String id = formGuid(r, formGuidObj);
             Object raw = call(r, "cubism.editor-model.warp-form.positions", form);
             if (!(raw instanceof float[] values) || values.length != count * 2) throw unsupported();
             var points = new ArrayList<Point2>();
@@ -97,21 +105,29 @@ final class EditorWarpMorphState {
                     nullableText(call(r, "cubism.editor-model.form.name", form)),
                     nullableText(call(r, "cubism.editor-model.form.notes", form)));
             formMap.putIfAbsent(id, state);
-            var cells = list(call(
-                    r,
-                    "cubism.editor-history.semantic.keyform-grid.forms-for-guid",
-                    grid,
-                    call(r, "cubism.editor-history.semantic.form.guid", form)));
+            var cells = list(call(r, "cubism.editor-history.semantic.keyform-grid.forms-for-guid", grid, formGuidObj));
             if (!cells.isEmpty()) {
-                if (base != null || cells.size() != 1) throw unsupported();
-                var access = call(r, "cubism.editor-history.semantic.keyform-on-grid.access-key", cells.get(0));
-                if (!list(call(r, "cubism.editor-history.semantic.keyform-access-key.coordinates", access))
-                        .isEmpty()) throw unsupported();
-                base = id;
+                ordinaryForms.putIfAbsent(id, form);
+                if (bindingRefs.isEmpty()) {
+                    if (base != null || cells.size() != 1) throw unsupported();
+                    if (!EditorMorphGridSupport.isDefaultGridRow(
+                            r, cells.get(0), defaultByBinding, EditorWarpMorphState::unsupported)) throw unsupported();
+                    base = id;
+                } else {
+                    for (Object cell : cells) {
+                        if (EditorMorphGridSupport.isDefaultGridRow(
+                                r, cell, defaultByBinding, EditorWarpMorphState::unsupported)) {
+                            if (base != null && !base.equals(id)) throw unsupported();
+                            base = id;
+                        }
+                    }
+                }
             }
         }
         if (base == null) throw unsupported();
         baseGuid = base;
+        ordinaryGuids = Set.copyOf(ordinaryForms.keySet());
+        ordinaryFormRefs = Map.copyOf(ordinaryForms);
         stored = Map.copyOf(formMap);
         var ps = new LinkedHashMap<String, Parameter>();
         for (Object p : list(call(
@@ -152,15 +168,19 @@ final class EditorWarpMorphState {
     Parameter parameter(String guid) {
         Parameter p = parameters.get(guid);
         if (p == null) throw new NoSuchElementException("morph parameter GUID does not exist");
-        if (!p.morph || p.repeat || p.def != 0f || p.min > 0f || p.max < 0f || p.min == p.max || p.epsilon < 0f)
-            throw unsupported();
+        if (!p.morph
+                || p.min >= p.max
+                || p.def < p.min
+                || p.def > p.max
+                || p.epsilon < 0f
+                || p.epsilon >= (p.max - p.min)
+                || boundParameterGuids.contains(guid)) throw unsupported();
         return p;
     }
 
     void validate() {
         if (formRefs.size() != stored.size()) throw unsupported();
-        var forms = new HashSet<String>();
-        forms.add(baseGuid);
+        var forms = new HashSet<String>(ordinaryGuids);
         var params = new HashMap<String, List<Float>>();
         for (Key key : keys) {
             Parameter p = parameter(key.parameterGuid);
@@ -186,22 +206,28 @@ final class EditorWarpMorphState {
     }
 
     boolean protectedSame(EditorWarpMorphState other) {
-        return source == other.source
-                && parent == other.parent
-                && grid == other.grid
-                && forms == other.forms
-                && targets == other.targets
-                && targetSet == other.targetSet
-                && constraints == other.constraints
-                && rows == other.rows
-                && columns == other.columns
-                && quad == other.quad
-                && sourceGuid.equals(other.sourceGuid)
-                && baseGuid.equals(other.baseGuid)
-                && identities(extensions, other.extensions)
-                && parameters.equals(other.parameters)
-                && stored.get(baseGuid).equals(other.stored.get(baseGuid))
-                && formRefs.get(0) == other.formRefs.get(0);
+        if (source != other.source
+                || parent != other.parent
+                || grid != other.grid
+                || forms != other.forms
+                || targets != other.targets
+                || targetSet != other.targetSet
+                || constraints != other.constraints
+                || rows != other.rows
+                || columns != other.columns
+                || quad != other.quad
+                || !sourceGuid.equals(other.sourceGuid)
+                || !baseGuid.equals(other.baseGuid)
+                || !ordinaryGuids.equals(other.ordinaryGuids)
+                || !identities(extensions, other.extensions)
+                || !identities(bindingRefs, other.bindingRefs)
+                || !identities(constraintEntries, other.constraintEntries)
+                || !parameters.equals(other.parameters)) return false;
+        for (String oid : ordinaryGuids) {
+            if (ordinaryFormRefs.get(oid) != other.ordinaryFormRefs.get(oid)
+                    || !stored.get(oid).equals(other.stored.get(oid))) return false;
+        }
+        return true;
     }
 
     boolean sameValues(EditorWarpMorphState other) {
@@ -240,8 +266,8 @@ final class EditorWarpMorphState {
     }
 
     static void validateKey(float key, Parameter p) {
-        if (!Float.isFinite(key) || Math.abs(key) <= p.epsilon || key < p.min || key > p.max)
-            throw new IllegalArgumentException("morph key outside range or too close to zero");
+        if (!Float.isFinite(key) || Math.abs(key - p.def) <= p.epsilon || key < p.min || key > p.max)
+            throw new IllegalArgumentException("morph key outside range or too close to default value");
     }
 
     record Key(String parameterGuid, float value, String formGuid) {}

@@ -801,6 +801,30 @@ final class SessionRotationDeformer implements RotationDeformer {
     }
 
     @Override
+    public dev.turboism.sdk.cubism.model.RotationEvaluationSnapshot evaluationSnapshot() {
+        return host.guarded(generation, delegate::evaluationSnapshot);
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.model.RotationMorphSnapshot morphSnapshot() {
+        return host.guarded(generation, delegate::morphSnapshot);
+    }
+
+    @Override
+    public void createOpacityMorphKeyform(
+            final dev.turboism.sdk.cubism.id.ParameterId parameter, final float key, final float opacity) {
+        host.guardedVoid(generation, () -> delegate.createOpacityMorphKeyform(parameter, key, opacity));
+    }
+
+    @Override
+    public void createMorphKeyform(
+            final dev.turboism.sdk.cubism.id.ParameterId parameter,
+            final float key,
+            final RotationDeformerForm absoluteForm) {
+        host.guardedVoid(generation, () -> delegate.createMorphKeyform(parameter, key, absoluteForm));
+    }
+
+    @Override
     public void setOrdinaryKeyformForms(
             dev.turboism.sdk.cubism.model.RotationAuthoringSnapshot expected,
             List<dev.turboism.sdk.cubism.model.RotationKeyformForm> edits) {

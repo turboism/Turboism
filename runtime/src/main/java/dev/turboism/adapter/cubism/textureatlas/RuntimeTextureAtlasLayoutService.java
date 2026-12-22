@@ -216,7 +216,7 @@ public final class RuntimeTextureAtlasLayoutService
             if (!completeAtlas) return Optional.of("Polygon pages require a complete-atlas target.");
             return validatePolygonPages(state, plan);
         }
-        if (completeAtlas && plan.scale() != 1D) {
+        if (completeAtlas && !constraints.allowScaling() && plan.scale() != 1D) {
             return Optional.of("Complete-atlas authoring does not support scaled plans.");
         }
         if (!completeAtlas) {
@@ -253,13 +253,17 @@ public final class RuntimeTextureAtlasLayoutService
             placements.add(placement.textureId());
             final TextureAtlasLayoutItem item = items.get(placement.textureId());
             if (item == null) return Optional.of("The plan contains an unknown texture ID.");
-            final boolean rotationAllowed = !completeAtlas && constraints.allowRotation();
-            final double width = Math.ceil((placement.rotated() ? item.height() : item.width()) * plan.scale());
-            final double height = Math.ceil((placement.rotated() ? item.width() : item.height()) * plan.scale());
-            if ((placement.rotated() && !rotationAllowed)
-                    || placement.width() != width
-                    || placement.height() != height) {
+            final boolean rotationAllowed = constraints.allowRotation();
+            if (placement.rotated() && !rotationAllowed) {
                 return Optional.of("The plan's rotation or scaled dimensions do not match the issued input.");
+            }
+            final boolean perPlacementScaling = completeAtlas && constraints.allowScaling() && plan.scale() == 1D;
+            if (!perPlacementScaling) {
+                final double width = Math.ceil((placement.rotated() ? item.height() : item.width()) * plan.scale());
+                final double height = Math.ceil((placement.rotated() ? item.width() : item.height()) * plan.scale());
+                if (placement.width() != width || placement.height() != height) {
+                    return Optional.of("The plan's rotation or scaled dimensions do not match the issued input.");
+                }
             }
             if (placement.x() < constraints.edgeMargin()
                     || placement.y() < constraints.edgeMargin()

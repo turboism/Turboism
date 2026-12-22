@@ -255,8 +255,12 @@ class CompleteCubismModelReadApiContractTest {
                 "replaceForm",
                 "setBaseAngle",
                 "authoringSnapshot",
+                "evaluationSnapshot",
                 "setOrdinaryKeyformForms",
-                "setOrdinaryKeyformValues");
+                "setOrdinaryKeyformValues",
+                "morphSnapshot",
+                "createOpacityMorphKeyform",
+                "createMorphKeyform");
         assertMethods(
                 Glue.class,
                 "drawableA",

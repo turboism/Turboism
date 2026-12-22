@@ -37,4 +37,36 @@ public interface RotationDeformer extends Deformer {
             RotationAuthoringSnapshot expected, java.util.List<RotationKeyformValues> edits) {
         throw new UnsupportedOperationException("Stored Rotation value editing is unavailable.");
     }
+
+    /** Detached evaluated Rotation Deformer transforms at the current pose. */
+    @CubismEditor(from = "5.0.00")
+    default RotationEvaluationSnapshot evaluationSnapshot() {
+        throw new UnsupportedOperationException("evaluated Rotation reads are unavailable");
+    }
+
+    /** Detached Rotation Deformer geometry and opacity blend shapes. */
+    @CubismEditor(from = "5.0.00")
+    default RotationMorphSnapshot morphSnapshot() {
+        throw new UnsupportedOperationException("Rotation morph reads are unavailable");
+    }
+
+    /**
+     * Creates one absolute opacity key for a BlendShape parameter on this Rotation Deformer.
+     * The operation participates in the active authoring transaction and its Undo group.
+     */
+    @CubismEditor(from = "5.0.00")
+    default void createOpacityMorphKeyform(
+            dev.turboism.sdk.cubism.id.ParameterId parameterId, float keyValue, float absoluteOpacity) {
+        throw new UnsupportedOperationException("Rotation opacity morph creation is unavailable");
+    }
+
+    /**
+     * Creates an absolute Rotation Deformer transform blend key for a BlendShape parameter.
+     * The operation participates in the active authoring transaction and its Undo group.
+     */
+    @CubismEditor(from = "5.0.00")
+    default void createMorphKeyform(
+            dev.turboism.sdk.cubism.id.ParameterId parameterId, float keyValue, RotationDeformerForm absoluteForm) {
+        throw new UnsupportedOperationException("Rotation morph creation is unavailable");
+    }
 }

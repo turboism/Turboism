@@ -207,31 +207,14 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
     private Form resolveDefaultGridForm(List<Form> ordinary, Map<String, Object> nativeByGuid) {
         try {
             Object grid = call(GRID, source);
-            var defaultByBinding = new IdentityHashMap<Object, Float>();
-            for (Object binding : list(call(BINDINGS, grid))) {
-                Object param = call(BINDING_PARAMETER, binding);
-                defaultByBinding.put(binding, number(call(DEFAULT, param)));
-            }
+            var defaultByBinding = EditorMorphGridSupport.defaultByBinding(
+                    resolver, list(call(BINDINGS, grid)), NativeBlendShapeBridge::unavailable);
             for (Form candidate : ordinary) {
                 Object nativeForm = nativeByGuid.get(candidate.formGuid());
                 Object formGuidObj = call(SEMANTIC_FORM_GUID, nativeForm);
                 for (Object row : list(call(GRID_FORMS_FOR_GUID, grid, formGuidObj))) {
-                    Object accessKey = call(GRID_ACCESS_KEY, row);
-                    var coords = list(call(GRID_COORDINATES, accessKey));
-                    if (coords.isEmpty()) {
-                        return candidate;
-                    }
-                    boolean allDefault = true;
-                    for (Object coord : coords) {
-                        Object binding = call(GRID_COORD_BINDING, coord);
-                        Float defVal = defaultByBinding.get(binding);
-                        if (defVal == null
-                                || Math.abs(number(call(GRID_COORD_VALUE, coord)) - defVal) > COORD_TOLERANCE) {
-                            allDefault = false;
-                            break;
-                        }
-                    }
-                    if (allDefault) {
+                    if (EditorMorphGridSupport.isDefaultGridRow(
+                            resolver, row, defaultByBinding, NativeBlendShapeBridge::unavailable)) {
                         return candidate;
                     }
                 }
@@ -247,10 +230,11 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
         List<Float> input = List.copyOf(keys);
         EditorHostThread.dispatch(LABEL, () -> {
             admitDomain();
-            if (input.size() < COMPONENTS
-                    || input.size() > MAX_KEYS
-                    || Collections.frequency(input, ZERO) != SINGLE_ENTRY) {
-                throw invalid("bind requires 2..64 keys including exactly one 0.0 key");
+            float defaultValue = number(call(DEFAULT, parameter));
+            long defaultCount =
+                    input.stream().filter(key -> key == defaultValue).count();
+            if (input.size() < COMPONENTS || input.size() > MAX_KEYS || defaultCount != SINGLE_ENTRY) {
+                throw invalid("bind requires 2..64 keys including exactly one default key (" + defaultValue + ")");
             }
             var before = read();
             String guid = parameterGuid();
@@ -268,7 +252,7 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
                 seen.add(key);
             }
             var added = input.stream()
-                    .filter(key -> key != ZERO)
+                    .filter(key -> key != defaultValue)
                     .filter(key -> existingForGuid.stream().noneMatch(e -> Math.abs(e - key) <= snapEpsilon))
                     .sorted()
                     .toList();
@@ -334,8 +318,7 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
         Objects.requireNonNull(geometry);
         EditorHostThread.dispatch(LABEL, () -> {
             admitDomain();
-            validateKey(key);
-            if (key == ZERO) throw invalid();
+            validateNonDefaultKey(key);
             Snapshot before = read();
             Key selected = before.keys().stream()
                     .filter(k -> k.parameterGuid().equals(parameterGuid()) && k.value() == key)
@@ -361,8 +344,7 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
         if (!Float.isFinite(opacity) || opacity < ZERO || opacity > MAX_OPACITY) throw invalid();
         EditorHostThread.dispatch(LABEL, () -> {
             admitDomain();
-            validateKey(key);
-            if (key == ZERO) throw invalid();
+            validateNonDefaultKey(key);
             Snapshot before = read();
             Key selected = before.keys().stream()
                     .filter(k -> k.parameterGuid().equals(parameterGuid()) && k.value() == key)
@@ -442,7 +424,7 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
 
     private void write(Snapshot before, Runnable mutation, java.util.function.BooleanSupplier applied) {
         var undo = new EditorArtMeshMorphUndo(
-                resolver, call(formsAlias(), source), call(TARGET_SET, source), current, this::refresh);
+                resolver, source, call(formsAlias(), source), call(TARGET_SET, source), current, this::refresh);
         writer.apply(EditorAuthoringWrite.of(OPERATION, LABEL)
                 .subject(target.id())
                 .admit((edit, label) -> {
@@ -453,6 +435,7 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
                     admitDomain();
                     if (!read().equals(before)) throw new IllegalStateException(STALE);
                     mutation.run();
+                    ExtendedInterpolationSync.rebuild(resolver, source);
                     coordinator.evaluateStoredSource(binding.get(), modelSource, () -> call(UPDATE, modelSource));
                 })
                 .verifyApplied(applied)
@@ -473,11 +456,12 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
         if (!Boolean.TRUE.equals(call(MORPH, parameter))) {
             throw unavailable("Parameter is not a BlendShape morph target: " + parameterId.value());
         }
-        if (!Boolean.FALSE.equals(call(REPEAT, parameter))) {
-            throw unavailable("Repeat BlendShape parameter is unsupported: " + parameterId.value());
-        }
-        if (number(call(DEFAULT, parameter)) != ZERO) {
-            throw unavailable("BlendShape parameter default must be 0: " + parameterId.value());
+        float min = number(call(MINIMUM, parameter));
+        float def = number(call(DEFAULT, parameter));
+        float max = number(call(MAXIMUM, parameter));
+        float snapEpsilon = number(call(EPSILON, parameter));
+        if (min >= max || def < min || def > max || snapEpsilon < ZERO || snapEpsilon >= (max - min)) {
+            throw unavailable("Invalid BlendShape parameter range or default: " + parameterId.value());
         }
         if (!Boolean.FALSE.equals(call(LOCKED, source))) {
             throw unavailable("Target is locked in hierarchy: " + target.id());
@@ -485,16 +469,20 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
         if (call(EXTENDED, source) != null) {
             throw unavailable("Target has extended morph set: " + target.id());
         }
-        for (Object extension : list(call(EXTENSIONS, source))) {
-            if (resolver.isInstance(EXTENSION_CLASS, extension)) {
-                throw unavailable("Target uses extended interpolation: " + target.id());
-            }
-        }
     }
 
     private void validateKey(float key) {
         if (!Float.isFinite(key) || key < number(call(MINIMUM, parameter)) || key > number(call(MAXIMUM, parameter))) {
             throw invalid("BlendShape key " + key + " outside range for " + parameterId.value());
+        }
+    }
+
+    private void validateNonDefaultKey(float key) {
+        validateKey(key);
+        float defaultValue = number(call(DEFAULT, parameter));
+        float snapEpsilon = number(call(EPSILON, parameter));
+        if (Math.abs(key - defaultValue) <= snapEpsilon) {
+            throw invalid("BlendShape key " + key + " equals or is within snap epsilon of default " + defaultValue);
         }
     }
 
