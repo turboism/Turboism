@@ -32,20 +32,66 @@ final class McpBlendShapeSchemas {
                         entry("includeUnbound", booleanSchema()),
                         entry("includeGeometry", booleanSchema())),
                 List.of());
-        final Map<String, Object> output = linked(
-                entry("type", "object"),
-                entry(
-                        "properties",
-                        properties(
-                                entry("ok", booleanSchema()),
-                                entry("error", stringSchema()),
-                                entry("message", stringSchema()),
-                                entry("state", Map.of("type", "object", "additionalProperties", true)),
-                                entry("objects", Map.of("type", "array")),
-                                entry("base", Map.of("type", "object", "additionalProperties", true)),
-                                entry("parameters", Map.of("type", "array")))),
-                entry("required", List.of("ok")),
-                entry("additionalProperties", true));
+        final Map<String, Object> weightLimitOut = object(
+                properties(
+                        entry("parameterId", stringSchema()),
+                        entry("parameterGuid", stringSchema()),
+                        entry("key", numberSchema()),
+                        entry("weight", numberSchema())),
+                List.of("key", "weight"));
+        final Map<String, Object> baseOut = object(
+                properties(
+                        entry("formGuid", stringSchema()),
+                        entry("opacity", numberSchema()),
+                        entry("geometry", geometry())),
+                List.of("formGuid", "opacity"));
+        final Map<String, Object> keyRowOut = object(
+                properties(
+                        entry("key", numberSchema()),
+                        entry("formGuid", stringSchema()),
+                        entry("opacity", numberSchema()),
+                        entry("geometry", geometry())),
+                List.of("key", "formGuid", "opacity"));
+        final Map<String, Object> paramRowOut = object(
+                properties(
+                        entry("parameterId", stringSchema()),
+                        entry("parameterGuid", stringSchema()),
+                        entry("minimum", numberSchema()),
+                        entry("maximum", numberSchema()),
+                        entry("defaultValue", numberSchema()),
+                        entry("value", numberSchema()),
+                        entry("keys", array(keyRowOut)),
+                        entry("weightLimits", array(weightLimitOut))),
+                List.of(
+                        "parameterId",
+                        "parameterGuid",
+                        "minimum",
+                        "maximum",
+                        "defaultValue",
+                        "value",
+                        "keys",
+                        "weightLimits"));
+        final Map<String, Object> objectRowOut = object(
+                properties(
+                        entry("kind", enumSchema(KINDS)),
+                        entry("objectId", stringSchema()),
+                        entry("sourceGuid", stringSchema()),
+                        entry("base", baseOut),
+                        entry("parameters", array(paramRowOut))),
+                List.of("kind", "objectId", "sourceGuid", "base", "parameters"));
+        final Map<String, Object> output = object(
+                properties(
+                        entry("ok", booleanSchema()),
+                        entry("error", stringSchema()),
+                        entry("message", stringSchema()),
+                        entry("state", authoringState()),
+                        entry("kind", enumSchema(KINDS)),
+                        entry("objectId", stringSchema()),
+                        entry("sourceGuid", stringSchema()),
+                        entry("objects", array(objectRowOut)),
+                        entry("base", baseOut),
+                        entry("parameters", array(paramRowOut))),
+                List.of("ok"));
         return linked(
                 entry("name", McpBlendShapeDomain.READ),
                 entry("title", "Read blend shapes"),

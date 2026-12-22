@@ -180,6 +180,225 @@ final class SceneTableHostOperationsTest {
         }
     }
 
+    @Test
+    void manualDragCommitsAuthoritativeReorderWithUndoAndMarksDirty() throws Exception {
+        final FakeSceneTableFixture fixture = new FakeSceneTableFixture();
+        final SceneTableHostProfile profile = fixture.profile();
+        final Path dummyJar = Files.writeString(temporaryDirectory.resolve("scene-reorder.jar"), "fixture");
+        final List<Runnable> undoCallbacks = new ArrayList<>();
+        final List<String> transactionLabels = new ArrayList<>();
+        final AtomicInteger dirtyCount = new AtomicInteger();
+
+        final SceneTableHostOperations.AuthoritativeReorderCommitter fakeCommitter =
+                (palette, content, docs, oldOrder, newOrder, bindings, onUndoRedo) -> {
+                    transactionLabels.add("Reorder Scenes");
+                    docs.clear();
+                    docs.addAll(newOrder);
+                    dirtyCount.incrementAndGet();
+                    undoCallbacks.add(() -> {
+                        docs.clear();
+                        docs.addAll(oldOrder);
+                        onUndoRedo.run();
+                    });
+                    return true;
+                };
+
+        final SceneTableHostOperations operations = new SceneTableHostOperations(
+                (artifact, loader) -> Optional.of(profile.bind(loader)),
+                ignored -> fixture.palette,
+                (delay, operation) -> {},
+                fakeCommitter);
+        try {
+            operations.connect(dummyJar, getClass().getClassLoader());
+            flushEdt();
+            assertEquals(SceneTableHostOperations.State.CONNECTED, operations.state());
+
+            operations.setManualReordering(true);
+            flushEdt();
+
+            // Drag row 1 ("scene-b") above row 0 ("scene-a").
+            final java.awt.Rectangle row1 = fixture.table.getCellRect(1, 0, true);
+            final java.awt.Rectangle row0 = fixture.table.getCellRect(0, 0, true);
+            final int dragX = row1.x + row1.width / 2;
+            SwingUtilities.invokeAndWait(() -> {
+                fixture.table.dispatchEvent(new java.awt.event.MouseEvent(
+                        fixture.table,
+                        java.awt.event.MouseEvent.MOUSE_PRESSED,
+                        System.currentTimeMillis(),
+                        java.awt.event.InputEvent.BUTTON1_DOWN_MASK,
+                        dragX,
+                        row1.y + row1.height / 2,
+                        1,
+                        false,
+                        java.awt.event.MouseEvent.BUTTON1));
+                fixture.table.dispatchEvent(new java.awt.event.MouseEvent(
+                        fixture.table,
+                        java.awt.event.MouseEvent.MOUSE_DRAGGED,
+                        System.currentTimeMillis(),
+                        java.awt.event.InputEvent.BUTTON1_DOWN_MASK,
+                        dragX,
+                        row0.y + 1,
+                        1,
+                        false,
+                        java.awt.event.MouseEvent.BUTTON1));
+                fixture.table.dispatchEvent(new java.awt.event.MouseEvent(
+                        fixture.table,
+                        java.awt.event.MouseEvent.MOUSE_RELEASED,
+                        System.currentTimeMillis(),
+                        0,
+                        dragX,
+                        row0.y + 1,
+                        1,
+                        false,
+                        java.awt.event.MouseEvent.BUTTON1));
+            });
+            flushEdt();
+
+            assertEquals(List.of("Reorder Scenes"), transactionLabels);
+            assertEquals(1, dirtyCount.get(), "authoritative move must mark project dirty");
+            assertEquals(
+                    List.of("scene-b", "scene-a"),
+                    fixture.content.docs.stream().map(d -> d.source().guid()).toList(),
+                    "contentSceneDocs must reflect the committed drag order");
+            assertEquals("Scene B", fixture.table.getValueAt(0, 0));
+            assertEquals("Scene A", fixture.table.getValueAt(1, 0));
+
+            // Simulate native Undo firing the registered undo/redo callback.
+            SwingUtilities.invokeAndWait(() -> undoCallbacks.get(0).run());
+            flushEdt();
+
+            assertEquals(
+                    List.of("scene-a", "scene-b"),
+                    fixture.content.docs.stream().map(d -> d.source().guid()).toList(),
+                    "undo must restore authoritative order");
+            assertEquals("Scene A", fixture.table.getValueAt(0, 0));
+            assertEquals("Scene B", fixture.table.getValueAt(1, 0));
+        } finally {
+            operations.disconnect();
+            flushEdt();
+        }
+    }
+
+    @Test
+    void sortAndFilterStayViewOnlyWithoutMutatingContentDocsAndShowIndicator() throws Exception {
+        final FakeSceneTableFixture fixture = new FakeSceneTableFixture();
+        final SceneTableHostProfile profile = fixture.profile();
+        final Path dummyJar = Files.writeString(temporaryDirectory.resolve("scene-view-only.jar"), "fixture");
+        final AtomicInteger commitCalls = new AtomicInteger();
+        final SceneTableHostOperations operations = new SceneTableHostOperations(
+                (artifact, loader) -> Optional.of(profile.bind(loader)),
+                ignored -> fixture.palette,
+                (delay, operation) -> {},
+                (palette, content, docs, oldOrder, newOrder, bindings, onUndoRedo) -> {
+                    commitCalls.incrementAndGet();
+                    return true;
+                });
+        try {
+            operations.connect(dummyJar, getClass().getClassLoader());
+            flushEdt();
+            operations.setManualReordering(true);
+            flushEdt();
+
+            assertEquals(
+                    null,
+                    fixture.table.getClientProperty(SceneTableHostOperations.VIEW_ONLY_MODE_PROPERTY),
+                    "unsorted and unfiltered table must not be in view-only mode");
+
+            // Apply temporary sort.
+            operations.setItemOrder(List.of("scene-b", "scene-a"));
+            flushEdt();
+
+            assertEquals(
+                    List.of("scene-a", "scene-b"),
+                    fixture.content.docs.stream().map(d -> d.source().guid()).toList(),
+                    "temporary sort must not mutate authoritative contentSceneDocs");
+            assertEquals("Scene B", fixture.table.getValueAt(0, 0));
+            assertEquals(
+                    Boolean.TRUE, fixture.table.getClientProperty(SceneTableHostOperations.VIEW_ONLY_MODE_PROPERTY));
+            assertEquals(
+                    "sort",
+                    fixture.table.getClientProperty(SceneTableHostOperations.VIEW_ONLY_REASON_PROPERTY),
+                    "view-only reason must be sort");
+            assertTrue(
+                    String.valueOf(fixture.table.getToolTipText())
+                            .contains(SceneTableText.text(java.util.Locale.getDefault(), "view_only.badge.sort")),
+                    "table tooltip must explain temporary sorted view");
+
+            // Attempting to drag while sorted must NOT commit an authoritative move.
+            final java.awt.Rectangle row1 = fixture.table.getCellRect(1, 0, true);
+            final java.awt.Rectangle row0 = fixture.table.getCellRect(0, 0, true);
+            final int dragX = row1.x + row1.width / 2;
+            SwingUtilities.invokeAndWait(() -> {
+                fixture.table.dispatchEvent(new java.awt.event.MouseEvent(
+                        fixture.table,
+                        java.awt.event.MouseEvent.MOUSE_PRESSED,
+                        System.currentTimeMillis(),
+                        java.awt.event.InputEvent.BUTTON1_DOWN_MASK,
+                        dragX,
+                        row1.y + row1.height / 2,
+                        1,
+                        false,
+                        java.awt.event.MouseEvent.BUTTON1));
+                fixture.table.dispatchEvent(new java.awt.event.MouseEvent(
+                        fixture.table,
+                        java.awt.event.MouseEvent.MOUSE_DRAGGED,
+                        System.currentTimeMillis(),
+                        java.awt.event.InputEvent.BUTTON1_DOWN_MASK,
+                        dragX,
+                        row0.y + 1,
+                        1,
+                        false,
+                        java.awt.event.MouseEvent.BUTTON1));
+                fixture.table.dispatchEvent(new java.awt.event.MouseEvent(
+                        fixture.table,
+                        java.awt.event.MouseEvent.MOUSE_RELEASED,
+                        System.currentTimeMillis(),
+                        0,
+                        dragX,
+                        row0.y + 1,
+                        1,
+                        false,
+                        java.awt.event.MouseEvent.BUTTON1));
+            });
+            flushEdt();
+            assertEquals(0, commitCalls.get(), "drag reordering must be disabled while sorted");
+
+            // Clear temporary sort -> restores authoritative order and clears view-only indicator.
+            operations.setItemOrder(List.of());
+            flushEdt();
+            assertEquals("Scene A", fixture.table.getValueAt(0, 0));
+            assertEquals(null, fixture.table.getClientProperty(SceneTableHostOperations.VIEW_ONLY_MODE_PROPERTY));
+
+            // Apply keyword filter -> view-only indicator active, contentSceneDocs untouched.
+            operations.setSceneFilter("Scene B");
+            flushEdt();
+            assertEquals(1, fixture.table.getRowCount());
+            assertEquals("Scene B", fixture.table.getValueAt(0, 0));
+            assertEquals(
+                    List.of("scene-a", "scene-b"),
+                    fixture.content.docs.stream().map(d -> d.source().guid()).toList());
+            assertEquals(
+                    Boolean.TRUE, fixture.table.getClientProperty(SceneTableHostOperations.VIEW_ONLY_MODE_PROPERTY));
+            assertEquals(
+                    "filter",
+                    fixture.table.getClientProperty(SceneTableHostOperations.VIEW_ONLY_REASON_PROPERTY),
+                    "view-only reason must be filter");
+            assertTrue(
+                    String.valueOf(fixture.table.getToolTipText())
+                            .contains(SceneTableText.text(java.util.Locale.getDefault(), "view_only.badge.filter")),
+                    "table tooltip must explain temporary filtered view");
+
+            // Clear filter -> clears view-only indicator.
+            operations.setSceneFilter("");
+            flushEdt();
+            assertEquals(2, fixture.table.getRowCount());
+            assertEquals(null, fixture.table.getClientProperty(SceneTableHostOperations.VIEW_ONLY_MODE_PROPERTY));
+        } finally {
+            operations.disconnect();
+            flushEdt();
+        }
+    }
+
     private static void flushEdt() throws Exception {
         SwingUtilities.invokeAndWait(() -> {});
     }
@@ -396,7 +615,7 @@ final class SceneTableHostOperationsTest {
         private final List<FakeSceneDoc> docs;
 
         FakeContent(final List<FakeSceneDoc> docs) {
-            this.docs = docs;
+            this.docs = new ArrayList<>(docs);
         }
 
         List<FakeSceneDoc> sceneDocs() {

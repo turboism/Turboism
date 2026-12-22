@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AnimationAttribute;
 import dev.turboism.sdk.cubism.model.AnimationAttributeKind;
+import dev.turboism.sdk.cubism.model.AnimationBezierHandle;
 import dev.turboism.sdk.cubism.model.AnimationCurveType;
 import dev.turboism.sdk.cubism.model.AnimationKeyframe;
 import java.util.List;
@@ -147,5 +148,24 @@ final class PermissionCheckedAnimationAttribute implements AnimationAttribute {
             final int fromFrame, final int toFrame, final int stepFrames, final AnimationCurveType curveType) {
         facade.requireModelWrite("model.animationAttribute.bakeEvaluated");
         return delegate.bakeEvaluated(fromFrame, toFrame, stepFrames, curveType);
+    }
+
+    @Override
+    public void setBezierHandles(
+            final int frame, final AnimationBezierHandle inHandle, final AnimationBezierHandle outHandle) {
+        facade.requireModelWrite("model.animationAttribute.setBezierHandles");
+        delegate.setBezierHandles(frame, inHandle, outHandle);
+    }
+
+    @Override
+    public void setInHandle(final int frame, final AnimationBezierHandle handle) {
+        facade.requireModelWrite("model.animationAttribute.setInHandle");
+        delegate.setInHandle(frame, handle);
+    }
+
+    @Override
+    public void setOutHandle(final int frame, final AnimationBezierHandle handle) {
+        facade.requireModelWrite("model.animationAttribute.setOutHandle");
+        delegate.setOutHandle(frame, handle);
     }
 }
