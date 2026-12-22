@@ -81,9 +81,13 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
     private static final String PROMINENT_RECOMMENDATION_NOTE_ID = "performance-recommendation";
     private static final String TURBOISM_TITLE_KEY = "common.turboism";
     private static final String CANCEL_LABEL_KEY = "common.cancel";
+    private static final String RETRY_LABEL_KEY = "common.retry";
     private static final String ACTION_START_FAILED_KEY = "settings.action.start-failed";
     private static final String ACTION_CANCELLING_KEY = "settings.action.cancelling";
     private static final String ACTION_FAILED_KEY = "settings.action.failed";
+    private static final String RECOMMENDATION_TOOLTIP_KEY = "settings.performance.recommendation.tooltip";
+    private static final String GRAALVM_CANCELLED_TITLE_KEY = "settings.cubism-jvm.graalvm-install-cancelled-title";
+    private static final String GRAALVM_UNSUPPORTED_MESSAGE_KEY = "settings.cubism-jvm.graalvm-install-unsupported";
     private static final int REFERENCE_LINK_VERTICAL_PADDING = 2;
     private static final int REFERENCE_LINK_HORIZONTAL_PADDING = 4;
     private static final int TOOLTIP_WRAP_THRESHOLD = 40;
@@ -104,6 +108,24 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
     private static final int SECOND_OPTION_INDEX = 1;
 
     private static volatile Consumer<URI> testSettingsLinkObserver;
+    private static volatile FailureRetryPrompter testFailureRetryPrompter;
+
+    /** Result of saving a single rendered settings control. */
+    enum ControlSaveStatus {
+        REJECTED,
+        UNCHANGED,
+        SAVED
+    }
+
+    @FunctionalInterface
+    interface ControlSaver {
+        ControlSaveStatus save();
+    }
+
+    @FunctionalInterface
+    interface FailureRetryPrompter {
+        boolean promptRetry(JDialog owner, String title, String message, String retryLabel, String cancelLabel);
+    }
 
     private final ShellWindowHost windowHost;
     private final PluginLocalization i18n;
@@ -133,6 +155,16 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
         testSettingsLinkObserver = null;
     }
 
+    /** Registers a test prompter to intercept settings action failure retry dialogs. */
+    static void setTestFailureRetryPrompter(final FailureRetryPrompter prompter) {
+        testFailureRetryPrompter = Objects.requireNonNull(prompter, "prompter");
+    }
+
+    /** Clears the test prompter for settings action failure retry dialogs. */
+    static void clearTestFailureRetryPrompter() {
+        testFailureRetryPrompter = null;
+    }
+
     @Override
     public BooleanSupplier render(
             final JDialog owner, final JPanel panel, final int row, final SettingsControl control) {
@@ -140,6 +172,18 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
     }
 
     BooleanSupplier renderControl(
+            final JDialog owner,
+            final JPanel panel,
+            final int row,
+            final SettingsControl control,
+            final PerformanceToggleCoordinator toggleCoordinator,
+            final List<PerformanceToggleCoordinator.ToggleEntry> sectionToggles) {
+        final ControlSaver saver =
+                renderControlWithStatus(owner, panel, row, control, toggleCoordinator, sectionToggles);
+        return () -> saver.save() != ControlSaveStatus.REJECTED;
+    }
+
+    ControlSaver renderControlWithStatus(
             final JDialog owner,
             final JPanel panel,
             final int row,
@@ -189,7 +233,17 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
         if (!i18n.contains(key)) {
             return null;
         }
-        final String raw = text(key);
+        final String raw;
+        if (OptimizationSettingsContribution.PRESET_TOOLTIP_KEY.equals(key)) {
+            raw = i18n.format(
+                    key,
+                    OptimizationCatalog.persisted().size(),
+                    OptimizationCatalog.defaultEnabled().size());
+        } else if (RECOMMENDATION_TOOLTIP_KEY.equals(key)) {
+            raw = i18n.format(key, OptimizationCatalog.defaultEnabled().size());
+        } else {
+            raw = text(key);
+        }
         if (raw == null || raw.isBlank()) {
             return null;
         }
@@ -205,7 +259,7 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
                 : raw;
     }
 
-    private BooleanSupplier renderChoiceControl(
+    private ControlSaver renderChoiceControl(
             final JDialog owner,
             final JPanel panel,
             final int row,
@@ -215,6 +269,7 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
                 new JComboBox<>(choice.options().toArray(SettingsControl.Option[]::new));
         final String initial = requireChoiceValue(choice, choice.binding().read());
         select(combo, initial);
+        final String[] lastSaved = {initial};
         final String[] accepted = {initial};
         final boolean[] changing = {false};
         final boolean isPresetChoice = toggleCoordinator != null
@@ -254,21 +309,29 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
         applyControlTooltip(choice.id(), choiceLabel, combo);
         ShellWindowHost.addFormRow(panel, row, choiceLabel, combo);
         return () -> {
+            if (OptimizationSettingsContribution.PRESET_CONTRIBUTION_ID.equals(choice.id())) {
+                return ControlSaveStatus.UNCHANGED;
+            }
+            if (Objects.equals(lastSaved[0], accepted[0])) {
+                return ControlSaveStatus.UNCHANGED;
+            }
             if (CubismJvmSettingsContribution.CONTRIBUTION_ID.equals(choice.id())) {
-                final SettingsChangeDecision decision = choice.validator().validate(initial, accepted[0]);
+                final SettingsChangeDecision decision = choice.validator().validate(lastSaved[0], accepted[0]);
                 if (!decision.accepted()) {
                     showRejectedChange(owner, decision);
-                    return false;
+                    return ControlSaveStatus.REJECTED;
                 }
             }
             choice.binding().write(accepted[0]);
-            return true;
+            lastSaved[0] = accepted[0];
+            return ControlSaveStatus.SAVED;
         };
     }
 
-    private BooleanSupplier renderTextControl(
+    private ControlSaver renderTextControl(
             final JDialog owner, final JPanel panel, final int row, final SettingsControl.Text text) {
         final String initial = Objects.toString(text.binding().read(), "");
+        final String[] lastSaved = {initial};
         final JTextField field = new JTextField(initial, text.columns());
         if (CubismJvmSettingsContribution.PATH_CONTRIBUTION_ID.equals(text.id())) {
             final String placeholder = text(GRAALVM_PATH_PLACEHOLDER_KEY);
@@ -278,19 +341,24 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
         ShellWindowHost.addFormRow(panel, row, new JLabel(text.label()), field);
         return () -> {
             final String proposed = field.getText();
-            final SettingsChangeDecision decision = text.validator().validate(initial, proposed);
+            if (Objects.equals(lastSaved[0], proposed)) {
+                return ControlSaveStatus.UNCHANGED;
+            }
+            final SettingsChangeDecision decision = text.validator().validate(lastSaved[0], proposed);
             if (!decision.accepted()) {
                 showRejectedChange(owner, decision);
-                return false;
+                return ControlSaveStatus.REJECTED;
             }
             text.binding().write(proposed);
-            return true;
+            lastSaved[0] = proposed;
+            return ControlSaveStatus.SAVED;
         };
     }
 
-    private BooleanSupplier renderPasswordControl(
+    private ControlSaver renderPasswordControl(
             final JDialog owner, final JPanel panel, final int row, final SettingsControl.Password password) {
         final String initial = Objects.toString(password.binding().read(), "");
+        final String[] lastSaved = {initial};
         final JPasswordField field = new JPasswordField(initial, password.columns());
         field.setName(password.id());
         final Component right;
@@ -337,17 +405,21 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
             } finally {
                 Arrays.fill(raw, '\0');
             }
-            final SettingsChangeDecision decision = password.validator().validate(initial, proposed);
+            if (Objects.equals(lastSaved[0], proposed)) {
+                return ControlSaveStatus.UNCHANGED;
+            }
+            final SettingsChangeDecision decision = password.validator().validate(lastSaved[0], proposed);
             if (!decision.accepted()) {
                 showRejectedChange(owner, decision);
-                return false;
+                return ControlSaveStatus.REJECTED;
             }
             password.binding().write(proposed);
-            return true;
+            lastSaved[0] = proposed;
+            return ControlSaveStatus.SAVED;
         };
     }
 
-    private BooleanSupplier renderActionControl(
+    private ControlSaver renderActionControl(
             final JDialog owner, final JPanel panel, final int row, final SettingsControl.Action action) {
         final JButton button = new JButton(action.label());
         button.setName(action.id());
@@ -393,7 +465,7 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
             panel.repaint();
         }));
         ShellWindowHost.addFormRow(panel, row, new JLabel(), container);
-        return () -> true;
+        return () -> ControlSaveStatus.UNCHANGED;
     }
 
     private static Color resolveColor(final String uiManagerKey, final Color fallback) {
@@ -401,9 +473,10 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
         return color != null ? color : fallback;
     }
 
-    private BooleanSupplier renderFilePathControl(
-            final JPanel panel, final int row, final SettingsControl.FilePath path) {
-        final JTextField field = new JTextField(Objects.toString(path.binding().read(), ""), path.columns());
+    private ControlSaver renderFilePathControl(final JPanel panel, final int row, final SettingsControl.FilePath path) {
+        final String initial = Objects.toString(path.binding().read(), "");
+        final String[] lastSaved = {initial};
+        final JTextField field = new JTextField(initial, path.columns());
         final JButton browse = new JButton(path.browseLabel());
         browse.addActionListener(ignored -> path.browse().get().ifPresent(field::setText));
         final JPanel input = new JPanel(new BorderLayout(FILE_PATH_GAP, 0));
@@ -411,12 +484,17 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
         input.add(browse, BorderLayout.EAST);
         ShellWindowHost.addFormRow(panel, row, new JLabel(path.label()), input);
         return () -> {
-            path.binding().write(field.getText());
-            return true;
+            final String proposed = field.getText();
+            if (Objects.equals(lastSaved[0], proposed)) {
+                return ControlSaveStatus.UNCHANGED;
+            }
+            path.binding().write(proposed);
+            lastSaved[0] = proposed;
+            return ControlSaveStatus.SAVED;
         };
     }
 
-    private BooleanSupplier renderNoteControl(final JPanel panel, final int row, final SettingsControl.Note note) {
+    private ControlSaver renderNoteControl(final JPanel panel, final int row, final SettingsControl.Note note) {
         final JLabel caption = new JLabel(note.label());
         final boolean prominent =
                 PROMINENT_RESTART_NOTE_ID.equals(note.id()) || PROMINENT_RECOMMENDATION_NOTE_ID.equals(note.id());
@@ -434,10 +512,10 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
         }
         applyControlTooltip(note.id(), caption);
         ShellWindowHost.addFormRow(panel, row, caption, new JLabel());
-        return () -> true;
+        return () -> ControlSaveStatus.UNCHANGED;
     }
 
-    private BooleanSupplier renderToggleControl(
+    private ControlSaver renderToggleControl(
             final JDialog owner,
             final JPanel panel,
             final int row,
@@ -534,17 +612,34 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
                 .<Component>map(link -> createReferenceLinkButton(toggle.id(), link))
                 .orElseGet(JLabel::new);
         ShellWindowHost.addFormRow(panel, row, checkbox, right);
+        final boolean[] lastSaved = {allInitial};
         return () -> {
             if (entry != null && optBinding != null) {
+                boolean changed = false;
                 for (final Optimization optimization : optBinding.optimizations()) {
-                    optBinding.writeOptimization(optimization, entry.memberState(optimization));
+                    final boolean current = entry.memberState(optimization);
+                    if (current != Boolean.TRUE.equals(initialMembers.get(optimization))) {
+                        changed = true;
+                        break;
+                    }
                 }
-            } else if (entry != null) {
-                toggle.binding().write(entry.allAccepted());
-            } else {
-                toggle.binding().write(accepted[0]);
+                if (!changed) {
+                    return ControlSaveStatus.UNCHANGED;
+                }
+                for (final Optimization optimization : optBinding.optimizations()) {
+                    final boolean current = entry.memberState(optimization);
+                    optBinding.writeOptimization(optimization, current);
+                    initialMembers.put(optimization, current);
+                }
+                return ControlSaveStatus.SAVED;
             }
-            return true;
+            final boolean current = entry != null ? entry.allAccepted() : accepted[0];
+            if (current == lastSaved[0]) {
+                return ControlSaveStatus.UNCHANGED;
+            }
+            toggle.binding().write(current);
+            lastSaved[0] = current;
+            return ControlSaveStatus.SAVED;
         };
     }
 
@@ -584,7 +679,7 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
         }
     }
 
-    private void runSettingsAction(final JDialog owner, final SettingsDecisionAction action) {
+    void runSettingsAction(final JDialog owner, final SettingsDecisionAction action) {
         runSettingsAction(owner, action.label(), action.action(), null);
     }
 
@@ -603,8 +698,8 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
         } catch (RuntimeException failure) {
             if (inlineResultConsumer != null) {
                 inlineResultConsumer.accept(SettingsActionResult.failed(label, text(ACTION_START_FAILED_KEY)));
-            } else {
-                CoreDialogs.message(owner, text(TURBOISM_TITLE_KEY), text(ACTION_START_FAILED_KEY));
+            } else if (promptFailureRetry(owner, text(TURBOISM_TITLE_KEY), text(ACTION_START_FAILED_KEY))) {
+                runSettingsAction(owner, label, action, null);
             }
             return;
         }
@@ -623,8 +718,10 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
         final JProgressBar progress = new JProgressBar();
         final JButton cancel = new JButton(text(CANCEL_LABEL_KEY));
         final AtomicBoolean finished = new AtomicBoolean(false);
+        final AtomicBoolean cancelRequested = new AtomicBoolean(false);
         cancel.addActionListener(ignored -> {
             if (handle.cancel()) {
+                cancelRequested.set(true);
                 cancel.setEnabled(false);
                 message.setText(text(ACTION_CANCELLING_KEY));
             }
@@ -659,7 +756,16 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
         refresh.run();
         handle.completion()
                 .whenComplete((result, failure) -> CoreDialogs.onEdt(() -> finishSettingsAction(
-                        owner, label, result, failure, finished, timer, progressDialog, inlineResultConsumer)));
+                        owner,
+                        label,
+                        action,
+                        result,
+                        failure,
+                        finished,
+                        cancelRequested,
+                        timer,
+                        progressDialog,
+                        inlineResultConsumer)));
         if (!finished.get()) {
             timer.start();
             CoreDialogs.show(progressDialog);
@@ -669,9 +775,11 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
     private void finishSettingsAction(
             final JDialog owner,
             final String label,
+            final SettingsAction action,
             final SettingsActionResult result,
             final Throwable failure,
             final AtomicBoolean finished,
+            final AtomicBoolean cancelRequested,
             final Timer timer,
             final JDialog progressDialog,
             final Consumer<SettingsActionResult> inlineResultConsumer) {
@@ -689,19 +797,43 @@ final class SettingsControlRenderer implements PluginSettingsWindow.ControlRende
         if (failure != null || result == null) {
             if (inlineResultConsumer != null) {
                 inlineResultConsumer.accept(SettingsActionResult.failed(label, text(ACTION_FAILED_KEY)));
-            } else {
-                CoreDialogs.message(owner, text(TURBOISM_TITLE_KEY), text(ACTION_FAILED_KEY));
+            } else if (promptFailureRetry(owner, text(TURBOISM_TITLE_KEY), text(ACTION_FAILED_KEY))) {
+                runSettingsAction(owner, label, action, null);
             }
             return;
         }
         if (inlineResultConsumer != null) {
             inlineResultConsumer.accept(result);
-        } else {
-            CoreDialogs.message(owner, result.title(), result.message());
+            if (result.succeeded()) {
+                onSettingsActionSucceeded.accept(owner);
+            }
+            return;
         }
         if (result.succeeded()) {
+            CoreDialogs.message(owner, result.title(), result.message());
             onSettingsActionSucceeded.accept(owner);
+            return;
         }
+        final boolean nonRetryable = cancelRequested.get()
+                || result.title().equals(text(GRAALVM_CANCELLED_TITLE_KEY))
+                || result.message().equals(text(GRAALVM_UNSUPPORTED_MESSAGE_KEY));
+        if (nonRetryable) {
+            CoreDialogs.message(owner, result.title(), result.message());
+            return;
+        }
+        if (promptFailureRetry(owner, result.title(), result.message())) {
+            runSettingsAction(owner, label, action, null);
+        }
+    }
+
+    private boolean promptFailureRetry(final JDialog owner, final String title, final String message) {
+        final String retryLabel = text(RETRY_LABEL_KEY);
+        final String cancelLabel = text(CANCEL_LABEL_KEY);
+        final FailureRetryPrompter prompter = testFailureRetryPrompter;
+        if (prompter != null) {
+            return prompter.promptRetry(owner, title, message, retryLabel, cancelLabel);
+        }
+        return CoreDialogs.retryPrompt(owner, title, message, retryLabel, cancelLabel);
     }
 
     private void cancelActiveSettingsAction() {

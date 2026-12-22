@@ -13,6 +13,7 @@ import dev.turboism.sdk.ui.settings.SettingsSnapshot;
 import dev.turboism.ui.panel.CollapsibleSection;
 import dev.turboism.ui.settings.SettingsContributionStore;
 import java.awt.BorderLayout;
+import java.awt.Component;
 import java.awt.FlowLayout;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -22,11 +23,14 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
+import javax.swing.DefaultListCellRenderer;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
+import javax.swing.JList;
 import javax.swing.JPanel;
 import javax.swing.JSpinner;
 import javax.swing.JTabbedPane;
@@ -69,11 +73,13 @@ final class SettingsWindows {
     private static final String COMMON_OK_KEY = "common.ok";
     private static final String COMMON_CANCEL_KEY = "common.cancel";
     private static final String SETTINGS_SAVED_KEY = "settings.saved";
-    private static final String SETTINGS_SAVE_FALLBACK_MESSAGE = "Settings could not be saved.";
+    private static final String SETTINGS_SAVED_IMMEDIATE_KEY = "settings.saved.immediate";
+    private static final String SETTINGS_SAVE_FAILED_KEY = "settings.save-failed";
     private static final String SETTINGS_SAFE_MODE_KEY = "settings.safe-mode";
     private static final String SETTINGS_LOG_LEVEL_KEY = "settings.log-level";
     private static final String SETTINGS_MAX_LOG_STORAGE_KEY = "settings.max-log-storage-mib";
     private static final String SETTINGS_LOCALE_KEY = "settings.locale";
+    private static final String SETTINGS_LOCALE_AUTO_KEY = "settings.locale.auto";
     private static final String SETTINGS_LOCALE_RESTART_KEY = "settings.locale.restart-required";
     private static final String SETTINGS_SEPARATE_EXPORT_KEY = "settings.separate-export-save-directory";
     private static final String SETTINGS_USE_TEXT_ICON_KEY = "settings.use-text-icon";
@@ -85,6 +91,31 @@ final class SettingsWindows {
     static final String OPEN_HOME_LABEL_KEY = "settings.open-home";
     private static final String SETTINGS_OPEN_HOME_FAILED_KEY = "settings.open-home-failed";
     private static final String[] LOG_LEVEL_OPTIONS = {"TRACE", "DEBUG", "INFO", "WARN", "ERROR", "FATAL"};
+
+    private static volatile MessageDisplayer testMessageDisplayer;
+
+    /** Outcome of committing the settings dialog. */
+    enum SaveOutcome {
+        REJECTED,
+        UNCHANGED,
+        SAVED_IMMEDIATE,
+        SAVED_RESTART_REQUIRED
+    }
+
+    @FunctionalInterface
+    interface MessageDisplayer {
+        void show(JDialog owner, String title, String message);
+    }
+
+    /** Registers a test displayer to intercept settings save confirmation and error modals. */
+    static void setTestMessageDisplayer(final MessageDisplayer displayer) {
+        testMessageDisplayer = Objects.requireNonNull(displayer, "displayer");
+    }
+
+    /** Clears the test displayer for settings save modals. */
+    static void clearTestMessageDisplayer() {
+        testMessageDisplayer = null;
+    }
 
     private final ShellWindowHost windowHost;
     private final PluginLocalization i18n;
@@ -158,16 +189,22 @@ final class SettingsWindows {
         final JButton cancel = new JButton(text(COMMON_CANCEL_KEY));
         final BooleanSupplier save = () -> {
             try {
-                if (!rendered.save().getAsBoolean()) {
+                final SaveOutcome outcome = rendered.saveOutcome().get();
+                if (outcome == SaveOutcome.REJECTED) {
                     return false;
                 }
-                CoreDialogs.message(dialog, text(COMMON_TURBOISM_KEY), text(SETTINGS_SAVED_KEY));
+                if (outcome == SaveOutcome.SAVED_IMMEDIATE) {
+                    showMessage(dialog, text(COMMON_TURBOISM_KEY), text(SETTINGS_SAVED_IMMEDIATE_KEY));
+                } else if (outcome == SaveOutcome.SAVED_RESTART_REQUIRED) {
+                    showMessage(dialog, text(COMMON_TURBOISM_KEY), text(SETTINGS_SAVED_KEY));
+                }
                 return true;
             } catch (RuntimeException failure) {
-                CoreDialogs.message(
-                        dialog,
-                        text(COMMON_TURBOISM_KEY),
-                        Objects.toString(failure.getMessage(), SETTINGS_SAVE_FALLBACK_MESSAGE));
+                final String message =
+                        failure.getMessage() != null && !failure.getMessage().isBlank()
+                                ? failure.getMessage()
+                                : text(SETTINGS_SAVE_FAILED_KEY);
+                showMessage(dialog, text(COMMON_TURBOISM_KEY), message);
                 return false;
             }
         };
@@ -186,6 +223,18 @@ final class SettingsWindows {
         final JCheckBox safeMode = new JCheckBox(text(SETTINGS_SAFE_MODE_KEY), value.safeMode());
         final JComboBox<String> logLevel = new JComboBox<>(LOG_LEVEL_OPTIONS);
         final JComboBox<String> locale = new JComboBox<>(RuntimeSettings.LOCALE_OPTIONS.toArray(String[]::new));
+        locale.setRenderer(new DefaultListCellRenderer() {
+            @Override
+            public Component getListCellRendererComponent(
+                    final JList<?> list,
+                    final Object item,
+                    final int index,
+                    final boolean isSelected,
+                    final boolean cellHasFocus) {
+                final String label = item instanceof String code ? localeDisplayLabel(i18n, code) : "";
+                return super.getListCellRendererComponent(list, label, index, isSelected, cellHasFocus);
+            }
+        });
         locale.setSelectedItem(value.locale());
         logLevel.setSelectedItem(value.logLevel());
         final JSpinner maxLogStorage = new JSpinner(new SpinnerNumberModel(
@@ -203,16 +252,23 @@ final class SettingsWindows {
                 new JCheckBox(text(SETTINGS_SEPARATE_EXPORT_KEY), value.separateExportSaveDirectory());
         final JCheckBox useTextIcon = createUseTextIconCheckBox(value);
 
+        final JLabel logLevelLabel = new JLabel(text(SETTINGS_LOG_LEVEL_KEY));
+        final JLabel maxLogStorageLabel = new JLabel(text(SETTINGS_MAX_LOG_STORAGE_KEY));
+        final JLabel localeLabel =
+                new JLabel(text(SETTINGS_LOCALE_KEY) + " (" + text(SETTINGS_LOCALE_RESTART_KEY) + ")");
+        controlRenderer.setControlTooltip(SETTINGS_LOG_LEVEL_KEY + TOOLTIP_SUFFIX, logLevelLabel, logLevel);
+        controlRenderer.setControlTooltip(
+                SETTINGS_MAX_LOG_STORAGE_KEY + TOOLTIP_SUFFIX, maxLogStorageLabel, maxLogStorage);
+        controlRenderer.setControlTooltip(SETTINGS_LOCALE_KEY + TOOLTIP_SUFFIX, localeLabel, locale);
+        controlRenderer.setControlTooltip(SETTINGS_SAFE_MODE_KEY + TOOLTIP_SUFFIX, safeMode);
+        controlRenderer.setControlTooltip(SETTINGS_USE_TEXT_ICON_KEY + TOOLTIP_SUFFIX, useTextIcon);
+        controlRenderer.setControlTooltip(SETTINGS_SEPARATE_EXPORT_KEY + TOOLTIP_SUFFIX, separateExportSaveDirectory);
+
         final Map<String, BuiltinTab> builtins = new LinkedHashMap<>();
         final JPanel runtime = ShellWindowHost.createFormPanel();
-        ShellWindowHost.addFormRow(runtime, ROW_LOG_LEVEL, new JLabel(text(SETTINGS_LOG_LEVEL_KEY)), logLevel);
-        ShellWindowHost.addFormRow(
-                runtime, ROW_MAX_LOG_STORAGE, new JLabel(text(SETTINGS_MAX_LOG_STORAGE_KEY)), maxLogStorage);
-        ShellWindowHost.addFormRow(
-                runtime,
-                ROW_LOCALE,
-                new JLabel(text(SETTINGS_LOCALE_KEY) + " (" + text(SETTINGS_LOCALE_RESTART_KEY) + ")"),
-                locale);
+        ShellWindowHost.addFormRow(runtime, ROW_LOG_LEVEL, logLevelLabel, logLevel);
+        ShellWindowHost.addFormRow(runtime, ROW_MAX_LOG_STORAGE, maxLogStorageLabel, maxLogStorage);
+        ShellWindowHost.addFormRow(runtime, ROW_LOCALE, localeLabel, locale);
         ShellWindowHost.addFormRow(runtime, ROW_SAFE_MODE, safeMode, new JLabel());
         ShellWindowHost.addFormRow(runtime, ROW_USE_TEXT_ICON, useTextIcon, new JLabel());
         ShellWindowHost.addFormRow(runtime, ROW_SEPARATE_EXPORT_DIR, separateExportSaveDirectory, new JLabel());
@@ -233,13 +289,16 @@ final class SettingsWindows {
         final JPanel maintenance =
                 new JPanel(new FlowLayout(FlowLayout.LEFT, MAINTENANCE_FLOW_GAP, MAINTENANCE_FLOW_GAP));
         final JButton clean = new JButton(text(SETTINGS_CLEAN_EMPTY_DOCKS_KEY));
+        controlRenderer.setControlTooltip(SETTINGS_CLEAN_EMPTY_DOCKS_KEY + TOOLTIP_SUFFIX, clean);
         clean.addActionListener(ignored -> CoreDialogs.message(
                 owner, text(COMMON_TURBOISM_KEY), settings.cleanEmptyDocks().message()));
         maintenance.add(clean);
         final JButton guide = new JButton(text(NEW_USER_GUIDE_LABEL_KEY));
+        controlRenderer.setControlTooltip(NEW_USER_GUIDE_LABEL_KEY + TOOLTIP_SUFFIX, guide);
         guide.addActionListener(ignored -> openGuide.run());
         maintenance.add(guide);
         final JButton openHome = new JButton(text(OPEN_HOME_LABEL_KEY));
+        controlRenderer.setControlTooltip(OPEN_HOME_LABEL_KEY + TOOLTIP_SUFFIX, openHome);
         openHome.addActionListener(ignored -> CoreDialogs.openDirectory(
                 owner, text(COMMON_TURBOISM_KEY), homeDirectory.orElse(null), text(SETTINGS_OPEN_HOME_FAILED_KEY)));
         maintenance.add(openHome);
@@ -248,11 +307,13 @@ final class SettingsWindows {
                 new BuiltinTab(text(SETTINGS_TAB_MAINTENANCE_KEY), MAINTENANCE_TAB_INDEX, maintenance));
 
         final RenderedSettings rendered = renderSettings(owner, builtins);
-        return new RenderedSettings(rendered.tabs(), () -> {
-            if (!rendered.save().getAsBoolean()) {
-                return false;
+        final RuntimeSettings[] lastSaved = {value};
+        final Supplier<SaveOutcome> saveOutcome = () -> {
+            final SaveOutcome contributed = rendered.saveOutcome().get();
+            if (contributed == SaveOutcome.REJECTED) {
+                return SaveOutcome.REJECTED;
             }
-            settings.save(settingsFromControls(
+            final RuntimeSettings next = settingsFromControls(
                     safeMode.isSelected(),
                     (String) logLevel.getSelectedItem(),
                     ((Number) maxLogStorage.getValue()).intValue(),
@@ -261,9 +322,21 @@ final class SettingsWindows {
                     skipInformation.isSelected(),
                     separateExportSaveDirectory.isSelected(),
                     (String) locale.getSelectedItem(),
-                    useTextIcon.isSelected()));
-            return true;
-        });
+                    useTextIcon.isSelected());
+            final boolean runtimeChanged = !next.equals(lastSaved[0]);
+            boolean restartRequired = contributed == SaveOutcome.SAVED_RESTART_REQUIRED;
+            if (runtimeChanged) {
+                final boolean runtimeRestart = runtimeRequiresRestart(lastSaved[0], next);
+                settings.save(next);
+                lastSaved[0] = next;
+                restartRequired = restartRequired || runtimeRestart;
+            }
+            if (!runtimeChanged && contributed == SaveOutcome.UNCHANGED) {
+                return SaveOutcome.UNCHANGED;
+            }
+            return restartRequired ? SaveOutcome.SAVED_RESTART_REQUIRED : SaveOutcome.SAVED_IMMEDIATE;
+        };
+        return new RenderedSettings(rendered.tabs(), () -> saveOutcome.get() != SaveOutcome.REJECTED, saveOutcome);
     }
 
     JCheckBox createUseTextIconCheckBox(final RuntimeSettings value) {
@@ -292,6 +365,33 @@ final class SettingsWindows {
                 useTextIcon);
     }
 
+    /** Returns the localized Automatic label or native language name for a stored locale option. */
+    static String localeDisplayLabel(final PluginLocalization i18n, final String localeCode) {
+        if (localeCode == null) {
+            return "";
+        }
+        return switch (localeCode) {
+            case RuntimeSettings.DEFAULT_LOCALE -> i18n.text(SETTINGS_LOCALE_AUTO_KEY);
+            case "en" -> "English";
+            case "ja" -> "日本語";
+            case "ko" -> "한국어";
+            case "zh-Hans" -> "简体中文";
+            case "zh-Hant" -> "繁體中文";
+            default -> localeCode;
+        };
+    }
+
+    /** Returns {@code true} when any restart-requiring field differs between {@code previous} and {@code next}. */
+    static boolean runtimeRequiresRestart(final RuntimeSettings previous, final RuntimeSettings next) {
+        return previous.safeMode() != next.safeMode()
+                || !Objects.equals(previous.locale(), next.locale())
+                || previous.useTextIcon() != next.useTextIcon()
+                || previous.separateExportSaveDirectory() != next.separateExportSaveDirectory()
+                || previous.skipStartupUpdateCheck() != next.skipStartupUpdateCheck()
+                || previous.skipStartupSplash() != next.skipStartupSplash()
+                || previous.skipStartupInformation() != next.skipStartupInformation();
+    }
+
     static void saveAndClose(final BooleanSupplier save, final Runnable close) {
         if (Objects.requireNonNull(save, "save").getAsBoolean()) {
             Objects.requireNonNull(close, "close").run();
@@ -307,7 +407,7 @@ final class SettingsWindows {
                     entry.getValue().index(),
                     entry.getValue().panel()));
         }
-        final List<BooleanSupplier> saves = new ArrayList<>();
+        final List<ContributedSaver> saves = new ArrayList<>();
         final List<SettingsSnapshot.Tab> tabsToRender = settingsContributions instanceof SettingsContributionStore store
                 ? store.snapshotFramework()
                 : settingsContributions.snapshot();
@@ -328,13 +428,17 @@ final class SettingsWindows {
             final JPanel outer = rendered.panel();
             JPanel content = outer;
             PendingSection activeSection = null;
-            BooleanSupplier cubismJvmSave = null;
+            ContributedSaver cubismJvmSave = null;
+            final boolean tabRequiresRestart = PERFORMANCE_TAB_ID.equals(tab.id());
             int row = ShellWindowHost.nextFormRow(outer);
             for (SettingsSnapshot.Entry entry : tab.contributions()) {
                 final SettingsControl control = entry.contribution().control();
                 if (STARTUP_TAB_ID.equals(tab.id())
                         && CoreUpdateSettingsContribution.CHANNEL_CONTRIBUTION_ID.equals(control.id())) {
-                    saves.add(controlRenderer.render(owner, outer, STARTUP_CHANNEL_ROW, control));
+                    saves.add(new ContributedSaver(
+                            controlRenderer.renderControlWithStatus(
+                                    owner, outer, STARTUP_CHANNEL_ROW, control, null, null),
+                            false));
                 } else if (control instanceof SettingsControl.Note note
                         && note.id().startsWith(PERFORMANCE_SECTION_PREFIX)) {
                     flushSection(outer, activeSection, toggleCoordinator);
@@ -343,17 +447,18 @@ final class SettingsWindows {
                     content = activeSection.content();
                     row = 0;
                 } else {
-                    final BooleanSupplier save = controlRenderer.renderControl(
+                    final SettingsControlRenderer.ControlSaver save = controlRenderer.renderControlWithStatus(
                             owner,
                             content,
                             row++,
                             control,
                             toggleCoordinator,
                             activeSection != null ? activeSection.toggles() : null);
+                    final ContributedSaver contributed = new ContributedSaver(save, tabRequiresRestart);
                     if (CubismJvmSettingsContribution.CONTRIBUTION_ID.equals(control.id())) {
-                        cubismJvmSave = save;
+                        cubismJvmSave = contributed;
                     } else {
-                        saves.add(save);
+                        saves.add(contributed);
                     }
                 }
             }
@@ -375,12 +480,16 @@ final class SettingsWindows {
                         .findFirst()
                         .ifPresent(startupTab -> {
                             final int row = ShellWindowHost.nextFormRow(startupTab.panel());
-                            saves.add(controlRenderer.render(
-                                    owner,
-                                    startupTab.panel(),
-                                    row,
-                                    CoreUpdateSettingsContribution.createPluginUpdates(i18n, pluginUpdates)
-                                            .control()));
+                            saves.add(new ContributedSaver(
+                                    controlRenderer.renderControlWithStatus(
+                                            owner,
+                                            startupTab.panel(),
+                                            row,
+                                            CoreUpdateSettingsContribution.createPluginUpdates(i18n, pluginUpdates)
+                                                    .control(),
+                                            null,
+                                            null),
+                                    false));
                         });
             }
         }
@@ -392,14 +501,28 @@ final class SettingsWindows {
             tab.panel().getAccessibleContext().setAccessibleName(tab.title());
             tabs.addTab(tab.title(), new SettingsPageScrollPane(tab.panel()));
         }
-        return new RenderedSettings(tabs, () -> {
-            for (BooleanSupplier save : saves) {
-                if (!save.getAsBoolean()) {
-                    return false;
+        final Supplier<SaveOutcome> saveOutcome = () -> {
+            boolean anySaved = false;
+            boolean restartRequired = false;
+            for (ContributedSaver save : saves) {
+                final SettingsControlRenderer.ControlSaveStatus status =
+                        save.saver().save();
+                if (status == SettingsControlRenderer.ControlSaveStatus.REJECTED) {
+                    return SaveOutcome.REJECTED;
+                }
+                if (status == SettingsControlRenderer.ControlSaveStatus.SAVED) {
+                    anySaved = true;
+                    if (save.requiresRestart()) {
+                        restartRequired = true;
+                    }
                 }
             }
-            return true;
-        });
+            if (!anySaved) {
+                return SaveOutcome.UNCHANGED;
+            }
+            return restartRequired ? SaveOutcome.SAVED_RESTART_REQUIRED : SaveOutcome.SAVED_IMMEDIATE;
+        };
+        return new RenderedSettings(tabs, () -> saveOutcome.get() != SaveOutcome.REJECTED, saveOutcome);
     }
 
     private void reloadSettingsDialogIfOwner(final JDialog owner) {
@@ -424,6 +547,15 @@ final class SettingsWindows {
         ShellWindowHost.addFormSection(outer, ShellWindowHost.nextFormRow(outer), section);
     }
 
+    private void showMessage(final JDialog owner, final String title, final String message) {
+        final MessageDisplayer displayer = testMessageDisplayer;
+        if (displayer != null) {
+            displayer.show(owner, title, message);
+            return;
+        }
+        CoreDialogs.message(owner, title, message);
+    }
+
     private String text(final String key) {
         return i18n.text(key);
     }
@@ -432,7 +564,9 @@ final class SettingsWindows {
 
     private record RenderedTab(String id, String title, int index, JPanel panel) {}
 
-    record RenderedSettings(JTabbedPane tabs, BooleanSupplier save) {}
+    private record ContributedSaver(SettingsControlRenderer.ControlSaver saver, boolean requiresRestart) {}
+
+    record RenderedSettings(JTabbedPane tabs, BooleanSupplier save, Supplier<SaveOutcome> saveOutcome) {}
 
     private record PendingSection(
             String noteId, String title, JPanel content, List<PerformanceToggleCoordinator.ToggleEntry> toggles) {}

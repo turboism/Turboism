@@ -270,11 +270,14 @@ final class CubismJvmSettingsContribution {
                                 i18n.text("settings.cubism-jvm.graalvm-install-cancelled-title"),
                                 i18n.text("settings.cubism-jvm.graalvm-install-cancelled"));
                     }
+                    if (status.state() == CubismJvmSettingsService.ManagedRuntimeState.UNSUPPORTED) {
+                        return SettingsActionResult.failed(
+                                i18n.text("settings.cubism-jvm.graalvm-install-failed-title"),
+                                i18n.text("settings.cubism-jvm.graalvm-install-unsupported"));
+                    }
                     return SettingsActionResult.failed(
                             i18n.text("settings.cubism-jvm.graalvm-install-failed-title"),
-                            i18n.format(
-                                    "settings.cubism-jvm.graalvm-install-failed",
-                                    status.code().isBlank() ? "GRAAL_RUNTIME_INSTALL_FAILED" : status.code()));
+                            GraalRuntimeFailureFormatter.format(i18n, status.code()));
                 });
             }
 
@@ -297,10 +300,7 @@ final class CubismJvmSettingsContribution {
                         : i18n.text("settings.cubism-jvm.graalvm-install-verifying");
             case READY -> i18n.text("settings.cubism-jvm.graalvm-install-ready");
             case CANCELLED -> i18n.text("settings.cubism-jvm.graalvm-install-cancelled");
-            case FAILED ->
-                i18n.format(
-                        "settings.cubism-jvm.graalvm-install-failed",
-                        status.code().isBlank() ? "GRAAL_RUNTIME_INSTALL_FAILED" : status.code());
+            case FAILED -> GraalRuntimeFailureFormatter.format(i18n, status.code());
             case UNSUPPORTED -> i18n.text("settings.cubism-jvm.graalvm-install-unsupported");
             case ABSENT -> i18n.text("settings.cubism-jvm.graalvm-install-starting");
         };
