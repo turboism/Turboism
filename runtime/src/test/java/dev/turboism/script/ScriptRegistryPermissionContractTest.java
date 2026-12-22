@@ -1,5 +1,6 @@
 package dev.turboism.script;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -8,17 +9,22 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.turboism.core.descriptor.validation.PluginMetaValidator;
 import dev.turboism.core.schema.permission.PermissionValidator;
 import dev.turboism.sdk.permission.PermissionIds;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * Locks the single-source-of-truth invariant for permission ids:
- * {@code ScriptRegistry.KNOWN_PERMISSIONS ⊆ PermissionValidator ⊆ PermissionIds.KNOWN_IDS},
+ * {@code ScriptRegistry.KNOWN_PERMISSIONS == PermissionIds.KNOWN_IDS},
+ * every SDK id passes {@code PermissionValidator} and {@code PluginMetaValidator},
  * and every first-party {@code plugin.json} declaration stays inside the SDK set.
  */
 final class ScriptRegistryPermissionContractTest {
@@ -26,10 +32,73 @@ final class ScriptRegistryPermissionContractTest {
     private static final ObjectMapper JSON = new ObjectMapper();
 
     @Test
-    void scriptWhitelistIsAProperSubsetOfTheSdkCatalog() {
+    void scriptPermissionsMatchTheFullSdkCatalog() {
         assertFalse(ScriptRegistry.KNOWN_PERMISSIONS.isEmpty());
-        assertTrue(PermissionIds.KNOWN_IDS.containsAll(ScriptRegistry.KNOWN_PERMISSIONS));
-        assertTrue(ScriptRegistry.KNOWN_PERMISSIONS.size() < PermissionIds.KNOWN_IDS.size());
+        assertEquals(PermissionIds.KNOWN_IDS, ScriptRegistry.KNOWN_PERMISSIONS);
+    }
+
+    @Test
+    void scriptRegistryAdmitsAllCanonicalPermissionsAndRejectsUnknown(@TempDir final Path home) throws Exception {
+        final Path validDir = home.resolve("scripts/parity-valid");
+        Files.createDirectories(validDir);
+        Files.writeString(validDir.resolve("main.py"), "def run(ctx): return {}\n", StandardCharsets.UTF_8);
+        Files.writeString(
+                validDir.resolve("script.json"),
+                """
+                {
+                  "schemaVersion": 2,
+                  "id": "dev.turboism.test.parity-script",
+                  "name": "Parity Script",
+                  "version": "1.0.0",
+                  "language": "py",
+                  "entry": "main.py",
+                  "permissions": [
+                    "%s",
+                    "%s",
+                    "%s",
+                    "%s",
+                    "%s"
+                  ]
+                }
+                """.formatted(
+                                PermissionIds.TURBOISM_CUBISM_EDIT,
+                                PermissionIds.TURBOISM_UI_SETTINGS_CONTRIBUTE,
+                                PermissionIds.TURBOISM_MCP_CONNECTION_READ,
+                                PermissionIds.TURBOISM_CUBISM_SELECTION_OBSERVE,
+                                PermissionIds.TURBOISM_CUBISM_MESH_AUTOMESH_CONTRIBUTE),
+                StandardCharsets.UTF_8);
+
+        final Path invalidDir = home.resolve("scripts/parity-invalid");
+        Files.createDirectories(invalidDir);
+        Files.writeString(invalidDir.resolve("main.py"), "def run(ctx): return {}\n", StandardCharsets.UTF_8);
+        Files.writeString(invalidDir.resolve("script.json"), """
+                {
+                  "schemaVersion": 2,
+                  "id": "dev.turboism.test.invalid-script",
+                  "name": "Invalid Script",
+                  "version": "1.0.0",
+                  "language": "py",
+                  "entry": "main.py",
+                  "permissions": ["bogus.unknown.permission"]
+                }
+                """, StandardCharsets.UTF_8);
+
+        final List<String> diagnostics = new ArrayList<>();
+        final ScriptRegistry registry = new ScriptRegistry(home, diagnostics::add);
+        final List<ScriptRegistry.InstalledScript> discovered = registry.discover();
+
+        assertEquals(1, discovered.size());
+        assertEquals(
+                "dev.turboism.test.parity-script",
+                discovered.get(0).descriptor().id().value());
+        assertTrue(discovered.get(0).descriptor().permissions().contains(PermissionIds.TURBOISM_CUBISM_EDIT));
+        assertTrue(
+                discovered.get(0).descriptor().permissions().contains(PermissionIds.TURBOISM_UI_SETTINGS_CONTRIBUTE));
+        assertTrue(discovered.get(0).descriptor().permissions().contains(PermissionIds.TURBOISM_MCP_CONNECTION_READ));
+        assertTrue(
+                discovered.get(0).descriptor().permissions().contains(PermissionIds.TURBOISM_CUBISM_SELECTION_OBSERVE));
+        assertTrue(diagnostics.stream()
+                .anyMatch(msg -> msg.contains("Unknown script permission: bogus.unknown.permission")));
     }
 
     @Test
