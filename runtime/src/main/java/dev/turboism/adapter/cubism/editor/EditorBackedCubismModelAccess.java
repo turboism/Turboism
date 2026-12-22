@@ -248,11 +248,19 @@ public final class EditorBackedCubismModelAccess
 
     /**
      * Whether an authoring transaction ambient scope is open on the calling thread. Writes that
-     * cannot join the ambient scope (the texture-atlas layout apply) consult this to refuse
-     * instead of creating a detached Undo group the root transaction cannot roll back.
+     * cannot join the ambient scope consult this to refuse instead of creating a detached Undo
+     * group the root transaction cannot roll back.
      */
     public boolean ambientAuthoringScopeActive() {
         return authoringCoordinator.ambientScopeActive();
+    }
+
+    /**
+     * Returns the connection's authoring write envelope so verified adapters outside this package
+     * (such as the texture-atlas layout provider) can join an active ambient authoring transaction.
+     */
+    public EditorAuthoringWriter authoringWriter() {
+        return authoringWriter;
     }
 
     /**

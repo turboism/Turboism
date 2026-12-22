@@ -81,7 +81,8 @@ class EditorWritePostconditionAllowlistTest {
             "NativePhysicsSimulationEngine#physics.cleanInvalidParameters",
             "NativePhysicsSimulationEngine#physics.importJson",
             "NativePhysicsSimulationEngine#physics.resetCalculationFps",
-            "NativePhysicsWindowController#cubism.model.physics.replace-cursor-tracking");
+            "NativePhysicsWindowController#cubism.model.physics.replace-cursor-tracking",
+            "VerifiedTextureAtlasLayoutProviderEngine#cubism.texture-atlas.layout");
 
     /**
      * Sites whose operation id is computed per target family (one write shape for several

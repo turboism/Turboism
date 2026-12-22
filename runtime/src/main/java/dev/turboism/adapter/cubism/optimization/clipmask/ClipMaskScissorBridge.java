@@ -102,7 +102,7 @@ public final class ClipMaskScissorBridge implements AutoCloseable {
 
     /** Per-frame memo: mask mesh -> local-space bounds. */
     private final Map<Object, float[]> localBoundsByMesh = new IdentityHashMap<>();
-    /** Per-frame memo: mask entity -> screen rectangle plus the camera it was projected with. */
+    /** Per-frame memo: mask entity -> screen rectangle plus the camera and viewport it was projected with. */
     private final Map<Object, ProjectedRect> rectByMaskEntity = new IdentityHashMap<>();
     /** Per-frame memo: camera -> {projection, worldToCamera} values. */
     private final Map<Object, float[][]> matricesByCamera = new IdentityHashMap<>();
@@ -492,6 +492,11 @@ public final class ClipMaskScissorBridge implements AutoCloseable {
         if (viewportValid && viewportGl == gl && viewportTextureWidth == width && viewportTextureHeight == height) {
             return true;
         }
+        final boolean wasValid = viewportValid;
+        final int previousX = viewport[0];
+        final int previousY = viewport[1];
+        final int previousWidth = viewport[2];
+        final int previousHeight = viewport[3];
         viewportValid = false;
         viewport[0] = 0;
         viewport[1] = 0;
@@ -501,7 +506,15 @@ public final class ClipMaskScissorBridge implements AutoCloseable {
         if (viewport[2] <= 0 || viewport[3] <= 0) {
             viewport[2] = 0;
             viewport[3] = 0;
+            if (!rectByMaskEntity.isEmpty()) rectByMaskEntity.clear();
             return false;
+        }
+        if (!wasValid
+                || viewport[0] != previousX
+                || viewport[1] != previousY
+                || viewport[2] != previousWidth
+                || viewport[3] != previousHeight) {
+            if (!rectByMaskEntity.isEmpty()) rectByMaskEntity.clear();
         }
         viewportGl = gl;
         viewportTextureWidth = width;
@@ -551,17 +564,16 @@ public final class ClipMaskScissorBridge implements AutoCloseable {
         final Object maskRenderer = entityRenderer.invokeExact(mask);
         if (maskRenderer == null || !meshRendererType.isInstance(maskRenderer)) return false;
         final ProjectedRect memo = rectByMaskEntity.get(maskRenderer);
-        if (memo != null && memo.camera == camera) {
+        if (memo != null && memo.matches(camera, viewport)) {
             ClipMaskScissorGeometry.copy(memo.rect, projectedRect);
             return true;
         }
         if (!projectRenderer(maskRenderer, matrices)) return false;
         if (memo == null) {
             if (rectByMaskEntity.size() >= MAX_FRAME_ENTRIES) rectByMaskEntity.clear();
-            rectByMaskEntity.put(maskRenderer, new ProjectedRect(camera, projectedRect));
+            rectByMaskEntity.put(maskRenderer, new ProjectedRect(camera, viewport, projectedRect));
         } else {
-            memo.camera = camera;
-            ClipMaskScissorGeometry.copy(projectedRect, memo.rect);
+            memo.update(camera, viewport, projectedRect);
         }
         return true;
     }
@@ -757,13 +769,38 @@ public final class ClipMaskScissorBridge implements AutoCloseable {
         0.0f, 0.0f, 0.0f, 1.0f
     };
 
-    /** One projected mask rectangle plus the camera it was projected with. */
+    /** One projected mask rectangle plus the camera and viewport it was projected with. */
     private static final class ProjectedRect {
         private Object camera;
+        private int viewportX;
+        private int viewportY;
+        private int viewportWidth;
+        private int viewportHeight;
         private final int[] rect = new int[ClipMaskScissorGeometry.RECT_VALUES];
 
-        ProjectedRect(final Object camera, final int[] source) {
+        ProjectedRect(final Object camera, final int[] viewport, final int[] source) {
             this.camera = camera;
+            this.viewportX = viewport[0];
+            this.viewportY = viewport[1];
+            this.viewportWidth = viewport[2];
+            this.viewportHeight = viewport[3];
+            ClipMaskScissorGeometry.copy(source, rect);
+        }
+
+        boolean matches(final Object camera, final int[] viewport) {
+            return this.camera == camera
+                    && this.viewportX == viewport[0]
+                    && this.viewportY == viewport[1]
+                    && this.viewportWidth == viewport[2]
+                    && this.viewportHeight == viewport[3];
+        }
+
+        void update(final Object camera, final int[] viewport, final int[] source) {
+            this.camera = camera;
+            this.viewportX = viewport[0];
+            this.viewportY = viewport[1];
+            this.viewportWidth = viewport[2];
+            this.viewportHeight = viewport[3];
             ClipMaskScissorGeometry.copy(source, rect);
         }
     }

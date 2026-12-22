@@ -39,6 +39,78 @@ class VerifiedTextureAtlasLayoutProvider5302Test {
     }
 
     @Test
+    void roundTripsRotatedAndScaledRectangularPlacementsAndExposesTransformConstraints() {
+        final Fixture fixture = new Fixture(false);
+        final var provider = provider(resolver("5.3.02", true), "session-a", fixture);
+        final var before = provider.current().orElseThrow();
+        assertTrue(before.constraints().allowRotation(), "complete-atlas constraints must allow rotation");
+        assertTrue(before.constraints().allowScaling(), "complete-atlas constraints must allow scaling");
+
+        // texture-a is 4x3; rotated and scaled to 2x2 at (2, 1) -> m10 = 2/4 = 0.5, m01 = -2/3, tx = 4, ty = 1.
+        // texture-b is 2x2; unrotated and scaled to 1x1 at (6, 2) -> sx = 0.5, sy = 0.5, tx = 6, ty = 2.
+        final var plan = new TextureAtlasLayoutPlan(
+                16,
+                8,
+                1,
+                List.of(
+                        new TextureAtlasPlacement("texture-a", 0, 2, 1, 2, 2, true),
+                        new TextureAtlasPlacement("texture-b", 0, 6, 2, 1, 1, false)));
+        assertEquals(TextureAtlasLayoutProvider.ApplyOutcome.APPLIED, provider.apply(before, plan));
+
+        final var entries = fixture.source.textureManager.atlases.get(0).entries;
+        assertEquals(new AffineTransform(0.0, 0.5, -2.0 / 3.0, 0.0, 4.0, 1.0), entries.get(0).transform);
+        assertEquals(new AffineTransform(0.5, 0.0, 0.0, 0.5, 6.0, 2.0), entries.get(1).transform);
+
+        final var after = provider.current().orElseThrow();
+        assertEquals(plan, after.currentPlan());
+
+        // Also test unscaled rotated placement: texture-a (4x3) rotated -> 3x4 at (1, 1) -> (0, 1, -1, 0, 4, 1).
+        final var rotatedOnly = new TextureAtlasLayoutPlan(
+                16,
+                8,
+                1,
+                List.of(
+                        new TextureAtlasPlacement("texture-a", 0, 1, 1, 3, 4, true),
+                        new TextureAtlasPlacement("texture-b", 0, 8, 1, 2, 2, false)));
+        assertEquals(TextureAtlasLayoutProvider.ApplyOutcome.APPLIED, provider.apply(after, rotatedOnly));
+        final var rotatedEntries = fixture.source.textureManager.atlases.get(0).entries;
+        assertEquals(new AffineTransform(0.0, 1.0, -1.0, 0.0, 4.0, 1.0), rotatedEntries.get(0).transform);
+        assertEquals(AffineTransform.getTranslateInstance(8.0, 1.0), rotatedEntries.get(1).transform);
+        assertEquals(rotatedOnly, provider.current().orElseThrow().currentPlan());
+    }
+
+    @Test
+    void rejectsNearZeroDeterminantBeforeStagingOrOpeningAnEdit() {
+        final Fixture fixture = new Fixture(false);
+        fixture.source.textureManager.images.set(0, new Image("texture-a", 100_000, 100_000));
+        fixture.source
+                .textureManager
+                .atlases
+                .get(0)
+                .entries
+                .set(
+                        0,
+                        new Entry(
+                                fixture.source.textureManager.atlases.get(0),
+                                fixture.source.textureManager.images.get(0).guid,
+                                new Affine(AffineTransform.getScaleInstance(0.00004, 0.00003))));
+        final var provider = provider(resolver("5.3.02", true), "session-a", fixture);
+        final var before = provider.current().orElseThrow();
+        fixture.data.failTextureGeneration = true;
+
+        final var collapsed = new TextureAtlasLayoutPlan(
+                16,
+                8,
+                1,
+                List.of(
+                        new TextureAtlasPlacement("texture-a", 0, 0, 0, 1, 1, false),
+                        new TextureAtlasPlacement("texture-b", 0, 8, 1, 2, 2, false)));
+        assertEquals(TextureAtlasLayoutProvider.ApplyOutcome.REJECTED, provider.apply(before, collapsed));
+        assertTrue(fixture.document.editMode.edits.isEmpty());
+        assertEquals(0, fixture.data.applyCount);
+    }
+
+    @Test
     void packsActiveModelWithoutOpeningAtlasEditorOnAdmittedVersions() {
         for (String version : List.of("5.2.03", "5.3.02", "5.3.03", "5.3.04")) {
             final Fixture fixture = new Fixture();
