@@ -39,6 +39,10 @@ final class MeshEditAccelerationParityTest {
     private static final String GVEC2_INTERNAL = "com/live2d/graphics3d/type/GVector2";
     private static final String PITD_INTERNAL = "com/live2d/cubism/doc/model/drawable/artMesh/PointInTriangleD";
     private static final String PIT_INTERNAL = "com/live2d/cubism/doc/model/drawable/artMesh/PointInTriangle";
+    private static final String MEDGE_INTERNAL = "com/live2d/graphics3d/editableMesh/MEdge";
+    private static final String MEDGE_TYPE_INTERNAL = "com/live2d/graphics3d/editableMesh/MEdge$EdgeType";
+    private static final String MPOINT_INTERNAL = "com/live2d/graphics3d/editableMesh/MPoint";
+    private static final String GEDITABLE_MESH2_INTERNAL = "com/live2d/graphics3d/editableMesh/GEditableMesh2";
 
     @Test
     void pointInTriangleGridMatchesBruteForceAndHandlesBoundariesAndOutOfBounds() throws Exception {
@@ -403,6 +407,88 @@ final class MeshEditAccelerationParityTest {
         assertFalse(EditableMeshTopologyOptimizer.containsUndirectedEdge(emptyEdgeTable, 0, 1));
         final int[] dims = MeshArrayFingerprint.gridDimensions(4.0, 2.0, 24);
         assertTrue(dims[0] >= 4 && dims[1] >= 4);
+    }
+
+    @Test
+    void edgeLookupFastHandlesBothVertexOrdersSelfLoopsAbsentAndNullMesh() throws Exception {
+        final SyntheticHostLoader host = new SyntheticHostLoader(getClass().getClassLoader());
+        final Class<?> edgeTypeClass = host.defineEdgeType();
+        final Class<?> edgeClass = host.defineMEdge();
+        final Class<?> pointClass = host.defineMPoint();
+        final Class<?> meshClass = host.defineEditableMesh();
+
+        final Object autoType = edgeTypeClass.getField("AUTO_TRIANGULATION").get(null);
+        final Object userType = edgeTypeClass.getField("USER_TRIANGULATION").get(null);
+        final Constructor<?> pointCtor = pointClass.getConstructor(float.class, float.class, int.class, long.class);
+        final Constructor<?> edgeCtor = edgeClass.getConstructor(int.class, int.class, edgeTypeClass);
+        final Constructor<?> meshCtor = meshClass.getConstructor(List.class, List.class, int.class, int.class);
+
+        final List<Object> points = List.of(
+                pointCtor.newInstance(0.0f, 0.0f, 0, 100L),
+                pointCtor.newInstance(1.0f, 0.0f, 1, 101L),
+                pointCtor.newInstance(1.0f, 1.0f, 2, 102L),
+                pointCtor.newInstance(0.0f, 1.0f, 3, 103L));
+        final Object edge01 = edgeCtor.newInstance(0, 1, userType);
+        final Object edge12 = edgeCtor.newInstance(1, 2, autoType);
+        final Object edge03 = edgeCtor.newInstance(0, 3, userType);
+        final List<Object> edges = List.of(edge01, edge12, edge03);
+        final Object mesh = meshCtor.newInstance(points, edges, 1, 1);
+
+        // Ascending and descending vertex orders must resolve identically.
+        assertEquals(0, EditableMeshTopologyOptimizer.getEdgeIndexFast(mesh, 0, 1));
+        assertEquals(0, EditableMeshTopologyOptimizer.getEdgeIndexFast(mesh, 1, 0));
+        assertSame(edge01, EditableMeshTopologyOptimizer.getEdgeFast(mesh, 0, 1));
+        assertSame(edge01, EditableMeshTopologyOptimizer.getEdgeFast(mesh, 1, 0));
+
+        assertEquals(1, EditableMeshTopologyOptimizer.getEdgeIndexFast(mesh, 1, 2));
+        assertEquals(1, EditableMeshTopologyOptimizer.getEdgeIndexFast(mesh, 2, 1));
+        assertSame(edge12, EditableMeshTopologyOptimizer.getEdgeFast(mesh, 1, 2));
+        assertSame(edge12, EditableMeshTopologyOptimizer.getEdgeFast(mesh, 2, 1));
+
+        assertEquals(2, EditableMeshTopologyOptimizer.getEdgeIndexFast(mesh, 0, 3));
+        assertEquals(2, EditableMeshTopologyOptimizer.getEdgeIndexFast(mesh, 3, 0));
+        assertSame(edge03, EditableMeshTopologyOptimizer.getEdgeFast(mesh, 0, 3));
+        assertSame(edge03, EditableMeshTopologyOptimizer.getEdgeFast(mesh, 3, 0));
+
+        // Self-loops must return -1 / NO_MATCH_SENTINEL.
+        assertEquals(-1, EditableMeshTopologyOptimizer.getEdgeIndexFast(mesh, 0, 0));
+        assertEquals(-1, EditableMeshTopologyOptimizer.getEdgeIndexFast(mesh, 2, 2));
+        assertSame(
+                EditableMeshTopologyOptimizer.NO_MATCH_SENTINEL, EditableMeshTopologyOptimizer.getEdgeFast(mesh, 0, 0));
+        assertSame(
+                EditableMeshTopologyOptimizer.NO_MATCH_SENTINEL, EditableMeshTopologyOptimizer.getEdgeFast(mesh, 2, 2));
+
+        // Absent pairs in either order, negative indices, and out-of-range indices must miss cleanly.
+        assertEquals(-1, EditableMeshTopologyOptimizer.getEdgeIndexFast(mesh, 0, 2));
+        assertEquals(-1, EditableMeshTopologyOptimizer.getEdgeIndexFast(mesh, 2, 0));
+        assertSame(
+                EditableMeshTopologyOptimizer.NO_MATCH_SENTINEL, EditableMeshTopologyOptimizer.getEdgeFast(mesh, 0, 2));
+        assertSame(
+                EditableMeshTopologyOptimizer.NO_MATCH_SENTINEL, EditableMeshTopologyOptimizer.getEdgeFast(mesh, 2, 0));
+
+        assertEquals(-1, EditableMeshTopologyOptimizer.getEdgeIndexFast(mesh, -1, 0));
+        assertEquals(-1, EditableMeshTopologyOptimizer.getEdgeIndexFast(mesh, 0, -1));
+        assertSame(
+                EditableMeshTopologyOptimizer.NO_MATCH_SENTINEL,
+                EditableMeshTopologyOptimizer.getEdgeFast(mesh, -1, 0));
+        assertSame(
+                EditableMeshTopologyOptimizer.NO_MATCH_SENTINEL,
+                EditableMeshTopologyOptimizer.getEdgeFast(mesh, 0, -1));
+
+        assertEquals(-1, EditableMeshTopologyOptimizer.getEdgeIndexFast(mesh, 3, 99));
+        assertEquals(-1, EditableMeshTopologyOptimizer.getEdgeIndexFast(mesh, 99, 3));
+        assertSame(
+                EditableMeshTopologyOptimizer.NO_MATCH_SENTINEL,
+                EditableMeshTopologyOptimizer.getEdgeFast(mesh, 3, 99));
+        assertSame(
+                EditableMeshTopologyOptimizer.NO_MATCH_SENTINEL,
+                EditableMeshTopologyOptimizer.getEdgeFast(mesh, 99, 3));
+
+        // Null mesh must signal fallback.
+        assertEquals(Integer.MIN_VALUE, EditableMeshTopologyOptimizer.getEdgeIndexFast(null, 0, 1));
+        assertEquals(Integer.MIN_VALUE, EditableMeshTopologyOptimizer.getEdgeIndexFast(null, 1, 0));
+        assertNull(EditableMeshTopologyOptimizer.getEdgeFast(null, 0, 1));
+        assertNull(EditableMeshTopologyOptimizer.getEdgeFast(null, 1, 0));
     }
 
     @Test
@@ -926,15 +1012,273 @@ final class MeshEditAccelerationParityTest {
             return defineClass(internalName.replace('/', '.'), bytes, 0, bytes.length);
         }
 
-        private static void emitGetter(final ClassWriter cw, final String methodName, final String fieldName) {
+        Class<?> defineEdgeType() {
+            final String desc = "L" + MEDGE_TYPE_INTERNAL + ";";
+            final String arrayDesc = "[" + desc;
+            final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+            cw.visit(
+                    Opcodes.V17,
+                    Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL | Opcodes.ACC_SUPER | Opcodes.ACC_ENUM,
+                    MEDGE_TYPE_INTERNAL,
+                    "Ljava/lang/Enum<" + desc + ">;",
+                    "java/lang/Enum",
+                    null);
+            cw.visitField(
+                            Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC | Opcodes.ACC_FINAL | Opcodes.ACC_ENUM,
+                            "AUTO_TRIANGULATION",
+                            desc,
+                            null,
+                            null)
+                    .visitEnd();
+            cw.visitField(
+                            Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC | Opcodes.ACC_FINAL | Opcodes.ACC_ENUM,
+                            "USER_TRIANGULATION",
+                            desc,
+                            null,
+                            null)
+                    .visitEnd();
+            cw.visitField(
+                            Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC | Opcodes.ACC_FINAL | Opcodes.ACC_SYNTHETIC,
+                            "$VALUES",
+                            arrayDesc,
+                            null,
+                            null)
+                    .visitEnd();
+
+            final MethodVisitor clinit = cw.visitMethod(Opcodes.ACC_STATIC, "<clinit>", "()V", null, null);
+            clinit.visitCode();
+            clinit.visitTypeInsn(Opcodes.NEW, MEDGE_TYPE_INTERNAL);
+            clinit.visitInsn(Opcodes.DUP);
+            clinit.visitLdcInsn("AUTO_TRIANGULATION");
+            clinit.visitInsn(Opcodes.ICONST_0);
+            clinit.visitMethodInsn(
+                    Opcodes.INVOKESPECIAL, MEDGE_TYPE_INTERNAL, "<init>", "(Ljava/lang/String;I)V", false);
+            clinit.visitFieldInsn(Opcodes.PUTSTATIC, MEDGE_TYPE_INTERNAL, "AUTO_TRIANGULATION", desc);
+
+            clinit.visitTypeInsn(Opcodes.NEW, MEDGE_TYPE_INTERNAL);
+            clinit.visitInsn(Opcodes.DUP);
+            clinit.visitLdcInsn("USER_TRIANGULATION");
+            clinit.visitInsn(Opcodes.ICONST_1);
+            clinit.visitMethodInsn(
+                    Opcodes.INVOKESPECIAL, MEDGE_TYPE_INTERNAL, "<init>", "(Ljava/lang/String;I)V", false);
+            clinit.visitFieldInsn(Opcodes.PUTSTATIC, MEDGE_TYPE_INTERNAL, "USER_TRIANGULATION", desc);
+
+            clinit.visitInsn(Opcodes.ICONST_2);
+            clinit.visitTypeInsn(Opcodes.ANEWARRAY, MEDGE_TYPE_INTERNAL);
+            clinit.visitInsn(Opcodes.DUP);
+            clinit.visitInsn(Opcodes.ICONST_0);
+            clinit.visitFieldInsn(Opcodes.GETSTATIC, MEDGE_TYPE_INTERNAL, "AUTO_TRIANGULATION", desc);
+            clinit.visitInsn(Opcodes.AASTORE);
+            clinit.visitInsn(Opcodes.DUP);
+            clinit.visitInsn(Opcodes.ICONST_1);
+            clinit.visitFieldInsn(Opcodes.GETSTATIC, MEDGE_TYPE_INTERNAL, "USER_TRIANGULATION", desc);
+            clinit.visitInsn(Opcodes.AASTORE);
+            clinit.visitFieldInsn(Opcodes.PUTSTATIC, MEDGE_TYPE_INTERNAL, "$VALUES", arrayDesc);
+            clinit.visitInsn(Opcodes.RETURN);
+            clinit.visitMaxs(0, 0);
+            clinit.visitEnd();
+
+            final MethodVisitor init =
+                    cw.visitMethod(Opcodes.ACC_PRIVATE, "<init>", "(Ljava/lang/String;I)V", null, null);
+            init.visitCode();
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitVarInsn(Opcodes.ALOAD, 1);
+            init.visitVarInsn(Opcodes.ILOAD, 2);
+            init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Enum", "<init>", "(Ljava/lang/String;I)V", false);
+            init.visitInsn(Opcodes.RETURN);
+            init.visitMaxs(0, 0);
+            init.visitEnd();
+
+            final MethodVisitor values =
+                    cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "values", "()" + arrayDesc, null, null);
+            values.visitCode();
+            values.visitFieldInsn(Opcodes.GETSTATIC, MEDGE_TYPE_INTERNAL, "$VALUES", arrayDesc);
+            values.visitMethodInsn(Opcodes.INVOKEVIRTUAL, arrayDesc, "clone", "()Ljava/lang/Object;", false);
+            values.visitTypeInsn(Opcodes.CHECKCAST, arrayDesc);
+            values.visitInsn(Opcodes.ARETURN);
+            values.visitMaxs(0, 0);
+            values.visitEnd();
+
+            cw.visitEnd();
+            final byte[] bytes = cw.toByteArray();
+            return defineClass(MEDGE_TYPE_INTERNAL.replace('/', '.'), bytes, 0, bytes.length);
+        }
+
+        Class<?> defineMEdge() {
+            final String edgeTypeDesc = "L" + MEDGE_TYPE_INTERNAL + ";";
+            final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+            cw.visit(
+                    Opcodes.V17,
+                    Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL,
+                    MEDGE_INTERNAL,
+                    null,
+                    "java/lang/Object",
+                    null);
+            cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "index1", "I", null, null)
+                    .visitEnd();
+            cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "index2", "I", null, null)
+                    .visitEnd();
+            cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "type", edgeTypeDesc, null, null)
+                    .visitEnd();
+
+            final MethodVisitor init =
+                    cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "(II" + edgeTypeDesc + ")V", null, null);
+            init.visitCode();
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitVarInsn(Opcodes.ILOAD, 1);
+            init.visitFieldInsn(Opcodes.PUTFIELD, MEDGE_INTERNAL, "index1", "I");
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitVarInsn(Opcodes.ILOAD, 2);
+            init.visitFieldInsn(Opcodes.PUTFIELD, MEDGE_INTERNAL, "index2", "I");
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitVarInsn(Opcodes.ALOAD, 3);
+            init.visitFieldInsn(Opcodes.PUTFIELD, MEDGE_INTERNAL, "type", edgeTypeDesc);
+            init.visitInsn(Opcodes.RETURN);
+            init.visitMaxs(0, 0);
+            init.visitEnd();
+
+            emitFieldGetter(cw, MEDGE_INTERNAL, "getIndex1", "index1", "I", Opcodes.IRETURN);
+            emitFieldGetter(cw, MEDGE_INTERNAL, "getIndex2", "index2", "I", Opcodes.IRETURN);
+            emitFieldGetter(cw, MEDGE_INTERNAL, "getType", "type", edgeTypeDesc, Opcodes.ARETURN);
+            cw.visitEnd();
+            final byte[] bytes = cw.toByteArray();
+            return defineClass(MEDGE_INTERNAL.replace('/', '.'), bytes, 0, bytes.length);
+        }
+
+        Class<?> defineMPoint() {
+            final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+            cw.visit(
+                    Opcodes.V17,
+                    Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL,
+                    MPOINT_INTERNAL,
+                    null,
+                    "java/lang/Object",
+                    null);
+            cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "x", "F", null, null)
+                    .visitEnd();
+            cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "y", "F", null, null)
+                    .visitEnd();
+            cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "index", "I", null, null)
+                    .visitEnd();
+            cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "pointUid", "J", null, null)
+                    .visitEnd();
+
+            final MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "(FFIJ)V", null, null);
+            init.visitCode();
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitVarInsn(Opcodes.FLOAD, 1);
+            init.visitFieldInsn(Opcodes.PUTFIELD, MPOINT_INTERNAL, "x", "F");
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitVarInsn(Opcodes.FLOAD, 2);
+            init.visitFieldInsn(Opcodes.PUTFIELD, MPOINT_INTERNAL, "y", "F");
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitVarInsn(Opcodes.ILOAD, 3);
+            init.visitFieldInsn(Opcodes.PUTFIELD, MPOINT_INTERNAL, "index", "I");
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitVarInsn(Opcodes.LLOAD, 4);
+            init.visitFieldInsn(Opcodes.PUTFIELD, MPOINT_INTERNAL, "pointUid", "J");
+            init.visitInsn(Opcodes.RETURN);
+            init.visitMaxs(0, 0);
+            init.visitEnd();
+
+            emitFieldGetter(cw, MPOINT_INTERNAL, "getX", "x", "F", Opcodes.FRETURN);
+            emitFieldGetter(cw, MPOINT_INTERNAL, "getY", "y", "F", Opcodes.FRETURN);
+            emitFieldGetter(cw, MPOINT_INTERNAL, "getIndex", "index", "I", Opcodes.IRETURN);
+            emitFieldGetter(cw, MPOINT_INTERNAL, "getPointUid", "pointUid", "J", Opcodes.LRETURN);
+            cw.visitEnd();
+            final byte[] bytes = cw.toByteArray();
+            return defineClass(MPOINT_INTERNAL.replace('/', '.'), bytes, 0, bytes.length);
+        }
+
+        Class<?> defineEditableMesh() {
+            final String listDesc = "Ljava/util/List;";
+            final String edgeDesc = "L" + MEDGE_INTERNAL + ";";
+            final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+            cw.visit(
+                    Opcodes.V17,
+                    Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL,
+                    GEDITABLE_MESH2_INTERNAL,
+                    null,
+                    "java/lang/Object",
+                    null);
+            cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "points", listDesc, null, null)
+                    .visitEnd();
+            cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "edges", listDesc, null, null)
+                    .visitEnd();
+            cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "edgeEditVersion", "I", null, null)
+                    .visitEnd();
+            cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "posEditVersion", "I", null, null)
+                    .visitEnd();
+
+            final MethodVisitor init =
+                    cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "(" + listDesc + listDesc + "II)V", null, null);
+            init.visitCode();
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitVarInsn(Opcodes.ALOAD, 1);
+            init.visitFieldInsn(Opcodes.PUTFIELD, GEDITABLE_MESH2_INTERNAL, "points", listDesc);
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitVarInsn(Opcodes.ALOAD, 2);
+            init.visitFieldInsn(Opcodes.PUTFIELD, GEDITABLE_MESH2_INTERNAL, "edges", listDesc);
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitVarInsn(Opcodes.ILOAD, 3);
+            init.visitFieldInsn(Opcodes.PUTFIELD, GEDITABLE_MESH2_INTERNAL, "edgeEditVersion", "I");
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitVarInsn(Opcodes.ILOAD, 4);
+            init.visitFieldInsn(Opcodes.PUTFIELD, GEDITABLE_MESH2_INTERNAL, "posEditVersion", "I");
+            init.visitInsn(Opcodes.RETURN);
+            init.visitMaxs(0, 0);
+            init.visitEnd();
+
+            emitFieldGetter(cw, GEDITABLE_MESH2_INTERNAL, "getPoints", "points", listDesc, Opcodes.ARETURN);
+            emitFieldGetter(cw, GEDITABLE_MESH2_INTERNAL, "getEdges", "edges", listDesc, Opcodes.ARETURN);
+            emitFieldGetter(
+                    cw, GEDITABLE_MESH2_INTERNAL, "get_edge_edit_version", "edgeEditVersion", "I", Opcodes.IRETURN);
+            emitFieldGetter(
+                    cw, GEDITABLE_MESH2_INTERNAL, "get_postion_edit_version", "posEditVersion", "I", Opcodes.IRETURN);
+
+            final MethodVisitor removeEdge = cw.visitMethod(
+                    Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL, "removeEdge", "(" + edgeDesc + ")V", null, null);
+            removeEdge.visitCode();
+            removeEdge.visitVarInsn(Opcodes.ALOAD, 0);
+            removeEdge.visitFieldInsn(Opcodes.GETFIELD, GEDITABLE_MESH2_INTERNAL, "edges", listDesc);
+            removeEdge.visitVarInsn(Opcodes.ALOAD, 1);
+            removeEdge.visitMethodInsn(
+                    Opcodes.INVOKEINTERFACE, "java/util/List", "remove", "(Ljava/lang/Object;)Z", true);
+            removeEdge.visitInsn(Opcodes.POP);
+            removeEdge.visitInsn(Opcodes.RETURN);
+            removeEdge.visitMaxs(0, 0);
+            removeEdge.visitEnd();
+
+            cw.visitEnd();
+            final byte[] bytes = cw.toByteArray();
+            return defineClass(GEDITABLE_MESH2_INTERNAL.replace('/', '.'), bytes, 0, bytes.length);
+        }
+
+        private static void emitFieldGetter(
+                final ClassWriter cw,
+                final String owner,
+                final String methodName,
+                final String fieldName,
+                final String fieldDesc,
+                final int returnOpcode) {
             final MethodVisitor mv =
-                    cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL, methodName, "()F", null, null);
+                    cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL, methodName, "()" + fieldDesc, null, null);
             mv.visitCode();
             mv.visitVarInsn(Opcodes.ALOAD, 0);
-            mv.visitFieldInsn(Opcodes.GETFIELD, GVEC2_INTERNAL, fieldName, "F");
-            mv.visitInsn(Opcodes.FRETURN);
+            mv.visitFieldInsn(Opcodes.GETFIELD, owner, fieldName, fieldDesc);
+            mv.visitInsn(returnOpcode);
             mv.visitMaxs(0, 0);
             mv.visitEnd();
+        }
+
+        private static void emitGetter(final ClassWriter cw, final String methodName, final String fieldName) {
+            emitFieldGetter(cw, GVEC2_INTERNAL, methodName, fieldName, "F", Opcodes.FRETURN);
         }
     }
 }

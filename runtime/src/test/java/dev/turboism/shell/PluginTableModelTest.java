@@ -35,13 +35,23 @@ class PluginTableModelTest {
                 case "plugins.column.runtime" -> "Runtime";
                 case "plugins.runtime.java" -> "Java";
                 case "plugins.runtime.python" -> "Python";
+                case "plugins.state.enabled" -> "Enabled";
+                case "plugins.state.disabled" -> "Disabled";
+                case "plugins.state.not-installed" -> "Not installed";
+                case "plugins.pending.install" -> "Pending install";
+                case "plugins.pending.uninstall" -> "Pending uninstall";
+                case "plugins.pending.update" -> "Pending update ({0})";
                 default -> "?" + key;
             };
         }
 
         @Override
         public String format(final String key, final Object... arguments) {
-            return text(key);
+            final String template = text(key);
+            if (arguments != null && arguments.length > 0 && template.contains("{0}")) {
+                return template.replace("{0}", String.valueOf(arguments[0]));
+            }
+            return template;
         }
 
         @Override
@@ -155,6 +165,57 @@ class PluginTableModelTest {
                 List.of("mcp"),
                 List.of(new CorePluginManagement.Author("Turboism", Optional.empty())))));
 
-        assertEquals("UPDATE (0.2.0)", model.getValueAt(0, 7));
+        assertEquals("Pending update (0.2.0)", model.getValueAt(0, 7));
+    }
+
+    @Test
+    void localizesLifecycleStatesAndPendingOperationsWithFallbackForUnknownTokens() {
+        final PluginManagementWindows.PluginTableModel model = new PluginManagementWindows.PluginTableModel(I18N);
+        model.setPlugins(List.of(
+                new CorePluginManagement.PluginInfo(
+                        "a.plugin",
+                        "Alpha",
+                        "1.0.0",
+                        "",
+                        "ENABLED",
+                        "DISABLED",
+                        false,
+                        Optional.of("UNINSTALL"),
+                        "modeling",
+                        List.of()),
+                new CorePluginManagement.PluginInfo(
+                        "b.plugin",
+                        "Beta",
+                        "1.0.0",
+                        "",
+                        "NOT_INSTALLED",
+                        "ENABLED",
+                        false,
+                        Optional.of("INSTALL"),
+                        "workflow",
+                        List.of()),
+                new CorePluginManagement.PluginInfo(
+                        "c.plugin",
+                        "Gamma",
+                        "1.0.0",
+                        "",
+                        "CUSTOM_UNKNOWN_STATE",
+                        "ANOTHER_UNKNOWN",
+                        false,
+                        Optional.of("CUSTOM_PENDING"),
+                        "other",
+                        List.of())));
+
+        assertEquals("Enabled", model.getValueAt(0, 5));
+        assertEquals("Disabled", model.getValueAt(0, 6));
+        assertEquals("Pending uninstall", model.getValueAt(0, 7));
+
+        assertEquals("Not installed", model.getValueAt(1, 5));
+        assertEquals("Enabled", model.getValueAt(1, 6));
+        assertEquals("Pending install", model.getValueAt(1, 7));
+
+        assertEquals("CUSTOM_UNKNOWN_STATE", model.getValueAt(2, 5));
+        assertEquals("ANOTHER_UNKNOWN", model.getValueAt(2, 6));
+        assertEquals("CUSTOM_PENDING", model.getValueAt(2, 7));
     }
 }
