@@ -42,8 +42,6 @@ public final class AtlasTilePageCompositor {
     private static final String CLASS_COLOR_TYPE = OptimizationHostNames.CLASS_COLOR_TYPE;
     private static final String FIELD_ARGB_TYPE = OptimizationHostNames.FIELD_ARGB_TYPE;
     private static final String CLASS_PROGRESS = OptimizationHostNames.CLASS_PROGRESS2;
-    private static final String CLASS_EDGE_HELPER_50 = OptimizationHostNames.CLASS_EDGE_HELPER50;
-    private static final String CLASS_EDGE_HELPER_52 = OptimizationHostNames.CLASS_EDGE_HELPER52;
     private static final String CLASS_GRAPHICS_HINTS = OptimizationHostNames.CLASS_GRAPHICS_HINTS;
 
     private static final ThreadLocal<IdentityHashMap<Object, Object>> PREBAKED_IMAGES = new ThreadLocal<>();
@@ -730,19 +728,29 @@ public final class AtlasTilePageCompositor {
                 final Method unwrapM =
                         progressCompanion.getClass().getMethod(OptimizationHostNames.UNWRAP_M, progressClass);
 
-                Class<?> edgeHelperClass;
-                try {
-                    edgeHelperClass = Class.forName(CLASS_EDGE_HELPER_52, false, loader);
-                    edgeHelperClass.getMethod(
-                            OptimizationHostNames.EDGE_HELPER_METHOD_A,
-                            writableClass,
-                            uiGClass,
-                            writableClass,
-                            int.class,
-                            int.class,
-                            boolean.class);
-                } catch (final ClassNotFoundException | NoSuchMethodException fallback50) {
-                    edgeHelperClass = Class.forName(CLASS_EDGE_HELPER_50, false, loader);
+                Class<?> edgeHelperClass = null;
+                ReflectiveOperationException lastEdgeHelperError = null;
+                for (final String candidate : OptimizationHostNames.classEdgeHelperValues()) {
+                    try {
+                        final Class<?> resolved = Class.forName(candidate, false, loader);
+                        resolved.getMethod(
+                                OptimizationHostNames.EDGE_HELPER_METHOD_A,
+                                writableClass,
+                                uiGClass,
+                                writableClass,
+                                int.class,
+                                int.class,
+                                boolean.class);
+                        edgeHelperClass = resolved;
+                        break;
+                    } catch (final ClassNotFoundException | NoSuchMethodException missing) {
+                        lastEdgeHelperError = missing;
+                    }
+                }
+                if (edgeHelperClass == null) {
+                    throw lastEdgeHelperError != null
+                            ? lastEdgeHelperError
+                            : new ClassNotFoundException("No reviewed edge helper class found");
                 }
                 final Object helperInstance = edgeHelperClass
                         .getField(OptimizationHostNames.HELPER_INSTANCE)

@@ -5,8 +5,10 @@ import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 
@@ -160,11 +162,25 @@ final class HookInstallSession implements AutoCloseable {
         final List<ClassFileTransformer> built = transformerFactory.get();
         activeTransformers.clear();
         transformersRemoved = false;
+        final Set<String> targetInternalNames = toInternalNames(targetClassNames);
         for (final ClassFileTransformer transformer : built) {
             activeTransformers.add(transformer);
-            instrumentation.addTransformer(transformer, true);
+            HookInstrumentation.addTargetedTransformer(instrumentation, transformer, true, targetInternalNames);
         }
         retransformOnInstall.retransform(instrumentation, loadedClasses(), targetClassNames, hostClassLoader);
+    }
+
+    private static Set<String> toInternalNames(final Collection<String> binaryNames) {
+        if (binaryNames.isEmpty()) {
+            return Set.of();
+        }
+        final Set<String> internalNames = new LinkedHashSet<>(binaryNames.size());
+        for (final String binaryName : binaryNames) {
+            if (binaryName != null && !binaryName.isEmpty()) {
+                internalNames.add(binaryName.replace('.', '/'));
+            }
+        }
+        return internalNames;
     }
 
     private void rollbackOnInstallFailure(final Throwable failure) {

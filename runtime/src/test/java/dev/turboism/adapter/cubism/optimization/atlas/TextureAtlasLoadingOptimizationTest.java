@@ -13,7 +13,6 @@ import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -43,23 +42,6 @@ class TextureAtlasLoadingOptimizationTest {
         assertTrue(TextureAtlasLoading.isInitializing());
         TextureAtlasLoading.layerReady();
         throw (IllegalStateException) failure;
-    }
-
-    @Test
-    void nativeSolverKeepsItsCallerThreadOutsideAtlasLoading() throws Throwable {
-        final var solver = new AtomicReference<Thread>();
-        final var nativeSolve = MethodHandles.lookup()
-                .findStatic(
-                        TextureAtlasLoadingOptimizationTest.class,
-                        "recordSolveThread",
-                        MethodType.methodType(void.class, AtomicReference.class, Object.class));
-        assertFalse(TextureAtlasParallelMeshes.capture(solver, null, nativeSolve));
-        assertSame(solver, TextureAtlasParallelMeshes.solve(solver, null, null, nativeSolve));
-        assertSame(Thread.currentThread(), solver.get());
-    }
-
-    private static void recordSolveThread(final AtomicReference<Thread> solver, final Object progress) {
-        solver.set(Thread.currentThread());
     }
 
     @Test

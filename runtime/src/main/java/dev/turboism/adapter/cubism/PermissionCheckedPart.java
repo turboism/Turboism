@@ -195,6 +195,48 @@ final class PermissionCheckedPart implements dev.turboism.sdk.cubism.model.Part 
     }
 
     @Override
+    public boolean useOffscreen() {
+        facade.requireModelRead("part.useOffscreen");
+        return delegate.useOffscreen();
+    }
+
+    @Override
+    public boolean invertClippingMask() {
+        facade.requireModelRead("part.invertClippingMask");
+        return delegate.invertClippingMask();
+    }
+
+    @Override
+    public boolean enableDrawOrderGroup() {
+        facade.requireModelRead("part.enableDrawOrderGroup");
+        return delegate.enableDrawOrderGroup();
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.model.Color multiplyColor() {
+        facade.requireModelRead("part.multiplyColor");
+        return delegate.multiplyColor();
+    }
+
+    @Override
+    public void setMultiplyColor(final dev.turboism.sdk.cubism.model.Color color) {
+        facade.requireModelWrite("part.setMultiplyColor");
+        delegate.setMultiplyColor(Objects.requireNonNull(color, "color"));
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.model.Color screenColor() {
+        facade.requireModelRead("part.screenColor");
+        return delegate.screenColor();
+    }
+
+    @Override
+    public void setScreenColor(final dev.turboism.sdk.cubism.model.Color color) {
+        facade.requireModelWrite("part.setScreenColor");
+        delegate.setScreenColor(Objects.requireNonNull(color, "color"));
+    }
+
+    @Override
     public void setParent(final dev.turboism.sdk.cubism.model.Part parent, final int index) {
         facade.requireModelWrite("part.setParent");
         delegate.setParent(facade.unwrapPart(owner, parent), index);

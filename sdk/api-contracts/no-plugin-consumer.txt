@@ -208,7 +208,6 @@ dev.turboism.sdk.ui.HorizontalToolbarContribution
 dev.turboism.sdk.ui.OverlayContribution
 dev.turboism.sdk.ui.SelectionTableDialogResultListener
 dev.turboism.sdk.ui.UserFileError
-dev.turboism.sdk.ui.UserFileErrorCode
 dev.turboism.sdk.ui.ViewportSnapshot
 dev.turboism.sdk.ui.context.PanelTabSelection
 dev.turboism.sdk.ui.dialog.HostDialogAction

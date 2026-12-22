@@ -1,8 +1,8 @@
 package dev.turboism.ui.resource;
 
-import dev.turboism.internal.ReviewedVersions;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.ReviewedResourceTable;
 import dev.turboism.sdk.ui.resource.CubismIcon;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -26,7 +26,8 @@ final class CubismNativeIconCatalog {
 
     static Optional<HostArtifactDigest> artifact(final String version) {
         java.util.Objects.requireNonNull(version, "version");
-        if (!ReviewedVersions.since("5.2.00").contains(version)) {
+        if (!ReviewedResourceTable.supportedVersions("host-symbols", "nativeIconCatalog.supportedSince")
+                .contains(version)) {
             return Optional.empty();
         }
         return ReviewedHostArtifacts.all().stream()

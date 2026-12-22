@@ -33,6 +33,8 @@ import org.objectweb.asm.Opcodes;
  */
 public final class RedundantStateElisionTransformer implements ClassFileTransformer {
 
+    private static final String CONTRACT_ID = "redundant-state-elision";
+
     /** Opt-in validation switch; the experiment is inert without it. */
     public static final String ENABLE_PROPERTY = "turboism.validation.redundantStateElision";
 
@@ -78,8 +80,13 @@ public final class RedundantStateElisionTransformer implements ClassFileTransfor
                                     throw new IllegalArgumentException(
                                             "tracked method not concrete: " + name + descriptor);
                                 }
-                                final List<String> shape = ReviewedMethodShape.read(
-                                        reference, RedundantStateElisionTarget.OWNER, name, descriptor);
+                                final List<String> shape = ReviewedMethodShape.resolveExpected(
+                                        CONTRACT_ID,
+                                        "default",
+                                        reference,
+                                        RedundantStateElisionTarget.OWNER,
+                                        name,
+                                        descriptor);
                                 if (shape == null) {
                                     throw new IllegalArgumentException(
                                             "tracked method unreadable: " + name + descriptor);
@@ -151,8 +158,13 @@ public final class RedundantStateElisionTransformer implements ClassFileTransfor
                 final String descriptor =
                         entry.getKey().substring(entry.getKey().indexOf('('));
                 if (!entry.getValue()
-                        .equals(ReviewedMethodShape.read(
-                                bytes, RedundantStateElisionTarget.OWNER, method, descriptor))) {
+                        .equals(ReviewedMethodShape.readObserved(
+                                CONTRACT_ID,
+                                "default",
+                                bytes,
+                                RedundantStateElisionTarget.OWNER,
+                                method,
+                                descriptor))) {
                     throw new IllegalArgumentException("tracked method shape mismatch: " + entry.getKey());
                 }
             }

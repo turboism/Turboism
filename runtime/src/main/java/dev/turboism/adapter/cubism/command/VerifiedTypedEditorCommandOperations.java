@@ -182,12 +182,23 @@ final class VerifiedTypedEditorCommandOperations {
         if (!command.command().supports(resolver.cubismVersion())) {
             return new EditorCommandResult(EditorCommandResult.Status.UNSUPPORTED_VERSION, command.commandId());
         }
-        // Opening is deliberately narrower than the enum: one reviewed host and CMO3 only.
-        // Dispatch does not imply a fresh document, completed loading, or persistence proof.
+        final VerifiedEditorFileCommandOperations fileOps =
+                new VerifiedEditorFileCommandOperations(resolver, editorModelResolver, appInstanceAlias);
         return switch (command.command()) {
             case SAVE_AS -> saveAs(command);
             case OPEN -> openModel(command);
-            default -> new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, command.commandId());
+            case CSV_IMPORT_MODEL_IDS -> fileOps.csvImportModelIds(command);
+            case CSV_IMPORT_MODEL_IDS_PARAMETER -> fileOps.csvImportModelIdsParameter(command);
+            case CSV_EXPORT_MODEL_IDS -> fileOps.csvExportModelIds(command);
+            case CSV_EXPORT_MODEL_IDS_PARAMETER -> fileOps.csvExportModelIdsParameter(command);
+            case IMPORT_SCENE_FROM_ANIMATION -> fileOps.importSceneFromAnimation(command);
+            case EXPORT_AS_TEMPLATE -> fileOps.exportAsTemplate(command);
+            case EXPORT_EMBEDDED_MODEL -> fileOps.exportEmbeddedModel(command);
+            case EXPORT_MOTION -> new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, command.commandId());
+            case EXPORT_PHYSICS_SETTINGS -> fileOps.exportPhysicsSettings(command);
+            case MODELING_TEMPLATE -> fileOps.modelingTemplate(command);
+            case REPLACE_MODEL -> fileOps.replaceModel(command);
+            case REPLACE_MODEL_RESOURCE -> fileOps.replaceModelResource(command);
         };
     }
 

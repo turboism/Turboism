@@ -2,6 +2,7 @@ package dev.turboism.plugin.atlasdalsoo;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.sdk.cubism.CubismFacade;
@@ -35,7 +36,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -44,6 +44,8 @@ import org.junit.jupiter.api.Test;
  * settings and sync merges dialog edits back into the confirmed policy.
  */
 class TextureAtlasDalsooPluginDialogStateTest {
+
+    private static final String LEGACY_CALLBACK_KEY = "dev.turboism.texture-atlas.auto-layout.callback";
 
     private static final String[] BRIDGE_KEYS = {
         TextureAtlasDalsooPlugin.DIALOG_ALGORITHM_KEY,
@@ -56,7 +58,7 @@ class TextureAtlasDalsooPluginDialogStateTest {
         TextureAtlasDalsooPlugin.DIALOG_AUTO_SCALE_TOLERANCE_KEY,
         TextureAtlasDalsooPlugin.DIALOG_AUTO_SCALE_MAX_TRY_KEY,
         TextureAtlasDalsooPlugin.DIALOG_KERNEL_KEY,
-        TextureAtlasDalsooPlugin.NATIVE_AUTO_LAYOUT_CALLBACK_KEY
+        LEGACY_CALLBACK_KEY
     };
 
     @AfterEach
@@ -152,7 +154,7 @@ class TextureAtlasDalsooPluginDialogStateTest {
             System.getProperties().put(TextureAtlasDalsooPlugin.DIALOG_KERNEL_KEY, "dalalah");
             System.getProperties().put(TextureAtlasDalsooPlugin.DIALOG_PARALLEL_KEY, "true");
 
-            invokeNativeCallback();
+            invokeRegisteredPlanner(context);
 
             final PolygonLayoutSettings confirmed = plugin.confirmedSettings();
             assertEquals(TextureAtlasRotationMode.FREE, confirmed.rotation());
@@ -189,7 +191,7 @@ class TextureAtlasDalsooPluginDialogStateTest {
             System.getProperties().put(TextureAtlasDalsooPlugin.DIALOG_AUTO_SCALE_MAX_TRY_KEY, "-3");
             System.getProperties().put(TextureAtlasDalsooPlugin.DIALOG_KERNEL_KEY, "bogus");
 
-            invokeNativeCallback();
+            invokeRegisteredPlanner(context);
 
             assertEquals(before, plugin.confirmedSettings());
         } finally {
@@ -198,28 +200,52 @@ class TextureAtlasDalsooPluginDialogStateTest {
     }
 
     @Test
-    void otherAlgorithmSelectionDoesNotSyncDalsooSettings() {
+    void enableDoesNotPublishLegacyAutoLayoutCallback() {
         final var context = new ShellPluginContext();
         final var plugin = new TextureAtlasDalsooPlugin();
         plugin.init(context);
         plugin.enable();
         try {
-            final PolygonLayoutSettings before = plugin.confirmedSettings();
-            System.getProperties().put(TextureAtlasDalsooPlugin.DIALOG_ALGORITHM_KEY, "other");
-            System.getProperties().put(TextureAtlasDalsooPlugin.DIALOG_ROTATION_KEY, "FREE");
-
-            invokeNativeCallback();
-
-            assertEquals(before, plugin.confirmedSettings());
+            assertTrue(context.algorithms
+                    .find(TextureAtlasDalsooPlugin.ALGORITHM_DALSOO)
+                    .isPresent());
+            assertNull(System.getProperties().get(LEGACY_CALLBACK_KEY));
+            assertNull(System.getProperty(LEGACY_CALLBACK_KEY));
         } finally {
             plugin.shutdown();
         }
     }
 
-    private static void invokeNativeCallback() {
-        final Object callback = System.getProperties().get(TextureAtlasDalsooPlugin.NATIVE_AUTO_LAYOUT_CALLBACK_KEY);
-        assertTrue(callback instanceof BooleanSupplier);
-        ((BooleanSupplier) callback).getAsBoolean();
+    private static void invokeRegisteredPlanner(final ShellPluginContext context) {
+        final var planner = context.algorithms
+                .find(TextureAtlasDalsooPlugin.ALGORITHM_DALSOO)
+                .orElseThrow()
+                .planner();
+        assertTrue(planner instanceof TextureAtlasPolygonLayoutPlanner);
+        final var snapshot = new TextureAtlasPolygonLayoutSnapshot(
+                new TextureAtlasLayoutTarget() {},
+                "doc",
+                "model",
+                "atlas",
+                new TextureAtlasPolygonConstraints(
+                        40,
+                        40,
+                        0,
+                        TextureAtlasRotationMode.QUARTER,
+                        1,
+                        TextureAtlasLayoutBackend.DALSOO_POLYGON,
+                        TextureAtlasLayoutQuality.FAST),
+                List.of(new TextureAtlasPolygonItem(
+                        "item",
+                        10,
+                        10,
+                        TextureAtlasOutline.rect(10, 10),
+                        TextureAtlasItemLayoutPolicy.participating("item"),
+                        TextureAtlasOutlineSource.DRAW_DATA_SHAPES,
+                        null,
+                        false)),
+                null);
+        ((TextureAtlasPolygonLayoutPlanner) planner).planPolygon(snapshot, false);
     }
 
     private static final class ShellPluginContext extends FakePluginContext {

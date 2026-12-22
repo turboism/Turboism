@@ -199,6 +199,34 @@ final class RuntimeModelObjectServiceTest {
     }
 
     @Test
+    void managesGlueLifecycleAndRejectsGlueReparenting() {
+        final MutableModel model = new MutableModel();
+        final MutablePart root = model.addPart("PartRoot", "Root", null);
+        final MutableDrawable meshA = model.addDrawable("MeshA", "Mesh A", root);
+        final MutableDrawable meshB = model.addDrawable("MeshB", "Mesh B", root);
+        final RuntimeModelObjectService service = service(model, () -> true);
+
+        final var existing = model.addGlue("Glue1", "Seam Glue", meshA.id(), meshB.id());
+        final ModelObjectReference ref =
+                new ModelObjectReference(ModelObjectKind.GLUE, existing.id().value());
+        assertTrue(service.list().stream().anyMatch(d -> d.reference().equals(ref)));
+
+        final var renamed = service.rename(ref, "Renamed Seam Glue");
+        assertEquals("Renamed Seam Glue", renamed.name());
+
+        final ModelObjectOperationException reparentFailure = assertThrows(
+                ModelObjectOperationException.class,
+                () -> service.reparent(
+                        ref,
+                        new ModelObjectReference(ModelObjectKind.PART, root.id().value()),
+                        0));
+        assertTrue(reparentFailure.getMessage().contains("Glue"));
+
+        service.delete(ref, ModelObjectDeletePolicy.REJECT_REFERENCED);
+        assertFalse(model.contains(ref));
+    }
+
+    @Test
     void isAvailableFollowsTheModelAccessDelegate() {
         final RuntimeModelObjectService available = service(new MutableModel(), () -> true);
         assertTrue(available.isAvailable(), "a service over live model access reports available");
@@ -262,6 +290,7 @@ final class RuntimeModelObjectServiceTest {
         private final MutableDeformers deformers = new MutableDeformers();
         private final MutableWarpDeformers warps = new MutableWarpDeformers();
         private final MutableRotationDeformers rotations = new MutableRotationDeformers();
+        private final MutableGlues glues = new MutableGlues();
         private int sequence;
         private boolean failCreatedDescriptorReads;
 
@@ -304,6 +333,8 @@ final class RuntimeModelObjectServiceTest {
                 case ROTATION_DEFORMER ->
                     rotations.values.stream()
                             .anyMatch(value -> value.id().value().equals(reference.id()));
+                case GLUE ->
+                    glues.values.stream().anyMatch(value -> value.id().value().equals(reference.id()));
             };
         }
 
@@ -356,19 +387,107 @@ final class RuntimeModelObjectServiceTest {
             return rotations;
         }
 
+        MutableGlue addGlue(final String id, final String name, final ArtMeshId a, final ArtMeshId b) {
+            final MutableGlue glue = new MutableGlue(id, name, a, b);
+            glues.values.add(glue);
+            return glue;
+        }
+
         @Override
         public Glues glues() {
-            return new Glues() {
-                @Override
-                public List<dev.turboism.sdk.cubism.model.Glue> all() {
-                    return List.of();
-                }
+            return glues;
+        }
 
-                @Override
-                public dev.turboism.sdk.cubism.model.Glue find(final dev.turboism.sdk.cubism.model.GlueId id) {
-                    throw new NoSuchElementException(id.value());
-                }
-            };
+        private final class MutableGlues implements Glues {
+            final List<MutableGlue> values = new ArrayList<>();
+
+            @Override
+            public List<dev.turboism.sdk.cubism.model.Glue> all() {
+                return List.copyOf(values);
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.model.Glue find(final dev.turboism.sdk.cubism.model.GlueId id) {
+                return values.stream()
+                        .filter(value -> value.id().equals(id))
+                        .findFirst()
+                        .orElseThrow(() -> new NoSuchElementException(id.value()));
+            }
+
+            @Override
+            public void remove(final dev.turboism.sdk.cubism.model.Glue glue) {
+                values.remove(glue);
+            }
+
+            @Override
+            public void remove(final dev.turboism.sdk.cubism.model.GlueId id) {
+                values.removeIf(value -> value.id().equals(id));
+            }
+        }
+
+        private static final class MutableGlue implements dev.turboism.sdk.cubism.model.Glue {
+            private final dev.turboism.sdk.cubism.model.GlueId id;
+            private String name;
+            private final ArtMeshId drawableA;
+            private final ArtMeshId drawableB;
+
+            private MutableGlue(
+                    final String id, final String name, final ArtMeshId drawableA, final ArtMeshId drawableB) {
+                this.id = new dev.turboism.sdk.cubism.model.GlueId(id);
+                this.name = name;
+                this.drawableA = drawableA;
+                this.drawableB = drawableB;
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.model.GlueId id() {
+                return id;
+            }
+
+            @Override
+            public String name() {
+                return name;
+            }
+
+            @Override
+            public void setName(final String name) {
+                this.name = name;
+            }
+
+            @Override
+            public int drawableA() {
+                return 0;
+            }
+
+            @Override
+            public int drawableB() {
+                return 1;
+            }
+
+            @Override
+            public IntSequence parameters() {
+                return new IntSequence() {
+                    @Override
+                    public int size() {
+                        return 0;
+                    }
+
+                    @Override
+                    public int get(final int index) {
+                        throw new IndexOutOfBoundsException(index);
+                    }
+                };
+            }
+
+            @Override
+            public ArtMeshId drawableAId() {
+                return drawableA;
+            }
+
+            @Override
+            public ArtMeshId drawableBId() {
+                return drawableB;
+            }
         }
 
         @Override

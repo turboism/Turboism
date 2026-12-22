@@ -42,7 +42,11 @@ public interface CorePublicApiProvider {
      */
     default dev.turboism.sdk.cubism.core.CoreCapabilities capabilities() {
         return new dev.turboism.sdk.cubism.core.CoreCapabilities(
-                dev.turboism.internal.ReviewedVersions.since("5.3.00").contains(artifactProfile()), true, false);
+                dev.turboism.mapping.verification.ReviewedResourceTable.supportedVersions(
+                                "host-symbols", "coreParameterRepeat.supportedSince")
+                        .contains(artifactProfile()),
+                true,
+                false);
     }
 
     /**

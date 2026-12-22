@@ -42,6 +42,8 @@ import org.objectweb.asm.Opcodes;
  */
 public final class SkippedFrameMeshSetupElisionTransformer implements ClassFileTransformer {
 
+    private static final String CONTRACT_ID = "skipped-frame-mesh-setup-elision";
+
     private final ClassLoader loader;
     private final Path artifact;
     private final List<String> shape;
@@ -60,7 +62,9 @@ public final class SkippedFrameMeshSetupElisionTransformer implements ClassFileT
         this.artifact =
                 Objects.requireNonNull(artifact, "artifact").toAbsolutePath().normalize();
         Objects.requireNonNull(reference, "reference");
-        shape = ReviewedMethodShape.read(
+        shape = ReviewedMethodShape.resolveExpected(
+                CONTRACT_ID,
+                "default",
                 reference,
                 SkippedFrameMeshSetupElisionTarget.OWNER,
                 SkippedFrameMeshSetupElisionTarget.METHOD,
@@ -101,7 +105,9 @@ public final class SkippedFrameMeshSetupElisionTransformer implements ClassFileT
                 failure = "mesh setup elision source mismatch: " + name;
                 return null;
             }
-            if (!shape.equals(ReviewedMethodShape.read(
+            if (!shape.equals(ReviewedMethodShape.readObserved(
+                    CONTRACT_ID,
+                    "default",
                     bytes,
                     name,
                     SkippedFrameMeshSetupElisionTarget.METHOD,

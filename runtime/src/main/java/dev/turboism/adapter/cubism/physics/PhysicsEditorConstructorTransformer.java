@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.physics;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
 import java.util.Objects;
@@ -16,7 +17,7 @@ public final class PhysicsEditorConstructorTransformer implements ClassFileTrans
 
     /** Native parameter list panel shared by the modeler palette and the simulator window. */
     public static final String PARAMETER_PANEL_OWNER =
-            "com/live2d/cubism/view/palette/timeline/insidePanel/attribute/a/c";
+            TargetClassTable.baselineValue("physics-editor", "parameterPanelOwner");
 
     private static final String BRIDGE = "dev/turboism/adapter/cubism/physics/NativePhysicsEditorBridge";
 
