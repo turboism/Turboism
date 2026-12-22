@@ -1,22 +1,26 @@
 package dev.turboism.bootstrap;
 
 import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
-import dev.turboism.adapter.cubism.optimization.baking.VerifiedAnimationBakingInstaller;
+import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingTarget;
+import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingTransformer;
 import dev.turboism.config.AnimationBakingPreference;
 import dev.turboism.config.NativeOptimizationDiagnostics;
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.config.optimization.OptimizationCatalog;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import java.nio.file.Path;
+import java.util.Optional;
 
 /**
- * Declarative premain contributor for animation baking acceleration.
+ * Declarative {@link Phase#HOST_RESOLVED} contributor for animation baking acceleration.
  *
- * <p>Installs in {@link Phase#PREMAIN} before Cubism animation baking and timeline/Graph Editor
- * classes load, respects both the persisted preference / kill-switch policy and the explicit
- * {@link AnimationBakingBridge#VALIDATION_PROPERTY} override, and detaches cleanly on process
- * exit.</p>
+ * <p>Resolves the exact {@link AnimationBakingTarget} for the located Cubism host artifact,
+ * respects both the persisted preference / kill-switch policy and the explicit
+ * {@link AnimationBakingBridge#VALIDATION_PROPERTY} override, weaves through
+ * {@link VerifiedInstall} against attested reference bytes, and restores rewritten classes and
+ * bridge slots cleanly on process exit.</p>
  */
 final class AnimationBakingHookContributor implements ReportedHookContributor {
 
@@ -34,7 +38,7 @@ final class AnimationBakingHookContributor implements ReportedHookContributor {
 
     @Override
     public Phase phase() {
-        return Phase.PREMAIN;
+        return Phase.HOST_RESOLVED;
     }
 
     @Override
@@ -74,32 +78,69 @@ final class AnimationBakingHookContributor implements ReportedHookContributor {
 
     @Override
     public AutoCloseable install(final HookEnvironment environment) {
+        VerifiedAnimationBakingInstaller installer = null;
         try {
-            final VerifiedAnimationBakingInstaller.Installation installation = VerifiedAnimationBakingInstaller.install(
-                    environment.instrumentation(), code -> RuntimeDiagnostics.debug("animation-baking", code));
+            final Optional<HostClassLocator.LocatedHost> locatedHost = environment.host();
+            if (locatedHost.isEmpty()) {
+                NativeOptimizationDiagnostics.installed(id(), "not-installed", "host-not-resolved");
+                return () -> {};
+            }
+            final HostClassLocator.LocatedHost host = locatedHost.get();
+            final Optional<AnimationBakingTarget> target = environment.hostProfile(
+                    HostArtifactDigest.cached(host.artifact()),
+                    AnimationBakingTarget::of,
+                    AnimationBakingTarget::forReviewedVersion);
+            if (target.isEmpty()) {
+                NativeOptimizationDiagnostics.installed(id(), "not-installed", VerifiedInstall.ADMISSION_REFUSED);
+                return () -> {};
+            }
+            final RuntimeStartupConfig policy = environment.startupPolicy() != null
+                    ? environment.startupPolicy()
+                    : environment.plan().policy();
+            final InstallContext context = new InstallContext(
+                    environment.instrumentation(),
+                    host.artifact(),
+                    host.classLoader(),
+                    policy,
+                    Runtime.version().feature(),
+                    environment.loadedClassSnapshot(),
+                    environment.admittedRuntimeGeneration());
+            final boolean validationForced = isValidationForced();
+            installer = new VerifiedAnimationBakingInstaller(context, target.get(), validationForced);
+            installer.install();
+            final AnimationBakingTransformer transformer = installer.transformer();
             RuntimeDiagnostics.debug(
                     "bootstrap",
-                    "Animation baking status=" + installation.status() + ", transformOutcome="
-                            + installation.transformOutcome());
-            NativeOptimizationDiagnostics.installed(
-                    id(),
-                    installation.status() == VerifiedAnimationBakingInstaller.Status.INSTALLED
-                            ? "installed"
-                            : "not-installed",
-                    installation.status().name());
+                    "Animation baking status=INSTALLED, version=" + target.get().version() + ", transformOutcome="
+                            + (transformer == null ? AnimationBakingTransformer.Outcome.NONE : transformer.outcome()));
+            NativeOptimizationDiagnostics.installed(id(), "installed", "verified");
+            final VerifiedAnimationBakingInstaller installed = installer;
             return () -> {
                 try {
-                    installation.close();
+                    installed.close();
                 } finally {
                     NativeOptimizationDiagnostics.installed(id(), "not-installed", "closed");
                 }
             };
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
+            if (installer != null) {
+                try {
+                    installer.close();
+                } catch (final Throwable suppressed) {
+                    FatalErrors.rethrowIfFatal(suppressed);
+                    failure.addSuppressed(suppressed);
+                }
+            }
             NativeOptimizationDiagnostics.installed(
                     id(), "failed", failure.getClass().getSimpleName());
             RuntimeDiagnostics.error("animation-baking", "Animation baking optimization disabled safely", failure);
             return () -> {};
         }
+    }
+
+    private static boolean isValidationForced() {
+        final String validation = System.getProperty(AnimationBakingBridge.VALIDATION_PROPERTY);
+        return validation != null && !validation.isBlank() && Boolean.parseBoolean(validation.trim());
     }
 }

@@ -9,10 +9,12 @@ import java.lang.instrument.ClassFileTransformer;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.objectweb.asm.ClassReader;
@@ -26,15 +28,9 @@ import org.objectweb.asm.Type;
 /**
  * Fail-closed ASM transformer for Cubism animation baking acceleration.
  *
- * <p>Supports two admission modes:</p>
- * <ul>
- *   <li>Premain mode ({@link #AnimationBakingTransformer()}): scopes to reviewed target owners from
- *       {@link AnimationBakingTarget}, verifies structural method anchors, and skips any class
- *       already woven or lacking expected signatures.</li>
- *   <li>Reference-validated mode ({@link #AnimationBakingTransformer(ClassLoader, Path, Map, AnimationBakingTarget)}):
- *       enforces loader, {@link HostCodeSource}, and exact {@link ReviewedMethodShape} equality
- *       against attested reference bytes before rewriting.</li>
- * </ul>
+ * <p>Enforces loader, {@link HostCodeSource}, and exact {@link ReviewedMethodShape} equality
+ * against attested reference bytes for one version-resolved {@link AnimationBakingTarget} before
+ * rewriting.</p>
  *
  * <p>All rewritten host code communicates exclusively through JDK functional interfaces published
  * in {@link System#getProperties()} via {@link SlotBridgeEmitter}, so woven host classes never
@@ -63,33 +59,31 @@ public final class AnimationBakingTransformer implements ClassFileTransformer {
     private static final String BIFUNCTION_APPLY = "apply";
     private static final String BIFUNCTION_APPLY_DESC = "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;";
 
+    private static final Set<String> REWRITTEN_OWNERS = Set.of(
+            AnimationBakingTarget.APP_CTRL_COMMANDS_OWNER,
+            AnimationBakingTarget.SCENE_INSTANCE_OWNER,
+            AnimationBakingTarget.TRACK_GROUP_INSTANCE_OWNER,
+            AnimationBakingTarget.TRACK_MODEL_INSTANCE_OWNER,
+            AnimationBakingTarget.HEADER_ROW_EDIT_PANEL_OWNER,
+            AnimationBakingTarget.GRAPH_EDITOR_OWNER,
+            AnimationBakingTarget.VIEWPORT_DISPLAY_OWNER);
+
     private final ClassLoader permittedLoader;
     private final Path permittedArtifact;
     private final AnimationBakingTarget target;
     private final Map<String, byte[]> references;
     private final Set<String> targetOwners;
-    private final Set<String> bakePhysicsMethods;
-    private final Set<String> bakeMotionSyncMethods;
+    private final String bakePhysicsMethod;
+    private final String bakeMotionSyncMethod;
     private final String sceneBakeMethod;
     private final String viewportDisplayMethod;
 
     private final AtomicReference<Outcome> outcome = new AtomicReference<>(Outcome.NONE);
     private final AtomicReference<String> diagnostic = new AtomicReference<>("");
+    private final AtomicReference<String> failure = new AtomicReference<>(null);
     private final AtomicInteger transformedClasses = new AtomicInteger(0);
     private final AtomicInteger transformedSites = new AtomicInteger(0);
-
-    /** Constructs a premain transformer covering all reviewed Cubism versions. */
-    public AnimationBakingTransformer() {
-        this.permittedLoader = null;
-        this.permittedArtifact = null;
-        this.target = null;
-        this.references = Map.of();
-        this.targetOwners = AnimationBakingTarget.allReviewedTargetOwners();
-        this.bakePhysicsMethods = AnimationBakingTarget.allReviewedBakePhysicsMethods();
-        this.bakeMotionSyncMethods = AnimationBakingTarget.allReviewedBakeMotionSyncMethods();
-        this.sceneBakeMethod = "updateSceneForBake";
-        this.viewportDisplayMethod = "display";
-    }
+    private final Map<String, AtomicInteger> ownerMatches = new ConcurrentHashMap<>();
 
     /**
      * Constructs a reference-validated transformer bound to one reviewed host artifact.
@@ -109,9 +103,15 @@ public final class AnimationBakingTransformer implements ClassFileTransformer {
                 Objects.requireNonNull(artifact, "artifact").toAbsolutePath().normalize();
         this.references = Map.copyOf(Objects.requireNonNull(references, "references"));
         this.target = Objects.requireNonNull(target, "target");
-        this.targetOwners = target.targetOwners();
-        this.bakePhysicsMethods = Set.of(target.bakePhysicsMethod());
-        this.bakeMotionSyncMethods = Set.of(target.bakeMotionSyncMethod());
+        final Set<String> activeOwners = new LinkedHashSet<>();
+        for (final String owner : target.targetOwners()) {
+            if (REWRITTEN_OWNERS.contains(owner)) {
+                activeOwners.add(owner);
+            }
+        }
+        this.targetOwners = Set.copyOf(activeOwners);
+        this.bakePhysicsMethod = target.bakePhysicsMethod();
+        this.bakeMotionSyncMethod = target.bakeMotionSyncMethod();
         this.sceneBakeMethod = target.sceneBakeMethod();
         this.viewportDisplayMethod = target.viewportDisplayMethod();
     }
@@ -136,9 +136,25 @@ public final class AnimationBakingTransformer implements ClassFileTransformer {
         return transformedSites.get();
     }
 
-    /** Resolved version-specific target, or {@code null} in premain multi-version mode. */
+    /** Resolved version-specific target. */
     public AnimationBakingTarget target() {
         return target;
+    }
+
+    /** Most recent refusal detail recorded during transformation, or {@code null} when none occurred. */
+    public String failure() {
+        return failure.get();
+    }
+
+    /** Number of successful rewrites recorded for one internal class name. */
+    public int matchesFor(final String internalName) {
+        final AtomicInteger count = ownerMatches.get(internalName);
+        return count == null ? 0 : count.get();
+    }
+
+    /** Expected rewrite match count ({@code 1} for rewritten owners, {@code 0} otherwise). */
+    public int expectedMatchesFor(final String internalName) {
+        return targetOwners.contains(internalName) ? 1 : 0;
     }
 
     @Override
@@ -186,6 +202,9 @@ public final class AnimationBakingTransformer implements ClassFileTransformer {
             }
             transformedClasses.incrementAndGet();
             transformedSites.addAndGet(rewritten.sites());
+            ownerMatches
+                    .computeIfAbsent(className, ignored -> new AtomicInteger())
+                    .incrementAndGet();
             record(Outcome.PATCHED, className + " sites=" + rewritten.sites());
             return rewritten.bytes();
         } catch (final Throwable failure) {
@@ -197,16 +216,17 @@ public final class AnimationBakingTransformer implements ClassFileTransformer {
 
     private void record(final Outcome nextOutcome, final String detail) {
         outcome.set(nextOutcome);
-        diagnostic.set(detail == null ? "" : detail);
+        final String message = detail == null ? "" : detail;
+        diagnostic.set(message);
+        if (nextOutcome == Outcome.SOURCE_REJECTED || nextOutcome == Outcome.SHAPE_REJECTED) {
+            failure.set(message);
+        }
     }
 
     private boolean matchesReviewedContract(final String owner, final byte[] candidateBytes) {
         final ClassReader reader = HostClassWriters.newClassReader(candidateBytes);
         if (!owner.equals(reader.getClassName())) {
             return false;
-        }
-        if (references.isEmpty()) {
-            return true;
         }
         final byte[] referenceBytes = references.get(owner);
         if (referenceBytes == null) {
@@ -364,7 +384,7 @@ public final class AnimationBakingTransformer implements ClassFileTransformer {
     private boolean isSessionEntryMethod(final String owner, final String name, final String descriptor) {
         if (AnimationBakingTarget.APP_CTRL_COMMANDS_OWNER.equals(owner)) {
             return AnimationBakingTarget.BAKE_COMMAND_DESCRIPTOR.equals(descriptor)
-                    && (bakePhysicsMethods.contains(name) || bakeMotionSyncMethods.contains(name));
+                    && (bakePhysicsMethod.equals(name) || bakeMotionSyncMethod.equals(name));
         }
         if (AnimationBakingTarget.SCENE_INSTANCE_OWNER.equals(owner)) {
             return sceneBakeMethod.equals(name)

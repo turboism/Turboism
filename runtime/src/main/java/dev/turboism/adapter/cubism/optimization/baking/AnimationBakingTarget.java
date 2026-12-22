@@ -159,32 +159,6 @@ public record AnimationBakingTarget(
     }
 
     /**
-     * Returns the set of all distinct reviewed {@code bakePhysicsMethod} names across versions.
-     *
-     * @return immutable set of reviewed method names
-     */
-    public static Set<String> allReviewedBakePhysicsMethods() {
-        final Set<String> methods = new LinkedHashSet<>();
-        for (final String version : TARGET_CLASSES.keySet()) {
-            methods.add(TargetClassTable.value(TARGET_CLASSES_RESOURCE, version, VALUE_BAKE_PHYSICS_METHOD));
-        }
-        return Set.copyOf(methods);
-    }
-
-    /**
-     * Returns the set of all distinct reviewed {@code bakeMotionSyncMethod} names across versions.
-     *
-     * @return immutable set of reviewed method names
-     */
-    public static Set<String> allReviewedBakeMotionSyncMethods() {
-        final Set<String> methods = new LinkedHashSet<>();
-        for (final String version : TARGET_CLASSES.keySet()) {
-            methods.add(TargetClassTable.value(TARGET_CLASSES_RESOURCE, version, VALUE_BAKE_MOTION_SYNC_METHOD));
-        }
-        return Set.copyOf(methods);
-    }
-
-    /**
      * Returns the immutable set of internal class names owned by this resolved target.
      *
      * @return target owners for this Cubism version

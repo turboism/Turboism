@@ -202,14 +202,78 @@ final class AnimationBakingFixtureHostTest {
         assertEquals(AnimationBakingTransformer.Outcome.PATCHED, transformer.outcome());
 
         // Already-woven bytes -> rejected, returns null (no double-weaving).
-        final AnimationBakingTransformer premainTransformer = new AnimationBakingTransformer();
-        assertNull(premainTransformer.transform(expectedLoader, owner, null, validDomain, patched));
-        assertEquals(AnimationBakingTransformer.Outcome.SHAPE_REJECTED, premainTransformer.outcome());
+        assertNull(transformer.transform(expectedLoader, owner, null, validDomain, patched));
+        assertEquals(AnimationBakingTransformer.Outcome.SHAPE_REJECTED, transformer.outcome());
+
+        // Empty reference map -> rejected, returns null (no unverified bypass).
+        final AnimationBakingTransformer emptyRefTransformer =
+                new AnimationBakingTransformer(expectedLoader, fakeHostJar, Map.of(), target);
+        assertNull(emptyRefTransformer.transform(expectedLoader, owner, null, validDomain, original));
+        assertEquals(AnimationBakingTransformer.Outcome.SHAPE_REJECTED, emptyRefTransformer.outcome());
 
         // Corrupted/mismatched bytes -> rejected, returns null.
         final byte[] truncated = Arrays.copyOf(original, 16);
         assertNull(transformer.transform(expectedLoader, owner, null, validDomain, truncated));
         assertEquals(AnimationBakingTransformer.Outcome.SHAPE_REJECTED, transformer.outcome());
+    }
+
+    @Test
+    void onlyVersionResolvedBakeCommandsEnterSessionAndSuppressRepaintsAcrossReviewedVersions() throws Exception {
+        assertOnlySelectedCommandsBake("5.0.00", List.of("e", "f"), List.of("g", "h"));
+        assertOnlySelectedCommandsBake("5.1.00", List.of("f", "g"), List.of("e", "h"));
+        assertOnlySelectedCommandsBake("5.3.03", List.of("g", "h"), List.of("e", "f"));
+    }
+
+    private void assertOnlySelectedCommandsBake(
+            final String version, final List<String> bakeCommands, final List<String> unrelatedCommands)
+            throws Exception {
+        final HostHarness woven = HostHarness.wovenForVersion(compiledHostClasses, fakeHostJar, version);
+
+        for (final String command : bakeCommands) {
+            final CommandProbeResult result = woven.runCommandProbe(command);
+            assertTrue(
+                    result.observedBakingActive(),
+                    "Cubism " + version + " bake command '" + command + "' must enter a bake session");
+            assertEquals(
+                    0,
+                    result.headerPaints(),
+                    "Cubism " + version + " bake command '" + command + "' must suppress header repaints");
+            assertEquals(
+                    0,
+                    result.graphPaints(),
+                    "Cubism " + version + " bake command '" + command + "' must suppress graph repaints");
+            assertEquals(
+                    0,
+                    result.viewportDisplays(),
+                    "Cubism " + version + " bake command '" + command + "' must suppress viewport displays");
+            assertEquals(1, result.headerFlushes());
+            assertEquals(1, result.graphFlushes());
+            assertEquals(1, result.viewportFlushes());
+            assertFalse(AnimationBakingBridge.isBakingActive());
+        }
+
+        for (final String command : unrelatedCommands) {
+            final CommandProbeResult result = woven.runCommandProbe(command);
+            assertFalse(
+                    result.observedBakingActive(),
+                    "Cubism " + version + " unrelated command '" + command + "' must never enter a bake session");
+            assertEquals(
+                    1,
+                    result.headerPaints(),
+                    "Cubism " + version + " unrelated command '" + command + "' must not suppress header repaints");
+            assertEquals(
+                    1,
+                    result.graphPaints(),
+                    "Cubism " + version + " unrelated command '" + command + "' must not suppress graph repaints");
+            assertEquals(
+                    1,
+                    result.viewportDisplays(),
+                    "Cubism " + version + " unrelated command '" + command + "' must not suppress viewport displays");
+            assertEquals(0, result.headerFlushes());
+            assertEquals(0, result.graphFlushes());
+            assertEquals(0, result.viewportFlushes());
+            assertFalse(AnimationBakingBridge.isBakingActive());
+        }
     }
 
     @Test
@@ -243,6 +307,15 @@ final class AnimationBakingFixtureHostTest {
         assertEquals(60, disabledOut.headerPaints, "Disabling runtime toggle must restore stock repaint behavior");
         assertEquals(60 * 32, disabledOut.trackLinearScans, "Disabling runtime toggle must bypass lookup cache");
     }
+
+    private record CommandProbeResult(
+            boolean observedBakingActive,
+            int headerPaints,
+            int graphPaints,
+            int viewportDisplays,
+            int headerFlushes,
+            int graphFlushes,
+            int viewportFlushes) {}
 
     private record BakeOutput(
             double[] keyframes,
@@ -299,8 +372,13 @@ final class AnimationBakingFixtureHostTest {
         }
 
         static HostHarness woven(final Map<String, byte[]> classes, final Path artifact) throws Exception {
+            return wovenForVersion(classes, artifact, "5.3.03");
+        }
+
+        static HostHarness wovenForVersion(final Map<String, byte[]> classes, final Path artifact, final String version)
+                throws Exception {
             final AnimationBakingTarget target =
-                    AnimationBakingTarget.forReviewedVersion("5.3.03").orElseThrow();
+                    AnimationBakingTarget.forReviewedVersion(version).orElseThrow();
             final ProtectionDomain domain =
                     new ProtectionDomain(new CodeSource(artifact.toUri().toURL(), (Certificate[]) null), null);
             final MemoryClassLoader loader = new MemoryClassLoader(classes, null, domain);
@@ -308,6 +386,22 @@ final class AnimationBakingFixtureHostTest {
                     new AnimationBakingTransformer(loader, artifact, classes, target);
             loader.setTransformer(transformer);
             return new HostHarness(loader);
+        }
+
+        CommandProbeResult runCommandProbe(final String methodName) throws Exception {
+            sceneInstance.getClass().getDeclaredMethod("configureCommandProbe").invoke(sceneInstance);
+            final Method command = commandsClass.getDeclaredMethod(methodName, appCtrl.getClass());
+            command.invoke(null, appCtrl);
+            final Field observedField = sceneInstance.getClass().getDeclaredField("observedBakingActive");
+            final boolean observed = observedField.getBoolean(sceneInstance);
+            return new CommandProbeResult(
+                    observed,
+                    readIntField(headerPanel, "paintCount"),
+                    readIntField(graphEditor, "paintCount"),
+                    readIntField(viewportPanel, "displayCount"),
+                    readIntField(headerPanel, "repaintCount"),
+                    readIntField(graphEditor, "repaintCount"),
+                    readIntField(viewportPanel, "repaintCount"));
         }
 
         BakeOutput runPhysicsBake(
@@ -450,11 +544,17 @@ final class AnimationBakingFixtureHostTest {
                 package com.live2d.cubism.appCtrlImpl;
                 import com.live2d.cubism.CEAppCtrl;
                 public final class a {
-                    public static void h(CEAppCtrl ctrl) {
-                        ctrl.scene.executePhysicsBakeLoop();
+                    public static void e(CEAppCtrl ctrl) {
+                        ctrl.scene.executeCommandOrBake();
+                    }
+                    public static void f(CEAppCtrl ctrl) {
+                        ctrl.scene.executeCommandOrBake();
                     }
                     public static void g(CEAppCtrl ctrl) {
-                        ctrl.scene.executePhysicsBakeLoop();
+                        ctrl.scene.executeCommandOrBake();
+                    }
+                    public static void h(CEAppCtrl ctrl) {
+                        ctrl.scene.executeCommandOrBake();
                     }
                 }
                 """);
@@ -636,6 +736,8 @@ final class AnimationBakingFixtureHostTest {
                     private int cancelAtFrame = -1;
                     private int formAnimFrame = -1;
                     private int structuralFrame = -1;
+                    private boolean commandProbeMode;
+                    public boolean observedBakingActive;
                     public double[] bakedKeyframes = new double[0];
 
                     public CSceneInstance(
@@ -652,6 +754,8 @@ final class AnimationBakingFixtureHostTest {
                     }
 
                     public void configurePhysicsBake(int frames, int paramCount, int physicsSubsteps, int cancelAtFrame) {
+                        this.commandProbeMode = false;
+                        this.observedBakingActive = false;
                         this.frames = frames;
                         this.paramCount = paramCount;
                         this.physicsSubsteps = physicsSubsteps;
@@ -665,6 +769,29 @@ final class AnimationBakingFixtureHostTest {
                         this.viewportPanel.displayCount = 0;
                         this.viewportPanel.repaintCount = 0;
                         this.modelTrack.initTracks(paramCount);
+                    }
+
+                    public void configureCommandProbe() {
+                        this.commandProbeMode = true;
+                        this.observedBakingActive = false;
+                        this.headerPanel.paintCount = 0;
+                        this.headerPanel.repaintCount = 0;
+                        this.graphEditor.paintCount = 0;
+                        this.graphEditor.repaintCount = 0;
+                        this.viewportPanel.displayCount = 0;
+                        this.viewportPanel.repaintCount = 0;
+                    }
+
+                    public void executeCommandOrBake() {
+                        if (commandProbeMode) {
+                            this.observedBakingActive = dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge
+                                    .isBakingActive();
+                            headerPanel.paint_exe(null);
+                            graphEditor.paint_exe(null);
+                            viewportPanel.display();
+                            return;
+                        }
+                        executePhysicsBakeLoop();
                     }
 
                     public void configureSceneBake(int frames, int paramCount, int formAnimFrame, int structuralFrame) {
