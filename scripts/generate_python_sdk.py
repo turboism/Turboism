@@ -167,6 +167,7 @@ class AdmittedMember:
     param_names: list[str]
     return_type: JvmType
     requires_ui_thread: bool
+    is_read_only: bool = False
 
 
 def is_globally_public(info: ClassInfo, by_name: dict[str, ClassInfo]) -> bool:
@@ -211,7 +212,18 @@ def descriptor_allowed(desc: str, by_name: dict[str, ClassInfo]) -> bool:
 def method_requires_ui_thread(owner_internal: str, method_name: str, is_static: bool, is_ctor: bool) -> bool:
     if is_ctor:
         return False
-    if is_static and method_name in ("unavailable", "of", "empty", "builder", "values", "valueOf", "fromId"):
+    if is_static and method_name in (
+        "unavailable",
+        "of",
+        "empty",
+        "builder",
+        "values",
+        "valueOf",
+        "fromId",
+        "allow",
+        "rejected",
+        "acceptAll",
+    ):
         return False
     # Value/metadata packages that are thread-safe without hopping to Swing EDT
     non_ui_prefixes = (
@@ -223,11 +235,183 @@ def method_requires_ui_thread(owner_internal: str, method_name: str, is_static: 
         "dev/turboism/sdk/storage/",
         "dev/turboism/sdk/config/",
         "dev/turboism/sdk/cubism/id/",
+        "dev/turboism/sdk/cubism/event/",
     )
     if any(owner_internal.startswith(p) for p in non_ui_prefixes):
         return False
     # Cubism and UI authoring/query operations run safely on the Cubism UI thread
     return owner_internal.startswith(("dev/turboism/sdk/cubism/", "dev/turboism/sdk/ui/", "dev/turboism/sdk/menu/", "dev/turboism/sdk/action/"))
+
+
+_MUTATING_VERBS = (
+    "add",
+    "append",
+    "apply",
+    "assign",
+    "attach",
+    "backup",
+    "bake",
+    "begin",
+    "bind",
+    "cancel",
+    "capture",
+    "change",
+    "clear",
+    "close",
+    "commit",
+    "connect",
+    "contribute",
+    "copy",
+    "create",
+    "delete",
+    "deselect",
+    "detach",
+    "disable",
+    "disconnect",
+    "dispatch",
+    "dispose",
+    "duplicate",
+    "edit",
+    "emit",
+    "enable",
+    "end",
+    "execute",
+    "export",
+    "fill",
+    "flip",
+    "flush",
+    "focus",
+    "hide",
+    "import",
+    "insert",
+    "install",
+    "invalidate",
+    "invoke",
+    "link",
+    "load",
+    "lock",
+    "mark",
+    "merge",
+    "mirror",
+    "modify",
+    "move",
+    "mutate",
+    "notify",
+    "open",
+    "paint",
+    "participate",
+    "paste",
+    "pause",
+    "perform",
+    "pop",
+    "post",
+    "publish",
+    "push",
+    "put",
+    "rebuild",
+    "record",
+    "redo",
+    "refresh",
+    "register",
+    "release",
+    "remove",
+    "rename",
+    "reparent",
+    "replace",
+    "request",
+    "reset",
+    "resize",
+    "restore",
+    "resume",
+    "revert",
+    "rollback",
+    "rotate",
+    "run",
+    "save",
+    "scale",
+    "schedule",
+    "select",
+    "send",
+    "set",
+    "show",
+    "split",
+    "start",
+    "stop",
+    "store",
+    "submit",
+    "subscribe",
+    "swap",
+    "switch",
+    "sync",
+    "toggle",
+    "transform",
+    "translate",
+    "trigger",
+    "unbind",
+    "undo",
+    "uninstall",
+    "unlink",
+    "unlock",
+    "unregister",
+    "unsubscribe",
+    "update",
+    "write",
+)
+
+_PURE_STATIC_FACTORIES = frozenset({
+    "unavailable",
+    "of",
+    "empty",
+    "builder",
+    "values",
+    "valueOf",
+    "fromId",
+    "parseObject",
+    "parseArray",
+    "stringify",
+    "bytes",
+    "committed",
+    "noChange",
+    "rolledBack",
+    "failed",
+    "rejected",
+    "rejectedStale",
+    "readNBytes",
+})
+
+
+def _starts_with_camel_verb(method_name: str, verb: str) -> bool:
+    if method_name == verb:
+        return True
+    if method_name.startswith(verb) and len(method_name) > len(verb):
+        return method_name[len(verb)].isupper()
+    return False
+
+
+def method_is_read_only(
+    owner_internal: str,
+    method_name: str,
+    is_static: bool,
+    is_ctor: bool,
+    return_type: JvmType,
+    owner_is_value_type: bool,
+) -> bool:
+    """Classify whether an admitted SDK member is read-only (safe to execute live inside a transaction)."""
+    if is_ctor:
+        return not method_requires_ui_thread(owner_internal, method_name, is_static, is_ctor)
+    if return_type.base_kind == "V" and return_type.array_dims == 0:
+        return False
+    if owner_is_value_type:
+        return True
+    if is_static and method_name in _PURE_STATIC_FACTORIES:
+        return True
+    return not any(_starts_with_camel_verb(method_name, verb) for verb in _MUTATING_VERBS)
+
+
+def _return_type_binary(return_type: JvmType) -> str:
+    if return_type.array_dims == 0 and return_type.base_kind == "L" and return_type.internal_name:
+        return return_type.internal_name.replace("/", ".")
+    return ""
 
 
 def sanitize_param_names(method: MethodInfo, count: int) -> list[str]:
@@ -283,9 +467,11 @@ def collect_sdk_model(sdk_input: Path) -> tuple[list[ClassInfo], list[AdmittedMe
             is_static = bool(m.access & ACC_STATIC)
             p_names = sanitize_param_names(m, len(params))
             snake = "__init__" if is_ctor else to_snake_case(m.name)
-            ui_thread = False if cls.is_record or (cls.access & ACC_ENUM) else method_requires_ui_thread(
+            owner_is_value = cls.is_record or bool(cls.access & ACC_ENUM)
+            ui_thread = False if owner_is_value else method_requires_ui_thread(
                 cls.name, m.name, is_static, is_ctor
             )
+            read_only = method_is_read_only(cls.name, m.name, is_static, is_ctor, ret, owner_is_value)
             members.append(
                 AdmittedMember(
                     method_id=next_id,
@@ -302,6 +488,7 @@ def collect_sdk_model(sdk_input: Path) -> tuple[list[ClassInfo], list[AdmittedMe
                     param_names=p_names,
                     return_type=ret,
                     requires_ui_thread=ui_thread,
+                    is_read_only=read_only,
                 )
             )
             next_id += 1
@@ -415,7 +602,7 @@ def render_java_dispatcher(
                 lines.append("                    throw new RuntimeException(failure);")
                 lines.append("                }")
             else:
-                if m.return_type.base_kind == "V" and m.return_type.array_dims == 0:
+                if not m.is_constructor and m.return_type.base_kind == "V" and m.return_type.array_dims == 0:
                     lines.append(f"                {call_expr};")
                     lines.append("                return null;")
                 else:
@@ -839,6 +1026,12 @@ def python_type_hint(
         "java/util/function/Supplier": "Callable[[], Any]",
         "java/util/function/BooleanSupplier": "Callable[[], bool]",
         "java/lang/Class": "type[Any] | str",
+        "java/util/concurrent/CompletionStage": "SdkFuture",
+        "java/util/concurrent/CompletableFuture": "SdkFuture",
+        "java/lang/Throwable": "BaseException",
+        "java/lang/Exception": "BaseException",
+        "java/io/InputStream": "bytes | bytearray | memoryview",
+        "java/io/Reader": "str | bytes",
     }
     if internal in mapping:
         return mapping[internal]
@@ -1036,7 +1229,7 @@ def render_class_def(
                 if len(m.param_names) == 1:
                     arg_tuple += ","
                 py_lines.append(f"{indent}    def __init__({sig_params}) -> None:")
-                py_lines.append(f"{indent}        _h = _invoke_static({m.method_id}, ({arg_tuple}))")
+                py_lines.append(f"{indent}        _h = _invoke_static({m.method_id}, ({arg_tuple}), read_only={m.is_read_only!r})")
                 py_lines.append(f"{indent}        super().__init__(_extract_handle(_h))")
                 typed_params = ", ".join(
                     [
@@ -1049,8 +1242,9 @@ def render_class_def(
                 )
                 pyi_lines.append(f"{indent}    def __init__({typed_params}) -> None: ...")
             else:
+                ctor_read_only = all(m.is_read_only for m in overloads)
                 py_lines.append(f"{indent}    def __init__(self, *args: Any) -> None:")
-                py_lines.append(f'{indent}        _h = _invoke_overload("{bname}", "<init>", None, args)')
+                py_lines.append(f'{indent}        _h = _invoke_overload("{bname}", "<init>", None, args, read_only={ctor_read_only!r})')
                 py_lines.append(f"{indent}        super().__init__(_extract_handle(_h))")
                 deduped = deduplicate_overloads(overloads, sdk_type_index, current_mod_key, pyi_imports)
                 for typed_param_list, _ret in deduped:
@@ -1077,12 +1271,14 @@ def render_class_def(
         if len(overloads) == 1:
             m = overloads[0]
             ret_hint = python_type_hint(m.return_type, sdk_type_index, current_mod_key, pyi_imports)
+            ret_bin = _return_type_binary(m.return_type)
+            ret_kw = f', return_type="{ret_bin}"' if (not m.is_read_only and ret_bin) else ""
             if all_static:
                 py_lines.append(f"{indent}    @staticmethod")
                 sig_params = ", ".join(m.param_names)
                 arg_tuple = ", ".join(m.param_names) + ("," if len(m.param_names) == 1 else "")
                 py_lines.append(f"{indent}    def {emitted_name}({sig_params}) -> Any:")
-                py_lines.append(f"{indent}        return _invoke_static({m.method_id}, ({arg_tuple}))")
+                py_lines.append(f"{indent}        return _invoke_static({m.method_id}, ({arg_tuple}), read_only={m.is_read_only!r}{ret_kw})")
                 typed_params = ", ".join(
                     f"{pn}: {python_type_hint(pt, sdk_type_index, current_mod_key, pyi_imports)}"
                     for pn, pt in zip(m.param_names, m.params)
@@ -1093,7 +1289,7 @@ def render_class_def(
                 sig_params = ", ".join(["self", *m.param_names])
                 arg_tuple = ", ".join(m.param_names) + ("," if len(m.param_names) == 1 else "")
                 py_lines.append(f"{indent}    def {emitted_name}({sig_params}) -> Any:")
-                py_lines.append(f"{indent}        return self._invoke({m.method_id}, ({arg_tuple}))")
+                py_lines.append(f"{indent}        return self._invoke({m.method_id}, ({arg_tuple}), read_only={m.is_read_only!r}{ret_kw})")
                 typed_params = ", ".join(
                     [
                         "self",
@@ -1106,11 +1302,15 @@ def render_class_def(
                 pyi_lines.append(f"{indent}    def {emitted_name}({typed_params}) -> {ret_hint}: ...")
         else:
             java_name = overloads[0].name
+            ov_read_only = all(m.is_read_only for m in overloads)
+            ret_bins = {_return_type_binary(m.return_type) for m in overloads}
+            common_ret = next(iter(ret_bins)) if len(ret_bins) == 1 else ""
+            ret_kw = f', return_type="{common_ret}"' if (not ov_read_only and common_ret) else ""
             deduped = deduplicate_overloads(overloads, sdk_type_index, current_mod_key, pyi_imports)
             if all_static:
                 py_lines.append(f"{indent}    @staticmethod")
                 py_lines.append(f"{indent}    def {emitted_name}(*args: Any) -> Any:")
-                py_lines.append(f'{indent}        return _invoke_overload("{bname}", "{java_name}", None, args)')
+                py_lines.append(f'{indent}        return _invoke_overload("{bname}", "{java_name}", None, args, read_only={ov_read_only!r}{ret_kw})')
                 for typed_param_list, ret_hint in deduped:
                     typed_params = ", ".join(f"{pn}: {ph}" for pn, ph in typed_param_list)
                     if len(deduped) > 1:
@@ -1119,7 +1319,7 @@ def render_class_def(
                     pyi_lines.append(f"{indent}    def {emitted_name}({typed_params}) -> {ret_hint}: ...")
             else:
                 py_lines.append(f"{indent}    def {emitted_name}(self, *args: Any) -> Any:")
-                py_lines.append(f'{indent}        return _invoke_overload("{bname}", "{java_name}", self._handle_id, args)')
+                py_lines.append(f'{indent}        return self._invoke_overload("{bname}", "{java_name}", args, read_only={ov_read_only!r}{ret_kw})')
                 for typed_param_list, ret_hint in deduped:
                     typed_params = ", ".join(
                         ["self", *[f"{pn}: {ph}" for pn, ph in typed_param_list]]
@@ -1166,7 +1366,7 @@ def render_module_files(
         "from __future__ import annotations",
         "from dataclasses import dataclass",
         "from typing import Any, Callable, ClassVar, Sequence, overload",
-        "from turboism._runtime import SdkEnum, SdkException, SdkObject, SdkRecord",
+        "from turboism._runtime import SdkEnum, SdkException, SdkFuture, SdkObject, SdkRecord",
     ]
 
     if not mod_key:
@@ -1174,9 +1374,11 @@ def render_module_files(
             [
                 "from turboism._runtime import (",
                 "    DeferredAuthoringTransaction,",
+                "    SdkFuture,",
                 "    SharedArrayView,",
                 "    active_context,",
                 "    authoring_transaction,",
+                "    register_event_subscribers,",
                 "    script_args,",
                 "    subscribe_event,",
                 ")",
@@ -1186,9 +1388,11 @@ def render_module_files(
             [
                 "from turboism._runtime import (",
                 "    DeferredAuthoringTransaction as DeferredAuthoringTransaction,",
+                "    SdkFuture as SdkFuture,",
                 "    SharedArrayView as SharedArrayView,",
                 "    active_context as active_context,",
                 "    authoring_transaction as authoring_transaction,",
+                "    register_event_subscribers as register_event_subscribers,",
                 "    script_args as script_args,",
                 "    subscribe_event as subscribe_event,",
                 ")",

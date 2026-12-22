@@ -366,7 +366,7 @@ public final class ProjectLifecycleHookRegistry {
                 : dev.turboism.sdk.cubism.EditorLifecycleSnapshot.class;
         try {
             return HookEntrypointSupport.overrides(
-                    entrypoint.getClass(), methodName, new Class<?>[] {parameterType}, EDITOR_LIFECYCLE_HOOK_BASES);
+                    entrypoint, methodName, new Class<?>[] {parameterType}, EDITOR_LIFECYCLE_HOOK_BASES);
         } catch (NoSuchMethodException failure) {
             throw new IllegalStateException("Editor lifecycle hook contract is unavailable: " + methodName, failure);
         }
@@ -544,7 +544,7 @@ public final class ProjectLifecycleHookRegistry {
                         : dev.turboism.sdk.cubism.ProjectFileOperation.class;
         try {
             return HookEntrypointSupport.overrides(
-                    entrypoint.getClass(), methodName, new Class<?>[] {parameterType}, PROJECT_FILE_HOOK_BASES);
+                    entrypoint, methodName, new Class<?>[] {parameterType}, PROJECT_FILE_HOOK_BASES);
         } catch (NoSuchMethodException failure) {
             throw new IllegalStateException("Project-file hook contract is unavailable: " + methodName, failure);
         }

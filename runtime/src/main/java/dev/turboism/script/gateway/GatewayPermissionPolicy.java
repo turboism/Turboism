@@ -41,6 +41,7 @@ import dev.turboism.sdk.diagnostics.DiagnosticReport;
 import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.hostread.AsyncHostReadService;
 import dev.turboism.sdk.i18n.PluginLocalization;
+import dev.turboism.sdk.io.BoundedLineReader;
 import dev.turboism.sdk.mcp.McpConnectionService;
 import dev.turboism.sdk.menu.MenuRegistry;
 import dev.turboism.sdk.performance.PerformanceProbeService;
@@ -121,7 +122,8 @@ final class GatewayPermissionPolicy {
             ScriptService.class,
             ScriptRunHandle.class,
             RuntimeSettingsService.class,
-            UiResourceService.class);
+            UiResourceService.class,
+            BoundedLineReader.class);
 
     private static final Set<Class<?>> UNPRIVILEGED_DIRECTORY_SERVICES = Set.of(
             PluginLocalization.class,
@@ -244,6 +246,12 @@ final class GatewayPermissionPolicy {
 
         // 2. Explicit non-ServiceGateInstaller service domains (PluginContext + PluginServiceDirectory).
         if (checkExplicitServiceDomains(receiver, memberName, argCount, grantedPermissionIds, narrowed)) {
+            return;
+        }
+
+        // 2b. Event payloads already authorized and delivered via EventBus/hook delivery.
+        if (receiver instanceof EventBus.TurboismEvent) {
+            enforceEventPayload(receiver, memberName, grantedPermissionIds);
             return;
         }
 
@@ -603,6 +611,24 @@ final class GatewayPermissionPolicy {
         if (narrowed) {
             throw new CubismPermissionException(
                     "Narrowed script session denied unmapped UiHostCapabilityService method: " + memberName);
+        }
+    }
+
+    private static void enforceEventPayload(
+            final Object receiver, final String memberName, final Set<String> grantedPermissionIds) {
+        if (memberName == null || memberName.isEmpty()) {
+            return;
+        }
+        final boolean isMutator = memberName.startsWith("set") || memberName.startsWith("replace");
+        if (!isMutator) {
+            return;
+        }
+        final String typeName = receiver.getClass().getName();
+        if (typeName.startsWith(CUBISM_SDK_PACKAGE_PREFIX)) {
+            requireAnyPermission(
+                    grantedPermissionIds,
+                    PermissionIds.TURBOISM_CUBISM_MODEL_INTERCEPT,
+                    PermissionIds.TURBOISM_CUBISM_MODEL_WRITE);
         }
     }
 

@@ -65,12 +65,31 @@ final class HookEntrypointSupport {
      * @return {@code true} when one subscriber parameter accepts that event
      */
     static boolean subscribes(final Object entrypoint, final Class<? extends EventBus.TurboismEvent> eventType) {
+        if (entrypoint instanceof DynamicHookEntrypoint dynamic) {
+            return dynamic.subscribesEvent(eventType);
+        }
         for (final Class<?> declared : SUBSCRIBED_PARAMETERS.get(entrypoint.getClass())) {
             if (declared.isAssignableFrom(eventType)) {
                 return true;
             }
         }
         return false;
+    }
+
+    /**
+     * Reports whether the entrypoint instance overrides a legacy callback instead of inheriting
+     * the base no-op, honoring dynamic entrypoints such as Python plugins.
+     */
+    static boolean overrides(
+            final Object entrypoint,
+            final String methodName,
+            final Class<?>[] parameterTypes,
+            final Set<Class<?>> baseTypes)
+            throws NoSuchMethodException {
+        if (entrypoint instanceof DynamicHookEntrypoint dynamic) {
+            return dynamic.declaresHook(methodName);
+        }
+        return overrides(entrypoint.getClass(), methodName, parameterTypes, baseTypes);
     }
 
     /**
