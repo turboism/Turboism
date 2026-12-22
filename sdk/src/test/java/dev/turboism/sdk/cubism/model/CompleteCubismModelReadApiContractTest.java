@@ -244,6 +244,7 @@ class CompleteCubismModelReadApiContractTest {
                 "evaluationSnapshot",
                 "setCurrentKeyformCanvasPositions",
                 "setOrdinaryKeyformPositions",
+                "setOrdinaryKeyformValues",
                 "morphSnapshot",
                 "createOpacityMorphKeyform",
                 "createMorphKeyform");
@@ -254,7 +255,8 @@ class CompleteCubismModelReadApiContractTest {
                 "replaceForm",
                 "setBaseAngle",
                 "authoringSnapshot",
-                "setOrdinaryKeyformForms");
+                "setOrdinaryKeyformForms",
+                "setOrdinaryKeyformValues");
         assertMethods(
                 Glue.class,
                 "drawableA",
@@ -354,7 +356,13 @@ class CompleteCubismModelReadApiContractTest {
                         .getMethod("setOrdinaryKeyformPositions", ArtMeshAuthoringSnapshot.class, java.util.List.class)
                         .getReturnType());
         assertMethods(
-                ArtMeshKeyform.class, "coordinates", "snapshot", "defaultKeyform", "setPositions", "setDrawOrder");
+                ArtMeshKeyform.class,
+                "coordinates",
+                "snapshot",
+                "defaultKeyform",
+                "setPositions",
+                "setDrawOrder",
+                "setOpacity");
         assertEquals(
                 ArtMeshMorphKeyform.class,
                 Drawable.class

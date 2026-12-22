@@ -11,6 +11,7 @@ import dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot.Form;
 import dev.turboism.sdk.cubism.model.ArtMeshKeyform;
 import dev.turboism.sdk.cubism.model.ArtMeshKeyformPositions;
 import dev.turboism.sdk.cubism.model.Point2;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -18,6 +19,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
@@ -39,13 +42,22 @@ final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
         }
     }
 
+    private record BatchEntry(
+            List<Coordinate> coordinates,
+            String formGuid,
+            Optional<List<Point2>> positions,
+            Optional<Integer> drawOrder,
+            Optional<Float> opacity) {}
+
     private final VerifiedMemberResolver resolver;
     private final ArtMeshId id;
     private final Supplier<Object> currentSource;
+    private final Object modelSource;
     private final Object source;
     private final Object form;
     private final ArtMeshAuthoringSnapshot layout;
     private final Selection selection;
+    private final Optional<String> defaultFormGuid;
     private final Runnable requireTransaction;
     private final Writer writer;
 
@@ -56,10 +68,22 @@ final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
             final List<Coordinate> coordinates,
             final Runnable requireTransaction,
             final Writer writer) {
+        return open(resolver, id, currentSource, null, coordinates, requireTransaction, writer);
+    }
+
+    static ArtMeshKeyform open(
+            final VerifiedMemberResolver resolver,
+            final ArtMeshId id,
+            final Supplier<Object> currentSource,
+            final Object modelSource,
+            final List<Coordinate> coordinates,
+            final Runnable requireTransaction,
+            final Writer writer) {
         final List<Coordinate> input = List.copyOf(coordinates);
         return EditorHostThread.dispatch(
                 "ArtMesh ordinary keyform lookup",
-                () -> new EditorArtMeshKeyformAccess(resolver, id, currentSource, input, requireTransaction, writer));
+                () -> new EditorArtMeshKeyformAccess(
+                        resolver, id, currentSource, modelSource, input, requireTransaction, writer));
     }
 
     static void writeBatch(
@@ -70,7 +94,41 @@ final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
             final List<ArtMeshKeyformPositions> edits,
             final Runnable requireTransaction,
             final Writer writer) {
-        writeBatch(resolver, id, currentSource, expected, edits, Map.of(), requireTransaction, writer);
+        writeBatch(resolver, id, currentSource, null, expected, edits, requireTransaction, writer);
+    }
+
+    static void writeBatch(
+            final VerifiedMemberResolver resolver,
+            final ArtMeshId id,
+            final Supplier<Object> currentSource,
+            final Object modelSource,
+            final ArtMeshAuthoringSnapshot expected,
+            final List<ArtMeshKeyformPositions> edits,
+            final Runnable requireTransaction,
+            final Writer writer) {
+        Objects.requireNonNull(expected, "expected");
+        final var input = List.copyOf(edits);
+        if (input.size() > 4096
+                || input.stream().mapToLong(e -> e.positions().size()).sum() > 2_000_000) {
+            throw new IllegalArgumentException("keyform batch exceeds target/vertex budget");
+        }
+        final var entries = input.stream()
+                .map(e -> new BatchEntry(
+                        e.coordinates(), e.formGuid(), Optional.of(e.positions()), Optional.empty(), Optional.empty()))
+                .toList();
+        dispatchBatch(
+                resolver,
+                id,
+                currentSource,
+                modelSource,
+                expected,
+                entries,
+                "ArtMesh ordinary keyform position batch",
+                "keyformPositionsBatch",
+                "Set ArtMesh ordinary keyform positions",
+                false,
+                requireTransaction,
+                writer);
     }
 
     static void writeCombined(
@@ -82,52 +140,66 @@ final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
             final List<dev.turboism.sdk.cubism.model.ArtMeshKeyformDrawOrder> drawOrders,
             final Runnable requireTransaction,
             final Writer writer) {
-        final var input = List.copyOf(positions);
-        final var orderInput = List.copyOf(drawOrders);
-        if (input.size() > 4096 || input.size() != orderInput.size())
-            throw new IllegalArgumentException("combined keyform targets must match within batch budget");
-        final var targets = new HashMap<String, Map<String, Float>>();
-        for (var edit : input)
-            if (targets.putIfAbsent(edit.formGuid(), tuple(edit.coordinates())) != null)
-                throw new IllegalArgumentException("duplicate combined keyform target");
-        final var orders = new HashMap<String, Integer>();
-        for (var edit : orderInput) {
-            if (!tuple(edit.coordinates()).equals(targets.get(edit.formGuid()))
-                    || orders.putIfAbsent(edit.formGuid(), edit.drawOrder()) != null)
-                throw new IllegalArgumentException("combined keyform tuples and form GUIDs must match");
-        }
-        writeBatch(resolver, id, currentSource, expected, input, orders, requireTransaction, writer);
+        writeCombined(resolver, id, currentSource, null, expected, positions, drawOrders, requireTransaction, writer);
     }
 
-    private static void writeBatch(
+    static void writeCombined(
             final VerifiedMemberResolver resolver,
             final ArtMeshId id,
             final Supplier<Object> currentSource,
+            final Object modelSource,
             final ArtMeshAuthoringSnapshot expected,
-            final List<ArtMeshKeyformPositions> edits,
-            final Map<String, Integer> orders,
+            final List<ArtMeshKeyformPositions> positions,
+            final List<dev.turboism.sdk.cubism.model.ArtMeshKeyformDrawOrder> drawOrders,
             final Runnable requireTransaction,
             final Writer writer) {
         Objects.requireNonNull(expected, "expected");
-        final var input = List.copyOf(edits);
+        final var input = List.copyOf(positions);
+        final var orderInput = List.copyOf(drawOrders);
         if (input.size() > 4096
+                || input.size() != orderInput.size()
                 || input.stream().mapToLong(e -> e.positions().size()).sum() > 2_000_000) {
-            throw new IllegalArgumentException("keyform batch exceeds target/vertex budget");
+            throw new IllegalArgumentException("combined keyform targets must match within batch budget");
         }
-        EditorHostThread.dispatch("ArtMesh ordinary keyform position batch", () -> {
-            requireWriteAuthorized(resolver);
-            requireTransaction.run();
-            final Object source = currentSource.get();
-            if (!new EditorArtMeshAuthoringReadAccess(resolver).read(id, source).equals(expected)) throw stale();
-            final var defaults = expected.axes().stream()
-                    .map(a -> new Coordinate(a.parameterGuid(), a.defaultValue()))
-                    .toList();
-            final var access =
-                    new EditorArtMeshKeyformAccess(resolver, id, currentSource, defaults, requireTransaction, writer);
-            if (access.source != source || !access.layout.equals(expected)) throw stale();
-            access.writeBatch(input, orders, !orders.isEmpty());
-            return null;
-        });
+        final var targetsByTuple = new HashMap<Map<String, Float>, ArtMeshKeyformPositions>();
+        for (var edit : input) {
+            if (targetsByTuple.putIfAbsent(tuple(edit.coordinates()), edit) != null) {
+                throw new IllegalArgumentException("duplicate combined keyform target");
+            }
+        }
+        final var ordersByTuple = new HashMap<Map<String, Float>, Integer>();
+        for (var edit : orderInput) {
+            final var key = tuple(edit.coordinates());
+            final var matched = targetsByTuple.get(key);
+            if (matched == null
+                    || !matched.formGuid().equals(edit.formGuid())
+                    || ordersByTuple.putIfAbsent(key, edit.drawOrder()) != null) {
+                throw new IllegalArgumentException("combined keyform tuples and form GUIDs must match");
+            }
+        }
+        final var entries = new ArrayList<BatchEntry>(input.size());
+        for (var edit : input) {
+            final var key = tuple(edit.coordinates());
+            entries.add(new BatchEntry(
+                    edit.coordinates(),
+                    edit.formGuid(),
+                    Optional.of(edit.positions()),
+                    Optional.of(ordersByTuple.get(key)),
+                    Optional.empty()));
+        }
+        dispatchBatch(
+                resolver,
+                id,
+                currentSource,
+                modelSource,
+                expected,
+                entries,
+                "ArtMesh ordinary keyform position batch",
+                "keyformValuesBatch",
+                "Set ArtMesh ordinary keyform values",
+                false,
+                requireTransaction,
+                writer);
     }
 
     static void writeOrders(
@@ -138,35 +210,41 @@ final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
             final List<dev.turboism.sdk.cubism.model.ArtMeshKeyformDrawOrder> edits,
             final Runnable requireTransaction,
             final Writer writer) {
+        writeOrders(resolver, id, currentSource, null, expected, edits, requireTransaction, writer);
+    }
+
+    static void writeOrders(
+            final VerifiedMemberResolver resolver,
+            final ArtMeshId id,
+            final Supplier<Object> currentSource,
+            final Object modelSource,
+            final ArtMeshAuthoringSnapshot expected,
+            final List<dev.turboism.sdk.cubism.model.ArtMeshKeyformDrawOrder> edits,
+            final Runnable requireTransaction,
+            final Writer writer) {
         Objects.requireNonNull(expected, "expected");
         final var input = List.copyOf(edits);
         if (input.size() > 4096
-                || (long) input.size() * expected.sourceGeometry().positions().size() > 2_000_000)
+                || (long) input.size() * expected.sourceGeometry().positions().size() > 2_000_000) {
             throw new IllegalArgumentException("keyform batch exceeds target/vertex budget");
-        EditorHostThread.dispatch("ArtMesh ordinary draw order batch", () -> {
-            requireWriteAuthorized(resolver);
-            requireTransaction.run();
-            final Object source = currentSource.get();
-            if (!new EditorArtMeshAuthoringReadAccess(resolver).read(id, source).equals(expected)) throw stale();
-            final var defaults = expected.axes().stream()
-                    .map(a -> new Coordinate(a.parameterGuid(), a.defaultValue()))
-                    .toList();
-            final var access =
-                    new EditorArtMeshKeyformAccess(resolver, id, currentSource, defaults, requireTransaction, writer);
-            if (access.source != source || !access.layout.equals(expected)) throw stale();
-            final var orders = new HashMap<String, Integer>();
-            final var forms = new HashMap<String, Form>();
-            expected.forms().forEach(f -> forms.put(f.formGuid(), f));
-            final var positions = new java.util.ArrayList<ArtMeshKeyformPositions>();
-            for (var edit : input) {
-                final var before = forms.get(edit.formGuid());
-                if (before == null || orders.putIfAbsent(edit.formGuid(), edit.drawOrder()) != null)
-                    throw new IllegalArgumentException("missing or duplicate draw order target");
-                positions.add(new ArtMeshKeyformPositions(edit.coordinates(), edit.formGuid(), before.positions()));
-            }
-            access.writeBatch(positions, orders);
-            return null;
-        });
+        }
+        final var entries = input.stream()
+                .map(e -> new BatchEntry(
+                        e.coordinates(), e.formGuid(), Optional.empty(), Optional.of(e.drawOrder()), Optional.empty()))
+                .toList();
+        dispatchBatch(
+                resolver,
+                id,
+                currentSource,
+                modelSource,
+                expected,
+                entries,
+                "ArtMesh ordinary draw order batch",
+                "keyformDrawOrdersBatch",
+                "Set ArtMesh ordinary keyform draw orders",
+                false,
+                requireTransaction,
+                writer);
     }
 
     static void writeValues(
@@ -177,104 +255,168 @@ final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
             final List<dev.turboism.sdk.cubism.model.ArtMeshKeyformValues> edits,
             final Runnable requireTransaction,
             final Writer writer) {
+        writeValues(resolver, id, currentSource, null, expected, edits, requireTransaction, writer);
+    }
+
+    static void writeValues(
+            final VerifiedMemberResolver resolver,
+            final ArtMeshId id,
+            final Supplier<Object> currentSource,
+            final Object modelSource,
+            final ArtMeshAuthoringSnapshot expected,
+            final List<dev.turboism.sdk.cubism.model.ArtMeshKeyformValues> edits,
+            final Runnable requireTransaction,
+            final Writer writer) {
         Objects.requireNonNull(expected, "expected");
         final var input = List.copyOf(edits);
         if (input.size() > 4096
-                || (long) input.size() * expected.sourceGeometry().positions().size() > 2_000_000)
+                || (long) input.size() * expected.sourceGeometry().positions().size() > 2_000_000) {
             throw new IllegalArgumentException("keyform batch exceeds target/vertex budget");
-        EditorHostThread.dispatch("ArtMesh ordinary stored values batch", () -> {
+        }
+        final boolean opacityWrite = input.stream().anyMatch(e -> e.opacity().isPresent());
+        final var entries = input.stream()
+                .map(e -> new BatchEntry(e.coordinates(), e.formGuid(), e.positions(), e.drawOrder(), e.opacity()))
+                .toList();
+        dispatchBatch(
+                resolver,
+                id,
+                currentSource,
+                modelSource,
+                expected,
+                entries,
+                "ArtMesh ordinary stored values batch",
+                "keyformValuesBatch",
+                "Set ArtMesh ordinary keyform values",
+                opacityWrite,
+                requireTransaction,
+                writer);
+    }
+
+    private static void dispatchBatch(
+            final VerifiedMemberResolver resolver,
+            final ArtMeshId id,
+            final Supplier<Object> currentSource,
+            final Object modelSource,
+            final ArtMeshAuthoringSnapshot expected,
+            final List<BatchEntry> entries,
+            final String dispatchLabel,
+            final String property,
+            final String actionLabel,
+            final boolean opacityWrite,
+            final Runnable requireTransaction,
+            final Writer writer) {
+        EditorHostThread.dispatch(dispatchLabel, () -> {
             requireWriteAuthorized(resolver);
-            final boolean opacityWrite =
-                    input.stream().anyMatch(e -> e.opacity().isPresent());
             if (opacityWrite
                     && !resolver.authorizesFeature(
                             EditorArtMeshKeyformSelectorContract.ADAPTER_SLICE_ID,
                             EditorArtMeshKeyformSelectorContract.CAPABILITY_ID,
-                            EditorArtMeshKeyformSelectorContract.OPACITY_REQUIRED_ALIASES))
+                            EditorArtMeshKeyformSelectorContract.OPACITY_REQUIRED_ALIASES)) {
                 throw new UnsupportedOperationException("verified stored ordinary opacity writing is unavailable");
+            }
             requireTransaction.run();
             final Object source = currentSource.get();
             if (!new EditorArtMeshAuthoringReadAccess(resolver).read(id, source).equals(expected)) throw stale();
-            final var defaults = expected.axes().stream()
-                    .map(a -> new Coordinate(a.parameterGuid(), a.defaultValue()))
-                    .toList();
-            final var access =
-                    new EditorArtMeshKeyformAccess(resolver, id, currentSource, defaults, requireTransaction, writer);
+            final var access = new EditorArtMeshKeyformAccess(
+                    resolver, id, currentSource, modelSource, requireTransaction, writer);
             if (access.source != source || !access.layout.equals(expected)) throw stale();
-            final var orders = new HashMap<String, Integer>();
-            final var opacities = new HashMap<String, Float>();
-            final var forms = new HashMap<String, Form>();
-            expected.forms().forEach(f -> forms.put(f.formGuid(), f));
-            final var positions = new java.util.ArrayList<ArtMeshKeyformPositions>();
-            for (var edit : input) {
-                final var before = forms.get(edit.formGuid());
-                if (before == null) throw new IllegalArgumentException("missing stored form");
-                edit.opacity().ifPresent(value -> {
-                    final float old = before.opacity()
-                            .orElseThrow(() -> new UnsupportedOperationException("stored ordinary opacity is unknown"));
-                    if (old < 0 || old > 1)
-                        throw new UnsupportedOperationException("stored ordinary opacity is outside supported range");
-                    opacities.put(edit.formGuid(), value);
-                });
-                edit.drawOrder().ifPresent(value -> orders.put(edit.formGuid(), value));
-                positions.add(new ArtMeshKeyformPositions(
-                        edit.coordinates(), edit.formGuid(), edit.positions().orElse(before.positions())));
-            }
-            access.writeBatch(positions, orders, true, opacities);
+            access.writeBatchEntries(entries, property, actionLabel, opacityWrite);
             return null;
         });
     }
 
-    private void writeBatch(final List<ArtMeshKeyformPositions> edits) {
-        writeBatch(edits, Map.of());
-    }
-
-    private void writeBatch(final List<ArtMeshKeyformPositions> edits, final Map<String, Integer> orders) {
-        writeBatch(edits, orders, false);
-    }
-
-    private void writeBatch(
-            final List<ArtMeshKeyformPositions> edits, final Map<String, Integer> orders, final boolean combined) {
-        writeBatch(edits, orders, combined, Map.of());
-    }
-
-    private void writeBatch(
-            final List<ArtMeshKeyformPositions> edits,
-            final Map<String, Integer> orders,
-            final boolean combined,
-            final Map<String, Float> opacities) {
-        // Build the tuple/reference index once: no per-target host snapshot or grid scan.
-        final var cells = new HashMap<Map<String, Float>, Cell>();
-        final var references = new HashMap<String, Integer>();
-        for (var cell : layout.cells()) {
-            if (cells.put(tuple(cell.coordinates()), cell) != null)
-                throw new IllegalArgumentException("duplicate grid tuple");
-            references.merge(cell.formGuid(), 1, Integer::sum);
+    private void writeBatchEntries(
+            final List<BatchEntry> entries,
+            final String property,
+            final String actionLabel,
+            final boolean restoreOpacity) {
+        for (final var axis : layout.axes()) {
+            if (new HashSet<>(axis.keys()).size() != axis.keys().size()) {
+                throw new IllegalArgumentException("ambiguous declared keys");
+            }
         }
-        layout.morphKeys().forEach(k -> references.merge(k.formGuid(), 1, Integer::sum));
+        final var cells = new HashMap<Map<String, Float>, Cell>();
+        final var ordinaryCellsByForm = new HashMap<String, Set<Map<String, Float>>>();
+        for (var cell : layout.cells()) {
+            final var coords = tuple(cell.coordinates());
+            if (cells.put(coords, cell) != null) {
+                throw new IllegalArgumentException("duplicate grid tuple");
+            }
+            ordinaryCellsByForm
+                    .computeIfAbsent(cell.formGuid(), ignored -> new HashSet<>())
+                    .add(coords);
+        }
+        final var morphFormGuids = new HashSet<String>();
+        layout.morphKeys().forEach(k -> morphFormGuids.add(k.formGuid()));
+        final var formsByGuid = new HashMap<String, Form>();
+        layout.forms().forEach(f -> formsByGuid.put(f.formGuid(), f));
+
+        final var seenTuples = new HashSet<Map<String, Float>>();
+        final var editedCellsByForm = new HashMap<String, Set<Map<String, Float>>>();
+        final var canonicalPayloadByForm = new HashMap<String, BatchEntry>();
         final var replacements = new HashMap<String, List<Point2>>();
-        for (var edit : edits) {
-            final var coordinates = tuple(edit.coordinates());
+        final var orders = new HashMap<String, Integer>();
+        final var opacities = new HashMap<String, Float>();
+
+        for (var entry : entries) {
+            final var coordinates = tuple(entry.coordinates());
             if (coordinates.size() != layout.axes().size()
                     || layout.axes().stream()
                             .anyMatch(a -> !coordinates.containsKey(a.parameterGuid())
                                     || !a.keys().contains(coordinates.get(a.parameterGuid())))) {
                 throw new IllegalArgumentException("batch requires every declared parameter/key");
             }
+            if (!seenTuples.add(coordinates)) {
+                throw new IllegalArgumentException("duplicate batch coordinate target");
+            }
             final var cell = cells.get(coordinates);
-            if (cell == null
-                    || !cell.formGuid().equals(edit.formGuid())
-                    || !Integer.valueOf(1).equals(references.get(edit.formGuid()))) {
-                throw new IllegalArgumentException("missing, mismatched or shared batch target");
+            if (cell == null || !cell.formGuid().equals(entry.formGuid())) {
+                throw new IllegalArgumentException("missing or mismatched batch target");
             }
-            if (selection.defaultFormGuid().equals(edit.formGuid())) {
-                throw new UnsupportedOperationException("default keyform position editing is not available");
+            if (morphFormGuids.contains(entry.formGuid())) {
+                throw new IllegalArgumentException("ordinary keyform aliases a morph target");
             }
-            if (edit.positions().size() != layout.sourceGeometry().positions().size()
-                    || replacements.putIfAbsent(edit.formGuid(), edit.positions()) != null) {
-                throw new IllegalArgumentException("duplicate batch target or wrong vertex count");
+            final var before = formsByGuid.get(entry.formGuid());
+            if (before == null) {
+                throw new IllegalArgumentException("missing stored form");
+            }
+            entry.positions().ifPresent(pos -> {
+                if (pos.size() != layout.sourceGeometry().positions().size()) {
+                    throw new IllegalArgumentException("wrong vertex count in batch target");
+                }
+            });
+            entry.opacity().ifPresent(value -> {
+                final float old = before.opacity()
+                        .orElseThrow(() -> new UnsupportedOperationException("stored ordinary opacity is unknown"));
+                if (old < 0 || old > 1) {
+                    throw new UnsupportedOperationException("stored ordinary opacity is outside supported range");
+                }
+            });
+
+            editedCellsByForm
+                    .computeIfAbsent(entry.formGuid(), ignored -> new HashSet<>())
+                    .add(coordinates);
+            final var prior = canonicalPayloadByForm.putIfAbsent(entry.formGuid(), entry);
+            if (prior != null && !samePayload(prior, entry)) {
+                throw new IllegalArgumentException("conflicting sibling payloads for shared ordinary form");
+            }
+            entry.positions().ifPresent(pos -> replacements.put(entry.formGuid(), pos));
+            entry.drawOrder().ifPresent(order -> orders.put(entry.formGuid(), order));
+            entry.opacity().ifPresent(opacity -> opacities.put(entry.formGuid(), opacity));
+        }
+
+        for (var edited : editedCellsByForm.entrySet()) {
+            final var allSiblings = ordinaryCellsByForm.get(edited.getKey());
+            if (allSiblings == null || !edited.getValue().equals(allSiblings)) {
+                throw new IllegalArgumentException(
+                        "shared ordinary form requires all sibling cells to be explicitly enumerated");
             }
         }
+
+        if (defaultFormGuid.isPresent() && editedCellsByForm.containsKey(defaultFormGuid.get())) {
+            EditorDefaultKeyformLockAccess.requireDefaultKeyformUnlocked(resolver, modelSource);
+        }
+
         final var expected = new ArtMeshAuthoringSnapshot(
                 layout.artMeshId(),
                 layout.sourceGuid(),
@@ -287,7 +429,7 @@ final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
                                 replacements.getOrDefault(f.formGuid(), f.positions()),
                                 orders.getOrDefault(f.formGuid(), f.drawOrder()),
                                 opacities.containsKey(f.formGuid())
-                                        ? java.util.Optional.of(opacities.get(f.formGuid()))
+                                        ? Optional.of(opacities.get(f.formGuid()))
                                         : f.opacity()))
                         .toList(),
                 layout.morphKeys());
@@ -298,28 +440,29 @@ final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
                 .equals(layout.forms().stream().map(Form::formGuid).collect(java.util.stream.Collectors.toSet()))) {
             throw stale();
         }
+        final Set<String> admittedTargets = Set.copyOf(editedCellsByForm.keySet());
+        final Object anchorForm = nativeForms.get(admittedTargets.iterator().next());
         writer.write(
-                form,
-                combined ? "keyformValuesBatch" : orders.isEmpty() ? "keyformPositionsBatch" : "keyformDrawOrdersBatch",
-                combined
-                        ? "Set ArtMesh ordinary keyform values"
-                        : orders.isEmpty()
-                                ? "Set ArtMesh ordinary keyform positions"
-                                : "Set ArtMesh ordinary keyform draw orders",
+                anchorForm,
+                property,
+                actionLabel,
                 () -> {
                     if (!read().equals(layout)) throw stale();
                     requireFormIdentities(nativeForms);
                     for (var old : layout.forms()) {
                         final var positions = replacements.get(old.formGuid());
-                        if (positions != null && !positions.equals(old.positions()))
+                        if (positions != null && !positions.equals(old.positions())) {
                             setNativePositions(nativeForms.get(old.formGuid()), positions);
+                        }
                         final var order = orders.get(old.formGuid());
-                        if (order != null && order != old.drawOrder())
+                        if (order != null && order != old.drawOrder()) {
                             setNativeDrawOrder(nativeForms.get(old.formGuid()), order);
+                        }
                         final var opacity = opacities.get(old.formGuid());
                         if (opacity != null
-                                && Float.compare(opacity, old.opacity().orElseThrow()) != 0)
+                                && Float.compare(opacity, old.opacity().orElseThrow()) != 0) {
                             setNativeOpacity(nativeForms.get(old.formGuid()), opacity);
+                        }
                     }
                 },
                 () -> {
@@ -328,9 +471,20 @@ final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
                 },
                 () -> {
                     requireFormIdentities(nativeForms);
-                    restoreSnapshot(layout, !opacities.isEmpty());
+                    restoreSnapshot(layout, restoreOpacity, admittedTargets);
                 },
                 () -> read().equals(layout));
+    }
+
+    private static boolean samePayload(final BatchEntry a, final BatchEntry b) {
+        if (!a.positions().equals(b.positions()) || !a.drawOrder().equals(b.drawOrder())) {
+            return false;
+        }
+        if (a.opacity().isPresent() != b.opacity().isPresent()) {
+            return false;
+        }
+        return a.opacity().isEmpty()
+                || Float.compare(a.opacity().get(), b.opacity().get()) == 0;
     }
 
     private Map<String, Object> nativeForms() {
@@ -358,18 +512,41 @@ final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
             final VerifiedMemberResolver resolver,
             final ArtMeshId id,
             final Supplier<Object> currentSource,
+            final Object modelSource,
             final List<Coordinate> coordinates,
             final Runnable requireTransaction,
             final Writer writer) {
         this.resolver = Objects.requireNonNull(resolver);
         this.id = Objects.requireNonNull(id);
         this.currentSource = Objects.requireNonNull(currentSource);
+        this.modelSource = modelSource;
         this.source = Objects.requireNonNull(currentSource.get());
         this.requireTransaction = Objects.requireNonNull(requireTransaction);
         this.writer = Objects.requireNonNull(writer);
         this.layout = read();
         this.selection = select(layout, coordinates);
+        this.defaultFormGuid = selection.defaultFormGuid();
         this.form = nativeForm(selection.formGuid());
+    }
+
+    private EditorArtMeshKeyformAccess(
+            final VerifiedMemberResolver resolver,
+            final ArtMeshId id,
+            final Supplier<Object> currentSource,
+            final Object modelSource,
+            final Runnable requireTransaction,
+            final Writer writer) {
+        this.resolver = Objects.requireNonNull(resolver);
+        this.id = Objects.requireNonNull(id);
+        this.currentSource = Objects.requireNonNull(currentSource);
+        this.modelSource = modelSource;
+        this.source = Objects.requireNonNull(currentSource.get());
+        this.requireTransaction = Objects.requireNonNull(requireTransaction);
+        this.writer = Objects.requireNonNull(writer);
+        this.layout = read();
+        this.selection = null;
+        this.defaultFormGuid = optionalDefaultFormGuid(layout);
+        this.form = null;
     }
 
     @Override
@@ -389,7 +566,7 @@ final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
     public boolean defaultKeyform() {
         return EditorHostThread.dispatch("ArtMesh default keyform identity", () -> {
             checked();
-            return selection.formGuid().equals(selection.defaultFormGuid());
+            return isDefaultForm(selection.formGuid());
         });
     }
 
@@ -400,8 +577,8 @@ final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
             requireWriteAuthorized();
             requireTransaction.run();
             final ArtMeshAuthoringSnapshot before = checked();
-            if (selection.formGuid().equals(selection.defaultFormGuid())) {
-                throw new UnsupportedOperationException("default keyform position editing is not available");
+            if (isDefaultForm(selection.formGuid())) {
+                EditorDefaultKeyformLockAccess.requireDefaultKeyformUnlocked(resolver, modelSource);
             }
             final Form old = target(before);
             if (input.size() != old.positions().size()) {
@@ -413,7 +590,8 @@ final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
                     withPositions(before, selection.formGuid(), input),
                     "keyformPositions",
                     "Set ArtMesh keyform positions",
-                    () -> setNativePositions(form, input));
+                    () -> setNativePositions(form, input),
+                    false);
             return null;
         });
     }
@@ -427,8 +605,8 @@ final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
             requireWriteAuthorized();
             requireTransaction.run();
             final ArtMeshAuthoringSnapshot before = checked();
-            if (selection.formGuid().equals(selection.defaultFormGuid())) {
-                throw new UnsupportedOperationException("default keyform draw order editing is not available");
+            if (isDefaultForm(selection.formGuid())) {
+                EditorDefaultKeyformLockAccess.requireDefaultKeyformUnlocked(resolver, modelSource);
             }
             if (target(before).drawOrder() == drawOrder) return null;
             final var forms = before.forms().stream()
@@ -449,9 +627,63 @@ final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
                     expected,
                     "drawOrder",
                     "Set ArtMesh keyform draw order",
-                    () -> setNativeDrawOrder(form, drawOrder));
+                    () -> setNativeDrawOrder(form, drawOrder),
+                    false);
             return null;
         });
+    }
+
+    @Override
+    public void setOpacity(final float opacity) {
+        if (!Float.isFinite(opacity) || opacity < 0f || opacity > 1f) {
+            throw new IllegalArgumentException("ordinary opacity outside 0..1");
+        }
+        EditorHostThread.dispatch("ArtMesh stored keyform opacity edit", () -> {
+            requireWriteAuthorized();
+            if (!resolver.authorizesFeature(
+                    EditorArtMeshKeyformSelectorContract.ADAPTER_SLICE_ID,
+                    EditorArtMeshKeyformSelectorContract.CAPABILITY_ID,
+                    EditorArtMeshKeyformSelectorContract.OPACITY_REQUIRED_ALIASES)) {
+                throw new UnsupportedOperationException("verified stored ordinary opacity writing is unavailable");
+            }
+            requireTransaction.run();
+            final ArtMeshAuthoringSnapshot before = checked();
+            if (isDefaultForm(selection.formGuid())) {
+                EditorDefaultKeyformLockAccess.requireDefaultKeyformUnlocked(resolver, modelSource);
+            }
+            final Form old = target(before);
+            final float currentOpacity = old.opacity()
+                    .orElseThrow(() -> new UnsupportedOperationException("stored ordinary opacity is unknown"));
+            if (currentOpacity < 0f || currentOpacity > 1f) {
+                throw new UnsupportedOperationException("stored ordinary opacity is outside supported range");
+            }
+            if (Float.compare(currentOpacity, opacity) == 0) return null;
+            final var forms = before.forms().stream()
+                    .map(value -> value.formGuid().equals(selection.formGuid())
+                            ? new Form(value.formGuid(), value.positions(), value.drawOrder(), Optional.of(opacity))
+                            : value)
+                    .toList();
+            final var expected = new ArtMeshAuthoringSnapshot(
+                    before.artMeshId(),
+                    before.sourceGuid(),
+                    before.sourceGeometry(),
+                    before.axes(),
+                    before.cells(),
+                    forms,
+                    before.morphKeys());
+            write(
+                    before,
+                    expected,
+                    "opacity",
+                    "Set ArtMesh keyform opacity",
+                    () -> setNativeOpacity(form, opacity),
+                    true);
+            return null;
+        });
+    }
+
+    private boolean isDefaultForm(final String formGuid) {
+        return defaultFormGuid.map(formGuid::equals).orElse(false);
     }
 
     private void write(
@@ -459,7 +691,9 @@ final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
             final ArtMeshAuthoringSnapshot expected,
             final String property,
             final String label,
-            final Runnable mutation) {
+            final Runnable mutation,
+            final boolean restoreOpacity) {
+        final Set<String> admittedTargets = Set.of(selection.formGuid());
         writer.write(
                 form,
                 property,
@@ -469,29 +703,34 @@ final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
                     mutation.run();
                 },
                 () -> read().equals(expected),
-                () -> restoreSnapshot(before),
+                () -> restoreSnapshot(before, restoreOpacity, admittedTargets),
                 () -> read().equals(before));
     }
 
-    private void restoreSnapshot(final ArtMeshAuthoringSnapshot before) {
-        restoreSnapshot(before, false);
-    }
-
-    private void restoreSnapshot(final ArtMeshAuthoringSnapshot before, final boolean restoreOpacity) {
+    private void restoreSnapshot(
+            final ArtMeshAuthoringSnapshot before, final boolean restoreOpacity, final Set<String> admittedTargets) {
         final ArtMeshAuthoringSnapshot now = read();
         if (!sameLayout(before, now)) throw stale();
         final Map<String, Integer> references = new HashMap<>();
         before.cells().forEach(cell -> references.merge(cell.formGuid(), 1, Integer::sum));
-        before.morphKeys().forEach(key -> references.remove(key.formGuid()));
-        references.remove(selection.defaultFormGuid());
-        // KEYFORM_EDIT snapshots every member. Restore its ordinary editable domain, not just
-        // our last field: native abort may already have reverted earlier contributions. Reverse
-        // compensation rebuilds each complete before image, ending at the root before image.
-        // Never repair default/shared/morph/non-grid forms or uncertain structural side effects.
+        final Set<String> morphGuids = new HashSet<>();
+        before.morphKeys().forEach(key -> morphGuids.add(key.formGuid()));
+        final Set<String> restorable = new HashSet<>();
+        for (final var entry : references.entrySet()) {
+            final String guid = entry.getKey();
+            if (morphGuids.contains(guid)) continue;
+            final boolean independentNonDefault = entry.getValue() == 1 && !isDefaultForm(guid);
+            if (independentNonDefault || admittedTargets.contains(guid)) {
+                restorable.add(guid);
+            }
+        }
+        // KEYFORM_EDIT snapshots every member. Restore its ordinary editable domain plus explicitly
+        // admitted default/shared targets, not just our last field: native abort may already have
+        // reverted earlier contributions. Never repair un-targeted protected (default/shared/morph/non-grid) forms.
         for (int i = 0; i < before.forms().size(); i++) {
             final Form old = before.forms().get(i);
             if (!writer.ownsParentRecovery()
-                    && !Integer.valueOf(1).equals(references.get(old.formGuid()))
+                    && !restorable.contains(old.formGuid())
                     && !old.equals(now.forms().get(i))) {
                 return; // Complete restored() remains false; the coordinator reports recovery failure.
             }
@@ -506,9 +745,9 @@ final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
                 setNativeDrawOrder(nativeForm(old.formGuid()), old.drawOrder());
             }
             if (restoreOpacity && !old.opacity().equals(current.opacity())) {
-                // Restore only the verified ordinary editable domain. Never repair unknown,
-                // default/shared/Morph opacity or manufacture an absolute value for it.
-                if (!Integer.valueOf(1).equals(references.get(old.formGuid()))
+                // Restore only the verified restorable ordinary domain. Never repair unknown,
+                // un-targeted protected, or Morph opacity or manufacture an absolute value for it.
+                if (!restorable.contains(old.formGuid())
                         || old.opacity().isEmpty()
                         || old.opacity().get() < 0
                         || old.opacity().get() > 1) return;
@@ -586,7 +825,6 @@ final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
 
     static Selection select(final ArtMeshAuthoringSnapshot snapshot, final List<Coordinate> coordinates) {
         final Map<String, Float> requested = tuple(coordinates);
-        final Map<String, Float> defaults = new HashMap<>();
         if (requested.size() != snapshot.axes().size()) {
             throw new IllegalArgumentException("ordinary keyform requires every bound dimension");
         }
@@ -597,6 +835,36 @@ final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
             final Float key = requested.get(axis.parameterGuid());
             if (key == null || !axis.keys().contains(key)) {
                 throw new IllegalArgumentException("ordinary coordinate is not a declared key");
+            }
+        }
+        final Map<Map<String, Float>, Cell> cells = new HashMap<>();
+        final Map<String, Integer> references = new HashMap<>();
+        for (final Cell cell : snapshot.cells()) {
+            if (cells.put(tuple(cell.coordinates()), cell) != null) {
+                throw new IllegalArgumentException("duplicate ordinary keyform tuple");
+            }
+            references.merge(cell.formGuid(), 1, Integer::sum);
+        }
+        snapshot.morphKeys().forEach(key -> references.merge(key.formGuid(), 1, Integer::sum));
+        final Cell target = cells.get(requested);
+        if (target == null) throw new NoSuchElementException("ordinary keyform cell is missing");
+        if (references.get(target.formGuid()) != 1) {
+            throw new IllegalArgumentException("ordinary keyform aliases another cell or morph target");
+        }
+        return new Selection(
+                coordinates.stream()
+                        .sorted(Comparator.comparing(Coordinate::parameterGuid))
+                        .toList(),
+                target.formGuid(),
+                optionalDefaultFormGuid(snapshot, cells));
+    }
+
+    /** Strict exact-default base form selector reserved for morph-domain validation. */
+    static String selectMorphDomainBase(final ArtMeshAuthoringSnapshot snapshot) {
+        final Map<String, Float> defaults = new HashMap<>();
+        for (final var axis : snapshot.axes()) {
+            if (new HashSet<>(axis.keys()).size() != axis.keys().size()) {
+                throw new IllegalArgumentException("ambiguous declared keys");
             }
             if (!axis.keys().contains(axis.defaultValue())) {
                 throw new IllegalArgumentException("declared default is not an exact key");
@@ -614,17 +882,33 @@ final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
         snapshot.morphKeys().forEach(key -> references.merge(key.formGuid(), 1, Integer::sum));
         final Cell base = cells.get(defaults);
         if (base == null) throw new IllegalArgumentException("exact default cell is missing");
-        final Cell target = cells.get(requested);
-        if (target == null) throw new NoSuchElementException("ordinary keyform cell is missing");
-        if (references.get(target.formGuid()) != 1 || references.get(base.formGuid()) != 1) {
+        if (references.get(base.formGuid()) != 1) {
             throw new IllegalArgumentException("ordinary keyform aliases another cell or morph target");
         }
-        return new Selection(
-                coordinates.stream()
-                        .sorted(Comparator.comparing(Coordinate::parameterGuid))
-                        .toList(),
-                target.formGuid(),
-                base.formGuid());
+        return base.formGuid();
+    }
+
+    private static Optional<String> optionalDefaultFormGuid(final ArtMeshAuthoringSnapshot snapshot) {
+        final Map<Map<String, Float>, Cell> cells = new HashMap<>();
+        for (final Cell cell : snapshot.cells()) {
+            if (cells.put(tuple(cell.coordinates()), cell) != null) {
+                throw new IllegalArgumentException("duplicate ordinary keyform tuple");
+            }
+        }
+        return optionalDefaultFormGuid(snapshot, cells);
+    }
+
+    private static Optional<String> optionalDefaultFormGuid(
+            final ArtMeshAuthoringSnapshot snapshot, final Map<Map<String, Float>, Cell> cells) {
+        final Map<String, Float> defaults = new HashMap<>();
+        for (final var axis : snapshot.axes()) {
+            if (!axis.keys().contains(axis.defaultValue())) {
+                return Optional.empty();
+            }
+            defaults.put(axis.parameterGuid(), axis.defaultValue());
+        }
+        final Cell base = cells.get(defaults);
+        return base == null ? Optional.empty() : Optional.of(base.formGuid());
     }
 
     private static Map<String, Float> tuple(final List<Coordinate> coordinates) {
@@ -670,5 +954,5 @@ final class EditorArtMeshKeyformAccess implements ArtMeshKeyform {
         return new IllegalStateException("stored ArtMesh keyform reference or layout is stale");
     }
 
-    record Selection(List<Coordinate> coordinates, String formGuid, String defaultFormGuid) {}
+    record Selection(List<Coordinate> coordinates, String formGuid, Optional<String> defaultFormGuid) {}
 }
