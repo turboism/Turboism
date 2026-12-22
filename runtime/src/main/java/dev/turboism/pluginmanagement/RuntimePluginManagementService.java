@@ -27,6 +27,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadFactory;
@@ -70,7 +71,9 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
     private volatile Supplier<Optional<String>> cubismVersion = Optional::empty;
     private volatile Supplier<Map<String, String>> loadFailures = Map::of;
     private volatile Supplier<Map<String, String>> loadFailureCodes = Map::of;
-    private final Map<Path, CachedInstalledSummary> installedSummaryCache = new HashMap<>();
+    private final Object mutationLock = new Object();
+    private final Map<Path, CachedInstalledSummary> installedSummaryCache = new ConcurrentHashMap<>();
+    volatile Runnable beforePythonZipInstall = () -> {};
 
     private record CachedInstalledSummary(
             long lastModifiedMillis, long sizeBytes, Locale locale, Optional<PluginInfo> info) {}
@@ -315,7 +318,7 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
     }
 
     @Override
-    public synchronized List<PluginInfo> plugins() {
+    public List<PluginInfo> plugins() {
         final Map<String, PluginInfo> catalog = new HashMap<>();
         runtimePlugins.get().forEach(plugin -> catalog.put(plugin.id(), plugin));
         final Map<String, String> failureCodes = safeMap(loadFailureCodes);
@@ -370,7 +373,7 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
     }
 
     @Override
-    public synchronized Optional<PluginDetails> details(final String pluginId) {
+    public Optional<PluginDetails> details(final String pluginId) {
         if (pluginId == null || pluginId.isBlank()) return Optional.empty();
         final PluginInfo plugin = plugins().stream()
                 .filter(candidate -> candidate.id().equals(pluginId))
@@ -385,7 +388,7 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
     }
 
     @Override
-    public synchronized OperationResult install() {
+    public OperationResult install() {
         if (pending.recoveryRequired()) return pendingRecoveryRequired();
         return stage(synchronousPackageChooser.get());
     }
@@ -447,7 +450,7 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
         }
     }
 
-    private synchronized OperationResult stage(final Optional<Path> selected) {
+    private OperationResult stage(final Optional<Path> selected) {
         if (selected.isEmpty()) {
             return OperationResult.rejected("PLUGIN_INSTALL_CANCELLED", "Plugin installation was cancelled.");
         }
@@ -455,39 +458,48 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
         if (PythonPluginZipInstaller.isZipFile(chosen)) {
             return installPythonZip(chosen);
         }
-        final PendingPluginOperations.StagedInstall result = pending.stage(chosen);
-        if (result.accepted()) {
-            return OperationResult.accepted(
-                    result.code(), "Plugin installation is pending; restart Cubism to apply it.");
+        synchronized (PluginUpdateGate.rootLock(home)) {
+            synchronized (mutationLock) {
+                final PendingPluginOperations.StagedInstall result = pending.stage(chosen);
+                if (result.accepted()) {
+                    return OperationResult.accepted(
+                            result.code(), "Plugin installation is pending; restart Cubism to apply it.");
+                }
+                return result.code().equals("PLUGIN_PENDING_RECOVERY_REQUIRED")
+                        ? pendingRecoveryRequired()
+                        : OperationResult.rejected(result.code(), "Plugin package was rejected safely.");
+            }
         }
-        return result.code().equals("PLUGIN_PENDING_RECOVERY_REQUIRED")
-                ? pendingRecoveryRequired()
-                : OperationResult.rejected(result.code(), "Plugin package was rejected safely.");
     }
 
-    synchronized OperationResult installPythonZip(final Path zipPath) {
-        final PythonPluginZipInstaller.InstallResult installed =
-                PythonPluginZipInstaller.installZip(zipPath, pluginsDirectory);
-        if (!installed.accepted()) {
-            return OperationResult.rejected(installed.code(), installed.message());
-        }
-        installedSummaryCache.clear();
-        if (hotReloadCoordinator != null && installed.hotReload()) {
-            if (hotReloadCoordinator.isLoaded(installed.pluginId())) {
-                hotReloadCoordinator.hotUnload(installed.pluginId());
-            }
-            final var hotResult = hotReloadCoordinator.hotLoad(installed.installedDir());
-            if (hotResult.succeeded()) {
+    OperationResult installPythonZip(final Path zipPath) {
+        synchronized (PluginUpdateGate.rootLock(home)) {
+            synchronized (mutationLock) {
+                beforePythonZipInstall.run();
+                final PythonPluginZipInstaller.InstallResult installed =
+                        PythonPluginZipInstaller.installZip(zipPath, pluginsDirectory);
+                if (!installed.accepted()) {
+                    return OperationResult.rejected(installed.code(), installed.message());
+                }
+                installedSummaryCache.clear();
+                if (hotReloadCoordinator != null && installed.hotReload()) {
+                    if (hotReloadCoordinator.isLoaded(installed.pluginId())) {
+                        hotReloadCoordinator.hotUnload(installed.pluginId());
+                    }
+                    final var hotResult = hotReloadCoordinator.hotLoad(installed.installedDir());
+                    if (hotResult.succeeded()) {
+                        return OperationResult.accepted(
+                                "PLUGIN_HOT_APPLIED",
+                                "Python plugin " + installed.pluginId() + " (" + installed.version()
+                                        + ") was installed and enabled immediately.");
+                    }
+                }
                 return OperationResult.accepted(
-                        "PLUGIN_HOT_APPLIED",
+                        "PLUGIN_INSTALLED",
                         "Python plugin " + installed.pluginId() + " (" + installed.version()
-                                + ") was installed and enabled immediately.");
+                                + ") was installed; restart Cubism to activate it.");
             }
         }
-        return OperationResult.accepted(
-                "PLUGIN_INSTALLED",
-                "Python plugin " + installed.pluginId() + " (" + installed.version()
-                        + ") was installed; restart Cubism to activate it.");
     }
 
     private static OperationResult cancelledInstall() {
@@ -514,76 +526,80 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
     }
 
     @Override
-    public synchronized OperationResult uninstall(final String pluginId) {
+    public OperationResult uninstall(final String pluginId) {
         if (CORE_PLUGIN_ID.equals(pluginId)) {
             return OperationResult.rejected(
                     "PLUGIN_CORE_PROTECTED", "The Turboism framework component cannot be uninstalled.");
         }
         synchronized (PluginUpdateGate.rootLock(home)) {
-            if (pending.recoveryRequired()) return pendingRecoveryRequired();
-            final List<Path> archives = installedPaths(pluginId);
-            if (archives.isEmpty()) {
-                return OperationResult.rejected("PLUGIN_NOT_INSTALLED", "Plugin is not installed.");
-            }
-            if (PythonPluginZipInstaller.isPythonPluginDirectory(archives.get(0))) {
-                if (hotReloadCoordinator != null && hotReloadCoordinator.isLoaded(pluginId)) {
-                    hotReloadCoordinator.hotUnload(pluginId);
+            synchronized (mutationLock) {
+                if (pending.recoveryRequired()) return pendingRecoveryRequired();
+                final List<Path> archives = installedPaths(pluginId);
+                if (archives.isEmpty()) {
+                    return OperationResult.rejected("PLUGIN_NOT_INSTALLED", "Plugin is not installed.");
                 }
-                try {
-                    PythonPluginZipInstaller.uninstallById(pluginsDirectory, pluginId);
-                    installedSummaryCache.clear();
-                    return OperationResult.accepted("PLUGIN_HOT_APPLIED", "Python plugin was uninstalled immediately.");
-                } catch (IOException failure) {
-                    return OperationResult.rejected(
-                            "PLUGIN_UNINSTALL_FAILED", "Python plugin directory could not be removed.");
-                }
-            }
-            final boolean hotEligible = archives.size() == 1 && !hasPendingOperation(pluginId);
-            if (hotEligible && hotReloadCoordinator != null && hotReloadCoordinator.isLoaded(pluginId)) {
-                final var hotResult = hotReloadCoordinator.hotUnload(pluginId);
-                if (hotResult.succeeded()) {
+                if (PythonPluginZipInstaller.isPythonPluginDirectory(archives.get(0))) {
+                    if (hotReloadCoordinator != null && hotReloadCoordinator.isLoaded(pluginId)) {
+                        hotReloadCoordinator.hotUnload(pluginId);
+                    }
                     try {
-                        Files.deleteIfExists(archives.get(0));
+                        PythonPluginZipInstaller.uninstallById(pluginsDirectory, pluginId);
+                        installedSummaryCache.clear();
                         return OperationResult.accepted(
-                                "PLUGIN_HOT_APPLIED", "Plugin was uninstalled and applied immediately.");
-                    } catch (IOException locked) {
-                        // File locked; fall back to staging
+                                "PLUGIN_HOT_APPLIED", "Python plugin was uninstalled immediately.");
+                    } catch (IOException failure) {
+                        return OperationResult.rejected(
+                                "PLUGIN_UNINSTALL_FAILED", "Python plugin directory could not be removed.");
                     }
                 }
+                final boolean hotEligible = archives.size() == 1 && !hasPendingOperation(pluginId);
+                if (hotEligible && hotReloadCoordinator != null && hotReloadCoordinator.isLoaded(pluginId)) {
+                    final var hotResult = hotReloadCoordinator.hotUnload(pluginId);
+                    if (hotResult.succeeded()) {
+                        try {
+                            Files.deleteIfExists(archives.get(0));
+                            installedSummaryCache.remove(archives.get(0));
+                            return OperationResult.accepted(
+                                    "PLUGIN_HOT_APPLIED", "Plugin was uninstalled and applied immediately.");
+                        } catch (IOException locked) {
+                            // File locked; fall back to staging
+                        }
+                    }
+                }
+                final PendingPluginOperations.StagedUninstall result = pending.stageUninstall(pluginId);
+                if (result.accepted()) {
+                    return OperationResult.accepted(
+                            result.code(), "Plugin uninstall is pending; restart Cubism to apply it.");
+                }
+                return result.code().equals("PLUGIN_PENDING_RECOVERY_REQUIRED")
+                        ? pendingRecoveryRequired()
+                        : OperationResult.rejected(result.code(), "Plugin uninstall could not be staged.");
             }
-            final PendingPluginOperations.StagedUninstall result = pending.stageUninstall(pluginId);
-            if (result.accepted()) {
-                return OperationResult.accepted(
-                        result.code(), "Plugin uninstall is pending; restart Cubism to apply it.");
-            }
-            return result.code().equals("PLUGIN_PENDING_RECOVERY_REQUIRED")
-                    ? pendingRecoveryRequired()
-                    : OperationResult.rejected(result.code(), "Plugin uninstall could not be staged.");
         }
     }
 
     @Override
-    public synchronized OperationResult setEnabled(final String pluginId, final boolean enabled) {
+    public OperationResult setEnabled(final String pluginId, final boolean enabled) {
         if (CORE_PLUGIN_ID.equals(pluginId)) {
             return OperationResult.rejected(
                     "PLUGIN_CORE_PROTECTED", "The Turboism framework component cannot be disabled.");
         }
-        if (pending.recoveryRequired()) return pendingRecoveryRequired();
-        if (installedArchive(pluginId).isEmpty()) {
-            return OperationResult.rejected("PLUGIN_NOT_INSTALLED", "Plugin is not installed.");
-        }
-        try {
-            config.setPluginEnabled(pluginId, enabled);
-            if (hotReloadCoordinator != null) {
-                if (!enabled && hotReloadCoordinator.isLoaded(pluginId)) {
-                    final var unloadResult = hotReloadCoordinator.hotUnload(pluginId);
-                    if (unloadResult.succeeded()) {
-                        return OperationResult.accepted(
-                                "PLUGIN_HOT_APPLIED", "Plugin was disabled and applied immediately.");
-                    }
-                } else if (enabled && !hotReloadCoordinator.isLoaded(pluginId)) {
-                    final Optional<Path> archive = installedArchive(pluginId);
-                    if (archive.isPresent()) {
+        synchronized (mutationLock) {
+            if (pending.recoveryRequired()) return pendingRecoveryRequired();
+            final Optional<Path> archive = installedArchive(pluginId);
+            if (archive.isEmpty()) {
+                return OperationResult.rejected("PLUGIN_NOT_INSTALLED", "Plugin is not installed.");
+            }
+            try {
+                config.setPluginEnabled(pluginId, enabled);
+                if (hotReloadCoordinator != null) {
+                    if (!enabled && hotReloadCoordinator.isLoaded(pluginId)) {
+                        final var unloadResult = hotReloadCoordinator.hotUnload(pluginId);
+                        if (unloadResult.succeeded()) {
+                            return OperationResult.accepted(
+                                    "PLUGIN_HOT_APPLIED", "Plugin was disabled and applied immediately.");
+                        }
+                    } else if (enabled && !hotReloadCoordinator.isLoaded(pluginId)) {
                         final var loadResult = hotReloadCoordinator.hotLoad(archive.get());
                         if (loadResult.succeeded()) {
                             return OperationResult.accepted(
@@ -591,12 +607,12 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
                         }
                     }
                 }
+                return OperationResult.accepted(
+                        enabled ? "PLUGIN_ENABLE_PENDING" : "PLUGIN_DISABLE_PENDING",
+                        (enabled ? "Enable" : "Disable") + " is pending; restart Cubism to apply it.");
+            } catch (RuntimeException failure) {
+                return OperationResult.rejected("PLUGIN_CONFIG_REJECTED", "Plugin state was not changed.");
             }
-            return OperationResult.accepted(
-                    enabled ? "PLUGIN_ENABLE_PENDING" : "PLUGIN_DISABLE_PENDING",
-                    (enabled ? "Enable" : "Disable") + " is pending; restart Cubism to apply it.");
-        } catch (RuntimeException failure) {
-            return OperationResult.rejected("PLUGIN_CONFIG_REJECTED", "Plugin state was not changed.");
         }
     }
 
@@ -716,9 +732,18 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
         }
         final List<PluginInfo> result = new ArrayList<>();
         final Locale locale = metadataLocale.get();
-        final List<Path> entries;
+        final List<Path> entries = listInstalledCandidates();
+        installedSummaryCache.keySet().retainAll(Set.copyOf(entries));
+        for (Path path : entries) {
+            final Optional<PluginInfo> summary = readCachedInstalledSummary(path, locale);
+            summary.ifPresent(result::add);
+        }
+        return result;
+    }
+
+    private List<Path> listInstalledCandidates() {
         try (var files = Files.list(pluginsDirectory)) {
-            entries = files.filter(candidate -> (Files.isRegularFile(candidate, LinkOption.NOFOLLOW_LINKS)
+            return files.filter(candidate -> (Files.isRegularFile(candidate, LinkOption.NOFOLLOW_LINKS)
                                     && candidate.getFileName().toString().endsWith(".jar"))
                             || PythonPluginZipInstaller.isPythonPluginDirectory(candidate))
                     .sorted()
@@ -726,12 +751,6 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
         } catch (Exception ignored) {
             return List.of();
         }
-        installedSummaryCache.keySet().retainAll(entries);
-        for (Path path : entries) {
-            final Optional<PluginInfo> summary = readCachedInstalledSummary(path, locale);
-            summary.ifPresent(result::add);
-        }
-        return result;
     }
 
     /**
@@ -779,20 +798,20 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
     }
 
     private List<Path> installedPaths(final String pluginId) {
-        if (!Files.isDirectory(pluginsDirectory, LinkOption.NOFOLLOW_LINKS)) return List.of();
-        try (var files = Files.list(pluginsDirectory)) {
-            return files.filter(candidate -> (Files.isRegularFile(candidate, LinkOption.NOFOLLOW_LINKS)
-                                    && candidate.getFileName().toString().endsWith(".jar"))
-                            || PythonPluginZipInstaller.isPythonPluginDirectory(candidate))
-                    .filter(candidate -> PluginArchiveMetadata.read(candidate)
-                            .map(PluginArchiveMetadata::id)
-                            .filter(pluginId::equals)
-                            .isPresent())
-                    .sorted()
-                    .toList();
-        } catch (Exception ignored) {
+        if (!Files.isDirectory(pluginsDirectory, LinkOption.NOFOLLOW_LINKS)) {
+            installedSummaryCache.clear();
             return List.of();
         }
+        final Locale locale = metadataLocale.get();
+        final List<Path> entries = listInstalledCandidates();
+        final List<Path> matches = new ArrayList<>();
+        for (Path candidate : entries) {
+            final Optional<PluginInfo> summary = readCachedInstalledSummary(candidate, locale);
+            if (summary.isPresent() && pluginId.equals(summary.get().id())) {
+                matches.add(candidate);
+            }
+        }
+        return matches;
     }
 
     private static Map<String, String> safeMap(final Supplier<Map<String, String>> supplier) {
