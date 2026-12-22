@@ -134,17 +134,19 @@ public final class RuntimePluginLocalization implements PluginLocalization {
         final List<String> catalogOrder = List.copyOf(catalogIds);
         final Map<String, Map<String, String>> catalogs = new LinkedHashMap<>();
         final Set<String> invalidCatalogs = new LinkedHashSet<>();
-        for (String catalogId : catalogOrder) {
-            final String resourcePath = catalogPath(descriptorI18n.baseName(), catalogId);
-            final LocalizationDiagnosticSink catalogDiagnostics = diagnostic -> {
-                invalidCatalogs.add(catalogId);
-                diagnostics.record(diagnostic);
-            };
-            Utf8PluginCatalog.load(pluginId, pluginClassLoader, resourcePath, catalogDiagnostics)
-                    .ifPresent(values -> {
-                        invalidCatalogs.remove(catalogId);
-                        catalogs.put(catalogId, values);
-                    });
+        if (!descriptorI18n.baseName().isBlank()) {
+            for (String catalogId : catalogOrder) {
+                final String resourcePath = catalogPath(descriptorI18n.baseName(), catalogId);
+                final LocalizationDiagnosticSink catalogDiagnostics = diagnostic -> {
+                    invalidCatalogs.add(catalogId);
+                    diagnostics.record(diagnostic);
+                };
+                Utf8PluginCatalog.load(pluginId, pluginClassLoader, resourcePath, catalogDiagnostics)
+                        .ifPresent(values -> {
+                            invalidCatalogs.remove(catalogId);
+                            catalogs.put(catalogId, values);
+                        });
+            }
         }
         return new RuntimePluginLocalization(
                 pluginId, resolution, catalogOrder, catalogs, invalidCatalogs, diagnostics);
