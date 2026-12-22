@@ -1354,7 +1354,8 @@ class DeclarativeSettingsRendererTest {
                                     "editing-model-update",
                                     "editing-warp-interpolation",
                                     "editing-canvas-input",
-                                    "clip-mask-picker"),
+                                    "clip-mask-picker",
+                                    "animation-baking"),
                             editingBoxes.stream().map(JCheckBox::getName).toList());
                     final JCheckBox modelUpdateBox = editingBoxes.get(0);
                     assertFalse(modelUpdateBox.isSelected());

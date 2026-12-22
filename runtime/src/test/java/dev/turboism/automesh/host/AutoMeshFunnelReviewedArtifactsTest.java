@@ -43,7 +43,6 @@ import org.objectweb.asm.Opcodes;
  */
 class AutoMeshFunnelReviewedArtifactsTest {
 
-    private static final int FIRST_INSTRUCTION_COUNT = 2;
     private static final String NO_ARCHIVE_MESSAGE = "reviewed Cubism artifact archive is not configured; set "
             + "TURBOISM_CUBISM_REF to a directory holding <version>/Live2D_Cubism.jar";
     private static final String MODELING = "updateMeshFromInspector_inModelingMode";
@@ -51,8 +50,6 @@ class AutoMeshFunnelReviewedArtifactsTest {
     private static final String AUTO_MESH_UTIL = "com/live2d/cubism/view/palette/tool/toolMode/meshEditor/AutoMeshUtil";
     private static final String AUTO_MESH_UTIL_IN_MESH_EDITOR =
             "com/live2d/cubism/view/palette/tool/toolMode/meshEditor/AutoMeshUtil_InMeshEditor";
-    private static final String SYSTEM_PROPERTIES =
-            "INVOKESTATIC java/lang/System.getProperties()Ljava/util/Properties;";
     private static final String INSTANCE_FIELD = "INSTANCE";
 
     private Registration bridge;
@@ -202,9 +199,9 @@ class AutoMeshFunnelReviewedArtifactsTest {
     }
 
     private static void assertGuardIsFirst(final byte[] transformed, final String owner, final String version) {
-        assertEquals(
-                List.of(SYSTEM_PROPERTIES, "LDC " + NativeAutoMeshBridge.callbackKey(funnelOf(owner))),
-                AutoMeshFunnelTestSupport.firstInstructions(transformed, funnelNameOf(owner), FIRST_INSTRUCTION_COUNT),
+        assertTrue(
+                AutoMeshFunnelTestSupport.startsWithSlotLookup(
+                        transformed, funnelNameOf(owner), NativeAutoMeshBridge.callbackKey(funnelOf(owner))),
                 "the guard must be the first bytecode of " + owner + " on " + version);
     }
 

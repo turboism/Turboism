@@ -45,15 +45,10 @@ class AutoMeshFunnelTransformerTest {
     private static final String MESH_EDITOR_DESCRIPTOR = "(Ljava/lang/Object;Ljava/lang/Object;Ljava/util/List;)V";
     private static final String MODELING_KEY = "turboism.automesh.guard.modeling-mode";
     private static final String MESH_EDITOR_KEY = "turboism.automesh.guard.mesh-editor-mode";
-    private static final String PROPERTY_LOOKUP =
-            "INVOKEVIRTUAL java/util/Properties.get" + "(Ljava/lang/Object;)Ljava/lang/Object;";
-    private static final String SYSTEM_PROPERTIES =
-            "INVOKESTATIC java/lang/System.getProperties()Ljava/util/Properties;";
     private static final Class<?>[] MODELING_PARAMETERS = {
         Object.class, Object.class, List.class, Object.class, Object.class
     };
     private static final Class<?>[] MESH_EDITOR_PARAMETERS = {Object.class, Object.class, List.class};
-    private static final int FIRST_INSTRUCTION_COUNT = 3;
 
     private Registration bridge;
 
@@ -74,13 +69,11 @@ class AutoMeshFunnelTransformerTest {
 
         assertNotNull(transformed, "the exact funnel shape must transform");
         assertTrue(diagnostics.isEmpty(), "a proven shape reports no diagnostic");
-        assertEquals(
-                List.of(SYSTEM_PROPERTIES, "LDC " + MODELING_KEY, PROPERTY_LOOKUP),
-                AutoMeshFunnelTestSupport.firstInstructions(transformed, MODELING, FIRST_INSTRUCTION_COUNT),
+        assertTrue(
+                AutoMeshFunnelTestSupport.startsWithSlotLookup(transformed, MODELING, MODELING_KEY),
                 "the guard must be the first code of the modeling-mode funnel");
-        assertEquals(
-                List.of(SYSTEM_PROPERTIES, "LDC " + MESH_EDITOR_KEY, PROPERTY_LOOKUP),
-                AutoMeshFunnelTestSupport.firstInstructions(transformed, MESH_EDITOR, FIRST_INSTRUCTION_COUNT),
+        assertTrue(
+                AutoMeshFunnelTestSupport.startsWithSlotLookup(transformed, MESH_EDITOR, MESH_EDITOR_KEY),
                 "the guard must be the first code of the mesh-editor funnel");
         final String constants = new String(transformed, java.nio.charset.StandardCharsets.ISO_8859_1);
         for (final String forbidden : List.of(

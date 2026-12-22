@@ -27,12 +27,13 @@ permissions:
 
 concurrency:
   group: remote-hygiene-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   check:
     name: scan reachable history
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Check out repository (full history)
         uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a

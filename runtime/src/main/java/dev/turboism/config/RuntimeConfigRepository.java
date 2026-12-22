@@ -15,7 +15,6 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
-import java.nio.file.attribute.FileTime;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -241,9 +240,9 @@ public final class RuntimeConfigRepository {
                 CACHE.remove(configPath);
                 throw failure("RUNTIME_CONFIG_FILE_REJECTED");
             }
-            final FileFingerprint fingerprint = FileFingerprint.from(attributes);
+            final ConfigFileFingerprint fingerprint = ConfigFileFingerprint.observe(attributes);
             final CachedSnapshot cached = CACHE.get(configPath);
-            if (cached != null && cached.fingerprint().equals(fingerprint)) {
+            if (cached != null && cached.fingerprint().matchesSettled(fingerprint)) {
                 replayToleranceDiagnostics(cached);
                 if (tolerated != null) {
                     cached.copyToleratedInto(tolerated);
@@ -287,7 +286,7 @@ public final class RuntimeConfigRepository {
         }
     }
 
-    private static CachedSnapshot buildSnapshot(final FileFingerprint fingerprint, final ObjectNode object) {
+    private static CachedSnapshot buildSnapshot(final ConfigFileFingerprint fingerprint, final ObjectNode object) {
         final List<String> diagnostics = new ArrayList<>(3);
         JsonNode toleratedLocale = null;
         JsonNode toleratedLauncherGc = null;
@@ -360,7 +359,7 @@ public final class RuntimeConfigRepository {
                 final BasicFileAttributes attributes =
                         Files.readAttributes(configPath, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
                 if (attributes.isRegularFile() && attributes.size() == bytes.length) {
-                    CACHE.put(configPath, buildSnapshot(FileFingerprint.from(attributes), root.deepCopy()));
+                    CACHE.put(configPath, buildSnapshot(ConfigFileFingerprint.observe(attributes), root.deepCopy()));
                 } else {
                     CACHE.remove(configPath);
                 }
@@ -376,14 +375,8 @@ public final class RuntimeConfigRepository {
         }
     }
 
-    private record FileFingerprint(FileTime lastModifiedTime, long size, Object fileKey) {
-        private static FileFingerprint from(final BasicFileAttributes attributes) {
-            return new FileFingerprint(attributes.lastModifiedTime(), attributes.size(), attributes.fileKey());
-        }
-    }
-
     private record CachedSnapshot(
-            FileFingerprint fingerprint,
+            ConfigFileFingerprint fingerprint,
             ObjectNode document,
             Set<String> disabledPlugins,
             List<String> toleranceDiagnostics,

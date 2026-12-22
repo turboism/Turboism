@@ -16,6 +16,7 @@ import java.nio.file.Path;
 import java.nio.file.attribute.AclEntry;
 import java.nio.file.attribute.AclEntryPermission;
 import java.nio.file.attribute.AclFileAttributeView;
+import java.nio.file.attribute.FileTime;
 import java.nio.file.attribute.PosixFileAttributeView;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
@@ -47,7 +48,11 @@ import org.junit.jupiter.api.io.TempDir;
 class TypedConfigDocumentStorePermissionTest {
 
     private static final Set<PosixFilePermission> FILE_OWNER_ONLY = PosixFilePermissions.fromString("rw-------");
+    private static final Set<PosixFilePermission> FILE_GROUP_WORLD_READ = PosixFilePermissions.fromString("rw-r--r--");
     private static final Set<PosixFilePermission> DIR_OWNER_ONLY = PosixFilePermissions.fromString("rwx------");
+    private static final long SETTLED_MTIME_OFFSET_MS = 5_000L;
+    private static final long UPDATED_MTIME_OFFSET_MS = 5_000L;
+    private static final long CORRUPTED_MTIME_OFFSET_MS = 10_000L;
 
     @TempDir
     Path temporary;
@@ -295,33 +300,37 @@ class TypedConfigDocumentStorePermissionTest {
         store.writeAtomic("plugin/cache.cfg", document("k=v1"));
 
         final Path file = root.resolve("plugin/cache.cfg");
-        // Loosening permissions without changing (mtime, size, fileKey) leaves the stat fingerprint
-        // unchanged; a cache hit serves the cached document without walking tightenTree(path).
-        Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-r--r--"));
+        // Backdate mtime past the racy-stat settle window and warm a settled cache entry.
+        Files.setLastModifiedTime(file, FileTime.fromMillis(System.currentTimeMillis() - SETTLED_MTIME_OFFSET_MS));
+        assertEquals(
+                "v1",
+                store.read("plugin/cache.cfg").orElseThrow().encodedValues().get("k"));
+
+        // Preserve (mtime, size, fileKey) while loosening permissions to confirm a settled cache hit skips tightenTree.
+        Files.setPosixFilePermissions(file, FILE_GROUP_WORLD_READ);
         final Optional<StoredDocument> cached = store.read("plugin/cache.cfg");
         assertEquals("v1", cached.orElseThrow().encodedValues().get("k"));
         assertEquals(
-                PosixFilePermissions.fromString("rw-r--r--"),
+                FILE_GROUP_WORLD_READ,
                 Files.getPosixFilePermissions(file),
                 "cache hit must skip tightenTree permission walk");
 
-        // An external content/mtime edit changes the stat fingerprint, triggering re-read and tightenTree.
+        // Trigger a stat fingerprint change to confirm re-read restores owner-only permissions.
         Files.writeString(file, encode(document("k=v2-updated")));
-        Files.setLastModifiedTime(file, java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis() + 5000));
+        Files.setLastModifiedTime(file, FileTime.fromMillis(System.currentTimeMillis() + UPDATED_MTIME_OFFSET_MS));
         final Optional<StoredDocument> refreshed = store.read("plugin/cache.cfg");
         assertEquals("v2-updated", refreshed.orElseThrow().encodedValues().get("k"));
         assertEquals(FILE_OWNER_ONLY, Files.getPosixFilePermissions(file), "stat change must re-run tightenTree");
 
-        // A subsequent writeAtomic refreshes the cache immediately.
+        // Confirm writeAtomic refreshes the cache immediately.
         store.writeAtomic("plugin/cache.cfg", document("k=v3"));
         assertEquals(
                 "v3",
                 store.read("plugin/cache.cfg").orElseThrow().encodedValues().get("k"));
 
-        // Corrupting the file invalidates the cache and fails closed.
+        // Confirm file corruption invalidates the cache and fails closed.
         Files.writeString(file, "corrupt\n");
-        Files.setLastModifiedTime(
-                file, java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis() + 10000));
+        Files.setLastModifiedTime(file, FileTime.fromMillis(System.currentTimeMillis() + CORRUPTED_MTIME_OFFSET_MS));
         assertThrows(java.io.IOException.class, () -> store.read("plugin/cache.cfg"));
     }
 
