@@ -1,0 +1,246 @@
+package dev.turboism.kernel;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.turboism.sdk.permission.PermissionIds;
+import dev.turboism.sdk.plugin.PluginDescriptor;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+final class PythonPluginManifestReaderTest {
+
+    @TempDir
+    Path tempDir;
+
+    @Test
+    void parsesLegacyV2ManifestWithShorthandPermissionsDependenciesAndTopLevelHotReload() throws Exception {
+        final Path pluginsRoot = tempDir.resolve("plugins");
+        final Path pluginDir = pluginsRoot.resolve("legacy-py");
+        Files.createDirectories(pluginDir);
+        Files.writeString(pluginDir.resolve("main.py"), "def init(ctx): pass\n", StandardCharsets.UTF_8);
+        Files.writeString(pluginDir.resolve("plugin.json"), """
+                {
+                  "schemaVersion": 2,
+                  "id": "dev.turboism.test.legacy-py",
+                  "name": "Legacy Python Plugin",
+                  "version": "1.2.3",
+                  "language": "py",
+                  "entry": "main.py:PluginEntry",
+                  "authors": ["Alice", {"name": "Bob", "email": "bob@example.com"}],
+                  "hotReload": true,
+                  "permissions": [
+                    "turboism.cubism.model.read",
+                    {"id": "turboism.cubism.edit", "scope": "user"}
+                  ],
+                  "dependencies": [
+                    {"id": "dev.turboism.dep.one", "versionRange": "[1.0.0,2.0.0)", "optional": true},
+                    {"id": "dev.turboism.dep.two", "version": "[2.0.0,3.0.0)", "type": "required", "ordering": "before", "reason": "needs api"}
+                  ]
+                }
+                """, StandardCharsets.UTF_8);
+
+        final PythonPluginManifestReader.ParsedPythonPlugin parsed =
+                PythonPluginManifestReader.read(pluginsRoot, pluginDir);
+        final PluginDescriptor d = parsed.descriptor();
+
+        assertEquals("dev.turboism.test.legacy-py", d.id());
+        assertEquals("Legacy Python Plugin", d.name());
+        assertEquals("1.2.3", d.version());
+        assertEquals(List.of("main.py:PluginEntry"), d.entrypoints());
+        assertEquals(
+                pluginDir.resolve("main.py").toAbsolutePath().normalize(),
+                parsed.spec().entryFile());
+        assertEquals("PluginEntry", parsed.spec().entrySymbol());
+        assertTrue(d.hotReload());
+        assertEquals(Optional.empty(), d.website());
+        assertEquals("", d.i18n().baseName());
+        assertEquals(List.of(), d.i18n().locales());
+        assertEquals(List.of("python"), d.tags());
+        assertEquals(2, d.authors().size());
+        assertEquals("Alice", d.authors().get(0).name());
+        assertEquals(Optional.of("bob@example.com"), d.authors().get(1).email());
+
+        assertEquals(2, d.permissions().size());
+        assertEquals(
+                PermissionIds.TURBOISM_CUBISM_MODEL_READ, d.permissions().get(0).id());
+        assertEquals("application", d.permissions().get(0).scope());
+        assertEquals(PermissionIds.TURBOISM_CUBISM_EDIT, d.permissions().get(1).id());
+        assertEquals("user", d.permissions().get(1).scope());
+
+        assertEquals(2, d.dependencies().size());
+        final PluginDescriptor.DependencyRef legacyDep = d.dependencies().get(0);
+        assertEquals("dev.turboism.dep.one", legacyDep.id());
+        assertEquals("optional", legacyDep.type());
+        assertEquals("[1.0.0,2.0.0)", legacyDep.version());
+        assertEquals("after", legacyDep.ordering());
+
+        final PluginDescriptor.DependencyRef javaDep = d.dependencies().get(1);
+        assertEquals("dev.turboism.dep.two", javaDep.id());
+        assertEquals("required", javaDep.type());
+        assertEquals("[2.0.0,3.0.0)", javaDep.version());
+        assertEquals("before", javaDep.ordering());
+        assertEquals(Optional.of("needs api"), javaDep.reason());
+    }
+
+    @Test
+    void parsesSchemaV4ManifestWithCapabilitiesI18nResourcesCategoryTagsAndEvents() throws Exception {
+        final Path pluginsRoot = tempDir.resolve("plugins");
+        final Path pluginDir = pluginsRoot.resolve("modern-py");
+        Files.createDirectories(pluginDir);
+        Files.writeString(pluginDir.resolve("main.py"), "def init(ctx): pass\n", StandardCharsets.UTF_8);
+        Files.writeString(pluginDir.resolve("plugin.json"), """
+                {
+                  "format": "turboism.plugin.meta",
+                  "schemaVersion": 4,
+                  "id": "dev.turboism.test.modern-py",
+                  "name": "Modern Python Plugin",
+                  "version": "2.0.0",
+                  "description": "Full parity Python plugin",
+                  "language": "python",
+                  "entry": "main.py",
+                  "turboismApi": "[0.70.0,1.0.0)",
+                  "authors": [{"name": "Turboism"}],
+                  "license": "MIT",
+                  "website": "https://turboism.dev/plugins/modern-py",
+                  "resources": ["assets/"],
+                  "i18n": {
+                    "baseName": "i18n/messages",
+                    "locales": ["en", "ja"]
+                  },
+                  "capabilities": [
+                    "cubism.mesh.tools",
+                    "cubism.parameters.read"
+                  ],
+                  "lifecycle": {
+                    "hotReload": true
+                  },
+                  "dependencies": [
+                    {
+                      "id": "dev.turboism.dep.provider",
+                      "version": "[1.0.0,2.0.0)",
+                      "type": "required",
+                      "ordering": "after",
+                      "reason": "consumes provider events"
+                    }
+                  ],
+                  "permissions": [
+                    {
+                      "id": "turboism.cubism.edit",
+                      "scope": "application",
+                      "reason": "Edits mesh tools"
+                    }
+                  ],
+                  "environment": {
+                    "requiresCubism": true,
+                    "ui": "swing"
+                  },
+                  "category": "mesh-tools",
+                  "tags": ["mesh", "python-sdk"],
+                  "eventExports": [
+                    {
+                      "id": "modern.mesh.updated",
+                      "contractVersion": "1.0.0",
+                      "eventType": "dev.turboism.events.MeshUpdatedEvent"
+                    }
+                  ],
+                  "eventImports": [
+                    {
+                      "provider": "dev.turboism.dep.provider",
+                      "eventId": "provider.ready",
+                      "contractVersion": "[1.0.0,2.0.0)",
+                      "eventType": "dev.turboism.events.ProviderReadyEvent",
+                      "required": false
+                    }
+                  ]
+                }
+                """, StandardCharsets.UTF_8);
+
+        final PythonPluginManifestReader.ParsedPythonPlugin parsed =
+                PythonPluginManifestReader.read(pluginsRoot, pluginDir);
+        final PluginDescriptor d = parsed.descriptor();
+
+        assertEquals("dev.turboism.test.modern-py", d.id());
+        assertEquals(Optional.of("https://turboism.dev/plugins/modern-py"), d.website());
+        assertEquals(List.of("assets/"), d.resources());
+        assertEquals("i18n/messages", d.i18n().baseName());
+        assertEquals(List.of("en", "ja"), d.i18n().locales());
+        // Retired capability alias cubism.parameters.read canonicalizes to cubism.parameter.read
+        assertEquals(List.of("cubism.mesh.tools", "cubism.parameter.read"), d.capabilities());
+        assertTrue(d.hotReload());
+        assertEquals(Optional.of("mesh-tools"), d.category());
+        assertEquals(List.of("mesh", "python-sdk"), d.tags());
+        assertEquals(1, d.eventExports().size());
+        assertEquals("modern.mesh.updated", d.eventExports().get(0).id());
+        assertEquals(1, d.eventImports().size());
+        assertEquals("dev.turboism.dep.provider", d.eventImports().get(0).providerId());
+        assertFalse(d.eventImports().get(0).required());
+    }
+
+    @Test
+    void enforcesSizeCapSchemaRangeAndEntryConfinement() throws Exception {
+        final Path pluginsRoot = tempDir.resolve("plugins");
+        final Path oversizedDir = pluginsRoot.resolve("oversized");
+        Files.createDirectories(oversizedDir);
+        Files.writeString(oversizedDir.resolve("main.py"), "pass\n", StandardCharsets.UTF_8);
+        Files.writeString(oversizedDir.resolve("plugin.json"), " ".repeat(65 * 1024), StandardCharsets.UTF_8);
+        assertThrows(IllegalArgumentException.class, () -> PythonPluginManifestReader.read(pluginsRoot, oversizedDir));
+
+        final Path badVersionDir = pluginsRoot.resolve("v6");
+        Files.createDirectories(badVersionDir);
+        Files.writeString(badVersionDir.resolve("main.py"), "pass\n", StandardCharsets.UTF_8);
+        Files.writeString(badVersionDir.resolve("plugin.json"), """
+                {
+                  "schemaVersion": 6,
+                  "id": "dev.turboism.test.v6",
+                  "name": "V6",
+                  "version": "1.0.0",
+                  "language": "py",
+                  "entry": "main.py",
+                  "category": "tools"
+                }
+                """, StandardCharsets.UTF_8);
+        assertThrows(IllegalArgumentException.class, () -> PythonPluginManifestReader.read(pluginsRoot, badVersionDir));
+
+        final Path topLevelHotReloadV3 = pluginsRoot.resolve("v3-legacy-hotreload");
+        Files.createDirectories(topLevelHotReloadV3);
+        Files.writeString(topLevelHotReloadV3.resolve("main.py"), "pass\n", StandardCharsets.UTF_8);
+        Files.writeString(topLevelHotReloadV3.resolve("plugin.json"), """
+                {
+                  "schemaVersion": 3,
+                  "id": "dev.turboism.test.v3-hotreload",
+                  "name": "V3",
+                  "version": "1.0.0",
+                  "language": "py",
+                  "entry": "main.py",
+                  "category": "tools",
+                  "hotReload": true
+                }
+                """, StandardCharsets.UTF_8);
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> PythonPluginManifestReader.read(pluginsRoot, topLevelHotReloadV3));
+
+        final Path escapingEntry = pluginsRoot.resolve("escaping-entry");
+        Files.createDirectories(escapingEntry);
+        Files.writeString(pluginsRoot.resolve("outside.py"), "pass\n", StandardCharsets.UTF_8);
+        Files.writeString(escapingEntry.resolve("plugin.json"), """
+                {
+                  "schemaVersion": 2,
+                  "id": "dev.turboism.test.escaping",
+                  "name": "Escaping",
+                  "version": "1.0.0",
+                  "language": "py",
+                  "entry": "../outside.py"
+                }
+                """, StandardCharsets.UTF_8);
+        assertThrows(IllegalArgumentException.class, () -> PythonPluginManifestReader.read(pluginsRoot, escapingEntry));
+    }
+}
