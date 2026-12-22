@@ -40,6 +40,10 @@ jobs:
   build-plugin-candidate:
     runs-on: ubuntu-22.04
     timeout-minutes: 45
+    permissions:
+      contents: read
+      attestations: write
+      id-token: write
     env:
       PLUGIN_PROJECT: ${{ inputs.project }}
     steps:
@@ -102,6 +106,12 @@ jobs:
           printf '%s\n' "$OUTPUT"
           STAGED="$(printf '%s\n' "$OUTPUT" | sed -n 's/^selected=//p')"
           echo "staged=${STAGED:-0}" >> "$GITHUB_OUTPUT"
+
+      - name: Attest staged plugin JARs
+        if: steps.market.outputs.staged != '0' && steps.market.outputs.staged != ''
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
+        with:
+          subject-path: build/market-release/*.jar
 
       - name: Generate deterministic release candidate
         env:

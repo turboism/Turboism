@@ -1,13 +1,15 @@
 import {parseRange} from './files.mjs';
 
 export const PLUGIN_INDEX_KEY = 'plugins/index-v1.json';
-export const PLUGIN_API_RE = /^\/v1\/plugins\/artifacts\/([a-f0-9]{64})\/([A-Za-z0-9][A-Za-z0-9._-]{0,127}\.jar)$/;
-export const PLUGIN_CDN_RE = /^\/plugins\/([a-f0-9]{64})\/([A-Za-z0-9][A-Za-z0-9._-]{0,127}\.jar)$/;
+export const PLUGIN_API_RE = /^\/v1\/plugins\/artifacts\/([a-f0-9]{64})\/([A-Za-z0-9][A-Za-z0-9._-]{0,127}\.(?:jar|zip))$/;
+export const PLUGIN_CDN_RE = /^\/plugins\/([a-f0-9]{64})\/([A-Za-z0-9][A-Za-z0-9._-]{0,127}\.(?:jar|zip))$/;
 const MAX_INDEX_BYTES=1024*1024;
 const noStore={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
 const fail=(status,message)=>new Response(message,{status,headers:noStore});
 const SHA=/^[a-f0-9]{64}$/;
-const NAME=/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.jar$/;
+const NAME=/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.(?:jar|zip)$/;
+const MEDIA_TYPE_BY_EXT={'.jar':'application/java-archive','.zip':'application/zip'};
+const expectedMediaType=filename=>filename.endsWith('.zip')?MEDIA_TYPE_BY_EXT['.zip']:MEDIA_TYPE_BY_EXT['.jar'];
 const PLUGIN_ID=/^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)+$/;
 const VERSION=/^[0-9]+\.[0-9]+\.[0-9]+(?:[-+][A-Za-z0-9._-]+)?$/;
 
@@ -34,11 +36,13 @@ export async function lookupPluginJar(bucket,sha,filename){
  for(const item of index.artifacts){
   if(!item||!SHA.test(item.sha256??'')||!NAME.test(item.fileName??'')||
      !PLUGIN_ID.test(item.pluginId??'')||!VERSION.test(item.version??'')||
-     !Number.isSafeInteger(item.size)||item.size<1||item.size>16*1024*1024){
+     !Number.isSafeInteger(item.size)||item.size<1||item.size>16*1024*1024||
+     (item.mediaType!==undefined&&item.mediaType!==expectedMediaType(item.fileName))){
    throw new Error('Invalid plugin artifact entry');
   }
   if(item.sha256===sha&&item.fileName===filename){
-   if(found&&(found.size!==item.size||found.pluginId!==item.pluginId))throw new Error('Conflicting plugin artifact identity');
+   const normalizedMediaType=item.mediaType??expectedMediaType(item.fileName);
+   if(found&&(found.size!==item.size||found.pluginId!==item.pluginId||(found.mediaType??expectedMediaType(found.fileName))!==normalizedMediaType))throw new Error('Conflicting plugin artifact identity');
    found=item;
   }
  }
@@ -90,8 +94,9 @@ export async function servePluginJar(request,env){
  try{head=await env.DOWNLOADS.head(key);}catch{return fail(503,'Mirror storage unavailable');}
  if(!head||head.size!==asset.size)return fail(503,'Unverified mirror object');
  const etag='"'+sha+'"';
+ const contentType=asset.mediaType??expectedMediaType(filename);
  const headers=new Headers({
-  'Content-Type':'application/java-archive',
+  'Content-Type':contentType,
   'Content-Disposition':'attachment; filename="'+filename+'"',
   'Content-Length':String(asset.size),
   'Cache-Control':'public, max-age=0, s-maxage=60, must-revalidate',

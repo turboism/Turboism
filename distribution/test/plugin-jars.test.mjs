@@ -85,3 +85,41 @@ test('unknown, withdrawn, tampered and disabled routes fail closed',async()=>{
  assert.equal((await edge.fetch(new Request(cdnUrl,{method:'POST'}),fixture())).status,405);
  assert.equal(await lookupPluginJar(null,sha,filename),null);
 });
+
+test('gateway and CDN serve allowlisted Python .zip artifacts with application/zip Content-Type',async()=>{
+ const zipSha='d'.repeat(64),zipName='py-demo-1.0.0.zip',zipSize=12;
+ const zipKey='plugins/objects/'+zipSha+'/'+zipName;
+ const zipBytes=Uint8Array.from(Array.from({length:zipSize},(_,i)=>i+1));
+ const zipAsset={pluginId:'dev.turboism.plugin.pydemo',version:'1.0.0',sha256:zipSha,fileName:zipName,mediaType:'application/zip',size:zipSize};
+ const zipIndex={schemaVersion:1,catalogVersion:16,signedCatalogSha256:'e'.repeat(64),artifacts:[asset,zipAsset]};
+ const zipGatewayUrl='https://api.turboism.dev/v1/plugins/artifacts/'+zipSha+'/'+zipName;
+ const zipCdnUrl='https://dl.turboism.dev/plugins/'+zipSha+'/'+zipName;
+ const bucket={
+  async get(k,options){
+   if(k===PLUGIN_INDEX_KEY){
+    const value=JSON.stringify(zipIndex);
+    return {size:new TextEncoder().encode(value).length,text:async()=>value};
+   }
+   if(k!==zipKey)return null;
+   const range=options?.range;
+   return {size:zipSize,body:range?zipBytes.slice(range.offset,range.offset+range.length):zipBytes};
+  },
+  async head(k){return k===zipKey?{size:zipSize}:null;}
+ };
+ const env={DOWNLOADS:bucket,PLUGIN_JAR_MIRROR_ENABLED:'true'};
+
+ const redirect=await handlePluginJarGateway(new Request(zipGatewayUrl),env);
+ assert.equal(redirect.status,302);
+ assert.equal(redirect.headers.get('location'),zipCdnUrl);
+
+ const full=await edge.fetch(new Request(zipCdnUrl),env);
+ assert.equal(full.status,200);
+ assert.equal(full.headers.get('content-type'),'application/zip');
+ assert.equal(full.headers.get('content-length'),String(zipSize));
+ assert.deepEqual([...new Uint8Array(await full.arrayBuffer())],[...zipBytes]);
+
+ // Mismatched mediaType in index must fail closed with 503
+ const mismatchedIndex={...zipIndex,artifacts:[{...zipAsset,mediaType:'application/java-archive'}]};
+ const badEnv=fixture({inventory:mismatchedIndex});
+ assert.equal((await edge.fetch(new Request(zipCdnUrl),badEnv)).status,503);
+});

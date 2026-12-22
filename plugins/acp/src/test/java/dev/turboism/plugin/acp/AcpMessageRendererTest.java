@@ -167,9 +167,12 @@ final class AcpMessageRendererTest {
                 StyleConstants.getFontFamily(
                         document.getCharacterElement(text.indexOf("106,317")).getAttributes()));
         final String[] lines = text.split("\n");
-        final int headerCols = AcpMessageRenderer.codePointDisplayWidth('项') > 0 ? displayLength(lines[1]) : 0;
+        final int headerCols = AcpMessageRenderer.tableDisplayWidth(lines[1], tableFontSize);
         for (int index = 0; index < lines.length; index++) {
-            assertEquals(headerCols, displayLength(lines[index]), "line " + index + " misaligned: " + lines[index]);
+            assertEquals(
+                    headerCols,
+                    AcpMessageRenderer.tableDisplayWidth(lines[index], tableFontSize),
+                    "line " + index + " misaligned: " + lines[index]);
         }
     }
 
@@ -179,20 +182,20 @@ final class AcpMessageRendererTest {
         final String family = AcpMessageRenderer.tableFontFamily(size);
         if (!AcpMessageRenderer.isAlignedTableFont(family, size)) {
             assertEquals(Font.MONOSPACED, family);
-            assertEquals(AcpMessageRenderer.TableGlyphs.BOXED, AcpMessageRenderer.tableGlyphs(size));
+            assertEquals(AcpMessageRenderer.TableGlyphs.ASCII, AcpMessageRenderer.tableGlyphs(size));
             return;
         }
         final java.awt.FontMetrics metrics = new java.awt.image.BufferedImage(
                         1, 1, java.awt.image.BufferedImage.TYPE_INT_ARGB)
                 .createGraphics()
                 .getFontMetrics(new java.awt.Font(family, java.awt.Font.PLAIN, size));
-        final int unit = metrics.charWidth('M');
-        assertEquals(unit, metrics.charWidth(' '));
-        assertTrue(
-                Math.abs(metrics.charWidth('中') - 2 * unit) <= 1,
-                "CJK advance must stay within one pixel of two space widths");
+        final int unit = metrics.charWidth(' ');
+        assertEquals(unit, metrics.charWidth('M'));
+        assertEquals(2 * unit, metrics.charWidth('中'), "CJK advance must equal two space widths");
+        assertEquals(2 * unit, metrics.charWidth('，'));
         final String vertical = AcpMessageRenderer.tableGlyphs(size).vertical();
-        assertEquals(unit, metrics.charWidth(vertical.charAt(0)));
+        final int borderColumns = AcpMessageRenderer.tableBorderColumns(size);
+        assertEquals(unit * borderColumns, metrics.charWidth(vertical.charAt(0)));
     }
 
     @Test
@@ -204,11 +207,41 @@ final class AcpMessageRendererTest {
                 """;
         final DefaultStyledDocument document = render(markdown);
         final String text = document.getText(0, document.getLength());
+        final int size = AcpMessageRenderer.tableFontSize(renderBase());
         for (String line : text.split("\n")) {
-            assertTrue(displayLength(line) <= 76, "line exceeded width budget: " + line);
+            assertTrue(AcpMessageRenderer.tableDisplayWidth(line, size) <= 76, "line exceeded width budget: " + line);
         }
         assertTrue(text.contains("商用模型常见"));
         assertTrue(text.contains("需要大幅优化贴图与网格"));
+    }
+
+    @Test
+    void wrapsChineseTableCellsAtGridBoundariesWithoutOrphaningPunctuation() throws Exception {
+        final String markdown = """
+                | 路径 | 适用场景 | 形式 |
+                |---|---|---|
+                | Python 插件（快速本地开发推荐） | 自动化、参数/对象批处理、服务型逻辑 | Python 3.10+，目录含 plugin.json（schema 2）和入口 .py，实现 init/enable/disable/shutdown，打包为 ZIP（≤16 MiB） |
+                | Java 插件 | 深度集成、Swing UI、事件钩子、逐帧回调 | Java 17 JAR，模板 turboism-plugin-template，META-INF/turboism/plugin.json 清单，SDK 只用 compileOnly |
+                """;
+        final DefaultStyledDocument document = render(markdown);
+        final String text = document.getText(0, document.getLength());
+        final int size = AcpMessageRenderer.tableFontSize(renderBase());
+        final AcpMessageRenderer.TableGlyphs glyphs = AcpMessageRenderer.tableGlyphs(size);
+        final String[] lines = text.split("\n");
+        final int gridWidth = AcpMessageRenderer.tableDisplayWidth(lines[0], size);
+        for (String line : lines) {
+            assertEquals(gridWidth, AcpMessageRenderer.tableDisplayWidth(line, size), "misaligned: " + line);
+            assertTrue(AcpMessageRenderer.tableDisplayWidth(line, size) <= 76, "line exceeded width budget: " + line);
+        }
+        assertTrue(text.contains("shutdown"), "short ASCII words must not split across lines");
+        assertFalse(text.contains(glyphs.vertical() + " /"));
+        assertFalse(text.contains(glyphs.vertical() + " ）"));
+        assertFalse(text.contains(glyphs.vertical() + " ，"));
+        final Object grid = document.getParagraphElement(text.indexOf("路径"))
+                .getAttributes()
+                .getAttribute(AcpTranscriptEditorKit.TABLE_GRID_OFFSETS);
+        assertInstanceOf(int[].class, grid);
+        assertEquals(4, ((int[]) grid).length, "every table row exposes each vertical grid line");
     }
 
     @Test
@@ -260,16 +293,6 @@ final class AcpMessageRendererTest {
                 else javax.swing.UIManager.put(key, previous.get(key));
             }
         }
-    }
-
-    private static int displayLength(final String line) {
-        int width = 0;
-        for (int offset = 0; offset < line.length(); ) {
-            final int cp = line.codePointAt(offset);
-            width += AcpMessageRenderer.codePointDisplayWidth(cp);
-            offset += Character.charCount(cp);
-        }
-        return width;
     }
 
     private static String text(final CountingDocument document) throws Exception {

@@ -140,6 +140,22 @@ final class KernelPluginDiscovery {
                         "External plugin packages cannot declare the Runtime-owned core ID."));
                 return null;
             }
+            if (!descriptor.eventContracts().isEmpty() || hasContractArtifacts(pluginDir)) {
+                failures.add(new LocalPluginRuntime.PluginFailure(
+                        descriptor.id(),
+                        pluginDir,
+                        "PLUGIN_CONTRACT_ARTIFACTS_REMOVED",
+                        "Embedded public-event-contract artifacts were never shipped and are not supported"));
+                return null;
+            }
+            if (PluginJarContract.RETIRED_PLUGIN_IDS.contains(descriptor.id())) {
+                failures.add(new LocalPluginRuntime.PluginFailure(
+                        descriptor.id(),
+                        pluginDir,
+                        "PLUGIN_RETIRED_ID",
+                        pluginDir + " (plugin id " + descriptor.id() + " is retired and must not load)"));
+                return null;
+            }
             if (!supportsCurrentApi(descriptor)) {
                 failures.add(new LocalPluginRuntime.PluginFailure(
                         descriptor.id(),
@@ -159,6 +175,18 @@ final class KernelPluginDiscovery {
                             ? failure.getMessage()
                             : failure.getClass().getSimpleName()));
             return null;
+        }
+    }
+
+    private static boolean hasContractArtifacts(final Path pluginDir) throws IOException {
+        final Path contractsDir = pluginDir.resolve(CONTRACT_DIRECTORY).normalize();
+        if (!contractsDir.startsWith(pluginDir.toAbsolutePath().normalize())
+                || !Files.isDirectory(contractsDir, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+            return false;
+        }
+        try (var stream = Files.walk(contractsDir)) {
+            return stream.anyMatch(path ->
+                    !path.equals(contractsDir) && !Files.isDirectory(path, java.nio.file.LinkOption.NOFOLLOW_LINKS));
         }
     }
 

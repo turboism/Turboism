@@ -747,8 +747,7 @@ public final class EditorObjectHookRegistry {
                         default ->
                             throw new IllegalArgumentException("Unknown editor-object hook method: " + methodName);
                     };
-            return HookEntrypointSupport.overrides(
-                    entrypoint.getClass(), methodName, parameterTypes, EDITOR_OBJECT_HOOK_BASES);
+            return HookEntrypointSupport.overrides(entrypoint, methodName, parameterTypes, EDITOR_OBJECT_HOOK_BASES);
         } catch (NoSuchMethodException failure) {
             throw new IllegalStateException("Editor-object hook contract is unavailable: " + methodName, failure);
         }

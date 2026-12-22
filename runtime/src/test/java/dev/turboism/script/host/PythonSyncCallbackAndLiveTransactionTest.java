@@ -72,13 +72,15 @@ final class PythonSyncCallbackAndLiveTransactionTest {
     Path home;
 
     @Test
-    void syncNonVoidCallbacksReturnDecodedValuesAndRejectEdtBlocking() throws Exception {
+    void syncNonVoidCallbacksReturnDecodedValuesAndSupportBoundedEdtDispatch() throws Exception {
         final ObjectHandleRegistry handles = new ObjectHandleRegistry();
         final DisposableScope scope = new DisposableScope();
         handles.openBucket("owner-sync-cb", scope);
 
         final AtomicInteger asyncCalls = new AtomicInteger();
         final AtomicInteger syncCalls = new AtomicInteger();
+        final AtomicReference<PythonSdkGatewaySession> sessionRef = new AtomicReference<>();
+        final AtomicReference<Predicate<String>> predicateRef = new AtomicReference<>();
         final PythonSdkGatewaySession.CallbackSender sender = new PythonSdkGatewaySession.CallbackSender() {
             @Override
             public void sendAsyncCallback(
@@ -100,6 +102,22 @@ final class PythonSyncCallbackAndLiveTransactionTest {
                 if (callbackId == 102) {
                     throw new TimeoutException("Simulated timeout after " + timeout.toMillis() + "ms");
                 }
+                if (callbackId == 104) {
+                    // Simulate a re-entrant synchronous callback attempted while an EDT callback is active
+                    return predicateRef.get().test("HairNested");
+                }
+                if (callbackId == 105) {
+                    // Simulate a nested EDT-bound host RPC attempted while an EDT callback is active
+                    final int uiMethodId = GeneratedSdkDispatcher.INSTANCE.resolveMethodId(
+                            "dev.turboism.sdk.cubism.ui.EditorUiService",
+                            "showNotification",
+                            new Object[] {},
+                            sessionRef.get());
+                    if (uiMethodId >= 0) {
+                        sessionRef.get().handleInvoke(uiMethodId, 0L, List.of());
+                    }
+                    return true;
+                }
                 return ((Number) wireArgs.get(0)).intValue() * 3;
             }
         };
@@ -118,10 +136,12 @@ final class PythonSyncCallbackAndLiveTransactionTest {
                 sender,
                 Duration.ofSeconds(3),
                 Duration.ofMillis(250));
+        sessionRef.set(session);
 
         try {
             @SuppressWarnings("unchecked")
             final Predicate<String> predicate = session.fromWire(Map.of("$cb", 101), Predicate.class);
+            predicateRef.set(predicate);
             assertTrue(predicate.test("HairFront"));
             assertFalse(predicate.test("BodyBase"));
             assertEquals(2, syncCalls.get());
@@ -143,18 +163,33 @@ final class PythonSyncCallbackAndLiveTransactionTest {
             consumer.accept("fire-and-forget");
             assertEquals(1, asyncCalls.get());
 
-            // Non-void callback invoked on Swing EDT must be rejected immediately without blocking EDT
+            // Non-void callback invoked on Swing EDT succeeds with bounded timeout
+            final AtomicReference<Boolean> edtResult = new AtomicReference<>();
             final AtomicReference<Throwable> edtFailure = new AtomicReference<>();
             SwingUtilities.invokeAndWait(() -> {
                 try {
-                    predicate.test("HairOnEdt");
+                    edtResult.set(predicate.test("HairOnEdt"));
                 } catch (Throwable failure) {
                     edtFailure.set(failure);
                 }
             });
-            assertNotNull(edtFailure.get());
-            assertTrue(edtFailure.get() instanceof IllegalStateException);
-            assertTrue(edtFailure.get().getMessage().contains("Swing EDT"));
+            assertEquals(null, edtFailure.get());
+            assertEquals(Boolean.TRUE, edtResult.get());
+
+            // Re-entrant synchronous callback on Swing EDT is rejected to prevent deadlock
+            @SuppressWarnings("unchecked")
+            final Predicate<String> reentrant = session.fromWire(Map.of("$cb", 104), Predicate.class);
+            final AtomicReference<Throwable> reentrantFailure = new AtomicReference<>();
+            SwingUtilities.invokeAndWait(() -> {
+                try {
+                    reentrant.test("outer");
+                } catch (Throwable failure) {
+                    reentrantFailure.set(failure);
+                }
+            });
+            assertNotNull(reentrantFailure.get());
+            assertTrue(reentrantFailure.get() instanceof IllegalStateException);
+            assertTrue(reentrantFailure.get().getMessage().contains("Swing EDT"));
 
             // Void callback on Swing EDT still dispatches asynchronously without throwing
             final AtomicReference<Throwable> edtVoidFailure = new AtomicReference<>();
