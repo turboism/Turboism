@@ -260,7 +260,18 @@ def descriptor_allowed(desc: str, by_name: dict[str, ClassInfo]) -> bool:
 def method_requires_ui_thread(owner_internal: str, method_name: str, is_static: bool, is_ctor: bool) -> bool:
     if is_ctor:
         return False
-    if is_static and method_name in ("unavailable", "of", "empty", "builder", "values", "valueOf", "fromId"):
+    if is_static and method_name in (
+        "unavailable",
+        "of",
+        "empty",
+        "builder",
+        "values",
+        "valueOf",
+        "fromId",
+        "allow",
+        "rejected",
+        "acceptAll",
+    ):
         return False
     # Value/metadata packages that are thread-safe without hopping to Swing EDT
     non_ui_prefixes = (
@@ -272,6 +283,7 @@ def method_requires_ui_thread(owner_internal: str, method_name: str, is_static: 
         "dev/turboism/sdk/storage/",
         "dev/turboism/sdk/config/",
         "dev/turboism/sdk/cubism/id/",
+        "dev/turboism/sdk/cubism/event/",
     )
     if any(owner_internal.startswith(p) for p in non_ui_prefixes):
         return False
@@ -1809,6 +1821,7 @@ def render_module_files(
                 "    SharedArrayView,",
                 "    active_context,",
                 "    authoring_transaction,",
+                "    register_event_subscribers,",
                 "    script_args,",
                 "    subscribe_event,",
                 ")",
@@ -1822,6 +1835,7 @@ def render_module_files(
                 "    SharedArrayView as SharedArrayView,",
                 "    active_context as active_context,",
                 "    authoring_transaction as authoring_transaction,",
+                "    register_event_subscribers as register_event_subscribers,",
                 "    script_args as script_args,",
                 "    subscribe_event as subscribe_event,",
                 ")",

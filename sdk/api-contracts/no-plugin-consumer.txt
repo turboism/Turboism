@@ -148,6 +148,7 @@ dev.turboism.sdk.cubism.model.WarpMorphSnapshot
 dev.turboism.sdk.cubism.model.YureDeformConfig
 dev.turboism.sdk.cubism.model.YureRootDirection
 dev.turboism.sdk.cubism.preview.PreviewFrameSourceClosedException
+dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutService
 dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutTarget
 dev.turboism.sdk.cubism.textureatlas.TextureAtlasSizeBucket
 dev.turboism.sdk.cubism.transaction.AuthoringTransactionWork

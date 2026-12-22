@@ -174,8 +174,25 @@ public final class RuntimeEventBroker {
     /** Registers a typed subscription owned by an exact active plugin generation. */
     public <T extends EventBus.TurboismEvent> Registration subscribe(
             final PluginEventOwnerKey owner, final Class<T> type, final Consumer<T> listener) {
+        return subscribe(owner, type, EventPriority.NORMAL, listener);
+    }
+
+    /**
+     * Registers a priority-ordered typed subscription owned by an exact active plugin generation.
+     *
+     * @param owner active plugin generation key that owns the subscription
+     * @param type event class or supertype to subscribe to
+     * @param priority dispatch priority for {@code listener}
+     * @param listener event callback invoked when matching events are published
+     * @return registration handle that unsubscribes {@code listener} when closed
+     */
+    public <T extends EventBus.TurboismEvent> Registration subscribe(
+            final PluginEventOwnerKey owner,
+            final Class<T> type,
+            final EventPriority priority,
+            final Consumer<T> listener) {
         publicRoutes.requireSubscription(owner, type);
-        return subscribe(owner, type, EventPriority.NORMAL, 0, 0, true, true, listener);
+        return subscribe(owner, type, Objects.requireNonNull(priority, "priority"), 0, 0, true, true, listener);
     }
 
     /** Registers a deterministically ordered adapter subscription for a legacy hook. */

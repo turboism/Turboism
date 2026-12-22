@@ -322,7 +322,7 @@ public final class PartHookRegistry {
                     default -> throw new IllegalArgumentException("Unknown Part hook method: " + methodName);
                 };
         try {
-            return HookEntrypointSupport.overrides(entrypoint.getClass(), methodName, parameterTypes, PART_HOOK_BASES);
+            return HookEntrypointSupport.overrides(entrypoint, methodName, parameterTypes, PART_HOOK_BASES);
         } catch (NoSuchMethodException failure) {
             throw new IllegalStateException("Part hook contract is unavailable: " + methodName, failure);
         }

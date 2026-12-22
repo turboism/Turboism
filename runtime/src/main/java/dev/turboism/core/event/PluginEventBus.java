@@ -3,6 +3,7 @@ package dev.turboism.core.event;
 import dev.turboism.core.runtime.ContextClassLoaderScope;
 import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.sdk.event.EventBus;
+import dev.turboism.sdk.event.EventPriority;
 import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.plugin.Registration;
 import java.util.Objects;
@@ -39,13 +40,28 @@ public final class PluginEventBus implements EventBus {
 
     @Override
     public <T extends TurboismEvent> Registration subscribe(final Class<T> type, final Consumer<T> listener) {
+        return subscribe(type, EventPriority.NORMAL, listener);
+    }
+
+    /**
+     * Subscribes {@code listener} to events assignable to {@code type} with an explicit
+     * {@link EventPriority}.
+     *
+     * @param type event class or supertype to subscribe to
+     * @param priority dispatch priority for {@code listener}
+     * @param listener event callback invoked when matching events are published
+     * @return registration handle that unsubscribes {@code listener} when closed
+     */
+    public <T extends TurboismEvent> Registration subscribe(
+            final Class<T> type, final EventPriority priority, final Consumer<T> listener) {
         permissionChecker.check(PermissionIds.TURBOISM_EVENT_SUBSCRIBE, "event.subscribe");
         EventSubscriptionPermissionCatalog.check(type, permissionChecker);
+        final EventPriority effectivePriority = Objects.requireNonNull(priority, "priority");
         final Consumer<T> callback = Objects.requireNonNull(listener, "listener");
         if (pluginClassLoader == null) {
-            return broker.subscribe(owner, type, callback);
+            return broker.subscribe(owner, type, effectivePriority, callback);
         }
-        return broker.subscribe(owner, type, event -> {
+        return broker.subscribe(owner, type, effectivePriority, event -> {
             try (ContextClassLoaderScope ignored = ContextClassLoaderScope.bind(pluginClassLoader)) {
                 callback.accept(event);
             }
