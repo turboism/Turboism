@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.optimization;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
+import java.util.LinkedHashSet;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
@@ -56,24 +57,38 @@ public final class PremainTransformerInstaller {
 
         if (anyTargetLoaded(instrumentation, targetClassNames)) {
             FatalErrors.reportSafely(diagnostic, diagnosticPrefix + SUFFIX_ALREADY_LOADED);
-            return new Handle<>(LifecycleStatus.TARGET_ALREADY_LOADED, null, null);
+            return new Handle<>(LifecycleStatus.TARGET_ALREADY_LOADED, null, null, null);
         }
 
         final T transformer = transformerFactory.get();
+        final ClassFileTransformer registration = wrapTargeted(transformer, targetClassNames);
         try {
-            instrumentation.addTransformer(transformer, false);
+            instrumentation.addTransformer(registration, false);
             FatalErrors.reportSafely(diagnostic, diagnosticPrefix + SUFFIX_INSTALLED);
-            return new Handle<>(LifecycleStatus.INSTALLED, instrumentation, transformer);
+            return new Handle<>(LifecycleStatus.INSTALLED, instrumentation, transformer, registration);
         } catch (final RuntimeException failure) {
             FatalErrors.reportSafely(diagnostic, diagnosticPrefix + SUFFIX_INSTALL_FAILED);
-            return new Handle<>(LifecycleStatus.INSTALL_FAILED, null, null);
+            return new Handle<>(LifecycleStatus.INSTALL_FAILED, null, null, null);
         }
+    }
+
+    private static ClassFileTransformer wrapTargeted(
+            final ClassFileTransformer transformer, final Set<String> targetClassNames) {
+        if (transformer instanceof TargetedClassFileTransformer || targetClassNames.isEmpty()) {
+            return transformer;
+        }
+        final Set<String> internalNames = new LinkedHashSet<>(targetClassNames.size());
+        for (final String binaryName : targetClassNames) {
+            internalNames.add(binaryName.replace('.', '/'));
+        }
+        return TargetedClassFileTransformer.of(transformer, internalNames);
     }
 
     private static boolean anyTargetLoaded(final Instrumentation instrumentation, final Set<String> targetClassNames) {
         try {
-            for (final Class<?> loaded : instrumentation.getAllLoadedClasses()) {
-                if (targetClassNames.contains(loaded.getName())) {
+            final LoadedClassIndex loaded = LoadedClassIndex.snapshot(instrumentation);
+            for (final String targetName : targetClassNames) {
+                if (loaded.containsName(targetName)) {
                     return true;
                 }
             }
@@ -91,11 +106,17 @@ public final class PremainTransformerInstaller {
     public static final class Handle<T extends ClassFileTransformer> implements AutoCloseable {
         private final Instrumentation instrumentation;
         private final T transformer;
+        private final ClassFileTransformer registration;
         private final AtomicReference<LifecycleStatus> current;
 
-        private Handle(final LifecycleStatus initial, final Instrumentation instrumentation, final T transformer) {
+        private Handle(
+                final LifecycleStatus initial,
+                final Instrumentation instrumentation,
+                final T transformer,
+                final ClassFileTransformer registration) {
             this.instrumentation = instrumentation;
             this.transformer = transformer;
+            this.registration = registration;
             this.current = new AtomicReference<>(initial);
         }
 
@@ -112,11 +133,11 @@ public final class PremainTransformerInstaller {
         @Override
         public void close() {
             final LifecycleStatus previous = current.getAndSet(LifecycleStatus.CLOSED);
-            if (previous != LifecycleStatus.INSTALLED || instrumentation == null || transformer == null) {
+            if (previous != LifecycleStatus.INSTALLED || instrumentation == null || registration == null) {
                 return;
             }
             try {
-                instrumentation.removeTransformer(transformer);
+                instrumentation.removeTransformer(registration);
             } catch (final RuntimeException ignored) {
                 // Removal is best effort during JVM shutdown.
             }

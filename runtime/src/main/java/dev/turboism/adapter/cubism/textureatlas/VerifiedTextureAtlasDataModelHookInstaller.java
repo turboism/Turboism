@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.textureatlas;
 
+import dev.turboism.adapter.cubism.optimization.LoadedClassIndex;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -110,10 +111,8 @@ public final class VerifiedTextureAtlasDataModelHookInstaller implements AutoClo
         installed = true;
         transformerRemoved = false;
         try {
-            for (Class<?> loaded : instrumentation.getAllLoadedClasses()) {
-                if (loaded.getName().equals(targetClassName)
-                        && loaded.getClassLoader() == hostClassLoader
-                        && instrumentation.isModifiableClass(loaded)) {
+            for (Class<?> loaded : LoadedClassIndex.snapshot(instrumentation).named(targetClassName)) {
+                if (loaded.getClassLoader() == hostClassLoader && instrumentation.isModifiableClass(loaded)) {
                     instrumentation.retransformClasses(loaded);
                     break;
                 }
@@ -135,10 +134,8 @@ public final class VerifiedTextureAtlasDataModelHookInstaller implements AutoClo
             transformerRemoved = true;
         }
         try {
-            for (Class<?> loaded : instrumentation.getAllLoadedClasses()) {
-                if (loaded.getName().equals(targetClassName)
-                        && loaded.getClassLoader() == hostClassLoader
-                        && instrumentation.isModifiableClass(loaded)) {
+            for (Class<?> loaded : LoadedClassIndex.snapshot(instrumentation).named(targetClassName)) {
+                if (loaded.getClassLoader() == hostClassLoader && instrumentation.isModifiableClass(loaded)) {
                     instrumentation.retransformClasses(loaded);
                 }
             }

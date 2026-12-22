@@ -695,63 +695,51 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
         final List<String> flattened = new ArrayList<>();
         final Set<String> retained = new LinkedHashSet<>();
 
-        if (hybridMode && session.usesExtendedInterpolation) {
-            retained.addAll(session.plan.deformerOrderLeafToRoot());
-        } else {
-            final int keyformBudget = session.hardeningPolicy.maxKeyformsPerMesh();
-            for (String guid : session.plan.deformerOrderLeafToRoot()) {
-                if (hybridMode && hasRetainedChildDeformer(guid, session.census.deformerParentGuids(), retained)) {
-                    retained.add(guid);
-                    continue;
-                }
-                final Boolean applied = onEdt(() -> {
-                    // The apply command mutates whatever the selector and active
-                    // document hold, and every selection-mutating call can reenter
-                    // host code — so the whole context is re-read and re-verified
-                    // after each of them, never trusted across a callback.
-                    FlattenContext context = requireFlattenContext(session, null);
-                    final Object source = resolveDeformer(context.liveSource(), guid);
-                    if (source == null) {
-                        return Boolean.FALSE;
-                    }
-                    if (hybridMode && exceedsHybridKeyformBudget(source, keyformBudget)) {
-                        diag(session, "retain-budget d=" + guid);
-                        return null;
-                    }
-                    host.clearSelection(context.selector());
-                    context = requireFlattenContext(session, context);
-                    host.selectSource(context.selector(), source);
-                    context = requireFlattenContext(session, context);
-                    // Exactly one selected deformer, the very source object resolved
-                    // for this plan step — a switched document or a foreign
-                    // selection entry rejects before any apply can run.
-                    final List<?> selected = host.selectedDeformers(context.selector());
-                    context = requireFlattenContext(session, context);
-                    if (selected.size() != 1
-                            || selected.get(0) != source
-                            || !guid.equals(host.deformerGuid(selected.get(0)))
-                            || host.selectedCount(context.selector()) != 1) {
-                        throw new SessionRejection(FLATTEN_FAILED_KEY);
-                    }
-                    diag(
-                            session,
-                            "deformer d=" + guid
-                                    + " bindings="
-                                    + host.keyformBindings(source).size()
-                                    + " children="
-                                    + host.deformerChildren(source).size());
-                    host.applyDeformerToParameters(context.editMode());
-                    return resolveDeformer(context.liveSource(), guid) == null ? Boolean.TRUE : Boolean.FALSE;
-                });
-                if (applied == null && hybridMode) {
-                    retained.add(guid);
-                    continue;
-                }
-                if (!Boolean.TRUE.equals(applied)) {
-                    throw new SessionRejection(FLATTEN_FAILED_KEY);
-                }
-                flattened.add(guid);
+        final int keyformBudget = session.hardeningPolicy.maxKeyformsPerMesh();
+        for (String guid : session.plan.deformerOrderLeafToRoot()) {
+            if (hybridMode && hasRetainedChildDeformer(guid, session.census.deformerParentGuids(), retained)) {
+                retained.add(guid);
+                continue;
             }
+            final Boolean applied = onEdt(() -> {
+                requireGeneration(session, session.hostGeneration);
+                requireLiveCopy(session);
+                final Object liveSource = requireCopyModelSource(session);
+                final Object source = resolveDeformer(liveSource, guid);
+                if (source == null) {
+                    return Boolean.FALSE;
+                }
+                if (hybridMode && host.usesExtendedInterpolationForSource(source)) {
+                    diag(session, "retain-ext-interp d=" + guid);
+                    return null;
+                }
+                if (hybridMode && exceedsHybridKeyformBudget(source, keyformBudget)) {
+                    diag(session, "retain-budget d=" + guid);
+                    return null;
+                }
+                diag(
+                        session,
+                        "deformer d=" + guid
+                                + " bindings="
+                                + host.keyformBindings(source).size()
+                                + " children="
+                                + host.deformerChildren(source).size());
+                // Direct model-layer deformer baking via ModelHandler.a(List, CModel, true) —
+                // never mutates editor UI selection state.
+                host.bakeDeformer(liveSource, session.copyModelInstance, source);
+                requireGeneration(session, session.hostGeneration);
+                requireLiveCopy(session);
+                final Object postSource = requireCopyModelSource(session);
+                return resolveDeformer(postSource, guid) == null ? Boolean.TRUE : Boolean.FALSE;
+            });
+            if (applied == null && hybridMode) {
+                retained.add(guid);
+                continue;
+            }
+            if (!Boolean.TRUE.equals(applied)) {
+                throw new SessionRejection(FLATTEN_FAILED_KEY);
+            }
+            flattened.add(guid);
         }
         session.flattenedDeformerGuids = List.copyOf(flattened);
         session.allowSurvivingDeformers = hybridMode && !retained.isEmpty();
@@ -1106,41 +1094,36 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
     }
 
     private void driveExport(final Session session) throws Exception {
-        final Object callback = host.newExportCompletionProxy((file, paths) -> {
-            // Late or foreign completions must not revive a session: only an
-            // armed, still-admitted session inside its own export window may
-            // record staged output.
-            if (armed.get() != session
-                    || !exportWindow.get()
-                    || closed.get()
-                    || session.aborted.get()
-                    || hostGeneration.getAsLong() != session.hostGeneration
-                    || !optionBindingLive.getAsBoolean()) {
-                return;
-            }
-            session.stagedPick = file;
-            session.stagedPaths = paths == null ? List.of() : List.copyOf(paths);
-            session.completion.countDown();
-        });
+        final File destination = host.resolveExportDestination(session.sourceFile);
+        if (destination == null) {
+            session.chooserCancelled.set(true);
+            session.exportDone.complete(null);
+            session.phase = Phase.EXPORT_DRIVEN;
+            return;
+        }
+        session.realPick = destination;
+        final File stagedPick = session.stagingPick(destination);
         exportWindow.set(true);
         try {
-            // Posted, not waited on: al.a runs the entire modal export flow on
-            // the EDT (inner settings dialog, warnings, chooser, write and any
-            // trailing message prompts). Blocking the worker on EDT completion
-            // here would park the session past every timeout in
-            // awaitCompletion — one un-dismissed native prompt wedged it
-            // forever (observed on exact host run queue-e324da1a).
+            // Programmatic EditorMocExportAccess bundle export — runs headlessly
+            // without opening any EDT modal export dialog or file chooser redirection.
             edt.submit(() -> {
                 try {
-                    // Revocation while the task sat queued — or while the native
-                    // modal flow ran — must not proceed as a live session.
                     requireExportLive(session);
-                    final Object driver = host.exportDriver();
-                    if (driver == null) {
-                        throw new SessionRejection(EXPORT_FAILED_KEY);
+                    final List<String> written = host.exportMocBundleProgrammatically(
+                            session.copyModelSource, session.copyModelInstance, stagedPick);
+                    requireExportLive(session);
+                    if (written != null
+                            && armed.get() == session
+                            && exportWindow.get()
+                            && !closed.get()
+                            && !session.aborted.get()
+                            && hostGeneration.getAsLong() == session.hostGeneration
+                            && optionBindingLive.getAsBoolean()) {
+                        session.stagedPick = stagedPick;
+                        session.stagedPaths = List.copyOf(written);
+                        session.completion.countDown();
                     }
-                    host.invokeNativeExport(driver, session.copyModelSource, host.mainFrame(), callback);
-                    requireExportLive(session);
                     session.exportDone.complete(null);
                 } catch (Throwable failure) {
                     FatalErrors.rethrowIfFatal(failure);
@@ -1159,9 +1142,6 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
             if (session.aborted.get() || session.chooserCancelled.get()) {
                 throw new SessionRejection(EXPORT_CANCELLED_KEY);
             }
-            // Bound the whole modal export flow, not just the write callback:
-            // al.a only returns after every prompt it raised was dismissed. One
-            // shared deadline covers the EDT flow and the completion callback.
             final long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(exportCallbackTimeoutMillis);
             try {
                 session.exportDone.get(exportCallbackTimeoutMillis, TimeUnit.MILLISECONDS);
@@ -1172,24 +1152,15 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
                 if (cause instanceof SessionRejection rejection) {
                     throw rejection;
                 }
-                throw new SessionRejection(EXPORT_FAILED_KEY);
+                throw new SessionRejection(EXPORT_FAILED_KEY, describe(cause));
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
                 throw new SessionRejection(EXPORT_FAILED_KEY);
             }
-            // Cancellation can arrive mid-flow (chooser cancel posts null);
-            // re-check after the bounded wait so it reports CANCELLED.
             if (session.aborted.get() || session.chooserCancelled.get()) {
                 throw new SessionRejection(EXPORT_CANCELLED_KEY);
             }
-            // Revocation during the native modal flow (plugin unload, host
-            // replacement, document loss) must never proceed to validation.
             requireSessionAdmittedOnEdt(session, true);
-            // A native pre-check veto (e.g. empty texture atlases) returns from
-            // al.a without ever opening the settings dialog or the chooser.
-            if (!session.innerDialogSeen.get() || !session.redirectFired.get()) {
-                throw new SessionRejection(EXPORT_FAILED_KEY);
-            }
             final long remaining = TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime());
             if (remaining <= 0 || !session.completion.await(remaining, TimeUnit.MILLISECONDS)) {
                 throw new SessionRejection(EXPORT_TIMEOUT_KEY);

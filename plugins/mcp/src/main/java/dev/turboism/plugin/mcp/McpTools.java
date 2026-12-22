@@ -929,6 +929,8 @@ final class McpTools {
                             new ModelObjectCreateRequest.WarpDeformer(name, parent, warpGrid(resolvedArgs));
                         case ROTATION_DEFORMER ->
                             new ModelObjectCreateRequest.RotationDeformer(name, parent, rotationForm(resolvedArgs));
+                        case GLUE ->
+                            throw new ToolInputException("Creating glue objects is not supported by this tool");
                     };
             return linked(entry("ok", true), entry("object", descriptor(service.create(request))));
         });
@@ -1115,7 +1117,9 @@ final class McpTools {
             case "art_mesh", "artmesh" -> ModelObjectKind.ART_MESH;
             case "warp_deformer", "warp" -> ModelObjectKind.WARP_DEFORMER;
             case "rotation_deformer", "rotation" -> ModelObjectKind.ROTATION_DEFORMER;
-            default -> throw new ToolInputException("kind must be part, art_mesh, warp_deformer, or rotation_deformer");
+            case "glue" -> ModelObjectKind.GLUE;
+            default ->
+                throw new ToolInputException("kind must be part, art_mesh, warp_deformer, rotation_deformer, or glue");
         };
     }
 
@@ -1137,6 +1141,7 @@ final class McpTools {
             case ART_MESH -> "art_mesh";
             case WARP_DEFORMER -> "warp_deformer";
             case ROTATION_DEFORMER -> "rotation_deformer";
+            case GLUE -> "glue";
         };
     }
 

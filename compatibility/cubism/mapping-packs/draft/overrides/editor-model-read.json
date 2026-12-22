@@ -22058,6 +22058,329 @@
             "descriptor": "()[Lcom/live2d/cubism/CETargetVersion$a;"
           },
           {
+            "semanticName": "cubism.mapping.v5_0_00.official_export.format_300",
+            "kind": "field",
+            "owner": "official-model-export",
+            "name": "cubism.editor-model.official-export.format-300",
+            "runtime": "V3_00_00",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-5.3.02-classfile-and-exporter-bytecode-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "descriptor": "Lcom/live2d/cubism/doc/model/exporter/CMocExportFormat;",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/exporter/CMocExportFormat"
+            },
+            "intermediary": ""
+          },
+          {
+            "semanticName": "cubism.mapping.v5_0_00.official_export.format_330",
+            "kind": "field",
+            "owner": "official-model-export",
+            "name": "cubism.editor-model.official-export.format-330",
+            "runtime": "V3_03_00",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-5.3.02-classfile-and-exporter-bytecode-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "descriptor": "Lcom/live2d/cubism/doc/model/exporter/CMocExportFormat;",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/exporter/CMocExportFormat"
+            },
+            "intermediary": ""
+          },
+          {
+            "semanticName": "cubism.mapping.v5_0_00.official_export.format_400",
+            "kind": "field",
+            "owner": "official-model-export",
+            "name": "cubism.editor-model.official-export.format-400",
+            "runtime": "V4_00_00",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-5.3.02-classfile-and-exporter-bytecode-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "descriptor": "Lcom/live2d/cubism/doc/model/exporter/CMocExportFormat;",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/exporter/CMocExportFormat"
+            },
+            "intermediary": ""
+          },
+          {
+            "semanticName": "cubism.mapping.v5_0_00.official_export.format_420",
+            "kind": "field",
+            "owner": "official-model-export",
+            "name": "cubism.editor-model.official-export.format-420",
+            "runtime": "V4_02_00",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-5.3.02-classfile-and-exporter-bytecode-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "descriptor": "Lcom/live2d/cubism/doc/model/exporter/CMocExportFormat;",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/exporter/CMocExportFormat"
+            },
+            "intermediary": ""
+          },
+          {
+            "semanticName": "cubism.mapping.v5_0_00.official_export.format_500",
+            "kind": "field",
+            "owner": "official-model-export",
+            "name": "cubism.editor-model.official-export.format-500",
+            "runtime": "V5_00_00",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-5.3.02-classfile-and-exporter-bytecode-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "descriptor": "Lcom/live2d/cubism/doc/model/exporter/CMocExportFormat;",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/exporter/CMocExportFormat"
+            },
+            "intermediary": ""
+          },
+          {
+            "semanticName": "cubism.mapping.v5_0_00.official_export.model_json_format_v3",
+            "kind": "field",
+            "owner": "official-model-export",
+            "name": "cubism.editor-model.official-export.model-json-format-v3",
+            "runtime": "V3",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-5.3.02-classfile-and-exporter-bytecode-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "descriptor": "Lcom/live2d/cubism/doc/model/exporter/CModelJsonFormat;",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/exporter/CModelJsonFormat"
+            },
+            "intermediary": ""
+          },
+          {
+            "semanticName": "cubism.mapping.v5_0_00.official_export.physics_settings_set",
+            "kind": "method",
+            "owner": "official-model-export",
+            "name": "cubism.editor-model.official-export.physics-settings-set",
+            "runtime": "getPhysicsSettingsSourceSet",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-5.3.02-classfile-and-exporter-bytecode-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "descriptor": "()Lcom/live2d/cubism/doc/gameData/physics/CPhysicsSettingsSourceSet;",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/CModelSource"
+            },
+            "intermediary": ""
+          },
+          {
+            "semanticName": "cubism.mapping.v5_0_00.official_export.physics_verified_set",
+            "kind": "method",
+            "owner": "official-model-export",
+            "name": "cubism.editor-model.official-export.physics-verified-set",
+            "runtime": "createVerifiedSettingSet",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-5.3.02-classfile-and-exporter-bytecode-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "descriptor": "(Lcom/live2d/cubism/doc/model/CModelSource;Z)Lcom/live2d/cubism/doc/gameData/physics/CPhysicsSettingsSourceSet$c;",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/gameData/physics/CPhysicsSettingsSourceSet"
+            },
+            "intermediary": ""
+          },
+          {
+            "semanticName": "cubism.mapping.v5_0_00.official_export.physics_json_create",
+            "kind": "constructor",
+            "owner": "official-model-export",
+            "name": "cubism.editor-model.official-export.physics-json-create",
+            "runtime": "<init>",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-5.3.02-classfile-and-exporter-bytecode-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "descriptor": "()V",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/gameData/a/a"
+            },
+            "intermediary": ""
+          },
+          {
+            "semanticName": "cubism.mapping.v5_0_00.official_export.physics_json_format",
+            "kind": "method",
+            "owner": "official-model-export",
+            "name": "cubism.editor-model.official-export.physics-json-format",
+            "runtime": "a",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-5.3.02-classfile-and-exporter-bytecode-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "descriptor": "(Lcom/live2d/cubism/doc/model/CModelSource;Lcom/live2d/cubism/doc/gameData/physics/CPhysicsSettingsSourceSet$c;)Ljava/lang/String;",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/gameData/a/a"
+            },
+            "intermediary": ""
+          },
+          {
+            "semanticName": "cubism.mapping.official_export.model_json_create_cP",
+            "kind": "constructor",
+            "owner": "official-model-export",
+            "name": "cubism.editor-model.official-export.model-json-create",
+            "runtime": "<init>",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-5.3.02-classfile-and-exporter-bytecode-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "descriptor": "()V",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/exporter/cP"
+            },
+            "intermediary": ""
+          },
+          {
+            "semanticName": "cubism.mapping.official_export.model_json_set_format_cP",
+            "kind": "method",
+            "owner": "official-model-export",
+            "name": "cubism.editor-model.official-export.model-json-set-format",
+            "runtime": "a",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-5.3.02-classfile-and-exporter-bytecode-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "descriptor": "(Lcom/live2d/cubism/doc/model/exporter/CModelJsonFormat;)V",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/exporter/cP"
+            },
+            "intermediary": ""
+          },
+          {
+            "semanticName": "cubism.mapping.official_export.model_json_set_moc_cP",
+            "kind": "method",
+            "owner": "official-model-export",
+            "name": "cubism.editor-model.official-export.model-json-set-moc",
+            "runtime": "a",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-5.3.02-classfile-and-exporter-bytecode-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "descriptor": "(Ljava/lang/String;)V",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/exporter/cP"
+            },
+            "intermediary": ""
+          },
+          {
+            "semanticName": "cubism.mapping.official_export.model_json_textures_cP",
+            "kind": "method",
+            "owner": "official-model-export",
+            "name": "cubism.editor-model.official-export.model-json-textures",
+            "runtime": "a",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-5.3.02-classfile-and-exporter-bytecode-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "descriptor": "()Ljava/util/List;",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/exporter/cP"
+            },
+            "intermediary": ""
+          },
+          {
+            "semanticName": "cubism.mapping.official_export.model_json_set_physics_cP",
+            "kind": "method",
+            "owner": "official-model-export",
+            "name": "cubism.editor-model.official-export.model-json-set-physics",
+            "runtime": "b",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-5.3.02-classfile-and-exporter-bytecode-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "descriptor": "(Ljava/lang/String;)V",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/exporter/cP"
+            },
+            "intermediary": ""
+          },
+          {
+            "semanticName": "cubism.mapping.official_export.model_json_set_display_info_cP",
+            "kind": "method",
+            "owner": "official-model-export",
+            "name": "cubism.editor-model.official-export.model-json-set-display-info",
+            "runtime": "e",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-5.3.02-classfile-and-exporter-bytecode-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "descriptor": "(Ljava/lang/String;)V",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/exporter/cP"
+            },
+            "intermediary": ""
+          },
+          {
+            "semanticName": "cubism.mapping.official_export.model_json_format_cP",
+            "kind": "method",
+            "owner": "official-model-export",
+            "name": "cubism.editor-model.official-export.model-json-format",
+            "runtime": "a",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-5.3.02-classfile-and-exporter-bytecode-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "descriptor": "(Z)Ljava/lang/String;",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/exporter/cP"
+            },
+            "intermediary": ""
+          },
+          {
             "semanticName": "cubism.mapping.v5_3_02.editor_model.method.part_source_set_enable_draw_order_group",
             "kind": "method",
             "owner": "editor-model-read",

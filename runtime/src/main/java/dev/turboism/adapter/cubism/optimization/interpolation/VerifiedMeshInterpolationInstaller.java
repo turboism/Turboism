@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.interpolation;
 
+import dev.turboism.adapter.cubism.optimization.LoadedClassIndex;
 import java.lang.instrument.Instrumentation;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
@@ -90,16 +91,14 @@ public final class VerifiedMeshInterpolationInstaller {
                 new MeshInterpolationTransformer(diagnostic, serialization, interpolation);
         boolean registered = false;
         try {
-            for (Class<?> loaded : instrumentation.getAllLoadedClasses()) {
-                if (interpolation && loaded.getName().equals(NativeMeshInterpolationBridge.EXTENSION)
-                        || serialization
-                                && (loaded.getName().equals(DerivedCacheSerializationPatch.OWNER.replace('/', '.'))
-                                        || loaded.getName()
-                                                .equals(DerivedCacheSerializationPatch.PROPERTY_OWNER.replace(
-                                                        '/', '.')))) {
-                    OWNED.set(false);
-                    return null;
-                }
+            final LoadedClassIndex loaded = LoadedClassIndex.snapshot(instrumentation);
+            if ((interpolation && loaded.containsName(NativeMeshInterpolationBridge.EXTENSION))
+                    || (serialization
+                            && (loaded.containsName(DerivedCacheSerializationPatch.OWNER.replace('/', '.'))
+                                    || loaded.containsName(
+                                            DerivedCacheSerializationPatch.PROPERTY_OWNER.replace('/', '.'))))) {
+                OWNED.set(false);
+                return null;
             }
             instrumentation.addTransformer(transformer, false);
             registered = true;

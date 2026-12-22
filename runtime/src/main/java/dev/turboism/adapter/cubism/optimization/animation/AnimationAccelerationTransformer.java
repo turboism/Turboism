@@ -180,6 +180,114 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
         return EXPECTED_TOTAL_SITES;
     }
 
+    /**
+     * Derives the rewritten {@code HeaderRowEditPanel.paint_exe} instruction shape from official
+     * {@code HeaderRowEditPanel} bytes so downstream transforms can verify composition against an
+     * attested baseline.
+     *
+     * @param reference official classfile bytes of {@link AnimationAccelerationTarget#HEADER_PANEL_OWNER}
+     * @return rewritten {@code paint_exe} instruction shape, or {@code null} when the input does not match
+     */
+    public static List<String> composedHeaderPaintShape(final byte[] reference) {
+        return deriveComposedShape(
+                reference,
+                AnimationAccelerationTarget.HEADER_PANEL_OWNER,
+                AnimationAccelerationTarget.paintExeMethod(),
+                AnimationAccelerationTarget.paintExeDescriptor(),
+                (delegate, baseLocal, applied) -> new HeaderRowEditMethodVisitor(delegate, baseLocal, applied));
+    }
+
+    /**
+     * Derives the rewritten {@code GraphEditor.paint_exe} instruction shape from official
+     * {@code GraphEditor} bytes so downstream transforms can verify composition against an
+     * attested baseline.
+     *
+     * @param reference official classfile bytes of {@link AnimationAccelerationTarget#GRAPH_EDITOR_OWNER}
+     * @return rewritten {@code paint_exe} instruction shape, or {@code null} when the input does not match
+     */
+    public static List<String> composedGraphPaintShape(final byte[] reference) {
+        return deriveComposedShape(
+                reference,
+                AnimationAccelerationTarget.GRAPH_EDITOR_OWNER,
+                AnimationAccelerationTarget.paintExeMethod(),
+                AnimationAccelerationTarget.paintExeDescriptor(),
+                (delegate, baseLocal, applied) -> new GraphPaintMethodVisitor(delegate, baseLocal, applied));
+    }
+
+    /**
+     * Derives the rewritten {@code CMvTrack_Group_Instance.updateTrackInstance_testImpl_forFA}
+     * instruction shape from official {@code CMvTrack_Group_Instance} bytes so downstream transforms
+     * can verify composition against an attested baseline.
+     *
+     * @param reference official classfile bytes of {@link AnimationAccelerationTarget#TRACK_GROUP_INSTANCE_OWNER}
+     * @param target resolved animation acceleration target metadata for the host version
+     * @return rewritten {@code updateTrackInstance_testImpl_forFA} instruction shape, or {@code null}
+     *     when the input does not match
+     */
+    public static List<String> composedGroupForFaShape(
+            final byte[] reference, final AnimationAccelerationTarget target) {
+        if (target == null) {
+            return null;
+        }
+        return deriveComposedShape(
+                reference,
+                AnimationAccelerationTarget.TRACK_GROUP_INSTANCE_OWNER,
+                AnimationAccelerationTarget.updateTrackInstanceForFaMethod(),
+                target.updateTrackInstanceForFaDescriptor(),
+                (delegate, baseLocal, applied) ->
+                        new GroupTrackMethodVisitor(delegate, target, true, baseLocal, applied));
+    }
+
+    @FunctionalInterface
+    private interface ComposedMethodVisitorFactory {
+        MethodVisitor create(MethodVisitor delegate, int baseLocal, int[] applied);
+    }
+
+    private static List<String> deriveComposedShape(
+            final byte[] reference,
+            final String owner,
+            final String methodName,
+            final String methodDescriptor,
+            final ComposedMethodVisitorFactory visitorFactory) {
+        if (reference == null) {
+            return null;
+        }
+        try {
+            final List<String> officialShape = ReviewedMethodShape.read(reference, owner, methodName, methodDescriptor);
+            if (officialShape == null) {
+                return null;
+            }
+            final int baseLocal = maxLocalIndex(reference, owner, methodName, methodDescriptor) + DOUBLE_SLOT_PAD;
+            final ClassReader reader = HostClassWriters.newClassReader(reference);
+            final ClassWriter writer = HostClassWriters.newFrameWriter(reader, null);
+            final int[] applied = {0};
+            final ClassVisitor visitor =
+                    HostClassWriters.preservingClassVersion(reference, new ClassVisitor(Opcodes.ASM9, writer) {
+                        @Override
+                        public MethodVisitor visitMethod(
+                                final int access,
+                                final String name,
+                                final String descriptor,
+                                final String signature,
+                                final String[] exceptions) {
+                            final MethodVisitor delegate =
+                                    super.visitMethod(access, name, descriptor, signature, exceptions);
+                            if (methodName.equals(name) && methodDescriptor.equals(descriptor)) {
+                                return visitorFactory.create(delegate, baseLocal, applied);
+                            }
+                            return delegate;
+                        }
+                    });
+            reader.accept(visitor, ClassReader.EXPAND_FRAMES);
+            if (applied[0] != 1) {
+                return null;
+            }
+            return ReviewedMethodShape.read(writer.toByteArray(), owner, methodName, methodDescriptor);
+        } catch (final Exception | LinkageError rejected) {
+            return null;
+        }
+    }
+
     @Override
     public byte[] transform(
             final Module module,
