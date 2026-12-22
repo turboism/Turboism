@@ -2,6 +2,9 @@ package dev.turboism.plugin.uitheme.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.plugin.uitheme.domain.ThemeBase;
@@ -9,6 +12,7 @@ import dev.turboism.plugin.uitheme.domain.ThemeIcons;
 import dev.turboism.plugin.uitheme.domain.ThemePackageArchive;
 import dev.turboism.plugin.uitheme.domain.ThemePackageData;
 import dev.turboism.plugin.uitheme.domain.ThemePackageMetadata;
+import dev.turboism.plugin.uitheme.ui.ThemeManagerDialog;
 import dev.turboism.sdk.appearance.AppearanceApplyResult;
 import dev.turboism.sdk.appearance.AppearanceBase;
 import dev.turboism.sdk.appearance.AppearanceRequest;
@@ -16,13 +20,14 @@ import dev.turboism.sdk.appearance.AppearanceRestoreResult;
 import dev.turboism.sdk.appearance.AppearanceService;
 import dev.turboism.sdk.appearance.AppearanceStatus;
 import dev.turboism.sdk.i18n.PluginLocalization;
-import dev.turboism.sdk.storage.PluginStorage;
 import dev.turboism.sdk.storage.StorageError;
 import dev.turboism.sdk.storage.StorageErrorCode;
 import dev.turboism.sdk.storage.StorageMutationResult;
 import dev.turboism.sdk.storage.StoragePath;
 import dev.turboism.sdk.storage.StorageWriteResult;
+import dev.turboism.sdk.ui.DialogRequest;
 import dev.turboism.sdk.ui.StatusNotification;
+import dev.turboism.sdk.ui.UiHostColorMode;
 import dev.turboism.sdk.ui.UserFileAccessService;
 import dev.turboism.sdk.ui.UserFileError;
 import dev.turboism.sdk.ui.UserFileErrorCode;
@@ -35,15 +40,20 @@ import dev.turboism.sdk.ui.UserFileRequest;
 import dev.turboism.sdk.ui.UserFileRequestResult;
 import dev.turboism.sdk.ui.UserFileRequestStatus;
 import dev.turboism.sdk.ui.UserFileWriteResult;
+import dev.turboism.sdk.ui.window.TurboismWindowFactory;
+import dev.turboism.test.concurrent.Await;
 import dev.turboism.test.config.InMemoryConfigRegistry;
 import dev.turboism.test.plugin.RecordingPluginLogger;
 import dev.turboism.test.storage.InMemoryPluginStorage;
 import dev.turboism.test.ui.RecordingUiHost;
+import java.awt.GraphicsEnvironment;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.Reader;
 import java.nio.charset.StandardCharsets;
 import java.text.MessageFormat;
+import java.time.Duration;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
@@ -51,315 +61,388 @@ import java.util.Optional;
 import java.util.Properties;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.atomic.AtomicInteger;
+import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
 
-class ThemeManagerServiceTest {
-
-    private static final PluginLocalization ENGLISH = loadEnglishLocalization();
+final class ThemeManagerServiceTest {
 
     @Test
-    void headlessNullDialogFactoryDegradesCleanlyWithoutThrowing() throws Exception {
-        final Harness harness = new Harness((owner, title, modal) -> null);
-        harness.service.refreshCache();
+    void importPackage_reportsInfoOnSavedAndWarningOnConflictAndSaveFailed() {
+        final ThemePackageData aurora = theme("user.aurora", "Aurora");
+        final byte[] archive = ThemePackageArchive.encode(aurora);
 
-        harness.service.open();
-        javax.swing.SwingUtilities.invokeAndWait(() -> {});
+        // SAVED
+        final Harness savedHarness = new Harness();
+        savedHarness.userFiles.grantRead(archive);
+        savedHarness.manager.importPackage();
+        assertEquals(
+                List.of(new StatusNotification(
+                        "ui-theme.package.import.saved", "INFO", "Theme package imported: Aurora")),
+                savedHarness.uiHost.notifications());
 
-        assertFalse(harness.service.isDialogOpen());
-        assertEquals(null, harness.service.activeDialog());
+        // CONFLICT (re-importing same id without replace)
+        savedHarness.uiHost.notifications.clear();
+        savedHarness.userFiles.grantRead(archive);
+        savedHarness.manager.importPackage();
+        assertEquals(
+                List.of(new StatusNotification(
+                        "ui-theme.package.import.conflict",
+                        "WARNING",
+                        "A theme with the same id already exists; import rejected")),
+                savedHarness.uiHost.notifications());
+
+        // SaveOutcome.FAILED
+        final Harness failedSaveHarness = new Harness();
+        failedSaveHarness.userFiles.grantRead(archive);
+        failedSaveHarness.storage.failWritesWith(StorageErrorCode.IO_FAILURE);
+        failedSaveHarness.manager.importPackage();
+        assertEquals(
+                List.of(new StatusNotification(
+                        "ui-theme.package.import.failed", "WARNING", "Theme import failed: IO_FAILURE")),
+                failedSaveHarness.uiHost.notifications());
     }
 
     @Test
-    void importPackageReportsEveryTransferAndSaveOutcomeAccurately() {
-        final ThemePackageData custom = sampleTheme("user.midnight", "Midnight Studio");
-        final byte[] archiveBytes = ThemePackageArchive.encode(custom);
-
+    void importPackage_reportsAccurateSeverityAndDiagnosticsForEveryNonImportedOutcome() {
         // CANCELED
-        final Harness canceled = new Harness((owner, title, modal) -> null);
-        canceled.userFiles.requestResult =
-                new UserFileRequestResult(UserFileRequestStatus.CANCELED, Optional.empty(), Optional.empty());
-        canceled.service.importPackage();
-        assertLastNotification(canceled.uiHost, "ui-theme.package.import.canceled", "INFO", "Theme import canceled");
+        final Harness canceled = new Harness();
+        canceled.userFiles.cancelRequests();
+        canceled.manager.importPackage();
+        assertEquals(
+                List.of(new StatusNotification("ui-theme.package.import.canceled", "INFO", "Theme import canceled")),
+                canceled.uiHost.notifications());
 
-        // UNAVAILABLE
-        final Harness unavailable = new Harness((owner, title, modal) -> null);
-        unavailable.userFiles.requestResult = new UserFileRequestResult(
-                UserFileRequestStatus.UNAVAILABLE,
-                Optional.empty(),
-                Optional.of(new UserFileError(UserFileErrorCode.RUNTIME_UNAVAILABLE, "host unavailable")));
-        unavailable.service.importPackage();
-        assertLastNotification(
-                unavailable.uiHost,
-                "ui-theme.package.import.unavailable",
-                "WARNING",
-                "Theme import failed: RUNTIME_UNAVAILABLE");
-
-        // FAILED (read error)
-        final Harness readFailed = new Harness((owner, title, modal) -> null);
-        readFailed.userFiles.grantHandle();
-        readFailed.userFiles.readResult = new UserFileReadResult<>(
-                Optional.empty(),
-                Optional.of(new UserFileError(UserFileErrorCode.IO_FAILURE, "disk read failed")),
-                false);
-        readFailed.service.importPackage();
-        assertLastNotification(
-                readFailed.uiHost, "ui-theme.package.import.failed", "WARNING", "Theme import failed: IO_FAILURE");
-
-        // INVALID (corrupt zip)
-        final Harness invalid = new Harness((owner, title, modal) -> null);
-        invalid.userFiles.grantHandle();
-        invalid.userFiles.readResult = new UserFileReadResult<>(
-                Optional.of("not-a-zip".getBytes(StandardCharsets.UTF_8)), Optional.empty(), false);
-        invalid.service.importPackage();
-        final StatusNotification invalidNote = invalid.uiHost.lastNotification().orElseThrow();
+        // INVALID
+        final Harness invalid = new Harness();
+        invalid.userFiles.grantRead("not-a-zip".getBytes(StandardCharsets.UTF_8));
+        invalid.manager.importPackage();
+        assertEquals(1, invalid.uiHost.notifications().size());
+        final StatusNotification invalidNote = invalid.uiHost.notifications().get(0);
         assertEquals("ui-theme.package.import.invalid", invalidNote.id());
         assertEquals("WARNING", invalidNote.severity());
         assertTrue(invalidNote.message().startsWith("Invalid theme package: "), invalidNote.message());
         assertFalse(invalidNote.message().contains("{0}"));
 
-        // IMPORTED -> SAVED
-        final Harness saved = new Harness((owner, title, modal) -> null);
-        saved.userFiles.grantHandle();
-        saved.userFiles.readResult = new UserFileReadResult<>(Optional.of(archiveBytes), Optional.empty(), false);
-        saved.service.importPackage();
-        assertLastNotification(
-                saved.uiHost, "ui-theme.package.import.saved", "INFO", "Theme package imported: Midnight Studio");
+        // UNAVAILABLE
+        final Harness unavailable = new Harness();
+        unavailable.userFiles.denyRequests(UserFileErrorCode.PERMISSION_DENIED);
+        unavailable.manager.importPackage();
+        assertEquals(
+                List.of(new StatusNotification(
+                        "ui-theme.package.import.unavailable", "WARNING", "Theme import failed: PERMISSION_DENIED")),
+                unavailable.uiHost.notifications());
 
-        // IMPORTED -> CONFLICT (importing same id again)
-        saved.service.importPackage();
-        assertLastNotification(
-                saved.uiHost,
-                "ui-theme.package.import.conflict",
-                "WARNING",
-                "A theme with the same id already exists; import rejected");
-
-        // IMPORTED -> SaveOutcome.FAILED
-        final FailingWriteStorage failingStorage = new FailingWriteStorage();
-        final Harness saveFailed = new Harness((owner, title, modal) -> null, failingStorage);
-        saveFailed.userFiles.grantHandle();
-        saveFailed.userFiles.readResult = new UserFileReadResult<>(Optional.of(archiveBytes), Optional.empty(), false);
-        saveFailed.service.importPackage();
-        assertLastNotification(
-                saveFailed.uiHost, "ui-theme.package.import.save-failed", "WARNING", "Theme import failed: IO_FAILURE");
+        // FAILED (read error)
+        final Harness failedRead = new Harness();
+        failedRead.userFiles.failRead(UserFileErrorCode.IO_FAILURE);
+        failedRead.manager.importPackage();
+        assertEquals(
+                List.of(new StatusNotification(
+                        "ui-theme.package.import.failed", "WARNING", "Theme import failed: IO_FAILURE")),
+                failedRead.uiHost.notifications());
     }
 
     @Test
-    void exportSelectedReportsEveryOutcomeAccurately() {
-        final ThemePackageData custom = sampleTheme("user.midnight", "Midnight Studio");
+    void exportSelected_reportsEveryExportOutcomeAndNoSelectionAccurately() {
+        final ThemePackageData aurora = theme("user.aurora", "Aurora");
 
-        // No selection and native selection
-        final Harness noSelection = new Harness((owner, title, modal) -> null);
-        noSelection.service.exportSelected(null);
-        assertLastNotification(
-                noSelection.uiHost,
-                "ui-theme.package.export.no-selection",
-                "WARNING",
-                "Select a theme to export first");
-        noSelection.service.exportSelected(ThemeSelectionConfig.NATIVE_ID);
-        assertLastNotification(
-                noSelection.uiHost,
-                "ui-theme.package.export.no-selection",
-                "WARNING",
-                "Select a theme to export first");
+        // No selection
+        final Harness noSelection = new Harness();
+        noSelection.manager.exportSelected(null);
+        assertEquals(
+                List.of(new StatusNotification(
+                        "ui-theme.package.export.no-selection", "WARNING", "Select a theme to export first")),
+                noSelection.uiHost.notifications());
 
         // EXPORTED
-        final Harness exported = new Harness((owner, title, modal) -> null);
-        exported.repository.save(custom, true);
-        exported.userFiles.grantHandle();
-        exported.userFiles.writeResult = new UserFileWriteResult(true, Optional.empty());
-        exported.service.exportSelected(custom.metadata().id());
-        assertLastNotification(
-                exported.uiHost, "ui-theme.package.export.exported", "INFO", "Theme package exported: Midnight Studio");
+        final Harness exported = new Harness();
+        exported.repository.save(aurora, false);
+        exported.userFiles.grantWriteSuccess();
+        exported.manager.exportSelected("user.aurora");
+        assertEquals(
+                List.of(new StatusNotification(
+                        "ui-theme.package.export.exported", "INFO", "Theme package exported: Aurora")),
+                exported.uiHost.notifications());
 
         // CANCELED
-        exported.userFiles.requestResult =
-                new UserFileRequestResult(UserFileRequestStatus.CANCELED, Optional.empty(), Optional.empty());
-        exported.service.exportSelected(custom.metadata().id());
-        assertLastNotification(exported.uiHost, "ui-theme.package.export.canceled", "INFO", "Theme export canceled");
+        final Harness canceled = new Harness();
+        canceled.repository.save(aurora, false);
+        canceled.userFiles.cancelRequests();
+        canceled.manager.exportSelected("user.aurora");
+        assertEquals(
+                List.of(new StatusNotification("ui-theme.package.export.canceled", "INFO", "Theme export canceled")),
+                canceled.uiHost.notifications());
 
         // UNAVAILABLE
-        exported.userFiles.requestResult = new UserFileRequestResult(
-                UserFileRequestStatus.UNAVAILABLE,
-                Optional.empty(),
-                Optional.of(new UserFileError(UserFileErrorCode.RUNTIME_UNAVAILABLE, "host unavailable")));
-        exported.service.exportSelected(custom.metadata().id());
-        assertLastNotification(
-                exported.uiHost,
-                "ui-theme.package.export.unavailable",
-                "WARNING",
-                "Theme export failed: RUNTIME_UNAVAILABLE");
+        final Harness unavailable = new Harness();
+        unavailable.repository.save(aurora, false);
+        unavailable.userFiles.denyRequests(UserFileErrorCode.PERMISSION_DENIED);
+        unavailable.manager.exportSelected("user.aurora");
+        assertEquals(
+                List.of(new StatusNotification(
+                        "ui-theme.package.export.unavailable", "WARNING", "Theme export failed: PERMISSION_DENIED")),
+                unavailable.uiHost.notifications());
 
         // FAILED
-        exported.userFiles.grantHandle();
-        exported.userFiles.writeResult = new UserFileWriteResult(
-                false, Optional.of(new UserFileError(UserFileErrorCode.IO_FAILURE, "write failed")));
-        exported.service.exportSelected(custom.metadata().id());
-        assertLastNotification(
-                exported.uiHost, "ui-theme.package.export.failed", "WARNING", "Theme export failed: IO_FAILURE");
-    }
-
-    @Test
-    void deleteSelectedEnforcesGuardsConfirmationAndErrorOutcomes() {
-        final ThemePackageData custom = sampleTheme("user.midnight", "Midnight Studio");
-        final Harness harness = new Harness((owner, title, modal) -> null);
-        harness.repository.save(custom, true);
-        harness.service.refreshCache();
-
-        // No selection / Native
-        harness.service.deleteSelected(null);
-        assertLastNotification(
-                harness.uiHost, "ui-theme.package.delete.no-selection", "WARNING", "No selected theme can be deleted");
-        harness.service.deleteSelected(ThemeSelectionConfig.NATIVE_ID);
-        assertLastNotification(
-                harness.uiHost, "ui-theme.package.delete.no-selection", "WARNING", "No selected theme can be deleted");
-
-        // Built-in theme refused
-        harness.service.deleteSelected("turboism.nord");
-        assertLastNotification(
-                harness.uiHost, "ui-theme.package.delete.builtin", "WARNING", "Built-in themes cannot be deleted");
-
-        // Confirmation declined -> canceled, package preserved
-        harness.uiHost.setConfirmResult(false);
-        harness.service.deleteSelected(custom.metadata().id());
-        assertLastNotification(harness.uiHost, "ui-theme.package.delete.canceled", "INFO", "Theme delete canceled");
-        assertTrue(harness.repository.find(custom.metadata().id()).isPresent());
+        final Harness failed = new Harness();
+        failed.repository.save(aurora, false);
+        failed.userFiles.failWrite(UserFileErrorCode.IO_FAILURE);
+        failed.manager.exportSelected("user.aurora");
         assertEquals(
-                "Delete theme package?", harness.uiHost.lastConfirmRequest().title());
-        assertTrue(harness.uiHost.lastConfirmRequest().body().contains("Midnight Studio"));
-
-        // Restore failure when deleting currently selected theme
-        harness.selectionConfig.saveSelectedThemeId(custom.metadata().id());
-        harness.appearance.restoreOutcome = AppearanceRestoreResult.Outcome.UNAVAILABLE;
-        harness.appearance.restoreDiagnostic = Optional.of("appearance.restore.denied");
-        harness.uiHost.setConfirmResult(true);
-        harness.service.deleteSelected(custom.metadata().id());
-        assertLastNotification(
-                harness.uiHost,
-                "ui-theme.package.delete.restore_failed",
-                "WARNING",
-                "Theme delete failed: appearance.restore.denied");
-        assertTrue(harness.repository.find(custom.metadata().id()).isPresent());
-
-        // Confirmation accepted -> DELETED
-        harness.appearance.restoreOutcome = AppearanceRestoreResult.Outcome.RESTORED;
-        harness.appearance.restoreDiagnostic = Optional.empty();
-        harness.service.deleteSelected(custom.metadata().id());
-        assertLastNotification(
-                harness.uiHost, "ui-theme.package.delete.deleted", "INFO", "Theme deleted: Midnight Studio");
-        assertTrue(harness.repository.find(custom.metadata().id()).isEmpty());
-
-        // Repository delete failure
-        final FailingDeleteStorage failingDelete = new FailingDeleteStorage();
-        final Harness deleteFailHarness = new Harness((owner, title, modal) -> null, failingDelete);
-        deleteFailHarness.uiHost.setConfirmResult(true);
-        deleteFailHarness.service.deleteSelected("user.locked");
-        assertLastNotification(
-                deleteFailHarness.uiHost,
-                "ui-theme.package.delete.failed",
-                "WARNING",
-                "Theme delete failed: IO_FAILURE");
+                List.of(new StatusNotification(
+                        "ui-theme.package.export.failed", "WARNING", "Theme export failed: IO_FAILURE")),
+                failed.uiHost.notifications());
     }
 
     @Test
-    void applyAndRestoreNativeFormatDiagnosticReasonWithoutRawPlaceholder() {
-        final ThemePackageData custom = sampleTheme("user.midnight", "Midnight Studio");
-        final Harness harness = new Harness((owner, title, modal) -> null);
+    void deleteSelected_guardsNativeAndBuiltinRequiresConfirmationAndHandlesFailures() {
+        final ThemePackageData aurora = theme("user.aurora", "Aurora");
 
-        // Apply failure with diagnostic
-        harness.appearance.applyOutcome = AppearanceApplyResult.Outcome.UNAVAILABLE;
-        harness.appearance.applyDiagnostic = Optional.of("host.appearance.unavailable");
-        harness.service.apply(custom);
-        assertLastNotification(
-                harness.uiHost,
-                "ui-theme.selection.apply_failed",
-                "WARNING",
-                "Theme apply failed: host.appearance.unavailable");
-        assertFalse(harness.uiHost.lastNotification().orElseThrow().message().contains("{0}"));
+        // No selection
+        final Harness noSelection = new Harness();
+        noSelection.manager.deleteSelected(null);
+        assertEquals(
+                List.of(new StatusNotification(
+                        "ui-theme.package.delete.no-selection", "WARNING", "No selected theme can be deleted")),
+                noSelection.uiHost.notifications());
+        assertTrue(noSelection.uiHost.dialogs().isEmpty());
 
-        // Apply failure without diagnostic falls back to outcome name
-        harness.appearance.applyDiagnostic = Optional.empty();
-        harness.service.apply(custom);
-        assertLastNotification(
-                harness.uiHost, "ui-theme.selection.apply_failed", "WARNING", "Theme apply failed: APPLY_FAILED");
+        // Native selection refused before confirmation
+        final Harness nativeSelection = new Harness();
+        nativeSelection.manager.deleteSelected(ThemeSelectionConfig.NATIVE_ID);
+        assertEquals(
+                List.of(new StatusNotification(
+                        "ui-theme.package.delete.no-selection", "WARNING", "No selected theme can be deleted")),
+                nativeSelection.uiHost.notifications());
+        assertTrue(nativeSelection.uiHost.dialogs().isEmpty());
 
-        // Restore native failure with diagnostic
-        harness.appearance.restoreOutcome = AppearanceRestoreResult.Outcome.UNAVAILABLE;
-        harness.appearance.restoreDiagnostic = Optional.of("host.restore.failed");
-        harness.service.restoreNative();
-        assertLastNotification(
-                harness.uiHost,
-                "ui-theme.selection.restore_failed",
-                "WARNING",
-                "Theme apply failed: host.restore.failed");
-        assertFalse(harness.uiHost.lastNotification().orElseThrow().message().contains("{0}"));
+        // Built-in theme refused before confirmation
+        final Harness builtin = new Harness();
+        builtin.manager.deleteSelected(BuiltinThemeAppearanceService.DEFAULT_THEME_ID);
+        assertEquals(
+                List.of(new StatusNotification(
+                        "ui-theme.package.delete.builtin", "WARNING", "Built-in themes cannot be deleted")),
+                builtin.uiHost.notifications());
+        assertTrue(builtin.uiHost.dialogs().isEmpty());
 
-        // Apply success
-        harness.appearance.applyOutcome = AppearanceApplyResult.Outcome.APPLIED;
-        harness.service.apply(custom);
-        assertLastNotification(
-                harness.uiHost,
-                "ui-theme.selection.selected",
-                "INFO",
-                "Theme applied: Midnight Studio. Restart Cubism Editor to ensure the theme is applied correctly.");
+        // Confirmation declined leaves theme untouched and emits INFO canceled
+        final Harness declined = new Harness();
+        declined.repository.save(aurora, false);
+        declined.uiHost.setConfirmResult(false);
+        declined.manager.deleteSelected("user.aurora");
+        assertEquals(
+                List.of(new DialogRequest(
+                        "ui-theme.package.delete.confirm",
+                        "Delete theme package?",
+                        "Delete user theme package \"Aurora\"?")),
+                declined.uiHost.dialogs());
+        assertEquals(
+                List.of(new StatusNotification("ui-theme.package.delete.canceled", "INFO", "Theme delete canceled")),
+                declined.uiHost.notifications());
+        assertTrue(declined.repository.find("user.aurora").isPresent());
 
-        // Restore native success
-        harness.appearance.restoreOutcome = AppearanceRestoreResult.Outcome.RESTORED;
-        harness.service.restoreNative();
-        assertLastNotification(
-                harness.uiHost, "ui-theme.selection.restored_native", "INFO", "Restored native appearance");
+        // Confirmation accepted deletes theme and emits INFO deleted
+        final Harness deleted = new Harness();
+        deleted.repository.save(aurora, false);
+        deleted.uiHost.setConfirmResult(true);
+        deleted.manager.deleteSelected("user.aurora");
+        assertEquals(
+                List.of(new StatusNotification(
+                        "ui-theme.package.delete.deleted", "INFO", "Theme deleted: user.aurora")),
+                deleted.uiHost.notifications());
+        assertTrue(deleted.repository.find("user.aurora").isEmpty());
+
+        // Storage delete failure is caught and reported as WARNING theme.package.deleteFailed
+        final Harness deleteFailed = new Harness();
+        deleteFailed.repository.save(aurora, false);
+        deleteFailed.uiHost.setConfirmResult(true);
+        deleteFailed.storage.failDeletesWith(StorageErrorCode.IO_FAILURE);
+        deleteFailed.manager.deleteSelected("user.aurora");
+        assertEquals(
+                List.of(new StatusNotification("ui-theme.package.delete.failed", "WARNING", "Theme delete failed")),
+                deleteFailed.uiHost.notifications());
+
+        // Native restore failure during delete of active theme reports WARNING theme.package.deleteFailed
+        final Harness restoreFailed = new Harness();
+        restoreFailed.repository.save(aurora, false);
+        restoreFailed.selectionConfig.saveSelectedThemeId("user.aurora");
+        restoreFailed.appearance.restoreOutcome = AppearanceRestoreResult.Outcome.FAILED_RESTORE;
+        restoreFailed.uiHost.setConfirmResult(true);
+        restoreFailed.manager.deleteSelected("user.aurora");
+        assertEquals(
+                List.of(new StatusNotification(
+                        "ui-theme.package.delete.restore_failed", "WARNING", "Theme delete failed")),
+                restoreFailed.uiHost.notifications());
+        assertTrue(restoreFailed.repository.find("user.aurora").isPresent());
     }
 
-    private static void assertLastNotification(
-            final RecordingUiHost uiHost, final String id, final String level, final String message) {
-        final StatusNotification actual = uiHost.lastNotification().orElseThrow();
-        assertEquals(id, actual.id());
-        assertEquals(level, actual.severity());
-        assertEquals(message, actual.message());
-        assertFalse(actual.message().contains("{0}"), "Message must not contain raw placeholder: " + actual.message());
+    @Test
+    void applyAndRestoreNativeFailuresFormatDiagnosticWithoutLiteralPlaceholder() {
+        final ThemePackageData aurora = theme("user.aurora", "Aurora");
+
+        // Apply failure with diagnosticId
+        final Harness applyWithDiag = new Harness();
+        applyWithDiag.repository.save(aurora, false);
+        applyWithDiag.manager.refreshCache();
+        applyWithDiag.appearance.applyOutcome = AppearanceApplyResult.Outcome.UNAVAILABLE;
+        applyWithDiag.appearance.diagnosticId = Optional.of("Incompatible palette revision");
+        applyWithDiag.manager.applyOption("user.aurora");
+        assertEquals(
+                List.of(new StatusNotification(
+                        "ui-theme.selection.apply_failed",
+                        "WARNING",
+                        "Theme apply failed: Incompatible palette revision")),
+                applyWithDiag.uiHost.notifications());
+
+        // Apply failure without diagnosticId falls back to outcome name
+        final Harness applyWithoutDiag = new Harness();
+        applyWithoutDiag.repository.save(aurora, false);
+        applyWithoutDiag.manager.refreshCache();
+        applyWithoutDiag.appearance.applyOutcome = AppearanceApplyResult.Outcome.REJECTED;
+        applyWithoutDiag.appearance.diagnosticId = Optional.empty();
+        applyWithoutDiag.manager.applyOption("user.aurora");
+        assertEquals(
+                List.of(new StatusNotification(
+                        "ui-theme.selection.apply_failed", "WARNING", "Theme apply failed: APPLY_FAILED")),
+                applyWithoutDiag.uiHost.notifications());
+
+        // Restore native failure with diagnosticId
+        final Harness restoreWithDiag = new Harness();
+        restoreWithDiag.manager.refreshCache();
+        restoreWithDiag.appearance.restoreOutcome = AppearanceRestoreResult.Outcome.FAILED_RESTORE;
+        restoreWithDiag.appearance.diagnosticId = Optional.of("restore.blocked");
+        restoreWithDiag.manager.applyOption(ThemeSelectionConfig.NATIVE_ID);
+        assertEquals(
+                List.of(new StatusNotification(
+                        "ui-theme.selection.restore_failed", "WARNING", "Theme apply failed: restore.blocked")),
+                restoreWithDiag.uiHost.notifications());
+
+        // Restore native failure without diagnosticId falls back to outcome name
+        final Harness restoreWithoutDiag = new Harness();
+        restoreWithoutDiag.manager.refreshCache();
+        restoreWithoutDiag.appearance.restoreOutcome = AppearanceRestoreResult.Outcome.FAILED_RESTORE;
+        restoreWithoutDiag.appearance.diagnosticId = Optional.empty();
+        restoreWithoutDiag.manager.applyOption(ThemeSelectionConfig.NATIVE_ID);
+        assertEquals(
+                List.of(new StatusNotification(
+                        "ui-theme.selection.restore_failed", "WARNING", "Theme apply failed: RESTORE_FAILED")),
+                restoreWithoutDiag.uiHost.notifications());
     }
 
-    private static ThemePackageData sampleTheme(final String id, final String name) {
+    @Test
+    void openFailsClosedWhenDialogFactoryReturnsNull() {
+        final AtomicInteger factoryCalls = new AtomicInteger();
+        final Harness harness = new Harness((owner, title, modal) -> {
+            factoryCalls.incrementAndGet();
+            return null;
+        });
+        harness.manager.refreshCache();
+
+        harness.manager.open();
+        Await.condition(() -> factoryCalls.get() == 1 && !harness.manager.isDialogOpen(), Duration.ofSeconds(5));
+        assertNull(harness.manager.activeDialog());
+        assertNull(harness.uiHost.lastChoiceRequest());
+    }
+
+    @Test
+    void openCreatesSwingDialogRoutesInlineExportDeleteAndMirrorsStatusBanner() throws Exception {
+        if (GraphicsEnvironment.isHeadless()) {
+            return;
+        }
+        final ThemePackageData aurora = theme("user.aurora", "Aurora");
+        final Harness harness = new Harness();
+        harness.uiHost.setColorMode(UiHostColorMode.DARK);
+        harness.repository.save(aurora, false);
+        harness.manager.refreshCache();
+
+        harness.manager.open();
+        Await.condition(() -> harness.manager.activeDialog() != null, Duration.ofSeconds(5));
+        final ThemeManagerDialog dialog = harness.manager.activeDialog();
+        assertNotNull(dialog);
+        assertNull(harness.uiHost.lastChoiceRequest());
+
+        try {
+            // Re-opening keeps the single active dialog instance
+            harness.manager.open();
+            assertSame(dialog, harness.manager.activeDialog());
+
+            // Route Export Selected Theme via inline button
+            harness.userFiles.grantWriteSuccess();
+            SwingUtilities.invokeAndWait(() -> {
+                dialog.selectTheme("user.aurora");
+                dialog.exportButton().doClick();
+            });
+            Await.condition(() -> !harness.uiHost.notifications().isEmpty(), Duration.ofSeconds(5));
+            assertEquals(
+                    "ui-theme.package.export.exported",
+                    harness.uiHost.notifications().get(0).id());
+            Await.condition(dialog::isStatusBannerVisible, Duration.ofSeconds(5));
+            assertTrue(dialog.statusBannerMessage().contains("Aurora"));
+
+            // Route Delete Selected Theme via inline button
+            harness.uiHost.notifications.clear();
+            harness.uiHost.setConfirmResult(true);
+            SwingUtilities.invokeAndWait(() -> {
+                dialog.selectTheme("user.aurora");
+                dialog.deleteButton().doClick();
+            });
+            Await.condition(() -> !harness.uiHost.notifications().isEmpty(), Duration.ofSeconds(5));
+            assertEquals(
+                    "ui-theme.package.delete.deleted",
+                    harness.uiHost.notifications().get(0).id());
+            assertTrue(harness.repository.find("user.aurora").isEmpty());
+        } finally {
+            SwingUtilities.invokeAndWait(dialog::dispose);
+        }
+        Await.condition(() -> !harness.manager.isDialogOpen(), Duration.ofSeconds(5));
+        assertFalse(harness.manager.isDialogOpen());
+        assertNull(harness.manager.activeDialog());
+    }
+
+    private static ThemePackageData theme(final String id, final String name) {
         return new ThemePackageData(
                 new ThemePackageMetadata(
-                        id,
-                        name,
-                        "High-contrast palette",
-                        "Studio User",
-                        "",
-                        "1.2.0",
-                        null,
-                        ThemeBase.DARK,
-                        ThemeIcons.DARK,
-                        false),
+                        id, name, "", "Turboism", "", "1.0.0", null, ThemeBase.DARK, ThemeIcons.LIGHT, false),
                 Map.of(
-                        "CubismCommon.blue", "#598CFF",
-                        "CubismCommon.background", "#121316",
-                        "CubismCommon.surface", "#1F1F23",
-                        "CubismCommon.foreground", "#E3E2E6"),
+                        "accent", "#88C0D0",
+                        "background", "#2E3440",
+                        "surface", "#3B4252",
+                        "input.background", "#434C5E",
+                        "foreground", "#ECEFF4",
+                        "foreground.muted", "#D8DEE9",
+                        "selection.background", "#4C566A",
+                        "selection.foreground", "#ECEFF4",
+                        "border", "#4C566A",
+                        "viewport.background", "#242933"),
                 Map.of(),
-                null,
-                null);
+                "",
+                "");
     }
 
-    private static PluginLocalization loadEnglishLocalization() {
+    static PluginLocalization bundleLocalization(final String resourceName, final Locale locale) {
         final Properties properties = new Properties();
+        final String path = "/META-INF/turboism/i18n/" + resourceName;
         try (Reader reader = new InputStreamReader(
-                Objects.requireNonNull(ThemeManagerServiceTest.class.getResourceAsStream(
-                        "/META-INF/turboism/i18n/messages_en.properties")),
+                Objects.requireNonNull(ThemeManagerServiceTest.class.getResourceAsStream(path), path),
                 StandardCharsets.UTF_8)) {
             properties.load(reader);
-        } catch (IOException failure) {
-            throw new IllegalStateException(failure);
+        } catch (IOException exception) {
+            throw new IllegalStateException("Failed to load " + path, exception);
         }
         return new PluginLocalization() {
             @Override
             public Locale locale() {
-                return Locale.ENGLISH;
+                return locale;
             }
 
             @Override
             public String text(final String key) {
-                return properties.getProperty(key, key);
+                final String value = properties.getProperty(key);
+                if (value == null) {
+                    throw new IllegalArgumentException("Missing i18n key: " + key);
+                }
+                return value;
             }
 
             @Override
@@ -376,30 +459,27 @@ class ThemeManagerServiceTest {
 
     private static final class Harness {
         final RecordingUiHost uiHost = new RecordingUiHost();
-        final StubAppearanceService appearance = new StubAppearanceService();
+        final FaultyPluginStorage storage = new FaultyPluginStorage();
         final StubUserFiles userFiles = new StubUserFiles();
-        final ThemePackageRepository repository;
-        final ThemeSelectionConfig selectionConfig;
-        final ThemeSelectionService selection;
-        final ThemeManagerService service;
+        final StubAppearanceService appearance = new StubAppearanceService();
+        final InMemoryConfigRegistry config = new InMemoryConfigRegistry();
+        final ThemeSelectionConfig selectionConfig = new ThemeSelectionConfig(config);
+        final ThemePackageRepository repository = new ThemePackageRepository(storage);
+        final ThemeSelectionService selection = new ThemeSelectionService(appearance, selectionConfig);
+        final PluginLocalization localization = bundleLocalization("messages_en.properties", Locale.ENGLISH);
+        final RecordingPluginLogger logger = new RecordingPluginLogger();
+        final BuiltinThemeAppearanceService builtins = new BuiltinThemeAppearanceService(
+                ThemeManagerServiceTest.class.getClassLoader(), appearance, uiHost, localization);
+        final ThemeEditorService editor = new ThemeEditorService(uiHost, repository, selection, localization, logger);
+        final ThemeManagerService manager;
 
-        Harness(final dev.turboism.plugin.uitheme.ui.ThemeManagerDialog.DialogFactory dialogFactory) {
-            this(dialogFactory, new InMemoryPluginStorage());
+        Harness() {
+            this(TurboismWindowFactory::dialog);
         }
 
-        Harness(
-                final dev.turboism.plugin.uitheme.ui.ThemeManagerDialog.DialogFactory dialogFactory,
-                final PluginStorage storage) {
-            this.repository = new ThemePackageRepository(storage);
-            final InMemoryConfigRegistry configRegistry = new InMemoryConfigRegistry();
-            this.selectionConfig = new ThemeSelectionConfig(configRegistry);
-            this.selectionConfig.initialize().toCompletableFuture().join();
-            this.selection = new ThemeSelectionService(appearance, selectionConfig);
-            final BuiltinThemeAppearanceService builtins =
-                    new BuiltinThemeAppearanceService(getClass().getClassLoader(), appearance, uiHost, ENGLISH);
-            final RecordingPluginLogger logger = new RecordingPluginLogger();
-            final ThemeEditorService editor = new ThemeEditorService(uiHost, repository, selection, ENGLISH, logger);
-            this.service = new ThemeManagerService(
+        Harness(final ThemeManagerDialog.DialogFactory dialogFactory) {
+            selectionConfig.initialize().toCompletableFuture().join();
+            this.manager = new ThemeManagerService(
                     uiHost,
                     builtins,
                     repository,
@@ -407,22 +487,52 @@ class ThemeManagerServiceTest {
                     selection,
                     selectionConfig,
                     logger,
-                    ENGLISH,
+                    localization,
                     editor,
                     dialogFactory);
         }
     }
 
+    private static final class FaultyPluginStorage extends InMemoryPluginStorage {
+        private StorageErrorCode writeError;
+        private StorageErrorCode deleteError;
+
+        void failWritesWith(final StorageErrorCode code) {
+            this.writeError = code;
+        }
+
+        void failDeletesWith(final StorageErrorCode code) {
+            this.deleteError = code;
+        }
+
+        @Override
+        public CompletionStage<StorageWriteResult> writeBytesAtomic(final StoragePath path, final byte[] content) {
+            if (writeError != null) {
+                return CompletableFuture.completedFuture(
+                        new StorageWriteResult(false, Optional.of(new StorageError(writeError, "injected", path))));
+            }
+            return super.writeBytesAtomic(path, content);
+        }
+
+        @Override
+        public CompletionStage<StorageMutationResult> delete(final StoragePath path, final boolean recursive) {
+            if (deleteError != null) {
+                return CompletableFuture.completedFuture(
+                        new StorageMutationResult(false, Optional.of(new StorageError(deleteError, "injected", path))));
+            }
+            return super.delete(path, recursive);
+        }
+    }
+
     private static final class StubAppearanceService implements AppearanceService {
         AppearanceApplyResult.Outcome applyOutcome = AppearanceApplyResult.Outcome.APPLIED;
-        Optional<String> applyDiagnostic = Optional.empty();
         AppearanceRestoreResult.Outcome restoreOutcome = AppearanceRestoreResult.Outcome.RESTORED;
-        Optional<String> restoreDiagnostic = Optional.empty();
+        Optional<String> diagnosticId = Optional.empty();
         private final AppearanceStatus status = new AppearanceStatus(
                 AppearanceStatus.Availability.AVAILABLE,
                 AppearanceStatus.Source.NATIVE,
                 Optional.empty(),
-                AppearanceBase.DARK,
+                AppearanceBase.NATIVE,
                 1,
                 Optional.empty());
 
@@ -433,65 +543,55 @@ class ThemeManagerServiceTest {
 
         @Override
         public CompletionStage<AppearanceApplyResult> apply(final AppearanceRequest request) {
-            return CompletableFuture.completedFuture(new AppearanceApplyResult(applyOutcome, status, applyDiagnostic));
+            return CompletableFuture.completedFuture(new AppearanceApplyResult(applyOutcome, status, diagnosticId));
         }
 
         @Override
         public CompletionStage<AppearanceRestoreResult> restoreOwnedAppearance() {
-            return CompletableFuture.completedFuture(
-                    new AppearanceRestoreResult(restoreOutcome, status, restoreDiagnostic));
+            return CompletableFuture.completedFuture(new AppearanceRestoreResult(restoreOutcome, status, diagnosticId));
         }
     }
 
     private static final class StubUserFiles implements UserFileAccessService {
-        UserFileRequestResult requestResult =
+        private UserFileRequestResult requestResult =
                 new UserFileRequestResult(UserFileRequestStatus.CANCELED, Optional.empty(), Optional.empty());
-        UserFileReadResult<byte[]> readResult =
-                new UserFileReadResult<>(Optional.of(new byte[0]), Optional.empty(), false);
-        UserFileWriteResult writeResult = new UserFileWriteResult(true, Optional.empty());
+        private UserFileReadResult<byte[]> readResult = new UserFileReadResult<>(
+                Optional.empty(), Optional.of(new UserFileError(UserFileErrorCode.IO_FAILURE, "unset")), false);
+        private UserFileWriteResult writeResult = new UserFileWriteResult(true, Optional.empty());
 
-        void grantHandle() {
-            requestResult = new UserFileRequestResult(
-                    UserFileRequestStatus.GRANTED,
-                    Optional.of(new UserFileHandle() {
-                        private UserFileHandleState state = UserFileHandleState.ACTIVE;
+        void cancelRequests() {
+            this.requestResult =
+                    new UserFileRequestResult(UserFileRequestStatus.CANCELED, Optional.empty(), Optional.empty());
+        }
 
-                        @Override
-                        public String id() {
-                            return "stub-handle";
-                        }
+        void denyRequests(final UserFileErrorCode code) {
+            this.requestResult = new UserFileRequestResult(
+                    UserFileRequestStatus.DENIED, Optional.empty(), Optional.of(new UserFileError(code, "denied")));
+        }
 
-                        @Override
-                        public String displayName() {
-                            return "theme.zip";
-                        }
+        void grantRead(final byte[] bytes) {
+            this.requestResult = new UserFileRequestResult(
+                    UserFileRequestStatus.GRANTED, Optional.of(new DummyHandle(UserFileMode.READ)), Optional.empty());
+            this.readResult = new UserFileReadResult<>(Optional.of(bytes), Optional.empty(), false);
+        }
 
-                        @Override
-                        public UserFileMode mode() {
-                            return UserFileMode.READ;
-                        }
+        void failRead(final UserFileErrorCode code) {
+            this.requestResult = new UserFileRequestResult(
+                    UserFileRequestStatus.GRANTED, Optional.of(new DummyHandle(UserFileMode.READ)), Optional.empty());
+            this.readResult =
+                    new UserFileReadResult<>(Optional.empty(), Optional.of(new UserFileError(code, "read")), false);
+        }
 
-                        @Override
-                        public UserFileLifetime lifetime() {
-                            return UserFileLifetime.ONE_OPERATION;
-                        }
+        void grantWriteSuccess() {
+            this.requestResult = new UserFileRequestResult(
+                    UserFileRequestStatus.GRANTED, Optional.of(new DummyHandle(UserFileMode.WRITE)), Optional.empty());
+            this.writeResult = new UserFileWriteResult(true, Optional.empty());
+        }
 
-                        @Override
-                        public UserFileHandleState state() {
-                            return state;
-                        }
-
-                        @Override
-                        public void revoke() {
-                            state = UserFileHandleState.REVOKED;
-                        }
-
-                        @Override
-                        public void close() {
-                            state = UserFileHandleState.CLOSED;
-                        }
-                    }),
-                    Optional.empty());
+        void failWrite(final UserFileErrorCode code) {
+            this.requestResult = new UserFileRequestResult(
+                    UserFileRequestStatus.GRANTED, Optional.of(new DummyHandle(UserFileMode.WRITE)), Optional.empty());
+            this.writeResult = new UserFileWriteResult(false, Optional.of(new UserFileError(code, "write")));
         }
 
         @Override
@@ -519,21 +619,49 @@ class ThemeManagerServiceTest {
                 final UserFileHandle handle, final byte[] content) {
             return CompletableFuture.completedFuture(writeResult);
         }
-    }
 
-    private static final class FailingWriteStorage extends InMemoryPluginStorage {
-        @Override
-        public CompletionStage<StorageWriteResult> writeBytesAtomic(final StoragePath path, final byte[] content) {
-            return CompletableFuture.completedFuture(new StorageWriteResult(
-                    false, Optional.of(new StorageError(StorageErrorCode.IO_FAILURE, "disk full", path))));
-        }
-    }
+        private static final class DummyHandle implements UserFileHandle {
+            private final UserFileMode mode;
+            private UserFileHandleState state = UserFileHandleState.ACTIVE;
 
-    private static final class FailingDeleteStorage extends InMemoryPluginStorage {
-        @Override
-        public CompletionStage<StorageMutationResult> delete(final StoragePath path, final boolean recursive) {
-            return CompletableFuture.completedFuture(new StorageMutationResult(
-                    false, Optional.of(new StorageError(StorageErrorCode.IO_FAILURE, "permission denied", path))));
+            DummyHandle(final UserFileMode mode) {
+                this.mode = mode;
+            }
+
+            @Override
+            public String id() {
+                return "handle-1";
+            }
+
+            @Override
+            public String displayName() {
+                return "theme.zip";
+            }
+
+            @Override
+            public UserFileMode mode() {
+                return mode;
+            }
+
+            @Override
+            public UserFileLifetime lifetime() {
+                return UserFileLifetime.ONE_OPERATION;
+            }
+
+            @Override
+            public UserFileHandleState state() {
+                return state;
+            }
+
+            @Override
+            public void revoke() {
+                state = UserFileHandleState.REVOKED;
+            }
+
+            @Override
+            public void close() {
+                state = UserFileHandleState.CLOSED;
+            }
         }
     }
 }

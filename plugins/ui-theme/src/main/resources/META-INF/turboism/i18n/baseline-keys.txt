@@ -70,7 +70,6 @@ theme.package.deleteCanceled
 theme.package.deleteConfirm.body
 theme.package.deleteConfirm.title
 theme.package.deleteFailed
-theme.package.deleteFailedDetail
 theme.package.deleteNoSelection
 theme.package.deleted
 theme.package.exportCanceled

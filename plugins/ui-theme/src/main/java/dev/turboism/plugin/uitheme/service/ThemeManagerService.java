@@ -26,7 +26,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 /** Unified theme selection window and package workflow. */
@@ -314,7 +313,7 @@ public final class ThemeManagerService {
             case FAILED -> {
                 refreshOpenDialog(null);
                 notify(
-                        "ui-theme.package.import.save-failed",
+                        "ui-theme.package.import.failed",
                         "WARNING",
                         localization.format(
                                 "theme.package.importFailed",
@@ -402,45 +401,32 @@ public final class ThemeManagerService {
             notify("ui-theme.package.delete.canceled", "INFO", localization.text("theme.package.deleteCanceled"));
             return;
         }
-        final AtomicReference<Optional<String>> repoFailureDiagnostic = new AtomicReference<>();
         final ThemeSelectionService.SelectionResult result;
         try {
             result = selection.delete(id, themeId -> {
                 final ThemePackageRepository.DeleteResult deleted = repository.delete(themeId);
                 if (deleted.outcome() != ThemePackageRepository.DeleteOutcome.DELETED
                         && deleted.outcome() != ThemePackageRepository.DeleteOutcome.NOT_FOUND) {
-                    repoFailureDiagnostic.set(deleted.diagnosticId());
-                    throw new IllegalStateException("theme package delete failed");
+                    throw new IllegalStateException("theme package delete failed: "
+                            + deleted.diagnosticId().orElse(deleted.outcome().name()));
                 }
                 cachedThemes = themes();
             });
-        } catch (IllegalStateException failure) {
-            final Optional<String> diagnostic =
-                    repoFailureDiagnostic.get() == null ? Optional.empty() : repoFailureDiagnostic.get();
+        } catch (RuntimeException failure) {
+            logger.warn("Theme package delete failed for " + id + ": " + failure.getMessage());
             refreshOpenDialog(null);
-            notify(
-                    "ui-theme.package.delete.failed",
-                    "WARNING",
-                    localization.format(
-                            "theme.package.deleteFailedDetail",
-                            diagnosticReason(diagnostic, ThemePackageRepository.DeleteOutcome.FAILED.name())));
+            notify("ui-theme.package.delete.failed", "WARNING", localization.text("theme.package.deleteFailed"));
             return;
         }
         if (result.outcome() == ThemeSelectionService.SelectionOutcome.DELETED) {
             refreshOpenDialog(ThemeSelectionConfig.NATIVE_ID);
-            notify(
-                    "ui-theme.package.delete.deleted",
-                    "INFO",
-                    localization.format("theme.package.deleted", displayName));
+            notify("ui-theme.package.delete.deleted", "INFO", localization.format("theme.package.deleted", id));
         } else {
             refreshOpenDialog(null);
             notify(
                     "ui-theme.package.delete." + result.outcome().name().toLowerCase(Locale.ROOT),
                     "WARNING",
-                    localization.format(
-                            "theme.package.deleteFailedDetail",
-                            diagnosticReason(
-                                    result.diagnosticId(), result.outcome().name())));
+                    localization.text("theme.package.deleteFailed"));
         }
     }
 
