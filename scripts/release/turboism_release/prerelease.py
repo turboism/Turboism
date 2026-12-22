@@ -38,8 +38,14 @@ def receipt_from_body(body, expected_channel=None):
 
 def canonical_sets_for(version):
     require(channel_for(version) in ('beta','nightly'), 'Not a prerelease version')
-    from .artifact_layout import PRODUCT_PRIMARY, DEVELOPER_PRIMARY
-    standard = [name.format(version=version) for name in (*PRODUCT_PRIMARY, *DEVELOPER_PRIMARY)]
+    from .artifact_layout import PRODUCT_PRIMARY, DEVELOPER_PRIMARY, format_artifact_name
+    standard = [format_artifact_name(name, version) for name in (*PRODUCT_PRIMARY, *DEVELOPER_PRIMARY)]
+    prev_standard = [
+        f'TurboismInstaller-{version}.exe',
+        f'turboism-{version}.zip',
+        f'turboism-sdk-{version}.jar',
+        f'turboism-event-processor-{version}.jar',
+    ]
     modern = [f'TurboismInstaller-{version}-full.exe', f'TurboismInstaller-{version}-thin.exe',
               f'turboism-{version}-full.zip', f'turboism-{version}-thin.zip',
               f'turboism-sdk-{version}.jar', f'turboism-event-processor-{version}.jar']
@@ -49,6 +55,7 @@ def canonical_sets_for(version):
     legacy10 = legacy_core + [f'turboism-sdk-{version}.jar']
     return [
         {name for item in standard for name in (item, item+'.sha256')},
+        {name for item in prev_standard for name in (item, item+'.sha256')},
         {name for item in modern for name in (item, item+'.sha256')},
         {name for item in legacy12 for name in (item, item+'.sha256')},
         {name for item in legacy10 for name in (item, item+'.sha256')},

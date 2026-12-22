@@ -1989,7 +1989,7 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                 _THREAD_STATE.stdout_buf = None
                 _THREAD_STATE.stderr_buf = None
 
-        plugins: dict[str, tuple[Any, Any, str | None, frozenset[str], Path | None, str, str, bool]] = {}
+        plugins: dict[str, tuple[Any, Any, str | None, frozenset[str], Path | None, str, str, bool, str, bool]] = {}
         plugin_event_regs: dict[str, list[Any]] = {}
         plugins_lock = threading.Lock()
         plugin_gen = [0]
@@ -2004,7 +2004,12 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                     reg.close()
 
         def cleanup_plugin_runtime_state(
-            owner_id: str | None, mod_name: str, plugin_dir: str, added_sys_path: bool
+            owner_id: str | None,
+            mod_name: str,
+            plugin_dir: str,
+            added_sys_path: bool,
+            vendor_dir: str = "",
+            added_vendor_path: bool = False,
         ) -> None:
             conn.release_owner_callbacks(owner_id)
             sys.modules.pop(mod_name, None)
@@ -2029,6 +2034,9 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                 if added_sys_path:
                     with contextlib.suppress(ValueError):
                         sys.path.remove(plugin_dir)
+            if added_vendor_path and vendor_dir:
+                with contextlib.suppress(ValueError):
+                    sys.path.remove(vendor_dir)
 
         def resolve_plugin_target(mod: Any, symbol: str) -> Any:
             if symbol:
@@ -2071,9 +2079,20 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                     _THREAD_STATE.permissions = perms
                     _THREAD_STATE.plugin_write_root = plugin_root
                     plugin_dir = str(entry_path.parent)
+                    vendor_dir_raw = str(frame.get("vendorDir") or "").strip()
+                    sdk_root = str(Path(__file__).resolve().parent.parent)
+                    added_vendor_path = False
+                    if vendor_dir_raw and vendor_dir_raw not in sys.path:
+                        try:
+                            sdk_idx = sys.path.index(sdk_root)
+                            sys.path.insert(sdk_idx + 1, vendor_dir_raw)
+                        except ValueError:
+                            sys.path.append(vendor_dir_raw)
+                        added_vendor_path = True
                     added_sys_path = False
                     if plugin_dir and plugin_dir not in sys.path:
-                        sys.path.insert(0, plugin_dir)
+                        insert_at = 1 if sys.path and sys.path[0] == sdk_root else 0
+                        sys.path.insert(insert_at, plugin_dir)
                         added_sys_path = True
                     with plugins_lock:
                         plugin_gen[0] += 1
@@ -2096,6 +2115,8 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                                 mod_name,
                                 plugin_dir,
                                 added_sys_path,
+                                vendor_dir_raw,
+                                added_vendor_path,
                             )
                         init_fn = getattr(target, "init", None)
                         if callable(init_fn):
@@ -2112,7 +2133,9 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                         with plugins_lock:
                             plugins.pop(plugin_key, None)
                         close_plugin_event_regs(plugin_key)
-                        cleanup_plugin_runtime_state(owner_id, mod_name, plugin_dir, added_sys_path)
+                        cleanup_plugin_runtime_state(
+                            owner_id, mod_name, plugin_dir, added_sys_path, vendor_dir_raw, added_vendor_path
+                        )
                         raise
                     conn.send_frame(
                         {
@@ -2128,7 +2151,18 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                         entry = plugins.get(plugin_key)
                     if entry is None:
                         raise RuntimeError(f"Python plugin is not initialized: {plugin_key}")
-                    target, ctx_obj, owner_id, perms, plugin_root, _mod_name, _plugin_dir, _added_sys_path = entry
+                    (
+                        target,
+                        ctx_obj,
+                        owner_id,
+                        perms,
+                        plugin_root,
+                        _mod_name,
+                        _plugin_dir,
+                        _added_sys_path,
+                        _vendor_dir,
+                        _added_vendor,
+                    ) = entry
                     _THREAD_STATE.context = ctx_obj
                     _THREAD_STATE.owner_id = owner_id
                     _THREAD_STATE.permissions = perms
@@ -2146,7 +2180,18 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                     with plugins_lock:
                         entry = plugins.get(plugin_key)
                     if entry is not None:
-                        target, ctx_obj, owner_id, perms, plugin_root, _mod_name, _plugin_dir, _added_sys_path = entry
+                        (
+                            target,
+                            ctx_obj,
+                            owner_id,
+                            perms,
+                            plugin_root,
+                            _mod_name,
+                            _plugin_dir,
+                            _added_sys_path,
+                            _vendor_dir,
+                            _added_vendor,
+                        ) = entry
                         _THREAD_STATE.context = ctx_obj
                         _THREAD_STATE.owner_id = owner_id
                         _THREAD_STATE.permissions = perms
@@ -2160,7 +2205,18 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                     with plugins_lock:
                         entry = plugins.pop(plugin_key, None)
                     if entry is not None:
-                        target, ctx_obj, owner_id, perms, plugin_root, mod_name, plugin_dir, added_sys_path = entry
+                        (
+                            target,
+                            ctx_obj,
+                            owner_id,
+                            perms,
+                            plugin_root,
+                            mod_name,
+                            plugin_dir,
+                            added_sys_path,
+                            vendor_dir,
+                            added_vendor_path,
+                        ) = entry
                         _THREAD_STATE.context = ctx_obj
                         _THREAD_STATE.owner_id = owner_id
                         _THREAD_STATE.permissions = perms
@@ -2171,7 +2227,9 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                             if callable(shutdown_fn):
                                 shutdown_fn()
                         finally:
-                            cleanup_plugin_runtime_state(owner_id, mod_name, plugin_dir, added_sys_path)
+                            cleanup_plugin_runtime_state(
+                                owner_id, mod_name, plugin_dir, added_sys_path, vendor_dir, added_vendor_path
+                            )
                     conn.send_frame({"t": "PL_RES", "id": req_id, "ok": True})
             except SdkException as sdk_err:
                 conn.send_frame(

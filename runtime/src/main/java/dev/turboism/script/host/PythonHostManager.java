@@ -335,6 +335,36 @@ public final class PythonHostManager implements AutoCloseable {
             final PluginContext pluginContext,
             final DisposableScope pluginScope)
             throws Exception {
+        return initPlugin(pluginId, entryPath, entrySymbol, permissions, pluginContext, pluginScope, null);
+    }
+
+    /**
+     * Initializes a full-lifecycle Python plugin in its own dedicated CPython worker process bound
+     * to {@code pluginScope}.
+     *
+     * <p>When {@code vendorDir} is non-null, the plugin's dedicated worker starts with
+     * {@code PYTHONPATH} set to the materialized SDK directory followed by {@code vendorDir} so
+     * vendored pure-Python packages are isolated per plugin without shadowing {@code turboism}.</p>
+     *
+     * @param pluginId unique plugin identifier
+     * @param entryPath resolved filesystem path to the plugin's Python entrypoint
+     * @param entrySymbol optional callable or class symbol exported by {@code entryPath}
+     * @param permissions granted permission identifiers for the plugin's gateway session
+     * @param pluginContext host plugin context exposed to the Python plugin
+     * @param pluginScope disposable lifecycle scope owning the plugin's handles and dedicated worker
+     * @param vendorDir optional confined directory of vendored pure-Python packages, or {@code null}
+     * @return handle identifying the initialized plugin session inside its dedicated worker
+     * @throws Exception if spawning the worker or running Python {@code init} fails
+     */
+    public PluginSession initPlugin(
+            final String pluginId,
+            final Path entryPath,
+            final String entrySymbol,
+            final Set<String> permissions,
+            final PluginContext pluginContext,
+            final DisposableScope pluginScope,
+            final Path vendorDir)
+            throws Exception {
         Objects.requireNonNull(pluginId, "pluginId");
         Objects.requireNonNull(entryPath, "entryPath");
         Objects.requireNonNull(permissions, "permissions");
@@ -349,11 +379,13 @@ public final class PythonHostManager implements AutoCloseable {
                     "Python runtime is not configured. Install Python 3.10+ or set -Dturboism.python.executable.");
         }
 
+        final Path normalizedVendorDir =
+                vendorDir != null ? vendorDir.toAbsolutePath().normalize() : null;
         final String pluginKey = pluginId + ":" + UUID.randomUUID();
         final String ownerId = "plugin:" + pluginKey;
         handles.openBucket(ownerId, pluginScope);
 
-        final WorkerSession worker = spawnWorker();
+        final WorkerSession worker = spawnWorker(normalizedVendorDir);
         final PythonSdkGatewaySession gatewaySession;
         try {
             gatewaySession = new PythonSdkGatewaySession(
@@ -396,6 +428,9 @@ public final class PythonHostManager implements AutoCloseable {
         frame.put("path", entryPath.toAbsolutePath().normalize().toString());
         frame.put("symbol", entrySymbol != null ? entrySymbol : "");
         frame.put("ctx", ctxHandle);
+        if (normalizedVendorDir != null) {
+            frame.put("vendorDir", normalizedVendorDir.toString());
+        }
         frame.put("perms", List.copyOf(permissions));
         try {
             final Map<?, ?> initResponse = sendLifecycleCall(worker, frame);
@@ -609,6 +644,15 @@ public final class PythonHostManager implements AutoCloseable {
         }
 
         /**
+         * Returns the companion worker process generation identifier hosting this plugin.
+         *
+         * @return companion worker generation identifier
+         */
+        public long workerGenerationId() {
+            return worker.generationId;
+        }
+
+        /**
          * Returns the gateway session bound to this Python plugin.
          *
          * @return bound gateway session
@@ -756,12 +800,12 @@ public final class PythonHostManager implements AutoCloseable {
             activeWorker.closeQuietly();
             activeWorker = null;
         }
-        final WorkerSession session = spawnWorker();
+        final WorkerSession session = spawnWorker(null);
         activeWorker = session;
         return session;
     }
 
-    private WorkerSession spawnWorker() throws IOException {
+    private WorkerSession spawnWorker(final Path vendorDir) throws IOException {
         if (closed.get()) {
             throw new IOException("Python host manager is closed");
         }
@@ -794,12 +838,14 @@ public final class PythonHostManager implements AutoCloseable {
             pb.environment().put(ENV_AUTH_TOKEN, authToken);
             pb.environment().putAll(launch.environment());
             final String existingPyPath = pb.environment().get("PYTHONPATH");
-            pb.environment()
-                    .put(
-                            "PYTHONPATH",
-                            existingPyPath == null || existingPyPath.isBlank()
-                                    ? sdkDir.toString()
-                                    : sdkDir + java.io.File.pathSeparator + existingPyPath);
+            final StringBuilder pyPath = new StringBuilder(sdkDir.toString());
+            if (vendorDir != null) {
+                pyPath.append(java.io.File.pathSeparator).append(vendorDir);
+            }
+            if (existingPyPath != null && !existingPyPath.isBlank()) {
+                pyPath.append(java.io.File.pathSeparator).append(existingPyPath);
+            }
+            pb.environment().put("PYTHONPATH", pyPath.toString());
             pb.environment().put("PYTHONIOENCODING", "utf-8");
             pb.environment().put("PYTHONDONTWRITEBYTECODE", "1");
             process = pb.start();

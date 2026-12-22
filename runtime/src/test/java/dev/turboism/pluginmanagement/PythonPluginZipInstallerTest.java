@@ -69,6 +69,49 @@ final class PythonPluginZipInstallerTest {
     }
 
     @Test
+    void acceptsVendoredPluginZipAboveLegacyEntryLimitAndRejectsExcessiveEntries() throws Exception {
+        final Path pluginsDir = tempDir.resolve("plugins");
+        final Path vendoredZip = tempDir.resolve("vendored-py-plugin.zip");
+        try (ZipOutputStream zos = new ZipOutputStream(Files.newOutputStream(vendoredZip), StandardCharsets.UTF_8)) {
+            writeEntry(zos, "vendored/plugin.json", """
+                    {
+                      "schemaVersion": 2,
+                      "id": "dev.turboism.test.vendored-zip",
+                      "name": "Vendored Zip Plugin",
+                      "version": "1.0.0",
+                      "language": "py",
+                      "entry": "main.py",
+                      "python": {
+                        "requiresPython": ">=3.10",
+                        "vendorDir": "vendor"
+                      }
+                    }
+                    """);
+            writeEntry(zos, "vendored/main.py", "def init(ctx): pass\n");
+            for (int i = 0; i < 600; i++) {
+                writeEntry(zos, "vendored/vendor/pkg/mod_" + i + ".py", "VAL = " + i + "\n");
+            }
+        }
+
+        final PythonPluginZipInstaller.InstallResult accepted =
+                PythonPluginZipInstaller.installZip(vendoredZip, pluginsDir);
+        assertTrue(accepted.accepted(), accepted.message());
+        assertTrue(Files.isDirectory(accepted.installedDir().resolve("vendor/pkg")));
+
+        final Path oversizedZip = tempDir.resolve("too-many-entries.zip");
+        try (ZipOutputStream zos = new ZipOutputStream(Files.newOutputStream(oversizedZip), StandardCharsets.UTF_8)) {
+            for (int i = 0; i < 2050; i++) {
+                writeEntry(zos, "f_" + i + ".txt", "x");
+            }
+        }
+        final PythonPluginZipInstaller.InstallResult rejected =
+                PythonPluginZipInstaller.installZip(oversizedZip, pluginsDir);
+        assertFalse(rejected.accepted());
+        assertEquals("PYTHON_PLUGIN_ZIP_INVALID", rejected.code());
+        assertTrue(rejected.message().contains("2048"), rejected.message());
+    }
+
+    @Test
     void selectsLocalizedReadmeByLocaleAndFallsBackToEnglishReadme() throws Exception {
         final Path pluginsDir = tempDir.resolve("plugins");
         final Path zipFile = tempDir.resolve("i18n-py-plugin.zip");

@@ -24,15 +24,21 @@ class PrereleaseTest(unittest.TestCase):
         with self.assertRaises(ValueError):self.p.receipt_from_body(body,'nightly')
         with self.assertRaises(ValueError):self.p.receipt_from_body(body*2,'beta')
 
-    def test_both_prereleases_require_exactly_eight_assets(self):
-        for version in ['1.2.3-beta.2','1.2.3-0.nightly.7']:
-            names=self.p.names_for(version);self.assertEqual(len(names),8)
+    def test_both_prereleases_require_exactly_ten_assets(self):
+        for version, wheel in [
+            ('1.2.3-beta.2', 'turboism_sdk-1.2.3b2-py3-none-any.whl'),
+            ('1.2.3-0.nightly.7', 'turboism_sdk-1.2.3.dev7-py3-none-any.whl'),
+        ]:
+            names = self.p.names_for(version)
+            self.assertEqual(len(names), 10)
+            self.assertIn(wheel, names)
+            self.assertIn(wheel + '.sha256', names)
         with self.assertRaises(ValueError):self.p.names_for('1.2.3')
 
     def test_canonical_sets_support_legacy_and_modern_and_reject_invalid(self):
         for version in ['1.2.3-beta.2', '1.2.3-0.nightly.7']:
             sets = self.p.canonical_sets_for(version)
-            self.assertEqual(len(sets), 5)
+            self.assertEqual(len(sets), 6)
             self.assertEqual(self.p.names_for(version), sets[0])
             self.assertEqual({len(s) for s in sets}, {8, 10, 12})
         with self.assertRaises(ValueError):

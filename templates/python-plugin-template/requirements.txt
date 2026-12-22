@@ -1,0 +1,4 @@
+# Pure-Python runtime dependencies to vendor into vendor/ via scripts/build.py.
+# Binary C-extension packages (such as numpy) are not supported in cross-platform vendor/ bundles.
+# Example:
+# packaging==24.2

@@ -411,3 +411,4 @@ jobs:
             build/github-release-fallback/candidate/windows-installer/dist/turboism-*.zip
             build/github-release-fallback/candidate/windows-installer/dist/turboism-sdk-*.jar
             build/github-release-fallback/candidate/windows-installer/dist/turboism-event-processor-*.jar
+            build/github-release-fallback/candidate/windows-installer/dist/turboism_sdk-*.whl

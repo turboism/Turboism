@@ -47,6 +47,25 @@ test('developer SDK and event-processor assets are validated but never mirrored,
  assert.throws(()=>parseRelease(badDigest,'b'.repeat(40)),/digest/i);
  const badProcessorDigest=fixture();badProcessorDigest.assets.find(a=>a.name==='turboism-event-processor-1.2.3.jar').digest='not-a-digest';
  assert.throws(()=>parseRelease(badProcessorDigest,'b'.repeat(40)),/digest/i);
+ const withWheel=fixture();
+ withWheel.assets.push(
+  {id:101,name:'turboism_sdk-1.2.3-py3-none-any.whl',state:'uploaded',size:1,digest:'sha256:'+'a'.repeat(64),content_type:'application/octet-stream',browser_download_url:'https://github.com/turboism/Turboism/releases/download/v1.2.3/turboism_sdk-1.2.3-py3-none-any.whl'},
+  {id:102,name:'turboism_sdk-1.2.3-py3-none-any.whl.sha256',state:'uploaded',size:1,digest:'sha256:'+'a'.repeat(64),content_type:'text/plain',browser_download_url:'https://github.com/turboism/Turboism/releases/download/v1.2.3/turboism_sdk-1.2.3-py3-none-any.whl.sha256'},
+ );
+ const parsedWithWheel=parseRelease(withWheel,'b'.repeat(40));
+ assert.equal(parsedWithWheel.assets.length,2);
+ assert.ok(parsedWithWheel.assets.every(a=>!a.name.startsWith('turboism_sdk-')));
+ const withBetaWheel=fixture('1.3.0-beta.2',true);
+ withBetaWheel.assets.push(
+  {id:103,name:'turboism_sdk-1.3.0b2-py3-none-any.whl',state:'uploaded',size:1,digest:'sha256:'+'a'.repeat(64),content_type:'application/octet-stream',browser_download_url:'https://github.com/turboism/Turboism/releases/download/v1.3.0-beta.2/turboism_sdk-1.3.0b2-py3-none-any.whl'},
+  {id:104,name:'turboism_sdk-1.3.0b2-py3-none-any.whl.sha256',state:'uploaded',size:1,digest:'sha256:'+'a'.repeat(64),content_type:'text/plain',browser_download_url:'https://github.com/turboism/Turboism/releases/download/v1.3.0-beta.2/turboism_sdk-1.3.0b2-py3-none-any.whl.sha256'},
+ );
+ assert.equal(parseRelease(withBetaWheel,'b'.repeat(40)).assets.length,2);
+ const partialWheel=fixture();
+ partialWheel.assets.push(
+  {id:105,name:'turboism_sdk-1.2.3-py3-none-any.whl',state:'uploaded',size:1,digest:'sha256:'+'a'.repeat(64),content_type:'application/octet-stream',browser_download_url:'https://github.com/turboism/Turboism/releases/download/v1.2.3/turboism_sdk-1.2.3-py3-none-any.whl'},
+ );
+ assert.throws(()=>parseRelease(partialWheel,'b'.repeat(40)),/developer/i);
 });
 test('receipt is source-bound; historical metadata is null, not a sync-assigned number',()=>{
  assert.equal(buildReceipt('notes'),null);

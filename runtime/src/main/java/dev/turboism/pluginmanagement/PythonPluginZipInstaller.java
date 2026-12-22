@@ -37,9 +37,9 @@ import java.util.zip.ZipFile;
  */
 final class PythonPluginZipInstaller {
 
-    private static final long MAX_ZIP_BYTES = 16L * 1024L * 1024L;
-    private static final long MAX_UNCOMPRESSED_BYTES = 64L * 1024L * 1024L;
-    private static final int MAX_ENTRIES = 512;
+    private static final long MAX_ZIP_BYTES = 32L * 1024L * 1024L;
+    private static final long MAX_UNCOMPRESSED_BYTES = 128L * 1024L * 1024L;
+    private static final int MAX_ENTRIES = 2048;
     private static final int COPY_BUFFER_BYTES = 8192;
     private static final String STAGING_PREFIX = ".py-staging-";
     private static final String ZIP_SUFFIX = ".zip";
@@ -77,7 +77,7 @@ final class PythonPluginZipInstaller {
             final Digest zipDigest = hashZipFile(normalizedZip);
             if (zipDigest.size <= 0L || zipDigest.size > MAX_ZIP_BYTES) {
                 return InspectionResult.rejected(
-                        "PLUGIN_ZIP_TOO_LARGE", "Python plugin ZIP must be between 1 byte and 16 MiB.");
+                        "PLUGIN_ZIP_TOO_LARGE", "Python plugin ZIP must be between 1 byte and 32 MiB.");
             }
             tempDir = Files.createTempDirectory(STAGING_PREFIX);
             extractSafely(normalizedZip, tempDir);
@@ -139,7 +139,7 @@ final class PythonPluginZipInstaller {
             final Digest copied = copyAndHashZip(normalizedZip, tempCopy);
             if (copied.size <= 0L || copied.size > MAX_ZIP_BYTES) {
                 return PreparationResult.rejected(
-                        "PLUGIN_ZIP_TOO_LARGE", "Python plugin ZIP must be between 1 byte and 16 MiB.");
+                        "PLUGIN_ZIP_TOO_LARGE", "Python plugin ZIP must be between 1 byte and 32 MiB.");
             }
             final InspectionResult inspected = inspectZip(tempCopy);
             if (!inspected.valid() || inspected.value() == null) {

@@ -348,6 +348,13 @@ class Workspace:
         (self.dist / f"turboism-event-processor-{VERSION}.jar").write_bytes(
             build_output.read_bytes()
         )
+        wheel_name = f"turboism_sdk-{VERSION}-py3-none-any.whl"
+        wheel_output = (
+            self.root / "build/worktree/test-worktree/python-sdk-dist/dist" / wheel_name
+        )
+        wheel_output.parent.mkdir(parents=True, exist_ok=True)
+        wheel_output.write_bytes(b"python-sdk-wheel:" + VERSION.encode("ascii") + b"\n")
+        (self.dist / wheel_name).write_bytes(wheel_output.read_bytes())
 
 
 class FrameworkReleaseFixture(unittest.TestCase):
@@ -450,6 +457,7 @@ class RepackagingShellTest(FrameworkReleaseFixture):
         }
         self.assertIn(f"turboism-event-processor-{VERSION}.jar", first_dist)
         self.assertIn(f"turboism-sdk-{VERSION}.jar", first_dist)
+        self.assertIn(f"turboism_sdk-{VERSION}-py3-none-any.whl", first_dist)
         with zipfile.ZipFile(archive) as package:
             self.assertNotIn("bootstrap/manifest.json", package.namelist())
         # A signing job has no Gradle build outputs: only the published dist/stage survive.
@@ -471,6 +479,10 @@ class RepackagingShellTest(FrameworkReleaseFixture):
         self.assertEqual(
             first_dist[f"turboism-sdk-{VERSION}.jar"],
             second_dist[f"turboism-sdk-{VERSION}.jar"],
+        )
+        self.assertEqual(
+            first_dist[f"turboism_sdk-{VERSION}-py3-none-any.whl"],
+            second_dist[f"turboism_sdk-{VERSION}-py3-none-any.whl"],
         )
         self.assertNotEqual(first_dist[archive.name], second_dist[archive.name])
         sidecar = self.workspace.dist / (archive.name + ".sha256")
@@ -952,6 +964,7 @@ class WorkflowContractTest(unittest.TestCase):
             "turboism-*.zip",
             "turboism-sdk-*.jar",
             "turboism-event-processor-*.jar",
+            "turboism_sdk-*.whl",
         )
         sha_action_re = r"^actions/attest-build-provenance@[0-9a-f]{40}$"
 

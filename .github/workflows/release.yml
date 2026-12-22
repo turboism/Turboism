@@ -763,6 +763,7 @@ jobs:
             build/nightly-candidate/windows-installer/dist/turboism-*.zip
             build/nightly-candidate/windows-installer/dist/turboism-sdk-*.jar
             build/nightly-candidate/windows-installer/dist/turboism-event-processor-*.jar
+            build/nightly-candidate/windows-installer/dist/turboism_sdk-*.whl
 
   windows-release-verification:
     needs: preflight

@@ -12,13 +12,20 @@ from .contracts import ReleaseError, canonical_bytes
 from .versions import assert_version_binding, changelog_entry, framework_version, git_source
 
 
-from .artifact_layout import PRODUCT_PRIMARY, DEVELOPER_PRIMARY, product_primary, portable_archives
+from .artifact_layout import (
+    PRODUCT_PRIMARY,
+    DEVELOPER_PRIMARY,
+    format_artifact_name,
+    product_primary,
+    portable_archives,
+)
 
 EXPECTED_PRIMARY = PRODUCT_PRIMARY
 MEDIA_TYPES = {
     ".zip": "application/zip",
     ".exe": "application/octet-stream",
     ".jar": "application/java-archive",
+    ".whl": "application/octet-stream",
     ".sha256": "text/plain",
 }
 
@@ -73,7 +80,7 @@ def framework_artifacts(
 def developer_artifacts(dist: Path, version: str) -> list[dict[str, Any]]:
     names = []
     for pattern in DEVELOPER_PRIMARY:
-        name = pattern.format(version=version)
+        name = format_artifact_name(pattern, version)
         names.extend((name, name + ".sha256"))
     artifacts = []
     for name in sorted(names):

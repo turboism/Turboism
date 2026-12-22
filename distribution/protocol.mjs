@@ -100,12 +100,22 @@ export function parseRelease(raw,sourceRevision,verifiedIdentity=null){
  const kinds=['windows-installer','full'];
  const variants=[null,null];
  const platforms=['windows',null];
- // Releases also carry standalone developer jars (SDK and event-processor) for
- // plugin developers. They pass the same integrity checks but stay out of the
- // mirrored files API; older releases may have SDK-only or neither.
+ // Releases also carry standalone developer artifacts (Java SDK JAR, event-processor JAR,
+ // and Python SDK wheel) for plugin developers. They pass the same integrity checks but
+ // stay out of the mirrored files API; older releases may omit newer developer artifacts.
+ const pep440Version=(v)=>{
+  if(v.endsWith('-SNAPSHOT'))return v.slice(0,-'-SNAPSHOT'.length)+'.dev0';
+  const nightly=v.match(/^(.+)-0\.nightly\.([1-9]\d*)$/);
+  if(nightly)return `${nightly[1]}.dev${nightly[2]}`;
+  const pre=v.match(/^(.+)-(alpha|beta|rc)\.(0|[1-9]\d*)$/);
+  if(pre)return `${pre[1]}${pre[2]==='alpha'?'a':pre[2]==='beta'?'b':'rc'}${pre[3]}`;
+  return v;
+ };
  const sdkPair=[`turboism-sdk-${version}.jar`,`turboism-sdk-${version}.jar.sha256`];
  const processorPair=[`turboism-event-processor-${version}.jar`,`turboism-event-processor-${version}.jar.sha256`];
- const developer=[...sdkPair,...processorPair];
+ const wheelName=`turboism_sdk-${pep440Version(version)}-py3-none-any.whl`;
+ const wheelPair=[wheelName,`${wheelName}.sha256`];
+ const developer=[...sdkPair,...processorPair,...wheelPair];
  const allowed=new Set([...expected,...developer]);
  require(Array.isArray(raw.assets)&&raw.assets.length<=allowed.size,'Unexpected asset count');
  const seen=new Set(),assets=new Map();
@@ -123,7 +133,8 @@ export function parseRelease(raw,sourceRevision,verifiedIdentity=null){
  require(expected.every(n=>seen.has(n)),'Incomplete canonical assets');
  const hasSdk=sdkPair.every(n=>seen.has(n)),noSdk=sdkPair.every(n=>!seen.has(n));
  const hasProcessor=processorPair.every(n=>seen.has(n)),noProcessor=processorPair.every(n=>!seen.has(n));
- require((hasSdk||noSdk)&&(hasProcessor||noProcessor)&&(!hasProcessor||hasSdk),'Partial developer asset set');
+ const hasWheel=wheelPair.every(n=>seen.has(n)),noWheel=wheelPair.every(n=>!seen.has(n));
+ require((hasSdk||noSdk)&&(hasProcessor||noProcessor)&&(hasWheel||noWheel)&&(!hasProcessor||hasSdk)&&(!hasWheel||hasSdk),'Partial developer asset set');
  return {releaseId:raw.id,version,tag:raw.tag_name,channel,buildNumber:receipt?.buildNumber??null,sourceRevision,publishedAt:new Date(raw.published_at).toISOString(),githubReleaseUrl:raw.html_url,changelogUrl:raw.html_url,
   provenance:receipt?{repository:REPOSITORY,workflow:'.github/workflows/release.yml',runId:receipt.runId,runAttempt:receipt.runAttempt}:{repository:REPOSITORY,workflow:null,runId:null,runAttempt:null},
   compatibility:releaseCompatibility(raw),...releaseNotes(raw,sourceRevision),

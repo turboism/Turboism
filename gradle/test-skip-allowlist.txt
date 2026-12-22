@@ -118,6 +118,7 @@ dev.turboism.plugin.perfstats.PerfStatsPluginLifecycleTest.windowActionFailsGrac
 # under an explicit opt-in environment; Linux CI skips them through assumptions.
 dev.turboism.config.TypedConfigDocumentStorePermissionTest.* # requires a POSIX filesystem; Windows NTFS skips POSIX mode bit enforcement via assumption.
 dev.turboism.kernel.PythonPluginHotReloadIntegrationTest.hotReplaceRejectsSymlinkInsideStagedPythonPluginDirectory() # requires symlink creation privilege; unprivileged Windows skips via assumption.
+dev.turboism.kernel.PythonPluginManifestReaderTest.rejectsParentTraversalAndSymlinkedVendorDirectories() # requires symlink creation privilege; unprivileged Windows skips via assumption.
 # The shared durable-write primitive asserts real POSIX mode bits the same way; its
 # owner-only fail-closed branch is platform-independent and always runs.
 dev.turboism.core.io.DurableFileTest.ownerOnlyRestrictsTheFileBeforeAnyPayloadByteIsWritten() # requires a POSIX filesystem; Windows NTFS skips POSIX mode bit enforcement via assumption.
