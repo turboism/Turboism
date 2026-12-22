@@ -13,13 +13,20 @@ import dev.turboism.runtime.json.RuntimeJson;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.FileVisitOption;
+import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.SimpleFileVisitor;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.security.MessageDigest;
+import java.util.EnumSet;
 import java.util.Objects;
+import java.util.UUID;
 import java.util.function.Consumer;
 
 /** Atomic file replacement and bounded, symlink-rejecting update state IO. */
@@ -149,6 +156,218 @@ public final class UpdateFileSupport {
     public static void copyAtomic(final Path source, final Path target) throws IOException {
         try (InputStream input = Files.newInputStream(source)) {
             writeAtomic(target, input);
+        }
+    }
+
+    /**
+     * Verifies that {@code rootDir} is a real directory containing only regular files and real
+     * subdirectories, rejecting symbolic links and platform reparse points.
+     *
+     * @param rootDir directory tree to validate
+     * @throws IOException if {@code rootDir} or any descendant is a symbolic link, reparse point,
+     *     or non-regular file
+     */
+    public static void validateDirectoryTreeNoSymlinks(final Path rootDir) throws IOException {
+        final Path root =
+                Objects.requireNonNull(rootDir, "rootDir").toAbsolutePath().normalize();
+        requireRealDirectory(root, "Source directory");
+        Files.walkFileTree(root, EnumSet.noneOf(FileVisitOption.class), Integer.MAX_VALUE, new SimpleFileVisitor<>() {
+            @Override
+            public FileVisitResult preVisitDirectory(final Path dir, final BasicFileAttributes attrs)
+                    throws IOException {
+                if (attrs.isSymbolicLink() || attrs.isOther() || !attrs.isDirectory()) {
+                    throw new IOException("Symbolic link or reparse point rejected in directory: " + dir);
+                }
+                return FileVisitResult.CONTINUE;
+            }
+
+            @Override
+            public FileVisitResult visitFile(final Path file, final BasicFileAttributes attrs) throws IOException {
+                if (attrs.isSymbolicLink() || attrs.isOther() || !attrs.isRegularFile()) {
+                    throw new IOException("Symbolic link or non-regular file rejected in directory: " + file);
+                }
+                return FileVisitResult.CONTINUE;
+            }
+        });
+    }
+
+    /**
+     * Copies a directory tree from {@code sourceDir} into {@code targetDir} without following
+     * symbolic links, rejecting any symbolic link, reparse point, or non-regular file.
+     *
+     * @param sourceDir existing real source directory
+     * @param targetDir destination directory (created if absent; must not be a symbolic link)
+     * @throws IOException if copying fails or any symbolic link / non-regular entry is encountered
+     */
+    public static void copyDirectoryTreeRejectingSymlinks(final Path sourceDir, final Path targetDir)
+            throws IOException {
+        final Path source =
+                Objects.requireNonNull(sourceDir, "sourceDir").toAbsolutePath().normalize();
+        final Path target =
+                Objects.requireNonNull(targetDir, "targetDir").toAbsolutePath().normalize();
+        requireRealDirectory(source, "Source directory");
+        if (Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
+            requireRealDirectory(target, "Target directory");
+        } else {
+            Files.createDirectories(target);
+        }
+        Files.walkFileTree(source, EnumSet.noneOf(FileVisitOption.class), Integer.MAX_VALUE, new SimpleFileVisitor<>() {
+            @Override
+            public FileVisitResult preVisitDirectory(final Path dir, final BasicFileAttributes attrs)
+                    throws IOException {
+                if (attrs.isSymbolicLink() || attrs.isOther() || !attrs.isDirectory()) {
+                    throw new IOException("Symbolic link or reparse point rejected in directory: " + dir);
+                }
+                final Path rel = source.relativize(dir);
+                final Path dest = target.resolve(rel).normalize();
+                if (!dest.startsWith(target)) {
+                    throw new IOException("Directory entry escaped target root: " + dir);
+                }
+                if (!dest.equals(target)) {
+                    if (Files.exists(dest, LinkOption.NOFOLLOW_LINKS)) {
+                        requireRealDirectory(dest, "Target subdirectory");
+                    } else {
+                        Files.createDirectory(dest);
+                    }
+                }
+                return FileVisitResult.CONTINUE;
+            }
+
+            @Override
+            public FileVisitResult visitFile(final Path file, final BasicFileAttributes attrs) throws IOException {
+                if (attrs.isSymbolicLink() || attrs.isOther() || !attrs.isRegularFile()) {
+                    throw new IOException("Symbolic link or non-regular file rejected in directory: " + file);
+                }
+                final Path rel = source.relativize(file);
+                final Path dest = target.resolve(rel).normalize();
+                if (!dest.startsWith(target)) {
+                    throw new IOException("File entry escaped target root: " + file);
+                }
+                try (InputStream in = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS);
+                        OutputStream out = Files.newOutputStream(
+                                dest,
+                                StandardOpenOption.CREATE_NEW,
+                                StandardOpenOption.WRITE,
+                                LinkOption.NOFOLLOW_LINKS)) {
+                    in.transferTo(out);
+                }
+                return FileVisitResult.CONTINUE;
+            }
+        });
+    }
+
+    /**
+     * Replaces {@code targetDir} with a symlink-validated copy of {@code sourceDir} via a same-parent
+     * temporary sibling directory swap, preserving {@code sourceDir} and rolling back on move failure.
+     *
+     * @param sourceDir verified replacement directory tree
+     * @param targetDir installed directory path to replace
+     * @throws IOException if validation, staging copy, or directory swap fails
+     */
+    public static void replaceDirectoryAtomic(final Path sourceDir, final Path targetDir) throws IOException {
+        final Path source =
+                Objects.requireNonNull(sourceDir, "sourceDir").toAbsolutePath().normalize();
+        final Path target =
+                Objects.requireNonNull(targetDir, "targetDir").toAbsolutePath().normalize();
+        requireRealDirectory(source, "Source directory");
+        final Path parent = target.getParent();
+        if (parent == null) {
+            throw new IOException("Target directory has no parent: " + target);
+        }
+        Files.createDirectories(parent);
+        if (Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
+            requireRealDirectory(target, "Target directory");
+        }
+        final Path stagingCopy = Files.createTempDirectory(parent, ".replace-");
+        final Path displaced = parent.resolve(".displaced-" + UUID.randomUUID());
+        boolean displacedCreated = false;
+        boolean movedIn = false;
+        try {
+            copyDirectoryTreeRejectingSymlinks(source, stagingCopy);
+            if (Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
+                moveDirectory(target, displaced);
+                displacedCreated = true;
+            }
+            moveDirectory(stagingCopy, target);
+            movedIn = true;
+        } catch (IOException | RuntimeException failure) {
+            if (displacedCreated && !movedIn && !Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
+                try {
+                    moveDirectory(displaced, target);
+                    displacedCreated = false;
+                } catch (IOException restoreFailure) {
+                    failure.addSuppressed(restoreFailure);
+                }
+            }
+            if (failure instanceof IOException io) {
+                throw io;
+            }
+            throw failure;
+        } finally {
+            if (!movedIn) {
+                try {
+                    deleteDirectoryTree(stagingCopy);
+                } catch (IOException ignored) {
+                    // Best-effort cleanup of staging copy
+                }
+            }
+            if (displacedCreated && movedIn) {
+                try {
+                    deleteDirectoryTree(displaced);
+                } catch (IOException ignored) {
+                    // Best-effort cleanup of displaced directory
+                }
+            }
+        }
+    }
+
+    /**
+     * Deletes {@code root} recursively without following symbolic links.
+     *
+     * @param root file or directory tree to delete
+     * @throws IOException if deletion fails
+     */
+    public static void deleteDirectoryTree(final Path root) throws IOException {
+        if (root == null || !Files.exists(root, LinkOption.NOFOLLOW_LINKS)) {
+            return;
+        }
+        final BasicFileAttributes rootAttrs =
+                Files.readAttributes(root, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+        if (rootAttrs.isSymbolicLink() || rootAttrs.isOther() || !rootAttrs.isDirectory()) {
+            Files.deleteIfExists(root);
+            return;
+        }
+        Files.walkFileTree(root, EnumSet.noneOf(FileVisitOption.class), Integer.MAX_VALUE, new SimpleFileVisitor<>() {
+            @Override
+            public FileVisitResult visitFile(final Path file, final BasicFileAttributes attrs) throws IOException {
+                Files.deleteIfExists(file);
+                return FileVisitResult.CONTINUE;
+            }
+
+            @Override
+            public FileVisitResult postVisitDirectory(final Path dir, final IOException exc) throws IOException {
+                if (exc != null) {
+                    throw exc;
+                }
+                Files.deleteIfExists(dir);
+                return FileVisitResult.CONTINUE;
+            }
+        });
+    }
+
+    private static void requireRealDirectory(final Path dir, final String label) throws IOException {
+        final BasicFileAttributes attrs =
+                Files.readAttributes(dir, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+        if (attrs.isSymbolicLink() || attrs.isOther() || !attrs.isDirectory()) {
+            throw new IOException(label + " must be a real non-symlink directory: " + dir);
+        }
+    }
+
+    private static void moveDirectory(final Path source, final Path target) throws IOException {
+        try {
+            Files.move(source, target, StandardCopyOption.ATOMIC_MOVE);
+        } catch (AtomicMoveNotSupportedException unsupported) {
+            Files.move(source, target);
         }
     }
 

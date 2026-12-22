@@ -120,17 +120,18 @@ final class KernelPluginDiscovery {
     private CandidateReadResult readPythonCandidateResult(final Path pluginDir) {
         final List<LocalPluginRuntime.PluginFailure> failures = new ArrayList<>();
         final List<DiscoveryLog> logs = new ArrayList<>();
-        final PreviewPluginCandidate candidate = readPythonCandidate(pluginDir, failures, logs::add);
+        final PreviewPluginCandidate candidate = readPythonCandidate(pluginDirectory, pluginDir, failures, logs::add);
         return new CandidateReadResult(candidate, List.copyOf(failures), List.copyOf(logs));
     }
 
     private PreviewPluginCandidate readPythonCandidate(
+            final Path confinementRoot,
             final Path pluginDir,
             final List<LocalPluginRuntime.PluginFailure> failures,
             final Consumer<DiscoveryLog> logs) {
         try {
             final PythonPluginManifestReader.ParsedPythonPlugin parsed =
-                    PythonPluginManifestReader.read(pluginDirectory, pluginDir);
+                    PythonPluginManifestReader.read(confinementRoot, pluginDir);
             final PluginDescriptor descriptor = parsed.descriptor();
             if (dev.turboism.internal.core.CorePluginManagement.CORE_PLUGIN_ID.equals(descriptor.id())) {
                 failures.add(new LocalPluginRuntime.PluginFailure(
@@ -197,7 +198,11 @@ final class KernelPluginDiscovery {
                 && Files.isRegularFile(
                         jar.resolve(PythonPluginManifestReader.MANIFEST_FILE),
                         java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
-            return readPythonCandidate(jar, failures, this::writeDiscoveryLog);
+            final Path normalizedPluginDir = pluginDirectory.toAbsolutePath().normalize();
+            final Path normalizedCandidate = jar.toAbsolutePath().normalize();
+            final Path confinementRoot =
+                    normalizedCandidate.startsWith(normalizedPluginDir) ? normalizedPluginDir : normalizedCandidate;
+            return readPythonCandidate(confinementRoot, jar, failures, this::writeDiscoveryLog);
         }
         return readCandidate(jar, failures, this::writeDiscoveryLog);
     }

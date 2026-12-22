@@ -605,6 +605,7 @@ class BridgeConnection:
         self._released_handles: list[int] = []
         self._release_lock = threading.Lock()
         self._callbacks: dict[int, Callable[..., Any]] = {}
+        self._callback_owners: dict[int, str | None] = {}
         self._next_cb_id = 1
         self._cb_lock = threading.Lock()
         self._handle_lock = threading.Lock()
@@ -629,11 +630,22 @@ class BridgeConnection:
             return batch
 
     def register_callback(self, fn: Callable[..., Any]) -> int:
+        owner_id = getattr(_THREAD_STATE, "owner_id", None)
         with self._cb_lock:
             cid = self._next_cb_id
             self._next_cb_id += 1
             self._callbacks[cid] = fn
+            self._callback_owners[cid] = owner_id if isinstance(owner_id, str) and owner_id else None
             return cid
+
+    def clear_callbacks_for_owner(self, owner_id: str | None) -> None:
+        if not owner_id:
+            return
+        with self._cb_lock:
+            to_remove = [cid for cid, cb_owner in self._callback_owners.items() if cb_owner == owner_id]
+            for cid in to_remove:
+                self._callbacks.pop(cid, None)
+                self._callback_owners.pop(cid, None)
 
     def send_frame(self, frame: dict[str, Any]) -> None:
         releases = self._drain_releases()
@@ -1098,9 +1110,36 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                 _THREAD_STATE.stdout_buf = None
                 _THREAD_STATE.stderr_buf = None
 
-        plugins: dict[str, tuple[Any, Any, str | None]] = {}
+        plugins: dict[str, tuple[Any, Any, str | None, str, str, bool]] = {}
         plugins_lock = threading.Lock()
         plugin_gen = [0]
+
+        def cleanup_plugin_runtime_state(
+            owner_id: str | None, mod_name: str, plugin_dir: str, added_sys_path: bool
+        ) -> None:
+            conn.clear_callbacks_for_owner(owner_id)
+            sys.modules.pop(mod_name, None)
+            if plugin_dir:
+                try:
+                    resolved_dir = Path(plugin_dir).resolve()
+                except OSError:
+                    resolved_dir = None
+                if resolved_dir is not None:
+                    stale_modules: list[str] = []
+                    for name, mod in list(sys.modules.items()):
+                        mod_file = getattr(mod, "__file__", None)
+                        if not isinstance(mod_file, str) or not mod_file:
+                            continue
+                        try:
+                            if Path(mod_file).resolve().is_relative_to(resolved_dir):
+                                stale_modules.append(name)
+                        except OSError:
+                            continue
+                    for name in stale_modules:
+                        sys.modules.pop(name, None)
+                if added_sys_path:
+                    with contextlib.suppress(ValueError):
+                        sys.path.remove(plugin_dir)
 
         def resolve_plugin_target(mod: Any, symbol: str) -> Any:
             if symbol:
@@ -1137,30 +1176,38 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                     _THREAD_STATE.context = ctx_obj
                     _THREAD_STATE.owner_id = owner_id
                     plugin_dir = str(entry_path.parent)
+                    added_sys_path = False
                     if plugin_dir and plugin_dir not in sys.path:
                         sys.path.insert(0, plugin_dir)
+                        added_sys_path = True
                     with plugins_lock:
                         plugin_gen[0] += 1
                         mod_name = f"_turboism_pyplugin_{plugin_gen[0]}"
-                    spec = importlib.util.spec_from_file_location(mod_name, str(entry_path))
-                    if spec is None or spec.loader is None:
-                        raise ImportError(f"Could not load Python plugin module: {entry_path}")
-                    mod = importlib.util.module_from_spec(spec)
-                    sys.modules[mod_name] = mod
-                    spec.loader.exec_module(mod)
-                    target = resolve_plugin_target(mod, entry_symbol)
-                    with plugins_lock:
-                        plugins[plugin_key] = (target, ctx_obj, owner_id)
-                    init_fn = getattr(target, "init", None)
-                    if callable(init_fn):
-                        init_fn(ctx_obj)
+                    try:
+                        spec = importlib.util.spec_from_file_location(mod_name, str(entry_path))
+                        if spec is None or spec.loader is None:
+                            raise ImportError(f"Could not load Python plugin module: {entry_path}")
+                        mod = importlib.util.module_from_spec(spec)
+                        sys.modules[mod_name] = mod
+                        spec.loader.exec_module(mod)
+                        target = resolve_plugin_target(mod, entry_symbol)
+                        with plugins_lock:
+                            plugins[plugin_key] = (target, ctx_obj, owner_id, mod_name, plugin_dir, added_sys_path)
+                        init_fn = getattr(target, "init", None)
+                        if callable(init_fn):
+                            init_fn(ctx_obj)
+                    except BaseException:
+                        with plugins_lock:
+                            plugins.pop(plugin_key, None)
+                        cleanup_plugin_runtime_state(owner_id, mod_name, plugin_dir, added_sys_path)
+                        raise
                     conn.send_frame({"t": "PL_RES", "id": req_id, "ok": True})
                 elif ftype == "PL_ENABLE":
                     with plugins_lock:
                         entry = plugins.get(plugin_key)
                     if entry is None:
                         raise RuntimeError(f"Python plugin is not initialized: {plugin_key}")
-                    target, ctx_obj, owner_id = entry
+                    target, ctx_obj, owner_id, _mod_name, _plugin_dir, _added_sys_path = entry
                     _THREAD_STATE.context = ctx_obj
                     _THREAD_STATE.owner_id = owner_id
                     enable_fn = getattr(target, "enable", None)
@@ -1171,7 +1218,7 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                     with plugins_lock:
                         entry = plugins.get(plugin_key)
                     if entry is not None:
-                        target, ctx_obj, owner_id = entry
+                        target, ctx_obj, owner_id, _mod_name, _plugin_dir, _added_sys_path = entry
                         _THREAD_STATE.context = ctx_obj
                         _THREAD_STATE.owner_id = owner_id
                         disable_fn = getattr(target, "disable", None)
@@ -1182,12 +1229,15 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                     with plugins_lock:
                         entry = plugins.pop(plugin_key, None)
                     if entry is not None:
-                        target, ctx_obj, owner_id = entry
+                        target, ctx_obj, owner_id, mod_name, plugin_dir, added_sys_path = entry
                         _THREAD_STATE.context = ctx_obj
                         _THREAD_STATE.owner_id = owner_id
-                        shutdown_fn = getattr(target, "shutdown", None)
-                        if callable(shutdown_fn):
-                            shutdown_fn()
+                        try:
+                            shutdown_fn = getattr(target, "shutdown", None)
+                            if callable(shutdown_fn):
+                                shutdown_fn()
+                        finally:
+                            cleanup_plugin_runtime_state(owner_id, mod_name, plugin_dir, added_sys_path)
                     conn.send_frame({"t": "PL_RES", "id": req_id, "ok": True})
             except SdkException as sdk_err:
                 conn.send_frame(
