@@ -57,8 +57,7 @@ public final class PluginHotReloadCoordinator {
      * @return {@code true} only when all safety assertions hold
      */
     public boolean isHotReloadSafe(final Path jarPath) {
-        if (jarPath == null
-                || (!Files.isRegularFile(jarPath, LinkOption.NOFOLLOW_LINKS) && !isPythonPluginDir(jarPath))) {
+        if (jarPath == null || !isSupportedPluginArtifact(jarPath)) {
             return false;
         }
         final List<LocalPluginRuntime.PluginFailure> failures = new ArrayList<>();
@@ -119,8 +118,7 @@ public final class PluginHotReloadCoordinator {
      * @return the hot-load outcome
      */
     public synchronized HotReloadResult hotLoad(final Path jarPath) {
-        if (jarPath == null
-                || (!Files.isRegularFile(jarPath, LinkOption.NOFOLLOW_LINKS) && !isPythonPluginDir(jarPath))) {
+        if (jarPath == null || !isSupportedPluginArtifact(jarPath)) {
             return HotReloadResult.rejected("HOT_RELOAD_UNSAFE", "Plugin is not admitted for hot loading.");
         }
         final List<LocalPluginRuntime.PluginFailure> failures = new ArrayList<>();
@@ -180,22 +178,48 @@ public final class PluginHotReloadCoordinator {
     }
 
     /**
+     * Unloads a plugin whose out-of-process worker terminated unexpectedly, bypassing hot-reload
+     * admission gating so crashed non-hot-reloadable Python plugins are still cleaned up.
+     *
+     * @param pluginId unique plugin identifier
+     * @return the unload outcome
+     */
+    synchronized HotReloadResult unloadCrashedPlugin(final String pluginId) {
+        if (pluginId == null || CORE_ID.equals(pluginId)) {
+            return HotReloadResult.rejected("CORE_PROTECTED", "Turboism core cannot be unloaded.");
+        }
+        final LocalPluginRuntime.LoadedPlugin live = findLoaded(pluginId).orElse(null);
+        if (live == null) {
+            return HotReloadResult.success();
+        }
+        shutdown.fence(List.of(live));
+        loaded.remove(live);
+        final LocalPluginRuntime.LoadedPluginSummary summary = shutdown.unloadOne(live);
+        if (!"SUCCEEDED".equals(summary.unloadState())) {
+            log.warn(pluginId, "Plugin lifecycle: crashed plugin unload finished with state=" + summary.unloadState());
+            return HotReloadResult.failed("UNLOAD_FAILED", "Plugin unload failed: " + summary.unloadState());
+        }
+        log.warn(pluginId, "Plugin lifecycle: crashed plugin unloaded cleanly");
+        return HotReloadResult.success();
+    }
+
+    /**
      * Unloads the existing generation, loads the new generation, and rolls back on failure.
      *
      * @param pluginId unique plugin identifier
-     * @param newJarPath path to the replacement JAR
-     * @param rollbackJarPath path to the existing JAR used for rollback if the replacement fails
+     * @param newJarPath path to the replacement JAR or Python plugin directory
+     * @param rollbackJarPath path to the existing JAR or Python plugin directory used for rollback if the replacement fails
      * @return the reload outcome
      */
     public synchronized HotReloadResult hotReload(
             final String pluginId, final Path newJarPath, final Path rollbackJarPath) {
-        if (newJarPath == null || !Files.isRegularFile(newJarPath, LinkOption.NOFOLLOW_LINKS)) {
-            return HotReloadResult.rejected("HOT_RELOAD_UNSAFE", "Replacement JAR is not admitted for hot reload.");
+        if (newJarPath == null || !isSupportedPluginArtifact(newJarPath)) {
+            return HotReloadResult.rejected("HOT_RELOAD_UNSAFE", "Replacement plugin is not admitted for hot reload.");
         }
         final List<LocalPluginRuntime.PluginFailure> candidateFailures = new ArrayList<>();
         final PreviewPluginCandidate candidate = discovery.readCandidate(newJarPath, candidateFailures);
         if (candidate == null || !isHotReloadSafe(candidate.descriptor(), newJarPath)) {
-            return HotReloadResult.rejected("HOT_RELOAD_UNSAFE", "Replacement JAR is not admitted for hot reload.");
+            return HotReloadResult.rejected("HOT_RELOAD_UNSAFE", "Replacement plugin is not admitted for hot reload.");
         }
         if (!pluginId.equals(candidate.descriptor().id())) {
             return HotReloadResult.rejected("HOT_RELOAD_UNSAFE", "Replacement plugin ID does not match.");
@@ -237,7 +261,7 @@ public final class PluginHotReloadCoordinator {
         // counts once the previous generation actually loaded again: a discarded or null load
         // result means the plugin is now stopped, so reporting it as rolled back would hide the
         // fact that nothing is running.
-        if (rollbackJarPath != null && Files.isRegularFile(rollbackJarPath, LinkOption.NOFOLLOW_LINKS)) {
+        if (rollbackJarPath != null && isSupportedPluginArtifact(rollbackJarPath)) {
             final List<LocalPluginRuntime.PluginFailure> rollbackFailures = new ArrayList<>();
             final PreviewPluginCandidate rollbackCandidate = discovery.readCandidate(rollbackJarPath, rollbackFailures);
             if (rollbackCandidate != null
@@ -273,6 +297,28 @@ public final class PluginHotReloadCoordinator {
      */
     public synchronized HotReloadResult hotReplace(
             final String pluginId, final Path stagedJar, final Path installedJar) {
+        if (stagedJar == null || installedJar == null || !isSupportedPluginArtifact(stagedJar)) {
+            return HotReloadResult.rejected("HOT_RELOAD_UNSAFE", "Replacement plugin is not admitted.");
+        }
+        final Path normalizedStaged = stagedJar.toAbsolutePath().normalize();
+        final Path normalizedInstalled = installedJar.toAbsolutePath().normalize();
+        if (normalizedStaged.equals(normalizedInstalled)) {
+            return HotReloadResult.rejected(
+                    "HOT_RELOAD_UNSAFE", "Replacement plugin path must be distinct from the installed path.");
+        }
+        final boolean stagedIsPythonDir = isPythonPluginDir(stagedJar);
+        final boolean installedIsPythonDir = isPythonPluginDir(installedJar);
+        if (stagedIsPythonDir != installedIsPythonDir) {
+            return HotReloadResult.rejected(
+                    "HOT_RELOAD_UNSAFE", "Replacement plugin artifact type does not match installed plugin.");
+        }
+        if (stagedIsPythonDir) {
+            try {
+                dev.turboism.update.UpdateFileSupport.validateDirectoryTreeNoSymlinks(stagedJar);
+            } catch (IOException rejectedLink) {
+                return HotReloadResult.rejected("HOT_RELOAD_UNSAFE", rejectedLink.getMessage());
+            }
+        }
         final List<LocalPluginRuntime.PluginFailure> failures = new ArrayList<>();
         final PreviewPluginCandidate candidate = discovery.readCandidate(stagedJar, failures);
         if (candidate == null
@@ -288,10 +334,7 @@ public final class PluginHotReloadCoordinator {
             return HotReloadResult.rejected("PLUGIN_NOT_LOADED", "Update requires an active plugin generation.");
         }
         if (!isHotReloadSafe(live.runtime().descriptor(), live.jar())
-                || !live.jar()
-                        .toAbsolutePath()
-                        .normalize()
-                        .equals(installedJar.toAbsolutePath().normalize())) {
+                || !live.jar().toAbsolutePath().normalize().equals(normalizedInstalled)) {
             return HotReloadResult.rejected("ACTIVE_GENERATION_UNSAFE", "Active generation cannot be replaced.");
         }
         if (hasActiveDependents(pluginId) || !dependenciesSatisfied(candidate.descriptor())) {
@@ -299,8 +342,13 @@ public final class PluginHotReloadCoordinator {
         }
         Path backup = null;
         try {
-            backup = Files.createTempFile(stagedJar.toAbsolutePath().getParent(), ".backup-", ".jar");
-            Files.copy(installedJar, backup, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            if (stagedIsPythonDir) {
+                backup = Files.createTempDirectory(normalizedStaged.getParent(), ".backup-");
+                dev.turboism.update.UpdateFileSupport.copyDirectoryTreeRejectingSymlinks(installedJar, backup);
+            } else {
+                backup = Files.createTempFile(normalizedStaged.getParent(), ".backup-", ".jar");
+                Files.copy(installedJar, backup, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            }
         } catch (IOException failure) {
             deleteBackup(backup);
             return HotReloadResult.failed("BACKUP_FAILED", "Could not preserve the installed plugin.");
@@ -312,7 +360,11 @@ public final class PluginHotReloadCoordinator {
         }
         boolean replaced = false;
         try {
-            dev.turboism.update.UpdateFileSupport.copyAtomic(stagedJar, installedJar);
+            if (stagedIsPythonDir) {
+                dev.turboism.update.UpdateFileSupport.replaceDirectoryAtomic(stagedJar, installedJar);
+            } else {
+                dev.turboism.update.UpdateFileSupport.copyAtomic(stagedJar, installedJar);
+            }
             replaced = true;
             final HotReloadResult applied = hotLoad(installedJar);
             if (applied.succeeded()) {
@@ -323,7 +375,13 @@ public final class PluginHotReloadCoordinator {
             log.warn(pluginId, "Plugin replacement failed; restoring installed generation: " + failure.getMessage());
         }
         try {
-            if (replaced) dev.turboism.update.UpdateFileSupport.copyAtomic(backup, installedJar);
+            if (replaced) {
+                if (stagedIsPythonDir) {
+                    dev.turboism.update.UpdateFileSupport.replaceDirectoryAtomic(backup, installedJar);
+                } else {
+                    dev.turboism.update.UpdateFileSupport.copyAtomic(backup, installedJar);
+                }
+            }
             final HotReloadResult restored = hotLoad(installedJar);
             if (restored.succeeded()) {
                 deleteBackup(backup);
@@ -340,7 +398,11 @@ public final class PluginHotReloadCoordinator {
     private void deleteBackup(final Path backup) {
         if (backup == null) return;
         try {
-            Files.deleteIfExists(backup);
+            if (Files.isDirectory(backup, LinkOption.NOFOLLOW_LINKS)) {
+                dev.turboism.update.UpdateFileSupport.deleteDirectoryTree(backup);
+            } else {
+                Files.deleteIfExists(backup);
+            }
         } catch (IOException failure) {
             log.warn("plugin-updates", "Plugin backup cleanup failed: " + backup);
         }
@@ -444,6 +506,10 @@ public final class PluginHotReloadCoordinator {
         public static HotReloadResult rejected(final String code, final String message) {
             return new HotReloadResult(false, false, code, message);
         }
+    }
+
+    private static boolean isSupportedPluginArtifact(final Path path) {
+        return Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) || isPythonPluginDir(path);
     }
 
     private static boolean isPythonPluginDir(final Path path) {
