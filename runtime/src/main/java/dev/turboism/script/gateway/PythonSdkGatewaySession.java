@@ -1,10 +1,14 @@
 package dev.turboism.script.gateway;
 
+import dev.turboism.core.event.PluginEventBus;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.script.shm.SharedMemoryArena;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionResult;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionService;
+import dev.turboism.sdk.event.CancellableEvent;
+import dev.turboism.sdk.event.EventBus;
+import dev.turboism.sdk.event.EventPriority;
 import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.permission.PluginPermission;
@@ -17,6 +21,8 @@ import java.io.InputStream;
 import java.io.Reader;
 import java.io.StringReader;
 import java.lang.reflect.Array;
+import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -27,6 +33,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -37,15 +44,20 @@ import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.OptionalInt;
 import java.util.Set;
+import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 import javax.swing.SwingUtilities;
 
 /**
@@ -86,6 +98,9 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
     /** Default bounded timeout for a synchronous Java-to-Python callback round-trip. */
     public static final Duration DEFAULT_CALLBACK_TIMEOUT = Duration.ofSeconds(10);
 
+    /** Strict short timeout for synchronous Java-to-Python callbacks invoked on the Swing EDT. */
+    public static final Duration DEFAULT_EDT_CALLBACK_TIMEOUT = Duration.ofMillis(250);
+
     /** Maximum operations allowed inside a single deferred-commit transaction batch. */
     public static final int MAX_TRANSACTION_BATCH_OPS = 16_384;
 
@@ -93,8 +108,9 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
     private static final String CUBISM_SDK_PACKAGE_PREFIX = "dev.turboism.sdk.cubism.";
     private static final String UI_SDK_PACKAGE_PREFIX = "dev.turboism.sdk.ui.";
     private static final String MENU_SDK_PACKAGE_PREFIX = "dev.turboism.sdk.menu.";
+    private static final Runnable WAKEUP_SENTINEL = () -> {};
     private static final Set<String> RESERVED_WIRE_TAGS =
-            Set.of("$h", "$t", "$e", "$r", "$cls", "$cb", "$shm", "$arr", "$err", "$map", "$tx_ref", "$fut");
+            Set.of("$h", "$t", "$e", "$r", "$cls", "$cb", "$cbm", "$shm", "$arr", "$err", "$map", "$tx_ref", "$fut");
 
     private final String ownerId;
     private final PluginContext effectiveContext;
@@ -106,8 +122,11 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
     private final CallbackSender callbackSender;
     private final Duration uiTimeout;
     private final Duration callbackTimeout;
+    private final Duration edtCallbackTimeout;
     private final long rootContextHandleId;
     private final ThreadLocal<Boolean> activeUiTurn = ThreadLocal.withInitial(() -> Boolean.FALSE);
+    private final AtomicInteger activeEdtCallbacks = new AtomicInteger(0);
+    private final CopyOnWriteArrayList<SyncCallbackTurn> activeSyncTurns = new CopyOnWriteArrayList<>();
 
     /** Reverse callback sink used to push asynchronous or synchronous callback frames to the Python worker. */
     @FunctionalInterface
@@ -120,6 +139,23 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
          * @param wireArgs serialized wire arguments
          */
         void sendAsyncCallback(int callbackId, long rootContextHandleId, List<Object> wireArgs);
+
+        /**
+         * Dispatches a reverse callback invocation asynchronously to the Python worker with an
+         * optional target method name for multi-method interface dispatch.
+         *
+         * @param callbackId Python-registered callback identifier
+         * @param methodName optional target method name for multi-method proxies, or {@code null}
+         * @param rootContextHandleId root {@link PluginContext} handle ID for thread binding
+         * @param wireArgs serialized wire arguments
+         */
+        default void sendAsyncCallback(
+                final int callbackId,
+                final String methodName,
+                final long rootContextHandleId,
+                final List<Object> wireArgs) {
+            sendAsyncCallback(callbackId, rootContextHandleId, wireArgs);
+        }
 
         /**
          * Dispatches a reverse callback invocation synchronously to the Python worker and waits
@@ -139,6 +175,49 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                 final Duration timeout)
                 throws Exception {
             throw new UnsupportedOperationException("Synchronous Python callbacks are not supported");
+        }
+
+        /**
+         * Dispatches a reverse callback invocation synchronously with an optional method name and
+         * waits up to {@code timeout} for the correlated {@code CBR} response.
+         *
+         * @param callbackId Python-registered callback identifier
+         * @param methodName optional target method name for multi-method proxies, or {@code null}
+         * @param rootContextHandleId root {@link PluginContext} handle ID for thread binding
+         * @param wireArgs serialized wire arguments
+         * @param timeout strict per-call wait timeout
+         * @return raw wire return value from Python
+         * @throws Exception if the callback fails, times out, or the worker disconnects
+         */
+        default Object sendSyncCallback(
+                final int callbackId,
+                final String methodName,
+                final long rootContextHandleId,
+                final List<Object> wireArgs,
+                final Duration timeout)
+                throws Exception {
+            return sendSyncCallback(callbackId, rootContextHandleId, wireArgs, timeout);
+        }
+
+        /**
+         * Starts a synchronous callback round-trip without blocking the calling thread, returning a
+         * future completed when the correlated {@code CBR} frame arrives. Returns {@code null} when
+         * the sender only implements blocking {@link #sendSyncCallback}.
+         *
+         * @param callbackId Python-registered callback identifier
+         * @param methodName optional target method name for multi-method proxies, or {@code null}
+         * @param rootContextHandleId root {@link PluginContext} handle ID for thread binding
+         * @param wireArgs serialized wire arguments
+         * @param timeout strict per-call wait timeout
+         * @return future completed with the raw wire return value, or {@code null} if unsupported
+         */
+        default CompletableFuture<Object> startSyncCallback(
+                final int callbackId,
+                final String methodName,
+                final long rootContextHandleId,
+                final List<Object> wireArgs,
+                final Duration timeout) {
+            return null;
         }
 
         /**
@@ -229,6 +308,9 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         if (callbackTimeout.isZero() || callbackTimeout.isNegative()) {
             throw new IllegalArgumentException("callbackTimeout must be positive");
         }
+        this.edtCallbackTimeout = callbackTimeout.compareTo(DEFAULT_EDT_CALLBACK_TIMEOUT) < 0
+                ? callbackTimeout
+                : DEFAULT_EDT_CALLBACK_TIMEOUT;
         final Set<String> callerGranted = new LinkedHashSet<>();
         for (PluginPermission p : callerContext.permissions()) {
             callerGranted.add(p.id());
@@ -283,10 +365,15 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
     public Object handleInvoke(final int methodId, final Long handleId, final List<?> wireArgs) throws Exception {
         final Object receiver = handleId == null ? null : handles.resolve(ownerId, handleId);
         final Object[] args = wireArgs == null ? new Object[0] : wireArgs.toArray();
-        checkReceiverPermissions(receiver, dispatcher.memberName(methodId), args.length);
+        final String member = dispatcher.memberName(methodId);
+        checkReceiverPermissions(receiver, member, args.length);
         final Callable<Object> call = () -> dispatcher.invoke(methodId, receiver, args, this);
         final Object raw;
-        if (dispatcher.requiresUiThread(methodId) && !Boolean.TRUE.equals(activeUiTurn.get())) {
+        final SyncCallbackTurn scopedTurn = findScopedEventTurn(receiver);
+        if (scopedTurn != null) {
+            raw = scopedTurn.executeOnOwnerThread(call, callbackTimeout);
+        } else if (dispatcher.requiresUiThread(methodId) && !Boolean.TRUE.equals(activeUiTurn.get())) {
+            rejectIfEdtCallbackActive(member);
             raw = runOnUiThread(receiver, call);
         } else {
             raw = call.call();
@@ -321,6 +408,7 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
      * @return serialized wire return value
      * @throws Exception if overload resolution, permission checks, or invocation fail
      */
+    @SuppressWarnings({"unchecked", "rawtypes"})
     public Object handleOverload(
             final String ownerBinaryName, final String memberName, final Long handleId, final List<?> wireArgs)
             throws Exception {
@@ -329,6 +417,19 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         final Object receiver = handleId == null ? null : handles.resolve(ownerId, handleId);
         final Object[] args = wireArgs == null ? new Object[0] : wireArgs.toArray();
         checkReceiverPermissions(receiver, memberName, args.length);
+        if (receiver instanceof EventBus bus && "subscribe".equals(memberName) && args.length == 3) {
+            final Class<?> rawEventType = fromWire(args[0], Class.class);
+            if (!EventBus.TurboismEvent.class.isAssignableFrom(rawEventType)) {
+                throw new IllegalArgumentException(
+                        "Event type must implement TurboismEvent: " + rawEventType.getName());
+            }
+            final EventPriority priority = fromWire(args[1], EventPriority.class);
+            final Consumer listener = fromWire(args[2], Consumer.class);
+            final Registration reg = bus instanceof PluginEventBus pluginBus
+                    ? pluginBus.subscribe((Class) rawEventType, priority, listener)
+                    : bus.subscribe((Class) rawEventType, listener);
+            return toWire(reg);
+        }
         final int methodId = resolveTargetMethodId(ownerBinaryName, memberName, receiver, args);
         if (methodId >= 0) {
             return handleInvoke(methodId, handleId, wireArgs);
@@ -339,6 +440,7 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                 return null;
             };
             if (requiresUiThreadForClose(receiver) && !Boolean.TRUE.equals(activeUiTurn.get())) {
+                rejectIfEdtCallbackActive(memberName);
                 return runOnUiThread(receiver, closeCall);
             }
             return closeCall.call();
@@ -378,6 +480,7 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                     "Transaction batch exceeds " + MAX_TRANSACTION_BATCH_OPS + " operations");
         }
         requirePermission(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE);
+        rejectIfEdtCallbackActive("authoringTransaction");
         return runOnUiThread(null, () -> {
             final AuthoringTransactionService txService = resolveAuthoringTransactionService();
             final AuthoringTransactionResult<List<Object>> txResult =
@@ -795,8 +898,19 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                 final Object rec = dispatcher.decodeValueType(rtype, map.get("f"), this);
                 return targetType.cast(rec);
             }
+            if (map.get("$cbm") instanceof Map<?, ?> rawMethodMap && targetType.isInterface()) {
+                final Map<String, Integer> methodMap = new LinkedHashMap<>();
+                for (Map.Entry<?, ?> entry : rawMethodMap.entrySet()) {
+                    if (entry.getKey() != null && entry.getValue() instanceof Number cid) {
+                        methodMap.put(String.valueOf(entry.getKey()), cid.intValue());
+                    }
+                }
+                final boolean syncMarked = Boolean.TRUE.equals(map.get("sync"));
+                return (T) createMultiMethodCallbackProxy(targetType, Map.copyOf(methodMap), syncMarked);
+            }
             if (map.get("$cb") instanceof Number cbId && targetType.isInterface()) {
-                return (T) createCallbackProxy(targetType, cbId.intValue());
+                final boolean syncMarked = Boolean.TRUE.equals(map.get("sync"));
+                return (T) createCallbackProxy(targetType, cbId.intValue(), syncMarked);
             }
             if (targetType.isRecord()) {
                 return targetType.cast(dispatcher.decodeValueType(targetType.getName(), map, this));
@@ -1235,7 +1349,7 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                     return -1;
                 }
             }
-            if (map.get("$cb") != null && targetType.isInterface()) {
+            if ((map.get("$cb") != null || map.get("$cbm") != null) && targetType.isInterface()) {
                 return 8;
             }
             if (map.get("$cls") != null && targetType == Class.class) {
@@ -1294,6 +1408,31 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         return -1;
     }
 
+    /**
+     * Dispatches a declared {@link dev.turboism.sdk.cubism.CubismPlugin} hook method to Python
+     * using this session's wire codecs and bounded EDT-safe callback dispatch.
+     *
+     * @param method Java hook interface method being invoked
+     * @param callbackId Python-registered callback identifier for the declared hook
+     * @param methodArgs Java hook invocation arguments
+     * @return decoded hook return value, or {@code null} for {@code void} hooks
+     * @throws Exception if synchronous dispatch fails, times out, or the worker disconnects
+     */
+    public Object invokeHookCallback(final Method method, final int callbackId, final Object[] methodArgs)
+            throws Exception {
+        final List<Object> encodedArgs = encodeArgs(methodArgs);
+        final Class<?> returnType = method.getReturnType();
+        final boolean isVoid = returnType == void.class || returnType == Void.class;
+        final boolean sync = !isVoid || method.getName().startsWith("before");
+        if (!sync) {
+            callbackSender.sendAsyncCallback(callbackId, method.getName(), rootContextHandleId, encodedArgs);
+            return null;
+        }
+        final Object wireResult = dispatchSyncCallback(
+                method.getDeclaringClass(), method, callbackId, method.getName(), methodArgs, encodedArgs);
+        return isVoid ? null : fromWire(wireResult, returnType);
+    }
+
     private static boolean isWireTagMap(final Map<?, ?> map) {
         for (Object key : map.keySet()) {
             if (key instanceof String s && RESERVED_WIRE_TAGS.contains(s)) {
@@ -1303,47 +1442,307 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         return false;
     }
 
-    private Object createCallbackProxy(final Class<?> interfaceType, final int callbackId) {
+    private Object createCallbackProxy(final Class<?> interfaceType, final int callbackId, final boolean syncMarked) {
         return Proxy.newProxyInstance(
                 interfaceType.getClassLoader(), new Class<?>[] {interfaceType}, (proxy, method, methodArgs) -> {
                     if (method.getDeclaringClass() == Object.class) {
-                        return switch (method.getName()) {
-                            case "toString" ->
-                                "PythonCallbackProxy[" + interfaceType.getSimpleName() + "#" + callbackId + "]";
-                            case "hashCode" -> System.identityHashCode(proxy);
-                            case "equals" ->
-                                proxy == (methodArgs != null && methodArgs.length > 0 ? methodArgs[0] : null);
-                            default -> null;
-                        };
+                        return handleObjectMethod(
+                                proxy,
+                                method,
+                                methodArgs,
+                                "PythonCallbackProxy[" + interfaceType.getSimpleName() + "#" + callbackId + "]");
                     }
-                    final List<Object> encodedArgs = new ArrayList<>(methodArgs == null ? 0 : methodArgs.length);
-                    if (methodArgs != null) {
-                        for (Object a : methodArgs) {
-                            encodedArgs.add(toWire(a));
+                    return invokeProxyMethod(
+                            interfaceType, method, callbackId, method.getName(), methodArgs, syncMarked);
+                });
+    }
+
+    private Object createMultiMethodCallbackProxy(
+            final Class<?> interfaceType, final Map<String, Integer> methodMap, final boolean syncMarked) {
+        return Proxy.newProxyInstance(
+                interfaceType.getClassLoader(), new Class<?>[] {interfaceType}, (proxy, method, methodArgs) -> {
+                    if (method.getDeclaringClass() == Object.class) {
+                        return handleObjectMethod(
+                                proxy,
+                                method,
+                                methodArgs,
+                                "PythonMultiCallbackProxy[" + interfaceType.getSimpleName() + methodMap.keySet() + "]");
+                    }
+                    Integer cbId = methodMap.get(method.getName());
+                    if (cbId == null) {
+                        cbId = methodMap.get(camelToSnake(method.getName()));
+                    }
+                    if (cbId == null) {
+                        if (method.isDefault()) {
+                            return InvocationHandler.invokeDefault(proxy, method, methodArgs);
                         }
-                    }
-                    final Class<?> returnType = method.getReturnType();
-                    if (returnType == void.class || returnType == Void.class) {
-                        callbackSender.sendAsyncCallback(callbackId, rootContextHandleId, encodedArgs);
-                        return null;
-                    }
-                    if (SwingUtilities.isEventDispatchThread()) {
-                        throw new IllegalStateException("Synchronous Python callback cannot block the Swing EDT: "
+                        throw new UnsupportedOperationException("Python callback object for "
                                 + interfaceType.getSimpleName()
-                                + "#"
+                                + " does not implement method "
                                 + method.getName());
                     }
-                    try {
-                        final Object wireResult = callbackSender.sendSyncCallback(
-                                callbackId, rootContextHandleId, encodedArgs, callbackTimeout);
-                        return fromWire(wireResult, returnType);
-                    } catch (RuntimeException runtime) {
-                        throw runtime;
-                    } catch (Exception failure) {
-                        throw new IllegalStateException(
-                                "Synchronous Python callback failed: " + failure.getMessage(), failure);
-                    }
+                    return invokeProxyMethod(interfaceType, method, cbId, method.getName(), methodArgs, syncMarked);
                 });
+    }
+
+    private Object invokeProxyMethod(
+            final Class<?> interfaceType,
+            final Method method,
+            final int callbackId,
+            final String methodName,
+            final Object[] methodArgs,
+            final boolean syncMarked)
+            throws Exception {
+        final List<Object> encodedArgs = encodeArgs(methodArgs);
+        final Class<?> returnType = method.getReturnType();
+        final boolean isVoid = returnType == void.class || returnType == Void.class;
+        if (isVoid && !syncMarked && !isSynchronousVoidInvocation(method, methodArgs)) {
+            callbackSender.sendAsyncCallback(callbackId, methodName, rootContextHandleId, encodedArgs);
+            return null;
+        }
+        final Object wireResult =
+                dispatchSyncCallback(interfaceType, method, callbackId, methodName, methodArgs, encodedArgs);
+        return isVoid ? null : fromWire(wireResult, returnType);
+    }
+
+    private Object dispatchSyncCallback(
+            final Class<?> interfaceType,
+            final Method method,
+            final int callbackId,
+            final String methodName,
+            final Object[] rawArgs,
+            final List<Object> encodedArgs) {
+        final boolean onEdt = SwingUtilities.isEventDispatchThread();
+        if (onEdt && activeEdtCallbacks.get() > 0) {
+            throw new IllegalStateException("Reentrant synchronous Python callback on Swing EDT is not permitted: "
+                    + interfaceType.getSimpleName()
+                    + "#"
+                    + method.getName());
+        }
+        final Duration effectiveTimeout = onEdt ? edtCallbackTimeout : callbackTimeout;
+        final Set<Object> scopedEvents = collectEventArguments(rawArgs);
+        final SyncCallbackTurn turn = new SyncCallbackTurn(Thread.currentThread(), scopedEvents);
+        if (onEdt) {
+            activeEdtCallbacks.incrementAndGet();
+        }
+        activeSyncTurns.add(turn);
+        try {
+            final CompletableFuture<Object> asyncFuture = callbackSender.startSyncCallback(
+                    callbackId, methodName, rootContextHandleId, encodedArgs, effectiveTimeout);
+            if (asyncFuture != null) {
+                return turn.awaitWithPump(asyncFuture, effectiveTimeout, callbackId);
+            }
+            return callbackSender.sendSyncCallback(
+                    callbackId, methodName, rootContextHandleId, encodedArgs, effectiveTimeout);
+        } catch (RuntimeException runtime) {
+            throw runtime;
+        } catch (Exception failure) {
+            throw new IllegalStateException("Synchronous Python callback failed: " + failure.getMessage(), failure);
+        } finally {
+            activeSyncTurns.remove(turn);
+            turn.close();
+            if (onEdt) {
+                activeEdtCallbacks.decrementAndGet();
+            }
+        }
+    }
+
+    private List<Object> encodeArgs(final Object[] methodArgs) throws Exception {
+        final List<Object> encodedArgs = new ArrayList<>(methodArgs == null ? 0 : methodArgs.length);
+        if (methodArgs != null) {
+            for (Object a : methodArgs) {
+                encodedArgs.add(toWire(a));
+            }
+        }
+        return encodedArgs;
+    }
+
+    private static Object handleObjectMethod(
+            final Object proxy, final Method method, final Object[] methodArgs, final String toStringLabel) {
+        return switch (method.getName()) {
+            case "toString" -> toStringLabel;
+            case "hashCode" -> System.identityHashCode(proxy);
+            case "equals" -> proxy == (methodArgs != null && methodArgs.length > 0 ? methodArgs[0] : null);
+            default -> null;
+        };
+    }
+
+    private static boolean isSynchronousVoidInvocation(final Method method, final Object[] methodArgs) {
+        for (Class<?> paramType : method.getParameterTypes()) {
+            if (isSynchronousEventType(paramType)) {
+                return true;
+            }
+        }
+        if (methodArgs != null) {
+            for (Object arg : methodArgs) {
+                if (arg instanceof CancellableEvent) {
+                    return true;
+                }
+                if (arg instanceof EventBus.TurboismEvent && isBeforeEventType(arg.getClass())) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean isSynchronousEventType(final Class<?> type) {
+        if (CancellableEvent.class.isAssignableFrom(type)) {
+            return true;
+        }
+        return EventBus.TurboismEvent.class.isAssignableFrom(type) && isBeforeEventType(type);
+    }
+
+    private static boolean isBeforeEventType(final Class<?> type) {
+        final String simple = type.getSimpleName();
+        if ("Before".equals(simple) || simple.endsWith("Before")) {
+            return true;
+        }
+        for (Class<?> iface : type.getInterfaces()) {
+            final String ifaceSimple = iface.getSimpleName();
+            if ("Before".equals(ifaceSimple) || ifaceSimple.endsWith("Before")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static Set<Object> collectEventArguments(final Object[] rawArgs) {
+        if (rawArgs == null || rawArgs.length == 0) {
+            return Set.of();
+        }
+        Set<Object> events = null;
+        for (Object arg : rawArgs) {
+            if (arg instanceof EventBus.TurboismEvent) {
+                if (events == null) {
+                    events = Collections.newSetFromMap(new IdentityHashMap<>());
+                }
+                events.add(arg);
+            }
+        }
+        return events == null ? Set.of() : events;
+    }
+
+    private SyncCallbackTurn findScopedEventTurn(final Object receiver) {
+        if (!(receiver instanceof EventBus.TurboismEvent)) {
+            return null;
+        }
+        for (SyncCallbackTurn turn : activeSyncTurns) {
+            if (turn.ownsEvent(receiver)) {
+                return turn;
+            }
+        }
+        return null;
+    }
+
+    private void rejectIfEdtCallbackActive(final String memberName) {
+        if (activeEdtCallbacks.get() > 0) {
+            throw new IllegalStateException(
+                    "Nested EDT-bound host RPC is not permitted during an active Swing EDT Python callback: "
+                            + memberName);
+        }
+    }
+
+    private static String camelToSnake(final String name) {
+        final StringBuilder sb = new StringBuilder(name.length() + 4);
+        for (int i = 0; i < name.length(); i++) {
+            final char c = name.charAt(i);
+            if (Character.isUpperCase(c)) {
+                if (i > 0) {
+                    sb.append('_');
+                }
+                sb.append(Character.toLowerCase(c));
+            } else {
+                sb.append(c);
+            }
+        }
+        return sb.toString();
+    }
+
+    private static final class SyncCallbackTurn {
+        private final Thread ownerThread;
+        private final Set<Object> scopedEvents;
+        private final BlockingQueue<Runnable> pumpQueue = new LinkedBlockingQueue<>();
+        private final AtomicBoolean closed = new AtomicBoolean(false);
+
+        private SyncCallbackTurn(final Thread ownerThread, final Set<Object> scopedEvents) {
+            this.ownerThread = ownerThread;
+            this.scopedEvents = scopedEvents;
+        }
+
+        private boolean ownsEvent(final Object receiver) {
+            return !closed.get() && scopedEvents.contains(receiver);
+        }
+
+        private Object executeOnOwnerThread(final Callable<Object> task, final Duration timeout) throws Exception {
+            if (Thread.currentThread() == ownerThread) {
+                return task.call();
+            }
+            final CompletableFuture<Object> result = new CompletableFuture<>();
+            if (closed.get()) {
+                throw new IllegalStateException("Callback scope is already closed");
+            }
+            pumpQueue.offer(() -> {
+                try {
+                    result.complete(task.call());
+                } catch (Throwable failure) {
+                    FatalErrors.rethrowIfFatal(failure);
+                    result.completeExceptionally(failure);
+                }
+            });
+            try {
+                return result.get(timeout.toMillis(), TimeUnit.MILLISECONDS);
+            } catch (ExecutionException exec) {
+                final Throwable cause = exec.getCause();
+                if (cause instanceof Exception ex) {
+                    throw ex;
+                }
+                throw FatalErrors.propagate(cause);
+            }
+        }
+
+        private Object awaitWithPump(
+                final CompletableFuture<Object> callbackFuture, final Duration timeout, final int callbackId)
+                throws Exception {
+            callbackFuture.whenComplete((ignoredVal, ignoredErr) -> pumpQueue.offer(WAKEUP_SENTINEL));
+            final long deadlineNanos = System.nanoTime() + timeout.toNanos();
+            while (!callbackFuture.isDone()) {
+                final long remainingNanos = deadlineNanos - System.nanoTime();
+                if (remainingNanos <= 0L) {
+                    throw new IllegalStateException(
+                            "Python callback timed out after " + timeout.toMillis() + "ms (callbackId=" + callbackId
+                                    + ")",
+                            new TimeoutException("Python callback timed out after " + timeout.toMillis() + "ms"));
+                }
+                final Runnable next;
+                try {
+                    next = pumpQueue.poll(remainingNanos, TimeUnit.NANOSECONDS);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException("Interrupted awaiting Python callback " + callbackId, interrupted);
+                }
+                if (next != null && next != WAKEUP_SENTINEL) {
+                    next.run();
+                }
+            }
+            try {
+                return callbackFuture.get();
+            } catch (ExecutionException exec) {
+                final Throwable cause = exec.getCause();
+                if (cause instanceof Exception ex) {
+                    throw ex;
+                }
+                throw FatalErrors.propagate(cause);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("Interrupted awaiting Python callback " + callbackId, interrupted);
+            }
+        }
+
+        private void close() {
+            closed.set(true);
+            pumpQueue.clear();
+        }
     }
 
     private static List<Class<?>> collectPublicSdkTypes(final Class<?> concreteClass) {

@@ -249,6 +249,12 @@ final class GatewayPermissionPolicy {
             return;
         }
 
+        // 2b. Event payloads already authorized and delivered via EventBus/hook delivery.
+        if (receiver instanceof EventBus.TurboismEvent) {
+            enforceEventPayload(receiver, memberName, grantedPermissionIds);
+            return;
+        }
+
         // 3. Remaining Cubism SDK objects (CubismFacade, CubismModel, CubismParameter, etc.).
         final String sdkTypeName = publicSdkTypes.isEmpty()
                 ? Object.class.getName()
@@ -605,6 +611,24 @@ final class GatewayPermissionPolicy {
         if (narrowed) {
             throw new CubismPermissionException(
                     "Narrowed script session denied unmapped UiHostCapabilityService method: " + memberName);
+        }
+    }
+
+    private static void enforceEventPayload(
+            final Object receiver, final String memberName, final Set<String> grantedPermissionIds) {
+        if (memberName == null || memberName.isEmpty()) {
+            return;
+        }
+        final boolean isMutator = memberName.startsWith("set") || memberName.startsWith("replace");
+        if (!isMutator) {
+            return;
+        }
+        final String typeName = receiver.getClass().getName();
+        if (typeName.startsWith(CUBISM_SDK_PACKAGE_PREFIX)) {
+            requireAnyPermission(
+                    grantedPermissionIds,
+                    PermissionIds.TURBOISM_CUBISM_MODEL_INTERCEPT,
+                    PermissionIds.TURBOISM_CUBISM_MODEL_WRITE);
         }
     }
 
