@@ -100,13 +100,26 @@ public final class WarpDeformEditBridge implements AutoCloseable {
             throw new IllegalStateException(ALREADY_INSTALLED_MESSAGE);
         }
         installedProperties = WarpDeformSlotPublication.publish(publishedSlots, SLOT_PREFIX);
-        refreshPreferenceEnabled();
-        activeSlot.set(preferenceEnabled);
-        subtreeBridge.activate();
-        overlayBridge.activate();
-        bezierGridBridge.activate();
-        active.set(true);
-        LIVE_BRIDGES.add(this);
+        boolean activated = false;
+        try {
+            refreshPreferenceEnabled();
+            activeSlot.set(preferenceEnabled);
+            subtreeBridge.activate();
+            overlayBridge.activate();
+            bezierGridBridge.activate();
+            active.set(true);
+            LIVE_BRIDGES.add(this);
+            activated = true;
+        } finally {
+            if (!activated) {
+                subtreeBridge.deactivate();
+                overlayBridge.deactivate();
+                bezierGridBridge.deactivate();
+                activeSlot.set(false);
+                WarpDeformSlotPublication.withdraw(installedProperties, publishedSlots);
+                installedProperties = null;
+            }
+        }
     }
 
     @Override
