@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.objectweb.asm.Opcodes.ACC_PUBLIC;
 import static org.objectweb.asm.Opcodes.ACC_STATIC;
@@ -19,6 +20,7 @@ import static org.objectweb.asm.Opcodes.PUTSTATIC;
 import static org.objectweb.asm.Opcodes.RETURN;
 import static org.objectweb.asm.Opcodes.V17;
 
+import dev.turboism.adapter.cubism.optimization.ExternalMutationVersion;
 import dev.turboism.adapter.cubism.optimization.modelupdate.ModelUpdateSkipBridge;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.lang.reflect.Method;
@@ -260,6 +262,42 @@ class InspectorPropertyBypassTransformerTest {
         } finally {
             System.getProperties().remove(ModelUpdateSkipBridge.MUTATION_VERSION_PROPERTY, mutationVersion);
         }
+    }
+
+    @Test
+    void bridgePublishesAndRefcountsMutationVersionSlotWithoutModelUpdateSkipBridge() {
+        final FakeHost host = new FakeHost();
+        assertNull(System.getProperties().get(ModelUpdateSkipBridge.MUTATION_VERSION_PROPERTY));
+        try (InspectorPropertyBypassBridge bridge = new InspectorPropertyBypassBridge(host)) {
+            bridge.install();
+            final Object slot = System.getProperties().get(ModelUpdateSkipBridge.MUTATION_VERSION_PROPERTY);
+            assertTrue(
+                    slot instanceof AtomicLong,
+                    "InspectorPropertyBypassBridge must publish MUTATION_VERSION_PROPERTY when absent");
+            InspectorPropertyBypassBridge.setConfiguredDefault(true);
+            assertTrue(bridge.shouldBypass("setter"));
+            assertEquals(1L, ((AtomicLong) slot).get());
+            assertEquals(1L, ExternalMutationVersion.read());
+        }
+        assertNull(
+                System.getProperties().get(ModelUpdateSkipBridge.MUTATION_VERSION_PROPERTY),
+                "closing sole InspectorPropertyBypassBridge must clear owned MUTATION_VERSION_PROPERTY slot");
+
+        final AtomicLong otherHolder = ExternalMutationVersion.acquire();
+        try (InspectorPropertyBypassBridge bridge = new InspectorPropertyBypassBridge(host)) {
+            bridge.install();
+            assertSame(otherHolder, System.getProperties().get(ModelUpdateSkipBridge.MUTATION_VERSION_PROPERTY));
+            InspectorPropertyBypassBridge.setConfiguredDefault(true);
+            assertTrue(bridge.shouldBypass("setter"));
+            assertEquals(1L, otherHolder.get());
+        } finally {
+            assertSame(
+                    otherHolder,
+                    System.getProperties().get(ModelUpdateSkipBridge.MUTATION_VERSION_PROPERTY),
+                    "closing InspectorPropertyBypassBridge must keep slot alive while another holder remains");
+            ExternalMutationVersion.release();
+        }
+        assertNull(System.getProperties().get(ModelUpdateSkipBridge.MUTATION_VERSION_PROPERTY));
     }
 
     private static final class FakeHost implements InspectorPropertyBypassBridge.Host {
