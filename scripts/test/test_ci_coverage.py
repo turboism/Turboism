@@ -564,6 +564,9 @@ def check_plugin_version_bump_workflow(root: Path) -> None:
         assert non_plugin_path not in scope_run, (
             f'check-plugin-version-bumps.yml scope step must not force mode=all on non-plugin file {non_plugin_path}'
         )
+    assert '"gradle/gates.txt"' in scope_run and 'non_plugin_gradle_exact' in scope_run, (
+        'check-plugin-version-bumps.yml scope step must exclude verification-only gradle/gates.txt from mode=all'
+    )
 
 
 def check_fast_stable_promotion(workflow: dict) -> None:

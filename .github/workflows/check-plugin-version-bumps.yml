@@ -83,8 +83,15 @@ jobs:
               "sdk/",
               "plugins/shared/",
           )
+          non_plugin_gradle_exact = {
+              "gradle/gates.txt",
+              "gradle/test-skip-allowlist.txt",
+              "gradle/test-zero-executed-allowlist.txt",
+          }
 
           def is_shared(path: str) -> bool:
+              if path in non_plugin_gradle_exact:
+                  return False
               return path in shared_exact or any(path.startswith(prefix) for prefix in shared_prefixes)
 
           parents_proc = subprocess.run(
