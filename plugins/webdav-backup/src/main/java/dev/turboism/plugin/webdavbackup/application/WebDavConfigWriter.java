@@ -196,6 +196,7 @@ public final class WebDavConfigWriter {
         }
     }
 
+    /** Truncates {@code raw} to at most {@code maxLength} characters. */
     public static String clampString(final String raw, final int maxLength) {
         return raw.length() > maxLength ? raw.substring(0, maxLength) : raw;
     }

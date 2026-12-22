@@ -69,8 +69,10 @@ public final class WebDavBackupWindow {
 
     /** Host operations invoked by {@link WebDavBackupWindow}. */
     public interface HostActions {
+        /** Loads the current persisted WebDAV configuration. */
         WebDavConfig loadConfig();
 
+        /** Persists updated WebDAV configuration values and returns whether saving succeeded. */
         boolean saveConfig(
                 boolean enabled,
                 String url,
@@ -82,10 +84,13 @@ public final class WebDavBackupWindow {
                 WebDavConfig.RemoteTrigger remoteTrigger,
                 int timeoutSeconds);
 
+        /** Tests connectivity against the given candidate configuration and delivers the result asynchronously. */
         void testConnection(WebDavConfig candidate, Consumer<ProbeResult> onResult);
 
+        /** Retries uploading the failed sync event identified by {@code eventId}. */
         void retryEvent(long eventId);
 
+        /** Retries all currently failed sync events. */
         void retryAllFailed();
     }
 
