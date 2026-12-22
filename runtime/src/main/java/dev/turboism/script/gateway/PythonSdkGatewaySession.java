@@ -784,7 +784,7 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         if (javaValue instanceof Class<?> cls) {
             return Map.of("$cls", cls.getName());
         }
-        if (javaValue instanceof Enum<?> e) {
+        if (javaValue instanceof Enum<?> e && !isUnavailableSentinel(javaValue)) {
             return Map.of("$e", e.getDeclaringClass().getName(), "v", e.name());
         }
         if (javaValue instanceof byte[] bytes) {

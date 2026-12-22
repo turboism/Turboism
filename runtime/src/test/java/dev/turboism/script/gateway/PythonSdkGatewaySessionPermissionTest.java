@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.sdk.action.ActionCatalogService;
 import dev.turboism.sdk.config.PluginConfigRegistry;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.sdk.cubism.mesh.ArtMeshMirrorService;
@@ -497,6 +498,65 @@ final class PythonSdkGatewaySessionPermissionTest {
                     "ok:readString",
                     session.handleOverload(
                             PluginConfigRegistry.class.getName(), "readString", configHandle, List.of("a.json", "k")));
+        } finally {
+            scope.close();
+        }
+    }
+
+    @Test
+    void toWireEncodesUnavailableSentinelsAsTypedHandlesAndRegularEnumsAsEnumFrames() throws Exception {
+        final DisposableScope scope = new DisposableScope();
+        try {
+            final ObjectHandleRegistry handles = new ObjectHandleRegistry();
+            handles.openBucket(OWNER_ID, scope);
+
+            final PluginContext callerContext = FakePluginContext.builder()
+                    .disposableScope(scope)
+                    .permissions(HIGH_PRIVILEGE_PERMISSIONS.stream()
+                            .map(PythonSdkGatewaySessionPermissionTest::perm)
+                            .toList())
+                    .build();
+
+            final PythonSdkGatewaySession session = new PythonSdkGatewaySession(
+                    OWNER_ID,
+                    callerContext,
+                    Set.of(PermissionIds.TURBOISM_CUBISM_MODEL_READ),
+                    handles,
+                    GeneratedSdkDispatcher.INSTANCE,
+                    null,
+                    (cb, ctx, args) -> {},
+                    Duration.ofSeconds(3));
+
+            // Unavailable service sentinels serialize as typed $h object handles bound to their service interface
+            final Object actionWire = session.toWire(ActionCatalogService.unavailable());
+            assertTrue(actionWire instanceof Map<?, ?>, "Expected wire map for unavailable sentinel");
+            final Map<?, ?> actionMap = (Map<?, ?>) actionWire;
+            assertTrue(actionMap.containsKey("$h"), "Unavailable sentinel must serialize as a $h handle");
+            assertFalse(actionMap.containsKey("$e"), "Unavailable sentinel must not serialize as an $e enum");
+            assertEquals(ActionCatalogService.class.getName(), actionMap.get("$t"));
+
+            final long actionHandleId = ((Number) actionMap.get("$h")).longValue();
+            assertEquals(
+                    Boolean.FALSE,
+                    session.handleOverload(
+                            ActionCatalogService.class.getName(), "isAvailable", actionHandleId, List.of()));
+
+            final Object userFilesWire = session.toWire(UserFileAccessService.unavailable());
+            final Map<?, ?> userFilesMap = (Map<?, ?>) userFilesWire;
+            assertEquals(UserFileAccessService.class.getName(), userFilesMap.get("$t"));
+            final long userFilesHandleId = ((Number) userFilesMap.get("$h")).longValue();
+            assertEquals(
+                    Boolean.FALSE,
+                    session.handleOverload(
+                            UserFileAccessService.class.getName(), "isAvailable", userFilesHandleId, List.of()));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> session.handleOverload(
+                            UserFileAccessService.class.getName(), "readUtf8", userFilesHandleId, List.of()));
+
+            // Regular SDK enums continue to serialize as $e frames
+            final Object enumWire = session.toWire(PluginService.MESH_EDIT);
+            assertEquals(Map.of("$e", PluginService.class.getName(), "v", PluginService.MESH_EDIT.name()), enumWire);
         } finally {
             scope.close();
         }

@@ -1005,6 +1005,7 @@ final class GatewayPermissionPolicy {
         Class<?> current = concreteClass;
         while (current != null && current != Object.class) {
             if (Modifier.isPublic(current.getModifiers())
+                    && !current.isEnum()
                     && current.getName().startsWith("dev.turboism.sdk.")
                     && !current.getName().startsWith("dev.turboism.sdk.ui.window.")) {
                 result.add(current);
