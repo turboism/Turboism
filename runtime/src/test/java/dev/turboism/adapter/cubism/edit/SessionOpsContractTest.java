@@ -305,23 +305,54 @@ final class SessionOpsContractTest {
                 "an art path reference must never reach a host removal member");
     }
 
-    @ParameterizedTest
-    @ValueSource(
-            strings = {
-                "grouped",
-                "offscreen",
-                "clippingIds",
-                "reverseMask",
-                "multiplyColor",
-                "screenColor",
-                "colorBlend",
-                "parentId"
-            })
-    void editPartRejectsEveryUnverifiableField(final String field) throws EditSessionException {
+    @Test
+    void editPartAppliesGroupedAndAll53RenderingFieldsWithUndo() throws EditSessionException {
         final Fixture fixture = new Fixture();
         final EditSession session = fixture.open();
 
-        // Each BLOCKED field is rejected on its own; the operation never dispatches.
+        assertTrue(session.partObjects()
+                .editPart(new PartObjectOps.EditPart(
+                        new PartId("sub-part"),
+                        List.of(),
+                        false,
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.of(new PartId("root-part")),
+                        Optional.of(Boolean.TRUE),
+                        Optional.empty(),
+                        Optional.of(Boolean.TRUE),
+                        Optional.of(List.of(new ModelObjectId("mesh1"))),
+                        Optional.of(Boolean.TRUE),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.of("#FF0000"),
+                        Optional.of("#00FF00"),
+                        Optional.of(EditColorBlend.ADD),
+                        Optional.of(EditAlphaBlend.ATOP),
+                        Optional.empty())));
+
+        assertTrue(fixture.subPart.enableDrawOrderGroup);
+        assertTrue(fixture.subPart.offscreen);
+        assertTrue(fixture.subPart.reverseMask);
+        assertEquals(List.of(fixture.mesh.guid), fixture.subPart.clipGuids);
+        assertEquals(COLOR_BLEND_VALUES[EditColorBlend.ADD.ordinal()], fixture.subPart.colorBlend);
+        assertEquals(ALPHA_BLEND_VALUES[EditAlphaBlend.ATOP.ordinal()], fixture.subPart.alphaBlend);
+        assertTrue(fixture.access.called("cubism.editor-model.part-source.set-enable-draw-order-group"));
+        assertTrue(fixture.access.called("cubism.editor-model.part-source.set-use-offscreen"));
+        assertTrue(fixture.access.called("cubism.editor-model.part-source.set-invert-clipping-mask"));
+        assertTrue(fixture.access.called("cubism.editor-model.part-source.set-color-composition"));
+        assertTrue(fixture.access.called("cubism.editor-model.part-source.set-alpha-composition"));
+        assertTrue(fixture.access.called("cubism.editor-model.undo.add"));
+        assertRefreshRan(fixture.access);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"offscreen", "clippingIds", "reverseMask", "multiplyColor", "screenColor", "colorBlend"})
+    void editPart53OnlyFieldsFailClosedOnCubism52(final String field) throws EditSessionException {
+        final Fixture fixture = new Fixture();
+        fixture.access.denyAlias("cubism.editor-model.part-source.set-use-offscreen");
+        final EditSession session = fixture.open();
+
         assertThrows(
                 EditUnavailableException.class,
                 () -> session.partObjects()
@@ -331,24 +362,51 @@ final class SessionOpsContractTest {
                                 false,
                                 Optional.empty(),
                                 Optional.empty(),
-                                "parentId".equals(field) ? Optional.of(new PartId("parent")) : Optional.empty(),
-                                "grouped".equals(field) ? Optional.of(Boolean.TRUE) : Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty(),
                                 Optional.empty(),
                                 "offscreen".equals(field) ? Optional.of(Boolean.TRUE) : Optional.empty(),
                                 "clippingIds".equals(field)
-                                        ? Optional.of(List.of(new ModelObjectId("clip")))
+                                        ? Optional.of(List.of(new ModelObjectId("other")))
                                         : Optional.empty(),
                                 "reverseMask".equals(field) ? Optional.of(Boolean.TRUE) : Optional.empty(),
                                 Optional.empty(),
                                 Optional.empty(),
                                 "multiplyColor".equals(field) ? Optional.of("#FF0000") : Optional.empty(),
                                 "screenColor".equals(field) ? Optional.of("#00FF00") : Optional.empty(),
-                                "colorBlend".equals(field)
-                                        ? Optional.of(dev.turboism.sdk.cubism.edit.EditColorBlend.ADD)
-                                        : Optional.empty(),
+                                "colorBlend".equals(field) ? Optional.of(EditColorBlend.ADD) : Optional.empty(),
                                 Optional.empty(),
                                 Optional.empty())));
-        assertFalse(fixture.host.opsDispatchLabels().contains("EditPart"));
+        assertFalse(fixture.access.called("cubism.editor-model.undo.add"));
+    }
+
+    @Test
+    void editPartRejectsCyclicReparenting() throws EditSessionException {
+        final Fixture fixture = new Fixture();
+        final EditSession session = fixture.open();
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> session.partObjects()
+                        .editPart(new PartObjectOps.EditPart(
+                                new PartId("root-part"),
+                                List.of(),
+                                false,
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.of(new PartId("sub-part")),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty())));
     }
 
     @Test
@@ -367,57 +425,66 @@ final class SessionOpsContractTest {
         assertRefreshRan(fixture.access);
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"colorBlend", "parentId"})
-    void editArtMeshRejectsColorBlendAndParentId(final String field) throws EditSessionException {
+    @Test
+    void editArtMeshAppliesColorBlendAndParentIdWithUndo() throws EditSessionException {
         final Fixture fixture = new Fixture();
         final EditSession session = fixture.open();
 
-        assertThrows(
-                EditUnavailableException.class,
-                () -> session.partObjects()
-                        .editArtMesh(editArtMesh(
-                                Optional.empty(),
-                                Optional.empty(),
-                                "parentId".equals(field) ? Optional.of(new PartId("p")) : Optional.empty(),
-                                "colorBlend".equals(field)
-                                        ? Optional.of(dev.turboism.sdk.cubism.edit.EditColorBlend.NORMAL)
-                                        : Optional.empty(),
-                                Optional.empty(),
-                                Optional.empty())));
-        assertFalse(fixture.host.opsDispatchLabels().contains("EditArtMesh"));
-    }
+        assertTrue(session.partObjects()
+                .editArtMesh(editArtMesh(
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.of(new PartId("root-part")),
+                        Optional.of(EditColorBlend.MULTIPLY),
+                        Optional.empty(),
+                        Optional.empty())));
 
-    @ParameterizedTest
-    @ValueSource(strings = {"newId", "intensity", "parentId"})
-    void editGlueRejectsNewIdIntensityAndParentId(final String field) throws EditSessionException {
-        final Fixture fixture = new Fixture();
-        final EditSession session = fixture.open();
-
-        assertThrows(
-                EditUnavailableException.class,
-                () -> session.partObjects()
-                        .editGlue(editGlue(
-                                "newId".equals(field) ? Optional.of(new GlueId("g2")) : Optional.empty(),
-                                Optional.empty(),
-                                "parentId".equals(field) ? Optional.of(new PartId("p")) : Optional.empty(),
-                                "intensity".equals(field) ? Optional.of(0.5) : Optional.empty())));
-        assertFalse(fixture.host.opsDispatchLabels().contains("EditGlue"));
+        assertEquals(COLOR_BLEND_VALUES[EditColorBlend.MULTIPLY.ordinal()], fixture.mesh.colorBlend);
+        assertEquals(fixture.rootPart, fixture.mesh.parent);
+        assertTrue(fixture.access.called("cubism.editor-model.art-mesh-source.set-color-composition"));
+        assertTrue(fixture.access.called("cubism.editor-model.part-handler.add-part-child"));
+        assertTrue(fixture.access.called("cubism.editor-model.undo.add"));
+        assertRefreshRan(fixture.access);
     }
 
     @Test
-    void moveObjectReparentingFailsClosed() throws EditSessionException {
+    void editGlueAppliesNewIdIntensityAndParentIdWithUndo() throws EditSessionException {
         final Fixture fixture = new Fixture();
         final EditSession session = fixture.open();
 
-        assertThrows(
-                EditUnavailableException.class,
-                () -> session.partObjects()
-                        .moveObjectOnPartsPalette(new PartObjectOps.MoveObjectOnPartsPalette(
-                                new ModelObjectReference(ModelObjectKind.ART_MESH, "mesh1"),
-                                Optional.of(new PartId("root-part")),
-                                Optional.empty(),
-                                Optional.of(0))));
+        assertTrue(session.partObjects()
+                .editGlue(editGlue(
+                        Optional.of(new GlueId("glue2")),
+                        Optional.empty(),
+                        Optional.of(new PartId("root-part")),
+                        Optional.of(0.9))));
+
+        assertEquals("glue2", fixture.glue.id.value());
+        assertEquals(0.9f, ((GlueForm) fixture.glue.form).intensity, 1.0e-5f);
+        assertEquals(fixture.rootPart, fixture.glue.parent);
+        assertTrue(fixture.access.called("cubism.editor-model.glue-source.set-id"));
+        assertTrue(fixture.access.called("cubism.editor-model.glue-form.set-intensity"));
+        assertTrue(fixture.access.called("cubism.editor-model.part-handler.add-part-child"));
+        assertTrue(fixture.access.called("cubism.editor-model.undo.add"));
+        assertRefreshRan(fixture.access);
+    }
+
+    @Test
+    void moveObjectReparentsUnderTargetPartWithUndo() throws EditSessionException {
+        final Fixture fixture = new Fixture();
+        final EditSession session = fixture.open();
+
+        assertTrue(session.partObjects()
+                .moveObjectOnPartsPalette(new PartObjectOps.MoveObjectOnPartsPalette(
+                        new ModelObjectReference(ModelObjectKind.ART_MESH, "mesh1"),
+                        Optional.of(new PartId("root-part")),
+                        Optional.empty(),
+                        Optional.of(0))));
+
+        assertEquals(fixture.rootPart, fixture.mesh.parent);
+        assertTrue(fixture.access.called("cubism.editor-model.part-handler.add-part-child"));
+        assertTrue(fixture.access.called("cubism.editor-model.undo.add"));
+        assertRefreshRan(fixture.access);
     }
 
     @Test
@@ -621,37 +688,57 @@ final class SessionOpsContractTest {
         assertEquals(EditObjectKind.ROTATION_DEFORMER, warp.children().get(0).kind());
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"bezierDivH", "bezierDivV", "inheritDrawOrder", "inheritOpacity"})
-    void addWarpDeformerRejectsEachUnverifiableLatticeField(final String field) throws EditSessionException {
+    @Test
+    void addWarpDeformerAppliesBezierDivisionsConsiderChildKeyformsAndSnapCenter() throws EditSessionException {
         final Fixture fixture = new Fixture();
         final EditSession session = fixture.open();
 
-        assertThrows(
-                EditUnavailableException.class,
-                () -> session.deformers()
-                        .addWarpDeformer(addWarp(
-                                "bezierDivH".equals(field) ? Optional.of(3) : Optional.empty(),
-                                "bezierDivV".equals(field) ? Optional.of(3) : Optional.empty(),
-                                "inheritDrawOrder".equals(field) ? Optional.of(Boolean.TRUE) : Optional.empty(),
-                                "inheritOpacity".equals(field) ? Optional.of(Boolean.TRUE) : Optional.empty())));
-        assertFalse(fixture.host.opsDispatchLabels().contains("AddWarpDeformer"));
+        assertTrue(session.deformers()
+                .addWarpDeformer(
+                        addWarp(Optional.of(3), Optional.of(4), Optional.of(Boolean.TRUE), Optional.of(Boolean.TRUE))));
+
+        assertTrue(fixture.access.called("cubism.editor-model.warp-bezier-extension.set-bezier-col"));
+        assertTrue(fixture.access.called("cubism.editor-model.warp-bezier-extension.set-bezier-row"));
+        assertTrue(fixture.access.called("cubism.editor-model.undo.add"));
+        assertRefreshRan(fixture.access);
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"bezierDivH", "bezierDivV", "condition"})
-    void editWarpDeformerRejectsBezierDivAndConditions(final String field) throws EditSessionException {
+    @Test
+    void editWarpDeformerAppliesBezierDivisionsParentIdAndConditions() throws EditSessionException {
         final Fixture fixture = new Fixture();
+        fixture.access.param.value = 0.0f;
         final EditSession session = fixture.open();
 
-        assertThrows(
-                EditUnavailableException.class,
-                () -> session.deformers()
-                        .editWarpDeformer(editWarp(
-                                "condition".equals(field) ? List.of(condition()) : List.of(),
-                                "bezierDivH".equals(field) ? Optional.of(4) : Optional.empty(),
-                                "bezierDivV".equals(field) ? Optional.of(4) : Optional.empty())));
-        assertFalse(fixture.host.opsDispatchLabels().contains("EditWarpDeformer"));
+        assertTrue(session.deformers()
+                .editWarpDeformer(new DeformerOps.EditWarpDeformer(
+                        new DeformerId("warp1"),
+                        List.of(condition()),
+                        false,
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.of(new PartId("root-part")),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.of(6),
+                        Optional.of(7),
+                        Optional.empty())));
+
+        final BezierExt level2 = (BezierExt) fixture.warp.extensions.get(1);
+        assertEquals(6, level2.col);
+        assertEquals(7, level2.row);
+        assertEquals(fixture.rootPart, fixture.warp.parent);
+        assertEquals(0.0f, fixture.access.param.value, 1.0e-5f);
+        assertEquals(
+                2,
+                fixture.access
+                        .callsOf("cubism.editor-model.parameter-operation.set-value")
+                        .size());
+        assertTrue(fixture.access.called("cubism.editor-model.undo.add"));
+        assertRefreshRan(fixture.access);
     }
 
     @Test
@@ -670,58 +757,219 @@ final class SessionOpsContractTest {
         assertRefreshRan(fixture.access);
     }
 
+    @Test
+    void editRotationDeformerSupportsConditionsAndParentId() throws EditSessionException {
+        final Fixture fixture = new Fixture();
+        fixture.access.param.value = 0.25f;
+        final EditSession session = fixture.open();
+
+        assertTrue(session.deformers()
+                .editRotationDeformer(new DeformerOps.EditRotationDeformer(
+                        new DeformerId("rot1"),
+                        List.of(condition()),
+                        false,
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.of(new PartId("root-part")),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty())));
+
+        assertEquals(fixture.rootPart, fixture.rot.parent);
+        assertEquals(0.25f, fixture.access.param.value, 1.0e-5f);
+        assertEquals(
+                2,
+                fixture.access
+                        .callsOf("cubism.editor-model.parameter-operation.set-value")
+                        .size());
+        assertTrue(fixture.access.called("cubism.editor-model.undo.add"));
+        assertRefreshRan(fixture.access);
+    }
+
     // ------------------------------------------------------------------
-    // structural fail-closed checks
+    // newly wired structural, keyform, and parameter operations
     // ------------------------------------------------------------------
 
-    @ParameterizedTest
-    @CsvSource({
-        "forceOverwrite, MoveParameterKey",
-        "parameterGroupMove, MoveParameterGroup",
-        "partWithIds, AddPart",
-        "nestedPart, AddPart"
-    })
-    void structuralEditsFailClosedBeforeDispatch(final String scenario, final String dispatchLabel)
-            throws EditSessionException {
+    @Test
+    void addParameterWithoutNameGeneratesFreeId() throws EditSessionException {
         final Fixture fixture = new Fixture();
         final EditSession session = fixture.open();
 
-        // Every unverifiable structure/position edit is rejected on its own; the operation
-        // never dispatches and never registers an undo step.
-        assertThrows(EditUnavailableException.class, () -> rejectedStructure(session, scenario), scenario);
-        assertFalse(fixture.host.opsDispatchLabels().contains(dispatchLabel), scenario);
-        assertFalse(fixture.access.called("cubism.editor-model.undo.add"), scenario);
+        assertTrue(session.parameterStructure()
+                .addParameter(new ParameterStructureOps.AddParameter(
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        false)));
+
+        assertTrue(fixture.access.called("cubism.editor-model.model-handler.create-free-id-default"));
+        assertTrue(fixture.access.constructed("cubism.editor-model.parameter-source.create"));
+        assertTrue(fixture.access.called("cubism.editor-model.undo.add"));
+        assertRefreshRan(fixture.access);
     }
 
-    private static void rejectedStructure(final EditSession session, final String scenario)
-            throws EditSessionException {
-        switch (scenario) {
-            case "forceOverwrite" ->
-                session.parameterKeys()
-                        .moveParameterKey(new ParameterKeyOps.MoveParameterKey(
-                                Optional.empty(), Optional.of(new ParameterId("AngleZ")), 0.0, 0.5, false, true));
-            case "parameterGroupMove" ->
-                session.parameterStructure()
-                        .moveParameterGroup(
-                                new ParameterStructureOps.MoveParameterGroup(new ParameterGroupId("g1"), 0));
-            case "partWithIds" ->
-                session.partObjects()
-                        .addPart(new PartObjectOps.AddPart(
+    @Test
+    void editParameterGroupNewIdCallsVerifiedSetterWithUndo() throws EditSessionException {
+        final Fixture fixture = new Fixture();
+        final EditSession session = fixture.open();
+
+        assertTrue(session.parameterStructure()
+                .editParameterGroup(new ParameterStructureOps.EditParameterGroup(
+                        new ParameterGroupId("group-a"),
+                        Optional.of(new ParameterGroupId("group-b")),
+                        Optional.empty(),
+                        Optional.empty())));
+
+        assertEquals("group-b", fixture.childGroup.id.value());
+        assertTrue(fixture.access.called("cubism.editor-model.parameter-group.set-id"));
+        assertTrue(fixture.access.constructed("cubism.editor-model.simple-undo.create"));
+        assertTrue(fixture.access.called("cubism.editor-model.undo.add"));
+        assertRefreshRan(fixture.access);
+    }
+
+    @Test
+    void moveParameterGroupReordersUnderRootGroupWithUndo() throws EditSessionException {
+        final Fixture fixture = new Fixture();
+        final EditSession session = fixture.open();
+
+        assertTrue(session.parameterStructure()
+                .moveParameterGroup(new ParameterStructureOps.MoveParameterGroup(new ParameterGroupId("group-a"), 1)));
+
+        assertTrue(fixture.access.called("cubism.editor-model.parameter-group.guid"));
+        assertTrue(fixture.access.called("cubism.editor-model.parameter-group.remove"));
+        assertTrue(fixture.access.called("cubism.editor-model.parameter-group-handler.add-group-child"));
+        assertTrue(fixture.access.called("cubism.editor-model.undo.add"));
+        assertRefreshRan(fixture.access);
+    }
+
+    @Test
+    void moveParameterKeyForceOverwriteRemovesCollidingKeyBeforeRearrange() throws EditSessionException {
+        final Fixture fixture = new Fixture();
+        final KeyformGrid grid = (KeyformGrid) fixture.mesh.grid;
+        grid.bindings.add(new KeyformBinding(fixture.paramSource.guid, 0.0f, 0.5f, 1.0f));
+        final EditSession session = fixture.open();
+
+        assertTrue(session.parameterKeys()
+                .moveParameterKey(new ParameterKeyOps.MoveParameterKey(
+                        Optional.of(new ModelObjectReference(ModelObjectKind.ART_MESH, "mesh1")),
+                        Optional.of(new ParameterId("AngleZ")),
+                        0.0,
+                        0.5,
+                        false,
+                        true)));
+
+        assertTrue(fixture.access.called("cubism.editor-model.keyform-grid.remove-key"));
+        assertTrue(fixture.access.called("cubism.editor-model.keyform-grid.rearrange-keys"));
+        assertTrue(fixture.access.indexOf("cubism.editor-model.keyform-grid.remove-key")
+                < fixture.access.indexOf("cubism.editor-model.keyform-grid.rearrange-keys"));
+        assertTrue(fixture.access.called("cubism.editor-model.undo.add"));
+        assertRefreshRan(fixture.access);
+    }
+
+    @Test
+    void addPartWithIdsAndNestedReparentsChildrenAndParent() throws EditSessionException {
+        final Fixture fixture = new Fixture();
+        final EditSession session = fixture.open();
+
+        assertTrue(session.partObjects()
+                .addPart(new PartObjectOps.AddPart(
+                        Optional.of("Grouped Part"),
+                        Optional.empty(),
+                        Optional.of(5),
+                        List.of(new ModelObjectId("mesh1")),
+                        true)));
+
+        assertTrue(fixture.access
+                        .callsOf("cubism.editor-model.part-handler.add-part-child")
+                        .size()
+                >= 2);
+        assertTrue(fixture.access.called("cubism.editor-model.undo.add"));
+        assertRefreshRan(fixture.access);
+    }
+
+    @Test
+    void getObjectWithKeyformConditionsRestoresParameterWithoutMarkingDirty() throws EditSessionException {
+        final Fixture fixture = new Fixture();
+        fixture.access.param.value = 0.25f;
+        final EditSession session = fixture.open();
+
+        final EditObjectSnapshot snapshot = session.partObjects()
+                .object(new PartObjectOps.GetObject(
+                        new ModelObjectReference(ModelObjectKind.ART_MESH, "mesh1"), List.of(condition())));
+
+        assertEquals(new ModelObjectId("mesh1"), snapshot.object());
+        assertEquals(0.25f, fixture.access.param.value, 1.0e-5f);
+        assertEquals(
+                2,
+                fixture.access
+                        .callsOf("cubism.editor-model.parameter-operation.set-value")
+                        .size());
+        assertFalse(fixture.access.called("cubism.editor-model.modeling-document.mark-dirty"));
+        assertFalse(fixture.access.called("cubism.editor-model.undo.add"));
+    }
+
+    @Test
+    void exactMatchConditionValidatesKeyPresenceOnGrid() throws EditSessionException {
+        final Fixture fixture = new Fixture();
+        final KeyformGrid grid = (KeyformGrid) fixture.mesh.grid;
+        grid.bindings.add(new KeyformBinding(fixture.paramSource.guid, 0.0f, 1.0f));
+        final EditSession session = fixture.open();
+
+        // Key 0.5 is not on the grid -> exactMatch=true must throw IllegalArgumentException.
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> session.partObjects()
+                        .editArtMesh(new PartObjectOps.EditArtMesh(
+                                new ArtMeshId("mesh1"),
+                                List.of(condition()),
+                                true,
+                                Optional.empty(),
+                                Optional.of("x"),
                                 Optional.empty(),
                                 Optional.empty(),
                                 Optional.empty(),
-                                List.of(new ModelObjectId("mesh1")),
-                                false));
-            case "nestedPart" ->
-                session.partObjects()
-                        .addPart(new PartObjectOps.AddPart(
-                                Optional.empty(), Optional.empty(), Optional.empty(), List.of(), true));
-            default -> throw new IllegalArgumentException(scenario);
-        }
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty())));
+
+        // Key 1.0 IS on the grid -> exactMatch=true succeeds.
+        assertTrue(session.partObjects()
+                .editArtMesh(new PartObjectOps.EditArtMesh(
+                        new ArtMeshId("mesh1"),
+                        List.of(EditParameterKeyCondition.of(new ParameterId("AngleZ"), 1.0)),
+                        true,
+                        Optional.empty(),
+                        Optional.of("x"),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty())));
     }
 
     // ------------------------------------------------------------------
-    // capability gate fail-closed checks (one per family)
+    // capability gate fail-closed checks (one per family + keyform gate)
     // ------------------------------------------------------------------
 
     @ParameterizedTest
@@ -742,7 +990,7 @@ final class SessionOpsContractTest {
         final Fixture fixture = new Fixture();
         switch (gate) {
             case "denied" -> fixture.access.denyAll();
-            case "conditioned" -> {}
+            case "conditioned" -> fixture.access.denyAlias("cubism.editor-model.parameter-operation.set-value");
             default -> throw new IllegalArgumentException(gate);
         }
         final EditSession session = fixture.open();
@@ -752,7 +1000,8 @@ final class SessionOpsContractTest {
             // The capability gate is the only surface touched: no member ever ran.
             assertEquals(List.of(), fixture.access.memberCalls(), scenario);
         } else {
-            assertEquals(List.of(), fixture.host.opsDispatchLabels(), scenario);
+            assertFalse(fixture.access.called("cubism.editor-model.parameter-operation.set-value"), scenario);
+            assertFalse(fixture.access.called("cubism.editor-model.undo.add"), scenario);
         }
     }
 

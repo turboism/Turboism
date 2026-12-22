@@ -7,7 +7,6 @@ import dev.turboism.sdk.cubism.edit.EditLabelColor;
 import dev.turboism.sdk.cubism.edit.EditObjectKind;
 import dev.turboism.sdk.cubism.edit.EditObjectNode;
 import dev.turboism.sdk.cubism.edit.EditSessionException;
-import dev.turboism.sdk.cubism.edit.EditUnavailableException;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ModelObjectId;
 import dev.turboism.sdk.cubism.model.PartId;
@@ -123,16 +122,6 @@ final class SessionDeformerOps implements DeformerOps {
     @Override
     public boolean addWarpDeformer(final AddWarpDeformer request) throws EditSessionException {
         Objects.requireNonNull(request, "request");
-        if (request.bezierDivH().isPresent()
-                || request.bezierDivV().isPresent()
-                || request.considerChildKeyforms().isPresent()
-                || request.snapCenter().isPresent()) {
-            // These fields carry no verified member on any supported record.
-            throw new EditUnavailableException(
-                    "cubism.edit.op-unverified",
-                    "AddWarpDeformer bezierDiv/considerChildKeyforms/snapCenter are not verified "
-                            + "on this Cubism host");
-        }
         return ops.dispatch("AddWarpDeformer", access -> {
             ops.require(
                     access,
@@ -150,15 +139,19 @@ final class SessionDeformerOps implements DeformerOps {
                     request.id().map(DeformerId::value).orElse(null),
                     request.name().orElse(null),
                     "WarpDeformer");
-            access.invoke(
-                    "cubism.editor-model.warp-source.set-row",
-                    created,
-                    Integer.valueOf(request.warpDivV().orElse(2)));
-            access.invoke(
-                    "cubism.editor-model.warp-source.set-col",
-                    created,
-                    Integer.valueOf(request.warpDivH().orElse(2)));
+            final int cols = request.warpDivH().orElse(2);
+            final int rows = request.warpDivV().orElse(2);
+            access.invoke("cubism.editor-model.warp-source.set-row", created, Integer.valueOf(rows));
+            access.invoke("cubism.editor-model.warp-source.set-col", created, Integer.valueOf(cols));
             access.invoke("cubism.editor-model.warp-source.set-quad-transform", created, Boolean.FALSE);
+            if (request.bezierDivH().isPresent() || request.bezierDivV().isPresent()) {
+                applyBezierDivisions(
+                        access,
+                        created,
+                        request.bezierDivH().orElse(null),
+                        request.bezierDivV().orElse(null),
+                        false);
+            }
             final Object form = access.construct(
                     "cubism.editor-model.warp-form.create",
                     created,
@@ -167,8 +160,11 @@ final class SessionDeformerOps implements DeformerOps {
             access.invoke(
                     "cubism.editor-model.warp-form.set-positions",
                     form,
-                    defaultWarpPositions(
-                            request.warpDivH().orElse(2), request.warpDivV().orElse(2)));
+                    initialWarpPositions(
+                            cols,
+                            rows,
+                            request.considerChildKeyforms().orElse(Boolean.FALSE),
+                            request.snapCenter().orElse(Boolean.FALSE)));
             initializeKeyformSource(access, created, form, "cubism.editor-model.warp-source.keyforms");
             registerCreatedSource(access, created, "Turboism: Add Warp Deformer");
             attach(
@@ -186,7 +182,6 @@ final class SessionDeformerOps implements DeformerOps {
     @Override
     public boolean editRotationDeformer(final EditRotationDeformer request) throws EditSessionException {
         Objects.requireNonNull(request, "request");
-        rejectConditions(request.parameters(), "EditRotationDeformer");
         return ops.dispatch("EditRotationDeformer", access -> {
             ops.require(
                     access,
@@ -198,55 +193,57 @@ final class SessionDeformerOps implements DeformerOps {
                 throw new IllegalArgumentException(
                         "Cubism object " + request.id().value() + " is not a rotation deformer");
             }
-            ops.captureUndoForAllEdit(access, source, "Turboism: Edit Rotation Deformer");
-            editDeformerBase(
+            return ops.withKeyformConditions(
                     access,
-                    source,
-                    request.newId().map(DeformerId::value).orElse(null),
-                    request.name().orElse(null),
-                    request.parentId().orElse(null),
-                    request.parentDeformerId().orElse(null),
-                    request.opacity().orElse(null),
-                    request.multiplyColor().orElse(null),
-                    request.screenColor().orElse(null),
-                    request.labelColor().orElse(null),
-                    "EditRotationDeformer",
                     EditorEditDeformerSelectorContract.EDIT_ROTATION_DEFORMER_CAPABILITY_ID,
-                    EditorEditDeformerSelectorContract.EDIT_ROTATION_DEFORMER_REQUIRED_ALIASES);
-            if (request.baseAngle().isPresent()) {
-                access.invoke(
-                        "cubism.editor-model.rotation-source.set-base-angle",
-                        source,
-                        Float.valueOf(request.baseAngle().get().floatValue()));
-            }
-            if (request.angle().isPresent() || request.scale().isPresent()) {
-                final Object form = currentDeformerForm(access, source);
-                if (request.angle().isPresent()) {
-                    access.invoke(
-                            "cubism.editor-model.rotation-form.set-angle",
-                            form,
-                            Float.valueOf(request.angle().get().floatValue()));
-                }
-                if (request.scale().isPresent()) {
-                    access.invoke(
-                            "cubism.editor-model.rotation-form.set-scale",
-                            form,
-                            Float.valueOf(request.scale().get().floatValue()));
-                }
-            }
-            ops.finishWrite(access);
-            return true;
+                    source,
+                    request.parameters(),
+                    request.exactMatch(),
+                    "EditRotationDeformer",
+                    () -> {
+                        ops.captureUndoForAllEdit(access, source, "Turboism: Edit Rotation Deformer");
+                        editDeformerBase(
+                                access,
+                                source,
+                                request.newId().map(DeformerId::value).orElse(null),
+                                request.name().orElse(null),
+                                request.parentId().orElse(null),
+                                request.parentDeformerId().orElse(null),
+                                request.opacity().orElse(null),
+                                request.multiplyColor().orElse(null),
+                                request.screenColor().orElse(null),
+                                request.labelColor().orElse(null),
+                                "Turboism: Edit Rotation Deformer");
+                        if (request.baseAngle().isPresent()) {
+                            access.invoke(
+                                    "cubism.editor-model.rotation-source.set-base-angle",
+                                    source,
+                                    Float.valueOf(request.baseAngle().get().floatValue()));
+                        }
+                        if (request.angle().isPresent() || request.scale().isPresent()) {
+                            final Object form = currentDeformerForm(access, source);
+                            if (request.angle().isPresent()) {
+                                access.invoke(
+                                        "cubism.editor-model.rotation-form.set-angle",
+                                        form,
+                                        Float.valueOf(request.angle().get().floatValue()));
+                            }
+                            if (request.scale().isPresent()) {
+                                access.invoke(
+                                        "cubism.editor-model.rotation-form.set-scale",
+                                        form,
+                                        Float.valueOf(request.scale().get().floatValue()));
+                            }
+                        }
+                        ops.finishWrite(access);
+                        return true;
+                    });
         });
     }
 
     @Override
     public boolean editWarpDeformer(final EditWarpDeformer request) throws EditSessionException {
         Objects.requireNonNull(request, "request");
-        rejectConditions(request.parameters(), "EditWarpDeformer");
-        if (request.bezierDivH().isPresent() || request.bezierDivV().isPresent()) {
-            throw new EditUnavailableException(
-                    "cubism.edit.op-unverified", "EditWarpDeformer bezierDiv is not verified on this Cubism host");
-        }
         return ops.dispatch("EditWarpDeformer", access -> {
             ops.require(
                     access,
@@ -258,35 +255,51 @@ final class SessionDeformerOps implements DeformerOps {
                 throw new IllegalArgumentException(
                         "Cubism object " + request.id().value() + " is not a warp deformer");
             }
-            ops.captureUndoForAllEdit(access, source, "Turboism: Edit Warp Deformer");
-            editDeformerBase(
+            return ops.withKeyformConditions(
                     access,
-                    source,
-                    request.newId().map(DeformerId::value).orElse(null),
-                    request.name().orElse(null),
-                    request.parentId().orElse(null),
-                    request.parentDeformerId().orElse(null),
-                    request.opacity().orElse(null),
-                    request.multiplyColor().orElse(null),
-                    request.screenColor().orElse(null),
-                    request.labelColor().orElse(null),
-                    "EditWarpDeformer",
                     EditorEditDeformerSelectorContract.EDIT_WARP_DEFORMER_CAPABILITY_ID,
-                    EditorEditDeformerSelectorContract.EDIT_WARP_DEFORMER_REQUIRED_ALIASES);
-            if (request.warpDivH().isPresent()) {
-                access.invoke(
-                        "cubism.editor-model.warp-source.set-col",
-                        source,
-                        Integer.valueOf(request.warpDivH().get()));
-            }
-            if (request.warpDivV().isPresent()) {
-                access.invoke(
-                        "cubism.editor-model.warp-source.set-row",
-                        source,
-                        Integer.valueOf(request.warpDivV().get()));
-            }
-            ops.finishWrite(access);
-            return true;
+                    source,
+                    request.parameters(),
+                    request.exactMatch(),
+                    "EditWarpDeformer",
+                    () -> {
+                        ops.captureUndoForAllEdit(access, source, "Turboism: Edit Warp Deformer");
+                        editDeformerBase(
+                                access,
+                                source,
+                                request.newId().map(DeformerId::value).orElse(null),
+                                request.name().orElse(null),
+                                request.parentId().orElse(null),
+                                request.parentDeformerId().orElse(null),
+                                request.opacity().orElse(null),
+                                request.multiplyColor().orElse(null),
+                                request.screenColor().orElse(null),
+                                request.labelColor().orElse(null),
+                                "Turboism: Edit Warp Deformer");
+                        if (request.warpDivH().isPresent()) {
+                            access.invoke(
+                                    "cubism.editor-model.warp-source.set-col",
+                                    source,
+                                    Integer.valueOf(request.warpDivH().get()));
+                        }
+                        if (request.warpDivV().isPresent()) {
+                            access.invoke(
+                                    "cubism.editor-model.warp-source.set-row",
+                                    source,
+                                    Integer.valueOf(request.warpDivV().get()));
+                        }
+                        if (request.bezierDivH().isPresent()
+                                || request.bezierDivV().isPresent()) {
+                            applyBezierDivisions(
+                                    access,
+                                    source,
+                                    request.bezierDivH().orElse(null),
+                                    request.bezierDivV().orElse(null),
+                                    true);
+                        }
+                        ops.finishWrite(access);
+                        return true;
+                    });
         });
     }
 
@@ -456,10 +469,7 @@ final class SessionDeformerOps implements DeformerOps {
             final String multiplyColor,
             final String screenColor,
             final EditLabelColor labelColor,
-            final String label,
-            final String capabilityId,
-            final Set<String> requiredAliases)
-            throws EditSessionException {
+            final String label) {
         if (newId != null) {
             access.invoke(
                     "cubism.editor-model.deformer-source.set-id",
@@ -469,6 +479,9 @@ final class SessionDeformerOps implements DeformerOps {
         }
         if (name != null) {
             access.invoke("cubism.editor-model.parameter-controllable-source.set-local-name", source, name);
+        }
+        if (parentId != null) {
+            ops.reparentUnderPart(access, source, parentId, null, label);
         }
         if (parentDeformerId != null) {
             final Object parent = ops.requireDeformerSource(access, parentDeformerId);
@@ -480,11 +493,6 @@ final class SessionDeformerOps implements DeformerOps {
                     parentGuid,
                     Boolean.FALSE);
             ops.addUndo(access, undo, label);
-        } else if (parentId != null) {
-            // Reparenting under a part requires part-source.remove-child, which no admitted
-            // record carries — fail closed until a verified record admits it.
-            throw new EditUnavailableException(
-                    "cubism.edit.op-unverified", label + " ParentId reparenting is not verified on this Cubism host");
         }
         if (opacity != null || multiplyColor != null || screenColor != null) {
             final Object form = currentDeformerForm(access, source);
@@ -557,26 +565,64 @@ final class SessionDeformerOps implements DeformerOps {
                 null);
     }
 
-    private float[] defaultWarpPositions(final int cols, final int rows) {
+    private void applyBezierDivisions(
+            final EditSessionOpsAccess access,
+            final Object warpSource,
+            final Integer bezierDivH,
+            final Integer bezierDivV,
+            final boolean requireExtension) {
+        final Object rawExtensions =
+                access.invoke("cubism.editor-model.parameter-controllable-source.extensions", warpSource);
+        Object levelTwo = null;
+        if (rawExtensions instanceof List<?> extensions) {
+            for (final Object ext : extensions) {
+                if (ext != null
+                        && access.isInstance("cubism.editor-model.warp-bezier-extension.class", ext)
+                        && ops.integer(
+                                        access.invoke("cubism.editor-model.warp-bezier-extension.edit-level", ext),
+                                        "Editor warp bezier edit level")
+                                == 2) {
+                    levelTwo = ext;
+                    break;
+                }
+            }
+        }
+        if (levelTwo == null) {
+            if (requireExtension) {
+                throw ops.unavailable("Editor warp deformer level-2 bezier extension is unavailable.");
+            }
+            return;
+        }
+        if (bezierDivH != null) {
+            access.invoke("cubism.editor-model.warp-bezier-extension.set-bezier-col", levelTwo, bezierDivH);
+        }
+        if (bezierDivV != null) {
+            access.invoke("cubism.editor-model.warp-bezier-extension.set-bezier-row", levelTwo, bezierDivV);
+        }
+    }
+
+    private float[] initialWarpPositions(
+            final int cols, final int rows, final boolean considerChildKeyforms, final boolean snapCenter) {
+        final float minX = snapCenter ? -0.5f : 0.0f;
+        final float maxX = snapCenter ? 0.5f : 1.0f;
+        final float minY = snapCenter ? -0.5f : 0.0f;
+        final float maxY = snapCenter ? 0.5f : 1.0f;
+        final float padding = considerChildKeyforms ? 0.05f : 0.0f;
+        final float left = minX - padding;
+        final float right = maxX + padding;
+        final float top = minY - padding;
+        final float bottom = maxY + padding;
         final int points = (cols + 1) * (rows + 1);
         final float[] positions = new float[points * 2];
         int index = 0;
         for (int row = 0; row <= rows; row++) {
+            final float ty = (float) row / rows;
             for (int col = 0; col <= cols; col++) {
-                positions[index++] = (float) col / cols;
-                positions[index++] = (float) row / rows;
+                final float tx = (float) col / cols;
+                positions[index++] = left + (right - left) * tx;
+                positions[index++] = top + (bottom - top) * ty;
             }
         }
         return positions;
-    }
-
-    private void rejectConditions(final List<?> parameters, final String label) throws EditUnavailableException {
-        if (parameters != null && !parameters.isEmpty()) {
-            // No verified member resolves a form by key coordinate; conditioned requests stay
-            // fail-closed until the record admits a keyform-selection path.
-            throw new EditUnavailableException(
-                    "cubism.edit.op-unverified",
-                    label + " Parameters[] condition selection is not verified on this Cubism host");
-        }
     }
 }

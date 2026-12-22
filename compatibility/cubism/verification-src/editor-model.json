@@ -51473,6 +51473,260 @@
           "id": "cubism.mapping.v5_3_02.editor_model.method.target_version_values"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.part-source.set-enable-draw-order-group",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/parts/CPartSource",
+        "memberName": "setEnableDrawOrderGroup",
+        "descriptor": "(Z)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.part_source_set_enable_draw_order_group"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.part_source_set_enable_draw_order_group"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.part_source_set_enable_draw_order_group"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.warp-bezier-extension.set-bezier-col",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/warpBezier/CWarpDeformerBezierExtension",
+        "memberName": "setBezierCol",
+        "descriptor": "(I)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.warp_bezier_extension_set_bezier_col"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.warp_bezier_extension_set_bezier_col"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.warp_bezier_extension_set_bezier_col"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.warp-bezier-extension.set-bezier-row",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/warpBezier/CWarpDeformerBezierExtension",
+        "memberName": "setBezierRow",
+        "descriptor": "(I)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.warp_bezier_extension_set_bezier_row"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.warp_bezier_extension_set_bezier_row"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.warp_bezier_extension_set_bezier_row"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.parameter-group.set-id",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/param/group/CParameterGroup",
+        "memberName": "setId",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/id/CParameterGroupId;)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.parameter_group_set_id"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.parameter_group_set_id"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.parameter_group_set_id"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.part-source.set-use-offscreen",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/parts/CPartSource",
+        "memberName": "setUseOffscreen",
+        "descriptor": "(Z)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.00-",
+      "mappingId": [
+        {
+          "versions": "5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.part_source_set_use_offscreen"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.part_source_set_use_offscreen"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.part-source.set-invert-clipping-mask",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/parts/CPartSource",
+        "memberName": "setInvertClippingMask",
+        "descriptor": "(Z)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.00-",
+      "mappingId": [
+        {
+          "versions": "5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.part_source_set_invert_clipping_mask"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.part_source_set_invert_clipping_mask"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.part-source.set-color-composition",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/parts/CPartSource",
+        "memberName": "setColorComposition",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/drawable/ColorComposition;)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.00-",
+      "mappingId": [
+        {
+          "versions": "5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.part_source_set_color_composition"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.part_source_set_color_composition"
+        }
+      ]
     }
   ],
   "selectorOrder": [
@@ -52587,7 +52841,11 @@
         1276,
         1277,
         1278,
-        1279
+        1279,
+        1280,
+        1281,
+        1282,
+        1283
       ]
     },
     {
@@ -53703,7 +53961,11 @@
         1276,
         1277,
         1278,
-        1279
+        1279,
+        1280,
+        1281,
+        1282,
+        1283
       ]
     },
     {
@@ -54820,7 +55082,11 @@
         1276,
         1277,
         1278,
-        1279
+        1279,
+        1280,
+        1281,
+        1282,
+        1283
       ]
     },
     {
@@ -55939,7 +56205,11 @@
         1276,
         1277,
         1278,
-        1279
+        1279,
+        1280,
+        1281,
+        1282,
+        1283
       ]
     },
     {
@@ -57088,7 +57358,11 @@
         1276,
         1277,
         1278,
-        1279
+        1279,
+        1280,
+        1281,
+        1282,
+        1283
       ]
     },
     {
@@ -58244,7 +58518,11 @@
         1276,
         1277,
         1278,
-        1279
+        1279,
+        1280,
+        1281,
+        1282,
+        1283
       ]
     },
     {
@@ -59405,7 +59683,11 @@
         1276,
         1277,
         1278,
-        1279
+        1279,
+        1280,
+        1281,
+        1282,
+        1283
       ]
     },
     {
@@ -60566,7 +60848,11 @@
         1276,
         1277,
         1278,
-        1279
+        1279,
+        1280,
+        1281,
+        1282,
+        1283
       ]
     },
     {
@@ -61754,7 +62040,14 @@
         1276,
         1277,
         1278,
-        1279
+        1279,
+        1280,
+        1281,
+        1282,
+        1283,
+        1284,
+        1285,
+        1286
       ]
     },
     {
@@ -62951,7 +63244,14 @@
         1276,
         1277,
         1278,
-        1279
+        1279,
+        1280,
+        1281,
+        1282,
+        1283,
+        1284,
+        1285,
+        1286
       ]
     },
     {
@@ -64148,7 +64448,14 @@
         1276,
         1277,
         1278,
-        1279
+        1279,
+        1280,
+        1281,
+        1282,
+        1283,
+        1284,
+        1285,
+        1286
       ]
     },
     {
@@ -65345,7 +65652,14 @@
         1276,
         1277,
         1278,
-        1279
+        1279,
+        1280,
+        1281,
+        1282,
+        1283,
+        1284,
+        1285,
+        1286
       ]
     },
     {
@@ -66545,7 +66859,14 @@
         1276,
         1277,
         1278,
-        1279
+        1279,
+        1280,
+        1281,
+        1282,
+        1283,
+        1284,
+        1285,
+        1286
       ]
     }
   ],

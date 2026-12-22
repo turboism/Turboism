@@ -1,8 +1,10 @@
 package dev.turboism.adapter.cubism.edit;
 
+import dev.turboism.mapping.verification.selector.EditorEditPartObjectSelectorContract;
 import dev.turboism.sdk.cubism.edit.EditLabelColor;
 import dev.turboism.sdk.cubism.edit.EditLabelColorType;
 import dev.turboism.sdk.cubism.edit.EditObjectKind;
+import dev.turboism.sdk.cubism.edit.EditParameterKeyCondition;
 import dev.turboism.sdk.cubism.edit.EditSessionException;
 import dev.turboism.sdk.cubism.edit.EditUnavailableException;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
@@ -659,6 +661,175 @@ final class EditSessionOps {
                 List.copyOf(guids),
                 Boolean.FALSE,
                 Boolean.TRUE);
+    }
+
+    // ------------------------------------------------------------------
+    // part reparenting & keyform condition dispatch
+    // ------------------------------------------------------------------
+
+    @FunctionalInterface
+    interface ConditionedAction<T> {
+        T run() throws EditSessionException;
+    }
+
+    /**
+     * Reparents {@code source} under {@code targetPart} via the verified
+     * {@code part-handler.add-part-child} path and registers the returned undo payload on the
+     * active session edit token. Rejects cycles when moving a part under itself or a descendant.
+     */
+    void reparentUnderPart(
+            final EditSessionOpsAccess access,
+            final Object source,
+            final PartId targetPartId,
+            final Integer requestedIndex,
+            final String undoLabel) {
+        final Object targetPart = requirePartSource(access, targetPartId);
+        reparentUnderPartSource(access, source, targetPart, requestedIndex, undoLabel);
+    }
+
+    void reparentUnderPartSource(
+            final EditSessionOpsAccess access,
+            final Object source,
+            final Object targetPart,
+            final Integer requestedIndex,
+            final String undoLabel) {
+        if (access.isInstance("cubism.editor-model.part-source.class", source)) {
+            Object cursor = targetPart;
+            while (cursor != null) {
+                if (cursor == source) {
+                    throw new IllegalArgumentException("Cannot move a part under itself or one of its descendants.");
+                }
+                cursor = access.invoke("cubism.editor-model.part-source.parent", cursor);
+            }
+        }
+        final Object partHandler = access.invoke("cubism.editor-model.part-source.handler", targetPart);
+        if (!access.isInstance("cubism.editor-model.part-handler.class", partHandler)) {
+            throw unavailable("Editor part handler is unavailable.");
+        }
+        final int childCount = list(
+                        access.invoke("cubism.editor-model.part-source.children", targetPart), "Editor part children")
+                .size();
+        final int index =
+                requestedIndex == null ? childCount : Math.max(0, Math.min(requestedIndex.intValue(), childCount));
+        final Object undo = access.invoke(
+                "cubism.editor-model.part-handler.add-part-child", partHandler, source, Integer.valueOf(index));
+        addUndo(access, undo, undoLabel);
+    }
+
+    /**
+     * Executes {@code action} at the keyform state described by {@code conditions}. When
+     * {@code conditions} is empty, runs {@code action} directly without requiring
+     * {@code KEYFORM_CONDITION_ALIASES}. Otherwise gates on {@code KEYFORM_CONDITION_ALIASES},
+     * optionally validates {@code exactMatch} keys against {@code source}'s keyform grid,
+     * snapshots and updates the conditioned parameters via {@code parameter-operation.set-value}
+     * + {@code model-source.update-instances}, and restores every modified parameter value in a
+     * {@code finally} block without marking the document dirty.
+     */
+    <T> T withKeyformConditions(
+            final EditSessionOpsAccess access,
+            final String capabilityId,
+            final Object source,
+            final List<EditParameterKeyCondition> conditions,
+            final boolean exactMatch,
+            final String label,
+            final ConditionedAction<T> action)
+            throws EditSessionException {
+        if (conditions == null || conditions.isEmpty()) {
+            return action.run();
+        }
+        require(
+                access,
+                capabilityId,
+                EditorEditPartObjectSelectorContract.KEYFORM_CONDITION_ALIASES,
+                label + "(parameters)");
+
+        record ParameterSnapshot(Object paramSource, float priorValue, float targetValue) {}
+
+        final List<ParameterSnapshot> snapshots = new ArrayList<>();
+        final Object grid = exactMatch ? keyformGrid(access, source) : null;
+        for (final EditParameterKeyCondition condition : conditions) {
+            if (condition.parameter().isEmpty()) {
+                continue;
+            }
+            final ParameterId paramId = condition.parameter().get();
+            final Object parameter = requireLiveParameter(access, paramId);
+            final Object paramSource = access.invoke("cubism.editor-model.parameter.source", parameter);
+            if (condition.value().isEmpty()) {
+                continue;
+            }
+            final float targetValue = condition.value().get().floatValue();
+            if (exactMatch) {
+                final Object paramGuid = access.invoke("cubism.editor-model.parameter-source.guid", paramSource);
+                final Object binding = access.invoke("cubism.editor-model.keyform-grid.find-binding", grid, paramGuid);
+                if (binding == null) {
+                    throw new IllegalArgumentException(
+                            "Object is not bound to parameter " + paramId.value() + " for exactMatch keyform edit.");
+                }
+                final List<Float> keys = bindingKeys(access, binding);
+                boolean matched = false;
+                for (final Float key : keys) {
+                    if (Math.abs(key.floatValue() - targetValue) <= 1.0e-4f) {
+                        matched = true;
+                        break;
+                    }
+                }
+                if (!matched) {
+                    throw new IllegalArgumentException(
+                            "Parameter " + paramId.value() + " has no exact key at " + targetValue + ".");
+                }
+            }
+            final float priorValue = (float)
+                    number(access.invoke("cubism.editor-model.parameter.value", parameter), "Editor parameter value");
+            snapshots.add(new ParameterSnapshot(paramSource, priorValue, targetValue));
+        }
+
+        if (snapshots.isEmpty()) {
+            return action.run();
+        }
+        final Object paramOp = parameterOperation(access);
+        final List<ParameterSnapshot> applied = new ArrayList<>(snapshots.size());
+        try {
+            for (final ParameterSnapshot snapshot : snapshots) {
+                access.invoke(
+                        "cubism.editor-model.parameter-operation.set-value",
+                        paramOp,
+                        snapshot.paramSource(),
+                        Float.valueOf(snapshot.targetValue()));
+                applied.add(snapshot);
+            }
+            access.invoke("cubism.editor-model.model-source.update-instances", access.modelSource());
+            return action.run();
+        } finally {
+            for (int i = applied.size() - 1; i >= 0; i--) {
+                final ParameterSnapshot snapshot = applied.get(i);
+                access.invoke(
+                        "cubism.editor-model.parameter-operation.set-value",
+                        paramOp,
+                        snapshot.paramSource(),
+                        Float.valueOf(snapshot.priorValue()));
+            }
+            access.invoke("cubism.editor-model.model-source.update-instances", access.modelSource());
+        }
+    }
+
+    private Object requireLiveParameter(final EditSessionOpsAccess access, final ParameterId id) {
+        for (final Object parameter : parameters(access)) {
+            final Object source = access.invoke("cubism.editor-model.parameter.source", parameter);
+            if (source != null
+                    && idValue(access, access.invoke("cubism.editor-model.parameter-source.id", source))
+                            .equals(id.value())) {
+                return parameter;
+            }
+        }
+        throw new NoSuchElementException("Cubism parameter not found: " + id.value());
+    }
+
+    private Object parameterOperation(final EditSessionOpsAccess access) {
+        final Object app = access.invokeStatic("cubism.editor-model.app-controller.instance");
+        final Object mainFrame = access.invoke("cubism.editor-model.app-controller.main-frame", app);
+        final Object palette = access.invoke("cubism.editor-model.main-frame.parameter-palette", mainFrame);
+        final Object view = access.invoke("cubism.editor-model.parameter-palette.view", palette);
+        return access.invoke("cubism.editor-model.parameter-palette-view.operation", view);
     }
 
     // ------------------------------------------------------------------
