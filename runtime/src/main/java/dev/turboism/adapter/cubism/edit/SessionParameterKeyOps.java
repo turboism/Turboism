@@ -2,7 +2,6 @@ package dev.turboism.adapter.cubism.edit;
 
 import dev.turboism.mapping.verification.selector.EditorEditParameterKeySelectorContract;
 import dev.turboism.sdk.cubism.edit.EditSessionException;
-import dev.turboism.sdk.cubism.edit.EditUnavailableException;
 import dev.turboism.sdk.cubism.edit.ParameterKeyOps;
 import dev.turboism.sdk.cubism.id.ModelObjectId;
 import dev.turboism.sdk.cubism.id.ParameterId;
@@ -120,13 +119,6 @@ final class SessionParameterKeyOps implements ParameterKeyOps {
     @Override
     public boolean moveParameterKey(final MoveParameterKey request) throws EditSessionException {
         Objects.requireNonNull(request, "request");
-        if (request.forceOverwrite()) {
-            // OPEN: rearrangeKeyformsOnParameter's collision behavior toward an existing
-            // destination key is unverified — the overwrite request fails closed until host
-            // verification lands.
-            throw new EditUnavailableException(
-                    "cubism.edit.op-unverified", "MoveParameterKey forceOverwrite is not verified on this Cubism host");
-        }
         return ops.dispatch("MoveParameterKey", access -> {
             ops.require(
                     access,
@@ -150,19 +142,35 @@ final class SessionParameterKeyOps implements ParameterKeyOps {
                         continue;
                     }
                     final ArrayList<Float> before = new ArrayList<>(ops.bindingKeys(access, binding));
-                    final int index = indexOf(before, request.fromValue());
-                    if (index < 0) {
-                        if (request.strict()) {
-                            continue;
-                        }
+                    final int fromIndex = indexOf(before, request.fromValue());
+                    if (fromIndex < 0) {
                         continue;
                     }
-                    if (indexOf(before, request.toValue()) >= 0) {
-                        // Destination already bound: only a verified overwrite could proceed.
+                    final int collisionIndex = indexOf(before, request.toValue());
+                    if (collisionIndex >= 0) {
+                        if (!request.forceOverwrite()) {
+                            continue;
+                        }
+                        if (collisionIndex == fromIndex) {
+                            continue;
+                        }
+                        if (!captured) {
+                            ops.captureUndoForAllEdit(access, source, "Turboism: Move Parameter Key");
+                            captured = true;
+                        }
+                        access.invoke(
+                                "cubism.editor-model.keyform-grid.remove-key",
+                                grid,
+                                Float.valueOf((float) request.toValue()),
+                                bindingGuid);
+                        before.remove(collisionIndex);
+                    }
+                    final int adjustedFromIndex = indexOf(before, request.fromValue());
+                    if (adjustedFromIndex < 0) {
                         continue;
                     }
                     final ArrayList<Float> after = new ArrayList<>(before);
-                    after.set(index, Float.valueOf((float) request.toValue()));
+                    after.set(adjustedFromIndex, Float.valueOf((float) request.toValue()));
                     after.sort(Float::compare);
                     before.sort(Float::compare);
                     if (!captured) {

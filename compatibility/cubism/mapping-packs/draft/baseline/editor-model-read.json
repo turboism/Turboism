@@ -21423,6 +21423,82 @@
       },
       "intermediary": "",
       "descriptor": "()[Lcom/live2d/cubism/CETargetVersion$a;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.part_source_set_enable_draw_order_group",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.part-source.set-enable-draw-order-group",
+      "runtime": "setEnableDrawOrderGroup",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/parts/CPartSource"
+      },
+      "intermediary": "",
+      "descriptor": "(Z)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.warp_bezier_extension_set_bezier_col",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.warp-bezier-extension.set-bezier-col",
+      "runtime": "setBezierCol",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/warpBezier/CWarpDeformerBezierExtension"
+      },
+      "intermediary": "",
+      "descriptor": "(I)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.warp_bezier_extension_set_bezier_row",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.warp-bezier-extension.set-bezier-row",
+      "runtime": "setBezierRow",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/warpBezier/CWarpDeformerBezierExtension"
+      },
+      "intermediary": "",
+      "descriptor": "(I)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.parameter_group_set_id",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.parameter-group.set-id",
+      "runtime": "setId",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/param/group/CParameterGroup"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/id/CParameterGroupId;)V"
     }
   ],
   "metadata": {

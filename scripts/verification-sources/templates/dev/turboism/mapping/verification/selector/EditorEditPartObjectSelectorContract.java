@@ -69,7 +69,21 @@ public final class EditorEditPartObjectSelectorContract {
         "cubism.editor-model.part.current-keyform",
         "cubism.editor-model.art-mesh.current-keyform",
         "cubism.editor-model.deformer.current-keyform",
-        "cubism.editor-model.glue.current-keyform"
+        "cubism.editor-model.glue.current-keyform",
+        "cubism.editor-model.parameter-controllable.keyform-grid",
+        "cubism.editor-model.model.parameter-set",
+        "cubism.editor-model.parameter-set.parameters",
+        "cubism.editor-model.parameter.source",
+        "cubism.editor-model.parameter.value",
+        "cubism.editor-model.parameter-source.id",
+        "cubism.editor-model.parameter-source.guid",
+        "cubism.editor-model.app-controller.instance",
+        "cubism.editor-model.app-controller.main-frame",
+        "cubism.editor-model.main-frame.parameter-palette",
+        "cubism.editor-model.parameter-palette.view",
+        "cubism.editor-model.parameter-palette-view.operation",
+        "cubism.editor-model.parameter-operation.set-value",
+        "cubism.editor-model.model-source.update-instances"
     );
 
     /** Members that read a label-color payload (preset type plus optional custom color). */
@@ -298,6 +312,7 @@ public final class EditorEditPartObjectSelectorContract {
         Set.of(
             "cubism.editor-model.part-form.create",
             "cubism.editor-model.part-source.keyforms",
+            "cubism.editor-model.part-source.parent",
             "cubism.editor-model.form-guid.create",
             "cubism.editor-model.form.set-guid",
             "cubism.editor-model.keyform-grid-source.create",
@@ -320,6 +335,7 @@ public final class EditorEditPartObjectSelectorContract {
         Set.of(
             "cubism.editor-model.part-source.set-sketch",
             "cubism.editor-model.part-source.sketch",
+            "cubism.editor-model.part-source.set-enable-draw-order-group",
             "cubism.editor-model.part-source.set-edit-color",
             "cubism.editor-model.part-source.edit-color",
             "cubism.editor-model.part-source.set-default-order",
@@ -352,14 +368,22 @@ public final class EditorEditPartObjectSelectorContract {
      */
     public static final Set<String> EDIT_PART_EXTENDED_ALIASES = unionAll(
         EDIT_PART_REQUIRED_ALIASES,
+        OBJECT_LOOKUP_ALIASES,
         Set.of(
             "cubism.editor-model.part-source.use-offscreen",
+            "cubism.editor-model.part-source.set-use-offscreen",
             "cubism.editor-model.part-source.clip-guid-list",
+            "cubism.editor-model.part-source.set-invert-clipping-mask",
+            "cubism.editor-model.part-source.set-color-composition",
             "cubism.editor-model.part-source.alpha-composition",
             "cubism.editor-model.part-source.set-alpha-composition",
             "cubism.editor-model.part-form.class",
             "cubism.editor-model.part-form.opacity",
             "cubism.editor-model.part-form.set-opacity",
+            "cubism.editor-model.part-form.multiply-color",
+            "cubism.editor-model.part-form.screen-color",
+            "cubism.editor-model.id-list.clear",
+            "cubism.editor-model.id-list.add-all",
             "cubism.editor-model.alpha-composition.class",
             "cubism.editor-model.alpha-composition.values",
             "cubism.editor-model.alpha-composition.over",
@@ -456,10 +480,18 @@ public final class EditorEditPartObjectSelectorContract {
         EditorGlueInspectorSelectorContract.REQUIRED_ALIASES,
         LABEL_COLOR_WRITE_ALIASES,
         Set.of(
+            "cubism.editor-model.part-source.class",
+            "cubism.editor-model.part-source.id",
+            "cubism.editor-model.part-id.value",
             "cubism.editor-model.part-source.handler",
             "cubism.editor-model.part-handler.class",
             "cubism.editor-model.part-handler.add-part-child",
             "cubism.editor-model.part-source.parent",
+            "cubism.editor-model.part-source.children",
+            "cubism.editor-model.model.parts",
+            "cubism.editor-model.part.class",
+            "cubism.editor-model.part.source",
+            "cubism.editor-model.parameter-controllable-source.guid",
             "cubism.editor-model.parameter-controllable-source.label-color"
         )
     );
