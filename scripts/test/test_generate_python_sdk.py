@@ -594,14 +594,18 @@ class GeneratePythonSdkTest(unittest.TestCase):
             script_py = (out_dir / "turboism/script/__init__.py").read_text(encoding="utf-8")
             script_pyi = (out_dir / "turboism/script/__init__.pyi").read_text(encoding="utf-8")
             self.assertIn("    failure: Any = None", script_py)
-            self.assertIn("    def failure_factory(code) -> Any:\n        return _invoke_static(10, (code,))", script_py)
+            self.assertIn(
+                '    def failure_factory(code) -> Any:\n'
+                '        return _invoke_static(10, (code,), read_only=False, return_type="dev.turboism.sdk.script.ScriptRunResult")',
+                script_py,
+            )
             self.assertIn("    failure: Any | None = ...", script_pyi)
             self.assertIn("    def failure_factory(code: str) -> ScriptRunResult: ...", script_pyi)
 
             # Secondary collision avoids failure_factory and preserves original Java name "failure"
             self.assertIn(
                 '    def failure_factory_2(*args: Any) -> Any:\n'
-                '        return _invoke_overload("dev.turboism.sdk.script.DoubleCollision", "failure", None, args)',
+                '        return _invoke_overload("dev.turboism.sdk.script.DoubleCollision", "failure", None, args, read_only=False, return_type="dev.turboism.sdk.script.DoubleCollision")',
                 script_py,
             )
             self.assertIn("    def failure_factory_2(code: str) -> DoubleCollision: ...", script_pyi)
@@ -609,7 +613,11 @@ class GeneratePythonSdkTest(unittest.TestCase):
 
             cubism_py = (out_dir / "turboism/cubism/__init__.py").read_text(encoding="utf-8")
             cubism_pyi = (out_dir / "turboism/cubism/__init__.pyi").read_text(encoding="utf-8")
-            self.assertIn("    def succeeded_factory() -> Any:\n        return _invoke_static(11, ())", cubism_py)
+            self.assertIn(
+                '    def succeeded_factory() -> Any:\n'
+                '        return _invoke_static(11, (), read_only=False, return_type="dev.turboism.sdk.cubism.ProjectFileOperationResult")',
+                cubism_py,
+            )
             self.assertIn("    def succeeded_factory() -> ProjectFileOperationResult: ...", cubism_pyi)
 
             settings_pyi = (out_dir / "turboism/ui/settings/__init__.pyi").read_text(encoding="utf-8")
@@ -624,7 +632,11 @@ class GeneratePythonSdkTest(unittest.TestCase):
             model_py = (out_dir / "turboism/cubism/model/__init__.py").read_text(encoding="utf-8")
             model_pyi = (out_dir / "turboism/cubism/model/__init__.pyi").read_text(encoding="utf-8")
             self.assertIn("    uv_to_pixel: Any = None", model_py)
-            self.assertIn("    def uv_to_pixel_method(self, u, v, out) -> Any:\n        return self._invoke(16, (u, v, out))", model_py)
+            self.assertIn(
+                "    def uv_to_pixel_method(self, u, v, out) -> Any:\n"
+                "        return self._invoke(16, (u, v, out), read_only=False)",
+                model_py,
+            )
             self.assertIn("    uv_to_pixel: Sequence[float | int] | Any = ...", model_pyi)
             self.assertIn("    def uv_to_pixel_method(self, u: float, v: float, out: Sequence[float | int] | Any) -> None: ...", model_pyi)
 
@@ -636,8 +648,8 @@ class GeneratePythonSdkTest(unittest.TestCase):
             stub_runtime.SdkObject = type("SdkObject", (), {})
             stub_runtime.SdkRecord = type("SdkRecord", (), {})
             stub_runtime._extract_handle = lambda h: h
-            stub_runtime._invoke_overload = lambda *a: a
-            stub_runtime._invoke_static = lambda *a: a
+            stub_runtime._invoke_overload = lambda *a, **_kw: a
+            stub_runtime._invoke_static = lambda *a, **_kw: a
             stub_runtime._SdkStaticField = lambda mid: None
             stub_runtime.register_generated_class = lambda *a: None
             old_rt = sys.modules.get("turboism._runtime")
