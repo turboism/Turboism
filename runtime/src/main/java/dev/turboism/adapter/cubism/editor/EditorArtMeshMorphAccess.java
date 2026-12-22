@@ -39,7 +39,9 @@ final class EditorArtMeshMorphAccess implements ArtMeshMorphKeyform {
         if (Objects.requireNonNull(parameterGuid, "parameterGuid").isBlank()) {
             throw new IllegalArgumentException("parameter GUID must not be blank");
         }
-        EditorArtMeshMorphState.validateKey(keyValue, 0f);
+        if (!Float.isFinite(keyValue)) {
+            throw new IllegalArgumentException("morph key must be finite");
+        }
         return EditorHostThread.dispatch("ArtMesh morph keyform", () -> {
             EditorArtMeshMorphState.requireAuthorized(resolver);
             final var context = new Context(
@@ -63,8 +65,7 @@ final class EditorArtMeshMorphAccess implements ArtMeshMorphKeyform {
         this.keyValue = keyValue;
         this.layout = context.read();
         this.baseGuid = layout.validateDomain(parameterGuid);
-        EditorArtMeshMorphState.validateKey(
-                keyValue, layout.parameter(parameterGuid).epsilon());
+        EditorArtMeshMorphState.validateKey(keyValue, layout.parameter(parameterGuid));
         this.formGuid = layout.target(parameterGuid, keyValue).formGuid();
     }
 
@@ -72,8 +73,7 @@ final class EditorArtMeshMorphAccess implements ArtMeshMorphKeyform {
         c.requireTransaction.run();
         final var before = c.read();
         final String base = before.validateDomain(parameterGuid);
-        EditorArtMeshMorphState.validateKey(
-                keyValue, before.parameter(parameterGuid).epsilon());
+        EditorArtMeshMorphState.validateKey(keyValue, before.parameter(parameterGuid));
         final Object parameter = before.parameterObjects.get(parameterGuid);
         if (!Boolean.TRUE.equals(c.resolver.invoke(
                 "cubism.editor-model.morph-target-set.can-add-key", before.targetSet, parameter, keyValue))) {
@@ -270,6 +270,7 @@ final class EditorArtMeshMorphAccess implements ArtMeshMorphKeyform {
                         final var current = read();
                         if (!before.sameLayout(current) || !before.sameValues(current)) throw stale();
                         mutation.run();
+                        ExtendedInterpolationSync.rebuild(resolver, source);
                         refresh.run();
                     },
                     applied,

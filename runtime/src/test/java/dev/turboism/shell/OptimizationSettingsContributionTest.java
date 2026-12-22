@@ -255,6 +255,66 @@ class OptimizationSettingsContributionTest {
         assertEquals("heavy-editing", choice.binding().read());
     }
 
+    @Test
+    void coordinatorOnPresetSelectedHeavyEditingLeavesConflictingLegacySwitchesUnselected() {
+        final PerformanceToggleCoordinator coordinator = new PerformanceToggleCoordinator();
+        final Map<String, javax.swing.JCheckBox> boxes = new LinkedHashMap<>();
+        final java.util.List<PerformanceToggleCoordinator.ToggleEntry> entries = new java.util.ArrayList<>();
+        for (final OptimizationCatalog.UiRow row : OptimizationCatalog.uiRows()) {
+            final javax.swing.JCheckBox box = new javax.swing.JCheckBox(row.contributionId());
+            final Map<Optimization, Boolean> initial = new LinkedHashMap<>();
+            for (final Optimization member : row.members()) {
+                initial.put(member, false);
+            }
+            final SettingsControl.Toggle control = new SettingsControl.Toggle(
+                    row.contributionId(),
+                    row.labelKey(),
+                    dev.turboism.sdk.ui.settings.SettingsBinding.of(() -> false, ignored -> {}));
+            entries.add(coordinator.registerToggle(
+                    row.contributionId(),
+                    row.members(),
+                    box,
+                    control,
+                    initial,
+                    new boolean[] {false},
+                    new boolean[] {false},
+                    null));
+            boxes.put(row.contributionId(), box);
+        }
+
+        coordinator.onPresetSelected(OptimizationPreset.HEAVY_EDITING.configValue());
+
+        assertTrue(boxes.get("rendering-upload-elision").isSelected());
+        assertTrue(boxes.get("assets-model-io").isSelected());
+        assertTrue(boxes.get(OptimizationCatalog.INCREMENTAL_UPDATE.contributionId())
+                .isSelected());
+        assertTrue(
+                boxes.get(OptimizationCatalog.ASYNC_READBACK.contributionId()).isSelected());
+        assertFalse(boxes.get(OptimizationCatalog.UNIFORM_LOCATION_CACHE.contributionId())
+                .isSelected());
+        assertFalse(boxes.get(OptimizationCatalog.TEXTURE_UPLOAD_PREPARATION.contributionId())
+                .isSelected());
+        assertFalse(boxes.get(OptimizationCatalog.FLOAT_ARRAY_PARSE_CACHE.contributionId())
+                .isSelected());
+        assertFalse(boxes.get(OptimizationCatalog.IMAGE_ARCHIVE_REUSE.contributionId())
+                .isSelected());
+
+        for (final PerformanceToggleCoordinator.ToggleEntry first : entries) {
+            for (final PerformanceToggleCoordinator.ToggleEntry second : entries) {
+                for (final Optimization a : first.optimizations()) {
+                    for (final Optimization b : second.optimizations()) {
+                        if (first.memberState(a) && second.memberState(b)) {
+                            assertFalse(
+                                    OptimizationCatalog.conflicts(a, b),
+                                    "HEAVY_EDITING must not check mutually conflicting switches: " + a.key() + " vs "
+                                            + b.key());
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     private static PluginLocalization localization() {
         return FakePluginContext.passThroughLocalization(Locale.ENGLISH);
     }

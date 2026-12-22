@@ -19,7 +19,7 @@ public enum OptimizationPreset {
     OFF("off", "settings.performance.preset.off"),
     /** Enables verified default-on optimizations and leaves opt-in or workload trade-off switches off. */
     BALANCED("balanced", "settings.performance.preset.balanced"),
-    /** Enables all persisted native optimizations for maximum heavy-model editing throughput. */
+    /** Enables all conflict-free persisted native optimizations for maximum heavy-model editing throughput. */
     HEAVY_EDITING("heavy-editing", "settings.performance.preset.heavy-editing"),
     /** Represents any user-edited flag combination that does not match a built-in preset. */
     CUSTOM("custom", "settings.performance.preset.custom");
@@ -61,7 +61,7 @@ public enum OptimizationPreset {
         return switch (this) {
             case OFF -> Optional.of(Boolean.FALSE);
             case BALANCED -> Optional.of(OptimizationCatalog.isDefaultEnabled(optimization));
-            case HEAVY_EDITING -> Optional.of(Boolean.TRUE);
+            case HEAVY_EDITING -> Optional.of(isHeavyEditingEnabled(optimization));
             case CUSTOM -> Optional.empty();
         };
     }
@@ -154,17 +154,29 @@ public enum OptimizationPreset {
             final boolean enabled = enabledReader.test(optimization.key());
             if (enabled) {
                 matchesOff = false;
-            } else {
-                matchesHeavyEditing = false;
             }
-            final boolean expectedBalanced = OptimizationCatalog.isDefaultEnabled(optimization);
-            if (enabled != expectedBalanced) {
+            if (enabled != OptimizationCatalog.isDefaultEnabled(optimization)) {
                 matchesBalanced = false;
+            }
+            if (enabled != isHeavyEditingEnabled(optimization)) {
+                matchesHeavyEditing = false;
             }
         }
         if (matchesOff) return OFF;
         if (matchesBalanced) return BALANCED;
         if (matchesHeavyEditing) return HEAVY_EDITING;
         return CUSTOM;
+    }
+
+    private static boolean isHeavyEditingEnabled(final Optimization optimization) {
+        if (OptimizationCatalog.isDefaultEnabled(optimization)) {
+            return true;
+        }
+        for (final Optimization defaultEnabled : OptimizationCatalog.defaultEnabled()) {
+            if (OptimizationCatalog.conflicts(optimization, defaultEnabled)) {
+                return false;
+            }
+        }
+        return true;
     }
 }

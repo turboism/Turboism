@@ -1,0 +1,50 @@
+{
+  "format": "turboism.plugin.meta",
+  "schemaVersion": 3,
+  "id": "dev.turboism.validation.modeling-guide",
+  "name": "Modeling Guide Host Validation Exerciser",
+  "version": "0.0.0",
+  "description": "Task-local exerciser for modeling-guide on a real Cubism Editor host: guide angle mutation, persistence across disable/enable, and explicit angle reset.",
+  "entrypoints": [
+    "dev.turboism.validation.modelingguide.ModelingGuideHostValidationPlugin"
+  ],
+  "turboismApi": "[0.67.0,1.0.0)",
+  "authors": [
+    {
+      "name": "Turboism Validation"
+    }
+  ],
+  "license": "Project License",
+  "website": "https://turboism.dev",
+  "resources": [],
+  "i18n": {
+    "baseName": "META-INF/turboism/i18n/messages",
+    "locales": []
+  },
+  "dependencies": [],
+  "permissions": [
+    {
+      "id": "turboism.cubism.model.read",
+      "scope": "application",
+      "reason": "Reads active modeling guides on the real Cubism Editor host for validation evidence."
+    },
+    {
+      "id": "turboism.cubism.model.write",
+      "scope": "application",
+      "reason": "Sets and explicitly resets modeling guide angles during host validation."
+    }
+  ],
+  "capabilities": [
+    "cubism.model.read",
+    "cubism.model.write"
+  ],
+  "environment": {
+    "requiresCubism": true,
+    "ui": "none"
+  },
+  "category": "modeling",
+  "tags": [
+    "validation",
+    "modeling-guide"
+  ]
+}

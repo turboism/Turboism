@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import dev.turboism.adapter.cubism.optimization.ExternalMutationVersion;
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
 import dev.turboism.adapter.cubism.optimization.extendedinterpolation.ExtendedInterpolationSetupBridge;
 import dev.turboism.adapter.cubism.optimization.memory.MemoryLeakMitigationBridge;
@@ -64,6 +65,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicIntegerArray;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.jar.JarEntry;
@@ -257,6 +259,10 @@ class WarpDeformEditAccelerationTest {
 
         try (EditSubtreeBridge bridge = new EditSubtreeBridge(null, null, stubOps, null)) {
             bridge.install();
+            final Object mutationSlot = System.getProperties().get(ModelUpdateSkipBridge.MUTATION_VERSION_PROPERTY);
+            assertTrue(
+                    mutationSlot instanceof AtomicLong,
+                    "EditSubtreeBridge must publish MUTATION_VERSION_PROPERTY without ModelUpdateSkipBridge");
             final MethodHandle rotScratch =
                     (MethodHandle) System.getProperties().get(EditSubtreeBridge.ROT_SCRATCH_PROPERTY);
             final MethodHandle indicesInRange =
@@ -294,6 +300,43 @@ class WarpDeformEditAccelerationTest {
         }
         assertNull(System.getProperties().get(EditSubtreeBridge.ROT_SCRATCH_PROPERTY));
         assertNull(System.getProperties().get(EditSubtreeBridge.KEYFORM_FIND_PROPERTY));
+        assertNull(System.getProperties().get(ModelUpdateSkipBridge.MUTATION_VERSION_PROPERTY));
+    }
+
+    @Test
+    void editSubtreeBridgeSharesRefcountedExternalMutationVersionSlot() throws Throwable {
+        final AtomicLong firstHolder = ExternalMutationVersion.acquire();
+        try (EditSubtreeBridge bridge = new EditSubtreeBridge(null, null, null, null)) {
+            bridge.install();
+            assertSame(
+                    firstHolder,
+                    System.getProperties().get(ModelUpdateSkipBridge.MUTATION_VERSION_PROPERTY),
+                    "EditSubtreeBridge must reuse the shared MUTATION_VERSION_PROPERTY slot");
+        } finally {
+            assertSame(
+                    firstHolder,
+                    System.getProperties().get(ModelUpdateSkipBridge.MUTATION_VERSION_PROPERTY),
+                    "closing EditSubtreeBridge must keep slot alive while another holder remains");
+            ExternalMutationVersion.release();
+        }
+        assertNull(
+                System.getProperties().get(ModelUpdateSkipBridge.MUTATION_VERSION_PROPERTY),
+                "releasing last holder must clear owned MUTATION_VERSION_PROPERTY slot");
+
+        final AtomicLong externalSlot = new AtomicLong(7L);
+        System.getProperties().put(ModelUpdateSkipBridge.MUTATION_VERSION_PROPERTY, externalSlot);
+        try (EditSubtreeBridge bridge = new EditSubtreeBridge(null, null, null, null)) {
+            bridge.install();
+            assertSame(externalSlot, System.getProperties().get(ModelUpdateSkipBridge.MUTATION_VERSION_PROPERTY));
+            ExternalMutationVersion.bump();
+            assertEquals(8L, externalSlot.get());
+        } finally {
+            assertSame(
+                    externalSlot,
+                    System.getProperties().get(ModelUpdateSkipBridge.MUTATION_VERSION_PROPERTY),
+                    "closing EditSubtreeBridge must not remove an externally pre-installed slot");
+            System.getProperties().remove(ModelUpdateSkipBridge.MUTATION_VERSION_PROPERTY, externalSlot);
+        }
     }
 
     @Test
@@ -1148,6 +1191,7 @@ class WarpDeformEditAccelerationTest {
                 runSelectionDrawDirtyGatingParityOnComposedLoader(rewLoader, warpEditTarget, warpEditBridge);
                 runKeyformGridAndBindingParity(origLoader, rewLoader, warpEditBridge);
                 runHighLightDeformerChildToggleParity(rewLoader, warpEditTarget, warpEditBridge);
+                runExternalMutationVersionInvalidatesAppearanceSkipParity(rewLoader, warpEditTarget, warpEditBridge);
             }
         } finally {
             if (prevSkipProp == null) {
@@ -3685,6 +3729,69 @@ class WarpDeformEditAccelerationTest {
         } finally {
             setHighLight.invoke(devSetting, prior);
         }
+    }
+
+    private static void runExternalMutationVersionInvalidatesAppearanceSkipParity(
+            final ClassLoader rewLoader, final WarpDeformEditTarget target, final WarpDeformEditBridge bridge)
+            throws Exception {
+        final SyntheticModelHarness harness = buildSyntheticHierarchy(rewLoader, target);
+        // Prime baseline on first native update, then verify steady-state fast path arms appearance skip.
+        harness.invokeUpdate();
+        final Map<String, Long> afterPrime = bridge.snapshot();
+        harness.invokeUpdate();
+        final Map<String, Long> afterSteady = bridge.snapshot();
+        assertTrue(
+                afterSteady.get("fastModelUpdates") > afterPrime.get("fastModelUpdates"),
+                "steady-state frame must hit fast path");
+        assertTrue(
+                afterSteady.get("appearanceSkipped") > afterPrime.get("appearanceSkipped"),
+                "steady-state fast frame must arm clean ArtMesh appearance skip");
+
+        // Shader bypass mutation via ExternalMutationVersion.bump() must force one native update without appearance
+        // skip.
+        ExternalMutationVersion.bump();
+        final Map<String, Long> beforeShaderRefresh = bridge.snapshot();
+        harness.invokeUpdate();
+        final Map<String, Long> afterShaderRefresh = bridge.snapshot();
+        assertTrue(
+                afterShaderRefresh.get("fallbackModelUpdates") > beforeShaderRefresh.get("fallbackModelUpdates"),
+                "shader bypass mutation must force a native fallback update");
+        assertEquals(
+                beforeShaderRefresh.get("fastModelUpdates"),
+                afterShaderRefresh.get("fastModelUpdates"),
+                "shader bypass mutation must not execute fast path");
+        assertEquals(
+                beforeShaderRefresh.get("appearanceSkipped"),
+                afterShaderRefresh.get("appearanceSkipped"),
+                "shader bypass mutation must not skip ArtMesh appearance refresh");
+
+        // Subsequent unchanged frame resumes fast path and appearance skip.
+        harness.invokeUpdate();
+        final Map<String, Long> afterShaderResume = bridge.snapshot();
+        assertTrue(
+                afterShaderResume.get("fastModelUpdates") > afterShaderRefresh.get("fastModelUpdates"),
+                "steady-state frame must resume fast path after shader refresh");
+
+        // Color-chooser live preview increment directly on the published AtomicLong slot must also force native
+        // refresh.
+        final Object slot = System.getProperties().get(ModelUpdateSkipBridge.MUTATION_VERSION_PROPERTY);
+        assertTrue(slot instanceof AtomicLong, "MUTATION_VERSION_PROPERTY slot must be published");
+        ((AtomicLong) slot).incrementAndGet();
+        final Map<String, Long> beforeColorRefresh = bridge.snapshot();
+        harness.invokeUpdate();
+        final Map<String, Long> afterColorRefresh = bridge.snapshot();
+        assertTrue(
+                afterColorRefresh.get("fallbackModelUpdates") > beforeColorRefresh.get("fallbackModelUpdates"),
+                "color-chooser mutation must force a native fallback update");
+        assertEquals(
+                beforeColorRefresh.get("appearanceSkipped"),
+                afterColorRefresh.get("appearanceSkipped"),
+                "color-chooser mutation must not skip ArtMesh appearance refresh");
+
+        harness.invokeUpdate();
+        assertTrue(
+                bridge.snapshot().get("fastModelUpdates") > afterColorRefresh.get("fastModelUpdates"),
+                "steady-state frame must resume fast path after color-chooser refresh");
     }
 
     private static Object[] buildSingleWarpDeformerModel(final ClassLoader loader) throws Exception {

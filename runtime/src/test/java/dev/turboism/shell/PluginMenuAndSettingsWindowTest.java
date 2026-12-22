@@ -270,6 +270,124 @@ class PluginMenuAndSettingsWindowTest {
         });
     }
 
+    @Test
+    void pluginSettingsWindowsNeverCallPluginsOnEdtAndUpdateDisplayNamesAsync() throws Exception {
+        final SettingsContributionStore store = new SettingsContributionStore();
+        store.register(
+                "dev.turboism.plugin.demo",
+                new SettingsContribution(
+                        "demo.toggle",
+                        new SettingsTab("demo", "Demo Tab"),
+                        new SettingsControl.Toggle(
+                                "demo.toggle", "Toggle", SettingsBinding.of(() -> false, ignored -> {}))));
+
+        final AtomicBoolean calledOnEdt = new AtomicBoolean(false);
+        final java.util.concurrent.CountDownLatch pluginsEntered = new java.util.concurrent.CountDownLatch(1);
+        final java.util.concurrent.CountDownLatch releasePlugins = new java.util.concurrent.CountDownLatch(1);
+        final CorePluginManagement mgmt = (CorePluginManagement) Proxy.newProxyInstance(
+                CorePluginManagement.class.getClassLoader(),
+                new Class<?>[] {CorePluginManagement.class},
+                (proxy, method, args) -> {
+                    if ("plugins".equals(method.getName())) {
+                        if (SwingUtilities.isEventDispatchThread()) {
+                            calledOnEdt.set(true);
+                        }
+                        pluginsEntered.countDown();
+                        releasePlugins.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                        return List.of(new CorePluginManagement.PluginInfo(
+                                "dev.turboism.plugin.demo",
+                                "Friendly Demo Plugin",
+                                "1.0.0",
+                                "",
+                                "ENABLED",
+                                "ENABLED",
+                                false,
+                                java.util.Optional.empty(),
+                                "other",
+                                List.of()));
+                    }
+                    return null;
+                });
+
+        final java.util.concurrent.ExecutorService executor = java.util.concurrent.Executors.newSingleThreadExecutor();
+        try {
+            final PluginSettingsWindow window = new PluginSettingsWindow(
+                    stubLocalization(), store, mgmt, (owner, panel, row, control) -> () -> true, executor);
+            final java.util.concurrent.atomic.AtomicReference<JDialog> modalRef =
+                    new java.util.concurrent.atomic.AtomicReference<>();
+            final java.util.concurrent.atomic.AtomicReference<JDialog> unifiedRef =
+                    new java.util.concurrent.atomic.AtomicReference<>();
+            final Method createDialog =
+                    PluginSettingsWindow.class.getDeclaredMethod("createDialog", java.util.Optional.class);
+            createDialog.setAccessible(true);
+
+            SwingUtilities.invokeAndWait(() -> {
+                try {
+                    final JDialog unified = (JDialog) createDialog.invoke(window, java.util.Optional.empty());
+                    unifiedRef.set(unified);
+                    final JDialog modal = window.createModalDialogForPlugin(null, "dev.turboism.plugin.demo");
+                    modalRef.set(modal);
+                    if (modal != null) {
+                        assertTrue(
+                                modal.getTitle().startsWith("Demo Tab"),
+                                "modal must open immediately with fallback tab title");
+                    }
+                } catch (Exception failure) {
+                    throw new AssertionError(failure);
+                }
+            });
+
+            if (unifiedRef.get() == null && modalRef.get() == null) {
+                return; // Headless JVM returns null dialogs.
+            }
+
+            assertTrue(
+                    pluginsEntered.await(5, java.util.concurrent.TimeUnit.SECONDS),
+                    "background metadata lookup must start off the EDT");
+            assertTrue(!calledOnEdt.get(), "plugins.plugins() must never be called on the Swing EDT");
+            releasePlugins.countDown();
+
+            // Wait for background executor to finish both lookups, then flush the EDT.
+            executor.submit(() -> {}).get(5, java.util.concurrent.TimeUnit.SECONDS);
+            SwingUtilities.invokeAndWait(() -> {
+                if (modalRef.get() != null) {
+                    assertTrue(
+                            modalRef.get().getTitle().startsWith("Friendly Demo Plugin"),
+                            "modal title must update asynchronously once metadata loads: "
+                                    + modalRef.get().getTitle());
+                    modalRef.get().dispose();
+                }
+                if (unifiedRef.get() != null) {
+                    final javax.swing.JList<?> list = findList(unifiedRef.get());
+                    assertTrue(list != null && list.getModel().getSize() == 1);
+                    assertTrue(
+                            list.getModel().getElementAt(0).toString().contains("Friendly Demo Plugin"),
+                            "unified list display name must update asynchronously");
+                    unifiedRef.get().dispose();
+                }
+            });
+            assertTrue(!calledOnEdt.get(), "plugins.plugins() must never be called on the Swing EDT");
+        } finally {
+            releasePlugins.countDown();
+            executor.shutdownNow();
+        }
+    }
+
+    private static javax.swing.JList<?> findList(final Container root) {
+        for (var component : root.getComponents()) {
+            if (component instanceof javax.swing.JList<?> list) {
+                return list;
+            }
+            if (component instanceof Container nested) {
+                final javax.swing.JList<?> found = findList(nested);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
+    }
+
     private static JCheckBox findCheckBoxByName(final Container root, final String name) {
         for (var component : root.getComponents()) {
             if (component instanceof JCheckBox box && name.equals(box.getName())) {

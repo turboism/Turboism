@@ -117,6 +117,8 @@ public final class EditorBackedCubismModelAccess
             new java.util.concurrent.ConcurrentHashMap<>();
 
     private final EditorNativeControlAppearanceAccess nativeControlAppearanceAccess;
+    private final PhysicsAuthoringRuntime physicsAuthoringRuntime;
+    private volatile java.util.function.BiConsumer<String, String> physicsCommitPublisher = (subject, label) -> {};
 
     private final EditorDocumentReadAccess documentReadAccess;
     private final EditorModelInstanceAccess modelInstanceAccess;
@@ -167,8 +169,10 @@ public final class EditorBackedCubismModelAccess
         this.hierarchyEditAccess = new EditorObjectHierarchyEditAccess(
                 resolver, this::requireCurrent, this.authoringCoordinator, this::authoringParticipationBinding);
 
-        this.documentReadAccess =
-                new EditorDocumentReadAccess(resolver, this::requireCurrent, this.authoringCoordinator);
+        this.physicsAuthoringRuntime =
+                new PhysicsAuthoringRuntime(this.authoringWriter, resolver, this::publishPhysicsCommitted);
+        this.documentReadAccess = new EditorDocumentReadAccess(
+                resolver, this::requireCurrent, this.authoringCoordinator, this.physicsAuthoringRuntime);
         this.modelInstanceAccess = new EditorModelInstanceAccess(resolver, this::requireCurrent);
         this.mocExportAccess = new EditorMocExportAccess(resolver, this::requireCurrent);
         this.renderPixelsAccess = new EditorRenderPixelsAccess(resolver, this::requireCurrent);
@@ -225,12 +229,38 @@ public final class EditorBackedCubismModelAccess
     }
 
     /**
+     * Binds the session semantic event publisher for committed physics mutations.
+     *
+     * @param publisher callback receiving {@code (subjectId, label)} after a physics transaction commits
+     */
+    public void bindPhysicsCommitPublisher(final java.util.function.BiConsumer<String, String> publisher) {
+        this.physicsCommitPublisher = publisher == null ? (subject, label) -> {} : publisher;
+    }
+
+    /** Returns the authoring runtime shared with host-scoped physics simulator mutations. */
+    public PhysicsAuthoringRuntime physicsAuthoringRuntime() {
+        return physicsAuthoringRuntime;
+    }
+
+    private void publishPhysicsCommitted(final String subjectId, final String label) {
+        physicsCommitPublisher.accept(subjectId, label);
+    }
+
+    /**
      * Whether an authoring transaction ambient scope is open on the calling thread. Writes that
-     * cannot join the ambient scope (the texture-atlas layout apply) consult this to refuse
-     * instead of creating a detached Undo group the root transaction cannot roll back.
+     * cannot join the ambient scope consult this to refuse instead of creating a detached Undo
+     * group the root transaction cannot roll back.
      */
     public boolean ambientAuthoringScopeActive() {
         return authoringCoordinator.ambientScopeActive();
+    }
+
+    /**
+     * Returns the connection's authoring write envelope so verified adapters outside this package
+     * (such as the texture-atlas layout provider) can join an active ambient authoring transaction.
+     */
+    public EditorAuthoringWriter authoringWriter() {
+        return authoringWriter;
     }
 
     /**

@@ -130,7 +130,7 @@ final class HostSessionCoordinators {
                     textureAtlasSelectionPersistence,
             final Supplier<Locale> effectiveLocale) {
         this.physicsEditorCoordinator = new PhysicsEditorCoordinator(
-                previewSurfaces, Objects.requireNonNull(effectiveLocale, "effectiveLocale"));
+                previewSurfaces, Objects.requireNonNull(effectiveLocale, "effectiveLocale"), this::activeModelId);
         this.textureAtlasSelection = new dev.turboism.adapter.cubism.textureatlas.TextureAtlasAutoLayoutSelection(
                 textureAtlasSelectionPersistence);
         this.textureAtlasAlgorithms.bindSelection(textureAtlasSelection);
@@ -138,6 +138,18 @@ final class HostSessionCoordinators {
                 new dev.turboism.adapter.cubism.textureatlas.TextureAtlasAutoLayoutDispatcher(
                         textureAtlasAlgorithms, textureAtlasSelection, runtimeTextureAtlasLayouts());
         registerProjectContentCleanup();
+    }
+
+    private java.util.Optional<String> activeModelId() {
+        if (!dynamicModelAccess.isAvailable()) {
+            return java.util.Optional.empty();
+        }
+        try {
+            return java.util.Optional.ofNullable(
+                    dynamicModelAccess.active().id().value());
+        } catch (RuntimeException ignored) {
+            return java.util.Optional.empty();
+        }
     }
 
     DynamicRuntimeHostAdapters dynamic() {
@@ -496,6 +508,7 @@ final class HostSessionCoordinators {
                 if (content.kind() == ProjectContentKind.MODEL) {
                     partsTreeCustomObjects.removeModel(content.contentId());
                     mirrorRelations.removeModel(content.contentId());
+                    physicsEditorCoordinator.removeModel(content.contentId());
                     dynamicModelAccess.releaseUnboundBorrowedModel();
                     // The closed document's atlas pages are the only instances the retained
                     // page outputs could still serve; keep them no longer.

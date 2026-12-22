@@ -461,7 +461,7 @@ public final class EditableMeshTopologyOptimizer {
             return Integer.MIN_VALUE;
         }
         final int min = Math.min(i1, i2);
-        final int max = Math.max(min, i2);
+        final int max = Math.max(i1, i2);
         if (min == max) {
             return EMPTY_SLOT;
         }
@@ -488,7 +488,7 @@ public final class EditableMeshTopologyOptimizer {
             return null;
         }
         final int min = Math.min(i1, i2);
-        final int max = Math.max(min, i2);
+        final int max = Math.max(i1, i2);
         if (min == max) {
             return NO_MATCH_SENTINEL;
         }
