@@ -1,7 +1,5 @@
 {
   "format": "turboism.host-table/v2",
   "schemaVersion": 2,
-  "default": [
-    "com/live2d/graphics3d/editableMesh/triangulation/l"
-  ]
+  "default": [ "com/live2d/graphics3d/editableMesh/triangulation/l" ]
 }

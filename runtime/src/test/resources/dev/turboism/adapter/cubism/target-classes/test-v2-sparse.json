@@ -2,13 +2,9 @@
   "format": "turboism.host-table/v2",
   "schemaVersion": 2,
   "supportedSince": "5.2.00",
-  "default": [
-    "com/example/Modern"
-  ],
+  "default": [ "com/example/Modern" ],
   "overrides": {
-    "5.0.00..5.1.03": [
-      "com/example/Legacy"
-    ]
+    "5.0.00..5.1.03": [ "com/example/Legacy" ]
   },
   "values": {
     "default": {

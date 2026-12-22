@@ -1,13 +1,7 @@
 {
   "format": "turboism.host-table/v2",
   "schemaVersion": 2,
-  "default": [
-    "com/live2d/cubism/doc/model/exporter/e",
-    "com/live2d/cubism/doc/model/exporter/CModelExportSettingDialogData",
-    "com/live2d/cubism/doc/model/CModelSource",
-    "com/live2d/ui/window/y",
-    "com/live2d/cubism/doc/model/exporter/b"
-  ],
+  "default": [ "com/live2d/cubism/doc/model/exporter/e", "com/live2d/cubism/doc/model/exporter/CModelExportSettingDialogData", "com/live2d/cubism/doc/model/CModelSource", "com/live2d/ui/window/y", "com/live2d/cubism/doc/model/exporter/b" ],
   "values": {
     "default": {
       "settingsDialogOwner": "com/live2d/cubism/doc/model/exporter/e",

@@ -1,8 +1,5 @@
 {
   "format": "turboism.host-table/v2",
   "schemaVersion": 2,
-  "default": [
-    "com/live2d/graphics/CImageResource",
-    "com/live2d/graphics/CWritableImage"
-  ]
+  "default": [ "com/live2d/graphics/CImageResource", "com/live2d/graphics/CWritableImage" ]
 }

@@ -16,13 +16,9 @@
       "scratchSlots": {
         "budget": 4,
         "safetyMargin": 2,
-        "names": ["passCache", "activeFlag"]
+        "names": [ "passCache", "activeFlag" ]
       },
-      "expectedShape": [
-        "access:1",
-        "var:25:0",
-        "op:177"
-      ],
+      "expectedShape": [ "access:1", "var:25:0", "op:177" ],
       "overrides": {
         "5.3.04": {
           "hostSlots": {
