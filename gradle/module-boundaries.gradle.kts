@@ -12,10 +12,16 @@ import dev.turboism.gradle.internal.boundary.PluginPermissionAudit
 
 private class BoundaryState(private val logger: Logger) {
     var failed = false
+    val seenRuntimeFiles = mutableSetOf<String>()
+    val hitSubPackageWaivers = mutableMapOf<String, MutableSet<String>>()
 
     fun reject(message: String) {
         logger.error(message)
         failed = true
+    }
+
+    fun recordSubPackageWaiverHit(relative: String, forbiddenPrefix: String) {
+        hitSubPackageWaivers.getOrPut(relative) { mutableSetOf() }.add(forbiddenPrefix)
     }
 }
 
@@ -157,24 +163,274 @@ private val runtimePackageWaivers: Map<String, Set<String>> = mapOf(
 )
 
 /**
- * Sub-package direction rules inside one top-level package, keyed by the source sub-package
- * prefix. The top-level rules above cannot see these: {@code core} imports {@code core} freely,
- * so a cycle between two core sub-packages would pass them. Each entry names the sub-package
- * that may not import the listed sibling prefixes, which keeps the manifest reader below the
- * schema vocabulary that reports its findings.
+ * Sub-package direction rules inside `:runtime`, keyed by the source sub-package prefix. The
+ * top-level rules above cannot see intra-package cycles: for example, {@code core} imports
+ * {@code core} freely and {@code adapter} imports {@code adapter} freely. Each entry names the
+ * source prefix that may not import the listed forbidden prefixes, with optional
+ * [excludedSourcePrefixes] (narrower sub-packages exempt from the rule) and
+ * [allowedTargetPrefixes] (narrower targets permitted underneath a broader forbidden prefix).
+ *
+ * Violations are fail-closed: known debt stays explicit in [runtimeSubPackageWaivers] and
+ * stale waivers fail the gate once the waived import is removed.
  */
 private class RuntimeSubPackageRule(
     val sourcePrefix: String,
     val forbiddenPrefixes: Set<String>,
-    val message: String
+    val message: String,
+    val excludedSourcePrefixes: Set<String> = emptySet(),
+    val allowedTargetPrefixes: Set<String> = emptySet()
+) {
+    val sourceDotted: String = sourcePrefix.replace('/', '.')
+    val forbiddenPrefixPairs: List<Pair<String, String>> =
+        forbiddenPrefixes.map { it to it.replace('/', '.') }
+    val allowedTargetDotted: List<String> =
+        allowedTargetPrefixes.map { it.replace('/', '.') }
+}
+
+/**
+ * Exhaustive classification of immediate sub-packages under
+ * {@code dev.turboism.adapter.cubism.optimization}. Each sub-package is isolated from its
+ * siblings (while still allowed to import shared root types in
+ * {@code dev.turboism.adapter.cubism.optimization}); adding a new sub-package fails closed in
+ * [checkRuntimeOptimizationSubPackageClassification] until classified here.
+ */
+private val runtimeClassifiedOptimizationSubPackages = setOf(
+    "animation",
+    "atlas",
+    "baking",
+    "camera",
+    "clipmask",
+    "clipmaskpicker",
+    "composite",
+    "cursor",
+    "deferred",
+    "drag",
+    "export",
+    "extendedinterpolation",
+    "extinterpsibling",
+    "geometry",
+    "glerror",
+    "hittest",
+    "image",
+    "inputpath",
+    "inspector",
+    "interpolation",
+    "lineupload",
+    "memory",
+    "meshedit",
+    "meshsetup",
+    "modelinstances",
+    "modelopen",
+    "modelupdate",
+    "pair",
+    "paramrow",
+    "physics",
+    "physicsopen",
+    "physicsviewer",
+    "psd",
+    "readback",
+    "renderpass",
+    "save",
+    "scenehandler",
+    "serialization",
+    "shader",
+    "sorting",
+    "startup",
+    "stateelision",
+    "triangulation",
+    "uniform",
+    "uploadelision",
+    "warpdeform",
+    "warpdraw",
+    "warpgrid"
 )
 
-private val runtimeSubPackageRules = listOf(
+private val runtimeOptimizationSubPackageRules: List<RuntimeSubPackageRule> =
+    runtimeClassifiedOptimizationSubPackages.sorted().map { pkg ->
+        RuntimeSubPackageRule(
+            sourcePrefix = "adapter/cubism/optimization/$pkg/",
+            forbiddenPrefixes = (runtimeClassifiedOptimizationSubPackages - pkg)
+                .map { "adapter/cubism/optimization/$it/" }
+                .toSet(),
+            message = "optimization sub-package '$pkg' must stay isolated from sibling optimization sub-packages"
+        )
+    }
+
+private val runtimeSubPackageRules: List<RuntimeSubPackageRule> = listOf(
     RuntimeSubPackageRule(
         "core/schema/",
         setOf("core/descriptor/"),
         "schema vocabulary must not reach into the manifest reader that reports its findings"
+    ),
+    RuntimeSubPackageRule(
+        "kernel/report/",
+        setOf("kernel/"),
+        "kernel report must render neutral evidence without importing dev.turboism.kernel.*",
+        allowedTargetPrefixes = setOf("kernel/report/")
+    ),
+    RuntimeSubPackageRule(
+        "adapter/",
+        setOf("adapter/host/"),
+        "adapter SPI must stay below adapter.host implementations",
+        excludedSourcePrefixes = setOf("adapter/host/")
+    ),
+    RuntimeSubPackageRule(
+        "core/runtime/contract/",
+        setOf("core/runtime/"),
+        "scheduler/executor contract types must not import core.runtime or executors",
+        allowedTargetPrefixes = setOf("core/runtime/contract/")
+    ),
+    RuntimeSubPackageRule(
+        "core/runtime/work/",
+        setOf("core/runtime/"),
+        "executors must depend on core.runtime.contract rather than core.runtime",
+        allowedTargetPrefixes = setOf("core/runtime/contract/", "core/runtime/work/")
+    ),
+    RuntimeSubPackageRule(
+        "adapter/cubism/editor/host/",
+        setOf("adapter/cubism/editor/", "adapter/cubism/edit/"),
+        "editor host-thread primitives must stay below editor, edit, history, and transaction layers",
+        allowedTargetPrefixes = setOf("adapter/cubism/editor/host/")
+    ),
+    RuntimeSubPackageRule(
+        "adapter/cubism/editor/transaction/",
+        setOf("adapter/cubism/editor/", "adapter/cubism/edit/"),
+        "editor transactions must not import editor, edit, or editor.history",
+        allowedTargetPrefixes = setOf("adapter/cubism/editor/host/", "adapter/cubism/editor/transaction/")
+    ),
+    RuntimeSubPackageRule(
+        "mapping/selector/",
+        setOf("mapping/verification/"),
+        "selector contracts must stay a pure leaf below mapping.verification"
+    ),
+    RuntimeSubPackageRule(
+        "ui/filter/",
+        setOf("ui/palette/"),
+        "ui.filter must not import ui.palette"
+    ),
+    RuntimeSubPackageRule(
+        "ui/toolbar/",
+        setOf("ui/palette/"),
+        "ui.toolbar must not import ui.palette"
+    ),
+    RuntimeSubPackageRule(
+        "adapter/",
+        setOf("ui/mesh/"),
+        "adapter packages must not import ui.mesh"
     )
+) + runtimeOptimizationSubPackageRules
+
+/**
+ * Accepted sub-package layering debt, one entry per file. Each waiver names the file relative to
+ * {@code runtime/src/main/java/dev/turboism/} plus the forbidden sub-package prefixes it is
+ * allowed to keep. Every entry is ratcheted by [checkRuntimeSubPackageWaivers]: removing the
+ * waived import fails the gate until the waiver entry is deleted too.
+ */
+private val runtimeSubPackageWaivers: Map<String, Set<String>> = mapOf(
+    // Tracked debt until MeshToolToolbarCoordinator moves from ui/mesh/ to ui/contribution/.
+    "adapter/cubism/mesh/MeshToolCoordinator.java" to setOf("ui/mesh/"),
+    // Non-regressing baseline for existing cross-sibling edges inside adapter/cubism/optimization/.
+    "adapter/cubism/optimization/animation/AnimationAccelerationTarget.java" to setOf(
+        "adapter/cubism/optimization/drag/"
+    ),
+    "adapter/cubism/optimization/cursor/CursorValidationElisionBridge.java" to setOf(
+        "adapter/cubism/optimization/drag/"
+    ),
+    "adapter/cubism/optimization/deferred/DeferredGlErrorCheckBridge.java" to setOf(
+        "adapter/cubism/optimization/shader/",
+        "adapter/cubism/optimization/uniform/",
+        "adapter/cubism/optimization/uploadelision/"
+    ),
+    "adapter/cubism/optimization/deferred/DeferredGlErrorCheckTarget.java" to setOf(
+        "adapter/cubism/optimization/uniform/"
+    ),
+    "adapter/cubism/optimization/deferred/DeferredGlErrorCheckTransformer.java" to setOf(
+        "adapter/cubism/optimization/uniform/"
+    ),
+    "adapter/cubism/optimization/drag/EditDragResponsivenessTransformer.java" to setOf(
+        "adapter/cubism/optimization/inputpath/"
+    ),
+    "adapter/cubism/optimization/export/AtlasParallelPatcher.java" to setOf(
+        "adapter/cubism/optimization/atlas/"
+    ),
+    "adapter/cubism/optimization/export/AtlasRebuildParallelizer.java" to setOf(
+        "adapter/cubism/optimization/atlas/"
+    ),
+    "adapter/cubism/optimization/export/ExportCloneBypassPatcher.java" to setOf(
+        "adapter/cubism/optimization/image/"
+    ),
+    "adapter/cubism/optimization/export/FastPngExporter.java" to setOf(
+        "adapter/cubism/optimization/image/",
+        "adapter/cubism/optimization/save/"
+    ),
+    "adapter/cubism/optimization/export/RuntimeExportAccelerationTransformer.java" to setOf(
+        "adapter/cubism/optimization/save/"
+    ),
+    "adapter/cubism/optimization/geometry/WarpPositionProjectionTransformer.java" to setOf(
+        "adapter/cubism/optimization/interpolation/"
+    ),
+    "adapter/cubism/optimization/inspector/InspectorPropertyBypassBridge.java" to setOf(
+        "adapter/cubism/optimization/modelupdate/"
+    ),
+    "adapter/cubism/optimization/memory/PartsPaletteHelper.java" to setOf(
+        "adapter/cubism/optimization/readback/"
+    ),
+    "adapter/cubism/optimization/meshsetup/SkippedFrameMeshSetupElisionBridge.java" to setOf(
+        "adapter/cubism/optimization/modelupdate/"
+    ),
+    "adapter/cubism/optimization/modelopen/FloatArrayDeserializerBridge.java" to setOf(
+        "adapter/cubism/optimization/export/"
+    ),
+    "adapter/cubism/optimization/modelopen/IntArrayDeserializerBridge.java" to setOf(
+        "adapter/cubism/optimization/export/"
+    ),
+    "adapter/cubism/optimization/modelopen/ModelOpenAccelerationTransformer.java" to setOf(
+        "adapter/cubism/optimization/psd/"
+    ),
+    "adapter/cubism/optimization/modelopen/StreamingXmlDeserializeBridge.java" to setOf(
+        "adapter/cubism/optimization/export/"
+    ),
+    "adapter/cubism/optimization/physics/PhysicsAccelerationTarget.java" to setOf(
+        "adapter/cubism/optimization/drag/"
+    ),
+    "adapter/cubism/optimization/physicsopen/PhysicsOpenTarget.java" to setOf(
+        "adapter/cubism/optimization/drag/"
+    ),
+    "adapter/cubism/optimization/physicsviewer/PhysicsViewerTarget.java" to setOf(
+        "adapter/cubism/optimization/drag/"
+    ),
+    "adapter/cubism/optimization/psd/PsdImageOps.java" to setOf(
+        "adapter/cubism/optimization/export/"
+    ),
+    "adapter/cubism/optimization/readback/AsyncReadbackBridge.java" to setOf(
+        "adapter/cubism/optimization/drag/"
+    ),
+    "adapter/cubism/optimization/save/ImageSaveFastPngSupport.java" to setOf(
+        "adapter/cubism/optimization/image/"
+    ),
+    "adapter/cubism/optimization/sorting/SortingInfoCacheTransformer.java" to setOf(
+        "adapter/cubism/optimization/modelupdate/"
+    ),
+    "adapter/cubism/optimization/triangulation/ExactVictimTriangleSet.java" to setOf(
+        "adapter/cubism/optimization/atlas/"
+    ),
+    "adapter/cubism/optimization/triangulation/TextureAtlasTriangleSet.java" to setOf(
+        "adapter/cubism/optimization/atlas/"
+    ),
+    "adapter/cubism/optimization/triangulation/TriangulationAngleGuardPatcher.java" to setOf(
+        "adapter/cubism/optimization/atlas/"
+    ),
+    "adapter/cubism/optimization/uniform/UniformLocationHookBridge.java" to setOf(
+        "adapter/cubism/optimization/shader/",
+        "adapter/cubism/optimization/uploadelision/"
+    ),
+    "adapter/cubism/optimization/uploadelision/SkippedFrameUploadElisionBridge.java" to setOf(
+        "adapter/cubism/optimization/modelupdate/"
+    )
+)
+
+private val runtimeDevTurboismImportPattern = Regex(
+    """^\s*import\s+(?:static\s+)?dev\.turboism\.([\w.*]+)\s*;"""
 )
 
 private fun checkModuleBoundaries(project: Project) {
@@ -185,6 +441,8 @@ private fun checkModuleBoundaries(project: Project) {
         scanProductionSources(project, subproject, state)
     }
     checkRuntimeTopPackageClassification(project, state)
+    checkRuntimeOptimizationSubPackageClassification(project, state)
+    checkRuntimeSubPackageWaivers(project, state)
     checkOpaqueUserFileRuntime(project, state)
     checkOpaqueUserFileSdk(project, state)
     checkPersistenceCoreSources(project, state)
@@ -534,31 +792,93 @@ private fun checkRuntimeBytecodeBoundaries(
 }
 
 /**
- * Applies [runtimeSubPackageRules]: a source under one core sub-package may not import a sibling
- * sub-package the rule forbids. The import target is matched by its dotted form, so a static
- * import of a nested type is caught by the same rule as a plain type import.
+ * Applies [runtimeSubPackageRules]: a source under a guarded sub-package may not import a
+ * forbidden sibling or parent prefix unless covered by [RuntimeSubPackageRule.excludedSourcePrefixes],
+ * [RuntimeSubPackageRule.allowedTargetPrefixes], self-imports under a narrower source prefix, or
+ * an explicit [runtimeSubPackageWaivers] entry. The import target is matched by its dotted form,
+ * so static and wildcard imports are caught by the same rule as plain type imports.
  */
 private fun checkRuntimeSubPackageBoundaries(
     relative: String,
     lines: List<String>,
     state: BoundaryState
 ) {
-    runtimeSubPackageRules.forEach rules@{ rule ->
-        if (!relative.startsWith(rule.sourcePrefix)) {
-            return@rules
-        }
-        val forbiddenDotted = rule.forbiddenPrefixes.map { it.replace('/', '.') }
-        lines.forEach imports@{ line ->
-            val match = Regex(
-                """^\s*import\s+(?:static\s+)?dev\.turboism\.([\w.]+)\s*;"""
-            ).find(line.trimStart())
-            val imported = match?.groupValues?.get(1) ?: return@imports
-            val forbidden = forbiddenDotted.firstOrNull { imported.startsWith(it) } ?: return@imports
+    state.seenRuntimeFiles.add(relative)
+    val applicableRules = runtimeSubPackageRules.filter { rule ->
+        relative.startsWith(rule.sourcePrefix) &&
+            rule.excludedSourcePrefixes.none { relative.startsWith(it) }
+    }
+    if (applicableRules.isEmpty()) {
+        return
+    }
+    val imports = lines.mapNotNull { line ->
+        runtimeDevTurboismImportPattern.find(line.trimStart())?.groupValues?.get(1)
+    }
+    if (imports.isEmpty()) {
+        return
+    }
+    val waivedPrefixes = runtimeSubPackageWaivers[relative].orEmpty()
+    applicableRules.forEach { rule ->
+        imports.forEach imports@{ imported ->
+            val (forbiddenSlash, forbiddenDotted) = rule.forbiddenPrefixPairs
+                .firstOrNull { (_, dotted) -> imported.startsWith(dotted) }
+                ?: return@imports
+            val allowedByTarget = rule.allowedTargetDotted.any { imported.startsWith(it) }
+            val allowedBySelf = rule.sourcePrefix.startsWith(forbiddenSlash) &&
+                imported.startsWith(rule.sourceDotted)
+            if (allowedByTarget || allowedBySelf) {
+                return@imports
+            }
+            if (forbiddenSlash in waivedPrefixes) {
+                state.recordSubPackageWaiverHit(relative, forbiddenSlash)
+                return@imports
+            }
             state.reject(
                 "Runtime sub-package violation in runtime/.../$relative: " +
-                    "${rule.sourcePrefix} must not import $forbidden (${rule.message})"
+                    "${rule.sourcePrefix} must not import $forbiddenDotted (${rule.message}); " +
+                    "add a runtimeSubPackageWaivers entry only for a documented debt"
             )
         }
+    }
+}
+
+private fun checkRuntimeSubPackageWaivers(root: Project, state: BoundaryState) {
+    val enforceMissingFiles = root.name == "turboism-root"
+    runtimeSubPackageWaivers.forEach { (relative, waivedPrefixes) ->
+        if (relative !in state.seenRuntimeFiles) {
+            if (enforceMissingFiles) {
+                state.reject(
+                    "Stale runtimeSubPackageWaivers entry for runtime/.../$relative: " +
+                        "file no longer exists; remove the waiver entry"
+                )
+            }
+            return@forEach
+        }
+        val hits = state.hitSubPackageWaivers[relative].orEmpty()
+        waivedPrefixes.filterNot { it in hits }.sorted().forEach { prefix ->
+            state.reject(
+                "Stale runtimeSubPackageWaivers entry for runtime/.../$relative -> $prefix: " +
+                    "import no longer violates any sub-package rule; remove the waiver entry"
+            )
+        }
+    }
+}
+
+private fun checkRuntimeOptimizationSubPackageClassification(root: Project, state: BoundaryState) {
+    val optRoots = listOf(
+        root.file("runtime/src/main/java/dev/turboism/adapter/cubism/optimization"),
+        root.file("runtime/src/tooling/java/dev/turboism/adapter/cubism/optimization")
+    )
+    val subPackages = optRoots
+        .filter { it.isDirectory }
+        .flatMap { dir -> dir.listFiles()?.filter { it.isDirectory }?.map { it.name }.orEmpty() }
+        .toSortedSet()
+    subPackages.filterNot { it in runtimeClassifiedOptimizationSubPackages }.forEach { pkg ->
+        state.reject(
+            "Unclassified :runtime optimization sub-package " +
+                "dev.turboism.adapter.cubism.optimization.$pkg: " +
+                "classify it in gradle/module-boundaries.gradle.kts"
+        )
     }
 }
 
