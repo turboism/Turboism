@@ -38,6 +38,7 @@ final class HookEnvironment {
     private final RuntimeStartupConfig startupPolicy;
     private final OptimizationPlan plan;
     private final LoadedClassSnapshot loadedClasses;
+    private final LoadedBytesCache captureCache;
 
     private HookEnvironment(final Builder builder) {
         this.instrumentation = builder.instrumentation;
@@ -56,11 +57,12 @@ final class HookEnvironment {
         this.plan = builder.plan != null ? builder.plan : launchPlan(this.options);
         this.loadedClasses =
                 builder.loadedClasses != null ? builder.loadedClasses : new LoadedClassSnapshot(this.instrumentation);
+        this.captureCache = builder.captureCache != null ? builder.captureCache : new LoadedBytesCache();
     }
 
     HookEnvironment forHook(final String hookId) {
         return builder()
-                .instrumentation(HookInstrumentation.wrap(instrumentation, hookId))
+                .instrumentation(HookInstrumentation.wrap(instrumentation, hookId, loadedClasses, captureCache))
                 .attachmentMode(attachmentMode)
                 .options(options)
                 .host(host)
@@ -75,7 +77,14 @@ final class HookEnvironment {
                 .startupPolicy(startupPolicy)
                 .plan(plan)
                 .loadedClasses(loadedClasses)
+                .captureCache(captureCache)
                 .build();
+    }
+
+    /** Ends this install phase, releasing shared loaded-class and captured-byte caches. */
+    void endPhase() {
+        loadedClasses.endPhase();
+        captureCache.endPhase();
     }
 
     /**
@@ -481,6 +490,7 @@ final class HookEnvironment {
         private RuntimeStartupConfig startupPolicy;
         private OptimizationPlan plan;
         private LoadedClassSnapshot loadedClasses;
+        private LoadedBytesCache captureCache;
 
         Builder plan(final OptimizationPlan value) {
             this.plan = value;
@@ -554,6 +564,11 @@ final class HookEnvironment {
 
         Builder loadedClasses(final LoadedClassSnapshot value) {
             this.loadedClasses = value;
+            return this;
+        }
+
+        Builder captureCache(final LoadedBytesCache value) {
+            this.captureCache = value;
             return this;
         }
 

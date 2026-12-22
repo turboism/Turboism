@@ -28,9 +28,19 @@ final class JvmShims {
             final StartupSuppressionInstaller.AttachmentMode attachmentMode,
             final Instrumentation instrumentation,
             final AgentOptions options) {
+        install(attachmentMode, instrumentation, options, null);
+    }
+
+    static void install(
+            final StartupSuppressionInstaller.AttachmentMode attachmentMode,
+            final Instrumentation instrumentation,
+            final AgentOptions options,
+            final LoadedClassSnapshot loadedClasses) {
+        final Instrumentation startupInstrumentation =
+                HookInstrumentation.wrap(instrumentation, "startup-suppression", loadedClasses, null);
         final StartupSuppressionInstaller.Installation startupSuppression = StartupSuppressionInstaller.install(
                 attachmentMode,
-                instrumentation,
+                startupInstrumentation,
                 options.home(),
                 System.getProperty("java.class.path", ""),
                 Path.of(System.getProperty("user.dir", ".")),
@@ -42,8 +52,10 @@ final class JvmShims {
                 "bootstrap",
                 "Startup suppression status=" + startupSuppression.status() + ", safeMode="
                         + startupSuppression.policy().safeMode());
+        final Instrumentation pipeInstrumentation =
+                HookInstrumentation.wrap(instrumentation, "pipe-impl-shim", loadedClasses, null);
         final PipeImplLoopbackInstaller.Installation pipeImplShim = PipeImplLoopbackInstaller.install(
-                instrumentation, code -> RuntimeDiagnostics.debug("bootstrap", "Pipe shim: " + code));
+                pipeInstrumentation, code -> RuntimeDiagnostics.debug("bootstrap", "Pipe shim: " + code));
         if (!PIPE_IMPL_SHIM.compareAndSet(null, pipeImplShim)) {
             pipeImplShim.close();
         }

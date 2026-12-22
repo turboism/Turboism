@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.textureatlas;
 
 import dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator;
+import dev.turboism.adapter.cubism.optimization.LoadedClassIndex;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -328,27 +329,23 @@ public final class VerifiedTextureAtlasAutoLayoutHookInstaller implements AutoCl
             System.getProperties().put(TextureAtlasAutoLayoutTransformer.SCALE_LOCK_VETO_KEY, scaleLockVeto);
             instrumentation.addTransformer(scaleLockTransformer, true);
         }
-        final Class<?>[] allLoaded = instrumentation.getAllLoadedClasses();
+        final LoadedClassIndex loadedIndex = LoadedClassIndex.snapshot(instrumentation);
         try {
             if (scaleLockTransformer != null) {
                 scaleLockLifecycle.registerCompletionListener(scaleLockCompletion);
                 final String owner = resolver.verifiedSelector(TextureAtlasScaleLockEditor.CANVAS_PAINT)
                         .ownerInternalName()
                         .replace('/', '.');
-                for (final Class<?> loaded : allLoaded) {
-                    if (loaded.getName().equals(owner)
-                            && loaded.getClassLoader() == hostClassLoader
-                            && instrumentation.isModifiableClass(loaded)) {
+                for (final Class<?> loaded : loadedIndex.named(owner)) {
+                    if (loaded.getClassLoader() == hostClassLoader && instrumentation.isModifiableClass(loaded)) {
                         instrumentation.retransformClasses(loaded);
                         transformedScaleLockClass = loaded;
                         break;
                     }
                 }
             }
-            for (Class<?> loaded : allLoaded) {
-                if (loaded.getName().equals(targetClassName)
-                        && loaded.getClassLoader() == hostClassLoader
-                        && instrumentation.isModifiableClass(loaded)) {
+            for (Class<?> loaded : loadedIndex.named(targetClassName)) {
+                if (loaded.getClassLoader() == hostClassLoader && instrumentation.isModifiableClass(loaded)) {
                     instrumentation.retransformClasses(loaded);
                     transformedClass = loaded;
                     break;
@@ -362,10 +359,8 @@ public final class VerifiedTextureAtlasAutoLayoutHookInstaller implements AutoCl
         // Dialog contribution is a best-effort augmentation: a retransformation failure
         // must not tear down the core automatic-layout hook (fail-open isolation).
         try {
-            for (Class<?> loaded : allLoaded) {
-                if (loaded.getName().equals(dialogOwnerName)
-                        && loaded.getClassLoader() == hostClassLoader
-                        && instrumentation.isModifiableClass(loaded)) {
+            for (Class<?> loaded : loadedIndex.named(dialogOwnerName)) {
+                if (loaded.getClassLoader() == hostClassLoader && instrumentation.isModifiableClass(loaded)) {
                     instrumentation.retransformClasses(loaded);
                     transformedDialogClass = loaded;
                     break;
@@ -381,10 +376,8 @@ public final class VerifiedTextureAtlasAutoLayoutHookInstaller implements AutoCl
                 return currentInstallation();
             }
             final String statisticsOwner = statisticsTransformerOwnerName();
-            for (Class<?> loaded : allLoaded) {
-                if (loaded.getName().equals(statisticsOwner)
-                        && loaded.getClassLoader() == hostClassLoader
-                        && instrumentation.isModifiableClass(loaded)) {
+            for (Class<?> loaded : loadedIndex.named(statisticsOwner)) {
+                if (loaded.getClassLoader() == hostClassLoader && instrumentation.isModifiableClass(loaded)) {
                     instrumentation.retransformClasses(loaded);
                     transformedStatisticsClass = loaded;
                     break;

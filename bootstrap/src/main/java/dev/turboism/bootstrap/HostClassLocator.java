@@ -91,10 +91,7 @@ final class HostClassLocator {
     }
 
     Optional<LocatedHost> findLoaded(final Instrumentation instrumentation, final String hostClassName) {
-        for (Class<?> loadedClass : instrumentation.getAllLoadedClasses()) {
-            if (!loadedClass.getName().equals(hostClassName)) {
-                continue;
-            }
+        for (Class<?> loadedClass : LoadedClassIndex.snapshot(instrumentation).named(hostClassName)) {
             final ClassLoader classLoader = loadedClass.getClassLoader();
             if (classLoader == null) {
                 throw new IllegalStateException("Cubism host class was loaded by the bootstrap classloader");

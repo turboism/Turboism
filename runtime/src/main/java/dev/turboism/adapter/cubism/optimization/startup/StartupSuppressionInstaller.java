@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.startup;
 
+import dev.turboism.adapter.cubism.optimization.LoadedClassIndex;
 import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -171,15 +172,10 @@ public final class StartupSuppressionInstaller {
     private static boolean targetAlreadyLoaded(final Instrumentation instrumentation, final String targetOwner) {
         final String binaryName = targetOwner.replace('/', '.');
         try {
-            for (Class<?> loaded : instrumentation.getAllLoadedClasses()) {
-                if (loaded.getName().equals(binaryName)) {
-                    return true;
-                }
-            }
+            return LoadedClassIndex.snapshot(instrumentation).containsName(binaryName);
         } catch (RuntimeException failure) {
             return true;
         }
-        return false;
     }
 
     private static long elapsedMillis(final long startedNanos) {

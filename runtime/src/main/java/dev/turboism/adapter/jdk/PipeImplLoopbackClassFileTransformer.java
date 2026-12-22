@@ -1,11 +1,12 @@
 package dev.turboism.adapter.jdk;
 
+import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import dev.turboism.adapter.cubism.optimization.TransformOutcome;
 import dev.turboism.core.runtime.work.FatalErrors;
-import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.IllegalClassFormatException;
 import java.security.ProtectionDomain;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
@@ -18,7 +19,7 @@ import java.util.function.Consumer;
  * {@code null} (original bytes) and records an outcome; nothing is ever
  * thrown into the class loading path.
  */
-final class PipeImplLoopbackClassFileTransformer implements ClassFileTransformer {
+final class PipeImplLoopbackClassFileTransformer implements TargetedClassFileTransformer {
 
     private final PipeImplLoopbackTransformer transformer = new PipeImplLoopbackTransformer();
     private final Consumer<PipeImplLoopbackClassFileTransformer> cleanup;
@@ -30,6 +31,16 @@ final class PipeImplLoopbackClassFileTransformer implements ClassFileTransformer
             final Consumer<PipeImplLoopbackClassFileTransformer> cleanup, final Consumer<String> diagnostic) {
         this.cleanup = Objects.requireNonNull(cleanup, "cleanup");
         this.diagnostic = Objects.requireNonNull(diagnostic, "diagnostic");
+    }
+
+    @Override
+    public Set<String> targetInternalNames() {
+        return Set.of(PipeImplLoopbackTransformer.TARGET_OWNER);
+    }
+
+    @Override
+    public boolean matchesExpectedLoader(final ClassLoader loader) {
+        return loader == null;
     }
 
     @Override
