@@ -1077,6 +1077,10 @@
       ],
       [
         "dev.turboism.script",
+        "dev.turboism.permissions"
+      ],
+      [
+        "dev.turboism.script",
         "dev.turboism.runtime"
       ],
       [

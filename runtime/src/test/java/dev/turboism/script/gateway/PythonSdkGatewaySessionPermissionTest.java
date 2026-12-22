@@ -1,0 +1,591 @@
+package dev.turboism.script.gateway;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.turboism.sdk.config.PluginConfigRegistry;
+import dev.turboism.sdk.cubism.mesh.ArtMeshMirrorService;
+import dev.turboism.sdk.cubism.mesh.MeshEditContributionSurface;
+import dev.turboism.sdk.cubism.mesh.MeshEditService;
+import dev.turboism.sdk.cubism.physics.PhysicsEditorService;
+import dev.turboism.sdk.permission.CubismPermissionException;
+import dev.turboism.sdk.permission.PermissionIds;
+import dev.turboism.sdk.permission.PluginPermission;
+import dev.turboism.sdk.plugin.DisposableScope;
+import dev.turboism.sdk.plugin.PluginContext;
+import dev.turboism.sdk.plugin.PluginService;
+import dev.turboism.sdk.plugin.Registration;
+import dev.turboism.sdk.script.ScriptRunHandle;
+import dev.turboism.sdk.ui.UserFileAccessService;
+import dev.turboism.sdk.ui.viewcontext.ViewContextMenuRegistry;
+import dev.turboism.test.plugin.FakePluginContext;
+import java.lang.reflect.Proxy;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.Test;
+
+final class PythonSdkGatewaySessionPermissionTest {
+
+    private static final String OWNER_ID = "exec:perm-test";
+
+    private static final List<String> HIGH_PRIVILEGE_PERMISSIONS = List.of(
+            PermissionIds.TURBOISM_CUBISM_MODEL_READ,
+            PermissionIds.TURBOISM_CUBISM_MODEL_WRITE,
+            PermissionIds.TURBOISM_UI_TOOLBAR_CONTRIBUTE,
+            PermissionIds.TURBOISM_UI_PANEL_CONTRIBUTE,
+            PermissionIds.TURBOISM_UI_FILE_CHOOSER_REQUEST,
+            PermissionIds.TURBOISM_FILE_READ,
+            PermissionIds.TURBOISM_FILE_WRITE,
+            PermissionIds.TURBOISM_CONFIG_PLUGIN_READ,
+            PermissionIds.TURBOISM_CONFIG_PLUGIN_WRITE);
+
+    @Test
+    void readOnlyNarrowedSessionBlocksServiceGateWritesAndNonCubismServices() throws Exception {
+        final DisposableScope scope = new DisposableScope();
+        try {
+            final RecordingDispatchTable dispatcher = new RecordingDispatchTable();
+            final ObjectHandleRegistry handles = new ObjectHandleRegistry();
+            handles.openBucket(OWNER_ID, scope);
+
+            final MeshEditService meshEdit = stubService(MeshEditService.class);
+            final ArtMeshMirrorService artMeshMirror = stubService(ArtMeshMirrorService.class);
+            final PhysicsEditorService physicsEditor = stubService(PhysicsEditorService.class);
+            final ViewContextMenuRegistry viewContextMenu = stubService(ViewContextMenuRegistry.class);
+            final MeshEditContributionSurface contributionSurface = stubService(MeshEditContributionSurface.class);
+            final UserFileAccessService userFiles = stubService(UserFileAccessService.class);
+            final PluginConfigRegistry configRegistry = stubService(PluginConfigRegistry.class);
+
+            final PluginContext callerContext = highPrivilegeContext(
+                    scope,
+                    meshEdit,
+                    artMeshMirror,
+                    physicsEditor,
+                    viewContextMenu,
+                    contributionSurface,
+                    userFiles,
+                    configRegistry);
+
+            final PythonSdkGatewaySession session = new PythonSdkGatewaySession(
+                    OWNER_ID,
+                    callerContext,
+                    Set.of(PermissionIds.TURBOISM_CUBISM_MODEL_READ),
+                    handles,
+                    dispatcher,
+                    null,
+                    (cb, ctx, args) -> {},
+                    Duration.ofSeconds(3));
+
+            final long meshHandle = handles.register(OWNER_ID, meshEdit, MeshEditService.class.getName());
+            final long mirrorHandle = handles.register(OWNER_ID, artMeshMirror, ArtMeshMirrorService.class.getName());
+            final long physicsHandle = handles.register(OWNER_ID, physicsEditor, PhysicsEditorService.class.getName());
+            final long vcmHandle = handles.register(OWNER_ID, viewContextMenu, ViewContextMenuRegistry.class.getName());
+            final long contribHandle =
+                    handles.register(OWNER_ID, contributionSurface, MeshEditContributionSurface.class.getName());
+            final long userFilesHandle = handles.register(OWNER_ID, userFiles, UserFileAccessService.class.getName());
+            final long configHandle = handles.register(OWNER_ID, configRegistry, PluginConfigRegistry.class.getName());
+
+            // MeshEditService mutating methods must all be blocked (including non-prefix verbs
+            // addPoints/movePoints/addEdges)
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> session.handleOverload(MeshEditService.class.getName(), "addPoints", meshHandle, List.of()));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> session.handleOverload(MeshEditService.class.getName(), "movePoints", meshHandle, List.of()));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> session.handleOverload(MeshEditService.class.getName(), "addEdges", meshHandle, List.of()));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> session.handleOverload(
+                            MeshEditService.class.getName(), "deletePoints", meshHandle, List.of()));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> session.handleOverload(
+                            MeshEditService.class.getName(), "deleteEdges", meshHandle, List.of()));
+
+            // ArtMeshMirrorService write verbs must be blocked
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> session.handleOverload(
+                            ArtMeshMirrorService.class.getName(), "participate", mirrorHandle, List.of()));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> session.handleOverload(
+                            ArtMeshMirrorService.class.getName(), "setEnabled", mirrorHandle, List.of(Boolean.TRUE)));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> session.handleOverload(
+                            ArtMeshMirrorService.class.getName(), "resetAxis", mirrorHandle, List.of()));
+
+            // Capability-gated PhysicsEditorService Access.WRITE verbs must require MODEL_WRITE
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> session.handleOverload(
+                            PhysicsEditorService.class.getName(), "contribute", physicsHandle, List.of()));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> session.handleOverload(
+                            PhysicsEditorService.class.getName(), "gifCommand", physicsHandle, List.of()));
+
+            // ViewContextMenuRegistry write verbs must require UI_TOOLBAR_CONTRIBUTE
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> session.handleOverload(
+                            ViewContextMenuRegistry.class.getName(), "contributeStateButtons", vcmHandle, List.of()));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> session.handleOverload(
+                            ViewContextMenuRegistry.class.getName(), "updateButtonState", vcmHandle, List.of()));
+
+            // MeshEditContributionSurface write verbs must require MODEL_WRITE / UI_PANEL_CONTRIBUTE
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> session.handleOverload(
+                            MeshEditContributionSurface.class.getName(), "participate", contribHandle, List.of()));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> session.handleOverload(
+                            MeshEditContributionSurface.class.getName(),
+                            "contributeMirrorAxisAngleControl",
+                            contribHandle,
+                            List.of()));
+
+            // UserFileAccessService must require file/chooser permissions
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> session.handleOverload(
+                            UserFileAccessService.class.getName(), "request", userFilesHandle, List.of()));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> session.handleOverload(
+                            UserFileAccessService.class.getName(), "readUtf8", userFilesHandle, List.of()));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> session.handleOverload(
+                            UserFileAccessService.class.getName(), "writeUtf8Atomic", userFilesHandle, List.of()));
+
+            // PluginConfigRegistry must require config read/write permissions
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> session.handleOverload(
+                            PluginConfigRegistry.class.getName(), "readScope", configHandle, List.of("a.json")));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> session.handleOverload(
+                            PluginConfigRegistry.class.getName(),
+                            "writeString",
+                            configHandle,
+                            List.of("a.json", "k", "v")));
+
+            // Unknown / unmapped receiver must fail closed on a narrowed session
+            final long unknownHandle = handles.register(OWNER_ID, new Object(), Object.class.getName());
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> session.handleOverload(Object.class.getName(), "doAnything", unknownHandle, List.of()));
+
+            // None of the blocked calls may have reached the dispatcher
+            assertEquals(0, dispatcher.invocations.size(), "Blocked calls must never reach the dispatcher");
+
+            // Read-only methods and isAvailable() probes must still succeed
+            assertEquals(
+                    "ok:snapshot",
+                    session.handleOverload(MeshEditService.class.getName(), "snapshot", meshHandle, List.of()));
+            assertEquals(
+                    "ok:isAvailable",
+                    session.handleOverload(MeshEditService.class.getName(), "isAvailable", meshHandle, List.of()));
+            assertEquals(
+                    "ok:isAvailable",
+                    session.handleOverload(
+                            ArtMeshMirrorService.class.getName(), "isAvailable", mirrorHandle, List.of()));
+            assertEquals(
+                    "ok:isEnabled",
+                    session.handleOverload(ArtMeshMirrorService.class.getName(), "isEnabled", mirrorHandle, List.of()));
+            assertEquals(
+                    "ok:isAvailable",
+                    session.handleOverload(
+                            ViewContextMenuRegistry.class.getName(), "isAvailable", vcmHandle, List.of()));
+
+            // Zero-argument terminal verbs on Registration / ScriptRunHandle must remain allowed
+            final AtomicInteger closedCount = new AtomicInteger();
+            final Registration reg = closedCount::incrementAndGet;
+            final long regHandle = handles.register(OWNER_ID, reg, Registration.class.getName());
+            assertEquals(
+                    "ok:close", session.handleOverload(Registration.class.getName(), "close", regHandle, List.of()));
+
+            final ScriptRunHandle runHandle = stubService(ScriptRunHandle.class);
+            final long scriptRunHandleId = handles.register(OWNER_ID, runHandle, ScriptRunHandle.class.getName());
+            assertEquals(
+                    "ok:cancel",
+                    session.handleOverload(ScriptRunHandle.class.getName(), "cancel", scriptRunHandleId, List.of()));
+        } finally {
+            scope.close();
+        }
+    }
+
+    @Test
+    void narrowContextReturnsUnavailableSentinelsAndNarrowedServiceGateProxies() throws Exception {
+        final DisposableScope scope = new DisposableScope();
+        try {
+            final AtomicInteger meshAddPointsCalls = new AtomicInteger();
+            final AtomicInteger meshSnapshotCalls = new AtomicInteger();
+            final MeshEditService meshEdit = (MeshEditService) Proxy.newProxyInstance(
+                    MeshEditService.class.getClassLoader(),
+                    new Class<?>[] {MeshEditService.class},
+                    (proxy, method, args) -> switch (method.getName()) {
+                        case "isAvailable" -> Boolean.TRUE;
+                        case "snapshot" -> {
+                            meshSnapshotCalls.incrementAndGet();
+                            yield null;
+                        }
+                        case "addPoints" -> {
+                            meshAddPointsCalls.incrementAndGet();
+                            yield null;
+                        }
+                        default -> null;
+                    });
+            final ArtMeshMirrorService artMeshMirror = stubService(ArtMeshMirrorService.class);
+            final PhysicsEditorService physicsEditor = stubService(PhysicsEditorService.class);
+            final ViewContextMenuRegistry viewContextMenu = stubService(ViewContextMenuRegistry.class);
+            final MeshEditContributionSurface contributionSurface = stubService(MeshEditContributionSurface.class);
+            final UserFileAccessService userFiles = stubService(UserFileAccessService.class);
+            final PluginConfigRegistry configRegistry = stubService(PluginConfigRegistry.class);
+
+            final PluginContext callerContext = highPrivilegeContext(
+                    scope,
+                    meshEdit,
+                    artMeshMirror,
+                    physicsEditor,
+                    viewContextMenu,
+                    contributionSurface,
+                    userFiles,
+                    configRegistry);
+
+            final ObjectHandleRegistry handles = new ObjectHandleRegistry();
+            handles.openBucket(OWNER_ID, scope);
+
+            final PythonSdkGatewaySession session = new PythonSdkGatewaySession(
+                    OWNER_ID,
+                    callerContext,
+                    Set.of(PermissionIds.TURBOISM_CUBISM_MODEL_READ),
+                    handles,
+                    new RecordingDispatchTable(),
+                    null,
+                    (cb, ctx, args) -> {},
+                    Duration.ofSeconds(3));
+
+            final PluginContext narrowed = (PluginContext) handles.resolve(OWNER_ID, session.rootContextHandleId());
+
+            // Permissions are filtered to the narrowed set
+            assertEquals(
+                    List.of(PermissionIds.TURBOISM_CUBISM_MODEL_READ),
+                    narrowed.permissions().stream().map(PluginPermission::id).toList());
+
+            // Direct service accessors return fail-closed unavailable sentinels
+            assertFalse(narrowed.userFiles().isAvailable(), "userFiles() must be unavailable without file permissions");
+            assertFalse(narrowed.config().isAvailable(), "config() must be unavailable without config permissions");
+
+            // Directory lookups hide unauthorized services
+            assertEquals(Optional.empty(), narrowed.services().find(PhysicsEditorService.class));
+            assertEquals(Optional.empty(), narrowed.services().find(ViewContextMenuRegistry.class));
+            assertEquals(Optional.empty(), narrowed.services().find(UserFileAccessService.class));
+            assertEquals(Optional.empty(), narrowed.services().find(PluginConfigRegistry.class));
+            assertEquals(Optional.empty(), narrowed.services().find(MeshEditContributionSurface.class));
+            assertEquals(Optional.empty(), narrowed.services().find(Runnable.class));
+
+            assertFalse(narrowed.services().installed().contains(PluginService.PHYSICS_EDITOR));
+            assertFalse(narrowed.services().installed().contains(PluginService.VIEW_CONTEXT_MENU));
+            assertFalse(narrowed.services().installed().contains(PluginService.USER_FILES));
+            assertFalse(narrowed.services().installed().contains(PluginService.CONFIG));
+            assertTrue(narrowed.services().installed().contains(PluginService.MESH_EDIT));
+
+            // Directory lookup for MeshEditService returns a narrowed ServiceGateInstaller proxy
+            final MeshEditService narrowedMeshEdit =
+                    narrowed.services().find(MeshEditService.class).orElseThrow();
+            assertTrue(narrowedMeshEdit.isAvailable());
+            narrowedMeshEdit.snapshot();
+            assertEquals(1, meshSnapshotCalls.get());
+            assertThrows(CubismPermissionException.class, () -> narrowedMeshEdit.addPoints(List.of()));
+            assertEquals(0, meshAddPointsCalls.get(), "Narrowed proxy must block addPoints before delegate");
+        } finally {
+            scope.close();
+        }
+    }
+
+    @Test
+    void handleTransactionBatchEnforcesExplicitServicePermissionsPerOperation() throws Exception {
+        final DisposableScope scope = new DisposableScope();
+        try {
+            final RecordingDispatchTable dispatcher = new RecordingDispatchTable();
+            final ObjectHandleRegistry handles = new ObjectHandleRegistry();
+            handles.openBucket(OWNER_ID, scope);
+
+            final MeshEditService meshEdit = stubService(MeshEditService.class);
+            final ViewContextMenuRegistry viewContextMenu = stubService(ViewContextMenuRegistry.class);
+            final PluginContext callerContext = FakePluginContext.builder()
+                    .disposableScope(scope)
+                    .service(MeshEditService.class, meshEdit)
+                    .service(ViewContextMenuRegistry.class, viewContextMenu)
+                    .permissions(HIGH_PRIVILEGE_PERMISSIONS.stream()
+                            .map(PythonSdkGatewaySessionPermissionTest::perm)
+                            .toList())
+                    .build();
+
+            // Session has MODEL_READ + MODEL_WRITE, but NOT UI_TOOLBAR_CONTRIBUTE
+            final PythonSdkGatewaySession session = new PythonSdkGatewaySession(
+                    OWNER_ID,
+                    callerContext,
+                    Set.of(PermissionIds.TURBOISM_CUBISM_MODEL_READ, PermissionIds.TURBOISM_CUBISM_MODEL_WRITE),
+                    handles,
+                    dispatcher,
+                    null,
+                    (cb, ctx, args) -> {},
+                    Duration.ofSeconds(3));
+
+            final long meshHandle = handles.register(OWNER_ID, meshEdit, MeshEditService.class.getName());
+            final long vcmHandle = handles.register(OWNER_ID, viewContextMenu, ViewContextMenuRegistry.class.getName());
+
+            final int vcmContributeId =
+                    dispatcher.registerMethod(ViewContextMenuRegistry.class.getName(), "contributeStateButtons");
+
+            // Batch containing an authorized MeshEditService.addPoints succeeds
+            final Map<String, Object> allowedOp = new LinkedHashMap<>();
+            allowedOp.put("kind", "ov");
+            allowedOp.put("o", MeshEditService.class.getName());
+            allowedOp.put("n", "addPoints");
+            allowedOp.put("h", meshHandle);
+            allowedOp.put("a", List.of());
+            final Object okResult = session.handleTransactionBatch("allowed-edit", List.of(allowedOp));
+            assertEquals(List.of("ok:addPoints"), okResult);
+
+            // Batch containing an unauthorized ViewContextMenuRegistry.contributeStateButtons ("ov") must fail
+            final Map<String, Object> deniedOvOp = new LinkedHashMap<>();
+            deniedOvOp.put("kind", "ov");
+            deniedOvOp.put("o", ViewContextMenuRegistry.class.getName());
+            deniedOvOp.put("n", "contributeStateButtons");
+            deniedOvOp.put("h", vcmHandle);
+            deniedOvOp.put("a", List.of());
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> session.handleTransactionBatch("denied-ov", List.of(deniedOvOp)));
+
+            // Batch containing an unauthorized ViewContextMenuRegistry.contributeStateButtons ("id") must fail
+            final Map<String, Object> deniedIdOp = new LinkedHashMap<>();
+            deniedIdOp.put("kind", "id");
+            deniedIdOp.put("m", vcmContributeId);
+            deniedIdOp.put("h", vcmHandle);
+            deniedIdOp.put("a", List.of());
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> session.handleTransactionBatch("denied-id", List.of(deniedIdOp)));
+        } finally {
+            scope.close();
+        }
+    }
+
+    @Test
+    void narrowedSessionWithDeclaredPermissionsAllowsAuthorizedServiceCalls() throws Exception {
+        final DisposableScope scope = new DisposableScope();
+        try {
+            final RecordingDispatchTable dispatcher = new RecordingDispatchTable();
+            final ObjectHandleRegistry handles = new ObjectHandleRegistry();
+            handles.openBucket(OWNER_ID, scope);
+
+            final MeshEditService meshEdit = stubService(MeshEditService.class);
+            final ArtMeshMirrorService artMeshMirror = stubService(ArtMeshMirrorService.class);
+            final PhysicsEditorService physicsEditor = stubService(PhysicsEditorService.class);
+            final ViewContextMenuRegistry viewContextMenu = stubService(ViewContextMenuRegistry.class);
+            final MeshEditContributionSurface contributionSurface = stubService(MeshEditContributionSurface.class);
+            final UserFileAccessService userFiles = stubService(UserFileAccessService.class);
+            final PluginConfigRegistry configRegistry = stubService(PluginConfigRegistry.class);
+
+            final PluginContext callerContext = highPrivilegeContext(
+                    scope,
+                    meshEdit,
+                    artMeshMirror,
+                    physicsEditor,
+                    viewContextMenu,
+                    contributionSurface,
+                    userFiles,
+                    configRegistry);
+
+            final PythonSdkGatewaySession session = new PythonSdkGatewaySession(
+                    OWNER_ID,
+                    callerContext,
+                    Set.copyOf(HIGH_PRIVILEGE_PERMISSIONS),
+                    handles,
+                    dispatcher,
+                    null,
+                    (cb, ctx, args) -> {},
+                    Duration.ofSeconds(3));
+
+            final long meshHandle = handles.register(OWNER_ID, meshEdit, MeshEditService.class.getName());
+            final long mirrorHandle = handles.register(OWNER_ID, artMeshMirror, ArtMeshMirrorService.class.getName());
+            final long physicsHandle = handles.register(OWNER_ID, physicsEditor, PhysicsEditorService.class.getName());
+            final long vcmHandle = handles.register(OWNER_ID, viewContextMenu, ViewContextMenuRegistry.class.getName());
+            final long contribHandle =
+                    handles.register(OWNER_ID, contributionSurface, MeshEditContributionSurface.class.getName());
+            final long userFilesHandle = handles.register(OWNER_ID, userFiles, UserFileAccessService.class.getName());
+            final long configHandle = handles.register(OWNER_ID, configRegistry, PluginConfigRegistry.class.getName());
+
+            assertEquals(
+                    "ok:addPoints",
+                    session.handleOverload(MeshEditService.class.getName(), "addPoints", meshHandle, List.of()));
+            assertEquals(
+                    "ok:participate",
+                    session.handleOverload(
+                            ArtMeshMirrorService.class.getName(), "participate", mirrorHandle, List.of()));
+            assertEquals(
+                    "ok:contribute",
+                    session.handleOverload(
+                            PhysicsEditorService.class.getName(), "contribute", physicsHandle, List.of()));
+            assertEquals(
+                    "ok:contributeStateButtons",
+                    session.handleOverload(
+                            ViewContextMenuRegistry.class.getName(), "contributeStateButtons", vcmHandle, List.of()));
+            assertEquals(
+                    "ok:contributeMirrorAxisAngleControl",
+                    session.handleOverload(
+                            MeshEditContributionSurface.class.getName(),
+                            "contributeMirrorAxisAngleControl",
+                            contribHandle,
+                            List.of()));
+            assertEquals(
+                    "ok:readUtf8",
+                    session.handleOverload(
+                            UserFileAccessService.class.getName(), "readUtf8", userFilesHandle, List.of()));
+            assertEquals(
+                    "ok:readString",
+                    session.handleOverload(
+                            PluginConfigRegistry.class.getName(), "readString", configHandle, List.of("a.json", "k")));
+        } finally {
+            scope.close();
+        }
+    }
+
+    private static PluginContext highPrivilegeContext(
+            final DisposableScope scope,
+            final MeshEditService meshEdit,
+            final ArtMeshMirrorService artMeshMirror,
+            final PhysicsEditorService physicsEditor,
+            final ViewContextMenuRegistry viewContextMenu,
+            final MeshEditContributionSurface contributionSurface,
+            final UserFileAccessService userFiles,
+            final PluginConfigRegistry configRegistry) {
+        return FakePluginContext.builder()
+                .disposableScope(scope)
+                .userFiles(userFiles)
+                .config(configRegistry)
+                .service(MeshEditService.class, meshEdit)
+                .service(ArtMeshMirrorService.class, artMeshMirror)
+                .service(PhysicsEditorService.class, physicsEditor)
+                .service(ViewContextMenuRegistry.class, viewContextMenu)
+                .service(MeshEditContributionSurface.class, contributionSurface)
+                .service(UserFileAccessService.class, userFiles)
+                .service(PluginConfigRegistry.class, configRegistry)
+                .permissions(HIGH_PRIVILEGE_PERMISSIONS.stream()
+                        .map(PythonSdkGatewaySessionPermissionTest::perm)
+                        .toList())
+                .build();
+    }
+
+    private static PluginPermission perm(final String id) {
+        return new PluginPermission() {
+            @Override
+            public String id() {
+                return id;
+            }
+
+            @Override
+            public String scope() {
+                return "test";
+            }
+
+            @Override
+            public String reason() {
+                return "test";
+            }
+        };
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T> T stubService(final Class<T> api) {
+        return (T) Proxy.newProxyInstance(api.getClassLoader(), new Class<?>[] {api}, (proxy, method, args) -> {
+            if ("isAvailable".equals(method.getName())) {
+                return Boolean.TRUE;
+            }
+            if (method.getReturnType() == boolean.class) {
+                return Boolean.FALSE;
+            }
+            return null;
+        });
+    }
+
+    private static final class RecordingDispatchTable implements SdkDispatchTable {
+
+        final List<String> invocations = new ArrayList<>();
+        private final Map<String, Integer> idsByKey = new LinkedHashMap<>();
+        private final Map<Integer, String> memberById = new LinkedHashMap<>();
+        private int nextId = 1;
+
+        int registerMethod(final String owner, final String member) {
+            final String key = owner + "#" + member;
+            return idsByKey.computeIfAbsent(key, ignored -> {
+                final int id = nextId++;
+                memberById.put(id, member);
+                return id;
+            });
+        }
+
+        @Override
+        public Object invoke(
+                final int methodId, final Object receiver, final Object[] args, final SdkValueBridge bridge) {
+            final String member = memberById.getOrDefault(methodId, "");
+            invocations.add(member);
+            return "ok:" + member;
+        }
+
+        @Override
+        public boolean requiresUiThread(final int methodId) {
+            return false;
+        }
+
+        @Override
+        public String memberName(final int methodId) {
+            return memberById.getOrDefault(methodId, "");
+        }
+
+        @Override
+        public int resolveMethodId(
+                final String ownerBinaryName,
+                final String memberName,
+                final Object[] args,
+                final SdkValueBridge bridge) {
+            return registerMethod(ownerBinaryName, memberName);
+        }
+
+        @Override
+        public Object tryEncodeRecord(final Object value, final SdkValueBridge bridge) {
+            return null;
+        }
+
+        @Override
+        public Object decodeValueType(
+                final String binaryTypeName, final Object wirePayload, final SdkValueBridge bridge) {
+            return wirePayload;
+        }
+
+        @Override
+        public Class<?> resolveSdkClass(final String binaryName) {
+            return Object.class;
+        }
+    }
+}
