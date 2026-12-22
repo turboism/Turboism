@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.temporarydeform;
 
+import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Constructor;
@@ -67,6 +68,7 @@ final class TemporaryDeformHandleCache {
         } catch (Error error) {
             throw error;
         } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
             throw new InvocationTargetException(failure);
         }
     }
@@ -77,6 +79,7 @@ final class TemporaryDeformHandleCache {
         } catch (Error error) {
             throw error;
         } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
             throw new InvocationTargetException(failure);
         }
     }
@@ -88,6 +91,7 @@ final class TemporaryDeformHandleCache {
         } catch (Error error) {
             throw error;
         } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
             throw new InvocationTargetException(failure);
         }
     }
@@ -99,6 +103,7 @@ final class TemporaryDeformHandleCache {
         } catch (Error error) {
             throw error;
         } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
             throw new InvocationTargetException(failure);
         }
     }
@@ -111,6 +116,7 @@ final class TemporaryDeformHandleCache {
         } catch (Error error) {
             throw error;
         } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
             throw new InvocationTargetException(failure);
         }
     }
@@ -121,6 +127,7 @@ final class TemporaryDeformHandleCache {
         } catch (Error error) {
             throw error;
         } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
             throw new InvocationTargetException(failure);
         }
     }
