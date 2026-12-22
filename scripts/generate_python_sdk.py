@@ -802,14 +802,114 @@ def descriptor_allowed_for_record(rc: ClassInfo, admitted_classes: list[ClassInf
     return True
 
 
-def python_type_hint(t: JvmType) -> str:
+def _escape_python_ident(name: str) -> str:
+    return name + "_" if name in PYTHON_RESERVED else name
+
+
+def sdk_module_alias(mod_key: str) -> str:
+    if not mod_key:
+        return "_sdk_root"
+    return "_sdk_" + mod_key.replace("_", "__").replace(".", "_")
+
+
+def build_sdk_type_index(admitted_classes: list[ClassInfo]) -> dict[str, tuple[str, str]]:
+    """Map admitted JVM internal names to ``(mod_key, python_qual_name)``."""
+    admitted_by_name = {c.name: c for c in admitted_classes}
+    index: dict[str, tuple[str, str]] = {}
+    for cls in admitted_classes:
+        chain: list[str] = []
+        cur = cls.name
+        while "$" in cur:
+            outer, inner = cur.rsplit("$", 1)
+            chain.append(_escape_python_ident(inner))
+            if outer in admitted_by_name:
+                cur = outer
+            else:
+                break
+        else:
+            chain.append(_escape_python_ident(cur.rsplit("/", 1)[-1]))
+        rel = cur[len(SDK_PREFIX):]
+        mod_parts = rel.split("/")[:-1]
+        mod_key = ".".join(mod_parts)
+        qual_name = ".".join(reversed(chain))
+        index[cls.name] = (mod_key, qual_name)
+    return index
+
+
+def _split_top_level_union(type_expr: str) -> list[str]:
+    parts: list[str] = []
+    depth = 0
+    start = 0
+    for idx, ch in enumerate(type_expr):
+        if ch in "([":
+            depth += 1
+        elif ch in ")]":
+            depth = max(0, depth - 1)
+        elif ch == "|" and depth == 0:
+            part = type_expr[start:idx].strip()
+            if part:
+                parts.append(part)
+            start = idx + 1
+    tail = type_expr[start:].strip()
+    if tail:
+        parts.append(tail)
+    return parts
+
+
+def _merge_return_hints(existing: str, incoming: str) -> str:
+    if existing == incoming:
+        return existing
+    merged: list[str] = []
+    for expr in (existing, incoming):
+        for part in _split_top_level_union(expr):
+            if part not in merged:
+                merged.append(part)
+    return " | ".join(merged)
+
+
+def deduplicate_overloads(
+    overloads: list[AdmittedMember],
+    sdk_type_index: dict[str, tuple[str, str]] | None,
+    current_mod_key: str,
+    pyi_imports: dict[str, str] | None,
+) -> list[tuple[list[tuple[str, str]], str]]:
+    """Collapse Java overloads that erase to identical Python parameter type tuples.
+
+    Returns ``[(typed_params, return_hint), ...]`` where ``typed_params`` is a list of
+    ``(param_name, type_hint)`` pairs. When two Java overloads have identical erased
+    Python parameter types, their return hints are unioned.
+    """
+    seen_order: list[tuple[str, ...]] = []
+    by_param_types: dict[tuple[str, ...], tuple[list[tuple[str, str]], str]] = {}
+    for m in overloads:
+        param_hints = [
+            python_type_hint(pt, sdk_type_index, current_mod_key, pyi_imports)
+            for pt in m.params
+        ]
+        key = tuple(param_hints)
+        ret_hint = python_type_hint(m.return_type, sdk_type_index, current_mod_key, pyi_imports)
+        if key not in by_param_types:
+            seen_order.append(key)
+            by_param_types[key] = (list(zip(m.param_names, param_hints)), ret_hint)
+        else:
+            existing_params, existing_ret = by_param_types[key]
+            by_param_types[key] = (existing_params, _merge_return_hints(existing_ret, ret_hint))
+    return [by_param_types[k] for k in seen_order]
+
+
+def python_type_hint(
+    t: JvmType,
+    sdk_type_index: dict[str, tuple[str, str]] | None = None,
+    current_mod_key: str = "",
+    pyi_imports: dict[str, str] | None = None,
+) -> str:
     if t.array_dims > 0:
         if t.array_dims == 1 and t.base_kind == "B":
             return "bytes | bytearray | memoryview"
         if t.array_dims == 1 and t.base_kind in ("F", "D", "I"):
             return "Sequence[float | int] | Any"
         elem = JvmType(t.descriptor[1:], t.array_dims - 1, t.base_kind, t.internal_name)
-        return f"list[{python_type_hint(elem)}]"
+        return f"list[{python_type_hint(elem, sdk_type_index, current_mod_key, pyi_imports)}]"
     primitives = {
         "V": "None",
         "Z": "bool",
@@ -855,6 +955,15 @@ def python_type_hint(t: JvmType) -> str:
     }
     if internal in mapping:
         return mapping[internal]
+    if sdk_type_index is not None and internal in sdk_type_index:
+        target_mod_key, qual_name = sdk_type_index[internal]
+        if target_mod_key == current_mod_key:
+            return qual_name
+        alias = sdk_module_alias(target_mod_key)
+        if pyi_imports is not None:
+            full_mod = f"turboism.{target_mod_key}" if target_mod_key else "turboism"
+            pyi_imports[alias] = full_mod
+        return f"{alias}.{qual_name}"
     return "Any"
 
 
@@ -1085,7 +1194,7 @@ def render_python_sdk_package(
     kinds = _classify_admitted_classes(admitted_classes)
     emitted_bases = compute_emitted_bases(admitted_classes, admitted_by_name, kinds)
     validate_c3_mro(admitted_classes, emitted_bases, kinds)
-
+    sdk_type_index = build_sdk_type_index(admitted_classes)
     for cls in admitted_classes:
         if "$" in cls.name:
             outer = cls.name.rsplit("$", 1)[0]
@@ -1130,6 +1239,7 @@ def render_python_sdk_package(
             admitted_by_name,
             kinds,
             emitted_bases,
+            sdk_type_index=sdk_type_index,
         )
         (mod_dir / "__init__.py").write_text(py_code, encoding="utf-8")
         (mod_dir / "__init__.pyi").write_text(pyi_code, encoding="utf-8")
@@ -1182,8 +1292,13 @@ def render_class_def(
     emitted_bases: dict[str, list[str]],
     cross_mod_aliases: dict[str, str],
     *,
+    sdk_type_index: dict[str, tuple[str, str]] | None = None,
+    pyi_imports: dict[str, str] | None = None,
     deferred_class_name: str | None = None,
 ) -> tuple[list[str], list[str], list[ClassInfo]]:
+    if sdk_type_index is None:
+        sdk_type_index = build_sdk_type_index(list(admitted_by_name.values()))
+    current_mod_key = current_mod
     py_lines: list[str] = []
     pyi_lines: list[str] = []
     deferred_py_classes: list[ClassInfo] = []
@@ -1196,16 +1311,18 @@ def render_class_def(
 
     # Topologically sort direct nested classes so sibling bases precede sibling subclasses
     raw_nested = children_by_outer.get(cls.name, [])
-    nested_names = {c.name for c in raw_nested}
+    nested_internal_names = {c.name for c in raw_nested}
     nested = topological_sort_classes(
         raw_nested,
-        lambda c: {b for b in emitted_bases.get(c.name, []) if b in nested_names},
+        lambda c: {b for b in emitted_bases.get(c.name, []) if b in nested_internal_names},
     )
+    nested_py_names: set[str] = {_simple_py_name(c.name) for c in nested}
 
     kind = kinds[cls.name]
     is_enum = kind == "enum"
     is_rec = kind == "rec"
     is_exc = kind == "exc"
+    record_field_names: set[str] = set()
 
     if is_rec:
         cls_members.extend(_collect_record_inherited_methods(cls, admitted_by_name, members_by_owner))
@@ -1234,6 +1351,8 @@ def render_class_def(
             safe_c = _safe_ident(c_name)
             py_lines.append(f'{indent}    {safe_c} = SdkEnumValue("{bname}", "{c_name}")')
             pyi_lines.append(f"{indent}    {safe_c}: {enum_type_ann}")
+        if not enum_constants and not nested and not cls_members and not cls_constants:
+            py_lines.append(f"{indent}    pass")
     elif is_rec:
         comps = cls.attributes.record_components
         py_lines.append(f"{indent}@dataclass(frozen=True)")
@@ -1244,10 +1363,13 @@ def render_class_def(
         pyi_lines.append(f"{indent}    __turboism_type__: ClassVar[str]")
         for comp in comps:
             sc = to_snake_case(comp.name)
+            record_field_names.add(sc)
             t, _ = parse_type(comp.descriptor)
-            hint = python_type_hint(t)
+            hint = python_type_hint(t, sdk_type_index, current_mod_key, pyi_imports)
             py_lines.append(f"{indent}    {sc}: Any = None")
-            pyi_lines.append(f"{indent}    {sc}: {hint}")
+            pyi_lines.append(f"{indent}    {sc}: {hint} = ...")
+        if not comps and not nested and not cls_constants:
+            py_lines.append(f"{indent}    pass")
     else:
         raw_bases = emitted_bases.get(cls.name, [])
         if raw_bases:
@@ -1273,7 +1395,7 @@ def render_class_def(
 
     # Emit public static final constants (compile-time literals and runtime-initialized descriptors)
     for const in cls_constants:
-        hint = python_type_hint(const.jvm_type)
+        hint = python_type_hint(const.jvm_type, sdk_type_index, current_mod_key, pyi_imports)
         ann = f"ClassVar[{hint}]" if is_rec else f"Final[{hint}]"
         if const.literal_expr is not None:
             py_lines.append(f"{indent}    {const.python_name}: {ann} = {const.literal_expr}")
@@ -1304,6 +1426,8 @@ def render_class_def(
                 kinds,
                 emitted_bases,
                 cross_mod_aliases,
+                sdk_type_index=sdk_type_index,
+                pyi_imports=pyi_imports,
             )
             pyi_lines.extend(c_pyi)
             deferred_py_classes.append(child)
@@ -1320,6 +1444,8 @@ def render_class_def(
                 kinds,
                 emitted_bases,
                 cross_mod_aliases,
+                sdk_type_index=sdk_type_index,
+                pyi_imports=pyi_imports,
             )
             py_lines.extend(c_py)
             pyi_lines.extend(c_pyi)
@@ -1332,9 +1458,11 @@ def render_class_def(
             continue
         if (is_rec or is_exc) and m.is_constructor:
             continue
-        if is_rec and any(to_snake_case(c.name) == m.snake_name and len(m.params) == 0 for c in cls.attributes.record_components):
+        if is_rec and not m.is_static and m.snake_name in record_field_names and len(m.params) == 0:
             continue
         grouped_methods[m.snake_name].append(m)
+
+    used_names: set[str] = record_field_names | nested_py_names | set(grouped_methods.keys())
 
     for snake_name, overloads in sorted(grouped_methods.items()):
         if snake_name == "__init__":
@@ -1347,48 +1475,96 @@ def render_class_def(
                 py_lines.append(f"{indent}    def __init__({sig_params}) -> None:")
                 py_lines.append(f"{indent}        _h = _invoke_static({m.method_id}, ({arg_tuple}))")
                 py_lines.append(f"{indent}        super().__init__(_extract_handle(_h))")
-                typed_params = ", ".join(["self", *[f"{pn}: {python_type_hint(pt)}" for pn, pt in zip(m.param_names, m.params)]])
+                typed_params = ", ".join(
+                    [
+                        "self",
+                        *[
+                            f"{pn}: {python_type_hint(pt, sdk_type_index, current_mod_key, pyi_imports)}"
+                            for pn, pt in zip(m.param_names, m.params)
+                        ],
+                    ]
+                )
                 pyi_lines.append(f"{indent}    def __init__({typed_params}) -> None: ...")
             else:
                 py_lines.append(f"{indent}    def __init__(self, *args: Any) -> None:")
                 py_lines.append(f'{indent}        _h = _invoke_overload("{bname}", "<init>", None, args)')
                 py_lines.append(f"{indent}        super().__init__(_extract_handle(_h))")
-                pyi_lines.append(f"{indent}    def __init__(self, *args: Any) -> None: ...")
+                deduped = deduplicate_overloads(overloads, sdk_type_index, current_mod_key, pyi_imports)
+                for typed_param_list, _ret in deduped:
+                    typed_params = ", ".join(
+                        ["self", *[f"{pn}: {ph}" for pn, ph in typed_param_list]]
+                    )
+                    if len(deduped) > 1:
+                        pyi_lines.append(f"{indent}    @overload")
+                    pyi_lines.append(f"{indent}    def __init__({typed_params}) -> None: ...")
             continue
 
         all_static = all(m.is_static for m in overloads)
+        emitted_name = snake_name
+        if is_rec and snake_name in record_field_names:
+            suffix = "_factory" if all_static else "_method"
+            candidate = f"{snake_name}{suffix}"
+            counter = 2
+            while candidate in used_names:
+                candidate = f"{snake_name}{suffix}_{counter}"
+                counter += 1
+            emitted_name = candidate
+            used_names.add(emitted_name)
+
         if len(overloads) == 1:
             m = overloads[0]
-            ret_hint = python_type_hint(m.return_type)
+            ret_hint = python_type_hint(m.return_type, sdk_type_index, current_mod_key, pyi_imports)
             if all_static:
                 py_lines.append(f"{indent}    @staticmethod")
                 sig_params = ", ".join(m.param_names)
                 arg_tuple = ", ".join(m.param_names) + ("," if len(m.param_names) == 1 else "")
-                py_lines.append(f"{indent}    def {snake_name}({sig_params}) -> Any:")
+                py_lines.append(f"{indent}    def {emitted_name}({sig_params}) -> Any:")
                 py_lines.append(f"{indent}        return _invoke_static({m.method_id}, ({arg_tuple}))")
-                typed_params = ", ".join(f"{pn}: {python_type_hint(pt)}" for pn, pt in zip(m.param_names, m.params))
+                typed_params = ", ".join(
+                    f"{pn}: {python_type_hint(pt, sdk_type_index, current_mod_key, pyi_imports)}"
+                    for pn, pt in zip(m.param_names, m.params)
+                )
                 pyi_lines.append(f"{indent}    @staticmethod")
-                pyi_lines.append(f"{indent}    def {snake_name}({typed_params}) -> {ret_hint}: ...")
+                pyi_lines.append(f"{indent}    def {emitted_name}({typed_params}) -> {ret_hint}: ...")
             else:
                 sig_params = ", ".join(["self", *m.param_names])
                 arg_tuple = ", ".join(m.param_names) + ("," if len(m.param_names) == 1 else "")
-                py_lines.append(f"{indent}    def {snake_name}({sig_params}) -> Any:")
+                py_lines.append(f"{indent}    def {emitted_name}({sig_params}) -> Any:")
                 py_lines.append(f"{indent}        return self._invoke({m.method_id}, ({arg_tuple}))")
-                typed_params = ", ".join(["self", *[f"{pn}: {python_type_hint(pt)}" for pn, pt in zip(m.param_names, m.params)]])
-                pyi_lines.append(f"{indent}    def {snake_name}({typed_params}) -> {ret_hint}: ...")
+                typed_params = ", ".join(
+                    [
+                        "self",
+                        *[
+                            f"{pn}: {python_type_hint(pt, sdk_type_index, current_mod_key, pyi_imports)}"
+                            for pn, pt in zip(m.param_names, m.params)
+                        ],
+                    ]
+                )
+                pyi_lines.append(f"{indent}    def {emitted_name}({typed_params}) -> {ret_hint}: ...")
         else:
             java_name = overloads[0].name
             owner_bname = overloads[0].owner_binary
+            deduped = deduplicate_overloads(overloads, sdk_type_index, current_mod_key, pyi_imports)
             if all_static:
                 py_lines.append(f"{indent}    @staticmethod")
-                py_lines.append(f"{indent}    def {snake_name}(*args: Any) -> Any:")
+                py_lines.append(f"{indent}    def {emitted_name}(*args: Any) -> Any:")
                 py_lines.append(f'{indent}        return _invoke_overload("{owner_bname}", "{java_name}", None, args)')
-                pyi_lines.append(f"{indent}    @staticmethod")
-                pyi_lines.append(f"{indent}    def {snake_name}(*args: Any) -> Any: ...")
+                for typed_param_list, ret_hint in deduped:
+                    typed_params = ", ".join(f"{pn}: {ph}" for pn, ph in typed_param_list)
+                    if len(deduped) > 1:
+                        pyi_lines.append(f"{indent}    @overload")
+                    pyi_lines.append(f"{indent}    @staticmethod")
+                    pyi_lines.append(f"{indent}    def {emitted_name}({typed_params}) -> {ret_hint}: ...")
             else:
-                py_lines.append(f"{indent}    def {snake_name}(self, *args: Any) -> Any:")
+                py_lines.append(f"{indent}    def {emitted_name}(self, *args: Any) -> Any:")
                 py_lines.append(f'{indent}        return _invoke_overload("{owner_bname}", "{java_name}", self._handle_id, args)')
-                pyi_lines.append(f"{indent}    def {snake_name}(self, *args: Any) -> Any: ...")
+                for typed_param_list, ret_hint in deduped:
+                    typed_params = ", ".join(
+                        ["self", *[f"{pn}: {ph}" for pn, ph in typed_param_list]]
+                    )
+                    if len(deduped) > 1:
+                        pyi_lines.append(f"{indent}    @overload")
+                    pyi_lines.append(f"{indent}    def {emitted_name}({typed_params}) -> {ret_hint}: ...")
 
     return py_lines, pyi_lines, deferred_py_classes
 
@@ -1403,7 +1579,11 @@ def render_module_files(
     admitted_by_name: dict[str, ClassInfo],
     kinds: dict[str, str],
     emitted_bases: dict[str, list[str]],
+    sdk_type_index: dict[str, tuple[str, str]] | None = None,
 ) -> tuple[str, str]:
+    if sdk_type_index is None:
+        sdk_type_index = build_sdk_type_index(list(admitted_by_name.values()))
+
     py_lines = [
         '"""Generated Pythonic Turboism SDK bindings."""',
         "from __future__ import annotations",
@@ -1427,7 +1607,7 @@ def render_module_files(
     pyi_lines = [
         "from __future__ import annotations",
         "from dataclasses import dataclass",
-        "from typing import Any, Callable, ClassVar, Final, Sequence",
+        "from typing import Any, Callable, ClassVar, Final, Sequence, overload",
         "from turboism._runtime import SdkEnum, SdkException, SdkObject, SdkRecord",
     ]
 
@@ -1495,9 +1675,6 @@ def render_module_files(
                 py_lines.append(f"from {full_base_mod} import {base_simple} as {alias}")
                 pyi_lines.append(f"from {full_base_mod} import {base_simple} as {alias}")
 
-    py_lines.append("")
-    pyi_lines.append("")
-
     # Topologically sort top-level classes so same-module base classes precede subclasses
     local_top_internals = {c.name for c in classes_here}
 
@@ -1520,6 +1697,10 @@ def render_module_files(
             regs.extend(collect_registrations(ch, qual))
         return regs
 
+    pyi_imports: dict[str, str] = {}
+    body_py_lines: list[str] = []
+    body_pyi_lines: list[str] = []
+
     def emit_deferred_nested(deferred_list: list[ClassInfo]) -> None:
         queue = list(deferred_list)
         while queue:
@@ -1539,14 +1720,16 @@ def render_module_files(
                 kinds,
                 emitted_bases,
                 cross_mod_aliases,
+                sdk_type_index=sdk_type_index,
+                pyi_imports=pyi_imports,
                 deferred_class_name=tmp_name,
             )
-            py_lines.extend(d_py)
-            py_lines.append(f'{tmp_name}.__name__ = "{simple}"')
-            py_lines.append(f'{tmp_name}.__qualname__ = "{qual}"')
-            py_lines.append(f"{qual} = {tmp_name}")
-            py_lines.append(f"del {tmp_name}")
-            py_lines.append("")
+            body_py_lines.extend(d_py)
+            body_py_lines.append(f'{tmp_name}.__name__ = "{simple}"')
+            body_py_lines.append(f'{tmp_name}.__qualname__ = "{qual}"')
+            body_py_lines.append(f"{qual} = {tmp_name}")
+            body_py_lines.append(f"del {tmp_name}")
+            body_py_lines.append("")
             if more_deferred:
                 queue = more_deferred + queue
 
@@ -1564,14 +1747,24 @@ def render_module_files(
             kinds,
             emitted_bases,
             cross_mod_aliases,
+            sdk_type_index=sdk_type_index,
+            pyi_imports=pyi_imports,
         )
-        py_lines.extend(c_py)
-        py_lines.append("")
+        body_py_lines.extend(c_py)
+        body_py_lines.append("")
         if deferred_nested:
             emit_deferred_nested(deferred_nested)
-        pyi_lines.extend(c_pyi)
-        pyi_lines.append("")
+        body_pyi_lines.extend(c_pyi)
+        body_pyi_lines.append("")
         all_regs.extend(collect_registrations(cls, ""))
+
+    for alias, full_mod in sorted(pyi_imports.items()):
+        pyi_lines.append(f"import {full_mod} as {alias}")
+
+    py_lines.append("")
+    pyi_lines.append("")
+    py_lines.extend(body_py_lines)
+    pyi_lines.extend(body_pyi_lines)
 
     top_level_names = {_simple_py_name(c.name) for c in sorted_classes} | set(child_submodules)
     nested_candidates: dict[str, list[str]] = defaultdict(list)
@@ -1596,6 +1789,7 @@ def render_module_files(
         full_mod = f"turboism.{mod_key}.{sub}" if mod_key else f"turboism.{sub}"
         py_lines.append(f"from {full_mod} import *  # noqa: F401, F403")
         py_lines.append(f"import {full_mod} as {sub}  # noqa: F401")
+        pyi_lines.append(f"from {full_mod} import *")
         pyi_lines.append(f"import {full_mod} as {sub}")
 
     py_lines.append("")

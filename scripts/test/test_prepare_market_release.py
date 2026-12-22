@@ -1534,6 +1534,55 @@ class WorkflowStaticTest(unittest.TestCase):
         self.assertNotIn("checkRelease", text)
         self.assertNotIn("checkIntegration", text)
 
+    def test_workflow_attests_staged_plugin_jars_with_scoped_job_permissions(self):
+        yaml = __import__("yaml")
+        doc = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+        self.assertEqual(doc["permissions"], {"contents": "read"})
+        job = doc["jobs"]["build-plugin-candidate"]
+        self.assertEqual(
+            job["permissions"],
+            {
+                "contents": "read",
+                "attestations": "write",
+                "id-token": "write",
+            },
+        )
+        steps = job["steps"]
+        stage_idx = next(
+            i for i, step in enumerate(steps) if step.get("id") == "market"
+        )
+        attest_idx = next(
+            i
+            for i, step in enumerate(steps)
+            if str(step.get("uses", "")).startswith("actions/attest-build-provenance@")
+        )
+        upload_candidate_idx = next(
+            i
+            for i, step in enumerate(steps)
+            if step.get("name") == "Upload release-plan candidate"
+        )
+        upload_market_idx = next(
+            i
+            for i, step in enumerate(steps)
+            if step.get("name") == "Upload market publication bundle"
+        )
+        self.assertLess(stage_idx, attest_idx)
+        self.assertLess(attest_idx, upload_candidate_idx)
+        self.assertLess(attest_idx, upload_market_idx)
+        attest_step = steps[attest_idx]
+        self.assertRegex(
+            attest_step["uses"],
+            r"^actions/attest-build-provenance@[0-9a-f]{40}$",
+        )
+        self.assertEqual(
+            attest_step.get("if"),
+            "steps.market.outputs.staged != '0' && steps.market.outputs.staged != ''",
+        )
+        self.assertEqual(
+            attest_step["with"]["subject-path"],
+            "build/market-release/*.jar",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
