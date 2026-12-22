@@ -12,7 +12,6 @@ import dev.turboism.sdk.cubism.hook.AnimationFileHooks;
 import dev.turboism.sdk.cubism.hook.ModelFileHooks;
 import dev.turboism.sdk.plugin.PluginDescriptor;
 import dev.turboism.sdk.plugin.PluginLogger;
-import java.time.Clock;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -23,34 +22,31 @@ public final class ProjectFileLifecycleCoordinator implements AutoCloseable {
 
     public static final String OPERATION_PREFIX = "cubism.project-content.";
 
-    private final CopyOnWriteArrayList<Registration> plugins = new CopyOnWriteArrayList<>();
-    private final LifecycleCallbackExecutor callbacks;
-    private final Object registrationLock = new Object();
-    private volatile RuntimeEventBroker eventBroker;
+    private final LifecycleRegistrationSupport<PluginHooks> registrations;
     private final ProjectDocumentLifecycleEvents documentEvents = new ProjectDocumentLifecycleEvents();
     private final CopyOnWriteArrayList<Consumer<ProjectFileOperation>> beforeListeners = new CopyOnWriteArrayList<>();
     private final CopyOnWriteArrayList<Consumer<ProjectFileOperationResult>> completionListeners =
             new CopyOnWriteArrayList<>();
 
     public ProjectFileLifecycleCoordinator() {
-        this(new PluginWorkExecutorRegistry(1, 64, ignored -> {}, Clock.systemUTC()));
+        this(LifecycleRegistrationSupport.defaultExecutors());
     }
 
     public ProjectFileLifecycleCoordinator(final PluginWorkExecutorRegistry executors) {
-        this.callbacks = new LifecycleCallbackExecutor("Project-file", executors);
+        this.registrations = new LifecycleRegistrationSupport<>(
+                "Project-file",
+                executors,
+                "Project-file lifecycle already belongs to another Runtime event broker.",
+                "Cubism project-file hook failed safely: ",
+                PluginHooks::descriptor,
+                PluginHooks::logger,
+                LifecycleRegistrationSupport.REQUIRE_NON_NULL_PLUGIN_ID);
     }
 
     /** Attaches the session event broker used by the preview plugin runtime. */
     public void attachEventBroker(final RuntimeEventBroker broker) {
-        final RuntimeEventBroker value = Objects.requireNonNull(broker, "broker");
-        synchronized (registrationLock) {
-            if (eventBroker != null && eventBroker != value) {
-                throw new IllegalStateException(
-                        "Project-file lifecycle already belongs to another Runtime event broker.");
-            }
-            eventBroker = value;
-        }
-        documentEvents.attachEventBroker(value);
+        registrations.attachEventBroker(broker);
+        documentEvents.attachEventBroker(broker);
     }
 
     /**
@@ -61,24 +57,11 @@ public final class ProjectFileLifecycleCoordinator implements AutoCloseable {
      * @throws NullPointerException when {@code plugin} is null
      */
     public void register(final PluginHooks plugin) {
-        final PluginHooks value = Objects.requireNonNull(plugin, "plugin");
-        final Object token = new Object();
-        synchronized (registrationLock) {
-            plugins.removeIf(registration -> registration
-                    .plugin()
-                    .descriptor()
-                    .id()
-                    .equals(value.descriptor().id()));
-            callbacks.shutdown(value.descriptor().id());
-            plugins.add(new Registration(token, value));
-        }
+        registrations.register(plugin);
     }
 
     void register(final Object token, final PluginHooks plugin) {
-        synchronized (registrationLock) {
-            plugins.add(
-                    new Registration(Objects.requireNonNull(token, "token"), Objects.requireNonNull(plugin, "plugin")));
-        }
+        registrations.register(token, plugin);
     }
 
     /** Registers a runtime-owned synchronous before-phase listener. */
@@ -109,27 +92,11 @@ public final class ProjectFileLifecycleCoordinator implements AutoCloseable {
      * @throws NullPointerException when {@code pluginId} is null
      */
     public void unregister(final String pluginId) {
-        final String id = Objects.requireNonNull(pluginId, "pluginId");
-        synchronized (registrationLock) {
-            plugins.removeIf(
-                    registration -> registration.plugin().descriptor().id().equals(id));
-            callbacks.shutdown(id);
-        }
+        registrations.unregister(pluginId);
     }
 
     void unregister(final String pluginId, final Object token) {
-        final String id = Objects.requireNonNull(pluginId, "pluginId");
-        final Object generation = Objects.requireNonNull(token, "token");
-        synchronized (registrationLock) {
-            final boolean removed = plugins.removeIf(registration -> registration.token() == generation
-                    && registration.plugin().descriptor().id().equals(id));
-            if (removed
-                    && plugins.stream()
-                            .noneMatch(registration ->
-                                    registration.plugin().descriptor().id().equals(id))) {
-                callbacks.shutdown(id);
-            }
-        }
+        registrations.unregister(pluginId, token);
     }
 
     /** Executes the synchronous before phase and returns a correlation object for completion. */
@@ -143,7 +110,7 @@ public final class ProjectFileLifecycleCoordinator implements AutoCloseable {
                 // Runtime before listeners fail open and must not block host file operations.
             }
         }
-        for (Registration registration : plugins) {
+        for (LifecycleRegistrationSupport.Registration<PluginHooks> registration : registrations.registrations()) {
             final PluginHooks plugin = registration.plugin();
             if (!plugin.observeAllowed()) continue;
             if (request.kind() == ProjectContentKind.MODEL) {
@@ -157,7 +124,7 @@ public final class ProjectFileLifecycleCoordinator implements AutoCloseable {
             }
         }
         documentEvents.before(request);
-        final RuntimeEventBroker broker = eventBroker;
+        final RuntimeEventBroker broker = registrations.eventBroker();
         if (broker != null) {
             broker.publishRuntime(new ProjectFileLifecycleEvent.Before(request));
         }
@@ -194,7 +161,7 @@ public final class ProjectFileLifecycleCoordinator implements AutoCloseable {
             documentEvents.on(current.operation(), resolvedContentId);
         }
         documentEvents.after(current.operation(), resolvedContentId, completedSuccessfully);
-        final RuntimeEventBroker broker = eventBroker;
+        final RuntimeEventBroker broker = registrations.eventBroker();
         if (broker != null) {
             if (completedSuccessfully) {
                 broker.publishRuntime(new ProjectFileLifecycleEvent.On(
@@ -202,10 +169,10 @@ public final class ProjectFileLifecycleCoordinator implements AutoCloseable {
             }
             broker.publishRuntime(new ProjectFileLifecycleEvent.After(result));
         }
-        for (Registration registration : plugins) {
+        for (LifecycleRegistrationSupport.Registration<PluginHooks> registration : registrations.registrations()) {
             final PluginHooks plugin = registration.plugin();
             if (!plugin.observeAllowed()) continue;
-            submit(registration, () -> {
+            registrations.submit(registration, OPERATION_PREFIX + "lifecycle", () -> {
                 if (current.operation().kind() == ProjectContentKind.MODEL) {
                     for (ModelFileHooks hook : plugin.modelHooks()) {
                         if (completedSuccessfully) {
@@ -230,20 +197,18 @@ public final class ProjectFileLifecycleCoordinator implements AutoCloseable {
      * completion listeners are synchronous and so are already complete when their calls return.
      */
     public void awaitIdle() {
-        callbacks.awaitIdle();
+        registrations.awaitIdle();
     }
 
     @Override
     public void close() {
-        synchronized (registrationLock) {
-            plugins.clear();
+        registrations.close(() -> {
             beforeListeners.clear();
             completionListeners.clear();
-            callbacks.close();
-        }
+        });
     }
 
-    private static void invokeBeforeModel(
+    private void invokeBeforeModel(
             final PluginHooks plugin, final ModelFileHooks hook, final ProjectFileOperation operation) {
         try {
             switch (operation.operation()) {
@@ -254,11 +219,11 @@ public final class ProjectFileLifecycleCoordinator implements AutoCloseable {
             }
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
-            logFailure(plugin, "before" + phaseName(operation) + "Model", failure);
+            registrations.logHookFailure(plugin, "before" + phaseName(operation) + "Model", failure);
         }
     }
 
-    private static void invokeBeforeAnimation(
+    private void invokeBeforeAnimation(
             final PluginHooks plugin, final AnimationFileHooks hook, final ProjectFileOperation operation) {
         try {
             switch (operation.operation()) {
@@ -269,11 +234,11 @@ public final class ProjectFileLifecycleCoordinator implements AutoCloseable {
             }
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
-            logFailure(plugin, "before" + phaseName(operation) + "Animation", failure);
+            registrations.logHookFailure(plugin, "before" + phaseName(operation) + "Animation", failure);
         }
     }
 
-    private static void invokeOnModel(
+    private void invokeOnModel(
             final PluginHooks plugin,
             final ModelFileHooks hook,
             final ProjectFileOperation operation,
@@ -287,11 +252,11 @@ public final class ProjectFileLifecycleCoordinator implements AutoCloseable {
             }
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
-            logFailure(plugin, "onModel" + pastParticiple(operation), failure);
+            registrations.logHookFailure(plugin, "onModel" + pastParticiple(operation), failure);
         }
     }
 
-    private static void invokeOnAnimation(
+    private void invokeOnAnimation(
             final PluginHooks plugin,
             final AnimationFileHooks hook,
             final ProjectFileOperation operation,
@@ -305,11 +270,11 @@ public final class ProjectFileLifecycleCoordinator implements AutoCloseable {
             }
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
-            logFailure(plugin, "onAnimation" + pastParticiple(operation), failure);
+            registrations.logHookFailure(plugin, "onAnimation" + pastParticiple(operation), failure);
         }
     }
 
-    private static void invokeAfterModel(
+    private void invokeAfterModel(
             final PluginHooks plugin,
             final ModelFileHooks hook,
             final ProjectFileOperation operation,
@@ -323,11 +288,11 @@ public final class ProjectFileLifecycleCoordinator implements AutoCloseable {
             }
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
-            logFailure(plugin, "after" + phaseName(operation) + "Model", failure);
+            registrations.logHookFailure(plugin, "after" + phaseName(operation) + "Model", failure);
         }
     }
 
-    private static void invokeAfterAnimation(
+    private void invokeAfterAnimation(
             final PluginHooks plugin,
             final AnimationFileHooks hook,
             final ProjectFileOperation operation,
@@ -341,16 +306,7 @@ public final class ProjectFileLifecycleCoordinator implements AutoCloseable {
             }
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
-            logFailure(plugin, "after" + phaseName(operation) + "Animation", failure);
-        }
-    }
-
-    private void submit(final Registration registration, final Runnable callback) {
-        synchronized (registrationLock) {
-            if (!plugins.contains(registration)) {
-                return;
-            }
-            callbacks.submit(registration.plugin().descriptor().id(), OPERATION_PREFIX + "lifecycle", callback);
+            registrations.logHookFailure(plugin, "after" + phaseName(operation) + "Animation", failure);
         }
     }
 
@@ -367,17 +323,6 @@ public final class ProjectFileLifecycleCoordinator implements AutoCloseable {
             case CLOSE -> "Closed";
         };
     }
-
-    private static void logFailure(final PluginHooks plugin, final String phase, final Throwable failure) {
-        try {
-            plugin.logger().error("Cubism project-file hook failed safely: " + phase, failure);
-        } catch (Throwable ignored) {
-            FatalErrors.rethrowIfFatal(ignored);
-            // Hook and diagnostic failures must not escape into Cubism.
-        }
-    }
-
-    private record Registration(Object token, PluginHooks plugin) {}
 
     /**
      * Correlation token linking a {@code begin} call to its {@code complete}, so the completion phase

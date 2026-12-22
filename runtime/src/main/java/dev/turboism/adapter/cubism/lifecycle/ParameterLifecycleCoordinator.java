@@ -3,16 +3,13 @@ package dev.turboism.adapter.cubism.lifecycle;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.core.runtime.work.PluginWorkExecutorRegistry;
-import dev.turboism.internal.Requirements;
 import dev.turboism.sdk.cubism.event.ParameterValueEvent;
 import dev.turboism.sdk.cubism.hook.ParameterHooks;
 import dev.turboism.sdk.cubism.model.Parameter;
 import dev.turboism.sdk.plugin.PluginDescriptor;
 import dev.turboism.sdk.plugin.PluginLogger;
-import java.time.Clock;
 import java.util.List;
 import java.util.Objects;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 
 /** Runtime-owned lifecycle coordinator for the semantic parameter set-value operation. */
@@ -21,30 +18,28 @@ public final class ParameterLifecycleCoordinator implements AutoCloseable {
     public static final String OPERATION_ID = "cubism.model.parameter.set-value";
     private static final ThreadLocal<Integer> AMBIENT_TRANSACTION_DEPTH = ThreadLocal.withInitial(() -> 0);
 
-    private final CopyOnWriteArrayList<Registration> plugins = new CopyOnWriteArrayList<>();
-    private final LifecycleCallbackExecutor callbacks;
-    private final Object registrationLock = new Object();
-    private volatile RuntimeEventBroker eventBroker;
+    private final LifecycleRegistrationSupport<PluginHooks> registrations;
     private final ThreadLocal<Boolean> parameterWriteActive = ThreadLocal.withInitial(() -> false);
     private final ThreadLocal<NativeInvocation> nativeInvocation = new ThreadLocal<>();
 
     public ParameterLifecycleCoordinator() {
-        this(new PluginWorkExecutorRegistry(1, 64, ignored -> {}, Clock.systemUTC()));
+        this(LifecycleRegistrationSupport.defaultExecutors());
     }
 
     public ParameterLifecycleCoordinator(final PluginWorkExecutorRegistry executors) {
-        this.callbacks = new LifecycleCallbackExecutor("Parameter", executors);
+        this.registrations = new LifecycleRegistrationSupport<>(
+                "Parameter",
+                executors,
+                "Parameter lifecycle already belongs to another Runtime event broker.",
+                "Cubism parameter lifecycle hook failed safely: ",
+                PluginHooks::descriptor,
+                PluginHooks::logger,
+                LifecycleRegistrationSupport.REQUIRE_NON_BLANK_PLUGIN_ID);
     }
 
     /** Attaches the session event broker used by the preview plugin runtime. */
     public void attachEventBroker(final RuntimeEventBroker broker) {
-        final RuntimeEventBroker value = Objects.requireNonNull(broker, "broker");
-        synchronized (registrationLock) {
-            if (eventBroker != null && eventBroker != value) {
-                throw new IllegalStateException("Parameter lifecycle already belongs to another Runtime event broker.");
-            }
-            eventBroker = value;
-        }
+        registrations.attachEventBroker(broker);
     }
 
     /**
@@ -55,24 +50,11 @@ public final class ParameterLifecycleCoordinator implements AutoCloseable {
      * @throws NullPointerException when {@code plugin} is null
      */
     public void register(final PluginHooks plugin) {
-        final PluginHooks value = Objects.requireNonNull(plugin, "plugin");
-        final Object token = new Object();
-        synchronized (registrationLock) {
-            plugins.removeIf(registration -> registration
-                    .plugin()
-                    .descriptor()
-                    .id()
-                    .equals(value.descriptor().id()));
-            callbacks.shutdown(value.descriptor().id());
-            plugins.add(new Registration(token, value));
-        }
+        registrations.register(plugin);
     }
 
     void register(final Object token, final PluginHooks plugin) {
-        synchronized (registrationLock) {
-            plugins.add(
-                    new Registration(Objects.requireNonNull(token, "token"), Objects.requireNonNull(plugin, "plugin")));
-        }
+        registrations.register(token, plugin);
     }
 
     /**
@@ -84,27 +66,11 @@ public final class ParameterLifecycleCoordinator implements AutoCloseable {
      * @throws IllegalArgumentException when {@code pluginId} is blank
      */
     public void unregister(final String pluginId) {
-        final String id = Requirements.text(pluginId, "pluginId");
-        synchronized (registrationLock) {
-            plugins.removeIf(
-                    registration -> registration.plugin().descriptor().id().equals(id));
-            callbacks.shutdown(id);
-        }
+        registrations.unregister(pluginId);
     }
 
     void unregister(final String pluginId, final Object token) {
-        final String id = Requirements.text(pluginId, "pluginId");
-        final Object generation = Objects.requireNonNull(token, "token");
-        synchronized (registrationLock) {
-            final boolean removed = plugins.removeIf(registration -> registration.token() == generation
-                    && registration.plugin().descriptor().id().equals(id));
-            if (removed
-                    && plugins.stream()
-                            .noneMatch(registration ->
-                                    registration.plugin().descriptor().id().equals(id))) {
-                callbacks.shutdown(id);
-            }
-        }
+        registrations.unregister(pluginId, token);
     }
 
     /**
@@ -144,10 +110,10 @@ public final class ParameterLifecycleCoordinator implements AutoCloseable {
      * the per-plugin intercept/observe flags only gate callbacks that already exist.
      */
     boolean nativeWriteObservable() {
-        if (!plugins.isEmpty()) {
+        if (!registrations.registrations().isEmpty()) {
             return true;
         }
-        final RuntimeEventBroker broker = eventBroker;
+        final RuntimeEventBroker broker = registrations.eventBroker();
         return broker != null
                 && (broker.hasObserversFor(ParameterValueEvent.Before.class)
                         || broker.hasObserversFor(ParameterValueEvent.On.class)
@@ -199,7 +165,7 @@ public final class ParameterLifecycleCoordinator implements AutoCloseable {
 
     private float transformBefore(final Parameter parameter, final float requestedValue) {
         float effectiveValue = requestedValue;
-        for (Registration registration : plugins) {
+        for (LifecycleRegistrationSupport.Registration<PluginHooks> registration : registrations.registrations()) {
             final PluginHooks plugin = registration.plugin();
             if (!plugin.interceptAllowed()) {
                 continue;
@@ -214,11 +180,11 @@ public final class ParameterLifecycleCoordinator implements AutoCloseable {
                     }
                 } catch (Throwable failure) {
                     FatalErrors.rethrowIfFatal(failure);
-                    logHookFailure(plugin, "beforeSetParameterValue", failure);
+                    registrations.logHookFailure(plugin, "beforeSetParameterValue", failure);
                 }
             }
         }
-        final RuntimeEventBroker broker = eventBroker;
+        final RuntimeEventBroker broker = registrations.eventBroker();
         if (broker == null || !broker.hasObserversFor(ParameterValueEvent.Before.class)) {
             return effectiveValue;
         }
@@ -283,7 +249,7 @@ public final class ParameterLifecycleCoordinator implements AutoCloseable {
         }
         final boolean changed = Float.compare(oldValue, finalValue) != 0;
         publishLegacyCompletion(parameter, oldValue, finalValue, changed);
-        final RuntimeEventBroker broker = eventBroker;
+        final RuntimeEventBroker broker = registrations.eventBroker();
         if (broker == null) {
             return;
         }
@@ -303,27 +269,27 @@ public final class ParameterLifecycleCoordinator implements AutoCloseable {
 
     private void publishLegacyCompletion(
             final Parameter parameter, final float oldValue, final float finalValue, final boolean changed) {
-        for (Registration registration : plugins) {
+        for (LifecycleRegistrationSupport.Registration<PluginHooks> registration : registrations.registrations()) {
             final PluginHooks plugin = registration.plugin();
             if (!plugin.observeAllowed()) {
                 continue;
             }
             final List<? extends ParameterHooks> entrypoints = plugin.entrypoints();
-            submit(registration, () -> {
+            registrations.submit(registration, OPERATION_ID, () -> {
                 for (ParameterHooks hook : entrypoints) {
                     if (changed) {
                         try {
                             hook.onParameterValueChanged(parameter, oldValue, finalValue);
                         } catch (Throwable failure) {
                             FatalErrors.rethrowIfFatal(failure);
-                            logHookFailure(plugin, "onParameterValueChanged", failure);
+                            registrations.logHookFailure(plugin, "onParameterValueChanged", failure);
                         }
                     }
                     try {
                         hook.afterSetParameterValue(parameter, finalValue);
                     } catch (Throwable failure) {
                         FatalErrors.rethrowIfFatal(failure);
-                        logHookFailure(plugin, "afterSetParameterValue", failure);
+                        registrations.logHookFailure(plugin, "afterSetParameterValue", failure);
                     }
                 }
             });
@@ -332,36 +298,13 @@ public final class ParameterLifecycleCoordinator implements AutoCloseable {
 
     /** Waits for callbacks already accepted by the bounded plugin executors. */
     public void awaitIdle() {
-        callbacks.awaitIdle();
+        registrations.awaitIdle();
     }
 
     @Override
     public void close() {
-        synchronized (registrationLock) {
-            plugins.clear();
-            callbacks.close();
-        }
+        registrations.close();
     }
-
-    private void submit(final Registration registration, final Runnable callback) {
-        synchronized (registrationLock) {
-            if (!plugins.contains(registration)) {
-                return;
-            }
-            callbacks.submit(registration.plugin().descriptor().id(), OPERATION_ID, callback);
-        }
-    }
-
-    private static void logHookFailure(final PluginHooks plugin, final String phase, final Throwable failure) {
-        try {
-            plugin.logger().error("Cubism parameter lifecycle hook failed safely: " + phase, failure);
-        } catch (Throwable ignored) {
-            FatalErrors.rethrowIfFatal(ignored);
-            // Hook and diagnostic failures must not escape into the Cubism operation.
-        }
-    }
-
-    private record Registration(Object token, PluginHooks plugin) {}
 
     /**
      * One plugin's participation in the parameter lifecycle.
