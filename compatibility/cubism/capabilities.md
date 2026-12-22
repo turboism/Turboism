@@ -58,7 +58,6 @@ Legend: ✓ every capability in the group admitted · ◐ partially admitted · 
 - `cubism.integration.external-app-settings.edit-toggle` (External-app editing toggle): no verified record 5.0.00–5.0.06
 - `cubism.integration.external-app.command`: no verified record 5.0.00–5.0.06
 - `cubism.editor-model.moc-export.display-info`: no verified record 5.0.00–5.3.04
-- `cubism.editor-model.moc-export.read`: no verified record 5.0.00–5.2.03
 - `cubism.modeling-tool.selection-brush` (Modeling selection brush): no verified record 5.0.00–5.1.03
 - `cubism.editor-model.part-inspector.write` (Part inspector writes): no verified record 5.0.00–5.2.03
 - `cubism.editor-model.part-opacity.write` (Part opacity writes): no verified record 5.0.00–5.2.03
@@ -132,10 +131,6 @@ Only surfaces whose `@CubismEditor` resolves to a strict subset of the reviewed 
 | `dev.turboism.sdk.cubism.model.AutoYure` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AutoYureBinding` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AutoYureConfig` | type | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.CubismExportTexture#CubismExportTexture()` | method | 5.3.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.CubismMocExport#CubismMocExport()` | method | 5.3.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.CubismMocExportSettings#CubismMocExportSettings()` | method | 5.3.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.CubismModel#exportMoc()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Drawable#setAlphaComposition()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Part#alphaComposition()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Part#maskIds()` | method | 5.3.00–5.3.05 |
@@ -201,18 +196,9 @@ Only commands whose admitted set differs from the full reviewed set are listed. 
 | `SHOW_LABEL_COPY_DIALOG` | EditorParameterizedCommand | 5.3.00–5.3.05 | boundary | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) |
 | `SHOW_ROTATE3D_SETTING_DIALOG` | EditorParameterizedCommand | 5.1.00–5.3.05 | boundary | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) |
 | `SHOW_SHOW_LABEL_COPY_DIALOG` | EditorParameterizedCommand | 5.0.00–5.2.03 | boundary | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) |
-| `CSV_IMPORT_MODEL_IDS` | EditorFileCommand | — | unconfirmed | — |
-| `CSV_IMPORT_MODEL_IDS_PARAMETER` | EditorFileCommand | — | unconfirmed | — |
-| `CSV_EXPORT_MODEL_IDS` | EditorFileCommand | — | unconfirmed | — |
-| `CSV_EXPORT_MODEL_IDS_PARAMETER` | EditorFileCommand | — | unconfirmed | — |
-| `IMPORT_SCENE_FROM_ANIMATION` | EditorFileCommand | — | boundary / unconfirmed | [5.0.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates5/) |
-| `EXPORT_AS_TEMPLATE` | EditorFileCommand | — | boundary / unconfirmed | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) |
-| `EXPORT_EMBEDDED_MODEL` | EditorFileCommand | — | unconfirmed | — |
+| `IMPORT_SCENE_FROM_ANIMATION` | EditorFileCommand | 5.0.03–5.3.05 | boundary | [5.0.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates5/) |
+| `EXPORT_AS_TEMPLATE` | EditorFileCommand | 5.1.00–5.3.05 | boundary | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) |
 | `EXPORT_MOTION` | EditorFileCommand | — | unconfirmed | — |
-| `EXPORT_PHYSICS_SETTINGS` | EditorFileCommand | — | unconfirmed | — |
-| `MODELING_TEMPLATE` | EditorFileCommand | — | unconfirmed | — |
-| `REPLACE_MODEL` | EditorFileCommand | — | unconfirmed | — |
-| `REPLACE_MODEL_RESOURCE` | EditorFileCommand | — | unconfirmed | — |
 
 ## Confirmed version boundaries
 

@@ -8327,6 +8327,120 @@
           "id": "cubism.mapping.v5_3_02.protected_export.method.part_use_offscreen"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "cubism.protected-export.model-handler.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/model/ModelHandler",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.1.00-",
+      "mappingId": [
+        {
+          "versions": "5.1.00-5.2.03",
+          "id": "cubism.mapping.v5_2_03.protected_export.class.model_handler_class"
+        },
+        {
+          "versions": "5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.protected_export.class.model_handler_class"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.protected_export.class.model_handler_class"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.protected-export.model-source.handler",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/CModelSource",
+        "memberName": "getHandler",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/ModelHandler;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.1.00-",
+      "mappingId": [
+        {
+          "versions": "5.1.00-5.2.03",
+          "id": "cubism.mapping.v5_2_03.protected_export.method.model_source_handler"
+        },
+        {
+          "versions": "5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.protected_export.method.model_source_handler"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.protected_export.method.model_source_handler"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.protected-export.model-handler.bake-deformer",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/ModelHandler",
+        "memberName": "a",
+        "descriptor": "(Ljava/util/List;Lcom/live2d/cubism/doc/model/CModel;Z)Lcom/live2d/undo/ACUndoable;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.1.00-",
+      "mappingId": [
+        {
+          "versions": "5.1.00-5.2.03",
+          "id": "cubism.mapping.v5_2_03.protected_export.method.model_handler_bake_deformer"
+        },
+        {
+          "versions": "5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.protected_export.method.model_handler_bake_deformer"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.protected_export.method.model_handler_bake_deformer"
+        }
+      ]
     }
   ],
   "selectorOrder": [
@@ -8536,7 +8650,10 @@
         200,
         201,
         202,
-        203
+        203,
+        220,
+        221,
+        222
       ]
     },
     {
@@ -8761,7 +8878,10 @@
         200,
         201,
         202,
-        203
+        203,
+        220,
+        221,
+        222
       ]
     }
   ],

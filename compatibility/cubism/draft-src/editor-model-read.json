@@ -5131,7 +5131,7 @@
     ],
     "cubism.editor-model.official-export.export": [
       {
-        "versions": "5.3.00-5.3.01,5.3.03-5.3.05",
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
         "template": 63
       }
     ],
@@ -5143,13 +5143,13 @@
     ],
     "cubism.editor-model.official-export.exporter-create": [
       {
-        "versions": "5.0.05-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
         "template": 63
       }
     ],
     "cubism.editor-model.official-export.exporter-settings": [
       {
-        "versions": "5.0.05-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
         "template": 63
       }
     ],
@@ -5161,7 +5161,7 @@
     ],
     "cubism.editor-model.official-export.moc-bytes": [
       {
-        "versions": "5.3.00-5.3.01,5.3.03-5.3.05",
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
         "template": 63
       }
     ],
@@ -5227,7 +5227,7 @@
     ],
     "cubism.editor-model.official-export.texture-images": [
       {
-        "versions": "5.3.00-5.3.01,5.3.03-5.3.05",
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
         "template": 63
       }
     ],
@@ -5589,12 +5589,6 @@
       {
         "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
         "template": 67
-      }
-    ],
-    "cubism.editor-model.parameter-group.set-id": [
-      {
-        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 56
       }
     ],
     "cubism.editor-model.parameter-group.set-name": [
@@ -6205,12 +6199,6 @@
         "template": 8
       }
     ],
-    "cubism.editor-model.part-source.set-color-composition": [
-      {
-        "versions": "5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 8
-      }
-    ],
     "cubism.editor-model.part-source.set-default-order": [
       {
         "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
@@ -6218,12 +6206,6 @@
       }
     ],
     "cubism.editor-model.part-source.set-edit-color": [
-      {
-        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 57
-      }
-    ],
-    "cubism.editor-model.part-source.set-enable-draw-order-group": [
       {
         "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
         "template": 57
@@ -6241,12 +6223,6 @@
         "template": 77
       }
     ],
-    "cubism.editor-model.part-source.set-invert-clipping-mask": [
-      {
-        "versions": "5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 8
-      }
-    ],
     "cubism.editor-model.part-source.set-local-name": [
       {
         "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
@@ -6257,12 +6233,6 @@
       {
         "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
         "template": 57
-      }
-    ],
-    "cubism.editor-model.part-source.set-use-offscreen": [
-      {
-        "versions": "5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 8
       }
     ],
     "cubism.editor-model.part-source.sketch": [
@@ -7537,18 +7507,6 @@
         "template": 8
       }
     ],
-    "cubism.editor-model.warp-bezier-extension.set-bezier-col": [
-      {
-        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 8
-      }
-    ],
-    "cubism.editor-model.warp-bezier-extension.set-bezier-row": [
-      {
-        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 8
-      }
-    ],
     "cubism.editor-model.warp-form.create": [
       {
         "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
@@ -8529,6 +8487,150 @@
       {
         "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
         "template": 93
+      }
+    ],
+    "cubism.editor-model.official-export.format-300": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 63
+      }
+    ],
+    "cubism.editor-model.official-export.format-330": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 63
+      }
+    ],
+    "cubism.editor-model.official-export.format-400": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 63
+      }
+    ],
+    "cubism.editor-model.official-export.format-420": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 63
+      }
+    ],
+    "cubism.editor-model.official-export.format-500": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 63
+      }
+    ],
+    "cubism.editor-model.official-export.model-json-create": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 63
+      }
+    ],
+    "cubism.editor-model.official-export.model-json-format-v3": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 63
+      }
+    ],
+    "cubism.editor-model.official-export.model-json-set-format": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 63
+      }
+    ],
+    "cubism.editor-model.official-export.model-json-set-moc": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 63
+      }
+    ],
+    "cubism.editor-model.official-export.model-json-textures": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 63
+      }
+    ],
+    "cubism.editor-model.official-export.model-json-set-physics": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 63
+      }
+    ],
+    "cubism.editor-model.official-export.model-json-set-display-info": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 63
+      }
+    ],
+    "cubism.editor-model.official-export.model-json-format": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 63
+      }
+    ],
+    "cubism.editor-model.official-export.physics-settings-set": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 63
+      }
+    ],
+    "cubism.editor-model.official-export.physics-verified-set": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 63
+      }
+    ],
+    "cubism.editor-model.official-export.physics-json-create": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 63
+      }
+    ],
+    "cubism.editor-model.official-export.physics-json-format": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 63
+      }
+    ],
+    "cubism.editor-model.parameter-group.set-id": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 56
+      }
+    ],
+    "cubism.editor-model.part-source.set-color-composition": [
+      {
+        "versions": "5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.part-source.set-enable-draw-order-group": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 57
+      }
+    ],
+    "cubism.editor-model.part-source.set-invert-clipping-mask": [
+      {
+        "versions": "5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.part-source.set-use-offscreen": [
+      {
+        "versions": "5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.warp-bezier-extension.set-bezier-col": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.warp-bezier-extension.set-bezier-row": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 8
       }
     ]
   },
