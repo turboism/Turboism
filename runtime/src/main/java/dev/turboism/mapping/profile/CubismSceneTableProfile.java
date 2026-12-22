@@ -41,6 +41,12 @@ public final class CubismSceneTableProfile {
     public static final String COMPLETE_PACK_VIEW_CONTEXT = "cubism.scene-palette.complete-pack.view-context";
     public static final String VIEW_CONTEXT_DOC = "cubism.scene-palette.view-context.doc";
 
+    /** Optional host undo types used when attaching native Undo entries to authoritative scene reorders. */
+    public static final String UNDOABLE_CLASS = "com.live2d.undo.ACUndoable";
+
+    public static final String SIMPLE_UNDO_CLASS = "com.live2d.undo.SimpleUndo";
+    public static final String COPYABLE_CLASS = "com.live2d.core.ICopyable";
+
     private static final int PRIVATE_FINAL = Modifier.PRIVATE | Modifier.FINAL;
     private static final int PUBLIC_FINAL = Modifier.PUBLIC | Modifier.FINAL;
     private static final int PUBLIC_STATIC = Modifier.PUBLIC | Modifier.STATIC;

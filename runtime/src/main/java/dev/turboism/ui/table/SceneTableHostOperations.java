@@ -1,6 +1,7 @@
 package dev.turboism.ui.table;
 
 import dev.turboism.core.io.Sha256;
+import dev.turboism.mapping.profile.CubismSceneTableProfile;
 import dev.turboism.sdk.ui.table.SceneTableService;
 import dev.turboism.ui.host.EdtDispatch;
 import java.awt.AWTEvent;
@@ -1114,7 +1115,7 @@ public final class SceneTableHostOperations
                 final Runnable onUndoRedo) {
             try {
                 final ClassLoader loader = editGroup.getClass().getClassLoader();
-                final Class<?> undoBase = Class.forName("com.live2d.undo.ACUndoable", false, loader);
+                final Class<?> undoBase = Class.forName(CubismSceneTableProfile.UNDOABLE_CLASS, false, loader);
                 final Object undoable = createReversibleUndo(
                         loader, undoBase, liveSceneDocs, beforeOrder, afterOrder, completePack, sceneDoc, onUndoRedo);
                 if (undoable != null) {
@@ -1137,8 +1138,8 @@ public final class SceneTableHostOperations
                 final Object sceneDoc,
                 final Runnable onUndoRedo) {
             try {
-                final Class<?> simpleUndo = Class.forName("com.live2d.undo.SimpleUndo", false, loader);
-                final Class<?> copyable = Class.forName("com.live2d.type.ICopyable", false, loader);
+                final Class<?> simpleUndo = Class.forName(CubismSceneTableProfile.SIMPLE_UNDO_CLASS, false, loader);
+                final Class<?> copyable = Class.forName(CubismSceneTableProfile.COPYABLE_CLASS, false, loader);
                 if (copyable.isInstance(liveSceneDocs)) {
                     for (java.lang.reflect.Constructor<?> ctor : simpleUndo.getConstructors()) {
                         final Class<?>[] params = ctor.getParameterTypes();
