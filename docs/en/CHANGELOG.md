@@ -8,6 +8,31 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.70.18] - 2026-12-22
+
+### Added
+
+- Full-lifecycle Python plugins now run in isolated per-plugin CPython worker processes with directory hot reload/replace, layered OS and PEP 578 audit-hook sandboxing, isolated `vendor/` pure-Python dependency directories, bridge protocol v2 (read-through transactions, `SdkFuture`, typed maps, `CubismPlugin` hooks, Java inheritance hierarchies and static constants), standalone `turboism_sdk` wheel releases, an official starter template, and Plugin Market and auto-updater support for `.zip` Python plugin packages.
+- Added the **Animation Baking** acceleration package (`TURBOISM_ANIMATION_BAKING`) with post-bake viewport flush, and added the curated **Heavy Editing** performance preset with catalog conflict enforcement.
+- Expanded SDK and MCP authoring capabilities with Part, Glue, and TemporaryDeform APIs, default/non-default-axis/shared-form/opacity keyform writes, hierarchy-aware Rotation and Warp Deformer morphing, Undo-wrapped Deform Path editing, timeline animation authoring and export, unified physics authoring transactions, `EditorFileCommand` actions, and versioned MOC3 bundle export.
+- Added a dedicated **WebDAV Backup** status and credentials window, a plugin-owned Swing **Theme Manager** dialog (`ui-theme`), and SDK `Password` and `Action` settings controls.
+- **Command Palette** now exposes Turboism shell actions, keyboard shortcut badges, pinned commands, categorized history, a clear action, and an inline error banner.
+
+### Changed
+
+- Redesigned **Plugin Market** with shared shell theme tokens and components, and added inline feedback, selection guards, empty/active states, and localized status improvements across **MCP Connection**, **Plugin Management**, **Logs**, **Updates**, and **Settings** (including GraalVM fallback copy).
+- Enforced Bearer authentication on MCP resource reads and discovery when read authentication is enabled, and added build-time plugin artifact attestations verified during release promotion.
+- Improved rendering, packing, and runtime efficiency: lock-free shader uniform bridging, faster `ConstrainedDelaunay` auto-mesh and `MaxRects-BSSF`/`Dalsoo` texture-atlas planners (with direct RGBA prepack buffers up to 64 MiB), single-pass selection observation, bounded concurrent framework update downloads with HTTP keep-alive reuse, non-EDT shell plugin dispatch, stat-validated config caches, compiled SDK proxy dispatch, and transformer multiplexing.
+- Expanded native Cubism history classification, decoders, and producers without adding new bytecode hooks.
+- **ACP** (`0.68.31`) aligns markdown table grids and wraps cell content cleanly.
+
+### Fixed
+
+- Fixed clip-mask cache identity and viewport-bounds validation, wheel-settle crisp canvas rebuilds, `WeaveDeferral` uniform-seam races, `EditableMeshTopologyOptimizer` upper edge bounds, PNG/XML write exception isolation, and texture-atlas transform preservation inside authoring transactions.
+- Fixed Windows self-update cache and receipt failures caused by strict filesystem privacy ACL gates.
+- Restored UTF-8 BOM on Windows PowerShell 5.1 launcher and configurator scripts (`cubism-launch-common.ps1`, `configure_turboism.ps1`) so Chinese, Japanese, and Korean Windows systems launch cleanly.
+- Fixed `TURBOISM_ANIMATION_BAKING` installation on Cubism 5.1–5.3.04 hosts by verifying mandatory real host classes and skipping absent optional fixture owners, and declared `turboism.cubism.edit` on `dev.turboism.plugin.mcp` so MCP Deform Path and Skinning mutations succeed cleanly.
+
 ## [0.70.17] - 2026-12-21
 
 ### Added

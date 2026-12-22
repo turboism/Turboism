@@ -8,6 +8,31 @@ Turboism 的所有重要变更都记录在本文件中。
 
 ## [Unreleased]
 
+## [0.70.18] - 2026-12-22
+
+### 新增
+
+- 全生命周期 Python 插件现在运行于独立的每插件 CPython 工作进程，支持目录热重载与替换、操作系统与 PEP 578 审计钩子分层沙箱、隔离的 `vendor/` 纯 Python 依赖目录、v2 桥接协议（透读事务、`SdkFuture`、类型化 Map、`CubismPlugin` 钩子、Java 继承体系与静态常量）、独立 `turboism_sdk` wheel 分发包、官方启动模板，以及插件市场与自动更新对 `.zip` Python 插件包的完整支持。
+- 新增**动画烘焙加速**优化项（`TURBOISM_ANIMATION_BAKING`）及烘焙后视口刷新，并新增经过精选的**重度编辑**性能预设及优化目录冲突约束。
+- 扩展 SDK 与 MCP 创作能力：新增 Part、Glue 与 TemporaryDeform API，解锁默认/非默认轴/共享形态/不透明度关键帧写入，统一支持层次感知的旋转与曲面变形器形变，支持原生 Undo 封装的变形路径编辑、时间轴动画读写与导出、统一物理创作事务、`EditorFileCommand` 命令以及带版本信息的 MOC3 导出包。
+- 新增独立的 **WebDAV 备份**状态与凭据窗口、插件自有的 Swing **主题管理器**对话框（`ui-theme`），以及 SDK `Password` 与 `Action` 设置控件。
+- **命令面板**现支持展示 Turboism 壳层动作、快捷键徽章、固定命令、分类历史、清空操作以及内联错误提示条。
+
+### 变更
+
+- 使用共享壳层主题令牌与组件重构**插件市场**界面，并为 **MCP 连接**、**插件管理**、**日志**、**更新**与**设置**（含 GraalVM 回退提示文案）补充内联反馈、选择保护、空态/活跃态及本地化细节优化。
+- 在启用读取鉴权时强制对 MCP 资源读取与发现接口执行 Bearer 认证，并在发布流程中引入构建期插件产物签名证明与晋升校验。
+- 提升渲染、打包与运行时效率：移除 `NativeShaderUniformBridge` 全局锁、优化 `ConstrainedDelaunay` 自动网格与 `MaxRects-BSSF`/`Dalsoo` 纹理图集排布（支持最高 64 MiB 直接 RGBA 预打包缓冲）、实现单次遍历选择观察、为框架更新加入有界并发下载与 HTTP keep-alive 复用、将壳层插件调用移出 EDT，并引入 stat 校验配置缓存、编译式 SDK 代理分发与类转换器多路复用。
+- 在不新增字节码钩子的前提下扩展了原生 Cubism 历史记录分类、解码器与生产者。
+- **ACP**（`0.68.31`）对齐了 Markdown 表格网格并优化单元格换行排版。
+
+### 修复
+
+- 修复裁剪蒙版缓存身份与视口边界校验、滚轮缩放静止后的清晰重建、`WeaveDeferral` 着色器缝隙竞态、`EditableMeshTopologyOptimizer` 上边界计算、PNG/XML 写异常隔离以及纹理图集事务中的变换保留问题。
+- 修复 Windows 自更新缓存与回执因严格文件系统私有 ACL 校验导致的失败问题。
+- 为 Windows PowerShell 5.1 启动与配置脚本（`cubism-launch-common.ps1`、`configure_turboism.ps1`）恢复 UTF-8 BOM，避免中文、日文、韩文 Windows 系统启动解析失败。
+- 修复 `TURBOISM_ANIMATION_BAKING` 在真实 Cubism 5.1–5.3.04 宿主上的安装校验（强校验真实必选类并跳过不存在的可选夹具类），并为 `dev.turboism.plugin.mcp` 补全 `turboism.cubism.edit` 权限声明，使 MCP 变形路径与蒙皮编辑正常生效。
+
 ## [0.70.17] - 2026-12-21
 
 ### 新增
