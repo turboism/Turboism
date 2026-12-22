@@ -72,8 +72,8 @@ final class PolarRadialSolver {
         }
 
         final List<Integer> peaks = detectPeaks(outerRadii, spec.peakProminence(), spec.minPeakSeparationDeg());
-        final List<OuterSample> outerSamples = buildOuterBoundary(
-                sdf, w, h, cx, cy, margin, outerRadii, rawRadii, peaks, spec);
+        final List<OuterSample> outerSamples =
+                buildOuterBoundary(sdf, w, h, cx, cy, margin, outerRadii, rawRadii, peaks, spec);
 
         final List<Point2> vertices = new ArrayList<>();
         final int outerStart = 0;
@@ -82,7 +82,8 @@ final class PolarRadialSolver {
         final List<Point2> outerPolygon = new ArrayList<>(outerCount);
         for (int i = 0; i < outerCount; i++) {
             final OuterSample sample = outerSamples.get(i);
-            final Point2 pt = clampedPoint(cx + sample.radius * Math.cos(sample.theta), cy + sample.radius * Math.sin(sample.theta), w, h);
+            final Point2 pt = clampedPoint(
+                    cx + sample.radius * Math.cos(sample.theta), cy + sample.radius * Math.sin(sample.theta), w, h);
             vertices.add(pt);
             outerPolygon.add(pt);
             outerRingIndices[i] = outerStart + i;
@@ -125,17 +126,16 @@ final class PolarRadialSolver {
             final double estimatedRingRadius = rho * minValleyRadius;
             final double estimatedChord = TWO_PI * estimatedRingRadius / Math.max(1, outerCount);
             if (hasPeaks && estimatedChord < MIN_HUB_RING_SPACING_PX && estimatedRingRadius < safeHubCap) {
-                // Near the center of a high-petal flower, sample a clean uniform hub ring inside the inscribed valley disk.
+                // Near the center of a high-petal flower, sample a clean uniform hub ring inside the inscribed valley
+                // disk.
                 final double hubR = Math.min(rho * minValleyRadius, safeHubCap);
                 if (hubR >= MIN_CENTER_RING_RADIUS_PX) {
-                    final int hubCount = Math.max(
-                            MIN_HUB_SAMPLES,
-                            Math.min(
-                                    outerCount,
-                                    (int) Math.floor(TWO_PI * hubR / Math.max(MIN_HUB_RING_SPACING_PX, 3.0))));
+                    final int hubCount = Math.max(MIN_HUB_SAMPLES, Math.min(outerCount, (int)
+                            Math.floor(TWO_PI * hubR / Math.max(MIN_HUB_RING_SPACING_PX, 3.0))));
                     for (int hIdx = 0; hIdx < hubCount && vertices.size() < recipe.maxVertices(); hIdx++) {
                         final double theta = TWO_PI * hIdx / hubCount;
-                        final Point2 candidate = clampedPoint(cx + hubR * Math.cos(theta), cy + hubR * Math.sin(theta), w, h);
+                        final Point2 candidate =
+                                clampedPoint(cx + hubR * Math.cos(theta), cy + hubR * Math.sin(theta), w, h);
                         if (isValidInteriorSite(candidate, outerPolygon, vertices, MIN_VERTEX_SPACING_PX)) {
                             vertices.add(candidate);
                         }
@@ -144,7 +144,8 @@ final class PolarRadialSolver {
                 continue;
             }
 
-            // Place homothetic ring sites along outer sample rays (peaks, valleys, and flanks) to keep every edge inside the star polygon.
+            // Place homothetic ring sites along outer sample rays (peaks, valleys, and flanks) to keep every edge
+            // inside the star polygon.
             for (int i = 0; i < outerCount && vertices.size() < recipe.maxVertices(); i++) {
                 final OuterSample sample = outerSamples.get(i);
                 // On high-petal shapes, prioritize peaks and valleys on inner rings to prevent crowding on flanks.
@@ -181,7 +182,8 @@ final class PolarRadialSolver {
                 final int innerRidgeIdx = prevPeakRingIndices.get(p);
                 if (innerRidgeIdx >= 0
                         && innerRidgeIdx != centerIdx
-                        && segmentStrictlyInside(vertices.get(innerRidgeIdx), vertices.get(outerPeakIdx), outerPolygon)) {
+                        && segmentStrictlyInside(
+                                vertices.get(innerRidgeIdx), vertices.get(outerPeakIdx), outerPolygon)) {
                     constraints.add(new int[] {innerRidgeIdx, outerPeakIdx});
                 }
             }
@@ -194,8 +196,8 @@ final class PolarRadialSolver {
                 (x, y) -> ContourTracer.pointInOrOnPolygon(outerPolygon, x, y),
                 List.of(outerRingIndices));
 
-        final List<Integer> clippedTriangles = filterStrictlyInsidePolygon(
-                triangulated.points(), triangulated.triangleIndices(), outerPolygon);
+        final List<Integer> clippedTriangles =
+                filterStrictlyInsidePolygon(triangulated.points(), triangulated.triangleIndices(), outerPolygon);
         if (clippedTriangles.isEmpty()) {
             throw new IllegalStateException("Concentric radial triangulation produced no valid triangles");
         }
@@ -252,11 +254,15 @@ final class PolarRadialSolver {
     }
 
     private static boolean isValidInteriorSite(
-            final Point2 candidate, final List<Point2> outerPolygon, final List<Point2> existing, final double minDist) {
+            final Point2 candidate,
+            final List<Point2> outerPolygon,
+            final List<Point2> existing,
+            final double minDist) {
         if (!ContourTracer.pointInPolygon(outerPolygon, candidate.x(), candidate.y())) {
             return false;
         }
-        if (ContourTracer.distanceToPolygon(outerPolygon, candidate.x(), candidate.y()) < MAX_RING_TO_OUTER_CLEARANCE_PX * 0.75) {
+        if (ContourTracer.distanceToPolygon(outerPolygon, candidate.x(), candidate.y())
+                < MAX_RING_TO_OUTER_CLEARANCE_PX * 0.75) {
             return false;
         }
         final double minDistSq = minDist * minDist;
@@ -278,7 +284,8 @@ final class PolarRadialSolver {
         final int w = context.width();
         final int h = context.height();
         if (spec.pivot() != null) {
-            final Point2 requested = context.frames().cropUvToCropLocal(spec.pivot().u(), spec.pivot().v());
+            final Point2 requested = context.frames()
+                    .cropUvToCropLocal(spec.pivot().u(), spec.pivot().v());
             final int ix = Math.max(0, Math.min(w - 1, (int) Math.floor(requested.x())));
             final int iy = Math.max(0, Math.min(h - 1, (int) Math.floor(requested.y())));
             if (interiorEdt[iy * w + ix] >= MIN_CENTER_DEPTH_PX) {
@@ -435,8 +442,8 @@ final class PolarRadialSolver {
             final double step = TWO_PI / count;
             for (int i = 0; i < count; i++) {
                 final double theta = i * step;
-                final double r = tracePolarRadius(sdf, width, height, cx, cy, theta, margin)
-                        + RAW_PIXEL_SAFETY_MARGIN_PX;
+                final double r =
+                        tracePolarRadius(sdf, width, height, cx, cy, theta, margin) + RAW_PIXEL_SAFETY_MARGIN_PX;
                 samples.add(new OuterSample(theta, r, SampleKind.FLANK));
             }
             return samples;
@@ -504,15 +511,7 @@ final class PolarRadialSolver {
             final OuterSample sampleB = refinedAnchors.get((i + 1) % anchorCount);
             result.add(sampleA);
             subdivideFlankIfNeeded(
-                    outerRadii,
-                    rawRadii,
-                    rayA,
-                    rayB,
-                    sampleA,
-                    sampleB,
-                    spec.flankTolerancePx(),
-                    0,
-                    result);
+                    outerRadii, rawRadii, rayA, rayB, sampleA, sampleB, spec.flankTolerancePx(), 0, result);
         }
         return result;
     }
@@ -570,8 +569,8 @@ final class PolarRadialSolver {
             }
         }
         final double maxSpanEdge = Math.max(a.radius, b.radius) * MAX_FLANK_EDGE_RATIO;
-        final boolean shouldSplit = bestRay >= 0
-                && (rawClipped || worstViolation > flankTolerancePx || chordLen > maxSpanEdge);
+        final boolean shouldSplit =
+                bestRay >= 0 && (rawClipped || worstViolation > flankTolerancePx || chordLen > maxSpanEdge);
         if (!shouldSplit) {
             return;
         }

@@ -1,5 +1,3 @@
 {
-  "default": [
-    "com/live2d/cubism/doc/model/interpolator/extendedInterpolation/CExtendedInterpolationExtension"
-  ]
+  "default": [ "com/live2d/cubism/doc/model/interpolator/extendedInterpolation/CExtendedInterpolationExtension" ]
 }

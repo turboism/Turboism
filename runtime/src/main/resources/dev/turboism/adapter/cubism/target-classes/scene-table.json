@@ -1,10 +1,5 @@
 {
-  "default": [
-    "com/live2d/cubism/view/palette/scene/b",
-    "com/live2d/cubism/view/palette/scene/m",
-    "com/live2d/ui/swingImpl/E",
-    "com/live2d/util/a/a"
-  ],
+  "default": [ "com/live2d/cubism/view/palette/scene/b", "com/live2d/cubism/view/palette/scene/m", "com/live2d/ui/swingImpl/E", "com/live2d/util/a/a" ],
   "values": {
     "default": {
       "controllerOwner": "com/live2d/cubism/view/palette/scene/b",

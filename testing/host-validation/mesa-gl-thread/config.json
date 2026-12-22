@@ -4,13 +4,17 @@
   "worktreeId": "mesa-gl-thread-validation",
   "safeMode": false,
   "logLevel": "INFO",
-  "pluginDirs": ["plugins"],
+  "pluginDirs": [ "plugins" ],
   "launcher": {
     "mesaGlThread": true
   },
   "hooks": {
-    "disabledIds": [],
-    "denylistedClasses": [],
-    "startup": {"skipUpdateCheck": true, "skipSplash": true, "skipInformation": true}
+    "disabledIds": [ ],
+    "denylistedClasses": [ ],
+    "startup": {
+      "skipUpdateCheck": true,
+      "skipSplash": true,
+      "skipInformation": true
+    }
   }
 }

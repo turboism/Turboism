@@ -1,245 +1,270 @@
 {
- "schemaVersion": 1,
- "description": "Ordered root-cause rules for host_validation_triage.py. The first rule whose 'when' clauses all match wins (clauses are AND-ed); unmatched jobs are UNKNOWN and emit their signature so this table can be extended. Clause keys: state/terminalState/validationStatus/resultStatus/terminalPassed (exact values, case-insensitive), exceptionClass/message/frame (regex on the first exception block and its caused-by chain), marker (regex on *_RESULT / *_FAILURE / TIMED_OUT / UNAVAILABLE log markers), console (regex on cubism-console.txt ERROR exception heads), failureText (regex on result-properties failure.N, unexpectedFailure actuals, per-assertion actuals and failure-marker log lines), evidenceProperty (regex on 'key=value' lines from the runner's evidence properties files: deferred-check.properties, launch-diagnostics.properties). Jobs with no usable evidence at all (reclaimed by retention, or a log that ended before any verdict) are classified NO_EVIDENCE in code, not by a rule here. License startup markers (START_PRO_TRIAL_SELECTED, PRO_TRIAL_CONFIRMED, PRO_TRIAL_ACTIVATED_ACKNOWLEDGED, ACTIVE_TRIAL_WELCOME_ACKNOWLEDGED, HOME_NEWS_DIALOG_CLOSED, START_FREE_SELECTED, FREE_PARAMETER_LIMIT_ACKNOWLEDGED, FREE_WELCOME_CONFIRMED) are emitted by the NativeStartupAssistanceAgent on every installation — the user-authorized PRO trial start is preferred over the FREE fallback — and are never treated as failure evidence.",
- "nonFailureMarkers": [
-  "START_PRO_TRIAL_SELECTED",
-  "PRO_TRIAL_CONFIRMED",
-  "PRO_TRIAL_ACTIVATED_ACKNOWLEDGED",
-  "ACTIVE_TRIAL_WELCOME_ACKNOWLEDGED",
-  "HOME_NEWS_DIALOG_CLOSED",
-  "ANNOUNCEMENT_STAGE_HIDDEN",
-  "START_FREE_SELECTED",
-  "FREE_WELCOME_CONFIRMED",
-  "FREE_PARAMETER_LIMIT_ACKNOWLEDGED",
- "FREE_SAVE_RESTRICTION_ACKNOWLEDGED",
- "FREE_EXPORT_RESTRICTION_ACKNOWLEDGED",
-  "NEWER_MODEL_OPEN_CONFIRMED",
-  "UPDATE_PAGE_CANCELLED",
-  "JOCL is not available",
-  "JogampRuntimeException"
- ],
- "rules": [
-  {
-   "id": "terminal-pass",
-   "category": "PASS",
-   "when": {"state": ["succeeded"], "validationStatus": ["PASS"]},
-   "advice": "verdict recorded; no action"
-  },
-  {
-   "id": "admission-manifest-record",
-   "category": "ADMISSION_STATIC",
-   "when": {"message": "verification record fields do not match the reviewed manifest|record selectors do not match the runtime-owned manifest"},
-   "advice": "verification records are out of sync with the reviewed manifest; fix the records and re-run offline precheck instead of retrying"
-  },
-  {
-   "id": "admission-runtime-evidence",
-   "category": "ADMISSION_STATIC",
-   "when": {"message": "Verified Cubism Core runtime admission failed|EVIDENCE_REJECTED|VERSION_MISMATCH|host admission failed before plugin loading"},
-   "advice": "host admission rejected verified evidence; refresh the verification records, do not blind-retry"
-  },
-  {
-   "id": "admission-access-plan",
-   "category": "ADMISSION_STATIC",
-   "when": {"exceptionClass": "VerifiedAccessException"},
-   "advice": "verified selector is not invocable or absent from the access plan; correct the selector records"
-  },
-  {
-   "id": "admission-deferred-check-inactive",
-   "category": "ADMISSION_STATIC",
-   "when": {"evidenceProperty": "^deferredCheck=inactive$"},
-   "advice": "the runtime admitted the deferred GL error check INACTIVE while mesaGlThread was effective on, so the combined option is unreachable under this run configuration; fix the option/hook wiring instead of retrying"
-  },
-  {
-   "id": "probe-missing-member",
-   "category": "PROBE_DRIFT",
-   "when": {"failureText": "NoSuchMethodException|NoSuchMethodError|NoSuchFieldException|NoSuchFieldError|ClassNotFoundException|NoClassDefFoundError"},
-   "advice": "probe references a host member that does not exist on this version; update the probe or its member mapping"
-  },
-  {
-   "id": "probe-missing-member-exception",
-   "category": "PROBE_DRIFT",
-   "when": {"exceptionClass": "NoSuchMethod|NoSuchField|ClassNotFound|NoClassDefFound"},
-   "advice": "probe references a host member that does not exist on this version; update the probe or its member mapping"
-  },
-  {
-   "id": "probe-expectation-mismatch",
-   "category": "PROBE_DRIFT",
-   "when": {"marker": "VALIDATION_FAILURE [^\\n]*expected="},
-   "advice": "probe expectation no longer matches observed host behaviour; review the probe mapping for this version"
-  },
-  {
-   "id": "probe-version-allowlist",
-   "category": "PROBE_DRIFT",
-   "when": {"message": "hostVersion must be|unknown mi3d mode|probe does not support"},
-   "advice": "probe allowlist does not cover this host version or mode; extend the probe"
-  },
-  {
-   "id": "capability-parameter-write",
-   "category": "CAPABILITY_BOUNDARY",
-   "when": {"failureText": "Parameter\\.setValue|setParameterValue"},
-   "advice": "host refuses parameter writes under the current license/profile; this is a capability boundary, not a defect to retry"
-  },
-  {
-   "id": "capability-parameter-write-exception",
-   "category": "CAPABILITY_BOUNDARY",
-   "when": {"message": "Parameter\\.setValue|setParameterValue|Parameter value editing is unavailable"},
-   "advice": "host refuses parameter writes under the current license/profile; this is a capability boundary, not a defect to retry"
-  },
-  {
-   "id": "capability-profile-unavailable",
-   "category": "CAPABILITY_BOUNDARY",
-   "when": {"exceptionClass": "UnsupportedOperationException|ExecutionException", "message": "is unavailable|unavailable in the access plan|unavailable on this profile"},
-   "advice": "capability not exposed on this host/profile; record the boundary"
-  },
-  {
-   "id": "capability-result-unavailable",
-   "category": "CAPABILITY_BOUNDARY",
-   "when": {"resultStatus": ["UNAVAILABLE"]},
-   "advice": "probe reported the capability UNAVAILABLE; record the boundary"
-  },
-  {
-   "id": "capability-marker-unavailable",
-   "category": "CAPABILITY_BOUNDARY",
-   "when": {"marker": "status=UNAVAILABLE|probe=UNAVAILABLE"},
-   "advice": "probe reported the capability UNAVAILABLE; record the boundary"
-  },
-  {
-   "id": "capability-free-save-restriction",
-   "category": "CAPABILITY_BOUNDARY",
-   "when": {"message": "Native save rejected"},
-   "advice": "the FREE-started host's saveDocument gate rejected a document exceeding FREE-edition limits (modal 'Save failed. Please try again meeting the restrictions.' acknowledged by the audited prompt responder); the save cannot succeed under this license profile — record the boundary or exercise the free-fixture variant instead of retrying"
-  },
-  {
-   "id": "capability-workspace-layout-provider-absent",
-   "category": "CAPABILITY_BOUNDARY",
-   "when": {"failureText": "workspace\\.(layout\\.)?provider\\.unavailable"},
-   "advice": "the host exposes no workspace layout provider on this version (5.0.x): the matrix proves typed UNAVAILABLE handling and every emitted assertion passed, so the verdict reflects an absent host capability, not probe drift — record the boundary"
-  },
-  {
-   "id": "capability-session-psd-export-saved-unverified",
-   "category": "CAPABILITY_BOUNDARY",
-   "when": {"failureText": "psd-export-observation:\\d{4}@\\S+=FAIL \\(SAVED_UNVERIFIED\\)"},
-   "advice": "the session's psd-export-observation step produced a readable native export that was saved but cannot be structurally verified without a runtime-issued edit handle — a documented SDK gap on this host, not probe drift; record the boundary"
-  },
-  {
-   "id": "capability-psd-export-saved-unverified",
-   "category": "CAPABILITY_BOUNDARY",
-   "when": {"failureText": "PSD_NATIVE_EXPORT;status\\\\?=SAVED_UNVERIFIED|Native readable export without a runtime-issued edit handle"},
-   "advice": "psd-export-observation produced a readable native export that was saved (SAVED_UNVERIFIED) without a runtime-issued edit handle — a documented SDK gap on this host, not probe drift; record the boundary"
-  },
-  {
-   "id": "fixture-no-clip-mask-records",
-   "category": "FIXTURE_UNSUITABLE",
-   "when": {"marker": "CLIPMASK_VIEWER_MATRIX_RESULT status=BLOCKED"},
-   "advice": "the fixture loaded but contains no clip-mask relationships (fixture.clipMasks BLOCKED); rerun with a mask-bearing fixture instead of retrying"
-  },
-  {
-   "id": "fixture-no-glue-relation",
-   "category": "FIXTURE_UNSUITABLE",
-   "when": {"failureText": "fixture contains no Glue relation"},
-   "advice": "the mcp standard variant requires a Glue-bearing fixture but the resolved fixture has none (mcp result error=); set TURBOISM_HOST_VALIDATION_FIXTURE_MCP or TURBOISM_HOST_VALIDATION_FIXTURE_CLIPMASK to the mask/Glue-bearing fixture instead of retrying"
-  },
-  {
-   "id": "capability-backup-artifact-absent",
-   "category": "CAPABILITY_BOUNDARY",
-   "when": {"failureText": "backupNow failed|auto-backup completion timeout|auto-backup backup directory is unavailable"},
-   "advice": "native auto-backup produced no artifact and never advanced lastAutoBackupTime inside the poll window on this host/profile (AutoBackupCoordinator completion-timeout throw site, ~runtime/.../AutoBackupCoordinator.java:445-555). The probe exercised the host's own backupNow() the same way it does on passing versions, so the absence is a host-side capability boundary on this version/license profile, not a probe defect — record the boundary instead of retrying"
-  },
-  {
-   "id": "capability-authoring-transactions-unavailable",
-   "category": "CAPABILITY_BOUNDARY",
-   "when": {"failureText": "cubism\\.authoring\\.transactions\\.unavailable"},
-   "advice": "the runtime installs no verified authoring-transaction backend on this host version (5.0.x/5.1.x), so turboism.transaction.execute returns typed UNAVAILABLE while every other emitted assertion passes — a documented capability boundary, not probe drift; record the boundary instead of retrying"
-  },
-  {
-   "id": "infra-edt-dispatch",
-   "category": "INFRA_RETRYABLE",
-   "when": {"exceptionClass": "EdtDispatchException"},
-   "advice": "EDT did not accept dispatch within the bound; transient host scheduling pressure, retry is appropriate"
-  },
-  {
-   "id": "infra-edt-message",
-   "category": "INFRA_RETRYABLE",
-   "when": {"message": "not accepted by the EDT|EDT operation timed out|waiting for EDT acceptance|host binding is no longer active"},
-   "advice": "EDT did not accept dispatch within the bound; transient host scheduling pressure, retry is appropriate"
-  },
-  {
-   "id": "infra-model-ready-timeout",
-   "category": "INFRA_RETRYABLE",
-   "when": {"message": "No active model with drawables"},
-   "advice": "model did not become ready inside the observation window; on unassisted 5.3.x startups the command-line document open can wedge behind native startup UI, so prefer the task's -assisted variant or retry"
-  },
-  {
-   "id": "infra-host-execution-timeout",
-   "category": "INFRA_RETRYABLE",
-   "when": {"message": "timed out before host execution|MCP startup failed"},
-   "advice": "host-side execution timed out; retry under lower host load"
-  },
-  {
-   "id": "infra-timeout-exception",
-   "category": "INFRA_RETRYABLE",
-   "when": {"exceptionClass": "TimeoutException|ExecutionFailure"},
-   "advice": "host-side execution timed out; retry under lower host load"
-  },
-  {
-   "id": "infra-model-wait-timeout",
-   "category": "INFRA_RETRYABLE",
-   "when": {"marker": "MODEL_TIMEOUT|MODEL_WAIT|PROBE_FLAG_TIMEOUT|READY_TIMEOUT"},
-   "advice": "the host model/probe never became ready inside the wait window; transient readiness stall, retry"
-  },
-  {
-   "id": "infra-foreign-modal",
-   "category": "INFRA_RETRYABLE",
-   "when": {"message": "Refusing to guess through a modal not owned by the selected host"},
-   "advice": "an unowned (WebKit/system) modal blocked the probe; retry with a clean desktop"
-  },
-  {
-   "id": "infra-connection-window",
-   "category": "INFRA_RETRYABLE",
-   "when": {"message": "Host adapter connection failed|CONNECTION_FAILED"},
-   "advice": "host adapter connect failed inside the connection window; retry"
-  },
-  {
-   "id": "infra-queue-timeout",
-   "category": "INFRA_RETRYABLE",
-   "when": {"state": ["timed_out"]},
-   "advice": "job exceeded its queue timeout; retry with a fresh window"
-  },
-  {
-   "id": "infra-deferred-check-unobserved",
-   "category": "INFRA_RETRYABLE",
-   "when": {"evidenceProperty": "^deferredCheck=(unknown|host-exited)$"},
-   "advice": "the host produced no runtime log marker within the readiness budget while mesaGlThread was effective on, so the launch never reached Java-side startup; launch-side diagnostics (generated launchers, proton wrapper output, wrapper exit) are in evidence — retry may catch a transient launcher stall"
-  },
-  {
-   "id": "infra-update-check-readiness",
-   "category": "INFRA_RETRYABLE",
-   "when": {"marker": "UPDATE_CHECK_EXERCISER_RESULT status=FAIL phase=readiness"},
-   "advice": "the update-check exerciser never observed a ready runtime/model; on unassisted 5.3.x startups the document open can wedge behind native startup UI — prefer the -assisted variant or retry"
-  },
-  {
-   "id": "infra-marker-timeout",
-   "category": "INFRA_RETRYABLE",
-   "when": {"marker": "TIMED_OUT|TIMEOUT|NETWORK_UNAVAILABLE"},
-   "advice": "a scheduler lane, readiness wait or external dependency timed out; retry"
-  },
-  {
-   "id": "verdict-pass-then-fail",
-   "category": "UNKNOWN",
-   "when": {"state": ["failed"], "terminalPassed": [true]},
-   "advice": "probe recorded a PASS verdict but the run still failed post-verdict; inspect wrapper/exit evidence manually"
-  },
-  {
-   "id": "verdict-pass-then-fail-props",
-   "category": "UNKNOWN",
-   "when": {"state": ["failed"], "resultStatus": ["PASS"]},
-   "advice": "probe recorded a PASS verdict but the run still failed post-verdict; inspect wrapper/exit evidence manually"
-  },
-  {
-   "id": "verdict-contradiction",
-   "category": "UNKNOWN",
-   "when": {"state": ["succeeded"], "validationStatus": ["FAIL", "BLOCKED"]},
-   "advice": "queue state and recorded verdict disagree; inspect evidence manually"
-  }
- ]
+  "schemaVersion": 1,
+  "description": "Ordered root-cause rules for host_validation_triage.py. The first rule whose 'when' clauses all match wins (clauses are AND-ed); unmatched jobs are UNKNOWN and emit their signature so this table can be extended. Clause keys: state/terminalState/validationStatus/resultStatus/terminalPassed (exact values, case-insensitive), exceptionClass/message/frame (regex on the first exception block and its caused-by chain), marker (regex on *_RESULT / *_FAILURE / TIMED_OUT / UNAVAILABLE log markers), console (regex on cubism-console.txt ERROR exception heads), failureText (regex on result-properties failure.N, unexpectedFailure actuals, per-assertion actuals and failure-marker log lines), evidenceProperty (regex on 'key=value' lines from the runner's evidence properties files: deferred-check.properties, launch-diagnostics.properties). Jobs with no usable evidence at all (reclaimed by retention, or a log that ended before any verdict) are classified NO_EVIDENCE in code, not by a rule here. License startup markers (START_PRO_TRIAL_SELECTED, PRO_TRIAL_CONFIRMED, PRO_TRIAL_ACTIVATED_ACKNOWLEDGED, ACTIVE_TRIAL_WELCOME_ACKNOWLEDGED, HOME_NEWS_DIALOG_CLOSED, START_FREE_SELECTED, FREE_PARAMETER_LIMIT_ACKNOWLEDGED, FREE_WELCOME_CONFIRMED) are emitted by the NativeStartupAssistanceAgent on every installation — the user-authorized PRO trial start is preferred over the FREE fallback — and are never treated as failure evidence.",
+  "nonFailureMarkers": [ "START_PRO_TRIAL_SELECTED", "PRO_TRIAL_CONFIRMED", "PRO_TRIAL_ACTIVATED_ACKNOWLEDGED", "ACTIVE_TRIAL_WELCOME_ACKNOWLEDGED", "HOME_NEWS_DIALOG_CLOSED", "ANNOUNCEMENT_STAGE_HIDDEN", "START_FREE_SELECTED", "FREE_WELCOME_CONFIRMED", "FREE_PARAMETER_LIMIT_ACKNOWLEDGED", "FREE_SAVE_RESTRICTION_ACKNOWLEDGED", "FREE_EXPORT_RESTRICTION_ACKNOWLEDGED", "NEWER_MODEL_OPEN_CONFIRMED", "UPDATE_PAGE_CANCELLED", "JOCL is not available", "JogampRuntimeException" ],
+  "rules": [ {
+    "id": "terminal-pass",
+    "category": "PASS",
+    "when": {
+      "state": [ "succeeded" ],
+      "validationStatus": [ "PASS" ]
+    },
+    "advice": "verdict recorded; no action"
+  }, {
+    "id": "admission-manifest-record",
+    "category": "ADMISSION_STATIC",
+    "when": {
+      "message": "verification record fields do not match the reviewed manifest|record selectors do not match the runtime-owned manifest"
+    },
+    "advice": "verification records are out of sync with the reviewed manifest; fix the records and re-run offline precheck instead of retrying"
+  }, {
+    "id": "admission-runtime-evidence",
+    "category": "ADMISSION_STATIC",
+    "when": {
+      "message": "Verified Cubism Core runtime admission failed|EVIDENCE_REJECTED|VERSION_MISMATCH|host admission failed before plugin loading"
+    },
+    "advice": "host admission rejected verified evidence; refresh the verification records, do not blind-retry"
+  }, {
+    "id": "admission-access-plan",
+    "category": "ADMISSION_STATIC",
+    "when": {
+      "exceptionClass": "VerifiedAccessException"
+    },
+    "advice": "verified selector is not invocable or absent from the access plan; correct the selector records"
+  }, {
+    "id": "admission-deferred-check-inactive",
+    "category": "ADMISSION_STATIC",
+    "when": {
+      "evidenceProperty": "^deferredCheck=inactive$"
+    },
+    "advice": "the runtime admitted the deferred GL error check INACTIVE while mesaGlThread was effective on, so the combined option is unreachable under this run configuration; fix the option/hook wiring instead of retrying"
+  }, {
+    "id": "probe-missing-member",
+    "category": "PROBE_DRIFT",
+    "when": {
+      "failureText": "NoSuchMethodException|NoSuchMethodError|NoSuchFieldException|NoSuchFieldError|ClassNotFoundException|NoClassDefFoundError"
+    },
+    "advice": "probe references a host member that does not exist on this version; update the probe or its member mapping"
+  }, {
+    "id": "probe-missing-member-exception",
+    "category": "PROBE_DRIFT",
+    "when": {
+      "exceptionClass": "NoSuchMethod|NoSuchField|ClassNotFound|NoClassDefFound"
+    },
+    "advice": "probe references a host member that does not exist on this version; update the probe or its member mapping"
+  }, {
+    "id": "probe-expectation-mismatch",
+    "category": "PROBE_DRIFT",
+    "when": {
+      "marker": "VALIDATION_FAILURE [^\\n]*expected="
+    },
+    "advice": "probe expectation no longer matches observed host behaviour; review the probe mapping for this version"
+  }, {
+    "id": "probe-version-allowlist",
+    "category": "PROBE_DRIFT",
+    "when": {
+      "message": "hostVersion must be|unknown mi3d mode|probe does not support"
+    },
+    "advice": "probe allowlist does not cover this host version or mode; extend the probe"
+  }, {
+    "id": "capability-parameter-write",
+    "category": "CAPABILITY_BOUNDARY",
+    "when": {
+      "failureText": "Parameter\\.setValue|setParameterValue"
+    },
+    "advice": "host refuses parameter writes under the current license/profile; this is a capability boundary, not a defect to retry"
+  }, {
+    "id": "capability-parameter-write-exception",
+    "category": "CAPABILITY_BOUNDARY",
+    "when": {
+      "message": "Parameter\\.setValue|setParameterValue|Parameter value editing is unavailable"
+    },
+    "advice": "host refuses parameter writes under the current license/profile; this is a capability boundary, not a defect to retry"
+  }, {
+    "id": "capability-profile-unavailable",
+    "category": "CAPABILITY_BOUNDARY",
+    "when": {
+      "exceptionClass": "UnsupportedOperationException|ExecutionException",
+      "message": "is unavailable|unavailable in the access plan|unavailable on this profile"
+    },
+    "advice": "capability not exposed on this host/profile; record the boundary"
+  }, {
+    "id": "capability-result-unavailable",
+    "category": "CAPABILITY_BOUNDARY",
+    "when": {
+      "resultStatus": [ "UNAVAILABLE" ]
+    },
+    "advice": "probe reported the capability UNAVAILABLE; record the boundary"
+  }, {
+    "id": "capability-marker-unavailable",
+    "category": "CAPABILITY_BOUNDARY",
+    "when": {
+      "marker": "status=UNAVAILABLE|probe=UNAVAILABLE"
+    },
+    "advice": "probe reported the capability UNAVAILABLE; record the boundary"
+  }, {
+    "id": "capability-free-save-restriction",
+    "category": "CAPABILITY_BOUNDARY",
+    "when": {
+      "message": "Native save rejected"
+    },
+    "advice": "the FREE-started host's saveDocument gate rejected a document exceeding FREE-edition limits (modal 'Save failed. Please try again meeting the restrictions.' acknowledged by the audited prompt responder); the save cannot succeed under this license profile — record the boundary or exercise the free-fixture variant instead of retrying"
+  }, {
+    "id": "capability-workspace-layout-provider-absent",
+    "category": "CAPABILITY_BOUNDARY",
+    "when": {
+      "failureText": "workspace\\.(layout\\.)?provider\\.unavailable"
+    },
+    "advice": "the host exposes no workspace layout provider on this version (5.0.x): the matrix proves typed UNAVAILABLE handling and every emitted assertion passed, so the verdict reflects an absent host capability, not probe drift — record the boundary"
+  }, {
+    "id": "capability-session-psd-export-saved-unverified",
+    "category": "CAPABILITY_BOUNDARY",
+    "when": {
+      "failureText": "psd-export-observation:\\d{4}@\\S+=FAIL \\(SAVED_UNVERIFIED\\)"
+    },
+    "advice": "the session's psd-export-observation step produced a readable native export that was saved but cannot be structurally verified without a runtime-issued edit handle — a documented SDK gap on this host, not probe drift; record the boundary"
+  }, {
+    "id": "capability-psd-export-saved-unverified",
+    "category": "CAPABILITY_BOUNDARY",
+    "when": {
+      "failureText": "PSD_NATIVE_EXPORT;status\\\\?=SAVED_UNVERIFIED|Native readable export without a runtime-issued edit handle"
+    },
+    "advice": "psd-export-observation produced a readable native export that was saved (SAVED_UNVERIFIED) without a runtime-issued edit handle — a documented SDK gap on this host, not probe drift; record the boundary"
+  }, {
+    "id": "fixture-no-clip-mask-records",
+    "category": "FIXTURE_UNSUITABLE",
+    "when": {
+      "marker": "CLIPMASK_VIEWER_MATRIX_RESULT status=BLOCKED"
+    },
+    "advice": "the fixture loaded but contains no clip-mask relationships (fixture.clipMasks BLOCKED); rerun with a mask-bearing fixture instead of retrying"
+  }, {
+    "id": "fixture-no-glue-relation",
+    "category": "FIXTURE_UNSUITABLE",
+    "when": {
+      "failureText": "fixture contains no Glue relation"
+    },
+    "advice": "the mcp standard variant requires a Glue-bearing fixture but the resolved fixture has none (mcp result error=); set TURBOISM_HOST_VALIDATION_FIXTURE_MCP or TURBOISM_HOST_VALIDATION_FIXTURE_CLIPMASK to the mask/Glue-bearing fixture instead of retrying"
+  }, {
+    "id": "capability-backup-artifact-absent",
+    "category": "CAPABILITY_BOUNDARY",
+    "when": {
+      "failureText": "backupNow failed|auto-backup completion timeout|auto-backup backup directory is unavailable"
+    },
+    "advice": "native auto-backup produced no artifact and never advanced lastAutoBackupTime inside the poll window on this host/profile (AutoBackupCoordinator completion-timeout throw site, ~runtime/.../AutoBackupCoordinator.java:445-555). The probe exercised the host's own backupNow() the same way it does on passing versions, so the absence is a host-side capability boundary on this version/license profile, not a probe defect — record the boundary instead of retrying"
+  }, {
+    "id": "capability-authoring-transactions-unavailable",
+    "category": "CAPABILITY_BOUNDARY",
+    "when": {
+      "failureText": "cubism\\.authoring\\.transactions\\.unavailable"
+    },
+    "advice": "the runtime installs no verified authoring-transaction backend on this host version (5.0.x/5.1.x), so turboism.transaction.execute returns typed UNAVAILABLE while every other emitted assertion passes — a documented capability boundary, not probe drift; record the boundary instead of retrying"
+  }, {
+    "id": "infra-edt-dispatch",
+    "category": "INFRA_RETRYABLE",
+    "when": {
+      "exceptionClass": "EdtDispatchException"
+    },
+    "advice": "EDT did not accept dispatch within the bound; transient host scheduling pressure, retry is appropriate"
+  }, {
+    "id": "infra-edt-message",
+    "category": "INFRA_RETRYABLE",
+    "when": {
+      "message": "not accepted by the EDT|EDT operation timed out|waiting for EDT acceptance|host binding is no longer active"
+    },
+    "advice": "EDT did not accept dispatch within the bound; transient host scheduling pressure, retry is appropriate"
+  }, {
+    "id": "infra-model-ready-timeout",
+    "category": "INFRA_RETRYABLE",
+    "when": {
+      "message": "No active model with drawables"
+    },
+    "advice": "model did not become ready inside the observation window; on unassisted 5.3.x startups the command-line document open can wedge behind native startup UI, so prefer the task's -assisted variant or retry"
+  }, {
+    "id": "infra-host-execution-timeout",
+    "category": "INFRA_RETRYABLE",
+    "when": {
+      "message": "timed out before host execution|MCP startup failed"
+    },
+    "advice": "host-side execution timed out; retry under lower host load"
+  }, {
+    "id": "infra-timeout-exception",
+    "category": "INFRA_RETRYABLE",
+    "when": {
+      "exceptionClass": "TimeoutException|ExecutionFailure"
+    },
+    "advice": "host-side execution timed out; retry under lower host load"
+  }, {
+    "id": "infra-model-wait-timeout",
+    "category": "INFRA_RETRYABLE",
+    "when": {
+      "marker": "MODEL_TIMEOUT|MODEL_WAIT|PROBE_FLAG_TIMEOUT|READY_TIMEOUT"
+    },
+    "advice": "the host model/probe never became ready inside the wait window; transient readiness stall, retry"
+  }, {
+    "id": "infra-foreign-modal",
+    "category": "INFRA_RETRYABLE",
+    "when": {
+      "message": "Refusing to guess through a modal not owned by the selected host"
+    },
+    "advice": "an unowned (WebKit/system) modal blocked the probe; retry with a clean desktop"
+  }, {
+    "id": "infra-connection-window",
+    "category": "INFRA_RETRYABLE",
+    "when": {
+      "message": "Host adapter connection failed|CONNECTION_FAILED"
+    },
+    "advice": "host adapter connect failed inside the connection window; retry"
+  }, {
+    "id": "infra-queue-timeout",
+    "category": "INFRA_RETRYABLE",
+    "when": {
+      "state": [ "timed_out" ]
+    },
+    "advice": "job exceeded its queue timeout; retry with a fresh window"
+  }, {
+    "id": "infra-deferred-check-unobserved",
+    "category": "INFRA_RETRYABLE",
+    "when": {
+      "evidenceProperty": "^deferredCheck=(unknown|host-exited)$"
+    },
+    "advice": "the host produced no runtime log marker within the readiness budget while mesaGlThread was effective on, so the launch never reached Java-side startup; launch-side diagnostics (generated launchers, proton wrapper output, wrapper exit) are in evidence — retry may catch a transient launcher stall"
+  }, {
+    "id": "infra-update-check-readiness",
+    "category": "INFRA_RETRYABLE",
+    "when": {
+      "marker": "UPDATE_CHECK_EXERCISER_RESULT status=FAIL phase=readiness"
+    },
+    "advice": "the update-check exerciser never observed a ready runtime/model; on unassisted 5.3.x startups the document open can wedge behind native startup UI — prefer the -assisted variant or retry"
+  }, {
+    "id": "infra-marker-timeout",
+    "category": "INFRA_RETRYABLE",
+    "when": {
+      "marker": "TIMED_OUT|TIMEOUT|NETWORK_UNAVAILABLE"
+    },
+    "advice": "a scheduler lane, readiness wait or external dependency timed out; retry"
+  }, {
+    "id": "verdict-pass-then-fail",
+    "category": "UNKNOWN",
+    "when": {
+      "state": [ "failed" ],
+      "terminalPassed": [ true ]
+    },
+    "advice": "probe recorded a PASS verdict but the run still failed post-verdict; inspect wrapper/exit evidence manually"
+  }, {
+    "id": "verdict-pass-then-fail-props",
+    "category": "UNKNOWN",
+    "when": {
+      "state": [ "failed" ],
+      "resultStatus": [ "PASS" ]
+    },
+    "advice": "probe recorded a PASS verdict but the run still failed post-verdict; inspect wrapper/exit evidence manually"
+  }, {
+    "id": "verdict-contradiction",
+    "category": "UNKNOWN",
+    "when": {
+      "state": [ "succeeded" ],
+      "validationStatus": [ "FAIL", "BLOCKED" ]
+    },
+    "advice": "queue state and recorded verdict disagree; inspect evidence manually"
+  } ]
 }

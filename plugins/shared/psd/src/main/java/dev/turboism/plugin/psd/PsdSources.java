@@ -28,12 +28,15 @@ public record PsdSources(Set<String> documentIds, List<PsdClipMaskDocumentSnapsh
         String name = handle.displayName();
         var result = files.readPsdLayers(handle).toCompletableFuture().join();
         if (result.truncated() || result.value().isEmpty()) throw new IllegalArgumentException(READ_ERROR);
-        return new PsdClipMaskDocumentSnapshot(PREFIX + ordinal + SEPARATOR + name, name.replace(PARENT, SUBSTITUTE),
+        return new PsdClipMaskDocumentSnapshot(
+                PREFIX + ordinal + SEPARATOR + name,
+                name.replace(PARENT, SUBSTITUTE),
                 result.value().orElseThrow());
     }
 
     /** Uses all model PSDs for an empty selection and rejects stale document IDs. */
-    public List<PsdClipMaskDocumentSnapshot> resolve(List<PsdClipMaskDocumentSnapshot> documents, List<Drawable> meshes) {
+    public List<PsdClipMaskDocumentSnapshot> resolve(
+            List<PsdClipMaskDocumentSnapshot> documents, List<Drawable> meshes) {
         if (documentIds.isEmpty() && external.isEmpty()) return documents;
         var result = new ArrayList<PsdClipMaskDocumentSnapshot>();
         var missing = new HashSet<>(documentIds);
@@ -42,10 +45,13 @@ public record PsdSources(Set<String> documentIds, List<PsdClipMaskDocumentSnapsh
         }
         if (!missing.isEmpty()) throw new IllegalArgumentException(INVALID);
         for (var file : external) {
-            var scope = documents.stream().filter(doc -> {
-                String path = doc.relativePath();
-                return path.substring(path.lastIndexOf(FOLDER) + FOLDER.length()).equalsIgnoreCase(file.relativePath());
-            }).toList();
+            var scope = documents.stream()
+                    .filter(doc -> {
+                        String path = doc.relativePath();
+                        return path.substring(path.lastIndexOf(FOLDER) + FOLDER.length())
+                                .equalsIgnoreCase(file.relativePath());
+                    })
+                    .toList();
             var bindings = new Bindings();
             for (var doc : scope.isEmpty() ? documents : scope) bindings.index(doc.layers(), List.of());
             if (scope.isEmpty()) {
@@ -53,8 +59,8 @@ public record PsdSources(Set<String> documentIds, List<PsdClipMaskDocumentSnapsh
             }
             var unique = new Bindings();
             unique.index(file.layers(), List.of());
-            result.add(new PsdClipMaskDocumentSnapshot(file.documentId(), file.relativePath(),
-                    bindings.bind(file.layers(), List.of(), unique)));
+            result.add(new PsdClipMaskDocumentSnapshot(
+                    file.documentId(), file.relativePath(), bindings.bind(file.layers(), List.of(), unique)));
         }
         return List.copyOf(result);
     }
@@ -96,8 +102,14 @@ public record PsdSources(Set<String> documentIds, List<PsdClipMaskDocumentSnapsh
                     else if (!unique.repeatedNames.contains(layer.name()))
                         ids = names.getOrDefault(layer.name(), meshes.getOrDefault(layer.name(), List.of()));
                 }
-                result.add(new PsdLayerSnapshot(layer.layerId(), layer.name(), layer.visible(), layer.clipping(),
-                        ids, layer.clippingBaseLayerId(), bind(layer.children(), key, unique)));
+                result.add(new PsdLayerSnapshot(
+                        layer.layerId(),
+                        layer.name(),
+                        layer.visible(),
+                        layer.clipping(),
+                        ids,
+                        layer.clippingBaseLayerId(),
+                        bind(layer.children(), key, unique)));
             }
             return result;
         }

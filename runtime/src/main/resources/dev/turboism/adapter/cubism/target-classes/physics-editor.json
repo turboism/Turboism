@@ -1,7 +1,5 @@
 {
-  "default": [
-    "com/live2d/cubism/doc/modeling/ui/viewer/physics/ViewerPhysics_GroupList$GroupListPanel"
-  ],
+  "default": [ "com/live2d/cubism/doc/modeling/ui/viewer/physics/ViewerPhysics_GroupList$GroupListPanel" ],
   "values": {
     "default": {
       "panelOwner": "com/live2d/cubism/doc/modeling/ui/viewer/physics/ViewerPhysics_GroupList$GroupListPanel",

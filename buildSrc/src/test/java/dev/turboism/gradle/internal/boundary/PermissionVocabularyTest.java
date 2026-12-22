@@ -8,7 +8,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
-
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -70,13 +69,12 @@ class PermissionVocabularyTest {
 
     private static Path repositoryRoot() {
         Path current = Path.of(System.getProperty("user.dir")).toAbsolutePath().normalize();
-        while (current != null
-                && !Files.isRegularFile(current.resolve(PermissionVocabulary.RESOURCE_PATH))) {
+        while (current != null && !Files.isRegularFile(current.resolve(PermissionVocabulary.RESOURCE_PATH))) {
             current = current.getParent();
         }
         if (current == null) {
-            throw new IllegalStateException("Cannot locate " + PermissionVocabulary.RESOURCE_PATH
-                    + " from " + System.getProperty("user.dir"));
+            throw new IllegalStateException(
+                    "Cannot locate " + PermissionVocabulary.RESOURCE_PATH + " from " + System.getProperty("user.dir"));
         }
         return current;
     }

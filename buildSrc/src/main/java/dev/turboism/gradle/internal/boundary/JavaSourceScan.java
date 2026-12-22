@@ -28,13 +28,10 @@ public final class JavaSourceScan {
     private static final String HOST_RESOURCE_PREFIX = "com/live2d";
     private static final String JOGL_DOTTED_PREFIX = "com.jogamp";
     private static final String JOGL_RESOURCE_PREFIX = "com/jogamp";
-    private static final Pattern JAVA_LITERAL = Pattern.compile(
-            "//[^\\r\\n]*|/\\*[\\s\\S]*?\\*/|'(?:\\\\.|[^'\\\\])*'|"
-                    + "(\"\"\"[\\s\\S]*?\"\"\"|\"(?:\\\\.|[^\"\\\\])*\")");
+    private static final Pattern JAVA_LITERAL = Pattern.compile("//[^\\r\\n]*|/\\*[\\s\\S]*?\\*/|'(?:\\\\.|[^'\\\\])*'|"
+            + "(\"\"\"[\\s\\S]*?\"\"\"|\"(?:\\\\.|[^\"\\\\])*\")");
     private static final List<HostPolicyConstant> HOST_POLICY_CONSTANTS = List.of(new HostPolicyConstant(
-            RUNTIME_JAVA + "internal/HostPackagePolicy.java",
-            "CUBISM_RESOURCE_PREFIX",
-            "com/live2d/"));
+            RUNTIME_JAVA + "internal/HostPackagePolicy.java", "CUBISM_RESOURCE_PREFIX", "com/live2d/"));
 
     /**
      * Rejects host lookup knowledge outside adapter, mapping and selector-contract packages, and
@@ -60,19 +57,22 @@ public final class JavaSourceScan {
         List<String> violations = new ArrayList<>();
         while (tokens.find()) {
             String literal = tokens.group(1);
-            if (literal == null
-                    || (!literal.contains(HOST_DOTTED_PREFIX) && !literal.contains(HOST_RESOURCE_PREFIX))) {
+            if (literal == null || (!literal.contains(HOST_DOTTED_PREFIX) && !literal.contains(HOST_RESOURCE_PREFIX))) {
                 continue;
             }
             int lineStart = source.lastIndexOf('\n', tokens.start()) + 1;
             String declaration = source.substring(lineStart, tokens.start());
-            boolean policyConstant = HOST_POLICY_CONSTANTS.stream().anyMatch(policy ->
-                    policy.path().equals(path)
+            boolean policyConstant = HOST_POLICY_CONSTANTS.stream()
+                    .anyMatch(policy -> policy.path().equals(path)
                             && literal.equals("\"" + policy.value() + "\"")
                             && declaration.strip().equals("public static final String " + policy.name() + " =")
                             && source.startsWith(";", tokens.end()));
             if (!policyConstant) {
-                long line = source.substring(0, tokens.start()).chars().filter(c -> c == '\n').count() + 1;
+                long line = source.substring(0, tokens.start())
+                                .chars()
+                                .filter(c -> c == '\n')
+                                .count()
+                        + 1;
                 violations.add("Forbidden runtime host-package literal in " + path + ":" + line
                         + ": move host access into adapter/ or mapping/");
             }
@@ -90,7 +90,11 @@ public final class JavaSourceScan {
             if (literal == null || !namesHostClass(literal)) {
                 continue;
             }
-            long line = source.substring(0, tokens.start()).chars().filter(c -> c == '\n').count() + 1;
+            long line = source.substring(0, tokens.start())
+                            .chars()
+                            .filter(c -> c == '\n')
+                            .count()
+                    + 1;
             violations.add("Forbidden bootstrap host-package literal in " + path + ":" + line
                     + ": name the class through a :runtime adapter type");
         }
@@ -122,9 +126,7 @@ public final class JavaSourceScan {
             Pattern.compile("import (?:static\\s+)?dev\\.turboism\\.distribution(?:\\..*)?;");
 
     private static final List<Rule> RESTRICTED_IMPORTS = List.of(
-            importRule(
-                    "dev.turboism.*.internal.*",
-                    "SDK/public modules must not import runtime internal packages"),
+            importRule("dev.turboism.*.internal.*", "SDK/public modules must not import runtime internal packages"),
             importRule("com.live2d.*", "SDK/plugins must not import Cubism internal packages (com.live2d)"),
             importRule("dev.turboism.core.parameter.*", "SDK/plugins must not import runtime parameter internals"),
             importRule("dev.turboism.core.mesh.*", "SDK/plugins must not import runtime mesh internals"),
@@ -143,9 +145,8 @@ public final class JavaSourceScan {
 
     private static final List<Rule> QUALIFIED_REFERENCES = List.of(
             new Rule(
-                    Pattern.compile(
-                            "(?<![\\w$])dev\\.turboism\\.[A-Za-z_$][\\w$]*\\.internal"
-                                    + "(?:\\.[A-Za-z_$][\\w$]*)+(?![\\w$])"),
+                    Pattern.compile("(?<![\\w$])dev\\.turboism\\.[A-Za-z_$][\\w$]*\\.internal"
+                            + "(?:\\.[A-Za-z_$][\\w$]*)+(?![\\w$])"),
                     "SDK/public modules must not reference runtime internal packages"),
             new Rule(
                     Pattern.compile("(?<![\\w$])com\\.live2d(?:\\.[A-Za-z_$][\\w$]*)+(?![\\w$])"),
@@ -172,8 +173,7 @@ public final class JavaSourceScan {
      * runtime source must call them, so thread ownership, daemon flags, shutdown order and
      * Jackson hardening stay reviewable in one place instead of thirty.
      */
-    private static final String RUNTIME_EXEC_FACTORY =
-            RUNTIME_JAVA + "runtime/exec/RuntimeThreads.java";
+    private static final String RUNTIME_EXEC_FACTORY = RUNTIME_JAVA + "runtime/exec/RuntimeThreads.java";
     private static final String RUNTIME_JSON_FACTORY = RUNTIME_JAVA + "runtime/json/RuntimeJson.java";
 
     private static final List<OwnedConstruction> OWNED_CONSTRUCTIONS = List.of(
@@ -227,7 +227,11 @@ public final class JavaSourceScan {
             }
             Matcher match = construction.pattern().matcher(source);
             while (match.find()) {
-                long line = source.substring(0, match.start()).chars().filter(c -> c == '\n').count() + 1;
+                long line = source.substring(0, match.start())
+                                .chars()
+                                .filter(c -> c == '\n')
+                                .count()
+                        + 1;
                 violations.add("Forbidden runtime construction '" + construction.token() + "' in " + path + ":" + line
                         + ": " + construction.message());
             }
@@ -238,8 +242,8 @@ public final class JavaSourceScan {
     /** A construction form only one canonical factory may use. */
     private record OwnedConstruction(Pattern pattern, String token, Set<String> owners, String message) {}
 
-    private static final Pattern COMPLETABLE_FUTURE_ASYNC_CALL = Pattern.compile(
-            "\\bCompletableFuture\\s*\\.\\s*(?:<[^>]*>\\s*)?(supplyAsync|runAsync)\\s*\\(");
+    private static final Pattern COMPLETABLE_FUTURE_ASYNC_CALL =
+            Pattern.compile("\\bCompletableFuture\\s*\\.\\s*(?:<[^>]*>\\s*)?(supplyAsync|runAsync)\\s*\\(");
     private static final String COMMON_POOL_NOTE =
             "pass an explicit bounded executor instead of relying on ForkJoinPool.commonPool()";
 
@@ -250,12 +254,10 @@ public final class JavaSourceScan {
             new TokenRule("SwingUtilities.getRoot(", Pattern.compile("SwingUtilities\\s*\\.\\s*getRoot\\s*\\(")),
             new TokenRule(".getTopLevelAncestor()", Pattern.compile("\\.\\s*getTopLevelAncestor\\s*\\(\\s*\\)")));
 
-    private JavaSourceScan() {
-    }
+    private JavaSourceScan() {}
 
     /** A source file already read by the caller; {@code relativePath} is what messages name. */
-    public record SourceFile(String relativePath, List<String> lines) {
-    }
+    public record SourceFile(String relativePath, List<String> lines) {}
 
     /**
      * A retired package declaration. Applies to every scanned source, whoever owns it: the package
@@ -290,8 +292,8 @@ public final class JavaSourceScan {
             }
             for (Rule rule : RESTRICTED_IMPORTS) {
                 if (rule.pattern().matcher(trimmed).matches()) {
-                    violations.add("Forbidden import in " + file.relativePath() + ":" + lineNumber + ": "
-                            + rule.message());
+                    violations.add(
+                            "Forbidden import in " + file.relativePath() + ":" + lineNumber + ": " + rule.message());
                 }
             }
         }
@@ -317,8 +319,8 @@ public final class JavaSourceScan {
         for (Rule rule : QUALIFIED_REFERENCES) {
             Matcher match = rule.pattern().matcher(source);
             if (match.find()) {
-                violations.add("Forbidden fully-qualified reference '" + match.group() + "' in "
-                        + file.relativePath() + ": " + rule.message());
+                violations.add("Forbidden fully-qualified reference '" + match.group() + "' in " + file.relativePath()
+                        + ": " + rule.message());
             }
         }
         return violations;
@@ -347,14 +349,16 @@ public final class JavaSourceScan {
                     imported = imported.substring(0, imported.length() - 1);
                 }
                 if (imported.strip().startsWith("dev.turboism.internal.")) {
-                    violations.add("Forbidden internal-contract import in " + file.relativePath() + ":"
-                            + (index + 1) + ": " + INTERNAL_CONTRACT_NOTE);
+                    violations.add("Forbidden internal-contract import in " + file.relativePath() + ":" + (index + 1)
+                            + ": " + INTERNAL_CONTRACT_NOTE);
                 }
             }
         }
         String source = stripCommentsAndStrings(String.join(
                 "\n",
-                lines.stream().filter(line -> !line.stripLeading().startsWith("import ")).toList()));
+                lines.stream()
+                        .filter(line -> !line.stripLeading().startsWith("import "))
+                        .toList()));
         Matcher references = INTERNAL_CONTRACT_REFERENCE.matcher(source);
         while (references.find()) {
             violations.add("Forbidden internal-contract reference '" + references.group() + "' in "
@@ -379,9 +383,13 @@ public final class JavaSourceScan {
         Matcher match = COMPLETABLE_FUTURE_ASYNC_CALL.matcher(source);
         while (match.find()) {
             if (isSingleArgumentCall(source, match.end())) {
-                long line = source.substring(0, match.start()).chars().filter(c -> c == '\n').count() + 1;
-                violations.add("Forbidden commonPool call 'CompletableFuture." + match.group(1) + "(...)' in "
-                        + path + ":" + line + ": " + COMMON_POOL_NOTE);
+                long line = source.substring(0, match.start())
+                                .chars()
+                                .filter(c -> c == '\n')
+                                .count()
+                        + 1;
+                violations.add("Forbidden commonPool call 'CompletableFuture." + match.group(1) + "(...)' in " + path
+                        + ":" + line + ": " + COMMON_POOL_NOTE);
             }
         }
         return violations;
@@ -547,10 +555,8 @@ public final class JavaSourceScan {
     }
 
     /** A compiled rule and the words it contributes to a message. */
-    private record Rule(Pattern pattern, String message) {
-    }
+    private record Rule(Pattern pattern, String message) {}
 
     /** A host-UI token as written in the message, and the whitespace-tolerant pattern it matches. */
-    private record TokenRule(String token, Pattern pattern) {
-    }
+    private record TokenRule(String token, Pattern pattern) {}
 }

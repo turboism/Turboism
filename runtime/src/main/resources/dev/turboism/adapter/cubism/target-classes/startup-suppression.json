@@ -1,21 +1,9 @@
 {
-  "default": [
-    "com/live2d/cubism/CEAppCtrl",
-    "com/live2d/cubism/CECubismEditorApp"
-  ],
+  "default": [ "com/live2d/cubism/CEAppCtrl", "com/live2d/cubism/CECubismEditorApp" ],
   "overrides": {
-    "5.2.03": [
-      "com/live2d/cubism/CECubismEditorApp",
-      "com/live2d/cubism/CEAppCtrl"
-    ],
-    "5.3.02": [
-      "com/live2d/cubism/CECubismEditorApp",
-      "com/live2d/cubism/CEAppCtrl"
-    ],
-    "5.3.03": [
-      "com/live2d/cubism/CECubismEditorApp",
-      "com/live2d/cubism/CEAppCtrl"
-    ]
+    "5.2.03": [ "com/live2d/cubism/CECubismEditorApp", "com/live2d/cubism/CEAppCtrl" ],
+    "5.3.02": [ "com/live2d/cubism/CECubismEditorApp", "com/live2d/cubism/CEAppCtrl" ],
+    "5.3.03": [ "com/live2d/cubism/CECubismEditorApp", "com/live2d/cubism/CEAppCtrl" ]
   },
   "values": {
     "default": {

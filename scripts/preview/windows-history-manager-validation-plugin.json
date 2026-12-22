@@ -5,29 +5,25 @@
   "name": "Windows History Manager Validation Probe",
   "version": "0.1.0",
   "description": "Manual-test-only exact-host probe for Cubism Undo manager identity, history snapshots, listeners, and controlled navigation.",
-  "entrypoints": [
-    "dev.turboism.tests.plugin.WindowsHistoryManagerValidationProbe"
-  ],
+  "entrypoints": [ "dev.turboism.tests.plugin.WindowsHistoryManagerValidationProbe" ],
   "turboismApi": "[0.67.0,1.0.0)",
-  "authors": [
-    { "name": "Turboism Contributors" }
-  ],
+  "authors": [ {
+    "name": "Turboism Contributors"
+  } ],
   "license": "Project License",
   "website": "https://turboism.dev",
-  "resources": [],
+  "resources": [ ],
   "i18n": {
     "baseName": "META-INF/turboism/i18n/messages",
-    "locales": []
+    "locales": [ ]
   },
-  "dependencies": [],
-  "permissions": [
-    {
-      "id": "turboism.cubism.model.read",
-      "scope": "application",
-      "reason": "Compare the exact native Undo manager projection with the Runtime SDK history snapshot in the same EDT poll."
-    }
-  ],
-  "capabilities": [],
+  "dependencies": [ ],
+  "permissions": [ {
+    "id": "turboism.cubism.model.read",
+    "scope": "application",
+    "reason": "Compare the exact native Undo manager projection with the Runtime SDK history snapshot in the same EDT poll."
+  } ],
+  "capabilities": [ ],
   "environment": {
     "requiresCubism": true,
     "ui": "swing"

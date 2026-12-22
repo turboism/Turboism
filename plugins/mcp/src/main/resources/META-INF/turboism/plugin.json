@@ -5,128 +5,85 @@
   "name": "Turboism MCP Server",
   "version": "0.68.25",
   "description": "Loopback Model Context Protocol server exposing typed Cubism inspection, editing, history, and Editor-command workflows.",
-  "entrypoints": [
-    "dev.turboism.plugin.mcp.McpPlugin"
-  ],
+  "entrypoints": [ "dev.turboism.plugin.mcp.McpPlugin" ],
   "turboismApi": "[0.70.15,)",
-  "authors": [
-    {
-      "name": "Turboism Contributors"
-    }
-  ],
+  "authors": [ {
+    "name": "Turboism Contributors"
+  } ],
   "license": "Project License",
   "website": "https://turboism.dev",
-  "resources": [],
+  "resources": [ ],
   "i18n": {
     "baseName": "META-INF/turboism/i18n/messages",
-    "locales": [
-      "en",
-      "ja",
-      "ko",
-      "zh-Hans",
-      "zh-Hant"
-    ]
+    "locales": [ "en", "ja", "ko", "zh-Hans", "zh-Hant" ]
   },
-  "dependencies": [],
-  "permissions": [
-    {
-      "id": "turboism.ui.file-chooser.request",
-      "scope": "application",
-      "reason": "Shows a native user file chooser only for authenticated MCP grant requests; session-bound grants expire or are revoked without exposing paths."
-    },
-    {
-      "id": "turboism.mcp.connection.publish",
-      "scope": "application",
-      "reason": "Publishes the active token-gated loopback endpoint (guarded by Origin checks; bearer token required for mutating operations) to permission-approved automation plugins without exposing MCP private state files."
-    },
-    {
-      "id": "turboism.action.register",
-      "scope": "application",
-      "reason": "Registers the local MCP Connection window action."
-    },
-    {
-      "id": "turboism.ui.menu.contribute",
-      "scope": "application",
-      "reason": "Adds the MCP Connection entry to the Turboism menu."
-    },
-    {
-      "id": "turboism.config.plugin.read",
-      "scope": "application",
-      "reason": "Reads persisted MCP server rate-limit, session timeout, authentication, and port preferences."
-    },
-    {
-      "id": "turboism.config.plugin.write",
-      "scope": "application",
-      "reason": "Saves user-configured MCP server preferences from Plugin Settings."
-    },
-    {
-      "id": "turboism.ui.settings.contribute",
-      "scope": "application",
-      "reason": "Contributes MCP server configuration controls to Plugin Settings."
-    },
-    {
-      "id": "turboism.ui.appearance.modify",
-      "scope": "application",
-      "reason": "Applies optional palette label text-color overrides requested through MCP for parameters, parameter groups, parts, deformers, and ArtMeshes."
-    },
-    {
-      "id": "turboism.cubism.model.read",
-      "scope": "application",
-      "reason": "Reads active model objects, stored authoring geometry, registered model-image/ArtMesh binding observations and native current-pose model renders requested through MCP. Reads bounded complete texture atlas planning snapshots without native targets or paths. Reads official MOC export bytes and owned atlas pixels and validates exported MOC consistency through admitted Core inspection. Reads bounded parameter folder mixed order, parameter definitions and Combined metadata for conditional organization plans."
-    },
-    {
-      "id": "turboism.cubism.parameter.read",
-      "scope": "application",
-      "reason": "Lists and resolves active Cubism model parameters requested through MCP."
-    },
-    {
-      "id": "turboism.cubism.project.read",
-      "scope": "application",
-      "reason": "Reads the active project, workspace, and theme snapshots requested through MCP, including bounded document/content identity inventories for guarded NEW_MODEL admission and observed target readiness."
-    },
-    {
-      "id": "turboism.cubism.model.write",
-      "scope": "application",
-      "reason": "Invokes guarded typed NEW_MODEL and checks the newly observed document/model identity. Renames, creates, deletes and edits ordinary stored keyforms of active Cubism model objects requested through MCP, using native Undo transactions. Creates explicit source/default geometry batches with optional existing-model-image binding inside one native authoring transaction. Registers a user-authorized PNG or binds an already registered model image to an unbound ArtMesh with explicit identity checks and a native transaction. Also edits explicit source visibility/lock and ArtMesh culling, conditionally replaces ArtMesh clipping masks/inversion and temporarily sets and restores parameter values for explicit pose render scans. Applies complete rectangle atlas layouts through retained jobs and standalone native atlas Undo, separate from SDK authoring transactions. Applies explicit parameter folder creation/rename/cascading deletion, indexed parameter moves and supported Combined edits in one native authoring transaction."
-    },
-    {
-      "id": "turboism.file.read",
-      "scope": "application",
-      "reason": "Verify connection metadata and read authorized files for SHA-256 inspection, PNG registration and PSD clipping relationships. Keep paths and bytes private."
-    },
-    {
-      "id": "turboism.file.write",
-      "scope": "application",
-      "reason": "Allows direct Editor SAVE and typed model SAVE_AS to a user-chosen one-use WRITE grant requested through MCP, and writes the owner-only loopback connection file under the MCP state directory. Atomically replaces a user-authorized ZIP target with a bounded official MOC/PNG/static-model3/manifest package using an explicit byte budget."
-    },
-    {
-      "id": "turboism.network.fetch",
-      "scope": "application",
-      "reason": "Allows the typed external-application settings command requested through MCP and binds the Origin-guarded loopback HTTP transport."
-    },
-    {
-      "id": "turboism.process.run",
-      "scope": "application",
-      "reason": "Allows the typed external-application settings command requested through MCP."
-    }
-  ],
-  "capabilities": [
-    "mcp.streamable-http",
-    "mcp.tools",
-    "mcp.resources",
-    "mcp.prompts",
-    "cubism.model.objects.read",
-    "cubism.workspace.read",
-    "cubism.model.objects.write",
-    "cubism.parameter.read",
-    "cubism.parameter.write",
-    "cubism.parameter-bindings.read",
-    "cubism.parameter-bindings.write",
-    "cubism.editor-history.read",
-    "cubism.editor-history.move",
-    "cubism.editor-commands.execute",
-    "ui.appearance.modify"
-  ],
+  "dependencies": [ ],
+  "permissions": [ {
+    "id": "turboism.ui.file-chooser.request",
+    "scope": "application",
+    "reason": "Shows a native user file chooser only for authenticated MCP grant requests; session-bound grants expire or are revoked without exposing paths."
+  }, {
+    "id": "turboism.mcp.connection.publish",
+    "scope": "application",
+    "reason": "Publishes the active token-gated loopback endpoint (guarded by Origin checks; bearer token required for mutating operations) to permission-approved automation plugins without exposing MCP private state files."
+  }, {
+    "id": "turboism.action.register",
+    "scope": "application",
+    "reason": "Registers the local MCP Connection window action."
+  }, {
+    "id": "turboism.ui.menu.contribute",
+    "scope": "application",
+    "reason": "Adds the MCP Connection entry to the Turboism menu."
+  }, {
+    "id": "turboism.config.plugin.read",
+    "scope": "application",
+    "reason": "Reads persisted MCP server rate-limit, session timeout, authentication, and port preferences."
+  }, {
+    "id": "turboism.config.plugin.write",
+    "scope": "application",
+    "reason": "Saves user-configured MCP server preferences from Plugin Settings."
+  }, {
+    "id": "turboism.ui.settings.contribute",
+    "scope": "application",
+    "reason": "Contributes MCP server configuration controls to Plugin Settings."
+  }, {
+    "id": "turboism.ui.appearance.modify",
+    "scope": "application",
+    "reason": "Applies optional palette label text-color overrides requested through MCP for parameters, parameter groups, parts, deformers, and ArtMeshes."
+  }, {
+    "id": "turboism.cubism.model.read",
+    "scope": "application",
+    "reason": "Reads active model objects, stored authoring geometry, registered model-image/ArtMesh binding observations and native current-pose model renders requested through MCP. Reads bounded complete texture atlas planning snapshots without native targets or paths. Reads official MOC export bytes and owned atlas pixels and validates exported MOC consistency through admitted Core inspection. Reads bounded parameter folder mixed order, parameter definitions and Combined metadata for conditional organization plans."
+  }, {
+    "id": "turboism.cubism.parameter.read",
+    "scope": "application",
+    "reason": "Lists and resolves active Cubism model parameters requested through MCP."
+  }, {
+    "id": "turboism.cubism.project.read",
+    "scope": "application",
+    "reason": "Reads the active project, workspace, and theme snapshots requested through MCP, including bounded document/content identity inventories for guarded NEW_MODEL admission and observed target readiness."
+  }, {
+    "id": "turboism.cubism.model.write",
+    "scope": "application",
+    "reason": "Invokes guarded typed NEW_MODEL and checks the newly observed document/model identity. Renames, creates, deletes and edits ordinary stored keyforms of active Cubism model objects requested through MCP, using native Undo transactions. Creates explicit source/default geometry batches with optional existing-model-image binding inside one native authoring transaction. Registers a user-authorized PNG or binds an already registered model image to an unbound ArtMesh with explicit identity checks and a native transaction. Also edits explicit source visibility/lock and ArtMesh culling, conditionally replaces ArtMesh clipping masks/inversion and temporarily sets and restores parameter values for explicit pose render scans. Applies complete rectangle atlas layouts through retained jobs and standalone native atlas Undo, separate from SDK authoring transactions. Applies explicit parameter folder creation/rename/cascading deletion, indexed parameter moves and supported Combined edits in one native authoring transaction."
+  }, {
+    "id": "turboism.file.read",
+    "scope": "application",
+    "reason": "Verify connection metadata and read authorized files for SHA-256 inspection, PNG registration and PSD clipping relationships. Keep paths and bytes private."
+  }, {
+    "id": "turboism.file.write",
+    "scope": "application",
+    "reason": "Allows direct Editor SAVE and typed model SAVE_AS to a user-chosen one-use WRITE grant requested through MCP, and writes the owner-only loopback connection file under the MCP state directory. Atomically replaces a user-authorized ZIP target with a bounded official MOC/PNG/static-model3/manifest package using an explicit byte budget."
+  }, {
+    "id": "turboism.network.fetch",
+    "scope": "application",
+    "reason": "Allows the typed external-application settings command requested through MCP and binds the Origin-guarded loopback HTTP transport."
+  }, {
+    "id": "turboism.process.run",
+    "scope": "application",
+    "reason": "Allows the typed external-application settings command requested through MCP."
+  } ],
+  "capabilities": [ "mcp.streamable-http", "mcp.tools", "mcp.resources", "mcp.prompts", "cubism.model.objects.read", "cubism.workspace.read", "cubism.model.objects.write", "cubism.parameter.read", "cubism.parameter.write", "cubism.parameter-bindings.read", "cubism.parameter-bindings.write", "cubism.editor-history.read", "cubism.editor-history.move", "cubism.editor-commands.execute", "ui.appearance.modify" ],
   "environment": {
     "requiresCubism": true,
     "ui": "swing"
@@ -134,10 +91,6 @@
   "lifecycle": {
     "hotReload": true
   },
-  "tags": [
-    "mcp",
-    "automation",
-    "external-tools"
-  ],
+  "tags": [ "mcp", "automation", "external-tools" ],
   "category": "integration"
 }

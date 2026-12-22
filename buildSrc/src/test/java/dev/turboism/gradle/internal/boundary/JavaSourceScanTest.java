@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
-
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -32,23 +31,38 @@ class JavaSourceScanTest {
     void confinesHostLiteralsToAdaptersAndTheExactPolicyConstant() {
         String root = "runtime/src/main/java/dev/turboism/";
         String access = "class Fixture { String owner = \"com.live2d.fixture.Host\"; }";
-        assertEquals(1, JavaSourceScan.hostPackageLiterals(
-                new JavaSourceScan.SourceFile(root + "ui/Fixture.java", List.of(access))).size());
+        assertEquals(
+                1,
+                JavaSourceScan.hostPackageLiterals(
+                                new JavaSourceScan.SourceFile(root + "ui/Fixture.java", List.of(access)))
+                        .size());
         assertTrue(JavaSourceScan.hostPackageLiterals(
-                new JavaSourceScan.SourceFile(root + "adapter/Fixture.java", List.of(access))).isEmpty());
+                        new JavaSourceScan.SourceFile(root + "adapter/Fixture.java", List.of(access)))
+                .isEmpty());
         assertTrue(JavaSourceScan.hostPackageLiterals(
-                new JavaSourceScan.SourceFile(root + "mapping/Fixture.java", List.of(access))).isEmpty());
+                        new JavaSourceScan.SourceFile(root + "mapping/Fixture.java", List.of(access)))
+                .isEmpty());
+        assertTrue(JavaSourceScan.hostPackageLiterals(
+                        new JavaSourceScan.SourceFile(root + "automesh/host/Fixture.java", List.of(access)))
+                .isEmpty());
         assertTrue(JavaSourceScan.hostPackageLiterals(new JavaSourceScan.SourceFile(
-                root + "automesh/host/Fixture.java", List.of(access))).isEmpty());
-        assertTrue(JavaSourceScan.hostPackageLiterals(new JavaSourceScan.SourceFile(
-                root + "ui/Fixture.java", List.of("// com.live2d.fixture.Host", "/* \"com/live2d/fixture/Host\" */"))).isEmpty());
+                        root + "ui/Fixture.java",
+                        List.of("// com.live2d.fixture.Host", "/* \"com/live2d/fixture/Host\" */")))
+                .isEmpty());
         String policy = "public static final String CUBISM_RESOURCE_PREFIX = \"com/live2d/\";";
-        assertTrue(JavaSourceScan.hostPackageLiterals(new JavaSourceScan.SourceFile(
-                root + "internal/HostPackagePolicy.java", List.of(policy))).isEmpty());
-        assertEquals(1, JavaSourceScan.hostPackageLiterals(new JavaSourceScan.SourceFile(
-                root + "internal/HostPackagePolicy.java", List.of(access))).size());
-        assertEquals(1, JavaSourceScan.hostPackageLiterals(new JavaSourceScan.SourceFile(
-                root + "ui/Fixture.java", List.of(policy))).size());
+        assertTrue(JavaSourceScan.hostPackageLiterals(
+                        new JavaSourceScan.SourceFile(root + "internal/HostPackagePolicy.java", List.of(policy)))
+                .isEmpty());
+        assertEquals(
+                1,
+                JavaSourceScan.hostPackageLiterals(new JavaSourceScan.SourceFile(
+                                root + "internal/HostPackagePolicy.java", List.of(access)))
+                        .size());
+        assertEquals(
+                1,
+                JavaSourceScan.hostPackageLiterals(
+                                new JavaSourceScan.SourceFile(root + "ui/Fixture.java", List.of(policy)))
+                        .size());
     }
 
     /**
@@ -89,24 +103,28 @@ class JavaSourceScanTest {
     @Test
     void reportsAForbiddenImport() {
         assertEquals(
-                List.of("Forbidden import in " + FIXTURE + ":1: SDK/plugins must not import runtime parameter internals"),
+                List.of("Forbidden import in " + FIXTURE
+                        + ":1: SDK/plugins must not import runtime parameter internals"),
                 JavaSourceScan.restrictedImports(
                         source("import dev.turboism.core.parameter.ForbiddenType;", "class Fixture {}")));
     }
 
     @ParameterizedTest
-    @CsvSource(delimiter = '|', value = {
-        "import dev.turboism.internal.core.ShellServices;         |SDK/public modules must not import runtime internal packages",
-        "import com.live2d.foo.Bar;                               |SDK/plugins must not import Cubism internal packages (com.live2d)",
-        "import static com.live2d.foo.Bar.baz;                    |SDK/plugins must not import Cubism internal packages (com.live2d)",
-        "import dev.turboism.core.mesh.MeshOps;                   |SDK/plugins must not import runtime mesh internals",
-        "import dev.turboism.core.psd.PsdDocument;                |SDK/plugins must not import runtime PSD internals",
-        "import dev.turboism.core.mirror.MirrorOps;               |SDK/plugins must not import runtime mirror internals",
-        "import dev.turboism.persistence.config.TypedConfig;      |SDK/plugins must not import the runtime persistence kernel (:persistence-core)",
-        "import dev.turboism.compatibility.policy.Policy;         |SDK/plugins must not import the compatibility admission policy (:compatibility-policy)",
-        "import dev.turboism.sdk.event.cubism.OldEvent;           |SDK/plugins must not import the retired dev.turboism.sdk.event.cubism package (Cubism events live in dev.turboism.sdk.cubism.event)",
-        "import dev.turboism.distribution.preview.PreviewBundle;  |Forbidden distribution import in " + FIXTURE + ":1",
-    })
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "import dev.turboism.internal.core.ShellServices;         |SDK/public modules must not import runtime internal packages",
+                "import com.live2d.foo.Bar;                               |SDK/plugins must not import Cubism internal packages (com.live2d)",
+                "import static com.live2d.foo.Bar.baz;                    |SDK/plugins must not import Cubism internal packages (com.live2d)",
+                "import dev.turboism.core.mesh.MeshOps;                   |SDK/plugins must not import runtime mesh internals",
+                "import dev.turboism.core.psd.PsdDocument;                |SDK/plugins must not import runtime PSD internals",
+                "import dev.turboism.core.mirror.MirrorOps;               |SDK/plugins must not import runtime mirror internals",
+                "import dev.turboism.persistence.config.TypedConfig;      |SDK/plugins must not import the runtime persistence kernel (:persistence-core)",
+                "import dev.turboism.compatibility.policy.Policy;         |SDK/plugins must not import the compatibility admission policy (:compatibility-policy)",
+                "import dev.turboism.sdk.event.cubism.OldEvent;           |SDK/plugins must not import the retired dev.turboism.sdk.event.cubism package (Cubism events live in dev.turboism.sdk.cubism.event)",
+                "import dev.turboism.distribution.preview.PreviewBundle;  |Forbidden distribution import in " + FIXTURE
+                        + ":1",
+            })
     void reportsEachForbiddenImportFamily(String line, String expected) {
         List<String> violations = JavaSourceScan.restrictedImports(source(line, "class Fixture {}"));
 
@@ -131,8 +149,9 @@ class JavaSourceScanTest {
         assertEquals(
                 List.of("Forbidden fully-qualified reference 'dev.turboism.core.parameter.ForbiddenType.value' in "
                         + FIXTURE + ": SDK/plugins must not reference runtime core internals"),
-                JavaSourceScan.qualifiedReferences(source(
-                        "class Fixture { Object value() { return dev.turboism.core.parameter.ForbiddenType.value; } }")));
+                JavaSourceScan.qualifiedReferences(
+                        source(
+                                "class Fixture { Object value() { return dev.turboism.core.parameter.ForbiddenType.value; } }")));
     }
 
     @Test
@@ -152,11 +171,12 @@ class JavaSourceScanTest {
                         "Forbidden fully-qualified reference 'dev.turboism.persistence.config.TypedConfig.value' in "
                                 + FIXTURE
                                 + ": SDK/plugins must not reference the runtime persistence kernel (:persistence-core)",
-                        "Forbidden fully-qualified reference 'dev.turboism.compatibility.policy.Policy.value' in " + FIXTURE
+                        "Forbidden fully-qualified reference 'dev.turboism.compatibility.policy.Policy.value' in "
+                                + FIXTURE
                                 + ": SDK/plugins must not reference the compatibility admission policy "
                                 + "(:compatibility-policy)",
-                        "Forbidden fully-qualified reference 'dev.turboism.distribution.preview.Preview.value' in " + FIXTURE
-                                + ": SDK/plugins must not reference distribution internals"),
+                        "Forbidden fully-qualified reference 'dev.turboism.distribution.preview.Preview.value' in "
+                                + FIXTURE + ": SDK/plugins must not reference distribution internals"),
                 violations);
     }
 
@@ -175,8 +195,8 @@ class JavaSourceScanTest {
     void reportsAnInternalContractImportAndReference() {
         assertEquals(
                 List.of("Forbidden internal-contract import in " + FIXTURE + ":1: " + INTERNAL_NOTE),
-                JavaSourceScan.internalContractReferences(source(
-                        "import dev.turboism.internal.core.ShellServices;", "class Fixture {}")));
+                JavaSourceScan.internalContractReferences(
+                        source("import dev.turboism.internal.core.ShellServices;", "class Fixture {}")));
         assertEquals(
                 List.of("Forbidden internal-contract reference 'dev.turboism.internal.core.ShellServices.instance' in "
                         + FIXTURE + ": " + INTERNAL_NOTE),
@@ -238,7 +258,8 @@ class JavaSourceScanTest {
     void reportsEveryLineOfAFixtureFile() {
         assertEquals(
                 List.of(
-                        "Forbidden import in " + FIXTURE + ":1: SDK/public modules must not import runtime internal packages",
+                        "Forbidden import in " + FIXTURE
+                                + ":1: SDK/public modules must not import runtime internal packages",
                         "Forbidden import in " + FIXTURE + ":3: SDK/plugins must not import Cubism internal packages "
                                 + "(com.live2d)"),
                 JavaSourceScan.restrictedImports(source(
@@ -291,7 +312,8 @@ class JavaSourceScanTest {
         String root = "runtime/src/main/java/dev/turboism/";
         String execNote = "use RuntimeThreads so thread naming, daemon flags and rejection stay canonical";
         assertEquals(
-                List.of("Forbidden runtime construction 'Executors.new*' in " + root + "ui/Fixture.java:1: " + execNote),
+                List.of("Forbidden runtime construction 'Executors.new*' in " + root + "ui/Fixture.java:1: "
+                        + execNote),
                 JavaSourceScan.directRuntimeConstructions(new JavaSourceScan.SourceFile(
                         root + "ui/Fixture.java", List.of("class F { Object e = Executors.newFixedThreadPool(2); }"))));
         assertEquals(

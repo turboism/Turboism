@@ -1,7 +1,5 @@
 {
-  "default": [
-    "com/live2d/ui/window/n"
-  ],
+  "default": [ "com/live2d/ui/window/n" ],
   "values": {
     "default": {
       "dialogClass": "V",

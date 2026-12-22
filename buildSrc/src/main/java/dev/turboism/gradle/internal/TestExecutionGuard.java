@@ -11,11 +11,9 @@ import java.util.List;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
-
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.parsers.ParserConfigurationException;
-
 import org.gradle.api.GradleException;
 import org.gradle.api.tasks.testing.Test;
 import org.w3c.dom.Document;
@@ -45,12 +43,14 @@ import org.xml.sax.SAXException;
  */
 public final class TestExecutionGuard {
 
-    private TestExecutionGuard() {
-    }
+    private TestExecutionGuard() {}
 
     /** Attaches the guard to {@code task}, reading both allowlists from the root project. */
     public static void apply(Test task, File skipAllowlist, File zeroExecutedAllowlist) {
-        task.getInputs().file(skipAllowlist).withPropertyName("testSkipAllowlist").optional(true);
+        task.getInputs()
+                .file(skipAllowlist)
+                .withPropertyName("testSkipAllowlist")
+                .optional(true);
         task.getInputs()
                 .file(zeroExecutedAllowlist)
                 .withPropertyName("testZeroExecutedAllowlist")
@@ -58,7 +58,12 @@ public final class TestExecutionGuard {
         task.doLast(ignored -> {
             Summary summary = inspect(
                     task.getPath(),
-                    task.getReports().getJunitXml().getOutputLocation().getAsFile().get().toPath(),
+                    task.getReports()
+                            .getJunitXml()
+                            .getOutputLocation()
+                            .getAsFile()
+                            .get()
+                            .toPath(),
                     skipAllowlist.toPath(),
                     zeroExecutedAllowlist.toPath());
             if (summary.sanctionedZeroExecution()) {
@@ -77,8 +82,7 @@ public final class TestExecutionGuard {
     }
 
     /** What the guard observed for one task; also the seam used by the unit tests. */
-    public record Summary(int executed, int skipped, boolean sanctionedZeroExecution) {
-    }
+    public record Summary(int executed, int skipped, boolean sanctionedZeroExecution) {}
 
     /**
      * Verifies one task's JUnit XML results.
@@ -98,14 +102,11 @@ public final class TestExecutionGuard {
                     + " discovered no tests. A task that selects nothing must fail the build, not report success.");
         }
         long executed = results.stream().filter(result -> !result.skipped()).count();
-        List<String> skippedIds = results.stream()
-                .filter(Result::skipped)
-                .map(Result::id)
-                .collect(Collectors.toList());
+        List<String> skippedIds =
+                results.stream().filter(Result::skipped).map(Result::id).collect(Collectors.toList());
         TestAllowlist skipAllowlist = TestAllowlist.load(skipAllowlistPath);
-        List<String> unregistered = skippedIds.stream()
-                .filter(id -> !skipAllowlist.matches(id))
-                .collect(Collectors.toList());
+        List<String> unregistered =
+                skippedIds.stream().filter(id -> !skipAllowlist.matches(id)).collect(Collectors.toList());
         if (!unregistered.isEmpty()) {
             throw new GradleException("Test task " + taskPath + " skipped " + unregistered.size()
                     + " test(s) that are not registered in " + skipAllowlistPath + ":\n  "
@@ -132,7 +133,8 @@ public final class TestExecutionGuard {
     private static List<Result> readResults(Path resultsDir) {
         List<Result> results = new ArrayList<>();
         try (Stream<Path> files = Files.list(resultsDir)) {
-            List<Path> xmlFiles = files.filter(file -> file.getFileName().toString().endsWith(".xml"))
+            List<Path> xmlFiles = files.filter(
+                            file -> file.getFileName().toString().endsWith(".xml"))
                     .sorted()
                     .collect(Collectors.toList());
             DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
@@ -150,8 +152,7 @@ public final class TestExecutionGuard {
                 for (int index = 0; index < cases.getLength(); index++) {
                     Element testCase = (Element) cases.item(index);
                     boolean skipped = testCase.getElementsByTagName("skipped").getLength() > 0;
-                    results.add(new Result(
-                            testCase.getAttribute("classname"), testCase.getAttribute("name"), skipped));
+                    results.add(new Result(testCase.getAttribute("classname"), testCase.getAttribute("name"), skipped));
                 }
             }
         } catch (IOException failure) {

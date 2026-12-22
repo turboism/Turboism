@@ -1,8 +1,5 @@
 {
-  "default": [
-    "com/live2d/cubism/CEAppCtrl",
-    "com/live2d/cubism/h"
-  ],
+  "default": [ "com/live2d/cubism/CEAppCtrl", "com/live2d/cubism/h" ],
   "values": {
     "default": {
       "declarationClassResource": "com/live2d/cubism/h.class",

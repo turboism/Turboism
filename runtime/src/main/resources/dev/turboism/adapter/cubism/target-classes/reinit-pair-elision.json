@@ -1,5 +1,3 @@
 {
-  "default": [
-    "com/live2d/cubism/doc/model/CModel"
-  ]
+  "default": [ "com/live2d/cubism/doc/model/CModel" ]
 }

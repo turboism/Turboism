@@ -1,14 +1,14 @@
+import dev.turboism.gradle.internal.VerificationStamps
+import dev.turboism.gradle.internal.boundary.JavaSourceScan
+import dev.turboism.gradle.internal.boundary.PermissionVocabulary
+import dev.turboism.gradle.internal.boundary.PluginClassReferences
+import dev.turboism.gradle.internal.boundary.PluginPermissionAudit
 import org.gradle.api.Project
 import org.gradle.api.artifacts.Dependency
 import org.gradle.api.artifacts.ProjectDependency
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import org.gradle.api.artifacts.component.ProjectComponentIdentifier
 import org.gradle.api.logging.Logger
-import dev.turboism.gradle.internal.VerificationStamps
-import dev.turboism.gradle.internal.boundary.JavaSourceScan
-import dev.turboism.gradle.internal.boundary.PermissionVocabulary
-import dev.turboism.gradle.internal.boundary.PluginClassReferences
-import dev.turboism.gradle.internal.boundary.PluginPermissionAudit
 
 private class BoundaryState(private val logger: Logger) {
     var failed = false
@@ -19,13 +19,20 @@ private class BoundaryState(private val logger: Logger) {
     }
 }
 
-private val productionDependencyConfigurations = setOf(
-    "api", "compileOnly", "compileOnlyApi", "implementation", "runtimeOnly", "annotationProcessor"
-)
+private val productionDependencyConfigurations =
+    setOf(
+        "api",
+        "compileOnly",
+        "compileOnlyApi",
+        "implementation",
+        "runtimeOnly",
+        "annotationProcessor",
+    )
 
 tasks.register("checkModuleBoundaries") {
     group = "verification"
-    description = "Verifies SDK/runtime/plugin dependency direction and host-internal import boundaries."
+    description =
+        "Verifies SDK/runtime/plugin dependency direction and host-internal import boundaries."
     // The rules and waivers live in this script; module additions land in settings.gradle.kts.
     inputs.file("gradle/module-boundaries.gradle.kts")
     inputs.file("settings.gradle.kts")
@@ -46,7 +53,7 @@ tasks.register("checkModuleBoundaries") {
         fileTree(rootDir) {
             include("**/build.gradle.kts")
             exclude(".worktrees/**", ".claude/**", "**/build/**", ".git/**")
-        }
+        },
     )
     doLast {
         checkModuleBoundaries(rootProject)
@@ -55,14 +62,14 @@ tasks.register("checkModuleBoundaries") {
 }
 
 /**
- * Layering inside the single :runtime module. The framework core, adapters, mapping, leaf
- * service implementations and shared infrastructure must not import upward into composition
- * layers or sideways into surfaces they are documented to sit below. Composition seams —
- * {@code bootstrap}, {@code shell}, {@code ui}, {@code kernel}, {@code distribution} and
- * {@code pluginmanagement} — may reach anywhere; the plugin service wiring lives in
- * {@code kernel.context} so no core package needs an exemption. The bottom-most {@code runtime}
- * and {@code internal} packages may reach nothing above them, which is what keeps infrastructure
- * such as {@code runtime.log} from depending on the framework core.
+ * Layering inside the single :runtime module. The framework core, adapters, mapping, leaf service
+ * implementations and shared infrastructure must not import upward into composition layers or
+ * sideways into surfaces they are documented to sit below. Composition seams — {@code bootstrap},
+ * {@code shell}, {@code ui}, {@code kernel}, {@code distribution} and {@code pluginmanagement} —
+ * may reach anywhere; the plugin service wiring lives in {@code kernel.context} so no core package
+ * needs an exemption. The bottom-most {@code runtime} and {@code internal} packages may reach
+ * nothing above them, which is what keeps infrastructure such as {@code runtime.log} from depending
+ * on the framework core.
  *
  * Violations are fail-closed: a known debt is an explicit per-file waiver in
  * [runtimePackageWaivers], every other hit fails the gate so the baseline cannot regress.
@@ -70,70 +77,96 @@ tasks.register("checkModuleBoundaries") {
 private class RuntimePackageRule(
     val sourceTopPackages: Set<String>,
     val forbiddenTopPackages: Set<String>,
-    val message: String
+    val message: String,
 )
 
 private val runtimeCompositionLayers = setOf("shell", "kernel", "distribution", "pluginmanagement")
-private val runtimeFeatureImpls = setOf(
-    "recentfile", "recentpreview", "screenshot", "script", "storage", "task", "config",
-    "userfile", "hostread", "performance", "exportsettings", "filechooser", "mcp", "update",
-    "worktime", "keybinding", "automesh", "psd"
-)
+private val runtimeFeatureImpls =
+    setOf(
+        "recentfile",
+        "recentpreview",
+        "screenshot",
+        "script",
+        "storage",
+        "task",
+        "config",
+        "userfile",
+        "hostread",
+        "performance",
+        "exportsettings",
+        "filechooser",
+        "mcp",
+        "update",
+        "worktime",
+        "keybinding",
+        "automesh",
+        "psd",
+    )
 // Bottom-most packages: the JDK, the SDK and their leaf siblings only — every layer above
 // them is forbidden, which is what keeps runtime.log off the framework core.
 private val runtimeLeafPackages = setOf("runtime", "internal")
-private val runtimeInfra = setOf(
-    "permissions", "diagnostics", "failure", "cleanup", "home", "graal", "i18n"
-) + runtimeLeafPackages
+private val runtimeInfra =
+    setOf(
+        "permissions",
+        "diagnostics",
+        "failure",
+        "cleanup",
+        "home",
+        "graal",
+        "i18n",
+    ) + runtimeLeafPackages
 
-private val runtimePackageRules = listOf(
-    RuntimePackageRule(
-        setOf("core"),
-        setOf("adapter", "hook", "ui") + runtimeCompositionLayers + runtimeFeatureImpls,
-        "framework core must not reach into adapter/host/feature/composition layers"
-    ),
-    RuntimePackageRule(
-        setOf("config"),
-        setOf("adapter", "ui", "automesh") + runtimeCompositionLayers,
-        "configuration storage must stay below adapter, automesh, UI, and composition layers"
-    ),
-    RuntimePackageRule(
-        setOf("automesh"),
-        setOf("adapter") + runtimeCompositionLayers,
-        "automesh must stay below adapter and composition layers"
-    ),
-    RuntimePackageRule(
-        setOf("ui"),
-        setOf("adapter") + runtimeCompositionLayers,
-        "UI surfaces must stay below adapter and composition layers"
-    ),
-    RuntimePackageRule(
-        setOf("adapter"),
-        runtimeCompositionLayers + setOf("bootstrap", "exportsettings"),
-        "editor adapters must not reach into composition/bootstrap/exportsettings seams"
-    ),
-    RuntimePackageRule(
-        setOf("mapping"),
-        setOf("adapter", "ui", "hook") + runtimeCompositionLayers,
-        "host-artifact verification must stay below runtime surfaces"
-    ),
-    RuntimePackageRule(
-        runtimeFeatureImpls,
-        runtimeCompositionLayers,
-        "service implementations must not reach into composition layers"
-    ),
-    RuntimePackageRule(
-        runtimeInfra,
-        setOf("adapter", "ui", "hook", "mapping") + runtimeCompositionLayers,
-        "shared infrastructure must not reach into runtime surfaces"
-    ),
-    RuntimePackageRule(
-        runtimeLeafPackages,
-        setOf("adapter", "ui", "hook", "mapping", "core") + runtimeCompositionLayers +
-            runtimeFeatureImpls + (runtimeInfra - runtimeLeafPackages),
-        "leaf runtime/internal packages must not reach into core, feature, or surface layers"
+private val runtimePackageRules =
+    listOf(
+        RuntimePackageRule(
+            setOf("core"),
+            setOf("adapter", "hook", "ui") + runtimeCompositionLayers + runtimeFeatureImpls,
+            "framework core must not reach into adapter/host/feature/composition layers",
+        ),
+        RuntimePackageRule(
+            setOf("config"),
+            setOf("adapter", "ui", "automesh") + runtimeCompositionLayers,
+            "configuration storage must stay below adapter, automesh, UI, and composition layers",
+        ),
+        RuntimePackageRule(
+            setOf("automesh"),
+            setOf("adapter") + runtimeCompositionLayers,
+            "automesh must stay below adapter and composition layers",
+        ),
+        RuntimePackageRule(
+            setOf("ui"),
+            setOf("adapter") + runtimeCompositionLayers,
+            "UI surfaces must stay below adapter and composition layers",
+        ),
+        RuntimePackageRule(
+            setOf("adapter"),
+            runtimeCompositionLayers + setOf("bootstrap", "exportsettings"),
+            "editor adapters must not reach into composition/bootstrap/exportsettings seams",
+        ),
+        RuntimePackageRule(
+            setOf("mapping"),
+            setOf("adapter", "ui", "hook") + runtimeCompositionLayers,
+            "host-artifact verification must stay below runtime surfaces",
+        ),
+        RuntimePackageRule(
+            runtimeFeatureImpls,
+            runtimeCompositionLayers,
+            "service implementations must not reach into composition layers",
+        ),
+        RuntimePackageRule(
+            runtimeInfra,
+            setOf("adapter", "ui", "hook", "mapping") + runtimeCompositionLayers,
+            "shared infrastructure must not reach into runtime surfaces",
+        ),
+        RuntimePackageRule(
+            runtimeLeafPackages,
+            setOf("adapter", "ui", "hook", "mapping", "core") +
+                runtimeCompositionLayers +
+                runtimeFeatureImpls +
+                (runtimeInfra - runtimeLeafPackages),
+            "leaf runtime/internal packages must not reach into core, feature, or surface layers",
+        ),
     )
-)
 
 /**
  * Every top-level package {@code :runtime} is allowed to declare. The rules above only bind the
@@ -142,40 +175,44 @@ private val runtimePackageRules = listOf(
  * layer here.
  */
 private val runtimeClassifiedTopPackages =
-    runtimeCompositionLayers + setOf("core", "adapter", "mapping", "ui", "bootstrap") +
-        runtimeFeatureImpls + runtimeInfra
+    runtimeCompositionLayers +
+        setOf("core", "adapter", "mapping", "ui", "bootstrap") +
+        runtimeFeatureImpls +
+        runtimeInfra
 
 /**
- * Accepted layering debt, one entry per file. Each waiver names the file relative to
- * {@code runtime/src/main/java/dev/turboism/} plus the direction it is allowed to keep.
+ * Accepted layering debt, one entry per file. Each waiver names the file relative to {@code
+ * runtime/src/main/java/dev/turboism/} plus the direction it is allowed to keep.
  */
-private val runtimePackageWaivers: Map<String, Set<String>> = mapOf(
-    // Empty on purpose: the last entry (CapabilitySelectorDependencies reaching into
-    // adapter.cubism.*) was removed once the mesh-tool session and modeling selection
-    // contracts moved into mapping.verification.selector. Keep it empty - a new waiver
-    // needs a documented reason and its own removal plan.
-)
+private val runtimePackageWaivers: Map<String, Set<String>> =
+    mapOf(
+        // Empty on purpose: the last entry (CapabilitySelectorDependencies reaching into
+        // adapter.cubism.*) was removed once the mesh-tool session and modeling selection
+        // contracts moved into mapping.verification.selector. Keep it empty - a new waiver
+        // needs a documented reason and its own removal plan.
+    )
 
 /**
- * Sub-package direction rules inside one top-level package, keyed by the source sub-package
- * prefix. The top-level rules above cannot see these: {@code core} imports {@code core} freely,
- * so a cycle between two core sub-packages would pass them. Each entry names the sub-package
- * that may not import the listed sibling prefixes, which keeps the manifest reader below the
- * schema vocabulary that reports its findings.
+ * Sub-package direction rules inside one top-level package, keyed by the source sub-package prefix.
+ * The top-level rules above cannot see these: {@code core} imports {@code core} freely, so a cycle
+ * between two core sub-packages would pass them. Each entry names the sub-package that may not
+ * import the listed sibling prefixes, which keeps the manifest reader below the schema vocabulary
+ * that reports its findings.
  */
 private class RuntimeSubPackageRule(
     val sourcePrefix: String,
     val forbiddenPrefixes: Set<String>,
-    val message: String
+    val message: String,
 )
 
-private val runtimeSubPackageRules = listOf(
-    RuntimeSubPackageRule(
-        "core/schema/",
-        setOf("core/descriptor/"),
-        "schema vocabulary must not reach into the manifest reader that reports its findings"
+private val runtimeSubPackageRules =
+    listOf(
+        RuntimeSubPackageRule(
+            "core/schema/",
+            setOf("core/descriptor/"),
+            "schema vocabulary must not reach into the manifest reader that reports its findings",
+        )
     )
-)
 
 private fun checkModuleBoundaries(project: Project) {
     val state = BoundaryState(project.logger)
@@ -211,13 +248,13 @@ private fun checkProjectDependencies(subproject: Project, state: BoundaryState) 
                 subproject,
                 setOf(":sdk"),
                 "Core-contract",
-                state
+                state,
             )
             checkResolvedBoundaryComponents(
                 config,
                 subproject,
                 setOf(":core-contract", ":sdk"),
-                state
+                state,
             )
         }
         subproject.path == ":persistence-core" -> {
@@ -227,13 +264,13 @@ private fun checkProjectDependencies(subproject: Project, state: BoundaryState) 
                 subproject,
                 setOf(":sdk"),
                 "Persistence-core",
-                state
+                state,
             )
             checkResolvedBoundaryComponents(
                 config,
                 subproject,
                 setOf(":persistence-core", ":sdk"),
-                state
+                state,
             )
         }
         subproject.path == ":compatibility-policy" -> {
@@ -243,13 +280,13 @@ private fun checkProjectDependencies(subproject: Project, state: BoundaryState) 
                 subproject,
                 setOf(":sdk"),
                 "Compatibility-policy",
-                state
+                state,
             )
             checkResolvedBoundaryComponents(
                 config,
                 subproject,
                 setOf(":compatibility-policy", ":sdk"),
-                state
+                state,
             )
         }
         subproject.path == ":runtime" -> {
@@ -260,22 +297,27 @@ private fun checkProjectDependencies(subproject: Project, state: BoundaryState) 
                 subproject,
                 setOf(":sdk", ":event-processor"),
                 "Plugin",
-                state
+                state,
             )
-            checkResolvedBoundaryComponents(config, subproject, setOf(subproject.path, ":sdk"), state)
+            checkResolvedBoundaryComponents(
+                config,
+                subproject,
+                setOf(subproject.path, ":sdk"),
+                state,
+            )
         }
     }
 }
 
 /**
- * The runtime is composition-neutral: it may carry external libraries but must never depend on
- * a plugin implementation module. The framework shell belongs to :runtime; its composition
- * contracts live in :core-contract and are never exposed to plugin consumers.
+ * The runtime is composition-neutral: it may carry external libraries but must never depend on a
+ * plugin implementation module. The framework shell belongs to :runtime; its composition contracts
+ * live in :core-contract and are never exposed to plugin consumers.
  */
 private fun checkRuntimePluginDependencies(
     subproject: Project,
     config: org.gradle.api.artifacts.Configuration,
-    state: BoundaryState
+    state: BoundaryState,
 ) {
     subproject.configurations
         .filter { it.name in productionDependencyConfigurations }
@@ -308,11 +350,12 @@ private fun checkRuntimePluginDependencies(
  * both the declared and the resolved half of the gate, so embedding a third-party library in a
  * plugin stays a reviewed decision instead of a build-file accident.
  */
-private val pluginExternalComponents = mapOf(
-    // Turbo-mesh embeds the Tinfour constrained-Delaunay kernel into its own jar, so the plugin
-    // ships the triangulation code with no host-provided library on its class path.
-    ":plugins:turbo-mesh" to setOf("org.tinfour:TinfourCore:2.1.8")
-)
+private val pluginExternalComponents =
+    mapOf(
+        // Turbo-mesh embeds the Tinfour constrained-Delaunay kernel into its own jar, so the plugin
+        // ships the triangulation code with no host-provided library on its class path.
+        ":plugins:turbo-mesh" to setOf("org.tinfour:TinfourCore:2.1.8")
+    )
 
 private fun admittedPluginExternalComponents(project: Project): Set<String> =
     pluginExternalComponents[project.path].orEmpty()
@@ -327,7 +370,7 @@ private fun checkDeclaredBoundaryDependencies(
     project: Project,
     allowedProjectPaths: Set<String>,
     ownerLabel: String,
-    state: BoundaryState
+    state: BoundaryState,
 ) {
     project.configurations
         .filter { it.name in productionDependencyConfigurations }
@@ -335,18 +378,23 @@ private fun checkDeclaredBoundaryDependencies(
             configuration.dependencies.forEach { dependency ->
                 if (dependency is ProjectDependency) {
                     val path = dependency.dependencyProject.path
-                    val admittedProcessor = ownerLabel == "Plugin"
-                        && configuration.name == "annotationProcessor"
-                        && path == ":event-processor"
-                    val admitted = path in allowedProjectPaths
-                        && (path != ":event-processor" || admittedProcessor)
+                    val admittedProcessor =
+                        ownerLabel == "Plugin" &&
+                            configuration.name == "annotationProcessor" &&
+                            path == ":event-processor"
+                    val admitted =
+                        path in allowedProjectPaths &&
+                            (path != ":event-processor" || admittedProcessor)
                     if (!admitted) {
                         state.reject(
                             "$ownerLabel ${project.path} may not depend on project component $path " +
                                 "from ${configuration.name}"
                         )
                     }
-                } else if (externalComponentIdentity(dependency) !in admittedPluginExternalComponents(project)) {
+                } else if (
+                    externalComponentIdentity(dependency) !in
+                        admittedPluginExternalComponents(project)
+                ) {
                     state.reject(
                         "$ownerLabel ${project.path} may only declare approved project dependencies; " +
                             "found ${dependencyIdentity(dependency)} in ${configuration.name}"
@@ -363,7 +411,7 @@ private fun checkResolvedBoundaryComponents(
     configuration: org.gradle.api.artifacts.Configuration,
     project: Project,
     allowedProjectPaths: Set<String>,
-    state: BoundaryState
+    state: BoundaryState,
 ) {
     if (state.failed) return
     try {
@@ -371,29 +419,41 @@ private fun checkResolvedBoundaryComponents(
             val id = component.id
             if (id is ProjectComponentIdentifier) {
                 if (id.projectPath !in allowedProjectPaths) {
-                    state.reject("${project.path} resolved forbidden project component ${id.projectPath}")
+                    state.reject(
+                        "${project.path} resolved forbidden project component ${id.projectPath}"
+                    )
                 }
             } else {
-                val admitted = id is ModuleComponentIdentifier
-                    && "${id.group}:${id.module}:${id.version}" in admittedPluginExternalComponents(project)
+                val admitted =
+                    id is ModuleComponentIdentifier &&
+                        "${id.group}:${id.module}:${id.version}" in
+                            admittedPluginExternalComponents(project)
                 if (!admitted) {
-                    state.reject("${project.path} resolved forbidden non-project component ${id.displayName}")
+                    state.reject(
+                        "${project.path} resolved forbidden non-project component ${id.displayName}"
+                    )
                 }
             }
         }
     } catch (exception: Exception) {
-        state.reject("${project.path} dependency identity resolution failed closed: ${exception.message}")
+        state.reject(
+            "${project.path} dependency identity resolution failed closed: ${exception.message}"
+        )
     }
 }
 
 private fun checkAsmDependencies(project: Project, state: BoundaryState) {
     val admittedAsmGroup = "org.ow2." + "asm"
-    val dependencies = project.configurations.flatMap { it.dependencies.toList() }
-        .filter { it.group == admittedAsmGroup }
+    val dependencies =
+        project.configurations
+            .flatMap { it.dependencies.toList() }
+            .filter { it.group == admittedAsmGroup }
     dependencies.forEach { dependency ->
-        val admitted = project.path == ":runtime" && dependency.name == "asm" &&
-            dependency.version == "9.7.1" &&
-            project.configurations.getByName("implementation").dependencies.contains(dependency)
+        val admitted =
+            project.path == ":runtime" &&
+                dependency.name == "asm" &&
+                dependency.version == "9.7.1" &&
+                project.configurations.getByName("implementation").dependencies.contains(dependency)
         if (!admitted) {
             state.reject(
                 "Only :runtime implementation(${admittedAsmGroup}:asm:9.7.1) is admitted; " +
@@ -406,14 +466,21 @@ private fun checkAsmDependencies(project: Project, state: BoundaryState) {
 private fun scanProductionSources(root: Project, project: Project, state: BoundaryState) {
     // `src/tooling/java` is build-time review tooling compiled in :runtime; it sits in the same
     // layering scheme as the main sources even though it never ships in the runtime JAR.
-    listOf(project.file("src/main/java"), project.file("src/main/resources"), project.file("src/tooling/java"))
+    listOf(
+            project.file("src/main/java"),
+            project.file("src/main/resources"),
+            project.file("src/tooling/java"),
+        )
         .forEach { sourceDir ->
             if (!sourceDir.exists()) {
                 return@forEach
             }
-            sourceDir.walkTopDown().filter { it.isFile && it.extension == "java" }.forEach { file ->
-                checkSourceFile(root, project, file, state)
-            }
+            sourceDir
+                .walkTopDown()
+                .filter { it.isFile && it.extension == "java" }
+                .forEach { file ->
+                    checkSourceFile(root, project, file, state)
+                }
         }
 }
 
@@ -424,7 +491,12 @@ private fun scanProductionSources(root: Project, project: Project, state: Bounda
  * that pin it. This script decides which module a file belongs to and which families therefore
  * apply.
  */
-private fun checkSourceFile(root: Project, project: Project, file: java.io.File, state: BoundaryState) {
+private fun checkSourceFile(
+    root: Project,
+    project: Project,
+    file: java.io.File,
+    state: BoundaryState,
+) {
     val lines = file.readLines()
     val source = JavaSourceScan.SourceFile(file.relativeTo(root.projectDir).toString(), lines)
     JavaSourceScan.forbiddenPackageDeclarations(source).forEach(state::reject)
@@ -445,9 +517,10 @@ private fun checkSourceFile(root: Project, project: Project, file: java.io.File,
     // Resources carry .java texts that are never compiled, so the runtime layering rules
     // (which are keyed to compiled source packages) only apply under src/main/java and the
     // build-time src/tooling/java source set.
-    if (project.path == ":runtime" &&
-        (file.startsWith(project.file("src/main/java")) ||
-            file.startsWith(project.file("src/tooling/java")))
+    if (
+        project.path == ":runtime" &&
+            (file.startsWith(project.file("src/main/java")) ||
+                file.startsWith(project.file("src/tooling/java")))
     ) {
         checkRuntimePackageBoundaries(root, file, lines, state)
     }
@@ -459,10 +532,11 @@ private fun checkSourceFile(root: Project, project: Project, file: java.io.File,
  * string means the file sits directly in {@code dev/turboism} and carries no top-level package.
  */
 private fun runtimeSourceRelativePath(root: Project, file: java.io.File): String {
-    val devRoots = listOf(
-        root.file("runtime/src/main/java/dev/turboism"),
-        root.file("runtime/src/tooling/java/dev/turboism")
-    )
+    val devRoots =
+        listOf(
+            root.file("runtime/src/main/java/dev/turboism"),
+            root.file("runtime/src/tooling/java/dev/turboism"),
+        )
     val devRoot = devRoots.firstOrNull { file.startsWith(it) } ?: return ""
     return file.relativeTo(devRoot).path.replace('\\', '/')
 }
@@ -471,7 +545,7 @@ private fun checkRuntimePackageBoundaries(
     root: Project,
     file: java.io.File,
     lines: List<String>,
-    state: BoundaryState
+    state: BoundaryState,
 ) {
     val relative = runtimeSourceRelativePath(root, file)
     val topPackage = relative.substringBefore('/', "")
@@ -483,9 +557,9 @@ private fun checkRuntimePackageBoundaries(
             return@rules
         }
         lines.forEach imports@{ line ->
-            val match = Regex(
-                """^\s*import\s+(?:static\s+)?dev\.turboism\.(\w+)(?:\.[\w.]*\w+)?\s*;"""
-            ).find(line.trimStart())
+            val match =
+                Regex("""^\s*import\s+(?:static\s+)?dev\.turboism\.(\w+)(?:\.[\w.]*\w+)?\s*;""")
+                    .find(line.trimStart())
             val target = match?.groupValues?.get(1) ?: return@imports
             if (target !in rule.forbiddenTopPackages) {
                 return@imports
@@ -515,16 +589,18 @@ private fun checkRuntimeBytecodeBoundaries(
     relative: String,
     topPackage: String,
     lines: List<String>,
-    state: BoundaryState
+    state: BoundaryState,
 ) {
     if (topPackage in runtimeAdmittedBytecodePackages) {
         return
     }
-    val bytecodeImportPattern = Regex(
-        """^\s*import\s+(?:static\s+)?((?:org\.objectweb\.asm|java\.lang\.instrument)\.[\w.*]+)\s*;"""
-    )
+    val bytecodeImportPattern =
+        Regex(
+            """^\s*import\s+(?:static\s+)?((?:org\.objectweb\.asm|java\.lang\.instrument)\.[\w.*]+)\s*;"""
+        )
     lines.forEach { line ->
-        val imported = bytecodeImportPattern.find(line.trimStart())?.groupValues?.get(1) ?: return@forEach
+        val imported =
+            bytecodeImportPattern.find(line.trimStart())?.groupValues?.get(1) ?: return@forEach
         state.reject(
             "Runtime bytecode boundary violation in runtime/.../$relative: " +
                 "dev.turboism.$topPackage must not import $imported " +
@@ -535,13 +611,13 @@ private fun checkRuntimeBytecodeBoundaries(
 
 /**
  * Applies [runtimeSubPackageRules]: a source under one core sub-package may not import a sibling
- * sub-package the rule forbids. The import target is matched by its dotted form, so a static
- * import of a nested type is caught by the same rule as a plain type import.
+ * sub-package the rule forbids. The import target is matched by its dotted form, so a static import
+ * of a nested type is caught by the same rule as a plain type import.
  */
 private fun checkRuntimeSubPackageBoundaries(
     relative: String,
     lines: List<String>,
-    state: BoundaryState
+    state: BoundaryState,
 ) {
     runtimeSubPackageRules.forEach rules@{ rule ->
         if (!relative.startsWith(rule.sourcePrefix)) {
@@ -549,11 +625,12 @@ private fun checkRuntimeSubPackageBoundaries(
         }
         val forbiddenDotted = rule.forbiddenPrefixes.map { it.replace('/', '.') }
         lines.forEach imports@{ line ->
-            val match = Regex(
-                """^\s*import\s+(?:static\s+)?dev\.turboism\.([\w.]+)\s*;"""
-            ).find(line.trimStart())
+            val match =
+                Regex("""^\s*import\s+(?:static\s+)?dev\.turboism\.([\w.]+)\s*;""")
+                    .find(line.trimStart())
             val imported = match?.groupValues?.get(1) ?: return@imports
-            val forbidden = forbiddenDotted.firstOrNull { imported.startsWith(it) } ?: return@imports
+            val forbidden =
+                forbiddenDotted.firstOrNull { imported.startsWith(it) } ?: return@imports
             state.reject(
                 "Runtime sub-package violation in runtime/.../$relative: " +
                     "${rule.sourcePrefix} must not import $forbidden (${rule.message})"
@@ -568,17 +645,16 @@ private fun checkRuntimeTopPackageClassification(root: Project, state: BoundaryS
         // Minimal fixtures build a :runtime without a source tree; there is nothing to classify.
         return
     }
-    val topPackages = devRoot.listFiles()
-        ?.filter { it.isDirectory }
-        ?.map { it.name }
-        .orEmpty()
-        .sorted()
-    topPackages.filterNot { it in runtimeClassifiedTopPackages }.forEach { pkg ->
-        state.reject(
-            "Unclassified :runtime top-level package dev.turboism.$pkg: " +
-                "classify it in gradle/module-boundaries.gradle.kts"
-        )
-    }
+    val topPackages =
+        devRoot.listFiles()?.filter { it.isDirectory }?.map { it.name }.orEmpty().sorted()
+    topPackages
+        .filterNot { it in runtimeClassifiedTopPackages }
+        .forEach { pkg ->
+            state.reject(
+                "Unclassified :runtime top-level package dev.turboism.$pkg: " +
+                    "classify it in gradle/module-boundaries.gradle.kts"
+            )
+        }
 }
 
 private fun checkOpaqueUserFileRuntime(project: Project, state: BoundaryState) {
@@ -586,15 +662,24 @@ private fun checkOpaqueUserFileRuntime(project: Project, state: BoundaryState) {
     if (!runtime.isDirectory) {
         return
     }
-    runtime.walkTopDown().filter { it.isFile && it.extension == "java" }.forEach { file ->
-        checkOpaqueUserFileRuntimeSource(project, file, state)
-    }
+    runtime
+        .walkTopDown()
+        .filter { it.isFile && it.extension == "java" }
+        .forEach { file ->
+            checkOpaqueUserFileRuntimeSource(project, file, state)
+        }
 }
 
-private fun checkOpaqueUserFileRuntimeSource(project: Project, file: java.io.File, state: BoundaryState) {
+private fun checkOpaqueUserFileRuntimeSource(
+    project: Project,
+    file: java.io.File,
+    state: BoundaryState,
+) {
     val source = file.readText()
-    val callsPredecessor = source.contains("dev.turboism.sdk.ui.FileChooserRequest") ||
-        source.contains("dev.turboism.sdk.ui.UiHostCapabilityService") || source.contains("requestFile(")
+    val callsPredecessor =
+        source.contains("dev.turboism.sdk.ui.FileChooserRequest") ||
+            source.contains("dev.turboism.sdk.ui.UiHostCapabilityService") ||
+            source.contains("requestFile(")
     if (callsPredecessor) {
         state.reject(
             "Opaque user-file runtime must not call the predecessor string chooser: " +
@@ -608,17 +693,26 @@ private fun checkOpaqueUserFileSdk(project: Project, state: BoundaryState) {
     if (!sdkUi.isDirectory) {
         return
     }
-    sdkUi.walkTopDown().filter { it.isFile && it.name.startsWith("UserFile") && it.extension == "java" }
+    sdkUi
+        .walkTopDown()
+        .filter { it.isFile && it.name.startsWith("UserFile") && it.extension == "java" }
         .forEach { file -> checkOpaqueUserFileSdkSource(project, file, state) }
 }
 
-private fun checkOpaqueUserFileSdkSource(project: Project, file: java.io.File, state: BoundaryState) {
+private fun checkOpaqueUserFileSdkSource(
+    project: Project,
+    file: java.io.File,
+    state: BoundaryState,
+) {
     val source = file.readText()
-    val exposesLocation = source.contains("java.nio.file.Path") || source.contains("java.io.File") ||
-        source.contains("java.net.URI")
+    val exposesLocation =
+        source.contains("java.nio.file.Path") ||
+            source.contains("java.io.File") ||
+            source.contains("java.net.URI")
     if (exposesLocation) {
         state.reject(
-            "Opaque user-file SDK must not expose path/file/URI types: " + file.relativeTo(project.projectDir)
+            "Opaque user-file SDK must not expose path/file/URI types: " +
+                file.relativeTo(project.projectDir)
         )
     }
 }
@@ -630,26 +724,28 @@ private fun checkOpaqueUserFileSdkSource(project: Project, file: java.io.File, s
  * qualified reference. The allowlist is intentionally a prefix list rather than a ban:
  * a new JDK package is a reviewed contract change, not an accident.
  */
-private val persistenceCoreAllowedImportPrefixes = listOf(
-    "dev.turboism.persistence.",
-    "dev.turboism.sdk.",
-    "java.io.IOException",
-    "java.nio.ByteBuffer",
-    "java.nio.charset.",
-    "java.util."
-)
+private val persistenceCoreAllowedImportPrefixes =
+    listOf(
+        "dev.turboism.persistence.",
+        "dev.turboism.sdk.",
+        "java.io.IOException",
+        "java.nio.ByteBuffer",
+        "java.nio.charset.",
+        "java.util.",
+    )
 
-private val persistenceCoreForbiddenBinaryPrefixes = listOf(
-    "com/live2d/",
-    "java/awt/",
-    "java/lang/reflect/",
-    "java/net/",
-    "java/nio/channels/",
-    "java/nio/file/",
-    "java/util/concurrent/",
-    "javax/imageio/",
-    "javax/swing/"
-)
+private val persistenceCoreForbiddenBinaryPrefixes =
+    listOf(
+        "com/live2d/",
+        "java/awt/",
+        "java/lang/reflect/",
+        "java/net/",
+        "java/nio/channels/",
+        "java/nio/file/",
+        "java/util/concurrent/",
+        "javax/imageio/",
+        "javax/swing/",
+    )
 
 private val persistenceCoreAllowedDevTurboismRoots = setOf("persistence", "sdk")
 
@@ -662,94 +758,118 @@ private fun checkPersistenceCoreSources(root: Project, state: BoundaryState) {
         )
         return
     }
-    sourceRoot.walkTopDown().filter { it.isFile && it.extension == "java" }.forEach { file ->
-        val display = file.relativeTo(root.projectDir)
-        file.readLines().forEachIndexed { index, line ->
-            val trimmed = line.trim()
-            if (!trimmed.startsWith("import ")) {
-                return@forEachIndexed
-            }
-            val imported = trimmed
-                .removePrefix("import ")
-                .removePrefix("static ")
-                .removeSuffix(";")
-                .trim()
-            if (persistenceCoreAllowedImportPrefixes.none { imported.startsWith(it) }) {
-                state.reject(
-                    "Persistence-core import rejected in $display:${index + 1}: " +
-                        "the pure kernel must not name '$imported'"
-                )
+    sourceRoot
+        .walkTopDown()
+        .filter { it.isFile && it.extension == "java" }
+        .forEach { file ->
+            val display = file.relativeTo(root.projectDir)
+            file.readLines().forEachIndexed { index, line ->
+                val trimmed = line.trim()
+                if (!trimmed.startsWith("import ")) {
+                    return@forEachIndexed
+                }
+                val imported =
+                    trimmed.removePrefix("import ").removePrefix("static ").removeSuffix(";").trim()
+                if (persistenceCoreAllowedImportPrefixes.none { imported.startsWith(it) }) {
+                    state.reject(
+                        "Persistence-core import rejected in $display:${index + 1}: " +
+                            "the pure kernel must not name '$imported'"
+                    )
+                }
             }
         }
-    }
 }
 
 private fun checkPersistenceCoreBytecode(root: Project, state: BoundaryState) {
-    val classesDir = root.project(":persistence-core")
-        .layout.buildDirectory.dir("classes/java/main").get().asFile
+    val classesDir =
+        root
+            .project(":persistence-core")
+            .layout
+            .buildDirectory
+            .dir("classes/java/main")
+            .get()
+            .asFile
     if (!classesDir.isDirectory) {
         state.reject(
             "Persistence-core has no compiled classes at " + classesDir.relativeTo(root.projectDir)
         )
         return
     }
-    classesDir.walkTopDown().filter { it.isFile && it.extension == "class" }.forEach { file ->
-        val display = file.relativeTo(root.projectDir)
-        val bytes = file.readBytes()
-        persistenceCoreForbiddenBinaryPrefixes.forEach { prefix ->
-            if (PluginClassReferences.indexOfNeedle(bytes, prefix.toByteArray(Charsets.UTF_8), 0) >= 0) {
-                state.reject(
-                    "Persistence-core class $display references forbidden $prefix"
-                )
+    classesDir
+        .walkTopDown()
+        .filter { it.isFile && it.extension == "class" }
+        .forEach { file ->
+            val display = file.relativeTo(root.projectDir)
+            val bytes = file.readBytes()
+            persistenceCoreForbiddenBinaryPrefixes.forEach { prefix ->
+                if (
+                    PluginClassReferences.indexOfNeedle(
+                        bytes,
+                        prefix.toByteArray(Charsets.UTF_8),
+                        0,
+                    ) >= 0
+                ) {
+                    state.reject("Persistence-core class $display references forbidden $prefix")
+                }
+            }
+            val binaryNeedle = "dev/turboism/".toByteArray(Charsets.UTF_8)
+            var offset = PluginClassReferences.indexOfNeedle(bytes, binaryNeedle, 0)
+            while (offset >= 0) {
+                var end = offset + binaryNeedle.size
+                while (end < bytes.size && PluginClassReferences.isBinaryNameByte(bytes[end])) {
+                    end++
+                }
+                val segment = bytes.decodeToString(offset + binaryNeedle.size, end)
+                if (segment.isNotEmpty() && segment !in persistenceCoreAllowedDevTurboismRoots) {
+                    state.reject(
+                        "Persistence-core class $display references forbidden package dev/turboism/$segment"
+                    )
+                }
+                offset =
+                    PluginClassReferences.indexOfNeedle(
+                        bytes,
+                        binaryNeedle,
+                        offset + binaryNeedle.size,
+                    )
+            }
+            val dottedNeedle = "dev.turboism.".toByteArray(Charsets.UTF_8)
+            offset = PluginClassReferences.indexOfNeedle(bytes, dottedNeedle, 0)
+            while (offset >= 0) {
+                var end = offset + dottedNeedle.size
+                while (end < bytes.size && PluginClassReferences.isBinaryNameByte(bytes[end])) {
+                    end++
+                }
+                val segment = bytes.decodeToString(offset + dottedNeedle.size, end)
+                if (segment.isNotEmpty() && segment !in persistenceCoreAllowedDevTurboismRoots) {
+                    state.reject(
+                        "Persistence-core class $display references forbidden package dev.turboism.$segment"
+                    )
+                }
+                offset =
+                    PluginClassReferences.indexOfNeedle(
+                        bytes,
+                        dottedNeedle,
+                        offset + dottedNeedle.size,
+                    )
+            }
+            // java.io is admitted only as the checked parse-failure type, never as file IO.
+            val ioNeedle = "java/io/".toByteArray(Charsets.UTF_8)
+            offset = PluginClassReferences.indexOfNeedle(bytes, ioNeedle, 0)
+            while (offset >= 0) {
+                var end = offset + ioNeedle.size
+                while (end < bytes.size && PluginClassReferences.isBinaryNameByte(bytes[end])) {
+                    end++
+                }
+                val segment = bytes.decodeToString(offset + ioNeedle.size, end)
+                if (segment.isNotEmpty() && segment != "IOException") {
+                    state.reject(
+                        "Persistence-core class $display references forbidden java.io.$segment"
+                    )
+                }
+                offset =
+                    PluginClassReferences.indexOfNeedle(bytes, ioNeedle, offset + ioNeedle.size)
             }
         }
-        val binaryNeedle = "dev/turboism/".toByteArray(Charsets.UTF_8)
-        var offset = PluginClassReferences.indexOfNeedle(bytes, binaryNeedle, 0)
-        while (offset >= 0) {
-            var end = offset + binaryNeedle.size
-            while (end < bytes.size && PluginClassReferences.isBinaryNameByte(bytes[end])) {
-                end++
-            }
-            val segment = bytes.decodeToString(offset + binaryNeedle.size, end)
-            if (segment.isNotEmpty() && segment !in persistenceCoreAllowedDevTurboismRoots) {
-                state.reject(
-                    "Persistence-core class $display references forbidden package dev/turboism/$segment"
-                )
-            }
-            offset = PluginClassReferences.indexOfNeedle(bytes, binaryNeedle, offset + binaryNeedle.size)
-        }
-        val dottedNeedle = "dev.turboism.".toByteArray(Charsets.UTF_8)
-        offset = PluginClassReferences.indexOfNeedle(bytes, dottedNeedle, 0)
-        while (offset >= 0) {
-            var end = offset + dottedNeedle.size
-            while (end < bytes.size && PluginClassReferences.isBinaryNameByte(bytes[end])) {
-                end++
-            }
-            val segment = bytes.decodeToString(offset + dottedNeedle.size, end)
-            if (segment.isNotEmpty() && segment !in persistenceCoreAllowedDevTurboismRoots) {
-                state.reject(
-                    "Persistence-core class $display references forbidden package dev.turboism.$segment"
-                )
-            }
-            offset = PluginClassReferences.indexOfNeedle(bytes, dottedNeedle, offset + dottedNeedle.size)
-        }
-        // java.io is admitted only as the checked parse-failure type, never as file IO.
-        val ioNeedle = "java/io/".toByteArray(Charsets.UTF_8)
-        offset = PluginClassReferences.indexOfNeedle(bytes, ioNeedle, 0)
-        while (offset >= 0) {
-            var end = offset + ioNeedle.size
-            while (end < bytes.size && PluginClassReferences.isBinaryNameByte(bytes[end])) {
-                end++
-            }
-            val segment = bytes.decodeToString(offset + ioNeedle.size, end)
-            if (segment.isNotEmpty() && segment != "IOException") {
-                state.reject(
-                    "Persistence-core class $display references forbidden java.io.$segment"
-                )
-            }
-            offset = PluginClassReferences.indexOfNeedle(bytes, ioNeedle, offset + ioNeedle.size)
-        }
-    }
 }
 
 /*
@@ -759,26 +879,28 @@ private fun checkPersistenceCoreBytecode(root: Project, state: BoundaryState) {
  * rule cannot see a fully qualified reference. The allowlist is a prefix list rather than
  * a ban: a new JDK package is a reviewed contract change, not an accident.
  */
-private val compatibilityPolicyAllowedImportPrefixes = listOf(
-    "dev.turboism.compatibility.",
-    "dev.turboism.sdk.",
-    "java.math.BigInteger",
-    "java.util."
-)
+private val compatibilityPolicyAllowedImportPrefixes =
+    listOf(
+        "dev.turboism.compatibility.",
+        "dev.turboism.sdk.",
+        "java.math.BigInteger",
+        "java.util.",
+    )
 
-private val compatibilityPolicyForbiddenBinaryPrefixes = listOf(
-    "com/live2d/",
-    "java/awt/",
-    "java/io/",
-    "java/lang/ClassLoader",
-    "java/lang/reflect/",
-    "java/net/",
-    "java/nio/",
-    "java/security/",
-    "java/util/concurrent/",
-    "javax/",
-    "org/objectweb/asm/"
-)
+private val compatibilityPolicyForbiddenBinaryPrefixes =
+    listOf(
+        "com/live2d/",
+        "java/awt/",
+        "java/io/",
+        "java/lang/ClassLoader",
+        "java/lang/reflect/",
+        "java/net/",
+        "java/nio/",
+        "java/security/",
+        "java/util/concurrent/",
+        "javax/",
+        "org/objectweb/asm/",
+    )
 
 private val compatibilityPolicyAllowedDevTurboismRoots = setOf("compatibility", "sdk")
 
@@ -791,31 +913,37 @@ private fun checkCompatibilityPolicySources(root: Project, state: BoundaryState)
         )
         return
     }
-    sourceRoot.walkTopDown().filter { it.isFile && it.extension == "java" }.forEach { file ->
-        val display = file.relativeTo(root.projectDir)
-        file.readLines().forEachIndexed { index, line ->
-            val trimmed = line.trim()
-            if (!trimmed.startsWith("import ")) {
-                return@forEachIndexed
-            }
-            val imported = trimmed
-                .removePrefix("import ")
-                .removePrefix("static ")
-                .removeSuffix(";")
-                .trim()
-            if (compatibilityPolicyAllowedImportPrefixes.none { imported.startsWith(it) }) {
-                state.reject(
-                    "Compatibility-policy import rejected in $display:${index + 1}: " +
-                        "the pure admission policy must not name '$imported'"
-                )
+    sourceRoot
+        .walkTopDown()
+        .filter { it.isFile && it.extension == "java" }
+        .forEach { file ->
+            val display = file.relativeTo(root.projectDir)
+            file.readLines().forEachIndexed { index, line ->
+                val trimmed = line.trim()
+                if (!trimmed.startsWith("import ")) {
+                    return@forEachIndexed
+                }
+                val imported =
+                    trimmed.removePrefix("import ").removePrefix("static ").removeSuffix(";").trim()
+                if (compatibilityPolicyAllowedImportPrefixes.none { imported.startsWith(it) }) {
+                    state.reject(
+                        "Compatibility-policy import rejected in $display:${index + 1}: " +
+                            "the pure admission policy must not name '$imported'"
+                    )
+                }
             }
         }
-    }
 }
 
 private fun checkCompatibilityPolicyBytecode(root: Project, state: BoundaryState) {
-    val classesDir = root.project(":compatibility-policy")
-        .layout.buildDirectory.dir("classes/java/main").get().asFile
+    val classesDir =
+        root
+            .project(":compatibility-policy")
+            .layout
+            .buildDirectory
+            .dir("classes/java/main")
+            .get()
+            .asFile
     if (!classesDir.isDirectory) {
         state.reject(
             "Compatibility-policy has no compiled classes at " +
@@ -823,47 +951,68 @@ private fun checkCompatibilityPolicyBytecode(root: Project, state: BoundaryState
         )
         return
     }
-    classesDir.walkTopDown().filter { it.isFile && it.extension == "class" }.forEach { file ->
-        val display = file.relativeTo(root.projectDir)
-        val bytes = file.readBytes()
-        compatibilityPolicyForbiddenBinaryPrefixes.forEach { prefix ->
-            if (PluginClassReferences.indexOfNeedle(bytes, prefix.toByteArray(Charsets.UTF_8), 0) >= 0) {
-                state.reject(
-                    "Compatibility-policy class $display references forbidden $prefix"
-                )
+    classesDir
+        .walkTopDown()
+        .filter { it.isFile && it.extension == "class" }
+        .forEach { file ->
+            val display = file.relativeTo(root.projectDir)
+            val bytes = file.readBytes()
+            compatibilityPolicyForbiddenBinaryPrefixes.forEach { prefix ->
+                if (
+                    PluginClassReferences.indexOfNeedle(
+                        bytes,
+                        prefix.toByteArray(Charsets.UTF_8),
+                        0,
+                    ) >= 0
+                ) {
+                    state.reject("Compatibility-policy class $display references forbidden $prefix")
+                }
+            }
+            val binaryNeedle = "dev/turboism/".toByteArray(Charsets.UTF_8)
+            var offset = PluginClassReferences.indexOfNeedle(bytes, binaryNeedle, 0)
+            while (offset >= 0) {
+                var end = offset + binaryNeedle.size
+                while (end < bytes.size && PluginClassReferences.isBinaryNameByte(bytes[end])) {
+                    end++
+                }
+                val segment = bytes.decodeToString(offset + binaryNeedle.size, end)
+                if (
+                    segment.isNotEmpty() && segment !in compatibilityPolicyAllowedDevTurboismRoots
+                ) {
+                    state.reject(
+                        "Compatibility-policy class $display references forbidden package dev/turboism/$segment"
+                    )
+                }
+                offset =
+                    PluginClassReferences.indexOfNeedle(
+                        bytes,
+                        binaryNeedle,
+                        offset + binaryNeedle.size,
+                    )
+            }
+            val dottedNeedle = "dev.turboism.".toByteArray(Charsets.UTF_8)
+            offset = PluginClassReferences.indexOfNeedle(bytes, dottedNeedle, 0)
+            while (offset >= 0) {
+                var end = offset + dottedNeedle.size
+                while (end < bytes.size && PluginClassReferences.isBinaryNameByte(bytes[end])) {
+                    end++
+                }
+                val segment = bytes.decodeToString(offset + dottedNeedle.size, end)
+                if (
+                    segment.isNotEmpty() && segment !in compatibilityPolicyAllowedDevTurboismRoots
+                ) {
+                    state.reject(
+                        "Compatibility-policy class $display references forbidden package dev.turboism.$segment"
+                    )
+                }
+                offset =
+                    PluginClassReferences.indexOfNeedle(
+                        bytes,
+                        dottedNeedle,
+                        offset + dottedNeedle.size,
+                    )
             }
         }
-        val binaryNeedle = "dev/turboism/".toByteArray(Charsets.UTF_8)
-        var offset = PluginClassReferences.indexOfNeedle(bytes, binaryNeedle, 0)
-        while (offset >= 0) {
-            var end = offset + binaryNeedle.size
-            while (end < bytes.size && PluginClassReferences.isBinaryNameByte(bytes[end])) {
-                end++
-            }
-            val segment = bytes.decodeToString(offset + binaryNeedle.size, end)
-            if (segment.isNotEmpty() && segment !in compatibilityPolicyAllowedDevTurboismRoots) {
-                state.reject(
-                    "Compatibility-policy class $display references forbidden package dev/turboism/$segment"
-                )
-            }
-            offset = PluginClassReferences.indexOfNeedle(bytes, binaryNeedle, offset + binaryNeedle.size)
-        }
-        val dottedNeedle = "dev.turboism.".toByteArray(Charsets.UTF_8)
-        offset = PluginClassReferences.indexOfNeedle(bytes, dottedNeedle, 0)
-        while (offset >= 0) {
-            var end = offset + dottedNeedle.size
-            while (end < bytes.size && PluginClassReferences.isBinaryNameByte(bytes[end])) {
-                end++
-            }
-            val segment = bytes.decodeToString(offset + dottedNeedle.size, end)
-            if (segment.isNotEmpty() && segment !in compatibilityPolicyAllowedDevTurboismRoots) {
-                state.reject(
-                    "Compatibility-policy class $display references forbidden package dev.turboism.$segment"
-                )
-            }
-            offset = PluginClassReferences.indexOfNeedle(bytes, dottedNeedle, offset + dottedNeedle.size)
-        }
-    }
 }
 
 /*
@@ -875,52 +1024,68 @@ private fun checkCompatibilityPolicyBytecode(root: Project, state: BoundaryState
  * the plugin's own dev.turboism.plugin.* classes, and com.sun.* JDK surfaces
  * are admissible.
  */
-private val pluginBoundaryAllowedRoots = setOf(
-    "sdk",    // the public API module
-    "plugin"  // the plugin's own dev.turboism.plugin.* classes
-)
+private val pluginBoundaryAllowedRoots =
+    setOf(
+        "sdk", // the public API module
+        "plugin", // the plugin's own dev.turboism.plugin.* classes
+    )
 
-private val pluginBoundaryProjects = rootProject.subprojects
-    .filter { it.path.startsWith(":plugins:") }
+private val pluginBoundaryProjects =
+    rootProject.subprojects.filter { it.path.startsWith(":plugins:") }
 
 /**
  * Per-plugin boundary extras, kept as data inside this single mechanism the same way
- * [runtimePackageWaivers] records accepted layering debt. The selection-brush entry is
- * the former verifySdkOnlyProduction/verifySelectionBrushJar gate: a Preview-SDK canvas
- * plugin that must stay free of AWT/Swing, reflection, and runtime internals, plus its
- * packaged-resource JAR contract.
+ * [runtimePackageWaivers] records accepted layering debt. The selection-brush entry is the former
+ * verifySdkOnlyProduction/verifySelectionBrushJar gate: a Preview-SDK canvas plugin that must stay
+ * free of AWT/Swing, reflection, and runtime internals, plus its packaged-resource JAR contract.
  */
 private class PluginBoundaryExtras(
     val forbiddenSourceTokens: List<String> = emptyList(),
     val contractTaskNames: List<String> = emptyList(),
-    val allowedBinaryRoots: Set<String> = pluginBoundaryAllowedRoots
+    val allowedBinaryRoots: Set<String> = pluginBoundaryAllowedRoots,
 )
 
-private val pluginBoundaryExtras = mapOf(
-    ":plugins:selection-brush" to PluginBoundaryExtras(
-        forbiddenSourceTokens = listOf(
-            "java.awt", "javax.swing", "java.lang.reflect", "dev.turboism.runtime",
-            "dev.turboism.mapping", "VerifiedMemberResolver", "ClassLoader", "getDeclared"
-        ),
-        contractTaskNames = listOf("verifySelectionBrushJar")
-    ),
-    ":plugins:geometric-mesh-layout" to PluginBoundaryExtras(
-        // The plugin owns its configuration dialog as a plain JDK Swing window (the same
-        // plugin-owned-window exception TurboismWindowFactory documents), so AWT/Swing are
-        // admitted here. Everything below that could reach runtime internals or the host
-        // canvas stays forbidden: the canvas overlay itself is runtime-painted data.
-        forbiddenSourceTokens = listOf(
-            "java.lang.reflect", "dev.turboism.runtime", "dev.turboism.mapping",
-            "VerifiedMemberResolver", "ClassLoader", "getDeclared"
-        ),
-        contractTaskNames = listOf("verifyGeometricMeshLayoutJar")
+private val pluginBoundaryExtras =
+    mapOf(
+        ":plugins:selection-brush" to
+            PluginBoundaryExtras(
+                forbiddenSourceTokens =
+                    listOf(
+                        "java.awt",
+                        "javax.swing",
+                        "java.lang.reflect",
+                        "dev.turboism.runtime",
+                        "dev.turboism.mapping",
+                        "VerifiedMemberResolver",
+                        "ClassLoader",
+                        "getDeclared",
+                    ),
+                contractTaskNames = listOf("verifySelectionBrushJar"),
+            ),
+        ":plugins:geometric-mesh-layout" to
+            PluginBoundaryExtras(
+                // The plugin owns its configuration dialog as a plain JDK Swing window (the same
+                // plugin-owned-window exception TurboismWindowFactory documents), so AWT/Swing are
+                // admitted here. Everything below that could reach runtime internals or the host
+                // canvas stays forbidden: the canvas overlay itself is runtime-painted data.
+                forbiddenSourceTokens =
+                    listOf(
+                        "java.lang.reflect",
+                        "dev.turboism.runtime",
+                        "dev.turboism.mapping",
+                        "VerifiedMemberResolver",
+                        "ClassLoader",
+                        "getDeclared",
+                    ),
+                contractTaskNames = listOf("verifyGeometricMeshLayoutJar"),
+            ),
     )
-)
 
 tasks.register("checkPluginBoundaries") {
     group = "verification"
-    description = "Verifies every first-party plugin ships SDK-only production bytecode: " +
-        "declared dependencies, forbidden class-reference prefixes, and per-plugin source rules."
+    description =
+        "Verifies every first-party plugin ships SDK-only production bytecode: " +
+            "declared dependencies, forbidden class-reference prefixes, and per-plugin source rules."
     dependsOn(pluginBoundaryProjects.map { "${it.path}:classes" })
     dependsOn(
         pluginBoundaryExtras.flatMap { (path, extras) ->
@@ -932,13 +1097,13 @@ tasks.register("checkPluginBoundaries") {
     inputs.file("build.gradle.kts")
     // The forbidden dotted roots are derived from the :runtime top-level package listing,
     // so the directory entries themselves are an input of this gate.
-    inputs.files(
-        fileTree("runtime/src/main/java/dev/turboism") { include("*/") }
-    )
+    inputs.files(fileTree("runtime/src/main/java/dev/turboism") { include("*/") })
     pluginBoundaryProjects.forEach { plugin ->
         inputs.file(plugin.file("build.gradle.kts"))
         inputs.files(
-            fileTree(plugin.layout.buildDirectory.dir("classes/java/main")) { include("**/*.class") }
+            fileTree(plugin.layout.buildDirectory.dir("classes/java/main")) {
+                include("**/*.class")
+            }
         )
         inputs.files(
             fileTree(plugin.layout.projectDirectory.dir("src/main/java")) { include("**/*.java") }
@@ -970,10 +1135,11 @@ private fun checkPluginBoundaries(root: Project, plugins: List<Project>) {
  * implementation-scoped :sdk would embed the shared SDK identity into the plugin archive and
  * break the single-typeidentity contract the bootstrap layer depends on.
  */
-private val pluginDependencyScopes = mapOf(
-    "compileOnly" to setOf(":sdk"),
-    "annotationProcessor" to setOf(":event-processor")
-)
+private val pluginDependencyScopes =
+    mapOf(
+        "compileOnly" to setOf(":sdk"),
+        "annotationProcessor" to setOf(":event-processor"),
+    )
 
 private fun checkPluginDependencyScopes(plugin: Project, state: BoundaryState) {
     plugin.configurations
@@ -989,7 +1155,10 @@ private fun checkPluginDependencyScopes(plugin: Project, state: BoundaryState) {
                                 "and :event-processor as annotationProcessor"
                         )
                     }
-                } else if (externalComponentIdentity(dependency) !in admittedPluginExternalComponents(plugin)) {
+                } else if (
+                    externalComponentIdentity(dependency) !in
+                        admittedPluginExternalComponents(plugin)
+                ) {
                     state.reject(
                         "Plugin ${plugin.path} may not declare non-project dependency " +
                             "${dependencyIdentity(dependency)} in ${configuration.name}"
@@ -1006,42 +1175,45 @@ private fun checkPluginDependencyScopes(plugin: Project, state: BoundaryState) {
  * runtime/internal package roots instead of whitelisting. New runtime packages
  * are picked up automatically from the :runtime source tree.
  */
-private val pluginBoundaryForbiddenDottedExtras = setOf(
-    "internal",       // :core-contract management contracts
-    "persistence",    // :persistence-core typed-config kernel
-    "compatibility",  // :compatibility-policy Cubism admission policy
-    "bootstrap",      // java-agent entrypoint surface
-    "eventprocessor", // annotation-processor implementation
-    "graalhost"       // native-image host surface
-)
+private val pluginBoundaryForbiddenDottedExtras =
+    setOf(
+        "internal", // :core-contract management contracts
+        "persistence", // :persistence-core typed-config kernel
+        "compatibility", // :compatibility-policy Cubism admission policy
+        "bootstrap", // java-agent entrypoint surface
+        "eventprocessor", // annotation-processor implementation
+        "graalhost", // native-image host surface
+    )
 
 private fun pluginBoundaryForbiddenDottedRoots(root: Project): Set<String> {
     val runtimeRoot = root.file("runtime/src/main/java/dev/turboism")
-    val runtimePackages = runtimeRoot.listFiles()
-        ?.filter { it.isDirectory }
-        ?.map { it.name }
-        .orEmpty()
+    val runtimePackages =
+        runtimeRoot.listFiles()?.filter { it.isDirectory }?.map { it.name }.orEmpty()
     return runtimePackages.toSet() + pluginBoundaryForbiddenDottedExtras
 }
 
 private fun checkPluginBytecodeReferences(root: Project, plugin: Project, state: BoundaryState) {
     val classesDir = plugin.layout.buildDirectory.dir("classes/java/main").get().asFile
     if (!classesDir.isDirectory) {
-        state.reject("Plugin ${plugin.path} has no compiled classes at ${classesDir.relativeTo(root.projectDir)}")
+        state.reject(
+            "Plugin ${plugin.path} has no compiled classes at ${classesDir.relativeTo(root.projectDir)}"
+        )
         return
     }
     val forbiddenDottedRoots = pluginBoundaryForbiddenDottedRoots(root)
-    val allowedRoots = pluginBoundaryExtras[plugin.path]?.allowedBinaryRoots
-        ?: pluginBoundaryAllowedRoots
-    classesDir.walkTopDown()
+    val allowedRoots =
+        pluginBoundaryExtras[plugin.path]?.allowedBinaryRoots ?: pluginBoundaryAllowedRoots
+    classesDir
+        .walkTopDown()
         .filter { it.isFile && it.extension == "class" }
         .forEach { classFile ->
             PluginClassReferences.scan(
-                classFile.relativeTo(root.projectDir).toString(),
-                classFile.readBytes(),
-                forbiddenDottedRoots,
-                allowedRoots
-            ).forEach(state::reject)
+                    classFile.relativeTo(root.projectDir).toString(),
+                    classFile.readBytes(),
+                    forbiddenDottedRoots,
+                    allowedRoots,
+                )
+                .forEach(state::reject)
         }
 }
 
@@ -1049,7 +1221,8 @@ private fun checkPluginForbiddenSourceTokens(root: Project, plugin: Project, sta
     val extras = pluginBoundaryExtras[plugin.path] ?: return
     val sourceRoot = plugin.file("src/main/java")
     if (!sourceRoot.isDirectory) return
-    sourceRoot.walkTopDown()
+    sourceRoot
+        .walkTopDown()
         .filter { it.isFile && it.extension == "java" }
         .forEach { source ->
             val text = source.readText()
@@ -1076,25 +1249,26 @@ private fun checkPluginForbiddenSourceTokens(root: Project, plugin: Project, sta
  */
 
 /**
- * Audited plugins whose bytecode trips a rule for a documented reason; the entry
- * replaces a manifest declaration only when the boundary is provably delegated
- * (e.g. a handle issued by an SDK service). Empty by design.
+ * Audited plugins whose bytecode trips a rule for a documented reason; the entry replaces a
+ * manifest declaration only when the boundary is provably delegated (e.g. a handle issued by an SDK
+ * service). Empty by design.
  */
 private val pluginPermissionAuditWaivers = mapOf<String, Map<String, String>>()
 
 tasks.register("checkPluginPermissionAudit") {
     group = "verification"
-    description = "Cross-checks plugin bytecode JDK risk-boundary calls against manifest permission ids."
+    description =
+        "Cross-checks plugin bytecode JDK risk-boundary calls against manifest permission ids."
     dependsOn(pluginBoundaryProjects.map { "${it.path}:classes" })
     inputs.file("gradle/module-boundaries.gradle.kts")
     inputs.file("settings.gradle.kts")
     pluginBoundaryProjects.forEach { plugin ->
         inputs.files(
-            fileTree(plugin.layout.buildDirectory.dir("classes/java/main")) { include("**/*.class") }
+            fileTree(plugin.layout.buildDirectory.dir("classes/java/main")) {
+                include("**/*.class")
+            }
         )
-        inputs.file(
-            plugin.file("src/main/resources/META-INF/turboism/plugin.json")
-        )
+        inputs.file(plugin.file("src/main/resources/META-INF/turboism/plugin.json"))
     }
     doLast {
         checkPluginPermissionAudit(rootProject, pluginBoundaryProjects)
@@ -1116,19 +1290,23 @@ private fun checkPluginPermissionAudit(root: Project, plugins: List<Project>) {
         val declared = PluginPermissionAudit.declaredPermissionIds(descriptor.readText())
         val classesDir = plugin.layout.buildDirectory.dir("classes/java/main").get().asFile
         if (!classesDir.isDirectory) {
-            state.reject("Plugin ${plugin.path} has no compiled classes at ${classesDir.relativeTo(root.projectDir)}")
+            state.reject(
+                "Plugin ${plugin.path} has no compiled classes at ${classesDir.relativeTo(root.projectDir)}"
+            )
             return@forEach
         }
         val waivers = pluginPermissionAuditWaivers[plugin.path].orEmpty()
-        val classes = classesDir.walkTopDown()
-            .filter { it.isFile && it.extension == "class" }
-            .map { classFile ->
-                PluginPermissionAudit.ClassFile(
-                    classFile.relativeTo(root.projectDir).toString(),
-                    classFile.readBytes()
-                )
-            }
-            .toList()
+        val classes =
+            classesDir
+                .walkTopDown()
+                .filter { it.isFile && it.extension == "class" }
+                .map { classFile ->
+                    PluginPermissionAudit.ClassFile(
+                        classFile.relativeTo(root.projectDir).toString(),
+                        classFile.readBytes(),
+                    )
+                }
+                .toList()
         PluginPermissionAudit.audit(plugin.path, classes, declared, waivers).forEach(state::reject)
     }
     if (state.failed) {

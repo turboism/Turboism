@@ -1,9 +1,5 @@
 {
-  "default": [
-    "com/live2d/cubism/CEAppCtrl",
-    "com/live2d/cubism/doc/modeling/CModelingDocument",
-    "com/live2d/cubism/doc/animation/CAnimationFileContent"
-  ],
+  "default": [ "com/live2d/cubism/CEAppCtrl", "com/live2d/cubism/doc/modeling/CModelingDocument", "com/live2d/cubism/doc/animation/CAnimationFileContent" ],
   "values": {
     "default": {
       "appOwner": "com/live2d/cubism/CEAppCtrl",

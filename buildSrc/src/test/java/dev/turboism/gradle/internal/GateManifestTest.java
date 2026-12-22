@@ -11,7 +11,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
-
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -42,7 +41,8 @@ class GateManifestTest {
 
     @Test
     void readsAggregatesMembersAndRoutes() throws IOException {
-        GateManifest manifest = load(Set.of("@all-module-tests"), """
+        GateManifest manifest =
+                load(Set.of("@all-module-tests"), """
                 # A comment, and blank lines, are free.
 
                 %s
@@ -77,11 +77,18 @@ class GateManifestTest {
         assertEquals(
                 List.of("checkSampleHostValidation", "verifySelectionBrushJar", "checkLegacyTargetSelection"),
                 manifest.routes().stream().map(GateManifest.Route::taskName).toList());
-        assertEquals(GateManifest.Kind.MANUAL, route(manifest, "checkSampleHostValidation").kind());
-        assertEquals(GateManifest.Kind.OPT_IN, route(manifest, "verifySelectionBrushJar").kind());
-        assertEquals(GateManifest.Kind.ORPHAN, route(manifest, "checkLegacyTargetSelection").kind());
         assertEquals(
-                "gradle/verification/host-validation.gradle.kts", route(manifest, "checkSampleHostValidation").documentation());
+                GateManifest.Kind.MANUAL,
+                route(manifest, "checkSampleHostValidation").kind());
+        assertEquals(
+                GateManifest.Kind.OPT_IN,
+                route(manifest, "verifySelectionBrushJar").kind());
+        assertEquals(
+                GateManifest.Kind.ORPHAN,
+                route(manifest, "checkLegacyTargetSelection").kind());
+        assertEquals(
+                "gradle/verification/host-validation.gradle.kts",
+                route(manifest, "checkSampleHostValidation").documentation());
         assertEquals("", route(manifest, "verifySelectionBrushJar").documentation());
         assertTrue(manifest.isRouted("checkLegacyTargetSelection"));
         assertFalse(manifest.isRouted("checkPluginBoundaries"));
@@ -100,8 +107,7 @@ class GateManifestTest {
         GateManifest.GateManifestException failure =
                 assertMalformed(Set.of(), PACKAGING + "\nmember devCheck checkPluginBoundaries\n");
 
-        assertTrue(
-                failure.getMessage().contains("belongs to undeclared aggregate \"devCheck\""), failure.getMessage());
+        assertTrue(failure.getMessage().contains("belongs to undeclared aggregate \"devCheck\""), failure.getMessage());
     }
 
     @Test
@@ -121,16 +127,16 @@ class GateManifestTest {
 
     @Test
     void rejectsAnAggregateWithoutOwner() {
-        GateManifest.GateManifestException failure = assertMalformed(
-                Set.of(), PACKAGING.replace(OWNER + " ", "") + "\n");
+        GateManifest.GateManifestException failure =
+                assertMalformed(Set.of(), PACKAGING.replace(OWNER + " ", "") + "\n");
 
         assertTrue(failure.getMessage().contains("is missing owner="), failure.getMessage());
     }
 
     @Test
     void rejectsAnUnboundToken() {
-        GateManifest.GateManifestException failure = assertMalformed(
-                Set.of("@all-module-tests"), PACKAGING + "\nmember packaging @all-module-spotless\n");
+        GateManifest.GateManifestException failure =
+                assertMalformed(Set.of("@all-module-tests"), PACKAGING + "\nmember packaging @all-module-spotless\n");
 
         assertTrue(failure.getMessage().contains("\"@all-module-spotless\" is not bound"), failure.getMessage());
     }
@@ -146,8 +152,8 @@ class GateManifestTest {
 
     @Test
     void rejectsARouteWithoutAReason() {
-        GateManifest.GateManifestException failure = assertMalformed(
-                Set.of(), PACKAGING + "\nmanual checkSampleHostValidation doc=\"x.md\"\n");
+        GateManifest.GateManifestException failure =
+                assertMalformed(Set.of(), PACKAGING + "\nmanual checkSampleHostValidation doc=\"x.md\"\n");
 
         assertTrue(failure.getMessage().contains("is missing reason="), failure.getMessage());
     }
@@ -191,8 +197,7 @@ class GateManifestTest {
 
     @Test
     void rejectsAnUnknownFlagAndAnUnknownAttribute() {
-        GateManifest.GateManifestException flag =
-                assertMalformed(Set.of(), PACKAGING + " release-flag\n" + "\n");
+        GateManifest.GateManifestException flag = assertMalformed(Set.of(), PACKAGING + " release-flag\n" + "\n");
 
         assertTrue(flag.getMessage().contains("unknown flag \"release-flag\""), flag.getMessage());
 
@@ -203,20 +208,24 @@ class GateManifestTest {
 
     @Test
     void rejectsARoutedTaskThatIsAlsoAMember() {
-        GateManifest.GateManifestException failure = assertMalformed(Set.of(), PACKAGING
-                + "\nmember packaging checkInstallerVersion"
-                + "\norphan checkInstallerVersion reason=\"runs nowhere\"\n");
+        GateManifest.GateManifestException failure = assertMalformed(
+                Set.of(),
+                PACKAGING
+                        + "\nmember packaging checkInstallerVersion"
+                        + "\norphan checkInstallerVersion reason=\"runs nowhere\"\n");
 
         assertTrue(failure.getMessage().contains("is also an aggregate member"), failure.getMessage());
     }
 
     @Test
     void reportsEveryMalformedLineAtOnce() {
-        GateManifest.GateManifestException failure = assertMalformed(Set.of(), PACKAGING
-                + "\nmember devCheck checkPluginBoundaries"
-                + "\n" + PACKAGING
-                + "\nmanual checkJavaInstaller doc=\".github/workflows/macos-packaging-verification.yml:47\""
-                + "\nnonsense line\n");
+        GateManifest.GateManifestException failure = assertMalformed(
+                Set.of(),
+                PACKAGING
+                        + "\nmember devCheck checkPluginBoundaries"
+                        + "\n" + PACKAGING
+                        + "\nmanual checkJavaInstaller doc=\".github/workflows/macos-packaging-verification.yml:47\""
+                        + "\nnonsense line\n");
 
         String message = failure.getMessage();
         for (String expected : List.of(

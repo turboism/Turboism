@@ -52,12 +52,27 @@ tasks.test {
     dependsOn(":plugins:geometric-mesh-layout:jar")
     systemProperty("projectRoot", rootProject.projectDir.absolutePath)
     systemProperty("sdkBuildDir", project(":sdk").buildDir.absolutePath)
-    systemProperty("projectInspectorBuildDir", project(":plugins:project-inspector").buildDir.absolutePath)
+    systemProperty(
+        "projectInspectorBuildDir",
+        project(":plugins:project-inspector").buildDir.absolutePath,
+    )
     systemProperty("mcpBuildDir", project(":plugins:mcp").buildDir.absolutePath)
-    systemProperty("parameterLockBuildDir", project(":plugins:parameter-lock").buildDir.absolutePath)
-    systemProperty("parameterSyncBuildDir", project(":plugins:parameter-sync").buildDir.absolutePath)
-    systemProperty("selectionBrushBuildDir", project(":plugins:selection-brush").buildDir.absolutePath)
-    systemProperty("geometricMeshLayoutBuildDir", project(":plugins:geometric-mesh-layout").buildDir.absolutePath)
+    systemProperty(
+        "parameterLockBuildDir",
+        project(":plugins:parameter-lock").buildDir.absolutePath,
+    )
+    systemProperty(
+        "parameterSyncBuildDir",
+        project(":plugins:parameter-sync").buildDir.absolutePath,
+    )
+    systemProperty(
+        "selectionBrushBuildDir",
+        project(":plugins:selection-brush").buildDir.absolutePath,
+    )
+    systemProperty(
+        "geometricMeshLayoutBuildDir",
+        project(":plugins:geometric-mesh-layout").buildDir.absolutePath,
+    )
 }
 
 /*
@@ -66,22 +81,27 @@ tasks.test {
  * (record digests, selector matrices, pack provenance) and previously only ran
  * under checkCompletedCommit.
  */
-val admissionUnitTests by tasks.registering(Test::class) {
-    group = "verification"
-    description = "Runs the offline static verification record and draft mapping pack repository tests."
-    testClassesDirs = sourceSets.test.get().output.classesDirs
-    classpath = sourceSets.test.get().runtimeClasspath
-    useJUnitPlatform()
-    maxParallelForks = 1
-    systemProperty("projectRoot", rootProject.projectDir.absolutePath)
-    systemProperty("sdkBuildDir", project(":sdk").buildDir.absolutePath)
-    systemProperty("projectInspectorBuildDir", project(":plugins:project-inspector").buildDir.absolutePath)
-    systemProperty("mcpBuildDir", project(":plugins:mcp").buildDir.absolutePath)
-    filter {
-        includeTestsMatching("dev.turboism.tests.mapping.*")
-        isFailOnNoMatchingTests = true
+val admissionUnitTests by
+    tasks.registering(Test::class) {
+        group = "verification"
+        description =
+            "Runs the offline static verification record and draft mapping pack repository tests."
+        testClassesDirs = sourceSets.test.get().output.classesDirs
+        classpath = sourceSets.test.get().runtimeClasspath
+        useJUnitPlatform()
+        maxParallelForks = 1
+        systemProperty("projectRoot", rootProject.projectDir.absolutePath)
+        systemProperty("sdkBuildDir", project(":sdk").buildDir.absolutePath)
+        systemProperty(
+            "projectInspectorBuildDir",
+            project(":plugins:project-inspector").buildDir.absolutePath,
+        )
+        systemProperty("mcpBuildDir", project(":plugins:mcp").buildDir.absolutePath)
+        filter {
+            includeTestsMatching("dev.turboism.tests.mapping.*")
+            isFailOnNoMatchingTests = true
+        }
     }
-}
 
 tasks.register<Test>("previewPluginRuntimeTest") {
     group = "verification"
@@ -93,7 +113,10 @@ tasks.register<Test>("previewPluginRuntimeTest") {
     useJUnitPlatform()
     maxParallelForks = 1
     systemProperty("java.awt.headless", "true")
-    systemProperty("projectInspectorBuildDir", project(":plugins:project-inspector").buildDir.absolutePath)
+    systemProperty(
+        "projectInspectorBuildDir",
+        project(":plugins:project-inspector").buildDir.absolutePath,
+    )
     systemProperty("mcpBuildDir", project(":plugins:mcp").buildDir.absolutePath)
     filter {
         includeTestsMatching("dev.turboism.tests.preview.LocalPluginRuntimeIntegrationTest")
@@ -103,21 +126,26 @@ tasks.register<Test>("previewPluginRuntimeTest") {
     }
 }
 
-val asyncHostReadPreviewIntegrationTest by tasks.registering(Test::class) {
-    group = "verification"
-    description = "Verifies Project Inspector production wiring and lifecycle through the local plugin runtime."
-    dependsOn(":plugins:project-inspector:jar")
-    testClassesDirs = sourceSets.test.get().output.classesDirs
-    classpath = sourceSets.test.get().runtimeClasspath
-    useJUnitPlatform()
-    maxParallelForks = 1
-    systemProperty("java.awt.headless", "true")
-    systemProperty("projectInspectorBuildDir", project(":plugins:project-inspector").buildDir.absolutePath)
-    filter {
-        includeTestsMatching("dev.turboism.tests.preview.LocalPluginRuntimeIntegrationTest")
-        isFailOnNoMatchingTests = true
+val asyncHostReadPreviewIntegrationTest by
+    tasks.registering(Test::class) {
+        group = "verification"
+        description =
+            "Verifies Project Inspector production wiring and lifecycle through the local plugin runtime."
+        dependsOn(":plugins:project-inspector:jar")
+        testClassesDirs = sourceSets.test.get().output.classesDirs
+        classpath = sourceSets.test.get().runtimeClasspath
+        useJUnitPlatform()
+        maxParallelForks = 1
+        systemProperty("java.awt.headless", "true")
+        systemProperty(
+            "projectInspectorBuildDir",
+            project(":plugins:project-inspector").buildDir.absolutePath,
+        )
+        filter {
+            includeTestsMatching("dev.turboism.tests.preview.LocalPluginRuntimeIntegrationTest")
+            isFailOnNoMatchingTests = true
+        }
     }
-}
 
 tasks.register<Test>("pluginInspectionMutationTest") {
     group = "verification"
@@ -126,7 +154,9 @@ tasks.register<Test>("pluginInspectionMutationTest") {
     classpath = sourceSets.test.get().runtimeClasspath
     useJUnitPlatform()
     filter {
-        includeTestsMatching("dev.turboism.tests.distribution.PluginStrictZipMutationIntegrationTest")
+        includeTestsMatching(
+            "dev.turboism.tests.distribution.PluginStrictZipMutationIntegrationTest"
+        )
         isFailOnNoMatchingTests = true
     }
 }
@@ -161,7 +191,7 @@ tasks.register<org.gradle.api.tasks.Exec>("hostValidationScriptContractTest") {
         rootProject.file("scripts/preview/launch-cubism-host-locale-validation-52.sh"),
         rootProject.file("scripts/preview/launch-cubism-host-locale-validation-53.sh"),
         rootProject.file("scripts/preview/host-locale-environment-language-hook.sh"),
-        rootProject.file("scripts/preview/host-locale-validation-contract.sh")
+        rootProject.file("scripts/preview/host-locale-validation-contract.sh"),
     )
     commandLine("bash", "scripts/preview/host-locale-validation-contract.sh")
 }

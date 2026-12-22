@@ -5,71 +5,57 @@
   "name": "Protected Export",
   "version": "0.68.5",
   "description": "Optional protected runtime-model export: works on a task-owned copy, flattens Warp/Rotation deformers, obfuscates identities, merges compatible ArtMeshes, scrambles texture atlases, embeds dual-channel invisible forensic watermarks, validates the staged output, then publishes atomically. Includes an offline watermark inspector.",
-  "entrypoints": [
-    "dev.turboism.plugin.protectedexport.ProtectedExportPlugin"
-  ],
+  "entrypoints": [ "dev.turboism.plugin.protectedexport.ProtectedExportPlugin" ],
   "turboismApi": "[0.70.0,)",
-  "authors": [
-    { "name": "Turboism Contributors" }
-  ],
+  "authors": [ {
+    "name": "Turboism Contributors"
+  } ],
   "license": "Project License",
   "website": "https://turboism.dev",
-  "resources": [],
+  "resources": [ ],
   "i18n": {
     "baseName": "META-INF/turboism/i18n/messages",
-    "locales": ["en", "ja", "ko", "zh-Hans", "zh-Hant"]
+    "locales": [ "en", "ja", "ko", "zh-Hans", "zh-Hant" ]
   },
-  "dependencies": [],
-  "permissions": [
-    {
-      "id": "turboism.cubism.model.read",
-      "scope": "application",
-      "reason": "Read the active Cubism model for protected-export preflight and the runtime orchestration's model census; the authoring document is never written."
-    },
-    {
-      "id": "turboism.config.plugin.read",
-      "scope": "application",
-      "reason": "Read saved protected-export hardening and forensic watermark settings."
-    },
-    {
-      "id": "turboism.config.plugin.write",
-      "scope": "application",
-      "reason": "Persist user-configured protected-export hardening and forensic watermark settings."
-    },
-    {
-      "id": "turboism.ui.settings.contribute",
-      "scope": "application",
-      "reason": "Expose hardening toggles, deformer mode, allowlists, and watermark controls in Plugin Settings."
-    },
-    {
-      "id": "turboism.action.register",
-      "scope": "application",
-      "reason": "Register the read-only forensic watermark inspection action."
-    },
-    {
-      "id": "turboism.ui.menu.contribute",
-      "scope": "application",
-      "reason": "Expose the forensic watermark inspection action in the Turboism menu."
-    },
-    {
-      "id": "turboism.ui.file-chooser.request",
-      "scope": "application",
-      "reason": "Prompt the user to select an exported .moc3, .png, or .zip file for read-only watermark inspection."
-    },
-    {
-      "id": "turboism.file.read",
-      "scope": "application",
-      "reason": "Read the user-selected .moc3, .png, or .zip file to inspect embedded forensic watermarks."
-    },
-    {
-      "id": "turboism.ui.dialog.contribute",
-      "scope": "application",
-      "reason": "Display the forensic watermark inspection result dialog."
-    }
-  ],
-  "capabilities": [
-    "cubism.export.protected"
-  ],
+  "dependencies": [ ],
+  "permissions": [ {
+    "id": "turboism.cubism.model.read",
+    "scope": "application",
+    "reason": "Read the active Cubism model for protected-export preflight and the runtime orchestration's model census; the authoring document is never written."
+  }, {
+    "id": "turboism.config.plugin.read",
+    "scope": "application",
+    "reason": "Read saved protected-export hardening and forensic watermark settings."
+  }, {
+    "id": "turboism.config.plugin.write",
+    "scope": "application",
+    "reason": "Persist user-configured protected-export hardening and forensic watermark settings."
+  }, {
+    "id": "turboism.ui.settings.contribute",
+    "scope": "application",
+    "reason": "Expose hardening toggles, deformer mode, allowlists, and watermark controls in Plugin Settings."
+  }, {
+    "id": "turboism.action.register",
+    "scope": "application",
+    "reason": "Register the read-only forensic watermark inspection action."
+  }, {
+    "id": "turboism.ui.menu.contribute",
+    "scope": "application",
+    "reason": "Expose the forensic watermark inspection action in the Turboism menu."
+  }, {
+    "id": "turboism.ui.file-chooser.request",
+    "scope": "application",
+    "reason": "Prompt the user to select an exported .moc3, .png, or .zip file for read-only watermark inspection."
+  }, {
+    "id": "turboism.file.read",
+    "scope": "application",
+    "reason": "Read the user-selected .moc3, .png, or .zip file to inspect embedded forensic watermarks."
+  }, {
+    "id": "turboism.ui.dialog.contribute",
+    "scope": "application",
+    "reason": "Display the forensic watermark inspection result dialog."
+  } ],
+  "capabilities": [ "cubism.export.protected" ],
   "environment": {
     "requiresCubism": true,
     "ui": "none"
@@ -77,10 +63,6 @@
   "lifecycle": {
     "hotReload": true
   },
-  "tags": [
-    "export",
-    "protected",
-    "candidate"
-  ],
+  "tags": [ "export", "protected", "candidate" ],
   "category": "workflow"
 }

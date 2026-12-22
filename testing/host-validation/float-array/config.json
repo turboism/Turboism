@@ -4,10 +4,14 @@
   "worktreeId": "native-float-array-validation",
   "safeMode": false,
   "logLevel": "INFO",
-  "pluginDirs": ["plugins"],
+  "pluginDirs": [ "plugins" ],
   "hooks": {
-    "disabledIds": [],
-    "denylistedClasses": [],
-    "startup": {"skipUpdateCheck": true, "skipSplash": true, "skipInformation": true}
+    "disabledIds": [ ],
+    "denylistedClasses": [ ],
+    "startup": {
+      "skipUpdateCheck": true,
+      "skipSplash": true,
+      "skipInformation": true
+    }
   }
 }

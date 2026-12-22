@@ -1,11 +1,5 @@
 {
-  "default": [
-    "com/live2d/cubism/doc/model/extension/meshGenerator/ui/AutoMeshGenerate_DialogType$AutoGenerateMeshPanel",
-    "com/live2d/cubism/doc/model/extension/meshGenerator/ui/AutoMeshGenerate_PopupType$AutoGenerateMeshDialog",
-    "com/live2d/cubism/doc/model/extension/meshGenerator/ui/AutoMeshGenerate_PopupType_InMeshEditor$AutoGenerateMeshDialog",
-    "com/live2d/cubism/view/palette/tool/toolMode/meshEditor/AutoMeshUtil",
-    "com/live2d/cubism/view/palette/tool/toolMode/meshEditor/AutoMeshUtil_InMeshEditor"
-  ],
+  "default": [ "com/live2d/cubism/doc/model/extension/meshGenerator/ui/AutoMeshGenerate_DialogType$AutoGenerateMeshPanel", "com/live2d/cubism/doc/model/extension/meshGenerator/ui/AutoMeshGenerate_PopupType$AutoGenerateMeshDialog", "com/live2d/cubism/doc/model/extension/meshGenerator/ui/AutoMeshGenerate_PopupType_InMeshEditor$AutoGenerateMeshDialog", "com/live2d/cubism/view/palette/tool/toolMode/meshEditor/AutoMeshUtil", "com/live2d/cubism/view/palette/tool/toolMode/meshEditor/AutoMeshUtil_InMeshEditor" ],
   "values": {
     "default": {
       "funnelOwner": "com/live2d/cubism/view/palette/tool/toolMode/meshEditor/AutoMeshUtil",

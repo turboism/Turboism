@@ -93,90 +93,68 @@
       "appearanceAuxSettings": true
     }
   },
-  "targets": [
-    {
-      "version": "5.0.00",
-      "profile": "p1"
-    },
-    {
-      "version": "5.0.01",
-      "profile": "p1"
-    },
-    {
-      "version": "5.0.02",
-      "profile": "p1"
-    },
-    {
-      "version": "5.0.03",
-      "profile": "p2"
-    },
-    {
-      "version": "5.0.04",
-      "profile": "p2"
-    },
-    {
-      "version": "5.0.05",
-      "profile": "p2"
-    },
-    {
-      "version": "5.0.06",
-      "profile": "p3"
-    },
-    {
-      "version": "5.1.00",
-      "profile": "p4"
-    },
-    {
-      "version": "5.1.01",
-      "profile": "p4"
-    },
-    {
-      "version": "5.1.02",
-      "profile": "p4"
-    },
-    {
-      "version": "5.1.03",
-      "profile": "p4"
-    },
-    {
-      "version": "5.2.00",
-      "profile": "p5"
-    },
-    {
-      "version": "5.2.01",
-      "profile": "p5"
-    },
-    {
-      "version": "5.2.02",
-      "profile": "p5"
-    },
-    {
-      "version": "5.2.03",
-      "profile": "p6"
-    },
-    {
-      "version": "5.3.00",
-      "profile": "p7"
-    },
-    {
-      "version": "5.3.01",
-      "profile": "p7"
-    },
-    {
-      "version": "5.3.02",
-      "profile": "p7"
-    },
-    {
-      "version": "5.3.03",
-      "profile": "p8"
-    },
-    {
-      "version": "5.3.04",
-      "profile": "p9"
-    },
-    {
-      "version": "5.3.05",
-      "profile": "p9"
-    }
-  ]
+  "targets": [ {
+    "version": "5.0.00",
+    "profile": "p1"
+  }, {
+    "version": "5.0.01",
+    "profile": "p1"
+  }, {
+    "version": "5.0.02",
+    "profile": "p1"
+  }, {
+    "version": "5.0.03",
+    "profile": "p2"
+  }, {
+    "version": "5.0.04",
+    "profile": "p2"
+  }, {
+    "version": "5.0.05",
+    "profile": "p2"
+  }, {
+    "version": "5.0.06",
+    "profile": "p3"
+  }, {
+    "version": "5.1.00",
+    "profile": "p4"
+  }, {
+    "version": "5.1.01",
+    "profile": "p4"
+  }, {
+    "version": "5.1.02",
+    "profile": "p4"
+  }, {
+    "version": "5.1.03",
+    "profile": "p4"
+  }, {
+    "version": "5.2.00",
+    "profile": "p5"
+  }, {
+    "version": "5.2.01",
+    "profile": "p5"
+  }, {
+    "version": "5.2.02",
+    "profile": "p5"
+  }, {
+    "version": "5.2.03",
+    "profile": "p6"
+  }, {
+    "version": "5.3.00",
+    "profile": "p7"
+  }, {
+    "version": "5.3.01",
+    "profile": "p7"
+  }, {
+    "version": "5.3.02",
+    "profile": "p7"
+  }, {
+    "version": "5.3.03",
+    "profile": "p8"
+  }, {
+    "version": "5.3.04",
+    "profile": "p9"
+  }, {
+    "version": "5.3.05",
+    "profile": "p9"
+  } ]
 }

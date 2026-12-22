@@ -1,16 +1,6 @@
 {
   "schemaVersion": 1,
-  "runs": [
-    "native-r1",
-    "legacy-r1",
-    "direct-r1",
-    "direct-r2",
-    "native-r2",
-    "legacy-r2",
-    "legacy-r3",
-    "direct-r3",
-    "native-r3"
-  ],
+  "runs": [ "native-r1", "legacy-r1", "direct-r1", "direct-r2", "native-r2", "legacy-r2", "legacy-r3", "direct-r3", "native-r3" ],
   "medians": {
     "native": {
       "loadSeconds": 44.9251271,

@@ -15,14 +15,8 @@
     "atlas-image-shadow": {
       "description": "T040 fixed shadow capture. Under 5303 the wrapper drives the reviewed Circle100/heavy fixture through the texture-editor OK path with the T039 freeze; under 5203 it drives the reviewed opacity52 fixture through the identical scene without T039 (the shadow agent targets 5303-only bytes). The layout scale comes from an allowlisted run-label suffix (default 40% below the host's 0.45 kernel threshold, -scale60 for the control); no save/export/performance measurement.",
       "command": "scripts/preview/run-atlas-image-shadow-host-validation.sh",
-      "versions": [
-        "5303",
-        "5203"
-      ],
-      "arguments": [
-        "{version}",
-        "{runLabel}"
-      ],
+      "versions": [ "5303", "5203" ],
+      "arguments": [ "{version}", "{runLabel}" ],
       "resources": {
         "host-slot": 1,
         "display-input": 1

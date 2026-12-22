@@ -34,8 +34,7 @@ public final class PluginClassReferences {
 
     private static final byte[] CUBISM_DOTTED_NEEDLE = "com.live2d.".getBytes(StandardCharsets.UTF_8);
 
-    private PluginClassReferences() {
-    }
+    private PluginClassReferences() {}
 
     /**
      * Every forbidden reference in one compiled class file.
@@ -66,8 +65,7 @@ public final class PluginClassReferences {
             }
             offset = indexOfNeedle(bytes, DOTTED_NEEDLE, offset + DOTTED_NEEDLE.length);
         }
-        if (indexOfNeedle(bytes, CUBISM_BINARY_NEEDLE, 0) >= 0
-                || indexOfNeedle(bytes, CUBISM_DOTTED_NEEDLE, 0) >= 0) {
+        if (indexOfNeedle(bytes, CUBISM_BINARY_NEEDLE, 0) >= 0 || indexOfNeedle(bytes, CUBISM_DOTTED_NEEDLE, 0) >= 0) {
             violations.add("Plugin class " + relativePath + " references forbidden Cubism internals (com.live2d)");
         }
         return violations;

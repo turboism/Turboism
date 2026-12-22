@@ -31,8 +31,8 @@ public final class DistanceField {
             throw new IllegalArgumentException("Mask dimensions do not match array length");
         }
         final int cells = width * height;
-        final double unset = SENTINEL_MULTIPLIER
-                * ((double) width * width + (double) height * height + INFINITY_PADDING);
+        final double unset =
+                SENTINEL_MULTIPLIER * ((double) width * width + (double) height * height + INFINITY_PADDING);
         final double[] squared = new double[cells];
         boolean anyTrue = false;
         for (int i = 0; i < cells; i++) {

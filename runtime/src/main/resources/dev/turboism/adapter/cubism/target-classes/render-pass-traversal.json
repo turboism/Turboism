@@ -1,26 +1,12 @@
 {
-  "default": [
-    "com/live2d/graphics3d/rendering/d"
-  ],
+  "default": [ "com/live2d/graphics3d/rendering/d" ],
   "overrides": {
-    "5.3.00": [
-      "com/live2d/graphics3d/rendering/e"
-    ],
-    "5.3.01": [
-      "com/live2d/graphics3d/rendering/e"
-    ],
-    "5.3.02": [
-      "com/live2d/graphics3d/rendering/e"
-    ],
-    "5.3.03": [
-      "com/live2d/graphics3d/rendering/e"
-    ],
-    "5.3.04": [
-      "com/live2d/graphics3d/rendering/e"
-    ],
-    "5.3.05": [
-      "com/live2d/graphics3d/rendering/e"
-    ]
+    "5.3.00": [ "com/live2d/graphics3d/rendering/e" ],
+    "5.3.01": [ "com/live2d/graphics3d/rendering/e" ],
+    "5.3.02": [ "com/live2d/graphics3d/rendering/e" ],
+    "5.3.03": [ "com/live2d/graphics3d/rendering/e" ],
+    "5.3.04": [ "com/live2d/graphics3d/rendering/e" ],
+    "5.3.05": [ "com/live2d/graphics3d/rendering/e" ]
   },
   "values": {
     "default": {

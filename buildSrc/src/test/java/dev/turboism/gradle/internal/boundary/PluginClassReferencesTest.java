@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Set;
-
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -33,7 +32,10 @@ class PluginClassReferencesTest {
         assertEquals(
                 List.of(),
                 PluginClassReferences.scan(
-                        CLASS, bytes("dev/turboism/sdk/Plugin dev/turboism/plugin/Fixture"), FORBIDDEN_DOTTED, ALLOWED));
+                        CLASS,
+                        bytes("dev/turboism/sdk/Plugin dev/turboism/plugin/Fixture"),
+                        FORBIDDEN_DOTTED,
+                        ALLOWED));
     }
 
     @Test

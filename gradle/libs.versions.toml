@@ -1,6 +1,7 @@
 [versions]
 errorprone = "2.42.0"
 palantirJavaFormat = "2.97.0"
+ktfmt = "0.63"
 spotless = "8.9.0"
 junit = "5.10.3"
 izpack = "5.2.6"

@@ -1,14 +1,8 @@
 {
   "cohorts": {
     "large-screen": {
-      "controls": [
-        "control-c1",
-        "control-c2"
-      ],
-      "candidates": [
-        "large-r1",
-        "large-r2"
-      ],
+      "controls": [ "control-c1", "control-c2" ],
+      "candidates": [ "large-r1", "large-r2" ],
       "controlMedian": {
         "loadSeconds": 40.77441775,
         "cpuSeconds": 32.5078125,
@@ -33,14 +27,8 @@
       }
     },
     "large-confirm": {
-      "controls": [
-        "control-h1",
-        "control-h2"
-      ],
-      "candidates": [
-        "large-r3",
-        "large-r4"
-      ],
+      "controls": [ "control-h1", "control-h2" ],
+      "candidates": [ "large-r3", "large-r4" ],
       "controlMedian": {
         "loadSeconds": 42.8768606,
         "cpuSeconds": 35.59375,
@@ -65,14 +53,8 @@
       }
     },
     "png-screen": {
-      "controls": [
-        "control-c2",
-        "control-c3"
-      ],
-      "candidates": [
-        "png-r1",
-        "png-r2"
-      ],
+      "controls": [ "control-c2", "control-c3" ],
+      "candidates": [ "png-r1", "png-r2" ],
       "controlMedian": {
         "loadSeconds": 40.23583015,
         "cpuSeconds": 32.328125,
@@ -97,14 +79,8 @@
       }
     },
     "archive-screen": {
-      "controls": [
-        "control-c3",
-        "control-c4"
-      ],
-      "candidates": [
-        "archive-r1",
-        "archive-r2"
-      ],
+      "controls": [ "control-c3", "control-c4" ],
+      "candidates": [ "archive-r1", "archive-r2" ],
       "controlMedian": {
         "loadSeconds": 41.64135795,
         "cpuSeconds": 34.0390625,
@@ -129,14 +105,8 @@
       }
     },
     "warp-screen": {
-      "controls": [
-        "control-c4",
-        "control-c5"
-      ],
-      "candidates": [
-        "warp-r1",
-        "warp-r2"
-      ],
+      "controls": [ "control-c4", "control-c5" ],
+      "candidates": [ "warp-r1", "warp-r2" ],
       "controlMedian": {
         "loadSeconds": 43.0480078,
         "cpuSeconds": 34.984375,
@@ -161,14 +131,8 @@
       }
     },
     "float-screen": {
-      "controls": [
-        "control-g1",
-        "control-g2"
-      ],
-      "candidates": [
-        "float-r1",
-        "float-r2"
-      ],
+      "controls": [ "control-g1", "control-g2" ],
+      "candidates": [ "float-r1", "float-r2" ],
       "controlMedian": {
         "loadSeconds": 42.378444099999996,
         "cpuSeconds": 36.578125,

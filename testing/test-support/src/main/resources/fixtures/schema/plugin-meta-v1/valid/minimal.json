@@ -9,22 +9,18 @@
     "plugin": "dev.turboism.plugin.demo.DemoPlugin"
   },
   "turboismApi": "[0.67.0,1.0.0)",
-  "authors": [
-    {
-      "name": "Turboism Contributors"
-    }
-  ],
+  "authors": [ {
+    "name": "Turboism Contributors"
+  } ],
   "license": "Project License",
   "homepage": "https://turboism.dev",
-  "dependencies": [],
-  "permissions": [
-    {
-      "id": "turboism.ui.menu.contribute",
-      "scope": "application",
-      "reason": "Adds a demo menu item."
-    }
-  ],
-  "capabilities": [],
+  "dependencies": [ ],
+  "permissions": [ {
+    "id": "turboism.ui.menu.contribute",
+    "scope": "application",
+    "reason": "Adds a demo menu item."
+  } ],
+  "capabilities": [ ],
   "environment": {
     "requiresCubism": false,
     "ui": "none"

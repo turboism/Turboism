@@ -1,89 +1,19 @@
 {
-  "default": [
-    "com/live2d/cubism/view/palette/parameter/m",
-    "com/live2d/cubism/doc/model/morphTarget/Y$f",
-    "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTargetSet",
-    "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget"
-  ],
+  "default": [ "com/live2d/cubism/view/palette/parameter/m", "com/live2d/cubism/doc/model/morphTarget/Y$f", "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTargetSet", "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget" ],
   "overrides": {
-    "5.0.00": [
-      "com/live2d/cubism/view/palette/parameter/k",
-      "com/live2d/cubism/doc/model/morphTarget/Y$f",
-      "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTargetSet",
-      "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget"
-    ],
-    "5.0.01": [
-      "com/live2d/cubism/view/palette/parameter/k",
-      "com/live2d/cubism/doc/model/morphTarget/Y$f",
-      "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTargetSet",
-      "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget"
-    ],
-    "5.0.02": [
-      "com/live2d/cubism/view/palette/parameter/k",
-      "com/live2d/cubism/doc/model/morphTarget/Y$f",
-      "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTargetSet",
-      "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget"
-    ],
-    "5.2.00": [
-      "com/live2d/cubism/view/palette/parameter/s",
-      "com/live2d/cubism/doc/model/morphTarget/Y$f",
-      "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTargetSet",
-      "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget"
-    ],
-    "5.2.01": [
-      "com/live2d/cubism/view/palette/parameter/s",
-      "com/live2d/cubism/doc/model/morphTarget/Y$f",
-      "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTargetSet",
-      "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget"
-    ],
-    "5.2.02": [
-      "com/live2d/cubism/view/palette/parameter/s",
-      "com/live2d/cubism/doc/model/morphTarget/Y$f",
-      "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTargetSet",
-      "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget"
-    ],
-    "5.2.03": [
-      "com/live2d/cubism/view/palette/parameter/s",
-      "com/live2d/cubism/doc/model/morphTarget/Y$f",
-      "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTargetSet",
-      "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget"
-    ],
-    "5.3.00": [
-      "com/live2d/cubism/view/palette/parameter/s",
-      "com/live2d/cubism/doc/model/morphTarget/ab$h",
-      "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTargetSet",
-      "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget"
-    ],
-    "5.3.01": [
-      "com/live2d/cubism/view/palette/parameter/s",
-      "com/live2d/cubism/doc/model/morphTarget/ab$h",
-      "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTargetSet",
-      "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget"
-    ],
-    "5.3.02": [
-      "com/live2d/cubism/view/palette/parameter/s",
-      "com/live2d/cubism/doc/model/morphTarget/ab$h",
-      "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTargetSet",
-      "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget"
-    ],
-    "5.3.03": [
-      "com/live2d/cubism/view/palette/parameter/s",
-      "com/live2d/cubism/doc/model/morphTarget/ab$h",
-      "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTargetSet",
-      "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget"
-    ],
-    "5.3.04": [
-      "com/live2d/cubism/view/palette/parameter/s",
-      "com/live2d/cubism/doc/model/morphTarget/ag$h",
-      "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTargetSet",
-      "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget"
-    ],
-    "5.3.05": [
-      "com/live2d/cubism/view/palette/parameter/s",
-      "com/live2d/cubism/doc/model/morphTarget/ag$h",
-      "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTargetSet",
-      "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget"
-    ]
+    "5.0.00": [ "com/live2d/cubism/view/palette/parameter/k", "com/live2d/cubism/doc/model/morphTarget/Y$f", "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTargetSet", "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget" ],
+    "5.0.01": [ "com/live2d/cubism/view/palette/parameter/k", "com/live2d/cubism/doc/model/morphTarget/Y$f", "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTargetSet", "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget" ],
+    "5.0.02": [ "com/live2d/cubism/view/palette/parameter/k", "com/live2d/cubism/doc/model/morphTarget/Y$f", "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTargetSet", "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget" ],
+    "5.2.00": [ "com/live2d/cubism/view/palette/parameter/s", "com/live2d/cubism/doc/model/morphTarget/Y$f", "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTargetSet", "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget" ],
+    "5.2.01": [ "com/live2d/cubism/view/palette/parameter/s", "com/live2d/cubism/doc/model/morphTarget/Y$f", "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTargetSet", "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget" ],
+    "5.2.02": [ "com/live2d/cubism/view/palette/parameter/s", "com/live2d/cubism/doc/model/morphTarget/Y$f", "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTargetSet", "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget" ],
+    "5.2.03": [ "com/live2d/cubism/view/palette/parameter/s", "com/live2d/cubism/doc/model/morphTarget/Y$f", "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTargetSet", "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget" ],
+    "5.3.00": [ "com/live2d/cubism/view/palette/parameter/s", "com/live2d/cubism/doc/model/morphTarget/ab$h", "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTargetSet", "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget" ],
+    "5.3.01": [ "com/live2d/cubism/view/palette/parameter/s", "com/live2d/cubism/doc/model/morphTarget/ab$h", "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTargetSet", "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget" ],
+    "5.3.02": [ "com/live2d/cubism/view/palette/parameter/s", "com/live2d/cubism/doc/model/morphTarget/ab$h", "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTargetSet", "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget" ],
+    "5.3.03": [ "com/live2d/cubism/view/palette/parameter/s", "com/live2d/cubism/doc/model/morphTarget/ab$h", "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTargetSet", "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget" ],
+    "5.3.04": [ "com/live2d/cubism/view/palette/parameter/s", "com/live2d/cubism/doc/model/morphTarget/ag$h", "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTargetSet", "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget" ],
+    "5.3.05": [ "com/live2d/cubism/view/palette/parameter/s", "com/live2d/cubism/doc/model/morphTarget/ag$h", "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTargetSet", "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget" ]
   },
   "values": {
     "default": {

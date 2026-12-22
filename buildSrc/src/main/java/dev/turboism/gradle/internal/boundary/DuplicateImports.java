@@ -23,8 +23,7 @@ public final class DuplicateImports {
 
     private static final Pattern IMPORT = Pattern.compile("^\\s*import\\s+(static\\s+)?([\\w.$*]+)\\s*;\\s*$");
 
-    private DuplicateImports() {
-    }
+    private DuplicateImports() {}
 
     /**
      * The duplicate import declarations of one file.

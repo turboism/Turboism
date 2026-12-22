@@ -15,7 +15,6 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
-
 import org.gradle.api.GradleException;
 
 /**
@@ -34,8 +33,7 @@ public final class InstallerManifest {
 
     private static final Pattern PLUGIN_ENTRY = Pattern.compile("^:plugins:[a-z0-9-]+$");
 
-    private InstallerManifest() {
-    }
+    private InstallerManifest() {}
 
     /**
      * Rejects a JSON Unicode escape that is not written with ASCII hexadecimal digits, and returns
@@ -110,17 +108,16 @@ public final class InstallerManifest {
         if (!invalid.isEmpty()) {
             throw new GradleException("release-plugins.txt forbids blank/comment lines: '" + invalid.get(0) + "'");
         }
-        List<String> malformed =
-                lines.stream().filter(entry -> !PLUGIN_ENTRY.matcher(entry).matches()).toList();
+        List<String> malformed = lines.stream()
+                .filter(entry -> !PLUGIN_ENTRY.matcher(entry).matches())
+                .toList();
         if (!malformed.isEmpty()) {
             throw new GradleException("release-plugins.txt contains a non-plugin entry: '" + malformed.get(0) + "'");
         }
         Map<String, Long> counts =
                 lines.stream().collect(Collectors.groupingBy(Function.identity(), Collectors.counting()));
-        List<String> duplicates = lines.stream()
-                .filter(entry -> counts.get(entry) > 1)
-                .distinct()
-                .toList();
+        List<String> duplicates =
+                lines.stream().filter(entry -> counts.get(entry) > 1).distinct().toList();
         if (!duplicates.isEmpty()) {
             throw new GradleException("release-plugins.txt contains duplicates: '" + duplicates.get(0) + "'");
         }
