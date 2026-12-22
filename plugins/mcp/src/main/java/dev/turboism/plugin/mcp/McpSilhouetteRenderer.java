@@ -132,6 +132,19 @@ final class McpSilhouetteRenderer {
      */
     static BodyOverview renderBodyOverview(
             final CubismModel model, final Set<String> targetIds, final int maxDimension) {
+        return renderBodyOverview(snapshotBodyOverviewMeshes(model, targetIds), targetIds, maxDimension);
+    }
+
+    /**
+     * Captures copied {@link McpMeshRasterizer.RenderMesh} inputs for all visible model drawables
+     * plus any explicitly targeted drawables so body-overview rasterization can run off the EDT.
+     *
+     * @param model active Cubism model (must be read on the EDT)
+     * @param targetIds candidate target ArtMesh identifiers that must be included even when hidden
+     * @return immutable list of copied render meshes
+     */
+    static List<McpMeshRasterizer.RenderMesh> snapshotBodyOverviewMeshes(
+            final CubismModel model, final Set<String> targetIds) {
         final List<Drawable> allDrawables = model.drawables().all();
         final List<McpMeshRasterizer.RenderMesh> meshes = new ArrayList<>(allDrawables.size());
         for (int index = 0; index < allDrawables.size(); index++) {
@@ -150,6 +163,33 @@ final class McpSilhouetteRenderer {
             if (mesh != null) {
                 meshes.add(mesh);
             }
+        }
+        return List.copyOf(meshes);
+    }
+
+    /**
+     * Renders a full-body software composite from pre-copied {@link McpMeshRasterizer.RenderMesh}
+     * snapshots with vivid red bounding boxes around every target ArtMesh in {@code targetIds}.
+     *
+     * <p>Pure off-EDT compute: never touches {@link CubismModel} or {@link Drawable}.</p>
+     *
+     * @param snapshotMeshes pre-copied render meshes captured on the EDT
+     * @param targetIds highlighted target ArtMesh identifiers
+     * @param maxDimension upper bound on thumbnail width or height in pixels
+     * @return encoded overview thumbnail and normalized union bounds of highlighted targets, or
+     *     {@code null} when no mesh is renderable
+     */
+    static BodyOverview renderBodyOverview(
+            final List<McpMeshRasterizer.RenderMesh> snapshotMeshes,
+            final Set<String> targetIds,
+            final int maxDimension) {
+        final List<McpMeshRasterizer.RenderMesh> meshes = new ArrayList<>(snapshotMeshes.size());
+        for (final McpMeshRasterizer.RenderMesh mesh : snapshotMeshes) {
+            final boolean isTarget = targetIds.contains(mesh.id());
+            if (!isTarget && (!mesh.visibleInHierarchy() || mesh.opacity() <= 0.0F)) {
+                continue;
+            }
+            meshes.add(mesh);
         }
         if (meshes.isEmpty()) {
             return null;
