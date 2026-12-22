@@ -27,6 +27,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import java.util.stream.Stream;
@@ -36,6 +37,7 @@ import javax.swing.JCheckBox;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JTree;
+import javax.swing.SwingUtilities;
 import javax.swing.tree.DefaultMutableTreeNode;
 import javax.swing.tree.DefaultTreeModel;
 import javax.swing.tree.TreeCellRenderer;
@@ -149,9 +151,23 @@ class ClipMaskPickerArtifactTest {
 
             armed.set(true);
             final Object artMesh = hostLoader.newArtMeshSource();
-            final Object firstIcon = bridge.resolveIcon16(artMesh, tree);
-            assertNotNull(firstIcon, "Cache miss must immediately return placeholder CIcon");
-            assertNull(hostLoader.getArtMeshIcon16Field(artMesh), "Cache miss must not synchronously populate icon16");
+            final AtomicReference<Object> firstIconRef = new AtomicReference<>();
+            final AtomicReference<Object> immediateFieldRef = new AtomicReference<>();
+            final AtomicReference<Exception> edtFailure = new AtomicReference<>();
+            // Check the field on the EDT so async invokeLater writes cannot race before the assertion.
+            SwingUtilities.invokeAndWait(() -> {
+                try {
+                    firstIconRef.set(bridge.resolveIcon16(artMesh, tree));
+                    immediateFieldRef.set(hostLoader.getArtMeshIcon16Field(artMesh));
+                } catch (Exception failure) {
+                    edtFailure.set(failure);
+                }
+            });
+            if (edtFailure.get() != null) {
+                throw edtFailure.get();
+            }
+            assertNotNull(firstIconRef.get(), "Cache miss must immediately return placeholder CIcon");
+            assertNull(immediateFieldRef.get(), "Cache miss must not synchronously populate icon16");
 
             assertTrue(repainted.await(ASYNC_WAIT_SECONDS, TimeUnit.SECONDS), "Async thumbnail must trigger repaint");
             final Object populated = hostLoader.getArtMeshIcon16Field(artMesh);
