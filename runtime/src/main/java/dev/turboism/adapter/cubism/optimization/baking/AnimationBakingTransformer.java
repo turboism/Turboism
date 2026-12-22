@@ -186,6 +186,18 @@ public final class AnimationBakingTransformer implements ModuleClassFileTransfor
         return expectedTotalSites;
     }
 
+    /**
+     * Reports whether attested reference bytecode for {@code owner} defines rewrite-eligible methods.
+     *
+     * @param owner internal class name
+     * @return {@code true} when {@code owner} requires weaving under the bound reference contract
+     */
+    public boolean expectsRewriteFor(final String owner) {
+        final byte[] referenceBytes = references.get(owner);
+        return referenceBytes != null
+                && !expectedMethodsFor(owner, referenceBytes).isEmpty();
+    }
+
     /** Number of classes successfully transformed. */
     public int transformedClasses() {
         return transformedClasses.get();

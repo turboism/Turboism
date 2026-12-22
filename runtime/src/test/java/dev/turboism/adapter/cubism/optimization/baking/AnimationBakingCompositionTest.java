@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.baking;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -190,6 +191,52 @@ final class AnimationBakingCompositionTest {
         assertNotNull(animOnly.transform(null, loader, GROUP_OWNER, null, domain, official.get(GROUP_OWNER)));
         assertNull(dragOnly.failure());
         assertNull(animOnly.failure());
+    }
+
+    @Test
+    void expectsRewriteSkipsOptionalOwnersWithoutEligibleMethods() throws Exception {
+        final String version = "5.3.04";
+        final AnimationAccelerationTarget animTarget =
+                AnimationAccelerationTarget.forReviewedVersion(version).orElseThrow();
+        final AnimationBakingTarget bakingTarget =
+                AnimationBakingTarget.forReviewedVersion(version).orElseThrow();
+
+        final Path fakeArtifact = createFakeArtifact("cubism-real-shape.jar");
+        final ProtectionDomain domain = domainFor(fakeArtifact);
+        final ClassLoader loader = new ClassLoader(getClass().getClassLoader()) {};
+        final Map<String, byte[]> official = buildSyntheticOfficialClasses(animTarget, bakingTarget);
+        official.put(
+                AnimationBakingTarget.SCENE_INSTANCE_OWNER,
+                emptyClassBytes(AnimationBakingTarget.SCENE_INSTANCE_OWNER));
+        official.put(
+                AnimationBakingTarget.TRACK_MODEL_INSTANCE_OWNER,
+                emptyClassBytes(AnimationBakingTarget.TRACK_MODEL_INSTANCE_OWNER));
+
+        final AnimationBakingTransformer baking = new AnimationBakingTransformer(
+                loader, fakeArtifact, subset(official, bakingTarget.rewrittenOwners()), bakingTarget);
+        assertFalse(baking.expectsRewriteFor(AnimationBakingTarget.SCENE_INSTANCE_OWNER));
+        assertFalse(baking.expectsRewriteFor(AnimationBakingTarget.TRACK_MODEL_INSTANCE_OWNER));
+        assertEquals(6, baking.expectedTotalSites());
+
+        int wovenOwners = 0;
+        for (final String owner : bakingTarget.rewrittenOwners()) {
+            if (!baking.expectsRewriteFor(owner)) {
+                continue;
+            }
+            assertNotNull(baking.transform(null, loader, owner, null, domain, official.get(owner)), owner);
+            assertEquals(1, baking.matchesFor(owner), owner);
+            wovenOwners++;
+        }
+        assertEquals(5, wovenOwners);
+        assertNull(baking.failure());
+        assertEquals(baking.expectedTotalSites(), baking.transformedSites());
+    }
+
+    private static byte[] emptyClassBytes(final String owner) {
+        final ClassWriter writer = new ClassWriter(0);
+        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL, owner, null, "java/lang/Object", null);
+        writer.visitEnd();
+        return writer.toByteArray();
     }
 
     @Test

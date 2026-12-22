@@ -261,6 +261,16 @@ class BootstrapReceiptStaticContractTest(unittest.TestCase):
         self.assertIn('!define INITIALIZE_RECEIPT_SWITCH "-RefreshReceipt"', nsi)
         self.assertIn('!define INITIALIZE_RECEIPT_SWITCH "-SkipReceipt"', nsi)
 
+    def test_windows_ps1_with_non_ascii_carries_utf8_bom(self):
+        """Windows PowerShell 5.1 misparses non-ASCII UTF-8 scripts without a BOM on CJK locales."""
+        installer_dir = ROOT / "packaging/windows-installer"
+        missing_bom = []
+        for script in sorted(installer_dir.glob("*.ps1")):
+            raw = script.read_bytes()
+            if any(byte > 127 for byte in raw) and not raw.startswith(b"\xef\xbb\xbf"):
+                missing_bom.append(script.name)
+        self.assertEqual(missing_bom, [], f"Non-ASCII .ps1 files must include a UTF-8 BOM: {missing_bom}")
+
     def test_zip_builder_embeds_bootstrap_receipt_when_provided(self):
         """Point 1 & 4 (Cross-platform): ZIP builder includes bootstrap/manifest.json and .sig when directory is passed."""
         assemble_text = (ROOT / "packaging/windows-installer/assemble-release.sh").read_text(encoding="utf-8")

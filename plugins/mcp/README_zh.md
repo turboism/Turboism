@@ -309,6 +309,7 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.cubism.parameter.read` | `application` | 为工具面声明参数读取意图；实际参数读取在运行时由上方的模型读取权限强制执行。 |
 | `turboism.cubism.project.read` | `application` | 读取活动项目、工作区、布局和主题状态。 |
 | `turboism.cubism.model.write` | `application` | 应用类型化的模型、参数、绑定、历史记录和模型设置写入。 |
+| `turboism.cubism.edit` | `application` | 执行通过 MCP 请求的原生 Undo 封装变形路径与蒙皮编辑写入。 |
 | `turboism.ui.file-chooser.request` | `application` | 在签发会话内文件授权前，通过文件选择器请求用户批准。 |
 | `turboism.file.read` | `application` | 在发布 loopback 端点前校验 MCP 连接文件元数据（存在性、所有者、符号链接检查）。 |
 | `turboism.file.write` | `application` | 允许直接 Editor `SAVE` 命令，并向 MCP 状态目录写入仅属主可读的 loopback 连接文件。 |
