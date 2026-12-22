@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.editor;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import java.lang.reflect.Method;
 import java.util.List;
 
@@ -13,6 +14,8 @@ final class ExtendedInterpolationSync {
 
     private static final String EXTENSION_CLASS_NAME =
             "com.live2d.cubism.doc.model.interpolator.extendedInterpolation.CExtendedInterpolationExtension";
+    private static final String EXTENSIONS_ALIAS = "cubism.editor-model.parameter-controllable-source.extensions";
+    private static final String EXTENSION_CLASS_ALIAS = "cubism.editor-model.extended-interpolation.class";
     private static final String GET_EXTENSIONS_METHOD = "getExtensions";
     private static final String GET_MORPH_TARGET_SET_METHOD = "getExtendedKeyformMorphTargetSet";
     private static final String CHANGE_SETTING_METHOD = "changeSetting";
@@ -28,11 +31,36 @@ final class ExtendedInterpolationSync {
      * controllable source after its parameter bindings or key values change.
      */
     static void rebuild(final Object controllableSource) {
-        final Object extension = findExtension(controllableSource);
+        rebuild(null, controllableSource);
+    }
+
+    /**
+     * Rebuilds the extended-interpolation form structure and interpolated forms for one
+     * controllable source, consulting verified selectors when standard reflective lookup
+     * does not expose {@code getExtensions()}.
+     */
+    static void rebuild(final VerifiedMemberResolver resolver, final Object controllableSource) {
+        final Object extension = findExtension(resolver, controllableSource);
         if (extension == null) {
             return;
         }
         rebuildExtension(extension);
+    }
+
+    /**
+     * Records an extended-interpolation Undo entry into {@code groupUndo} when the target
+     * carries {@code CExtendedInterpolationExtension}.
+     */
+    static void recordUndo(
+            final VerifiedMemberResolver resolver,
+            final Object controllableSource,
+            final Object groupUndo,
+            final String label) {
+        final Object extension = findExtension(resolver, controllableSource);
+        if (extension == null) {
+            return;
+        }
+        recordExtensionUndo(extension, groupUndo, label);
     }
 
     /**
@@ -108,6 +136,30 @@ final class ExtendedInterpolationSync {
             }
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
+        }
+    }
+
+    private static Object findExtension(final VerifiedMemberResolver resolver, final Object controllableSource) {
+        final Object direct = findExtension(controllableSource);
+        if (direct != null || resolver == null || controllableSource == null) {
+            return direct;
+        }
+        try {
+            final Object result = resolver.invoke(EXTENSIONS_ALIAS, controllableSource);
+            if (!(result instanceof List<?> extensions)) {
+                return null;
+            }
+            for (final Object ext : extensions) {
+                if (ext != null
+                        && (EXTENSION_CLASS_NAME.equals(ext.getClass().getName())
+                                || resolver.isInstance(EXTENSION_CLASS_ALIAS, ext))) {
+                    return ext;
+                }
+            }
+            return null;
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            return null;
         }
     }
 

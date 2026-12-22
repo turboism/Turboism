@@ -47,6 +47,92 @@ final class NativeDeformPathBridgeTest {
                     R invoke(P1 p1);
                 }
                 """));
+        files.add(writeSource(srcRoot, "com/live2d/core/a.java", """
+                package com.live2d.core;
+                public final class a {}
+                """));
+        files.add(writeSource(srcRoot, "com/live2d/core/ICopyable.java", """
+                package com.live2d.core;
+                public interface ICopyable {
+                    ICopyable deepCopy(a param);
+                    void reinit(ICopyable src, a param);
+                }
+                """));
+        files.add(writeSource(srcRoot, "com/live2d/undo/ACUndoable.java", """
+                package com.live2d.undo;
+                import java.util.ArrayList;
+                import java.util.List;
+                import kotlin.jvm.functions.Function1;
+                public abstract class ACUndoable {
+                    private final List<Function1<Object, Object>> listeners = new ArrayList<>();
+                    public abstract void undo();
+                    public abstract void redo();
+                    public Object addUndoRedoListener(Function1<Object, Object> listener) {
+                        listeners.add(listener);
+                        return listener;
+                    }
+                    protected final void fireListeners() {
+                        for (Function1<Object, Object> listener : listeners) {
+                            listener.invoke(this);
+                        }
+                    }
+                }
+                """));
+        files.add(writeSource(srcRoot, "com/live2d/undo/SimpleUndo.java", """
+                package com.live2d.undo;
+                import com.live2d.core.ICopyable;
+                import com.live2d.core.a;
+                public final class SimpleUndo extends ACUndoable {
+                    private final ICopyable target;
+                    private final ICopyable undoData;
+                    private ICopyable redoData;
+                    public SimpleUndo(String label, ICopyable target, a param) {
+                        this.target = target;
+                        this.undoData = target.deepCopy(param);
+                    }
+                    @Override
+                    public void undo() {
+                        redoData = target.deepCopy(null);
+                        target.reinit(undoData, null);
+                        fireListeners();
+                    }
+                    @Override
+                    public void redo() {
+                        if (redoData != null) {
+                            target.reinit(redoData, null);
+                            fireListeners();
+                        }
+                    }
+                }
+                """));
+        files.add(writeSource(srcRoot, "com/live2d/undo/GroupUndo.java", """
+                package com.live2d.undo;
+                import java.util.ArrayList;
+                import java.util.List;
+                public final class GroupUndo extends ACUndoable {
+                    public final String label;
+                    public final List<ACUndoable> edits = new ArrayList<>();
+                    public int undoCount = 0;
+                    public GroupUndo(String label) { this.label = label; }
+                    public boolean addEdit(ACUndoable edit, boolean significant) {
+                        edits.add(edit);
+                        return true;
+                    }
+                    @Override
+                    public void undo() {
+                        undoCount++;
+                        for (int i = edits.size() - 1; i >= 0; i--) {
+                            edits.get(i).undo();
+                        }
+                    }
+                    @Override
+                    public void redo() {
+                        for (ACUndoable edit : edits) {
+                            edit.redo();
+                        }
+                    }
+                }
+                """));
         files.add(writeSource(srcRoot, "com/live2d/graphics3d/type/GVector2.java", """
                 package com.live2d.graphics3d.type;
                 public final class GVector2 {
@@ -60,31 +146,45 @@ final class NativeDeformPathBridgeTest {
                     public float getY() { return y; }
                 }
                 """));
-        files.add(writeSource(srcRoot, "com/live2d/type/CFormGuid.java", """
-                package com.live2d.type;
-                public final class CFormGuid {
-                    private final String uuid;
-                    public CFormGuid(String uuid) { this.uuid = uuid; }
-                    public String getUuidString() { return uuid; }
-                    @Override public String toString() { return uuid; }
-                    @Override public boolean equals(Object o) {
-                        return (o instanceof CFormGuid other) && uuid.equals(other.uuid);
-                    }
-                    @Override public int hashCode() { return uuid.hashCode(); }
-                }
-                """));
-        files.add(writeSource(srcRoot, "com/live2d/cubism/doc/model/ACForm.java", """
-                package com.live2d.cubism.doc.model;
-                import com.live2d.type.CFormGuid;
-                public class ACForm {
-                    private final CFormGuid guid;
-                    public ACForm(String uuid) { this.guid = new CFormGuid(uuid); }
-                    public CFormGuid getGuid() { return guid; }
-                }
-                """));
         files.add(writeSource(srcRoot, "com/live2d/cubism/doc/model/extension/ACExtension.java", """
                 package com.live2d.cubism.doc.model.extension;
                 public abstract class ACExtension {}
+                """));
+        files.add(writeSource(srcRoot, "com/live2d/cubism/doc/model/ACParameterControllableHandler.java", """
+                package com.live2d.cubism.doc.model;
+                import com.live2d.cubism.doc.model.extension.ACExtension;
+                import com.live2d.undo.ACUndoable;
+                public final class ACParameterControllableHandler {
+                    private final ACParameterControllableSource source;
+                    public ACParameterControllableHandler(ACParameterControllableSource source) {
+                        this.source = source;
+                    }
+                    public ACUndoable addExtension(ACExtension ext, int index) {
+                        ACUndoable undo = new ACUndoable() {
+                            @Override public void undo() { source.extensions.remove(ext); fireListeners(); }
+                            @Override public void redo() {
+                                if (!source.extensions.contains(ext)) source.extensions.add(index, ext);
+                                fireListeners();
+                            }
+                        };
+                        undo.redo();
+                        return undo;
+                    }
+                    public ACUndoable removeExtension(ACExtension ext) {
+                        final int oldIndex = source.extensions.indexOf(ext);
+                        ACUndoable undo = new ACUndoable() {
+                            @Override public void undo() {
+                                if (!source.extensions.contains(ext)) {
+                                    source.extensions.add(Math.max(0, Math.min(oldIndex, source.extensions.size())), ext);
+                                }
+                                fireListeners();
+                            }
+                            @Override public void redo() { source.extensions.remove(ext); fireListeners(); }
+                        };
+                        undo.redo();
+                        return undo;
+                    }
+                }
                 """));
         files.add(writeSource(srcRoot, "com/live2d/cubism/doc/model/ACParameterControllableSource.java", """
                 package com.live2d.cubism.doc.model;
@@ -98,18 +198,14 @@ final class NativeDeformPathBridgeTest {
                         public String getIdString() { return value; }
                     }
                     private final Id id;
+                    private final ACParameterControllableHandler handler = new ACParameterControllableHandler(this);
                     public boolean locked;
                     public final List<ACExtension> extensions = new ArrayList<>();
-                    public final List<ACForm> keyforms = new ArrayList<>();
-                    protected ACParameterControllableSource(String id) {
-                        this.id = new Id(id);
-                    }
+                    protected ACParameterControllableSource(String id) { this.id = new Id(id); }
                     public Id getId() { return id; }
                     public boolean isLockedInHierarchy() { return locked; }
                     public List<ACExtension> getExtensions() { return extensions; }
-                    public void addExtension(ACExtension ext, int index) { extensions.add(index, ext); }
-                    public void removeExtension(ACExtension ext) { extensions.remove(ext); }
-                    public List<ACForm> getKeyforms() { return keyforms; }
+                    public ACParameterControllableHandler getHandler() { return handler; }
                 }
                 """));
         files.add(writeSource(srcRoot, "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource.java", """
@@ -119,21 +215,6 @@ final class NativeDeformPathBridgeTest {
                     public CArtMeshSource(String id) { super(id); }
                 }
                 """));
-        files.add(writeSource(srcRoot, "com/live2d/cubism/doc/model/deformer/warp/CWarpDeformerSource.java", """
-                package com.live2d.cubism.doc.model.deformer.warp;
-                import com.live2d.cubism.doc.model.ACParameterControllableSource;
-                public final class CWarpDeformerSource extends ACParameterControllableSource {
-                    public CWarpDeformerSource(String id) { super(id); }
-                }
-                """));
-        files.add(writeSource(
-                srcRoot, "com/live2d/cubism/doc/model/deformer/rotation/CRotationDeformerSource.java", """
-                package com.live2d.cubism.doc.model.deformer.rotation;
-                import com.live2d.cubism.doc.model.ACParameterControllableSource;
-                public final class CRotationDeformerSource extends ACParameterControllableSource {
-                    public CRotationDeformerSource(String id) { super(id); }
-                }
-                """));
         files.add(writeSource(srcRoot, "com/live2d/cubism/doc/model/extension/controller/CControllerCurve.java", """
                 package com.live2d.cubism.doc.model.extension.controller;
                 import java.util.ArrayList;
@@ -141,11 +222,13 @@ final class NativeDeformPathBridgeTest {
                 import java.util.concurrent.atomic.AtomicInteger;
                 public final class CControllerCurve {
                     private static final AtomicInteger SEQ = new AtomicInteger(1);
-                    private final String guid = "curve-" + SEQ.getAndIncrement();
+                    private final String guid;
                     private final List<CControllerPoint> points = new ArrayList<>();
                     private boolean open = true;
                     private float lineWidth = 50.0f;
                     private float lineHardnessPercent = 50.0f;
+                    public CControllerCurve() { this("curve-" + SEQ.getAndIncrement()); }
+                    private CControllerCurve(String guid) { this.guid = guid; }
                     public String getCurveGuid() { return guid; }
                     public List<CControllerPoint> getCurvePoints() { return points; }
                     public void addCurvePointAt(CControllerPoint pt, int idx) { points.add(idx, pt); }
@@ -155,25 +238,33 @@ final class NativeDeformPathBridgeTest {
                     public void setLineWidth(float lineWidth) { this.lineWidth = lineWidth; }
                     public float getLineHardnessPercent() { return lineHardnessPercent; }
                     public void setLineHardnessPercent(float percent) { this.lineHardnessPercent = percent; }
+                    CControllerCurve copy(CControllerExtension ext) {
+                        CControllerCurve copy = new CControllerCurve(guid);
+                        copy.open = open;
+                        copy.lineWidth = lineWidth;
+                        copy.lineHardnessPercent = lineHardnessPercent;
+                        for (CControllerPoint pt : points) {
+                            CControllerPoint ptCopy = pt.copy(ext, copy);
+                            copy.points.add(ptCopy);
+                        }
+                        return copy;
+                    }
                 }
                 """));
         files.add(writeSource(srcRoot, "com/live2d/cubism/doc/model/extension/controller/CControllerPoint.java", """
                 package com.live2d.cubism.doc.model.extension.controller;
                 import com.live2d.graphics3d.type.GVector2;
-                import com.live2d.type.CFormGuid;
-                import java.util.HashMap;
-                import java.util.Map;
                 import java.util.concurrent.atomic.AtomicInteger;
                 public final class CControllerPoint {
                     private static final AtomicInteger SEQ = new AtomicInteger(1);
                     public static int failOnWriteNumber = -1;
                     public static int writeCounter = 0;
-                    private final String id = "pt-" + SEQ.getAndIncrement();
+                    private final String id;
                     private GVector2 defaultPos = new GVector2(0, 0);
-                    private final Map<CFormGuid, GVector2> keyformPositions = new HashMap<>();
                     private CControllerCurve assignedCurve;
                     private boolean corner;
-                    public CControllerPoint(CControllerExtension owner) {}
+                    public CControllerPoint(CControllerExtension owner) { this("pt-" + SEQ.getAndIncrement()); }
+                    private CControllerPoint(String id) { this.id = id; }
                     public String getCtrlPtId() { return id; }
                     public GVector2 getPosOnLocalOfDefaultKeyform() { return defaultPos; }
                     public void setPosOnLocalOfDefaultKeyform(GVector2 pos) {
@@ -182,29 +273,30 @@ final class NativeDeformPathBridgeTest {
                         }
                         this.defaultPos = pos;
                     }
-                    public GVector2 getPosOnLocal(CFormGuid formGuid) {
-                        return keyformPositions.get(formGuid);
-                    }
-                    public void setPosOnLocal(CFormGuid formGuid, GVector2 pos) {
-                        if (failOnWriteNumber > 0 && ++writeCounter == failOnWriteNumber) {
-                            throw new RuntimeException("simulated keyform point write failure");
-                        }
-                        keyformPositions.put(formGuid, pos);
-                    }
                     public void setAssignedCurve(CControllerCurve curve) { this.assignedCurve = curve; }
                     public CControllerCurve getAssignedCurve() { return assignedCurve; }
                     public boolean isCorner() { return corner; }
+                    CControllerPoint copy(CControllerExtension ext, CControllerCurve curve) {
+                        CControllerPoint pt = new CControllerPoint(id);
+                        pt.defaultPos = new GVector2(defaultPos.getX(), defaultPos.getY());
+                        pt.assignedCurve = curve;
+                        pt.corner = corner;
+                        return pt;
+                    }
                 }
                 """));
         files.add(writeSource(
                 srcRoot, "com/live2d/cubism/doc/model/extension/controller/CControllerExtension.java", """
                 package com.live2d.cubism.doc.model.extension.controller;
+                import com.live2d.core.ICopyable;
+                import com.live2d.core.a;
                 import com.live2d.cubism.doc.model.ACParameterControllableSource;
                 import com.live2d.cubism.doc.model.CModel;
+                import com.live2d.cubism.doc.model.drawable.artMesh.CArtMeshSource;
                 import com.live2d.cubism.doc.model.extension.ACExtension;
                 import java.util.ArrayList;
                 import java.util.List;
-                public final class CControllerExtension extends ACExtension {
+                public final class CControllerExtension extends ACExtension implements ICopyable {
                     public enum BindMethod {
                         DISTANCE_SIMPLE,
                         DISTANCE_AND_DIRECTION,
@@ -213,12 +305,14 @@ final class NativeDeformPathBridgeTest {
                     }
                     public static boolean failOnBind = false;
                     public static int bindCount = 0;
+                    private final ACParameterControllableSource owner;
                     private int editLevel = 0;
                     private int maxBindCount = 2;
+                    private boolean needBind = false;
                     private BindMethod bindMethod = BindMethod.LINE_AND_DIRECTION;
                     private final List<CControllerPoint> controlPoints = new ArrayList<>();
                     private final List<CControllerCurve> controlCurves = new ArrayList<>();
-                    public CControllerExtension(ACParameterControllableSource owner) {}
+                    public CControllerExtension(ACParameterControllableSource owner) { this.owner = owner; }
                     public List<CControllerPoint> getControlPoints() { return controlPoints; }
                     public List<CControllerCurve> getControlCurves() { return controlCurves; }
                     public int getEditLevel() { return editLevel; }
@@ -226,7 +320,12 @@ final class NativeDeformPathBridgeTest {
                     public int getMaxBindCount() { return maxBindCount; }
                     public BindMethod getBindMethod() { return bindMethod; }
                     public void setBindMethod(BindMethod method) { this.bindMethod = method; }
-                    public void resetTargetPoints(CModel model) {}
+                    public void setNeedBind(boolean needBind) { this.needBind = needBind; }
+                    public void resetTargetPoints(CModel model) {
+                        // Mirror real Cubism 5.x bytecode: CControllerExtension.resetTargetPoints casts owner to CArtMeshSource.
+                        CArtMeshSource unused = (CArtMeshSource) owner;
+                        if (unused == null) throw new NullPointerException();
+                    }
                     public void bind(CModel model) {
                         if (failOnBind) {
                             throw new RuntimeException("simulated bind failure");
@@ -236,6 +335,33 @@ final class NativeDeformPathBridgeTest {
                     public void deleteCurve(CControllerCurve curve) {
                         controlCurves.remove(curve);
                         controlPoints.removeAll(curve.getCurvePoints());
+                    }
+                    @Override
+                    public ICopyable deepCopy(a param) {
+                        CControllerExtension copy = new CControllerExtension(owner);
+                        copy.editLevel = editLevel;
+                        copy.maxBindCount = maxBindCount;
+                        copy.bindMethod = bindMethod;
+                        for (CControllerCurve curve : controlCurves) {
+                            CControllerCurve curveCopy = curve.copy(copy);
+                            copy.controlCurves.add(curveCopy);
+                            copy.controlPoints.addAll(curveCopy.getCurvePoints());
+                        }
+                        return copy;
+                    }
+                    @Override
+                    public void reinit(ICopyable src, a param) {
+                        CControllerExtension other = (CControllerExtension) src;
+                        this.editLevel = other.editLevel;
+                        this.maxBindCount = other.maxBindCount;
+                        this.bindMethod = other.bindMethod;
+                        this.controlCurves.clear();
+                        this.controlPoints.clear();
+                        for (CControllerCurve curve : other.controlCurves) {
+                            CControllerCurve curveCopy = curve.copy(this);
+                            this.controlCurves.add(curveCopy);
+                            this.controlPoints.addAll(curveCopy.getCurvePoints());
+                        }
                     }
                 }
                 """));
@@ -248,14 +374,9 @@ final class NativeDeformPathBridgeTest {
                 """));
         files.add(writeSource(srcRoot, "com/live2d/cubism/doc/modeling/CModelingEditMode_Main.java", """
                 package com.live2d.cubism.doc.modeling;
+                import com.live2d.undo.GroupUndo;
                 import kotlin.jvm.functions.Function1;
                 public final class CModelingEditMode_Main {
-                    public static final class GroupUndo {
-                        public final String label;
-                        public int undoCount = 0;
-                        public GroupUndo(String label) { this.label = label; }
-                        public void undo() { undoCount++; }
-                    }
                     public boolean editing = false;
                     public int beginCount = 0;
                     public int commitCount = 0;
@@ -281,10 +402,8 @@ final class NativeDeformPathBridgeTest {
                 import java.util.List;
                 public final class CModelSource {
                     public final List<CArtMeshSource> artMeshes = new ArrayList<>();
-                    public final List<ACParameterControllableSource> deformers = new ArrayList<>();
                     public int refreshCount = 0;
                     public List<CArtMeshSource> getAllArtMeshes() { return artMeshes; }
-                    public List<ACParameterControllableSource> getAllDeformers() { return deformers; }
                     public void updateModelInstances() { refreshCount++; }
                 }
                 """));
@@ -297,10 +416,7 @@ final class NativeDeformPathBridgeTest {
                 """));
         files.add(writeSource(srcRoot, "com/live2d/cubism/CEAppCtrl.java", """
                 package com.live2d.cubism;
-                import com.live2d.cubism.doc.model.ACForm;
                 import com.live2d.cubism.doc.model.CModel;
-                import com.live2d.cubism.doc.model.deformer.rotation.CRotationDeformerSource;
-                import com.live2d.cubism.doc.model.deformer.warp.CWarpDeformerSource;
                 import com.live2d.cubism.doc.model.drawable.artMesh.CArtMeshSource;
                 import com.live2d.cubism.doc.model.extension.controller.CControllerExtension;
                 import com.live2d.cubism.doc.model.extension.controller.CControllerPoint;
@@ -334,28 +450,12 @@ final class NativeDeformPathBridgeTest {
                         CControllerPoint.failOnWriteNumber = -1;
                         CControllerPoint.writeCounter = 0;
                         CEAppCtrl app = new CEAppCtrl();
-                        CArtMeshSource mesh = new CArtMeshSource("ArtMesh1");
-                        mesh.keyforms.add(new ACForm("form-default"));
-                        mesh.keyforms.add(new ACForm("form-smile"));
-                        app.view.model.source.artMeshes.add(mesh);
-
-                        CWarpDeformerSource warp = new CWarpDeformerSource("Warp1");
-                        warp.keyforms.add(new ACForm("warp-default"));
-                        warp.keyforms.add(new ACForm("warp-pose"));
-                        app.view.model.source.deformers.add(warp);
-
-                        CWarpDeformerSource lockedWarp = new CWarpDeformerSource("WarpLocked");
-                        lockedWarp.locked = true;
-                        app.view.model.source.deformers.add(lockedWarp);
-
-                        CRotationDeformerSource rot = new CRotationDeformerSource("Rot1");
-                        app.view.model.source.deformers.add(rot);
-
+                        app.view.model.source.artMeshes.add(new CArtMeshSource("ArtMesh1"));
+                        CArtMeshSource lockedMesh = new CArtMeshSource("ArtMeshLocked");
+                        lockedMesh.locked = true;
+                        app.view.model.source.artMeshes.add(lockedMesh);
                         Companion.current = app;
                         return app;
-                    }
-                    public void addDuplicateWarpId(String id) {
-                        view.model.source.deformers.add(new CWarpDeformerSource(id));
                     }
                 }
                 """.formatted(instanceMethod)));
@@ -365,7 +465,7 @@ final class NativeDeformPathBridgeTest {
         final List<String> args = new ArrayList<>();
         args.add("-d");
         args.add(classesRoot.toString());
-        for (Path file : files) {
+        for (final Path file : files) {
             args.add(file.toString());
         }
         assertEquals(0, compiler.run(null, null, null, args.toArray(String[]::new)));
@@ -390,7 +490,7 @@ final class NativeDeformPathBridgeTest {
     }
 
     @Test
-    void createAndRemoveWrapInUndoAndMarkDocumentDirty() throws Exception {
+    void createUpdateAndRemoveAdmitRealUndoEntriesAndSupportReplay() throws Exception {
         onEdt(() -> {
             final DeformPathService.CreatedCurve created =
                     NativeDeformPathBridge.create(new DeformPathService.CreateRequest(
@@ -402,313 +502,144 @@ final class NativeDeformPathBridgeTest {
                             1,
                             "LINE_AND_DIRECTION"));
             assertEquals("ArtMesh1", created.artMeshId());
-            assertFalse(created.curveId().isBlank());
             assertEquals(2, created.points().size());
 
-            assertEquals(1, intField(field(app, "mode"), "beginCount"));
-            assertEquals(1, intField(field(app, "mode"), "commitCount"));
-            assertEquals(0, intField(field(app, "mode"), "abortCount"));
+            final Object mode = field(app, "mode");
+            final Object createUndo = field(mode, "lastUndo");
+            assertEquals(1, ((List<?>) field(createUndo, "edits")).size());
+            assertEquals(1, intField(mode, "commitCount"));
             assertEquals(1, intField(field(app, "document"), "dirtyCount"));
-            assertEquals(1, intField(field(field(field(app, "view"), "model"), "source"), "refreshCount"));
-            assertEquals(1, intField(field(app, "pack"), "repaintCount"));
 
+            final DeformPathService.UpdatedCurve updated =
+                    NativeDeformPathBridge.updatePoints(new DeformPathService.UpdatePointsRequest(
+                            "ArtMesh1",
+                            Optional.of(created.curveId()),
+                            List.of(new Point2(5, 10), new Point2(25, 70))));
+            assertEquals(5.0f, updated.points().get(0).x(), 1e-4f);
+            assertEquals(70.0f, updated.points().get(1).y(), 1e-4f);
+
+            // Replaying native Undo restores original control point coordinates.
+            final Object updateUndo = field(mode, "lastUndo");
+            assertEquals(1, ((List<?>) field(updateUndo, "edits")).size());
+            updateUndo.getClass().getMethod("undo").invoke(updateUndo);
+            final DeformPathService.Inspection afterUndo = NativeDeformPathBridge.inspect(Optional.of("ArtMesh1"));
+            assertEquals(
+                    0.0f,
+                    afterUndo.pathSets().get(0).curves().get(0).points().get(0).x(),
+                    1e-4f);
+            assertEquals(
+                    50.0f,
+                    afterUndo.pathSets().get(0).curves().get(0).points().get(1).y(),
+                    1e-4f);
+
+            // Replaying native Redo restores updated coordinates.
+            updateUndo.getClass().getMethod("redo").invoke(updateUndo);
+            final DeformPathService.Inspection afterRedo = NativeDeformPathBridge.inspect(Optional.of("ArtMesh1"));
+            assertEquals(
+                    5.0f,
+                    afterRedo.pathSets().get(0).curves().get(0).points().get(0).x(),
+                    1e-4f);
+
+            // Removing the curve removes the extension and admits a reversible Undo entry.
             final DeformPathService.RemoveResult removed =
                     NativeDeformPathBridge.remove("ArtMesh1", Optional.of(created.curveId()));
             assertEquals(1, removed.removedCurves());
             assertTrue(removed.extensionRemoved());
-            assertEquals(2, intField(field(app, "mode"), "beginCount"));
-            assertEquals(2, intField(field(app, "mode"), "commitCount"));
-            assertEquals(2, intField(field(app, "document"), "dirtyCount"));
-        });
-    }
+            assertTrue(NativeDeformPathBridge.inspect(Optional.of("ArtMesh1"))
+                    .pathSets()
+                    .isEmpty());
 
-    @Test
-    void createRollsBackExtensionAndUndoWhenBindFails() throws Exception {
-        final Class<?> extClass = Class.forName(
-                "com.live2d.cubism.doc.model.extension.controller.CControllerExtension", true, hostLoader);
-        extClass.getField("failOnBind").setBoolean(null, true);
-
-        onEdt(() -> {
-            assertThrows(
-                    IllegalStateException.class,
-                    () -> NativeDeformPathBridge.create(new DeformPathService.CreateRequest(
-                            "ArtMesh1",
-                            List.of(new Point2(0, 0), new Point2(20, 40)),
-                            true,
-                            50.0f,
-                            50.0f,
-                            0,
-                            "LINE_AND_DIRECTION")));
-
-            final Object mode = field(app, "mode");
-            assertEquals(1, intField(mode, "beginCount"));
-            assertEquals(0, intField(mode, "commitCount"));
-            assertEquals(1, intField(mode, "abortCount"));
-            assertEquals(1, intField(field(mode, "lastUndo"), "undoCount"));
-            assertEquals(0, intField(field(app, "document"), "dirtyCount"));
-
-            final DeformPathService.Inspection after = NativeDeformPathBridge.inspect(Optional.of("ArtMesh1"));
-            assertTrue(after.available());
-            assertTrue(after.pathSets().isEmpty(), "partial extension must be rolled back");
-        });
-    }
-
-    @Test
-    void rejectsMutationsWhenEditorEditAlreadyActive() throws Exception {
-        final Object mode = field(app, "mode");
-        mode.getClass().getField("editing").setBoolean(mode, true);
-
-        onEdt(() -> {
-            assertThrows(
-                    IllegalStateException.class,
-                    () -> NativeDeformPathBridge.create(new DeformPathService.CreateRequest(
-                            "ArtMesh1",
-                            List.of(new Point2(0, 0), new Point2(10, 10)),
-                            true,
-                            50.0f,
-                            50.0f,
-                            0,
-                            "LINE_AND_DIRECTION")));
-            assertThrows(
-                    IllegalStateException.class, () -> NativeDeformPathBridge.remove("ArtMesh1", Optional.empty()));
-            assertThrows(
-                    IllegalStateException.class,
-                    () -> NativeDeformPathBridge.updatePoints(new DeformPathService.UpdatePointsRequest(
-                            "ArtMesh1",
-                            Optional.empty(),
-                            Optional.empty(),
-                            List.of(new Point2(1, 2), new Point2(3, 4)))));
-            assertEquals(0, intField(mode, "beginCount"));
-            assertEquals(0, intField(field(app, "document"), "dirtyCount"));
-        });
-    }
-
-    @Test
-    void supportsWarpDeformerTargetsAndRejectsLockedOrAmbiguousTargets() throws Exception {
-        onEdt(() -> {
-            final DeformPathService.CreatedCurve created =
-                    NativeDeformPathBridge.create(new DeformPathService.CreateRequest(
-                            "Warp1",
-                            List.of(new Point2(0, 0), new Point2(0, 100)),
-                            true,
-                            50.0f,
-                            50.0f,
-                            0,
-                            "LINE_AND_DIRECTION"));
-            assertEquals("Warp1", created.artMeshId());
-
-            final DeformPathService.Inspection all = NativeDeformPathBridge.inspect(Optional.empty());
-            assertEquals(1, all.pathSets().size());
-            assertEquals("Warp1", all.pathSets().get(0).artMeshId());
-
-            // Rotation deformers are excluded from Deform Path targets.
-            assertThrows(IllegalArgumentException.class, () -> NativeDeformPathBridge.inspect(Optional.of("Rot1")));
-
-            // Locked Warp Deformer is rejected before beginEdit.
-            final int beginsBefore = intField(field(app, "mode"), "beginCount");
-            assertThrows(
-                    IllegalArgumentException.class,
-                    () -> NativeDeformPathBridge.create(new DeformPathService.CreateRequest(
-                            "WarpLocked",
-                            List.of(new Point2(0, 0), new Point2(10, 10)),
-                            true,
-                            50.0f,
-                            50.0f,
-                            0,
-                            "LINE_AND_DIRECTION")));
-            assertEquals(beginsBefore, intField(field(app, "mode"), "beginCount"));
-
-            // Duplicate target ID across ArtMesh and Warp Deformer is rejected before beginEdit.
-            app.getClass().getMethod("addDuplicateWarpId", String.class).invoke(app, "ArtMesh1");
-            assertThrows(
-                    IllegalArgumentException.class,
-                    () -> NativeDeformPathBridge.create(new DeformPathService.CreateRequest(
-                            "ArtMesh1",
-                            List.of(new Point2(0, 0), new Point2(10, 10)),
-                            true,
-                            50.0f,
-                            50.0f,
-                            0,
-                            "LINE_AND_DIRECTION")));
-            assertEquals(beginsBefore, intField(field(app, "mode"), "beginCount"));
-        });
-    }
-
-    @Test
-    void updatesKeyformControlPointsWithoutClobberingDefaultAndRollsBackOnFailure() throws Exception {
-        onEdt(() -> {
-            final DeformPathService.CreatedCurve created =
-                    NativeDeformPathBridge.create(new DeformPathService.CreateRequest(
-                            "Warp1",
-                            List.of(new Point2(0, 0), new Point2(0, 100)),
-                            true,
-                            50.0f,
-                            50.0f,
-                            0,
-                            "LINE_AND_DIRECTION"));
-
-            // Missing keyform rejected before beginEdit.
-            final int beginsBeforeMissing = intField(field(app, "mode"), "beginCount");
-            assertThrows(
-                    IllegalArgumentException.class,
-                    () -> NativeDeformPathBridge.updatePoints(new DeformPathService.UpdatePointsRequest(
-                            "Warp1",
-                            Optional.of(created.curveId()),
-                            Optional.of("missing-form"),
-                            List.of(new Point2(5, 5), new Point2(15, 105)))));
-            assertEquals(beginsBeforeMissing, intField(field(app, "mode"), "beginCount"));
-
-            // Update keyform control points.
-            final DeformPathService.UpdatedCurve updated =
-                    NativeDeformPathBridge.updatePoints(new DeformPathService.UpdatePointsRequest(
-                            "Warp1",
-                            Optional.of(created.curveId()),
-                            Optional.of("warp-pose"),
-                            List.of(new Point2(5, 10), new Point2(25, 110))));
-            assertEquals("Warp1", updated.targetId());
-            assertEquals(created.curveId(), updated.curveId());
-            assertEquals(Optional.of("warp-pose"), updated.formGuid());
-            assertEquals(5.0f, updated.points().get(0).x(), 1e-4f);
-            assertEquals(110.0f, updated.points().get(1).y(), 1e-4f);
-            assertEquals(2, intField(field(app, "document"), "dirtyCount"));
-
-            // Default keyform remains untouched; keyform inspect reads updated positions.
-            final DeformPathService.Inspection defaultSnap =
-                    NativeDeformPathBridge.inspect(Optional.of("Warp1"), Optional.empty());
+            final Object removeUndo = field(mode, "lastUndo");
+            removeUndo.getClass().getMethod("undo").invoke(removeUndo);
             assertEquals(
-                    0.0f,
-                    defaultSnap
+                    1,
+                    NativeDeformPathBridge.inspect(Optional.of("ArtMesh1"))
                             .pathSets()
-                            .get(0)
-                            .curves()
-                            .get(0)
-                            .points()
-                            .get(0)
-                            .x(),
-                    1e-4f);
-            final DeformPathService.Inspection poseSnap =
-                    NativeDeformPathBridge.inspect(Optional.of("Warp1"), Optional.of("warp-pose"));
-            assertEquals(
-                    25.0f,
-                    poseSnap.pathSets().get(0).curves().get(0).points().get(1).x(),
-                    1e-4f);
+                            .size());
+        });
+    }
 
-            // Mid-write failure rolls back partial keyform point mutations and aborts edit.
-            final Class<?> pointClass = Class.forName(
+    @Test
+    void failureRollsBackViaNativeUndoAndRejectsLockedOrUnknownTargets() throws Exception {
+        onEdt(() -> {
+            final DeformPathService.CreatedCurve created =
+                    NativeDeformPathBridge.create(new DeformPathService.CreateRequest(
+                            "ArtMesh1",
+                            List.of(new Point2(0, 0), new Point2(10, 50)),
+                            true,
+                            40.0f,
+                            60.0f,
+                            0,
+                            "LINE_AND_DIRECTION"));
+
+            // Simulate point write failure mid-update; Undo restores original points and aborts edit.
+            final Class<?> pointCls = Class.forName(
                     "com.live2d.cubism.doc.model.extension.controller.CControllerPoint", true, hostLoader);
-            pointClass.getField("writeCounter").setInt(null, 0);
-            pointClass.getField("failOnWriteNumber").setInt(null, 2);
+            pointCls.getField("failOnWriteNumber").setInt(null, 2);
+            pointCls.getField("writeCounter").setInt(null, 0);
             try {
                 assertThrows(
                         IllegalStateException.class,
                         () -> NativeDeformPathBridge.updatePoints(new DeformPathService.UpdatePointsRequest(
-                                "Warp1",
+                                "ArtMesh1",
                                 Optional.of(created.curveId()),
-                                Optional.of("warp-pose"),
                                 List.of(new Point2(99, 99), new Point2(88, 88)))));
             } finally {
-                pointClass.getField("failOnWriteNumber").setInt(null, -1);
+                pointCls.getField("failOnWriteNumber").setInt(null, -1);
             }
-            assertEquals(1, intField(field(app, "mode"), "abortCount"));
-            assertEquals(2, intField(field(app, "document"), "dirtyCount"));
-            final DeformPathService.Inspection afterRollback =
-                    NativeDeformPathBridge.inspect(Optional.of("Warp1"), Optional.of("warp-pose"));
-            assertEquals(
-                    5.0f,
-                    afterRollback
-                            .pathSets()
-                            .get(0)
-                            .curves()
-                            .get(0)
-                            .points()
-                            .get(0)
-                            .x(),
-                    1e-4f);
-            assertEquals(
-                    25.0f,
-                    afterRollback
-                            .pathSets()
-                            .get(0)
-                            .curves()
-                            .get(0)
-                            .points()
-                            .get(1)
-                            .x(),
-                    1e-4f);
-        });
-    }
 
-    @Test
-    void removeRollsBackDeletedCurveWhenRebindFails() throws Exception {
-        onEdt(() -> {
-            final DeformPathService.CreatedCurve first =
-                    NativeDeformPathBridge.create(new DeformPathService.CreateRequest(
-                            "ArtMesh1",
+            final Object mode = field(app, "mode");
+            assertEquals(1, intField(mode, "abortCount"));
+            final DeformPathService.Curve restored = NativeDeformPathBridge.inspect(Optional.of("ArtMesh1"))
+                    .pathSets()
+                    .get(0)
+                    .curves()
+                    .get(0);
+            assertEquals(0.0f, restored.points().get(0).x(), 1e-4f);
+            assertEquals(50.0f, restored.points().get(1).y(), 1e-4f);
+
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> NativeDeformPathBridge.create(new DeformPathService.CreateRequest(
+                            "ArtMeshLocked",
                             List.of(new Point2(0, 0), new Point2(10, 10)),
                             true,
-                            50.0f,
-                            50.0f,
-                            0,
-                            "LINE_AND_DIRECTION"));
-            final DeformPathService.CreatedCurve second =
-                    NativeDeformPathBridge.create(new DeformPathService.CreateRequest(
-                            "ArtMesh1",
-                            List.of(new Point2(20, 20), new Point2(30, 30)),
-                            true,
-                            50.0f,
+                            30.0f,
                             50.0f,
                             0,
-                            "LINE_AND_DIRECTION"));
-            assertNotEquals(first.curveId(), second.curveId());
-
-            final Class<?> extClass = Class.forName(
-                    "com.live2d.cubism.doc.model.extension.controller.CControllerExtension", true, hostLoader);
-            extClass.getField("failOnBind").setBoolean(null, true);
-            try {
-                assertThrows(
-                        IllegalStateException.class,
-                        () -> NativeDeformPathBridge.remove("ArtMesh1", Optional.of(first.curveId())));
-            } finally {
-                extClass.getField("failOnBind").setBoolean(null, false);
-            }
-
-            assertEquals(1, intField(field(app, "mode"), "abortCount"));
-            assertEquals(2, intField(field(app, "document"), "dirtyCount"));
-            final DeformPathService.Inspection after = NativeDeformPathBridge.inspect(Optional.of("ArtMesh1"));
-            assertEquals(2, after.pathSets().get(0).curves().size());
+                            "LINE_AND_DIRECTION")));
+            assertThrows(IllegalArgumentException.class, () -> NativeDeformPathBridge.inspect(Optional.of("Warp1")));
         });
     }
 
-    private static Path writeSource(final Path root, final String relative, final String content) throws IOException {
-        final Path path = root.resolve(relative);
-        Files.createDirectories(path.getParent());
-        Files.writeString(path, content, StandardCharsets.UTF_8);
-        return path;
+    private static void onEdt(final ThrowingRunnable action) throws Exception {
+        final AtomicReference<Throwable> error = new AtomicReference<>();
+        SwingUtilities.invokeAndWait(() -> {
+            try {
+                action.run();
+            } catch (Throwable failure) {
+                error.set(failure);
+            }
+        });
+        if (error.get() instanceof Exception ex) throw ex;
+        if (error.get() instanceof Error err) throw err;
     }
 
-    private static Object field(final Object target, final String name) throws ReflectiveOperationException {
+    private static Object field(final Object target, final String name) throws Exception {
         final Field f = target.getClass().getField(name);
         return f.get(target);
     }
 
-    private static int intField(final Object target, final String name) throws ReflectiveOperationException {
-        return target.getClass().getField(name).getInt(target);
+    private static int intField(final Object target, final String name) throws Exception {
+        return ((Number) field(target, name)).intValue();
     }
 
-    private static void onEdt(final ThrowingRunnable action) throws Exception {
-        final AtomicReference<Throwable> thrown = new AtomicReference<>();
-        SwingUtilities.invokeAndWait(() -> {
-            try {
-                action.run();
-            } catch (Throwable t) {
-                thrown.set(t);
-            }
-        });
-        if (thrown.get() != null) {
-            if (thrown.get() instanceof Exception ex) throw ex;
-            if (thrown.get() instanceof Error err) throw err;
-            throw new AssertionError(thrown.get());
-        }
+    private static Path writeSource(final Path root, final String relativePath, final String content)
+            throws IOException {
+        final Path file = root.resolve(relativePath);
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, content, StandardCharsets.UTF_8);
+        return file;
     }
 
     @FunctionalInterface

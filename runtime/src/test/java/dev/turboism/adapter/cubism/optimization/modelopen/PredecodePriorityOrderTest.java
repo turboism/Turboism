@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.awt.image.BufferedImage;
 import java.lang.reflect.Constructor;
 import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -326,6 +327,8 @@ final class PredecodePriorityOrderTest {
                 }
             }
             assertNotNull(prepacked, "Expected background prepack for aligned 32x32 premultiplied texture");
+            assertTrue(prepacked.isDirect());
+            assertEquals(ByteOrder.nativeOrder(), prepacked.order());
             assertEquals(32 * 32 * 4, prepacked.remaining());
             assertNull(DirectTextureUploadBridge.tryConsumePrepackedRgba(nonPremulImg, 32, 32, false));
             assertEquals(0, unusedAtlasDecodes.get());

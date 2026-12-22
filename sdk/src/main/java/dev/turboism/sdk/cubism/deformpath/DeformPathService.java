@@ -6,30 +6,22 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-/** Manages native Cubism Deform Paths ({@code CControllerExtension}) on ArtMeshes and Warp Deformers. */
+/** Manages native Cubism Deform Paths ({@code CControllerExtension}) on ArtMeshes. */
 @CubismEditor
 public interface DeformPathService {
 
-    /** Reports native availability and active Deform Paths on one or all targets at the default keyform. */
+    /** Reports native availability and active Deform Paths on one or all ArtMeshes. */
     Inspection inspect(Optional<String> artMeshId);
 
-    /** Reports native availability and active Deform Paths at the default or specified keyform. */
-    default Inspection inspect(final Optional<String> artMeshId, final Optional<String> formGuid) {
-        if (formGuid != null && formGuid.isPresent()) {
-            throw new UnsupportedOperationException();
-        }
-        return inspect(artMeshId);
-    }
-
-    /** Creates and binds a native Deform Path curve on an ArtMesh or Warp Deformer. */
+    /** Creates and binds a native Deform Path curve on an ArtMesh. */
     CreatedCurve create(CreateRequest request);
 
-    /** Updates control-point positions for one Deform Path curve at the default or specified keyform. */
+    /** Updates default-keyform control-point positions for one Deform Path curve on an ArtMesh. */
     default UpdatedCurve updatePoints(final UpdatePointsRequest request) {
         throw new UnsupportedOperationException();
     }
 
-    /** Removes one curve or the entire Deform Path extension from an ArtMesh or Warp Deformer. */
+    /** Removes one curve or the entire Deform Path extension from an ArtMesh. */
     RemoveResult remove(String artMeshId, Optional<String> curveId);
 
     /** Keeps hosts without a native provider compatible with this optional service. */
@@ -37,11 +29,6 @@ public interface DeformPathService {
         return new DeformPathService() {
             @Override
             public Inspection inspect(final Optional<String> artMeshId) {
-                return new Inspection(false, List.of());
-            }
-
-            @Override
-            public Inspection inspect(final Optional<String> artMeshId, final Optional<String> formGuid) {
                 return new Inspection(false, List.of());
             }
 
@@ -113,30 +100,27 @@ public interface DeformPathService {
         }
     }
 
-    /** Outcome summary for removing one curve or all curves on an ArtMesh or Warp Deformer. */
+    /** Outcome summary for removing one curve or all curves on an ArtMesh. */
     record RemoveResult(String artMeshId, int removedCurves, boolean extensionRemoved) {
         public RemoveResult {
             artMeshId = Objects.requireNonNull(artMeshId, "artMeshId");
         }
     }
 
-    /** Update parameters for Deform Path control points at the default or specified keyform. */
-    record UpdatePointsRequest(
-            String targetId, Optional<String> curveId, Optional<String> formGuid, List<Point2> points) {
+    /** Update parameters for default-keyform Deform Path control points on one ArtMesh curve. */
+    record UpdatePointsRequest(String artMeshId, Optional<String> curveId, List<Point2> points) {
         public UpdatePointsRequest {
-            targetId = Objects.requireNonNull(targetId, "targetId");
+            artMeshId = Objects.requireNonNull(artMeshId, "artMeshId");
             curveId = Objects.requireNonNullElse(curveId, Optional.empty());
-            formGuid = Objects.requireNonNullElse(formGuid, Optional.empty());
             points = List.copyOf(Objects.requireNonNull(points, "points"));
         }
     }
 
-    /** Readback of updated Deform Path control points for one curve and keyform. */
-    record UpdatedCurve(String targetId, String curveId, Optional<String> formGuid, List<ControlPoint> points) {
+    /** Readback of updated Deform Path control points for one ArtMesh curve. */
+    record UpdatedCurve(String artMeshId, String curveId, List<ControlPoint> points) {
         public UpdatedCurve {
-            targetId = Objects.requireNonNull(targetId, "targetId");
+            artMeshId = Objects.requireNonNull(artMeshId, "artMeshId");
             curveId = Objects.requireNonNullElse(curveId, "");
-            formGuid = Objects.requireNonNullElse(formGuid, Optional.empty());
             points = List.copyOf(Objects.requireNonNull(points, "points"));
         }
     }

@@ -7,6 +7,7 @@ import java.util.Objects;
 /** Pure admission snapshots. The eager native creation undo must never be registered too. */
 final class EditorArtMeshMorphUndo implements EditorUndoContribution.UndoAdmission {
     private final VerifiedMemberResolver resolver;
+    private final Object controllableSource;
     private final Object formList;
     private final Object targetSet;
     private final Runnable requireCurrent;
@@ -18,7 +19,7 @@ final class EditorArtMeshMorphUndo implements EditorUndoContribution.UndoAdmissi
             final EditorArtMeshMorphState before,
             final Runnable requireCurrent,
             final Runnable refresh) {
-        this(resolver, before.formList, before.targetSet, requireCurrent, refresh);
+        this(resolver, before.source, before.formList, before.targetSet, requireCurrent, refresh);
     }
 
     EditorArtMeshMorphUndo(
@@ -27,7 +28,18 @@ final class EditorArtMeshMorphUndo implements EditorUndoContribution.UndoAdmissi
             final Object targetSet,
             final Runnable requireCurrent,
             final Runnable refresh) {
+        this(resolver, null, formList, targetSet, requireCurrent, refresh);
+    }
+
+    EditorArtMeshMorphUndo(
+            final VerifiedMemberResolver resolver,
+            final Object controllableSource,
+            final Object formList,
+            final Object targetSet,
+            final Runnable requireCurrent,
+            final Runnable refresh) {
         this.resolver = Objects.requireNonNull(resolver);
+        this.controllableSource = controllableSource;
         this.formList = Objects.requireNonNull(formList);
         this.targetSet = Objects.requireNonNull(targetSet);
         this.requireCurrent = Objects.requireNonNull(requireCurrent);
@@ -43,10 +55,12 @@ final class EditorArtMeshMorphUndo implements EditorUndoContribution.UndoAdmissi
         final Object group = resolver.construct("cubism.editor-model.group-undo.create", label);
         add(group, forms);
         add(group, targets);
+        ExtendedInterpolationSync.recordUndo(resolver, controllableSource, group, label);
         final Object listener = resolver.createFunctionalProxy("cubism.editor-model.undo-listener.class", ignored -> {
             // Fail closed rather than refresh another document; do not hide listener errors.
             // Native listener exception isolation remains an exact-host observation.
             requireCurrent.run();
+            ExtendedInterpolationSync.rebuild(resolver, controllableSource);
             refresh.run();
             return null;
         });
@@ -64,6 +78,7 @@ final class EditorArtMeshMorphUndo implements EditorUndoContribution.UndoAdmissi
         // Do not move the history stack: reverse contributions rebuild before_k then the root.
         resolver.invoke(
                 "cubism.editor-model.undo.execute-undo", Objects.requireNonNull(captured, "unadmitted morph Undo"));
+        ExtendedInterpolationSync.rebuild(resolver, controllableSource);
     }
 
     private void add(final Object group, final Object child) {

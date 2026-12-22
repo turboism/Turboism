@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.textureatlas;
 
+import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutPlan;
 import java.util.Objects;
@@ -17,9 +18,12 @@ public final class VerifiedTextureAtlasLayoutProvider implements TextureAtlasLay
     private final TextureAtlasDataModelCapture capture;
 
     /**
+     * Creates a provider that uses the standalone native {@code edit-mode} path.
+     *
      * @param ambientScopeActive reports whether an authoring transaction ambient scope is open
-     *        on the calling thread; while it reports active, {@link #apply} refuses with
-     *        {@link ApplyOutcome#REJECTED} before any native edit, staging or image work
+     *        on the calling thread; while it reports active without an {@link EditorAuthoringWriter},
+     *        {@link #apply} refuses with {@link ApplyOutcome#REJECTED} before any native edit,
+     *        staging or image work
      */
     public VerifiedTextureAtlasLayoutProvider(
             final VerifiedMemberResolver resolver,
@@ -27,6 +31,21 @@ public final class VerifiedTextureAtlasLayoutProvider implements TextureAtlasLay
             final TextureAtlasDataModelCapture capture,
             final VerifiedTextureAtlasSelectorContract.Profile profile,
             final BooleanSupplier ambientScopeActive) {
+        this(resolver, sessionIdentity, capture, profile, ambientScopeActive, null);
+    }
+
+    /**
+     * Creates a provider that composes writes through {@code authoringWriter} when supplied,
+     * falling back to the standalone native {@code edit-mode} path when {@code authoringWriter}
+     * is {@code null}.
+     */
+    public VerifiedTextureAtlasLayoutProvider(
+            final VerifiedMemberResolver resolver,
+            final String sessionIdentity,
+            final TextureAtlasDataModelCapture capture,
+            final VerifiedTextureAtlasSelectorContract.Profile profile,
+            final BooleanSupplier ambientScopeActive,
+            final EditorAuthoringWriter authoringWriter) {
         Objects.requireNonNull(profile, "profile");
         this.capture = java.util.Objects.requireNonNull(capture, "capture");
         engine = new VerifiedTextureAtlasLayoutProviderEngine(
@@ -37,7 +56,8 @@ public final class VerifiedTextureAtlasLayoutProvider implements TextureAtlasLay
                 VerifiedTextureAtlasSelectorContract.ADAPTER_SLICE_ID,
                 VerifiedTextureAtlasSelectorContract.CAPABILITY_ID,
                 profile.requiredAliases(),
-                ambientScopeActive);
+                ambientScopeActive,
+                authoringWriter);
     }
 
     @Override

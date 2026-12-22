@@ -1,6 +1,9 @@
 package dev.turboism.adapter.cubism.optimization.clipmask;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
@@ -140,6 +143,142 @@ final class ClipMaskDeduplicationTest {
             exit.run();
             assertEquals(1L, bridge.snapshot().get("frames"));
             assertEquals(2, StubPool.releasedCount.get());
+        } finally {
+            bridgeLoader.set(null);
+            StubPool.releasedCount.set(0);
+        }
+    }
+
+    @Test
+    void digestTableCollisionPreservesDistinctEntriesAcrossProbesAndGrow() {
+        final var table = new ClipMaskDeduplicationBridge.DigestTable(8);
+        final long collidingDigest = 0x5A5A5A5A5A5A5A5AL;
+        final Object renderSystemA = new Object();
+        final Object renderSystemB = new Object();
+        final Object mask1 = new Object();
+        final Object mask2 = new Object();
+        final Object mask3 = new Object();
+        final Object mask4 = new Object();
+        final Object mask5 = new Object();
+        final Object uncachedMask = new Object();
+
+        final var entry1 = new ClipMaskDeduplicationBridge.CachedMaskEntry(
+                renderSystemA, new Object[] {mask1}, new Object(), new Object(), new Object());
+        final var entry2 = new ClipMaskDeduplicationBridge.CachedMaskEntry(
+                renderSystemA, new Object[] {mask2}, new Object(), new Object(), new Object());
+        final var entry3 = new ClipMaskDeduplicationBridge.CachedMaskEntry(
+                renderSystemB, new Object[] {mask1}, new Object(), new Object(), new Object());
+        final var entry4 = new ClipMaskDeduplicationBridge.CachedMaskEntry(
+                renderSystemA, new Object[] {mask1, mask2}, new Object(), new Object(), new Object());
+        final var entry5 = new ClipMaskDeduplicationBridge.CachedMaskEntry(
+                renderSystemA, new Object[] {mask3}, new Object(), new Object(), new Object());
+        final var entry6 = new ClipMaskDeduplicationBridge.CachedMaskEntry(
+                renderSystemA, new Object[] {mask4}, new Object(), new Object(), new Object());
+        final var entry7 = new ClipMaskDeduplicationBridge.CachedMaskEntry(
+                renderSystemA, new Object[] {mask5}, new Object(), new Object(), new Object());
+
+        // Insert enough colliding entries to force linear probing and a table grow().
+        table.put(collidingDigest, entry1);
+        table.put(collidingDigest, entry2);
+        table.put(collidingDigest, entry3);
+        table.put(collidingDigest, entry4);
+        table.put(collidingDigest, entry5);
+        table.put(collidingDigest, entry6);
+        table.put(collidingDigest, entry7);
+
+        // Verify each exact identity resolves to its own entry with zero cross-binding.
+        assertSame(entry1, table.get(collidingDigest, renderSystemA, new Object[] {mask1, mask2}, 1));
+        assertSame(entry2, table.get(collidingDigest, renderSystemA, new Object[] {mask2}, 1));
+        assertSame(entry3, table.get(collidingDigest, renderSystemB, new Object[] {mask1}, 1));
+        assertSame(entry4, table.get(collidingDigest, renderSystemA, new Object[] {mask1, mask2}, 2));
+        assertSame(entry5, table.get(collidingDigest, renderSystemA, new Object[] {mask3}, 1));
+        assertSame(entry6, table.get(collidingDigest, renderSystemA, new Object[] {mask4}, 1));
+        assertSame(entry7, table.get(collidingDigest, renderSystemA, new Object[] {mask5}, 1));
+
+        // Verify probe termination on an uncached identity sharing the colliding digest.
+        assertNull(table.get(collidingDigest, renderSystemA, new Object[] {uncachedMask}, 1));
+        assertNull(table.get(collidingDigest, renderSystemB, new Object[] {mask2}, 1));
+
+        // Verify exact-identity put updates in place without clobbering colliding siblings.
+        final var updatedEntry2 = new ClipMaskDeduplicationBridge.CachedMaskEntry(
+                renderSystemA, new Object[] {mask2}, new Object(), new Object(), new Object());
+        table.put(collidingDigest, updatedEntry2);
+        assertSame(updatedEntry2, table.get(collidingDigest, renderSystemA, new Object[] {mask2}, 1));
+        assertSame(entry1, table.get(collidingDigest, renderSystemA, new Object[] {mask1}, 1));
+        assertSame(entry3, table.get(collidingDigest, renderSystemB, new Object[] {mask1}, 1));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void forcedDigestCollisionNeverCrossBindsMaskTextures() throws Exception {
+        final NoIteratorList<Object> componentsB = new NoIteratorList<>();
+        final NoIteratorList<Object> masksB = new NoIteratorList<>();
+        final Object maskA = new Object();
+        final Object maskB = new Object();
+        masksB.add(maskB);
+
+        final byte[] hostBytes = buildHostStubJar();
+        try (var bridge = instantiateBridgeWithStubs(hostBytes)) {
+            bridge.install();
+            final Class<?> clippingClass = bridgeLoader.get().loadClass("com.live2d.graphics3d.component.GClipping");
+            final Class<?> entityClass = bridgeLoader.get().loadClass("com.live2d.graphics3d.entity.GEntity");
+            final Class<?> materialClass = bridgeLoader.get().loadClass("com.live2d.graphics3d.material.GMaterial");
+            final Class<?> rendererClass = bridgeLoader.get().loadClass("com.live2d.graphics3d.component.AGRenderer");
+            final Class<?> renderSysClass = bridgeLoader.get().loadClass("com.live2d.graphics3d.rendering.e");
+            final Class<?> leaseClass = bridgeLoader.get().loadClass("com.live2d.graphics3d.rendering.a");
+            final Class<?> textureClass = bridgeLoader.get().loadClass("com.live2d.graphics3d.texture.GRenderTexture");
+            final Class<?> vecClass = bridgeLoader.get().loadClass("com.live2d.graphics3d.type.GVector2");
+
+            final Object clippingB = clippingClass.getConstructor().newInstance();
+            clippingClass.getField("validMasks").set(clippingB, masksB);
+            componentsB.add(clippingB);
+
+            final Object entityB = entityClass.getConstructor().newInstance();
+            entityClass.getField("components").set(entityB, new StubComponents(componentsB));
+            final Object materialB = materialClass.getConstructor().newInstance();
+            final Object rendererB = rendererClass.getConstructor().newInstance();
+            rendererClass.getField("entity").set(rendererB, entityB);
+            rendererClass.getField("material").set(rendererB, materialB);
+
+            final Object renderSystem = renderSysClass.getDeclaredConstructor().newInstance();
+            final Object leaseA = leaseClass.getDeclaredConstructor().newInstance();
+            final Object leaseB = leaseClass.getDeclaredConstructor().newInstance();
+            final Object textureA = textureClass.getDeclaredConstructor().newInstance();
+            final Object scaleA =
+                    vecClass.getDeclaredConstructor(float.class, float.class).newInstance(1.0f / 256.0f, 1.0f / 256.0f);
+            final var leaseField = renderSysClass.getField("f");
+
+            // Force a colliding entry for maskA under maskB's exact frameMaskKey.
+            final long collidingKey = ClipMaskDeduplicationBridge.frameMaskKey(
+                    renderSystem, ClipMaskDeduplicationBridge.digestOf(masksB));
+            final var entryA = new ClipMaskDeduplicationBridge.CachedMaskEntry(
+                    renderSystem, new Object[] {maskA}, leaseA, textureA, scaleA);
+            bridge.currentFrameMasks.put(collidingKey, entryA);
+
+            final var consult = (java.util.function.BiPredicate<Object, Object>)
+                    System.getProperties().get(ClipMaskDeduplicationBridge.DEDUPE_PROPERTY);
+            final var record = (java.util.function.BiConsumer<Object, Object>)
+                    System.getProperties().get(ClipMaskDeduplicationBridge.RECORD_PROPERTY);
+            final var exit = (Runnable) System.getProperties().get(ClipMaskDeduplicationBridge.FRAME_PROPERTY);
+
+            // Consulting rendererB must miss and must not cross-bind leaseA.
+            assertFalse(consult.test(renderSystem, rendererB));
+            assertNull(leaseField.get(renderSystem));
+            assertEquals(0L, bridge.snapshot().get("dedupeHits"));
+
+            // Recording rendererB's pass stores a separate entry under the colliding digest.
+            leaseField.set(renderSystem, leaseB);
+            record.accept(renderSystem, rendererB);
+            assertEquals(1L, bridge.snapshot().get("dedupeMisses"));
+
+            // Subsequent consult for rendererB hits leaseB while entryA remains intact.
+            leaseField.set(renderSystem, null);
+            assertTrue(consult.test(renderSystem, rendererB));
+            assertSame(leaseB, leaseField.get(renderSystem));
+            assertSame(entryA, bridge.currentFrameMasks.get(collidingKey, renderSystem, new Object[] {maskA}, 1));
+            assertEquals(1L, bridge.snapshot().get("dedupeHits"));
+
+            exit.run();
         } finally {
             bridgeLoader.set(null);
             StubPool.releasedCount.set(0);

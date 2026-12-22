@@ -125,17 +125,6 @@ public final class CubismFacadeImpl implements CubismFacade {
             }
 
             @Override
-            public Inspection inspect(
-                    final java.util.Optional<String> artMeshId, final java.util.Optional<String> formGuid) {
-                requireModelRead(INSPECT_OP);
-                if (!source.isHostPresent()) {
-                    return dev.turboism.sdk.cubism.deformpath.DeformPathService.unavailable()
-                            .inspect(artMeshId, formGuid);
-                }
-                return dev.turboism.adapter.cubism.editor.NativeDeformPathBridge.inspect(artMeshId, formGuid);
-            }
-
-            @Override
             public CreatedCurve create(final CreateRequest request) {
                 requireModelRead(CREATE_OP);
                 requireModelWrite(CREATE_OP);

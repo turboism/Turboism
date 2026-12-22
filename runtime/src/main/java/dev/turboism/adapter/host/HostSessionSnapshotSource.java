@@ -167,6 +167,33 @@ public final class HostSessionSnapshotSource implements HostSnapshotSource {
     }
 
     @Override
+    public SdkDocumentObservation observeSdkDocument() {
+        final Optional<DocumentSnapshot> document = available(projectWorkspace.activeDocument());
+        final HostSelection selection = selectionReader.get();
+        return new SdkDocumentObservation(
+                null,
+                document.orElse(null),
+                new dev.turboism.sdk.cubism.SelectionSnapshot(
+                        selection.selectedObjectIds(),
+                        selection.activeParameterId(),
+                        selection.activeArtMeshId(),
+                        selection.activeDeformerId()),
+                new DocumentObservationEvidence(document));
+    }
+
+    @Override
+    public long versionOfSdkDocument(final SdkDocumentObservation observed) {
+        Objects.requireNonNull(observed, "observed");
+        if (observed.evidence() instanceof DocumentObservationEvidence evidence) {
+            return tokenForDocument(evidence.document());
+        }
+        if (observed.host() != null) {
+            return versionOf(observed.host());
+        }
+        return invalidationToken();
+    }
+
+    @Override
     public Observation observe() {
         // One adapter traversal supplies the project, the document and the model; the unprojected
         // pair rides along as evidence so versionOf can compare exactly what was observed.
@@ -206,8 +233,22 @@ public final class HostSessionSnapshotSource implements HostSnapshotSource {
         }
     }
 
+    /** Document-only token bookkeeping: compares only the document without disturbing the project baseline. */
+    private long tokenForDocument(final Optional<DocumentSnapshot> document) {
+        synchronized (invalidationLock) {
+            if (!document.equals(lastDocumentObservation)) {
+                lastDocumentObservation = document;
+                invalidationToken++;
+            }
+            return invalidationToken;
+        }
+    }
+
     /** The unprojected pair behind one observation, comparable with the recorded baseline. */
     private record ObservationEvidence(Optional<ProjectSnapshot> project, Optional<DocumentSnapshot> document) {}
+
+    /** The unprojected document behind one document-only observation. */
+    private record DocumentObservationEvidence(Optional<DocumentSnapshot> document) {}
 
     /** One adapter read of the project/document pair; unavailable flattens to two empty halves. */
     private ProjectWorkspaceAdapter.ActiveProjectDocument observedPair() {
