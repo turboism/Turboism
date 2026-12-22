@@ -73,7 +73,7 @@ public final class ReviewedMethodShape {
      * @param descriptor JVM descriptor of the selected method
      * @return the immutable semantic instructions, or {@code null} when the method does not qualify
      */
-    public static List<String> read(
+    static List<String> read(
             final ClassReader reader,
             final byte[] bytes,
             final String owner,

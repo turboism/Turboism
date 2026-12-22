@@ -8,6 +8,7 @@ import java.io.InputStream;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -83,6 +84,28 @@ public final class HostClassWriters {
         normalized[CLASS_MAJOR_OFFSET] = (byte) (ASM_READER_MAX_MAJOR_VERSION >>> SHIFT_8);
         normalized[CLASS_MAJOR_OFFSET + 1] = (byte) ASM_READER_MAX_MAJOR_VERSION;
         return new ClassReader(normalized);
+    }
+
+    /**
+     * Reads the immutable semantic method shape via an already-constructed {@link ClassReader} so
+     * multi-pass transformers avoid parsing the same classfile bytes twice while keeping ASM types
+     * confined to admitted weaving primitives.
+     *
+     * @param reader pre-parsed class reader for {@code bytes}, or {@code null} to construct one on
+     *     cache miss
+     * @param bytes classfile bytes to fingerprint for cache lookup
+     * @param owner internal name of the class the caller expects these bytes to define
+     * @param methodName method name to select
+     * @param descriptor JVM descriptor of the selected method
+     * @return the immutable semantic instructions, or {@code null} when the method does not qualify
+     */
+    public static List<String> readMethodShape(
+            final ClassReader reader,
+            final byte[] bytes,
+            final String owner,
+            final String methodName,
+            final String descriptor) {
+        return ReviewedMethodShape.read(reader, bytes, owner, methodName, descriptor);
     }
 
     /**
