@@ -6,6 +6,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.plugin.webdavbackup.webdav.WebDavConfig;
 import dev.turboism.sdk.i18n.PluginLocalization;
+import dev.turboism.sdk.ui.settings.SettingsAction;
+import dev.turboism.sdk.ui.settings.SettingsActionHandle;
+import dev.turboism.sdk.ui.settings.SettingsActionProgress;
+import dev.turboism.sdk.ui.settings.SettingsActionResult;
 import dev.turboism.sdk.ui.settings.SettingsChangeDecision;
 import dev.turboism.sdk.ui.settings.SettingsContribution;
 import dev.turboism.sdk.ui.settings.SettingsControl;
@@ -13,6 +17,8 @@ import dev.turboism.test.config.InMemoryConfigRegistry;
 import dev.turboism.test.plugin.FakePluginContext;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
 import org.junit.jupiter.api.Test;
 
 /** Control-level coverage: every WebDAV setting maps to one typed key of the shared schema. */
@@ -133,17 +139,67 @@ final class WebDavSettingsContributionTest {
     }
 
     @Test
-    void passwordControlHidesTheStoredCredentialAndKeepsItWhenUnchanged() {
+    void buildIncludesInlineTestConnectionActionInsideConnectionSection() {
+        final InMemoryConfigRegistry registry = new InMemoryConfigRegistry();
+        final SettingsAction probeAction = () -> new SettingsActionHandle() {
+            @Override
+            public SettingsActionProgress progress() {
+                return SettingsActionProgress.indeterminate("Testing...");
+            }
+
+            @Override
+            public CompletionStage<SettingsActionResult> completion() {
+                return CompletableFuture.completedFuture(SettingsActionResult.succeeded("Test", "Connected"));
+            }
+
+            @Override
+            public boolean cancel() {
+                return false;
+            }
+        };
+        final List<SettingsContribution> contributions = WebDavSettingsContribution.build(I18N, registry, probeAction);
+        final List<String> ids =
+                contributions.stream().map(SettingsContribution::id).toList();
+
+        assertEquals(
+                List.of(
+                        "webdav-backup.section.connection",
+                        "webdav-backup.enabled",
+                        "webdav-backup.url",
+                        "webdav-backup.username",
+                        "webdav-backup.password",
+                        "webdav-backup.password-hint",
+                        "webdav-backup.remote.path",
+                        "webdav-backup.verify.tls",
+                        "webdav-backup.verify-tls-hint",
+                        "webdav-backup.test-connection",
+                        "webdav-backup.section.sync",
+                        "webdav-backup.retry.max",
+                        "webdav-backup.retry.base-delay-ms",
+                        "webdav-backup.timeout.seconds",
+                        "webdav-backup.remote.trigger",
+                        "webdav-backup.storage-hint"),
+                ids);
+        final SettingsControl.Action action = (SettingsControl.Action) contributions.stream()
+                .filter(c -> WebDavSettingsContribution.TEST_CONNECTION_CONTROL_ID.equals(c.id()))
+                .map(SettingsContribution::control)
+                .findFirst()
+                .orElseThrow();
+        assertEquals("settings.test-connection", action.label());
+    }
+
+    @Test
+    void passwordControlHidesTheStoredCredentialKeepsPlaceholderAndAllowsExplicitClear() {
         final InMemoryConfigRegistry registry =
                 new InMemoryConfigRegistry().set(WebDavConfigSchema.PASSWORD, "s3cret!");
-        final SettingsControl.Text password = text(registry, "webdav-backup.password");
+        final SettingsControl.Password password = password(registry, "webdav-backup.password");
 
+        assertEquals("settings.password.clear", password.clearLabel().orElseThrow());
         assertEquals(
                 WebDavSettingsContribution.PASSWORD_PLACEHOLDER,
                 password.binding().read());
 
         password.binding().write(WebDavSettingsContribution.PASSWORD_PLACEHOLDER);
-        password.binding().write("");
 
         assertEquals(
                 "s3cret!",
@@ -156,6 +212,13 @@ final class WebDavSettingsContributionTest {
                 WebDavSettingsContribution.PASSWORD_PLACEHOLDER,
                 password.binding().read(),
                 "the new password is shown as a placeholder, never in plain text");
+
+        password.binding().write("");
+        assertEquals(
+                "",
+                registry.get(WebDavConfigSchema.PASSWORD).orElseThrow(),
+                "an explicit clear must persist an empty password");
+        assertEquals("", password.binding().read());
     }
 
     @Test
@@ -186,6 +249,10 @@ final class WebDavSettingsContributionTest {
 
     private static SettingsControl.Text text(final InMemoryConfigRegistry registry, final String id) {
         return (SettingsControl.Text) control(registry, id);
+    }
+
+    private static SettingsControl.Password password(final InMemoryConfigRegistry registry, final String id) {
+        return (SettingsControl.Password) control(registry, id);
     }
 
     private static SettingsControl.Choice choice(final InMemoryConfigRegistry registry, final String id) {

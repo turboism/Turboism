@@ -32,6 +32,7 @@ final class BackupPluginTest {
     private HttpServer server;
     private int serverPort;
     private volatile java.util.concurrent.CountDownLatch putGate;
+    private volatile int forcedStatusCode = 0;
 
     @BeforeEach
     void startMockWebDavServer() throws IOException {
@@ -91,6 +92,12 @@ final class BackupPluginTest {
         // Drain the request before responding: a server that closes with an unread
         // body resets the connection and the client reports an IOException.
         exchange.getRequestBody().readAllBytes();
+        final int forced = forcedStatusCode;
+        if (forced > 0) {
+            exchange.sendResponseHeaders(forced, -1);
+            exchange.close();
+            return;
+        }
         switch (exchange.getRequestMethod()) {
             case "MKCOL" -> exchange.sendResponseHeaders(405, -1); // collection exists
             case "PROPFIND" -> exchange.sendResponseHeaders(207, -1);
@@ -456,7 +463,7 @@ final class BackupPluginTest {
         plugin.init(context);
         plugin.enable();
         applyConfig(context, plugin, savedConfig());
-        assertEquals(15, ui.settings.size(), "the plugin must contribute its Plugin Settings controls");
+        assertEquals(16, ui.settings.size(), "the plugin must contribute its Plugin Settings controls");
 
         plugin.testConnection(ui);
 
@@ -466,6 +473,122 @@ final class BackupPluginTest {
                 "settings.test-result.connected",
                 ui.dialogs.get(0).body(),
                 "a reachable endpoint reports the connected text");
+    }
+
+    @Test
+    void inlineConnectionTestActionRunsOnLongTaskLaneAndReportsPlainLanguageErrors() throws Exception {
+        final SettingsHost ui = new SettingsHost();
+        final FakeContext context = new FakeContext(null, ui);
+        final BackupPlugin plugin =
+                new BackupPlugin(new BackupPlugin.RetryPolicy(List.of(Duration.ofMillis(50), Duration.ofHours(1))));
+        plugins.add(plugin);
+        plugin.init(context);
+        plugin.enable();
+        applyConfig(context, plugin, savedConfig());
+
+        final dev.turboism.sdk.ui.settings.SettingsControl.Action inlineAction = ui.settings.stream()
+                .filter(
+                        c -> dev.turboism.plugin.webdavbackup.application.WebDavSettingsContribution
+                                .TEST_CONNECTION_CONTROL_ID
+                                .equals(c.id()))
+                .map(dev.turboism.sdk.ui.settings.SettingsContribution::control)
+                .map(dev.turboism.sdk.ui.settings.SettingsControl.Action.class::cast)
+                .findFirst()
+                .orElseThrow();
+
+        final var okHandle = inlineAction.action().start();
+        assertEquals("settings.test-connection.progress", okHandle.progress().message());
+        final var okResult = okHandle.completion().toCompletableFuture().get(5, java.util.concurrent.TimeUnit.SECONDS);
+        assertTrue(okResult.succeeded());
+        assertEquals("settings.test-result.connected", okResult.message());
+
+        forcedStatusCode = 401;
+        final var authHandle = inlineAction.action().start();
+        final var authResult =
+                authHandle.completion().toCompletableFuture().get(5, java.util.concurrent.TimeUnit.SECONDS);
+        assertFalse(authResult.succeeded());
+        assertEquals("error.auth.unauthorized", authResult.message());
+    }
+
+    @Test
+    void saveBackupFailureTriggersErrorStatusNotification() throws Exception {
+        final SettingsHost ui = new SettingsHost();
+        final FakeContext context = new FakeContext(null, ui);
+        context.backupAfterSave = CompletableFuture.failedFuture(new IllegalStateException("disk full"));
+        final BackupPlugin plugin =
+                new BackupPlugin(new BackupPlugin.RetryPolicy(List.of(Duration.ofMillis(50), Duration.ofHours(1))));
+        plugins.add(plugin);
+        plugin.init(context);
+        plugin.enable();
+        applyConfig(context, plugin, savedConfig());
+
+        plugin.onModelSaved(new dev.turboism.sdk.cubism.ProjectContentSnapshot(
+                "model:test",
+                "haru_v4.cmo3",
+                dev.turboism.sdk.cubism.ProjectContentKind.MODEL,
+                java.util.Optional.empty(),
+                List.of()));
+
+        assertTrue(awaitStatus(ui), "a failed save backup must notify the status bar");
+        assertEquals("ERROR", ui.statusNotifications.get(0).severity());
+        assertEquals(
+                BackupPlugin.STATUS_BACKUP_FAILED_ID,
+                ui.statusNotifications.get(0).id());
+    }
+
+    @Test
+    void uploadFailureAndRejectedTasksTriggerStatusNotifications() throws Exception {
+        final SettingsHost ui = new SettingsHost();
+        final FakeContext context = new FakeContext(null, ui);
+        final BackupPlugin plugin =
+                new BackupPlugin(new BackupPlugin.RetryPolicy(List.of(Duration.ofMillis(50), Duration.ofHours(1))));
+        plugins.add(plugin);
+        plugin.init(context);
+        plugin.enable();
+        applyConfig(context, plugin, savedConfig());
+        assertTrue(context.awaitLog("WEBDAV_TARGET_READY", Duration.ofSeconds(2)));
+
+        forcedStatusCode = 401;
+        final java.nio.file.Path artifact = java.nio.file.Files.createTempFile("turboism-backup-fail-", ".cmo3");
+        java.nio.file.Files.writeString(artifact, "backup");
+        context.backupArtifacts = List.of(TestBackupArtifactHandle.of(artifact));
+        plugin.onModelSaved(new dev.turboism.sdk.cubism.ProjectContentSnapshot(
+                "model:test",
+                "haru_v4.cmo3",
+                dev.turboism.sdk.cubism.ProjectContentKind.MODEL,
+                java.util.Optional.empty(),
+                List.of()));
+
+        assertTrue(awaitStatus(ui), "a failed upload must notify the status bar");
+        assertEquals("ERROR", ui.statusNotifications.get(0).severity());
+        assertEquals(
+                BackupPlugin.STATUS_UPLOAD_FAILED_ID,
+                ui.statusNotifications.get(0).id());
+
+        ui.statusNotifications.clear();
+        context.rejectTasks = true;
+        plugin.testConnection(ui);
+        assertTrue(awaitStatus(ui), "a rejected connection test must notify the status bar");
+        assertEquals("WARNING", ui.statusNotifications.get(0).severity());
+        assertEquals(
+                BackupPlugin.STATUS_VERIFY_REJECTED_ID,
+                ui.statusNotifications.get(0).id());
+
+        ui.statusNotifications.clear();
+        final java.nio.file.Path artifact2 = java.nio.file.Files.createTempFile("turboism-backup-rej-", ".cmo3");
+        java.nio.file.Files.writeString(artifact2, "backup");
+        context.backupArtifacts = List.of(TestBackupArtifactHandle.of(artifact2));
+        plugin.onModelSaved(new dev.turboism.sdk.cubism.ProjectContentSnapshot(
+                "model:test",
+                "haru_v4.cmo3",
+                dev.turboism.sdk.cubism.ProjectContentKind.MODEL,
+                java.util.Optional.empty(),
+                List.of()));
+        assertTrue(awaitStatus(ui), "a rejected upload task must notify the status bar");
+        assertEquals("ERROR", ui.statusNotifications.get(0).severity());
+        assertEquals(
+                BackupPlugin.STATUS_UPLOAD_FAILED_ID,
+                ui.statusNotifications.get(0).id());
     }
 
     @Test
@@ -538,9 +661,22 @@ final class BackupPluginTest {
         return !ui.dialogs.isEmpty();
     }
 
+    private static boolean awaitStatus(final SettingsHost ui) throws InterruptedException {
+        final long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+        while (System.nanoTime() < deadline) {
+            if (!ui.statusNotifications.isEmpty()) {
+                return true;
+            }
+            Thread.sleep(20L);
+        }
+        return !ui.statusNotifications.isEmpty();
+    }
+
     /** UI host that accepts settings contributions and records runtime dialogs. */
     private static final class SettingsHost extends dev.turboism.test.ui.RecordingUiHost {
         final List<dev.turboism.sdk.ui.settings.SettingsContribution> settings =
+                new java.util.concurrent.CopyOnWriteArrayList<>();
+        final List<dev.turboism.sdk.ui.StatusNotification> statusNotifications =
                 new java.util.concurrent.CopyOnWriteArrayList<>();
 
         @Override
@@ -548,6 +684,13 @@ final class BackupPluginTest {
                 final dev.turboism.sdk.ui.settings.SettingsContribution contribution) {
             settings.add(contribution);
             return () -> settings.remove(contribution);
+        }
+
+        @Override
+        public dev.turboism.sdk.plugin.Registration notifyStatus(
+                final dev.turboism.sdk.ui.StatusNotification notification) {
+            statusNotifications.add(notification);
+            return () -> statusNotifications.remove(notification);
         }
     }
 

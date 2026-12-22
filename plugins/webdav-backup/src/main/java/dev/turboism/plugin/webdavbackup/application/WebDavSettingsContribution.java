@@ -8,6 +8,7 @@ import dev.turboism.sdk.config.ConfigReadResult;
 import dev.turboism.sdk.config.ConfigWriteResult;
 import dev.turboism.sdk.config.PluginConfigRegistry;
 import dev.turboism.sdk.i18n.PluginLocalization;
+import dev.turboism.sdk.ui.settings.SettingsAction;
 import dev.turboism.sdk.ui.settings.SettingsBinding;
 import dev.turboism.sdk.ui.settings.SettingsChangeDecision;
 import dev.turboism.sdk.ui.settings.SettingsChangeValidator;
@@ -36,6 +37,7 @@ import java.util.function.Function;
 public final class WebDavSettingsContribution {
 
     public static final String TAB_ID = "webdav-backup";
+    public static final String TEST_CONNECTION_CONTROL_ID = "webdav-backup.test-connection";
 
     /** Placeholder shown while a password is already stored. */
     static final String PASSWORD_PLACEHOLDER = "********";
@@ -62,6 +64,22 @@ public final class WebDavSettingsContribution {
      */
     public static List<SettingsContribution> build(
             final PluginLocalization localization, final PluginConfigRegistry config) {
+        return build(localization, config, null);
+    }
+
+    /**
+     * Builds the ordered settings contributions for {@code backup/webdav.cfg}, optionally including
+     * an inline connection-test action inside the Connection section.
+     *
+     * @param localization the plugin catalog used for every label
+     * @param config the runtime config registry the controls read and write
+     * @param testConnectionAction optional inline action to probe the saved WebDAV endpoint
+     * @return immutable ordered contributions for the WebDAV settings tab
+     */
+    public static List<SettingsContribution> build(
+            final PluginLocalization localization,
+            final PluginConfigRegistry config,
+            final SettingsAction testConnectionAction) {
         Objects.requireNonNull(localization, "localization");
         Objects.requireNonNull(config, "config");
         final RevisionBridge bridge = new RevisionBridge(config);
@@ -118,6 +136,16 @@ public final class WebDavSettingsContribution {
                 order += ORDER_STEP,
                 "webdav-backup.verify-tls-hint",
                 localization.text("settings.verify-tls.hint")));
+        if (testConnectionAction != null) {
+            out.add(new SettingsContribution(
+                    TEST_CONNECTION_CONTROL_ID,
+                    tab,
+                    OptionalInt.of(order += ORDER_STEP),
+                    new SettingsControl.Action(
+                            TEST_CONNECTION_CONTROL_ID,
+                            localization.text("settings.test-connection"),
+                            testConnectionAction)));
+        }
 
         out.add(section(
                 tab, order += ORDER_STEP, "webdav-backup.section.sync", localization.text("settings.section.sync")));
@@ -253,8 +281,12 @@ public final class WebDavSettingsContribution {
                 id,
                 tab,
                 OptionalInt.of(order),
-                new SettingsControl.Text(
-                        id, localization.text("settings.password"), TEXT_COLUMNS_MEDIUM, new PasswordBinding(bridge)));
+                new SettingsControl.Password(
+                        id,
+                        localization.text("settings.password"),
+                        TEXT_COLUMNS_MEDIUM,
+                        new PasswordBinding(bridge),
+                        localization.text("settings.password.clear")));
     }
 
     private static SettingsContribution boundedIntText(
@@ -447,10 +479,13 @@ public final class WebDavSettingsContribution {
             if (!initialized) {
                 read();
             }
-            if (value == null || value.isBlank() || PASSWORD_PLACEHOLDER.equals(value)) {
-                return; // keep the stored credential
+            if (value == null || PASSWORD_PLACEHOLDER.equals(value)) {
+                return; // keep the stored credential when left untouched
             }
-            final String next = clampString(value.strip(), MAX_PASSWORD_LENGTH);
+            final String next = value.isBlank() ? "" : clampString(value.strip(), MAX_PASSWORD_LENGTH);
+            if (next.equals(stored)) {
+                return;
+            }
             bridge.write(WebDavConfigSchema.PASSWORD, next);
             stored = next;
             initial = stored.isEmpty() ? "" : PASSWORD_PLACEHOLDER;

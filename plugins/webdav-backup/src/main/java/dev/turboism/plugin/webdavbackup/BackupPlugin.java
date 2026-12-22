@@ -2,6 +2,7 @@ package dev.turboism.plugin.webdavbackup;
 
 import dev.turboism.plugin.webdavbackup.application.ConfigBindingResult;
 import dev.turboism.plugin.webdavbackup.application.WebDavConfigSchema;
+import dev.turboism.plugin.webdavbackup.application.WebDavErrorMessages;
 import dev.turboism.plugin.webdavbackup.application.WebDavSettingsBinding;
 import dev.turboism.plugin.webdavbackup.application.WebDavSettingsContribution;
 import dev.turboism.plugin.webdavbackup.webdav.WebDavConfig;
@@ -28,7 +29,11 @@ import dev.turboism.sdk.task.PluginTaskRequest;
 import dev.turboism.sdk.task.TaskId;
 import dev.turboism.sdk.task.TaskSubmission;
 import dev.turboism.sdk.ui.DialogRequest;
+import dev.turboism.sdk.ui.StatusNotification;
 import dev.turboism.sdk.ui.UiHostCapabilityService;
+import dev.turboism.sdk.ui.settings.SettingsActionHandle;
+import dev.turboism.sdk.ui.settings.SettingsActionProgress;
+import dev.turboism.sdk.ui.settings.SettingsActionResult;
 import dev.turboism.sdk.ui.settings.SettingsContribution;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -36,8 +41,10 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 
@@ -55,6 +62,9 @@ public final class BackupPlugin extends AbstractTurboismPlugin implements ModelF
 
     static final String TEST_CONNECTION_ACTION_ID = "backup.webdav.test-connection";
     static final String CONNECTION_DIALOG_ID = "backup.webdav.test-connection.result";
+    static final String STATUS_BACKUP_FAILED_ID = "webdav-backup.save-backup-failed";
+    static final String STATUS_UPLOAD_FAILED_ID = "webdav-backup.upload-failed";
+    static final String STATUS_VERIFY_REJECTED_ID = "webdav-backup.verify-rejected";
 
     /** Immutable target-rebuild retry delays, in attempt order.
      * @param delays positive retry delays
@@ -448,6 +458,13 @@ public final class BackupPlugin extends AbstractTurboismPlugin implements ModelF
                                                     .map(Path::toString)
                                                     .orElse("")
                                             + " message=" + (cause.getMessage() == null ? "" : cause.getMessage()));
+                            notifyStatus(
+                                    callbackContext,
+                                    STATUS_BACKUP_FAILED_ID,
+                                    "ERROR",
+                                    callbackContext
+                                            .localization()
+                                            .format("status.backup-failed", safeDocumentName(saved)));
                         } else if (event != null) {
                             for (BackupArtifactHandle artifact : event.artifacts()) {
                                 if (artifact.temporary()) {
@@ -469,6 +486,11 @@ public final class BackupPlugin extends AbstractTurboismPlugin implements ModelF
                 activeContext
                         .logger()
                         .warn("SAVE_BACKUP_UNAVAILABLE " + failure.getClass().getSimpleName());
+                notifyStatus(
+                        activeContext,
+                        STATUS_BACKUP_FAILED_ID,
+                        "ERROR",
+                        activeContext.localization().format("status.backup-failed", safeDocumentName(saved)));
             }
         }
     }
@@ -503,7 +525,7 @@ public final class BackupPlugin extends AbstractTurboismPlugin implements ModelF
         });
         disposalScope().register(action);
         for (SettingsContribution contribution :
-                WebDavSettingsContribution.build(active.localization(), active.config())) {
+                WebDavSettingsContribution.build(active.localization(), active.config(), this::startConnectionTest)) {
             disposalScope().register(ui.contributeSettings(contribution));
         }
     }
@@ -535,12 +557,91 @@ public final class BackupPlugin extends AbstractTurboismPlugin implements ModelF
                         new TaskId("webdav-verify-" + uploadSequence.incrementAndGet()),
                         PluginTaskKind.LONG_RUNNING,
                         PluginTaskPriority.NORMAL,
-                        token -> reportConnectionTest(active, ui, describeConnection(active))));
+                        token -> reportConnectionTest(
+                                active, ui, probeConnection(active).message())));
         if (!submission.accepted()) {
             active.logger()
                     .warn("WEBDAV_VERIFY_REJECTED reason="
                             + submission.rejectionReason().map(Enum::name).orElse("UNKNOWN"));
+            notifyStatus(
+                    active,
+                    STATUS_VERIFY_REJECTED_ID,
+                    "WARNING",
+                    active.localization().text("status.verify-rejected"));
         }
+    }
+
+    /**
+     * Starts an asynchronous connection probe for the inline settings action control,
+     * running on the long-task lane and reporting progress and plain-language results.
+     */
+    SettingsActionHandle startConnectionTest() {
+        final PluginContext active = currentContext();
+        if (active == null) {
+            throw new IllegalStateException("WebDAV backup plugin is not active");
+        }
+        final String title = active.localization().text("settings.test-connection", "Test WebDAV connection");
+        final String progressMessage = active.localization().text("settings.test-connection.progress");
+        final CompletableFuture<SettingsActionResult> completion = new CompletableFuture<>();
+        final AtomicBoolean cancelled = new AtomicBoolean(false);
+        final TaskSubmission submission = active.tasks()
+                .submit(new PluginTaskRequest(
+                        new TaskId("webdav-verify-" + uploadSequence.incrementAndGet()),
+                        PluginTaskKind.LONG_RUNNING,
+                        PluginTaskPriority.NORMAL,
+                        token -> {
+                            if (cancelled.get() || token.isCancellationRequested()) {
+                                completion.complete(SettingsActionResult.failed(
+                                        title, active.localization().text("settings.test-result.cancelled")));
+                                return;
+                            }
+                            final ConnectionProbeResult probe = probeConnection(active);
+                            if (cancelled.get() || token.isCancellationRequested()) {
+                                completion.complete(SettingsActionResult.failed(
+                                        title, active.localization().text("settings.test-result.cancelled")));
+                                return;
+                            }
+                            completion.complete(
+                                    probe.connected()
+                                            ? SettingsActionResult.succeeded(title, probe.message())
+                                            : SettingsActionResult.failed(title, probe.message()));
+                        }));
+        if (!submission.accepted()) {
+            active.logger()
+                    .warn("WEBDAV_VERIFY_REJECTED reason="
+                            + submission.rejectionReason().map(Enum::name).orElse("UNKNOWN"));
+            notifyStatus(
+                    active,
+                    STATUS_VERIFY_REJECTED_ID,
+                    "WARNING",
+                    active.localization().text("status.verify-rejected"));
+            completion.complete(
+                    SettingsActionResult.failed(title, active.localization().text("settings.test-result.rejected")));
+        }
+        return new SettingsActionHandle() {
+            @Override
+            public SettingsActionProgress progress() {
+                return SettingsActionProgress.indeterminate(progressMessage);
+            }
+
+            @Override
+            public CompletionStage<SettingsActionResult> completion() {
+                return completion;
+            }
+
+            @Override
+            public boolean cancel() {
+                if (!cancelled.compareAndSet(false, true)) {
+                    return false;
+                }
+                if (submission.accepted() && submission.handle() != null) {
+                    submission.handle().cancel();
+                }
+                completion.complete(SettingsActionResult.failed(
+                        title, active.localization().text("settings.test-result.cancelled")));
+                return true;
+            }
+        };
     }
 
     private void reportConnectionTest(final PluginContext active, final UiHostCapabilityService ui, final String body) {
@@ -555,32 +656,31 @@ public final class BackupPlugin extends AbstractTurboismPlugin implements ModelF
         }
     }
 
-    /** Runs the endpoint probe and returns the localized outcome text. */
-    private String describeConnection(final PluginContext active) {
+    /** Runs the endpoint probe and returns the localized outcome. */
+    private ConnectionProbeResult probeConnection(final PluginContext active) {
         final WebDavConfig probe;
         try {
             probe = binding.read().toCompletableFuture().join();
         } catch (ThreadDeath | VirtualMachineError fatal) {
             throw fatal;
         } catch (RuntimeException | Error failure) {
-            return active.localization().text("settings.test-result.unavailable");
+            return new ConnectionProbeResult(false, active.localization().text("settings.test-result.unavailable"));
         }
         if (probe == null) {
-            return active.localization().text("settings.test-result.unavailable");
+            return new ConnectionProbeResult(false, active.localization().text("settings.test-result.unavailable"));
         }
-        try {
-            new WebDavSyncTarget(probe, reason -> active.logger().warn("webdav-verify " + reason)).verify();
-            return active.localization().text("settings.test-result.connected");
+        try (WebDavSyncTarget verifier =
+                new WebDavSyncTarget(probe, reason -> active.logger().warn("webdav-verify " + reason))) {
+            verifier.verify();
+            return new ConnectionProbeResult(true, active.localization().text("settings.test-result.connected"));
         } catch (ThreadDeath | VirtualMachineError fatal) {
             throw fatal;
         } catch (RuntimeException | Error failure) {
-            final String message = failure.getMessage();
-            final String reason = message == null || message.isBlank()
-                    ? failure.getClass().getSimpleName()
-                    : message.length() > 160 ? message.substring(0, 160) : message;
-            return active.localization().format("settings.test-result.failed", reason);
+            return new ConnectionProbeResult(false, WebDavErrorMessages.describe(active.localization(), failure));
         }
     }
+
+    private record ConnectionProbeResult(boolean connected, String message) {}
 
     /** Observes completed backups and records save-triggered remote-backup activity. */
     @SubscribeEvent
@@ -677,6 +777,11 @@ public final class BackupPlugin extends AbstractTurboismPlugin implements ModelF
             active.logger()
                     .warn("WEBDAV_SYNC_REJECTED reason="
                             + submission.rejectionReason().map(Enum::name).orElse("UNKNOWN"));
+            notifyStatus(
+                    active,
+                    STATUS_UPLOAD_FAILED_ID,
+                    "ERROR",
+                    active.localization().text("status.upload-rejected"));
             cleanupTempArtifacts(pending);
         }
     }
@@ -698,7 +803,10 @@ public final class BackupPlugin extends AbstractTurboismPlugin implements ModelF
             }
         }
         if (active == null) {
-            requireContext().logger().info("WEBDAV_SYNC_SKIPPED reason=target-unavailable");
+            final PluginContext ctx = requireContext();
+            ctx.logger().info("WEBDAV_SYNC_SKIPPED reason=target-unavailable");
+            notifyStatus(
+                    ctx, STATUS_UPLOAD_FAILED_ID, "WARNING", ctx.localization().text("status.upload-unavailable"));
             cleanupTempArtifacts(artifacts);
             return;
         }
@@ -711,9 +819,9 @@ public final class BackupPlugin extends AbstractTurboismPlugin implements ModelF
         } catch (ThreadDeath | VirtualMachineError fatal) {
             throw fatal;
         } catch (RuntimeException | Error failure) {
-            requireContext()
-                    .logger()
-                    .warn("WEBDAV_SYNC_FAILED " + failure.getClass().getSimpleName());
+            final PluginContext ctx = requireContext();
+            ctx.logger().warn("WEBDAV_SYNC_FAILED " + failure.getClass().getSimpleName());
+            notifyStatus(ctx, STATUS_UPLOAD_FAILED_ID, "ERROR", formatUploadFailureStatus(ctx, artifacts, failure));
         } finally {
             cleanupTempArtifacts(artifacts);
         }
@@ -793,10 +901,53 @@ public final class BackupPlugin extends AbstractTurboismPlugin implements ModelF
         } catch (ThreadDeath | VirtualMachineError fatal) {
             throw fatal;
         } catch (RuntimeException | Error failure) {
-            requireContext()
-                    .logger()
-                    .warn("WEBDAV_AUTO_SCAN_FAILED " + failure.getClass().getSimpleName());
+            final PluginContext active = currentContext();
+            if (active != null) {
+                active.logger()
+                        .warn("WEBDAV_AUTO_SCAN_FAILED " + failure.getClass().getSimpleName());
+                notifyStatus(
+                        active,
+                        STATUS_UPLOAD_FAILED_ID,
+                        "ERROR",
+                        formatUploadFailureStatus(active, List.of(), failure));
+            }
         }
+    }
+
+    private void notifyStatus(
+            final PluginContext active, final String id, final String severity, final String message) {
+        if (active == null || message == null || message.isBlank()) {
+            return;
+        }
+        final UiHostCapabilityService ui = uiHost(active);
+        if (ui == null) {
+            return;
+        }
+        try {
+            ui.notifyStatus(new StatusNotification(id, severity, message));
+        } catch (ThreadDeath | VirtualMachineError fatal) {
+            throw fatal;
+        } catch (RuntimeException | Error failure) {
+            active.logger()
+                    .warn("WEBDAV_STATUS_NOTIFY_FAILED " + failure.getClass().getSimpleName());
+        }
+    }
+
+    private static String formatUploadFailureStatus(
+            final PluginContext active, final List<BackupArtifactHandle> artifacts, final Throwable failure) {
+        final String reason = WebDavErrorMessages.describe(active.localization(), failure);
+        if (artifacts != null && !artifacts.isEmpty()) {
+            final String fileName = artifacts.get(0).fileName();
+            if (fileName != null && !fileName.isBlank()) {
+                return active.localization().format("status.upload-failed", fileName, reason);
+            }
+        }
+        return active.localization().format("status.upload-failed.generic", reason);
+    }
+
+    private static String safeDocumentName(final ProjectContentSnapshot saved) {
+        final String name = saved == null ? null : saved.name();
+        return (name == null || name.isBlank()) ? "model" : name;
     }
 
     /** Uploads new {@code _backup*.cmo3} host artifacts (dedup by name+size); never deletes them. */

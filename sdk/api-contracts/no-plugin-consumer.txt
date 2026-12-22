@@ -219,10 +219,6 @@ dev.turboism.sdk.ui.dialog.HostDialogAutomationService
 dev.turboism.sdk.ui.dialog.HostDialogMatcher
 dev.turboism.sdk.ui.dialog.HostDialogOutcome
 dev.turboism.sdk.ui.dialog.HostDialogSnapshot
-dev.turboism.sdk.ui.settings.SettingsAction
-dev.turboism.sdk.ui.settings.SettingsActionHandle
-dev.turboism.sdk.ui.settings.SettingsActionProgress
-dev.turboism.sdk.ui.settings.SettingsActionResult
 dev.turboism.sdk.ui.settings.SettingsContributionSource
 dev.turboism.sdk.ui.settings.SettingsDecisionAction
 dev.turboism.sdk.ui.settings.SettingsLink
