@@ -1,0 +1,310 @@
+package dev.turboism.plugin.commandpalette;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.turboism.sdk.action.ActionCatalogService;
+import dev.turboism.sdk.action.ActionDescriptor;
+import dev.turboism.sdk.cubism.command.EditorCommand;
+import dev.turboism.sdk.cubism.command.EditorCommandResult;
+import dev.turboism.sdk.cubism.command.EditorCommandService;
+import dev.turboism.sdk.cubism.command.EditorFileCommandRequest;
+import dev.turboism.sdk.cubism.command.EditorParameterizedRequest;
+import dev.turboism.sdk.plugin.DisposableScope;
+import dev.turboism.sdk.plugin.PluginDescriptor;
+import dev.turboism.sdk.plugin.PluginServiceDirectory;
+import dev.turboism.sdk.plugin.PluginServices;
+import dev.turboism.sdk.storage.PluginStorage;
+import dev.turboism.test.plugin.FakePluginContext;
+import dev.turboism.test.plugin.FakePluginDescriptor;
+import dev.turboism.test.storage.InMemoryPluginStorage;
+import java.awt.Dimension;
+import java.awt.GraphicsEnvironment;
+import java.awt.event.ActionEvent;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Function;
+import javax.swing.DefaultListModel;
+import javax.swing.JScrollPane;
+import javax.swing.SwingUtilities;
+import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.Test;
+
+class CommandPaletteDialogTest {
+
+    @Test
+    void sectionedListDoesNotRenderOffscreenCellsOnLayout() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            final DefaultListModel<PaletteRow> model = new DefaultListModel<>();
+            final var list = CommandPaletteDialog.createSectionedResultList(model);
+            final var renderer = list.getCellRenderer();
+            final AtomicInteger renders = new AtomicInteger();
+            list.setCellRenderer((view, row, index, selected, focused) -> {
+                renders.incrementAndGet();
+                return renderer.getListCellRendererComponent(view, row, index, selected, focused);
+            });
+            final JScrollPane scroll = new JScrollPane(list);
+            scroll.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+            scroll.setSize(new Dimension(560, 280));
+
+            final List<CommandMatcher.Entry> entries = new ArrayList<>();
+            for (int index = 0; index < 300; index++) {
+                entries.add(CommandMatcher.Entry.action("test.plugin", "command." + index, "Command " + index));
+            }
+            for (final String query : List.of("", "c", "co", "com")) {
+                model.clear();
+                model.addAll(PaletteRow.buildRows(query, entries, List.of("command.1", "command.2"), "Recent", "All"));
+                list.getPreferredSize();
+                scroll.doLayout();
+                scroll.getViewport().doLayout();
+                assertTrue(list.getScrollableTracksViewportWidth());
+                assertEquals(scroll.getViewport().getExtentSize().width, list.getWidth());
+            }
+            assertEquals(0, renders.get());
+        });
+    }
+
+    @Test
+    void openShowsRecentAboveAllAndEmptyStateClearQueryRestoresList() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless());
+        final InMemoryPluginStorage storage = new InMemoryPluginStorage();
+        final TestContext context = new TestContext(
+                storage,
+                Set.of(EditorCommand.COPY, EditorCommand.CREATE_WARP_HANDLER, EditorCommand.UNDO),
+                List.of(new ActionDescriptor("dev.turboism.plugin.other", "other.run", "Run Other", Optional.empty())),
+                cmd -> new EditorCommandResult(EditorCommandResult.Status.EXECUTED, cmd.id()),
+                null);
+        final RecentCommandStore store = new RecentCommandStore(storage, context.logger());
+        store.record("create.warp.handler").toCompletableFuture().get(5, TimeUnit.SECONDS);
+
+        final CommandPaletteDialog[] holder = new CommandPaletteDialog[1];
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                final CommandPaletteDialog palette =
+                        new CommandPaletteDialog(context, store, () -> "Search commands, Enter to run");
+                holder[0] = palette;
+                palette.show();
+
+                assertTrue(palette.isShowing());
+                assertFalse(palette.errorBanner().isVisible());
+                assertInstanceOf(PaletteRow.Header.class, palette.listModel().getElementAt(0));
+                assertEquals(1, palette.resultList().getSelectedIndex());
+                assertEquals("create.warp.handler", palette.selectedEntry().id());
+                assertTrue(palette.footerSelectionText().contains("Editor Command"));
+                assertTrue(palette.footerSelectionText().contains("create.warp.handler"));
+
+                // Non-matching query displays empty state with Clear Query button
+                palette.inputField().setText("zzzz-no-match");
+                assertEquals(0, palette.listModel().getSize());
+                assertTrue(palette.clearQueryButton().isVisible());
+                assertTrue(palette.clearInputButton().isVisible());
+
+                // Clicking Clear Query restores categorized list
+                palette.clearQueryButton().doClick();
+                assertEquals("", palette.inputField().getText());
+                assertTrue(palette.listModel().getSize() > 0);
+                assertEquals(1, palette.resultList().getSelectedIndex());
+                assertFalse(palette.clearInputButton().isVisible());
+
+                // Escape clears non-empty query without closing; second Escape closes
+                palette.inputField().setText("copy");
+                palette.inputField().getActionMap().get("escape").actionPerformed(new ActionEvent(this, 0, "escape"));
+                assertEquals("", palette.inputField().getText());
+                assertTrue(palette.isShowing());
+
+                palette.inputField().getActionMap().get("escape").actionPerformed(new ActionEvent(this, 0, "escape"));
+                assertFalse(palette.isShowing());
+            });
+        } finally {
+            if (holder[0] != null) {
+                SwingUtilities.invokeAndWait(holder[0]::dispose);
+            }
+        }
+    }
+
+    @Test
+    void failedCommandReopensWithInlineErrorBannerAndPartialEffectWarning() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless());
+        final InMemoryPluginStorage storage = new InMemoryPluginStorage();
+        final TestContext context = new TestContext(
+                storage,
+                Set.of(EditorCommand.CREATE_WARP_HANDLER, EditorCommand.UNDO),
+                List.of(),
+                cmd -> cmd == EditorCommand.CREATE_WARP_HANDLER
+                        ? new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, cmd.id())
+                        : new EditorCommandResult(EditorCommandResult.Status.FAILED, cmd.id()),
+                null);
+        final RecentCommandStore store = new RecentCommandStore(storage, context.logger());
+
+        final CommandPaletteDialog[] holder = new CommandPaletteDialog[1];
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                final CommandPaletteDialog palette =
+                        new CommandPaletteDialog(context, store, () -> "Search commands, Enter to run");
+                holder[0] = palette;
+                palette.show();
+                palette.inputField().setText("create.warp.handler");
+                palette.executeSelection();
+            });
+            // Wait for invokeLater execution + reopen
+            SwingUtilities.invokeAndWait(() -> {});
+            SwingUtilities.invokeAndWait(() -> {
+                final CommandPaletteDialog palette = holder[0];
+                assertTrue(palette.isShowing(), "palette should reopen on INVALID_STATE failure");
+                assertTrue(palette.errorBanner().isVisible());
+                assertTrue(palette.errorMessage().contains("editor state"));
+                assertTrue(store.snapshot().isEmpty(), "failed command must not be added to recent history");
+
+                // Dismiss hides banner
+                palette.dismissErrorButton().doClick();
+                assertFalse(palette.errorBanner().isVisible());
+
+                // Trigger FAILED status and verify partial-changes warning
+                palette.inputField().setText("undo");
+                palette.executeSelection();
+            });
+            SwingUtilities.invokeAndWait(() -> {});
+            SwingUtilities.invokeAndWait(() -> {
+                final CommandPaletteDialog palette = holder[0];
+                assertTrue(palette.isShowing(), "palette should reopen on FAILED status");
+                assertTrue(palette.errorBanner().isVisible());
+                assertTrue(
+                        palette.errorMessage().toLowerCase().contains("partial"),
+                        "FAILED error banner must warn that partial changes may have occurred");
+            });
+        } finally {
+            if (holder[0] != null) {
+                SwingUtilities.invokeAndWait(holder[0]::dispose);
+            }
+        }
+    }
+
+    @Test
+    void actionExceptionShowsInlineErrorAndExecutedCommandRecordsHistory() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless());
+        final InMemoryPluginStorage storage = new InMemoryPluginStorage();
+        final TestContext context = new TestContext(
+                storage,
+                Set.of(EditorCommand.COPY),
+                List.of(new ActionDescriptor(
+                        "dev.turboism.plugin.other", "other.boom", "Boom Action", Optional.empty())),
+                cmd -> new EditorCommandResult(EditorCommandResult.Status.EXECUTED, cmd.id()),
+                new RuntimeException("boom failure"));
+        final RecentCommandStore store = new RecentCommandStore(storage, context.logger());
+
+        final CommandPaletteDialog[] holder = new CommandPaletteDialog[1];
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                final CommandPaletteDialog palette =
+                        new CommandPaletteDialog(context, store, () -> "Search commands, Enter to run");
+                holder[0] = palette;
+                palette.show();
+                palette.inputField().setText("other.boom");
+                assertTrue(palette.footerSelectionText().contains("Plugin Action"));
+                palette.executeSelection();
+            });
+            SwingUtilities.invokeAndWait(() -> {});
+            SwingUtilities.invokeAndWait(() -> {
+                final CommandPaletteDialog palette = holder[0];
+                assertTrue(palette.isShowing());
+                assertTrue(palette.errorBanner().isVisible());
+                assertTrue(palette.errorMessage().contains("boom failure"));
+
+                // Executing a succeeding command closes palette and records recent history
+                palette.inputField().setText("copy");
+                palette.executeSelection();
+            });
+            SwingUtilities.invokeAndWait(() -> {});
+            SwingUtilities.invokeAndWait(() -> {
+                assertFalse(holder[0].isShowing());
+                assertEquals(List.of("copy"), store.snapshot());
+            });
+        } finally {
+            if (holder[0] != null) {
+                SwingUtilities.invokeAndWait(holder[0]::dispose);
+            }
+        }
+    }
+
+    private static final class TestContext extends FakePluginContext {
+        private final PluginStorage storage;
+        private final EditorCommandService commandService;
+        private final ActionCatalogService actionService;
+        private final DisposableScope scope = new DisposableScope();
+
+        TestContext(
+                final PluginStorage storage,
+                final Set<EditorCommand> commands,
+                final List<ActionDescriptor> actions,
+                final Function<EditorCommand, EditorCommandResult> executor,
+                final RuntimeException actionFailure) {
+            super(FakePluginContext.builder());
+            this.storage = storage;
+            this.commandService = new EditorCommandService() {
+                @Override
+                public Set<EditorCommand> available() {
+                    return new LinkedHashSet<>(commands);
+                }
+
+                @Override
+                public EditorCommandResult execute(final EditorCommand command) {
+                    return executor.apply(command);
+                }
+
+                @Override
+                public EditorCommandResult execute(final EditorFileCommandRequest request) {
+                    return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
+                }
+
+                @Override
+                public EditorCommandResult execute(final EditorParameterizedRequest request) {
+                    return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
+                }
+            };
+            this.actionService = new ActionCatalogService() {
+                @Override
+                public List<ActionDescriptor> actions() {
+                    return actions;
+                }
+
+                @Override
+                public void invoke(final String pluginId, final String actionId) {
+                    if (actionFailure != null) {
+                        throw actionFailure;
+                    }
+                }
+            };
+        }
+
+        @Override
+        public PluginDescriptor descriptor() {
+            return FakePluginDescriptor.testDescriptor("dev.turboism.plugin.command-palette");
+        }
+
+        @Override
+        public PluginStorage storage() {
+            return storage;
+        }
+
+        @Override
+        public DisposableScope disposableScope() {
+            return scope;
+        }
+
+        @Override
+        public PluginServiceDirectory services() {
+            return PluginServices.builder()
+                    .supply(EditorCommandService.class, () -> commandService)
+                    .supply(ActionCatalogService.class, () -> actionService)
+                    .fallback(PluginServices.of(this))
+                    .build();
+        }
+    }
+}

@@ -37,6 +37,7 @@ public final class CommandPalettePlugin implements TurboismPlugin {
     private UiScheduler uiScheduler;
     private PluginLogger logger;
     private PluginLocalization localization;
+    private RecentCommandStore recentStore;
     private boolean initialized;
     private boolean enabled;
     private long generation;
@@ -49,6 +50,7 @@ public final class CommandPalettePlugin implements TurboismPlugin {
         this.uiScheduler = context.uiScheduler();
         this.logger = context.logger();
         this.localization = context.localization();
+        this.recentStore = new RecentCommandStore(context.storage(), logger);
         synchronized (lifecycleLock) {
             initialized = true;
         }
@@ -58,6 +60,7 @@ public final class CommandPalettePlugin implements TurboismPlugin {
 
     @Override
     public void enable() {
+        final long enableGeneration;
         synchronized (lifecycleLock) {
             if (!initialized) {
                 throw new IllegalStateException("Command Palette must be initialized before enable.");
@@ -66,11 +69,13 @@ public final class CommandPalettePlugin implements TurboismPlugin {
                 return;
             }
             enabled = true;
+            enableGeneration = generation;
         }
         final Registration action = context.actions().register(ACTION_ID, openAction());
         context.disposableScope().register(action);
         final Registration menu = context.menus().contribute(menuContribution());
         context.disposableScope().register(menu);
+        recentStore.loadAsync().thenAccept(ignored -> onRecentLoaded(enableGeneration));
         logger.info("Command Palette enabled");
     }
 
@@ -98,13 +103,32 @@ public final class CommandPalettePlugin implements TurboismPlugin {
         uiScheduler.runOnUiThread(() -> togglePalette(openGeneration));
     }
 
+    private void onRecentLoaded(final long loadGeneration) {
+        final CommandPaletteDialog dialog;
+        synchronized (lifecycleLock) {
+            if (!enabled || generation != loadGeneration) return;
+            dialog = palette.get();
+        }
+        if (dialog == null || GraphicsEnvironment.isHeadless()) {
+            return;
+        }
+        uiScheduler.runOnUiThread(() -> {
+            synchronized (lifecycleLock) {
+                if (!enabled || generation != loadGeneration) return;
+                if (palette.get() == dialog && dialog.isShowing()) {
+                    dialog.refreshFromHistory();
+                }
+            }
+        });
+    }
+
     private void togglePalette(final long openGeneration) {
         synchronized (lifecycleLock) {
             if (!enabled || generation != openGeneration) return;
             CommandPaletteDialog dialog = palette.get();
             if (dialog == null) {
                 dialog = new CommandPaletteDialog(
-                        context, () -> localization.text("palette.hint", "Search commands, Enter to run"));
+                        context, recentStore, () -> localization.text("palette.hint", "Search commands, Enter to run"));
                 palette.set(dialog);
             }
             dialog.toggle();
