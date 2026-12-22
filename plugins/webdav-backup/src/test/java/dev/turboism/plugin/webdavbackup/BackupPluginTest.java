@@ -30,6 +30,8 @@ final class BackupPluginTest {
     // Allow bounded headroom for async upload workers under parallel CI load.
     private static final Duration ASYNC_LOG_WAIT = Duration.ofSeconds(10);
     private static final long HISTORY_POLL_INTERVAL_MS = 20L;
+    private static final long SHORT_RETRY_BACKOFF_MS = 50L;
+    private static final long RETRY_SETTLE_WAIT_MS = 180L;
 
     private final List<BackupPlugin> plugins = new ArrayList<>();
 
@@ -311,6 +313,26 @@ final class BackupPluginTest {
                         .filter(line -> line.startsWith("WEBDAV_SYNC_UPLOAD"))
                         .count(),
                 "the dedup set must skip an already scanned artifact");
+    }
+
+    @Test
+    void successfulRefreshTargetCancelsPendingRetryBeforeDedupReset() throws Exception {
+        final FakeContext context = new FakeContext();
+        final BackupPlugin plugin = new BackupPlugin(
+                new BackupPlugin.RetryPolicy(List.of(Duration.ofMillis(SHORT_RETRY_BACKOFF_MS), Duration.ofHours(1))));
+        plugins.add(plugin);
+        plugin.init(context);
+        plugin.enable();
+        assertTrue(context.awaitLog("WEBDAV_TARGET_RETRY attempt=1", Duration.ofSeconds(2)));
+
+        context.seed(autoConfig());
+        assertTrue(context.awaitLog("WEBDAV_TARGET_READY", Duration.ofSeconds(2)));
+        Thread.sleep(RETRY_SETTLE_WAIT_MS);
+
+        final long readyCount = context.logger.messages().stream()
+                .filter(line -> line.startsWith("WEBDAV_TARGET_READY"))
+                .count();
+        assertEquals(1L, readyCount, "a succeeded refreshTarget must cancel any queued retry timer");
     }
 
     @Test

@@ -1656,7 +1656,9 @@ public final class PythonHostManager implements AutoCloseable {
         private final AtomicLong lastShmWriteReqId = new AtomicLong(0L);
         private final AtomicLong lastShmAckedReqId = new AtomicLong(0L);
         private final Object writeMonitor = new Object();
+        private final Object closeLock = new Object();
         private final AtomicBoolean closing = new AtomicBoolean(false);
+        private boolean closeCompleted;
 
         private WorkerSession(
                 final long generationId,
@@ -1866,22 +1868,27 @@ public final class PythonHostManager implements AutoCloseable {
             }
         }
 
+        // Synchronize teardown so shutdown callers wait for process exit and IPC cleanup.
         void closeQuietly() {
-            if (!closing.compareAndSet(false, true)) {
-                return;
+            closing.set(true);
+            synchronized (closeLock) {
+                if (closeCompleted) {
+                    return;
+                }
+                closeCompleted = true;
+                try {
+                    channel.close();
+                } catch (IOException ignored) {
+                    // Ignore
+                }
+                destroyProcessTree(process);
+                try {
+                    sharedMemory.close();
+                } catch (IOException ignored) {
+                    // Ignore
+                }
+                deleteUnixSocketArtifacts(unixSocketFile, unixSocketDir);
             }
-            try {
-                channel.close();
-            } catch (IOException ignored) {
-                // Ignore
-            }
-            destroyProcessTree(process);
-            try {
-                sharedMemory.close();
-            } catch (IOException ignored) {
-                // Ignore
-            }
-            deleteUnixSocketArtifacts(unixSocketFile, unixSocketDir);
         }
     }
 

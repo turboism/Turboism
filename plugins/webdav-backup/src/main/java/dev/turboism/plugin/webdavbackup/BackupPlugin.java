@@ -249,7 +249,9 @@ public final class BackupPlugin extends AbstractTurboismPlugin implements ModelF
                 scheduleTargetRetry(logger);
                 return;
             }
-            targetRetryAttempts = 0;
+            // Cancel any pending retry timer so it does not later reset the active scanner dedup state.
+            cancelTargetRetry();
+            final WebDavConfig previousConfig = lastSavedConfig;
             target = buildTarget(config);
             if (target == null) {
                 return; // the plugin workers are stopped — nothing can upload
@@ -258,7 +260,7 @@ public final class BackupPlugin extends AbstractTurboismPlugin implements ModelF
             logger.info("WEBDAV_TARGET_READY url=" + sanitizedUrl(config)
                     + " remotePath=" + config.remotePath()
                     + " enabled=" + config.enabled());
-            syncTriggerMode(config);
+            syncTriggerMode(config, previousConfig);
         });
     }
 
@@ -1086,19 +1088,35 @@ public final class BackupPlugin extends AbstractTurboismPlugin implements ModelF
     }
 
     /** Applies the trigger mode from the active config and (re)starts/stopping the scanner. */
-    private void syncTriggerMode(final WebDavConfig config) {
+    private void syncTriggerMode(final WebDavConfig config, final WebDavConfig previousConfig) {
+        final WebDavConfig.RemoteTrigger previousTrigger = triggerMode;
         triggerMode = config.remoteTrigger();
         requireContext().logger().info("WEBDAV_TRIGGER_MODE mode=" + triggerMode.name());
         if (triggerMode == WebDavConfig.RemoteTrigger.AUTO_BACKUP_SYNC) {
-            startScanner();
+            final boolean resetDedup = previousConfig == null
+                    || previousTrigger != WebDavConfig.RemoteTrigger.AUTO_BACKUP_SYNC
+                    || !sameUploadDestination(previousConfig, config);
+            startScanner(resetDedup);
         } else {
             stopScanner();
         }
     }
 
-    private void startScanner() {
+    private static boolean sameUploadDestination(final WebDavConfig first, final WebDavConfig second) {
+        return java.util.Objects.equals(first.url(), second.url())
+                && java.util.Objects.equals(first.remotePath(), second.remotePath())
+                && java.util.Objects.equals(first.username(), second.username());
+    }
+
+    // Preserve active dedup state when refreshTarget repeats for the same upload destination.
+    private void startScanner(final boolean resetDedup) {
+        if (!resetDedup && scannerFuture != null && !scannerFuture.isCancelled() && !scannerFuture.isDone()) {
+            return;
+        }
         stopScanner();
-        scannedArtifacts.clear();
+        if (resetDedup) {
+            scannedArtifacts.clear();
+        }
         final java.util.concurrent.ScheduledExecutorService sched;
         synchronized (workersLock) {
             sched = workersShutdown ? null : scheduler;
