@@ -506,7 +506,7 @@ final class PythonSdkEndToEndIntegrationTest {
     }
 
     @Test
-    void isolatesConflictingVendoredPackagesInDedicatedWorkersWhileSharingDefaultWorker() throws Exception {
+    void isolatesConflictingVendoredPackagesInPerPluginDedicatedWorkers() throws Exception {
         final PythonHostConfiguration config = PythonHostConfiguration.resolve(home);
         assertTrue(config.enabled(), "Python 3.10+ interpreter is required for E2E verification");
 
@@ -609,8 +609,9 @@ final class PythonSdkEndToEndIntegrationTest {
                     host.initPlugin("test.shared.1", shared1Entry, "", java.util.Set.copyOf(perms), ctxS1, scopeS1);
             final var s2 =
                     host.initPlugin("test.shared.2", shared2Entry, "", java.util.Set.copyOf(perms), ctxS2, scopeS2);
-            assertEquals(
-                    s1.workerGenerationId(), s2.workerGenerationId(), "Zero-dep plugins must share the default worker");
+            assertTrue(
+                    s1.workerGenerationId() != s2.workerGenerationId(),
+                    "Each full-lifecycle plugin must run in its own dedicated worker");
 
             final var sessionA = host.initPlugin(
                     "test.vendor.a", entryA, "PluginA", java.util.Set.copyOf(perms), ctxA, scopeA, vendorA);
@@ -619,10 +620,10 @@ final class PythonSdkEndToEndIntegrationTest {
 
             assertTrue(
                     sessionA.workerGenerationId() != s1.workerGenerationId(),
-                    "Vendored plugin A must use dedicated worker");
+                    "Vendored plugin A must use its own dedicated worker");
             assertTrue(
                     sessionB.workerGenerationId() != s1.workerGenerationId(),
-                    "Vendored plugin B must use dedicated worker");
+                    "Vendored plugin B must use its own dedicated worker");
             assertTrue(
                     sessionA.workerGenerationId() != sessionB.workerGenerationId(),
                     "Vendored plugins A and B must run in separate workers");

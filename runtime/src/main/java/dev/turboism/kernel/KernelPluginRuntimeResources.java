@@ -256,6 +256,10 @@ record KernelPluginRuntimeResources(
                 shutdown);
         pluginManagement.bindHotReloadCoordinator(coordinator.hotReloadCoordinator());
         pluginManagement.bindCubismVersion(hostAccess::cubismEditorVersion);
+        contextFactory.pythonHost().setPluginCrashListener((pluginId, reason) -> {
+            log.warn(pluginId, "Python plugin worker terminated unexpectedly; unloading plugin: " + reason);
+            coordinator.hotReloadCoordinator().unloadCrashedPlugin(pluginId);
+        });
         return new KernelPluginRuntimeResources(
                 lane,
                 failureCollector,
