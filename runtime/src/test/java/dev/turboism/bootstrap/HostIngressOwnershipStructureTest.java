@@ -22,6 +22,9 @@ import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -715,22 +718,38 @@ class HostIngressOwnershipStructureTest {
         }
 
         private boolean containsType(final TypeMirror mirror, final String fqn) {
-            if (mirror == null) {
+            return containsType(mirror, fqn, Collections.newSetFromMap(new IdentityHashMap<>()), new HashSet<>());
+        }
+
+        private boolean containsType(
+                final TypeMirror mirror,
+                final String fqn,
+                final Set<TypeMirror> visitedMirrors,
+                final Set<Element> visitedTypeVariables) {
+            if (mirror == null || !visitedMirrors.add(mirror)) {
                 return false;
             }
             return switch (mirror.getKind()) {
-                case ARRAY -> containsType(((ArrayType) mirror).getComponentType(), fqn);
+                case ARRAY ->
+                    containsType(((ArrayType) mirror).getComponentType(), fqn, visitedMirrors, visitedTypeVariables);
                 case DECLARED -> {
                     final DeclaredType declared = (DeclaredType) mirror;
                     final Element element = declared.asElement();
                     final boolean exact =
                             element instanceof TypeElement type && fqn.contentEquals(type.getQualifiedName());
                     yield exact
-                            || declared.getTypeArguments().stream().anyMatch(argument -> containsType(argument, fqn));
+                            || declared.getTypeArguments().stream()
+                                    .anyMatch(argument ->
+                                            containsType(argument, fqn, visitedMirrors, visitedTypeVariables));
                 }
                 case TYPEVAR -> {
                     final TypeVariable variable = (TypeVariable) mirror;
-                    yield containsType(variable.getUpperBound(), fqn) || containsType(variable.getLowerBound(), fqn);
+                    final Element element = variable.asElement();
+                    if (element != null && !visitedTypeVariables.add(element)) {
+                        yield false;
+                    }
+                    yield containsType(variable.getUpperBound(), fqn, visitedMirrors, visitedTypeVariables)
+                            || containsType(variable.getLowerBound(), fqn, visitedMirrors, visitedTypeVariables);
                 }
                 default -> false;
             };
