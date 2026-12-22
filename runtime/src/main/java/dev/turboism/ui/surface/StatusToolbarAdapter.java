@@ -1,11 +1,11 @@
 package dev.turboism.ui.surface;
 
+import dev.turboism.adapter.AdapterResult;
 import dev.turboism.diagnostics.SafeModeDiagnostic;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.CanvasHintNotification;
 import dev.turboism.sdk.ui.StatusNotification;
 import java.util.Objects;
-import java.util.Optional;
 
 /**
  * Adapter seam for command-style host UI status notifications.
@@ -96,44 +96,6 @@ public interface StatusToolbarAdapter {
          */
         default Registration notifyCanvasHint(final CanvasHintNotification notification) {
             throw new UnsupportedOperationException("canvas hints are not available");
-        }
-    }
-
-    /**
-     * The outcome of one guarded adapter call: either the produced {@code value} or the
-     * {@link SafeModeDiagnostic} explaining why it is absent.
-     *
-     * @param value the produced value, empty when the call was unavailable; never null
-     * @param diagnostic why no value could be supplied, empty when the call succeeded; never null
-     * @param <T> the produced value type
-     */
-    record AdapterResult<T>(Optional<T> value, Optional<SafeModeDiagnostic> diagnostic) {
-        public AdapterResult {
-            value = Objects.requireNonNull(value, "value");
-            diagnostic = Objects.requireNonNull(diagnostic, "diagnostic");
-        }
-
-        /**
-         * @param <T> carried value type
-         * @param value the host-produced result, never null
-         * @return a result carrying the value with no diagnostic
-         */
-        public static <T> AdapterResult<T> available(final T value) {
-            return new AdapterResult<>(Optional.of(value), Optional.empty());
-        }
-
-        /**
-         * @param <T> carried value type
-         * @param diagnostic why the capability degraded to safe mode
-         * @return a result carrying only the diagnostic and no value
-         */
-        public static <T> AdapterResult<T> unavailable(final SafeModeDiagnostic diagnostic) {
-            return new AdapterResult<>(Optional.empty(), Optional.of(diagnostic));
-        }
-
-        /** @return true only when a value is present and no diagnostic was recorded. */
-        public boolean isAvailable() {
-            return value.isPresent() && diagnostic.isEmpty();
         }
     }
 }

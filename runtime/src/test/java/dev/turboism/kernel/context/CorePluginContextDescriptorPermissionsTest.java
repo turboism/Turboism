@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.AdapterResult;
 import dev.turboism.adapter.RuntimeHostAdapters;
 import dev.turboism.adapter.cubism.ClipMaskReadAdapter;
 import dev.turboism.adapter.cubism.HostSnapshotSource;
@@ -773,7 +774,7 @@ class CorePluginContextDescriptorPermissionsTest {
         return new HostSnapshotSource() {
             @Override
             public Optional<HostSnapshotSource.HostProject> activeProject() {
-                final ProjectWorkspaceAdapter.AdapterResult<Optional<ProjectSnapshot>> result =
+                final AdapterResult<Optional<ProjectSnapshot>> result =
                         adapters.projectWorkspace().activeProject();
                 if (!result.isAvailable()) return Optional.empty();
                 return result.value()

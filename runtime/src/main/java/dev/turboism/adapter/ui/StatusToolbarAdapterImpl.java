@@ -1,5 +1,7 @@
 package dev.turboism.adapter.ui;
 
+import dev.turboism.adapter.AdapterCallGuard;
+import dev.turboism.adapter.AdapterResult;
 import dev.turboism.diagnostics.SafeModeDiagnostic;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.CanvasHintNotification;
@@ -7,7 +9,6 @@ import dev.turboism.sdk.ui.StatusNotification;
 import dev.turboism.ui.surface.StatusToolbarAdapter;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.function.Supplier;
 
 /**
  * Default {@link StatusToolbarAdapter} that either wraps live host operations or serves a
@@ -73,46 +74,27 @@ public final class StatusToolbarAdapterImpl implements StatusToolbarAdapter {
         return new StatusToolbarAdapterImpl(Optional.empty());
     }
 
+    private static final String FAILURE_MESSAGE = "Host status/toolbar adapter call failed safely.";
+
     @Override
     public AdapterResult<Registration> notifyStatus(final StatusNotification notification) {
         Objects.requireNonNull(notification, "notification");
-        return withCapability(Capability.STATUS_NOTIFY, operations -> operations.notifyStatus(notification));
+        return AdapterCallGuard.call(
+                host,
+                Capability.STATUS_NOTIFY.id(),
+                operations -> operations.supports(Capability.STATUS_NOTIFY),
+                operations -> operations.notifyStatus(notification),
+                FAILURE_MESSAGE);
     }
 
     @Override
     public AdapterResult<Registration> notifyCanvasHint(final CanvasHintNotification notification) {
         Objects.requireNonNull(notification, "notification");
-        return withCapability(Capability.CANVAS_HINT, operations -> operations.notifyCanvasHint(notification));
-    }
-
-    private <T> AdapterResult<T> withCapability(final Capability capability, final HostCall<T> hostCall) {
-        Objects.requireNonNull(capability, "capability");
-        Objects.requireNonNull(hostCall, "hostCall");
-        return host.map(operations -> callIfSupported(operations, capability, hostCall))
-                .orElseGet(unavailable(capability));
-    }
-
-    private <T> AdapterResult<T> callIfSupported(
-            final HostOperations operations, final Capability capability, final HostCall<T> hostCall) {
-        try {
-            if (!operations.supports(capability)) {
-                return AdapterResult.unavailable(SafeModeDiagnostic.capabilityUnavailable(capability.id()));
-            }
-            return AdapterResult.available(hostCall.invoke(operations));
-        } catch (AdapterHostException exception) {
-            return AdapterResult.unavailable(exception.diagnostic());
-        } catch (RuntimeException exception) {
-            return AdapterResult.unavailable(SafeModeDiagnostic.validationFailure(
-                    capability.id(), "Host status/toolbar adapter call failed safely."));
-        }
-    }
-
-    private static <T> Supplier<AdapterResult<T>> unavailable(final Capability capability) {
-        return () -> AdapterResult.unavailable(SafeModeDiagnostic.adapterUnavailable(capability.id()));
-    }
-
-    @FunctionalInterface
-    private interface HostCall<T> {
-        T invoke(HostOperations operations);
+        return AdapterCallGuard.call(
+                host,
+                Capability.CANVAS_HINT.id(),
+                operations -> operations.supports(Capability.CANVAS_HINT),
+                operations -> operations.notifyCanvasHint(notification),
+                FAILURE_MESSAGE);
     }
 }

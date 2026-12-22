@@ -1,5 +1,6 @@
 package dev.turboism.adapter.host;
 
+import dev.turboism.adapter.AdapterResult;
 import dev.turboism.adapter.RuntimeHostAdapters;
 import dev.turboism.adapter.cubism.ProjectWorkspaceAdapter;
 import dev.turboism.adapter.cubism.backup.AutoBackupAdapter;
@@ -448,20 +449,11 @@ final class DynamicRuntimeHostAdapters {
         }
     }
 
-    private StatusToolbarAdapter.AdapterResult<Registration> track(
-            final StatusToolbarAdapter.AdapterResult<Registration> result) {
+    private AdapterResult<Registration> track(final AdapterResult<Registration> result) {
         if (!result.isAvailable()) {
             return result;
         }
-        return StatusToolbarAdapter.AdapterResult.available(track(result.value().orElseThrow()));
-    }
-
-    private UiSurfaceAdapter.AdapterResult<Registration> track(
-            final UiSurfaceAdapter.AdapterResult<Registration> result) {
-        if (!result.isAvailable()) {
-            return result;
-        }
-        return UiSurfaceAdapter.AdapterResult.available(track(result.value().orElseThrow()));
+        return AdapterResult.available(track(result.value().orElseThrow()));
     }
 
     private Registration track(final Registration registration) {

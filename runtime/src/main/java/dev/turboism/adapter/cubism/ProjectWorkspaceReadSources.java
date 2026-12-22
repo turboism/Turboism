@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism;
 
+import dev.turboism.adapter.AdapterResult;
 import dev.turboism.diagnostics.SafeModeDiagnostic;
 import dev.turboism.hostread.ProjectWorkspaceHostReadResult;
 import dev.turboism.hostread.ProjectWorkspaceHostReadSource;
@@ -28,8 +29,7 @@ public final class ProjectWorkspaceReadSources {
     public static ProjectWorkspaceHostReadSource from(final ProjectWorkspaceAdapter adapter) {
         final ProjectWorkspaceAdapter source = Objects.requireNonNull(adapter, "adapter");
         return () -> {
-            final ProjectWorkspaceAdapter.AdapterResult<ProjectWorkspaceSnapshot> result =
-                    source.projectWorkspaceSnapshot();
+            final AdapterResult<ProjectWorkspaceSnapshot> result = source.projectWorkspaceSnapshot();
             if (!result.isAvailable()) {
                 return ProjectWorkspaceHostReadResult.failed(
                         map(result.diagnostic().orElseThrow().code()));

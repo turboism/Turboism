@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.service.read;
 
+import dev.turboism.adapter.AdapterResult;
 import dev.turboism.adapter.cubism.ClipMaskReadAdapter;
 import dev.turboism.adapter.cubism.CubismFacadeImpl;
 import dev.turboism.adapter.cubism.CubismReadPermissionGate;
@@ -164,7 +165,7 @@ public final class CubismReadCapabilityServiceImpl implements CubismReadCapabili
     @Override
     public List<ClipMaskSnapshot> clipMasks() {
         requireModelRead("clipMasks");
-        final ClipMaskReadAdapter.AdapterResult<List<ClipMaskSnapshot>> adapterResult = clipMaskReadAdapter.clipMasks();
+        final AdapterResult<List<ClipMaskSnapshot>> adapterResult = clipMaskReadAdapter.clipMasks();
         if (adapterResult.isAvailable()) {
             return List.copyOf(adapterResult.value().orElseThrow());
         }
@@ -181,8 +182,7 @@ public final class CubismReadCapabilityServiceImpl implements CubismReadCapabili
     @Override
     public Optional<RenderStatusSnapshot> renderStatus() {
         requireModelRead("renderStatus");
-        final RenderStatusAdapter.AdapterResult<Optional<RenderStatusSnapshot>> adapterResult =
-                renderStatusAdapter.renderStatus();
+        final AdapterResult<Optional<RenderStatusSnapshot>> adapterResult = renderStatusAdapter.renderStatus();
         if (adapterResult.isAvailable()) {
             return adapterResult.value().orElseThrow();
         }
@@ -193,8 +193,7 @@ public final class CubismReadCapabilityServiceImpl implements CubismReadCapabili
     @Override
     public Optional<WorkspaceSnapshot> workspace() {
         requireProjectRead("workspace");
-        final ProjectWorkspaceAdapter.AdapterResult<Optional<WorkspaceSnapshot>> adapterResult =
-                projectWorkspaceAdapter.workspace();
+        final AdapterResult<Optional<WorkspaceSnapshot>> adapterResult = projectWorkspaceAdapter.workspace();
         if (adapterResult.isAvailable()) {
             return adapterResult.value().orElseThrow();
         }
@@ -205,8 +204,7 @@ public final class CubismReadCapabilityServiceImpl implements CubismReadCapabili
     @Override
     public Optional<ThemeStatusSnapshot> themeStatus() {
         requireProjectRead("themeStatus");
-        final ThemeStatusAdapter.AdapterResult<Optional<ThemeStatusSnapshot>> adapterResult =
-                themeStatusAdapter.themeStatus();
+        final AdapterResult<Optional<ThemeStatusSnapshot>> adapterResult = themeStatusAdapter.themeStatus();
         if (adapterResult.isAvailable()) {
             return adapterResult.value().orElseThrow();
         }

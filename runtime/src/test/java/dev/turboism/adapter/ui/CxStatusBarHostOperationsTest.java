@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.AdapterResult;
 import dev.turboism.diagnostics.SafeModeDiagnostic;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.CanvasHintNotification;
@@ -384,8 +385,7 @@ class CxStatusBarHostOperationsTest {
         StatusToolbarAdapter adapter =
                 StatusToolbarAdapterImpl.connected(new CxStatusBarHostOperations("5.3.02", tree));
 
-        StatusToolbarAdapter.AdapterResult<Registration> result =
-                adapter.notifyStatus(new StatusNotification("build", "INFO", "Building"));
+        AdapterResult<Registration> result = adapter.notifyStatus(new StatusNotification("build", "INFO", "Building"));
 
         assertFalse(result.isAvailable());
         SafeModeDiagnostic diagnostic = result.diagnostic().orElseThrow();

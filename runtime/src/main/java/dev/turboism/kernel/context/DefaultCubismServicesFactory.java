@@ -347,9 +347,8 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
      */
     private static java.util.Optional<dev.turboism.sdk.cubism.id.DocumentId> activeDocumentId(
             final dev.turboism.adapter.cubism.ProjectWorkspaceAdapter projectWorkspace) {
-        final dev.turboism.adapter.cubism.ProjectWorkspaceAdapter.AdapterResult<
-                        java.util.Optional<dev.turboism.sdk.cubism.DocumentSnapshot>>
-                result = projectWorkspace.activeDocument();
+        final dev.turboism.adapter.AdapterResult<java.util.Optional<dev.turboism.sdk.cubism.DocumentSnapshot>> result =
+                projectWorkspace.activeDocument();
         if (!result.isAvailable() || result.value().isEmpty()) {
             return java.util.Optional.empty();
         }
