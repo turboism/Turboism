@@ -12,6 +12,7 @@ import dev.turboism.adapter.cubism.optimization.ReviewedHostContract.MethodShape
 import dev.turboism.adapter.cubism.optimization.ReviewedHostContract.MethodSignatureSpec;
 import dev.turboism.adapter.cubism.optimization.ReviewedHostContract.Refused;
 import dev.turboism.adapter.cubism.optimization.ReviewedHostContract.Resolution;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import dev.turboism.mapping.verification.CubismEditorReleaseDetector;
 import dev.turboism.mapping.verification.HostIdentityProbe;
 import java.io.IOException;
@@ -502,5 +503,55 @@ class ReviewedHostContractTest {
         method.visitEnd();
         writer.visitEnd();
         return writer.toByteArray();
+    }
+
+    @Test
+    void jsonBytecodeContractFeedsMethodShapeSpecsIntoHostResolution() throws Exception {
+        final byte[] reviewed = shapedClassBytes(SHAPED_OWNER, "reviewed", false);
+        final byte[] patched = shapedClassBytes(SHAPED_OWNER, "patched", false);
+        final byte[] changed = shapedClassBytes(SHAPED_OWNER, "changed", true);
+
+        final List<String> shape = ReviewedMethodShape.read(reviewed, SHAPED_OWNER, SHAPED_METHOD, SHAPED_DESCRIPTOR);
+        final String shapeJson = shape.stream()
+                .map(s -> "\"" + s + "\"")
+                .reduce((a, b) -> a + ", " + b)
+                .orElse("");
+        final String contractJson = """
+                {
+                  "format": "turboism.bytecode.contract",
+                  "schemaVersion": 1,
+                  "contractId": "synthetic-shaped",
+                  "status": "VERIFIED",
+                  "cubismVersion": "5.3.04",
+                  "methods": {
+                    "tick": {
+                      "owner": "%s",
+                      "method": "%s",
+                      "descriptor": "%s",
+                      "expectedShape": [%s]
+                    }
+                  }
+                }
+                """.formatted(SHAPED_OWNER, SHAPED_METHOD, SHAPED_DESCRIPTOR, shapeJson);
+
+        final BytecodeContractTable.BytecodeContract contract =
+                BytecodeContractTable.parse(contractJson, "synthetic-shaped");
+        final List<MethodShapeSpec> specs = ReviewedMethodShape.methodShapeSpecs(contract, "5.3.04");
+        assertEquals(1, specs.size());
+        assertEquals(SHAPED_OWNER, specs.get(0).owner());
+
+        final Candidate<String> candidate = new Candidate<>("5.3.04", "contract-5.3.04", List.of(SHAPED_OWNER), specs);
+
+        final Path matchingJar =
+                hostJar(ZERO_DAY_VERSION, ZERO_DAY_BUILD, Map.of(SHAPED_OWNER + ".class", patched), Map.of());
+        final Bound<String> bound =
+                assertInstanceOf(Bound.class, ReviewedHostContract.resolve(matchingJar, List.of(candidate)));
+        assertEquals("5.3.04", bound.sourceVersion());
+
+        final Path alteredJar =
+                hostJar(ZERO_DAY_VERSION, ZERO_DAY_BUILD, Map.of(SHAPED_OWNER + ".class", changed), Map.of());
+        final Refused<?> refused =
+                assertInstanceOf(Refused.class, ReviewedHostContract.resolve(alteredJar, List.of(candidate)));
+        assertTrue(refused.reason().contains("shape mismatch"), refused.reason());
     }
 }

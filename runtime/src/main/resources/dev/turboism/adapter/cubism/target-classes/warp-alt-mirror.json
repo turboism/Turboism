@@ -1,16 +1,40 @@
 {
-  "default": [ "com/live2d/cubism/doc/model/deformer/warp/WarpPointRef", "com/live2d/cubism/doc/model/deformer/warp/a$b", "com/live2d/cubism/view/context/CEViewContext", "com/live2d/cubism/view/context/a/b", "com/live2d/cubism/view/context/actionManager/CEActionManager", "com/live2d/cubism/view/context/temporaryHandler/a", "com/live2d/doc/selection/PointSelector", "com/live2d/cubism/doc/model/drawable/artMesh/MeshPointRef", "com/live2d/cubism/doc/model/drawable/artMesh/MeshPointRefEx" ],
+  "format": "turboism.host-table/v2",
+  "schemaVersion": 2,
+  "default": [
+    "com/live2d/cubism/doc/model/deformer/warp/WarpPointRef",
+    "com/live2d/cubism/doc/model/deformer/warp/a$b",
+    "com/live2d/cubism/view/context/CEViewContext",
+    "com/live2d/cubism/view/context/a/b",
+    "com/live2d/cubism/view/context/actionManager/CEActionManager",
+    "com/live2d/cubism/view/context/temporaryHandler/a",
+    "com/live2d/doc/selection/PointSelector",
+    "com/live2d/cubism/doc/model/drawable/artMesh/MeshPointRef",
+    "com/live2d/cubism/doc/model/drawable/artMesh/MeshPointRefEx"
+  ],
   "overrides": {
-    "5.2.00": [ "com/live2d/cubism/doc/model/deformer/warp/WarpPointRef", "com/live2d/cubism/view/context/temporaryHandler/a", "com/live2d/cubism/view/context/a/b", "com/live2d/cubism/doc/model/deformer/warp/a$b", "com/live2d/doc/selection/PointSelector", "com/live2d/cubism/view/context/actionManager/CEActionManager", "com/live2d/cubism/view/context/CEViewContext", "com/live2d/cubism/doc/model/drawable/artMesh/MeshPointRef", "com/live2d/cubism/doc/model/drawable/artMesh/MeshPointRefEx" ],
-    "5.2.01": [ "com/live2d/cubism/doc/model/deformer/warp/WarpPointRef", "com/live2d/cubism/view/context/temporaryHandler/a", "com/live2d/cubism/view/context/a/b", "com/live2d/cubism/doc/model/deformer/warp/a$b", "com/live2d/doc/selection/PointSelector", "com/live2d/cubism/view/context/actionManager/CEActionManager", "com/live2d/cubism/view/context/CEViewContext", "com/live2d/cubism/doc/model/drawable/artMesh/MeshPointRef", "com/live2d/cubism/doc/model/drawable/artMesh/MeshPointRefEx" ],
-    "5.2.02": [ "com/live2d/cubism/doc/model/deformer/warp/WarpPointRef", "com/live2d/cubism/view/context/temporaryHandler/a", "com/live2d/cubism/view/context/a/b", "com/live2d/cubism/doc/model/deformer/warp/a$b", "com/live2d/doc/selection/PointSelector", "com/live2d/cubism/view/context/actionManager/CEActionManager", "com/live2d/cubism/view/context/CEViewContext", "com/live2d/cubism/doc/model/drawable/artMesh/MeshPointRef", "com/live2d/cubism/doc/model/drawable/artMesh/MeshPointRefEx" ],
-    "5.2.03": [ "com/live2d/cubism/doc/model/deformer/warp/WarpPointRef", "com/live2d/cubism/view/context/temporaryHandler/a", "com/live2d/cubism/view/context/a/b", "com/live2d/cubism/doc/model/deformer/warp/a$b", "com/live2d/doc/selection/PointSelector", "com/live2d/cubism/view/context/actionManager/CEActionManager", "com/live2d/cubism/view/context/CEViewContext", "com/live2d/cubism/doc/model/drawable/artMesh/MeshPointRef", "com/live2d/cubism/doc/model/drawable/artMesh/MeshPointRefEx" ],
-    "5.3.00": [ "com/live2d/cubism/doc/model/deformer/warp/WarpPointRef", "com/live2d/cubism/view/context/temporaryHandler/a", "com/live2d/cubism/view/context/a/b", "com/live2d/cubism/doc/model/deformer/warp/a$b", "com/live2d/doc/selection/PointSelector", "com/live2d/cubism/view/context/actionManager/CEActionManager", "com/live2d/cubism/view/context/CEViewContext", "com/live2d/cubism/doc/model/drawable/artMesh/MeshPointRef", "com/live2d/cubism/doc/model/drawable/artMesh/MeshPointRefEx" ],
-    "5.3.01": [ "com/live2d/cubism/doc/model/deformer/warp/WarpPointRef", "com/live2d/cubism/view/context/temporaryHandler/a", "com/live2d/cubism/view/context/a/b", "com/live2d/cubism/doc/model/deformer/warp/a$b", "com/live2d/doc/selection/PointSelector", "com/live2d/cubism/view/context/actionManager/CEActionManager", "com/live2d/cubism/view/context/CEViewContext", "com/live2d/cubism/doc/model/drawable/artMesh/MeshPointRef", "com/live2d/cubism/doc/model/drawable/artMesh/MeshPointRefEx" ],
-    "5.3.02": [ "com/live2d/cubism/doc/model/deformer/warp/WarpPointRef", "com/live2d/cubism/view/context/temporaryHandler/a", "com/live2d/cubism/view/context/a/b", "com/live2d/cubism/doc/model/deformer/warp/a$b", "com/live2d/doc/selection/PointSelector", "com/live2d/cubism/view/context/actionManager/CEActionManager", "com/live2d/cubism/view/context/CEViewContext", "com/live2d/cubism/doc/model/drawable/artMesh/MeshPointRef", "com/live2d/cubism/doc/model/drawable/artMesh/MeshPointRefEx" ],
-    "5.3.03": [ "com/live2d/cubism/doc/model/deformer/warp/WarpPointRef", "com/live2d/cubism/view/context/temporaryHandler/a", "com/live2d/cubism/view/context/a/b", "com/live2d/cubism/doc/model/deformer/warp/a$b", "com/live2d/doc/selection/PointSelector", "com/live2d/cubism/view/context/actionManager/CEActionManager", "com/live2d/cubism/view/context/CEViewContext", "com/live2d/cubism/doc/model/drawable/artMesh/MeshPointRef", "com/live2d/cubism/doc/model/drawable/artMesh/MeshPointRefEx" ],
-    "5.3.04": [ "com/live2d/cubism/doc/model/deformer/warp/WarpPointRef", "com/live2d/cubism/view/context/temporaryHandler/a", "com/live2d/cubism/view/context/b/b", "com/live2d/cubism/doc/model/deformer/warp/a$b", "com/live2d/doc/selection/PointSelector", "com/live2d/cubism/view/context/actionManager/CEActionManager", "com/live2d/cubism/view/context/CEViewContext", "com/live2d/cubism/doc/model/drawable/artMesh/MeshPointRef", "com/live2d/cubism/doc/model/drawable/artMesh/MeshPointRefEx" ],
-    "5.3.05": [ "com/live2d/cubism/doc/model/deformer/warp/WarpPointRef", "com/live2d/cubism/view/context/temporaryHandler/a", "com/live2d/cubism/view/context/b/b", "com/live2d/cubism/doc/model/deformer/warp/a$b", "com/live2d/doc/selection/PointSelector", "com/live2d/cubism/view/context/actionManager/CEActionManager", "com/live2d/cubism/view/context/CEViewContext", "com/live2d/cubism/doc/model/drawable/artMesh/MeshPointRef", "com/live2d/cubism/doc/model/drawable/artMesh/MeshPointRefEx" ]
+    "5.2.00..5.3.03": [
+      "com/live2d/cubism/doc/model/deformer/warp/WarpPointRef",
+      "com/live2d/cubism/view/context/temporaryHandler/a",
+      "com/live2d/cubism/view/context/a/b",
+      "com/live2d/cubism/doc/model/deformer/warp/a$b",
+      "com/live2d/doc/selection/PointSelector",
+      "com/live2d/cubism/view/context/actionManager/CEActionManager",
+      "com/live2d/cubism/view/context/CEViewContext",
+      "com/live2d/cubism/doc/model/drawable/artMesh/MeshPointRef",
+      "com/live2d/cubism/doc/model/drawable/artMesh/MeshPointRefEx"
+    ],
+    "5.3.04..5.3.05": [
+      "com/live2d/cubism/doc/model/deformer/warp/WarpPointRef",
+      "com/live2d/cubism/view/context/temporaryHandler/a",
+      "com/live2d/cubism/view/context/b/b",
+      "com/live2d/cubism/doc/model/deformer/warp/a$b",
+      "com/live2d/doc/selection/PointSelector",
+      "com/live2d/cubism/view/context/actionManager/CEActionManager",
+      "com/live2d/cubism/view/context/CEViewContext",
+      "com/live2d/cubism/doc/model/drawable/artMesh/MeshPointRef",
+      "com/live2d/cubism/doc/model/drawable/artMesh/MeshPointRefEx"
+    ]
   },
   "values": {
     "default": {
@@ -20,118 +44,14 @@
       "greenDeltaMethod": "aK"
     },
     "overrides": {
-      "5.0.00": {
+      "5.0.00..5.2.03": {
         "stripOwner": "com/live2d/cubism/view/context/a/b",
         "stripMountMethod": "L",
         "stripGroupField": "E",
         "greenDeltaMethod": "aH"
       },
-      "5.0.01": {
+      "5.3.00..5.3.03": {
         "stripOwner": "com/live2d/cubism/view/context/a/b",
-        "stripMountMethod": "L",
-        "stripGroupField": "E",
-        "greenDeltaMethod": "aH"
-      },
-      "5.0.02": {
-        "stripOwner": "com/live2d/cubism/view/context/a/b",
-        "stripMountMethod": "L",
-        "stripGroupField": "E",
-        "greenDeltaMethod": "aH"
-      },
-      "5.0.03": {
-        "stripOwner": "com/live2d/cubism/view/context/a/b",
-        "stripMountMethod": "L",
-        "stripGroupField": "E",
-        "greenDeltaMethod": "aH"
-      },
-      "5.0.04": {
-        "stripOwner": "com/live2d/cubism/view/context/a/b",
-        "stripMountMethod": "L",
-        "stripGroupField": "E",
-        "greenDeltaMethod": "aH"
-      },
-      "5.0.05": {
-        "stripOwner": "com/live2d/cubism/view/context/a/b",
-        "stripMountMethod": "L",
-        "stripGroupField": "E",
-        "greenDeltaMethod": "aH"
-      },
-      "5.0.06": {
-        "stripOwner": "com/live2d/cubism/view/context/a/b",
-        "stripMountMethod": "L",
-        "stripGroupField": "E",
-        "greenDeltaMethod": "aH"
-      },
-      "5.1.00": {
-        "stripOwner": "com/live2d/cubism/view/context/a/b",
-        "stripMountMethod": "L",
-        "stripGroupField": "E",
-        "greenDeltaMethod": "aH"
-      },
-      "5.1.01": {
-        "stripOwner": "com/live2d/cubism/view/context/a/b",
-        "stripMountMethod": "L",
-        "stripGroupField": "E",
-        "greenDeltaMethod": "aH"
-      },
-      "5.1.02": {
-        "stripOwner": "com/live2d/cubism/view/context/a/b",
-        "stripMountMethod": "L",
-        "stripGroupField": "E",
-        "greenDeltaMethod": "aH"
-      },
-      "5.1.03": {
-        "stripOwner": "com/live2d/cubism/view/context/a/b",
-        "stripMountMethod": "L",
-        "stripGroupField": "E",
-        "greenDeltaMethod": "aH"
-      },
-      "5.2.00": {
-        "stripOwner": "com/live2d/cubism/view/context/a/b",
-        "stripMountMethod": "L",
-        "stripGroupField": "E",
-        "greenDeltaMethod": "aH"
-      },
-      "5.2.01": {
-        "stripOwner": "com/live2d/cubism/view/context/a/b",
-        "stripMountMethod": "L",
-        "stripGroupField": "E",
-        "greenDeltaMethod": "aH"
-      },
-      "5.2.02": {
-        "stripOwner": "com/live2d/cubism/view/context/a/b",
-        "stripMountMethod": "L",
-        "stripGroupField": "E",
-        "greenDeltaMethod": "aH"
-      },
-      "5.2.03": {
-        "stripOwner": "com/live2d/cubism/view/context/a/b",
-        "stripMountMethod": "L",
-        "stripGroupField": "E",
-        "greenDeltaMethod": "aH"
-      },
-      "5.3.00": {
-        "stripOwner": "com/live2d/cubism/view/context/a/b",
-        "stripMountMethod": "R",
-        "stripGroupField": "H",
-        "greenDeltaMethod": "aH"
-      },
-      "5.3.01": {
-        "stripOwner": "com/live2d/cubism/view/context/a/b",
-        "stripMountMethod": "R",
-        "stripGroupField": "H",
-        "greenDeltaMethod": "aH"
-      },
-      "5.3.02": {
-        "stripOwner": "com/live2d/cubism/view/context/a/b",
-        "stripMountMethod": "R",
-        "stripGroupField": "H",
-        "greenDeltaMethod": "aH"
-      },
-      "5.3.03": {
-        "stripOwner": "com/live2d/cubism/view/context/a/b",
-        "stripMountMethod": "R",
-        "stripGroupField": "H",
         "greenDeltaMethod": "aH"
       }
     }

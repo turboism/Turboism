@@ -1,5 +1,13 @@
 {
-  "default": [ "com/live2d/inspector/e", "com/live2d/ui/a/a", "com/live2d/ui/container/a/c", "com/live2d/ui/event/z", "com/live2d/ui/menu/k" ],
+  "format": "turboism.host-table/v2",
+  "schemaVersion": 2,
+  "default": [
+    "com/live2d/inspector/e",
+    "com/live2d/ui/a/a",
+    "com/live2d/ui/container/a/c",
+    "com/live2d/ui/event/z",
+    "com/live2d/ui/menu/k"
+  ],
   "values": {
     "default": {
       "popupMenuType": "com.live2d.ui.menu.k",

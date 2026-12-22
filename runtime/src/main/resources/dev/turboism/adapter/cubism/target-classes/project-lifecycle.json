@@ -1,5 +1,11 @@
 {
-  "default": [ "com/live2d/cubism/CEAppCtrl", "com/live2d/cubism/doc/modeling/CModelingDocument", "com/live2d/cubism/doc/animation/CAnimationFileContent" ],
+  "format": "turboism.host-table/v2",
+  "schemaVersion": 2,
+  "default": [
+    "com/live2d/cubism/CEAppCtrl",
+    "com/live2d/cubism/doc/modeling/CModelingDocument",
+    "com/live2d/cubism/doc/animation/CAnimationFileContent"
+  ],
   "values": {
     "default": {
       "appOwner": "com/live2d/cubism/CEAppCtrl",

@@ -89,6 +89,7 @@ final class BoundingBoxOverlayButtonHookInstaller {
                     }
                 };
         final Class<?> target = exactClass(hostClassLoader, updateSelector.ownerInternalName());
+        final Registration stableSlots = NativeBoundingBoxOverlayButtonBridge.installStableSlots();
         instrumentation.addTransformer(transformer, true);
         try {
             if (target != null) {
@@ -96,15 +97,20 @@ final class BoundingBoxOverlayButtonHookInstaller {
             }
         } catch (Exception failure) {
             instrumentation.removeTransformer(transformer);
+            stableSlots.close();
             throw new IllegalStateException("bounding-box overlay hook installation failed", failure);
         }
         return () -> {
             // Make callbacks inert before restoring the exact original owner bytes.
             NativeBoundingBoxOverlayButtonBridge.deactivateCallbacks();
-            if (!instrumentation.removeTransformer(transformer)) {
-                throw new IllegalStateException("bounding-box overlay hook was not installed");
+            try {
+                if (!instrumentation.removeTransformer(transformer)) {
+                    throw new IllegalStateException("bounding-box overlay hook was not installed");
+                }
+                restoreOwner(hostClassLoader, updateSelector.ownerInternalName(), emittedForOwner);
+            } finally {
+                stableSlots.close();
             }
-            restoreOwner(hostClassLoader, updateSelector.ownerInternalName(), emittedForOwner);
         };
     }
 

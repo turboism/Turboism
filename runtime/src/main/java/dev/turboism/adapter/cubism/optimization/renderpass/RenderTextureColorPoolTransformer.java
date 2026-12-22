@@ -33,6 +33,8 @@ import org.objectweb.asm.Opcodes;
  */
 public final class RenderTextureColorPoolTransformer implements TargetedClassFileTransformer {
 
+    private static final String CONTRACT_ID = "render-texture-color-pool";
+
     /** Internal name of {@code GRenderTexture}. */
     public static final String RENDER_TEXTURE_OWNER = "com/live2d/graphics3d/texture/GRenderTexture";
 
@@ -129,7 +131,9 @@ public final class RenderTextureColorPoolTransformer implements TargetedClassFil
         Objects.requireNonNull(renderTextureReference, "renderTextureReference");
         requireConstantDynamicSupport(renderTextureReference, RENDER_TEXTURE_OWNER);
 
-        renderTextureShape = ReviewedMethodShape.read(
+        renderTextureShape = ReviewedMethodShape.resolveExpected(
+                CONTRACT_ID,
+                "default",
                 renderTextureReference,
                 RENDER_TEXTURE_OWNER,
                 GET_PRESET_COLOR_TYPE_METHOD,
@@ -143,8 +147,13 @@ public final class RenderTextureColorPoolTransformer implements TargetedClassFil
         }
 
         if (poolReference != null) {
-            poolAcquireShape = ReviewedMethodShape.read(
-                    poolReference, POOL_LEASE_OWNER, ACQUIRE_LEASE_METHOD, ACQUIRE_LEASE_DESCRIPTOR);
+            poolAcquireShape = ReviewedMethodShape.resolveExpected(
+                    CONTRACT_ID,
+                    "default",
+                    poolReference,
+                    POOL_LEASE_OWNER,
+                    ACQUIRE_LEASE_METHOD,
+                    ACQUIRE_LEASE_DESCRIPTOR);
             if (poolAcquireShape == null) {
                 throw new IllegalArgumentException(
                         "reviewed pool acquire method absent: " + POOL_LEASE_OWNER + "." + ACQUIRE_LEASE_METHOD);
@@ -206,8 +215,13 @@ public final class RenderTextureColorPoolTransformer implements TargetedClassFil
     private byte[] transformRenderTexture(final byte[] bytes) {
         final ClassReader reader = HostClassWriters.newClassReader(bytes);
         requireConstantDynamicSupport(reader, RENDER_TEXTURE_OWNER);
-        final List<String> observed = ReviewedMethodShape.read(
-                reader, bytes, RENDER_TEXTURE_OWNER, GET_PRESET_COLOR_TYPE_METHOD, GET_PRESET_COLOR_TYPE_DESCRIPTOR);
+        final List<String> observed = ReviewedMethodShape.readObserved(
+                CONTRACT_ID,
+                "default",
+                bytes,
+                RENDER_TEXTURE_OWNER,
+                GET_PRESET_COLOR_TYPE_METHOD,
+                GET_PRESET_COLOR_TYPE_DESCRIPTOR);
         if (!renderTextureShape.equals(observed)) {
             throw new IllegalArgumentException("GRenderTexture.getPresetColorType shape mismatch");
         }
@@ -242,8 +256,8 @@ public final class RenderTextureColorPoolTransformer implements TargetedClassFil
 
     private byte[] transformPool(final byte[] bytes) {
         final ClassReader reader = HostClassWriters.newClassReader(bytes);
-        final List<String> observed = ReviewedMethodShape.read(
-                reader, bytes, POOL_LEASE_OWNER, ACQUIRE_LEASE_METHOD, ACQUIRE_LEASE_DESCRIPTOR);
+        final List<String> observed = ReviewedMethodShape.readObserved(
+                CONTRACT_ID, "default", bytes, POOL_LEASE_OWNER, ACQUIRE_LEASE_METHOD, ACQUIRE_LEASE_DESCRIPTOR);
         if (!poolAcquireShape.equals(observed)) {
             throw new IllegalArgumentException("rendering/b lease acquisition shape mismatch");
         }

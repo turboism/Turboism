@@ -12,13 +12,13 @@ import dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformRenderScene;
 import dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformSession;
 import dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformTool;
 import dev.turboism.sdk.ui.appearance.UiColor;
-import java.lang.reflect.Constructor;
-import java.lang.reflect.Field;
+import java.lang.invoke.MethodHandle;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Dynamic proxy adapting Cubism's {@code ITemporaryHandler} contract to one
@@ -92,6 +92,7 @@ final class NativeTemporaryDeformHandlerAdapter {
 
     private final TemporaryDeformHostProfile profile;
     private final ClassLoader hostLoader;
+    private final TemporaryDeformHandleCache.ClassCache classes;
     private final TemporaryDeformTool tool;
     private final Runnable refreshToolDetailsCallback;
     private final Runnable requestRepaintCallback;
@@ -118,13 +119,14 @@ final class NativeTemporaryDeformHandlerAdapter {
             throws ClassNotFoundException {
         this.profile = Objects.requireNonNull(profile, "profile");
         this.hostLoader = Objects.requireNonNull(hostLoader, "hostLoader");
+        this.classes = new TemporaryDeformHandleCache.ClassCache(this.hostLoader);
         this.tool = Objects.requireNonNull(tool, "tool");
         this.refreshToolDetailsCallback = Objects.requireNonNull(refreshToolDetailsCallback, "refreshToolDetails");
         this.requestRepaintCallback = Objects.requireNonNull(requestRepaintCallback, "requestRepaint");
         this.unbindCallback = Objects.requireNonNull(unbindCallback, "unbind");
 
         final Class<?> iface =
-                Class.forName(profile.handlerInterfaceInternalName().replace('/', '.'), false, hostLoader);
+                classes.load(profile.handlerInterfaceInternalName().replace('/', '.'));
         this.handlerProxy = Proxy.newProxyInstance(hostLoader, new Class<?>[] {iface}, this::dispatchProxyCall);
     }
 
@@ -251,16 +253,15 @@ final class NativeTemporaryDeformHandlerAdapter {
             if (actionContext == null) {
                 return;
             }
-            final Object model = actionContext
-                    .getClass()
-                    .getMethod(HOST_INITIALIZE_SESSION_MODEL)
-                    .invoke(actionContext);
-            final Object modelingView =
-                    actionContext.getClass().getMethod(HOST_MODELING_VIEW).invoke(actionContext);
+            final Class<?> contextClass = actionContext.getClass();
+            final Object model = TemporaryDeformHandleCache.invoke1(
+                    TemporaryDeformHandleCache.method(contextClass, HOST_INITIALIZE_SESSION_MODEL), actionContext);
+            final Object modelingView = TemporaryDeformHandleCache.invoke1(
+                    TemporaryDeformHandleCache.method(contextClass, HOST_MODELING_VIEW), actionContext);
             boundModelingView = modelingView;
             final int editLevel = readEditLevel(modelingView);
-            final Object selectedObj =
-                    actionContext.getClass().getMethod(HOST_SELECTED_OBJ).invoke(actionContext);
+            final Object selectedObj = TemporaryDeformHandleCache.invoke1(
+                    TemporaryDeformHandleCache.method(contextClass, HOST_SELECTED_OBJ), actionContext);
             final List<NativeTemporaryDeformTarget> capturedAll = new ArrayList<>();
             final List<NativeWarpDeformerTargetAdapter> capturedWarps = new ArrayList<>();
             if (selectedObj instanceof Iterable<?> iterable) {
@@ -270,7 +271,7 @@ final class NativeTemporaryDeformHandlerAdapter {
                 for (final Object obj : iterable) {
                     if (warpClass != null && warpClass.isInstance(obj)) {
                         final NativeWarpDeformerTargetAdapter adapter =
-                                new NativeWarpDeformerTargetAdapter(obj, model, editLevel, hostLoader);
+                                new NativeWarpDeformerTargetAdapter(obj, model, editLevel, hostLoader, classes);
                         adapter.setActionContext(actionContext);
                         capturedAll.add(adapter);
                         capturedWarps.add(adapter);
@@ -424,11 +425,7 @@ final class NativeTemporaryDeformHandlerAdapter {
     }
 
     private Class<?> tryLoadHostClass(final String className) {
-        try {
-            return Class.forName(className, false, hostLoader);
-        } catch (ClassNotFoundException ignored) {
-            return null;
-        }
+        return classes.optionalLoad(className, false).orElse(null);
     }
 
     private static String formatFailureSummary(final Throwable failure) {
@@ -499,84 +496,96 @@ final class NativeTemporaryDeformHandlerAdapter {
 
     private TemporaryDeformPointerEvent buildPointerEvent(final Object posVec, final Object actionContext)
             throws ReflectiveOperationException {
-        final float x = ((Number) posVec.getClass().getMethod("getX").invoke(posVec)).floatValue();
-        final float y = ((Number) posVec.getClass().getMethod("getY").invoke(posVec)).floatValue();
-        final float hitRadius = ((Number) actionContext
-                        .getClass()
-                        .getMethod(profile.hitRadiusMethodName())
-                        .invoke(actionContext))
+        final Class<?> vecClass = posVec.getClass();
+        final Class<?> contextClass = actionContext.getClass();
+        final float x = ((Number)
+                        TemporaryDeformHandleCache.invoke1(TemporaryDeformHandleCache.method(vecClass, "getX"), posVec))
                 .floatValue();
-        final boolean shiftDown = Boolean.TRUE.equals(
-                actionContext.getClass().getMethod(profile.shiftMethodName()).invoke(actionContext));
-        final boolean controlDown = Boolean.TRUE.equals(
-                actionContext.getClass().getMethod(profile.ctrlMethodName()).invoke(actionContext));
+        final float y = ((Number)
+                        TemporaryDeformHandleCache.invoke1(TemporaryDeformHandleCache.method(vecClass, "getY"), posVec))
+                .floatValue();
+        final float hitRadius = ((Number) TemporaryDeformHandleCache.invoke1(
+                        TemporaryDeformHandleCache.method(contextClass, profile.hitRadiusMethodName()), actionContext))
+                .floatValue();
+        final boolean shiftDown = Boolean.TRUE.equals(TemporaryDeformHandleCache.invoke1(
+                TemporaryDeformHandleCache.method(contextClass, profile.shiftMethodName()), actionContext));
+        final boolean controlDown = Boolean.TRUE.equals(TemporaryDeformHandleCache.invoke1(
+                TemporaryDeformHandleCache.method(contextClass, profile.ctrlMethodName()), actionContext));
         return new TemporaryDeformPointerEvent(x, y, hitRadius, shiftDown, controlDown, false);
     }
 
     private void beginNativeUndoStroke(final Object actionContext) throws ReflectiveOperationException {
-        final Object groupUndo = actionContext
-                .getClass()
-                .getMethod(HOST_BEGIN_NATIVE_UNDO_GROUP_METHOD, String.class)
-                .invoke(actionContext, tool.label());
+        final Class<?> contextClass = actionContext.getClass();
+        final Object groupUndo = TemporaryDeformHandleCache.invoke2(
+                TemporaryDeformHandleCache.method(contextClass, HOST_BEGIN_NATIVE_UNDO_GROUP_METHOD, String.class),
+                actionContext,
+                tool.label());
         if (groupUndo == null) {
             return;
         }
-        final Object model = actionContext
-                .getClass()
-                .getMethod(HOST_INITIALIZE_SESSION_MODEL)
-                .invoke(actionContext);
-        final Class<?> paramHandlerClass = Class.forName(PARAM_CONTROLLABLE_HANDLER_CLASS, false, hostLoader);
-        final Method createKeyformUndo = paramHandlerClass.getMethod(
-                "createUndo_forKeyformEdit$default", paramHandlerClass, String.class, int.class, Object.class);
-        final Class<?> undoableClass = Class.forName(UNDOABLE_CLASS, false, hostLoader);
-        final Method plusAssign = groupUndo.getClass().getMethod("plusAssign", undoableClass);
+        final Object model = TemporaryDeformHandleCache.invoke1(
+                TemporaryDeformHandleCache.method(contextClass, HOST_INITIALIZE_SESSION_MODEL), actionContext);
+        final Class<?> paramHandlerClass = classes.load(PARAM_CONTROLLABLE_HANDLER_CLASS);
+        final MethodHandle createKeyformUndo = TemporaryDeformHandleCache.method(
+                paramHandlerClass,
+                "createUndo_forKeyformEdit$default",
+                paramHandlerClass,
+                String.class,
+                int.class,
+                Object.class);
+        final Class<?> undoableClass = classes.load(UNDOABLE_CLASS);
+        final MethodHandle plusAssign =
+                TemporaryDeformHandleCache.method(groupUndo.getClass(), "plusAssign", undoableClass);
         for (final NativeTemporaryDeformTarget target : allTargets) {
-            final Object handler =
-                    target.source().getClass().getMethod("getHandler").invoke(target.source());
-            final Object undoEdit = createKeyformUndo.invoke(null, handler, null, CREATE_UNDO_DEFAULT_MASK, null);
+            final Object source = target.source();
+            final Object handler = TemporaryDeformHandleCache.invoke1(
+                    TemporaryDeformHandleCache.method(source.getClass(), "getHandler"), source);
+            final Object undoEdit =
+                    TemporaryDeformHandleCache.invoke(createKeyformUndo, handler, null, CREATE_UNDO_DEFAULT_MASK, null);
             if (undoEdit != null) {
-                plusAssign.invoke(groupUndo, undoEdit);
+                TemporaryDeformHandleCache.invoke2(plusAssign, groupUndo, undoEdit);
             }
         }
-        final Object drawables = actionContext
-                .getClass()
-                .getMethod(HOST_ACTION_CONTEXT_DRAWABLES_METHOD)
-                .invoke(actionContext);
+        final Object drawables = TemporaryDeformHandleCache.invoke1(
+                TemporaryDeformHandleCache.method(contextClass, HOST_ACTION_CONTEXT_DRAWABLES_METHOD), actionContext);
         if (drawables instanceof Iterable<?> iterable && model != null) {
             final List<Object> guids = new ArrayList<>();
             for (final Object drawable : iterable) {
                 if (drawable != null) {
-                    guids.add(drawable.getClass().getMethod("getGuid").invoke(drawable));
+                    guids.add(TemporaryDeformHandleCache.invoke1(
+                            TemporaryDeformHandleCache.method(drawable.getClass(), "getGuid"), drawable));
                 }
             }
             if (!guids.isEmpty()) {
-                final Class<?> modifyTargetClass = Class.forName(MODIFY_TARGET_CLASS, false, hostLoader);
-                final Object instance = modifyTargetClass
-                        .getField(HOST_BEGIN_NATIVE_UNDO_STROKE_INSTANCE)
-                        .get(null);
-                instance.getClass()
-                        .getMethod(
-                                HOST_MODIFY_TARGET_INVOKE_METHOD,
-                                actionContext.getClass(),
-                                model.getClass(),
-                                List.class)
-                        .invoke(instance, actionContext, model, guids);
+                final Class<?> modifyTargetClass = classes.load(MODIFY_TARGET_CLASS);
+                final Object instance = TemporaryDeformHandleCache.invoke0(TemporaryDeformHandleCache.staticFieldGetter(
+                        modifyTargetClass, HOST_BEGIN_NATIVE_UNDO_STROKE_INSTANCE));
+                final MethodHandle invokeModify = TemporaryDeformHandleCache.method(
+                        instance.getClass(),
+                        HOST_MODIFY_TARGET_INVOKE_METHOD,
+                        contextClass,
+                        model.getClass(),
+                        List.class);
+                TemporaryDeformHandleCache.invoke(invokeModify, instance, actionContext, model, guids);
             }
         }
     }
 
     private void notifyLiveUpdate(final Object actionContext) throws ReflectiveOperationException {
-        final Object view =
-                actionContext.getClass().getMethod(HOST_MODELING_VIEW).invoke(actionContext);
-        final Object pack = view.getClass().getMethod("getCompletePack").invoke(view);
-        pack.getClass().getMethod("updateParameter", boolean.class).invoke(pack, false);
+        final Object view = TemporaryDeformHandleCache.invoke1(
+                TemporaryDeformHandleCache.method(actionContext.getClass(), HOST_MODELING_VIEW), actionContext);
+        final Object pack = TemporaryDeformHandleCache.invoke1(
+                TemporaryDeformHandleCache.method(view.getClass(), "getCompletePack"), view);
+        TemporaryDeformHandleCache.invoke(
+                TemporaryDeformHandleCache.method(pack.getClass(), "updateParameter", boolean.class), pack, false);
         requestRepaintCallback.run();
     }
 
     private void finishNativeUndoStroke(final Object actionContext) throws ReflectiveOperationException {
-        final Class<?> baseClass = Class.forName(ACTION_BASE_CLASS, false, hostLoader);
-        final Class<?> fn1Class = Class.forName("kotlin.jvm.functions.Function1", false, hostLoader);
-        final Method commit = baseClass.getMethod(
+        final Class<?> baseClass = classes.load(ACTION_BASE_CLASS);
+        final Class<?> fn1Class = classes.load("kotlin.jvm.functions.Function1");
+        final MethodHandle commit = TemporaryDeformHandleCache.method(
+                baseClass,
                 HOST_FINISH_NATIVE_UNDO_COMMIT_METHOD,
                 baseClass,
                 boolean.class,
@@ -584,39 +593,42 @@ final class NativeTemporaryDeformHandlerAdapter {
                 fn1Class,
                 int.class,
                 Object.class);
-        commit.invoke(null, actionContext, false, false, null, REFRESH_ACTION_DEFAULT_MASK, null);
+        TemporaryDeformHandleCache.invoke(commit, actionContext, false, false, null, REFRESH_ACTION_DEFAULT_MASK, null);
     }
 
     private void ensureSceneEntities(final int lineCount, final int pointCount) {
         try {
             if (lineEntities.size() < lineCount) {
-                final Class<?> linesClass = Class.forName(SIMPLE_LINES_ENTITY_CLASS, false, hostLoader);
-                final Class<?> shaderClass = Class.forName(GSHADER_CLASS, false, hostLoader);
+                final Class<?> linesClass = classes.load(SIMPLE_LINES_ENTITY_CLASS);
+                final Class<?> shaderClass = classes.load(GSHADER_CLASS);
                 final Object shader = resolveLineShader();
-                final Constructor<?> ctor = linesClass.getConstructor(String.class, shaderClass);
+                final MethodHandle ctor = TemporaryDeformHandleCache.constructor(linesClass, String.class, shaderClass);
                 while (lineEntities.size() < lineCount) {
-                    final Object entity = ctor.newInstance(LINE_ENTITY_NAME, shader);
-                    final Object renderer =
-                            entity.getClass().getMethod("getRenderer").invoke(entity);
+                    final Object entity = TemporaryDeformHandleCache.invoke2(ctor, LINE_ENTITY_NAME, shader);
+                    final Object renderer = TemporaryDeformHandleCache.invoke1(
+                            TemporaryDeformHandleCache.method(entity.getClass(), "getRenderer"), entity);
                     applyOverlaySortingLayer(renderer);
-                    renderer.getClass()
-                            .getMethod("setOrderInLayer", int.class)
-                            .invoke(renderer, LINE_RENDER_ORDER + lineEntities.size());
+                    TemporaryDeformHandleCache.invoke(
+                            TemporaryDeformHandleCache.method(renderer.getClass(), "setOrderInLayer", int.class),
+                            renderer,
+                            LINE_RENDER_ORDER + lineEntities.size());
                     lineEntities.add(entity);
                 }
             }
             if (pointEntities.size() < pointCount) {
-                final Class<?> pointsClass = Class.forName(SIMPLE_POINTS_ENTITY_CLASS, false, hostLoader);
-                final Class<?> shaderClass = Class.forName(GSHADER_CLASS, false, hostLoader);
+                final Class<?> pointsClass = classes.load(SIMPLE_POINTS_ENTITY_CLASS);
+                final Class<?> shaderClass = classes.load(GSHADER_CLASS);
                 final Object shader = resolvePointShader();
-                final Constructor<?> ctor = pointsClass.getConstructor(String.class, shaderClass);
+                final MethodHandle ctor =
+                        TemporaryDeformHandleCache.constructor(pointsClass, String.class, shaderClass);
                 while (pointEntities.size() < pointCount) {
-                    final Object entity = ctor.newInstance(POINT_ENTITY_NAME, shader);
-                    final Object renderer =
-                            entity.getClass().getMethod("getPointRenderer").invoke(entity);
-                    renderer.getClass()
-                            .getMethod("setOrderInLayer", int.class)
-                            .invoke(renderer, LINE_RENDER_ORDER + lineCount + pointEntities.size() + 1);
+                    final Object entity = TemporaryDeformHandleCache.invoke2(ctor, POINT_ENTITY_NAME, shader);
+                    final Object renderer = TemporaryDeformHandleCache.invoke1(
+                            TemporaryDeformHandleCache.method(entity.getClass(), "getPointRenderer"), entity);
+                    TemporaryDeformHandleCache.invoke(
+                            TemporaryDeformHandleCache.method(renderer.getClass(), "setOrderInLayer", int.class),
+                            renderer,
+                            LINE_RENDER_ORDER + lineCount + pointEntities.size() + 1);
                     pointEntities.add(entity);
                 }
             }
@@ -630,18 +642,22 @@ final class NativeTemporaryDeformHandlerAdapter {
             return;
         }
         try {
-            final Object model = modelingView.getClass().getMethod("getModel").invoke(modelingView);
-            final Object children = model.getClass().getMethod("getChildren").invoke(model);
-            final Object sceneGraph =
-                    modelingView.getClass().getMethod("getSceneGraph").invoke(modelingView);
-            final Class<?> entitiesClass = Class.forName(ENTITIES_CLASS, false, hostLoader);
-            final Class<?> entityClass = Class.forName(GENTITY_CLASS, false, hostLoader);
-            final Method addDefault = entitiesClass.getMethod(
-                    "add$default", entitiesClass, entityClass, int.class, int.class, Object.class);
-            final Method setVolatile = sceneGraph.getClass().getMethod("setVolatile", entityClass);
+            final Class<?> viewClass = modelingView.getClass();
+            final Object model = TemporaryDeformHandleCache.invoke1(
+                    TemporaryDeformHandleCache.method(viewClass, "getModel"), modelingView);
+            final Object children = TemporaryDeformHandleCache.invoke1(
+                    TemporaryDeformHandleCache.method(model.getClass(), "getChildren"), model);
+            final Object sceneGraph = TemporaryDeformHandleCache.invoke1(
+                    TemporaryDeformHandleCache.method(viewClass, "getSceneGraph"), modelingView);
+            final Class<?> entitiesClass = classes.load(ENTITIES_CLASS);
+            final Class<?> entityClass = classes.load(GENTITY_CLASS);
+            final MethodHandle addDefault = TemporaryDeformHandleCache.method(
+                    entitiesClass, "add$default", entitiesClass, entityClass, int.class, int.class, Object.class);
+            final MethodHandle setVolatile =
+                    TemporaryDeformHandleCache.method(sceneGraph.getClass(), "setVolatile", entityClass);
             for (final Object entity : entities) {
-                addDefault.invoke(null, children, entity, 0, ADD_ENTITY_DEFAULT_MASK, null);
-                setVolatile.invoke(sceneGraph, entity);
+                TemporaryDeformHandleCache.invoke(addDefault, children, entity, 0, ADD_ENTITY_DEFAULT_MASK, null);
+                TemporaryDeformHandleCache.invoke2(setVolatile, sceneGraph, entity);
             }
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
@@ -656,15 +672,17 @@ final class NativeTemporaryDeformHandlerAdapter {
             return;
         }
         try {
-            final Object model =
-                    boundModelingView.getClass().getMethod("getModel").invoke(boundModelingView);
-            final Object children = model.getClass().getMethod("getChildren").invoke(model);
-            final Method removeMethod = children.getClass().getMethod("remove", Object.class);
+            final Object model = TemporaryDeformHandleCache.invoke1(
+                    TemporaryDeformHandleCache.method(boundModelingView.getClass(), "getModel"), boundModelingView);
+            final Object children = TemporaryDeformHandleCache.invoke1(
+                    TemporaryDeformHandleCache.method(model.getClass(), "getChildren"), model);
+            final MethodHandle removeMethod =
+                    TemporaryDeformHandleCache.method(children.getClass(), "remove", Object.class);
             for (final Object entity : lineEntities) {
-                removeMethod.invoke(children, entity);
+                TemporaryDeformHandleCache.invoke2(removeMethod, children, entity);
             }
             for (final Object entity : pointEntities) {
-                removeMethod.invoke(children, entity);
+                TemporaryDeformHandleCache.invoke2(removeMethod, children, entity);
             }
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
@@ -673,47 +691,50 @@ final class NativeTemporaryDeformHandlerAdapter {
 
     private void uploadLineLayer(final Object entity, final TemporaryDeformRenderScene.LineLayer layer)
             throws ReflectiveOperationException {
-        final Class<?> vecClass = Class.forName(GVECTOR2_CLASS, false, hostLoader);
-        final Constructor<?> vecCtor = vecClass.getConstructor(float.class, float.class);
+        final Class<?> vecClass = classes.load(GVECTOR2_CLASS);
+        final MethodHandle vecCtor = TemporaryDeformHandleCache.constructor(vecClass, float.class, float.class);
         final ArrayList<ArrayList<Object>> nativeLines =
                 new ArrayList<>(layer.polylines().size());
         for (final List<Point2> polyline : layer.polylines()) {
             final ArrayList<Object> nativeLine = new ArrayList<>(polyline.size());
             for (final Point2 p : polyline) {
-                nativeLine.add(vecCtor.newInstance(p.x(), p.y()));
+                nativeLine.add(TemporaryDeformHandleCache.invokeFloat2(vecCtor, p.x(), p.y()));
             }
             nativeLines.add(nativeLine);
         }
         final Object color = toNativeColor(layer.color());
         final Object shader = resolveLineShader();
-        entity.getClass()
-                .getMethod(
-                        "setupLineFromLines",
-                        ArrayList.class,
-                        color.getClass(),
-                        float.class,
-                        shader.getClass(),
-                        int.class)
-                .invoke(entity, nativeLines, color, layer.width(), shader, LINE_DRAW_MODE);
+        final MethodHandle setupLines = TemporaryDeformHandleCache.method(
+                entity.getClass(),
+                "setupLineFromLines",
+                ArrayList.class,
+                color.getClass(),
+                float.class,
+                shader.getClass(),
+                int.class);
+        TemporaryDeformHandleCache.invoke(
+                setupLines, entity, nativeLines, color, layer.width(), shader, LINE_DRAW_MODE);
     }
 
     private void clearLineEntity(final Object entity) throws ReflectiveOperationException {
         final Object color = toNativeColor(new UiColor(0.0F, 0.0F, 0.0F, 0.0F));
         final Object shader = resolveLineShader();
-        entity.getClass()
-                .getMethod(
-                        "setupLineFromLines",
-                        ArrayList.class,
-                        color.getClass(),
-                        float.class,
-                        shader.getClass(),
-                        int.class)
-                .invoke(entity, new ArrayList<>(), color, 1.0F, shader, LINE_DRAW_MODE);
+        final MethodHandle setupLines = TemporaryDeformHandleCache.method(
+                entity.getClass(),
+                "setupLineFromLines",
+                ArrayList.class,
+                color.getClass(),
+                float.class,
+                shader.getClass(),
+                int.class);
+        TemporaryDeformHandleCache.invoke(setupLines, entity, new ArrayList<>(), color, 1.0F, shader, LINE_DRAW_MODE);
     }
 
     private void uploadPointLayer(final Object entity, final TemporaryDeformRenderScene.PointLayer layer)
             throws ReflectiveOperationException {
-        final Object renderer = entity.getClass().getMethod("getPointRenderer").invoke(entity);
+        final Object renderer = TemporaryDeformHandleCache.invoke1(
+                TemporaryDeformHandleCache.method(entity.getClass(), "getPointRenderer"), entity);
+        final Class<?> rendererClass = renderer.getClass();
         final List<Point2> pts = layer.points();
         final int count = pts.size();
         final float[] positions = new float[count * POINT_STEP_2D];
@@ -724,21 +745,34 @@ final class NativeTemporaryDeformHandlerAdapter {
             positions[i * POINT_STEP_2D + 1] = p.y();
             indices[i] = i;
         }
-        renderer.getClass().getMethod("setStep", int.class).invoke(renderer, POINT_STEP_2D);
-        renderer.getClass().getMethod("setPointCount", int.class).invoke(renderer, count);
-        renderer.getClass().getMethod("setPointSize", float.class).invoke(renderer, (float) layer.pixelSize());
-        renderer.getClass().getMethod("setPositions", float[].class).invoke(renderer, positions);
-        renderer.getClass().getMethod("setIndices", int[].class).invoke(renderer, indices);
+        TemporaryDeformHandleCache.invoke(
+                TemporaryDeformHandleCache.method(rendererClass, "setStep", int.class), renderer, POINT_STEP_2D);
+        TemporaryDeformHandleCache.invoke(
+                TemporaryDeformHandleCache.method(rendererClass, "setPointCount", int.class), renderer, count);
+        TemporaryDeformHandleCache.invoke(
+                TemporaryDeformHandleCache.method(rendererClass, "setPointSize", float.class), renderer, (float)
+                        layer.pixelSize());
+        TemporaryDeformHandleCache.invoke2(
+                TemporaryDeformHandleCache.method(rendererClass, "setPositions", float[].class), renderer, positions);
+        TemporaryDeformHandleCache.invoke2(
+                TemporaryDeformHandleCache.method(rendererClass, "setIndices", int[].class), renderer, indices);
         applyOverlaySortingLayer(renderer);
         refreshPointMeshAndBuffers(renderer);
         applyPointMaterial(renderer, layer.fillColor(), layer.borderColor());
     }
 
     private void clearPointEntity(final Object entity) throws ReflectiveOperationException {
-        final Object renderer = entity.getClass().getMethod("getPointRenderer").invoke(entity);
-        renderer.getClass().getMethod("setPointCount", int.class).invoke(renderer, 0);
-        renderer.getClass().getMethod("setPositions", float[].class).invoke(renderer, new float[0]);
-        renderer.getClass().getMethod("setIndices", int[].class).invoke(renderer, new int[0]);
+        final Object renderer = TemporaryDeformHandleCache.invoke1(
+                TemporaryDeformHandleCache.method(entity.getClass(), "getPointRenderer"), entity);
+        final Class<?> rendererClass = renderer.getClass();
+        TemporaryDeformHandleCache.invoke(
+                TemporaryDeformHandleCache.method(rendererClass, "setPointCount", int.class), renderer, 0);
+        TemporaryDeformHandleCache.invoke2(
+                TemporaryDeformHandleCache.method(rendererClass, "setPositions", float[].class),
+                renderer,
+                new float[0]);
+        TemporaryDeformHandleCache.invoke2(
+                TemporaryDeformHandleCache.method(rendererClass, "setIndices", int[].class), renderer, new int[0]);
         refreshPointMeshAndBuffers(renderer);
     }
 
@@ -747,45 +781,61 @@ final class NativeTemporaryDeformHandlerAdapter {
             return;
         }
         try {
-            final Class<?> layerBase = Class.forName(SORTING_LAYER_CLASS, false, hostLoader);
-            final Class<?> uiLayer = Class.forName(SORTING_LAYER_UI_CLASS, true, hostLoader);
-            final Object instance = uiLayer.getField(DEFAULT_COLOR_NAME).get(null);
-            renderer.getClass().getMethod("setSortingLayer", layerBase).invoke(renderer, instance);
+            final Optional<Class<?>> layerBase = classes.optionalLoad(SORTING_LAYER_CLASS, false);
+            final Optional<Class<?>> uiLayer = classes.optionalLoad(SORTING_LAYER_UI_CLASS, true);
+            if (layerBase.isEmpty() || uiLayer.isEmpty()) {
+                return;
+            }
+            final Optional<MethodHandle> setter =
+                    TemporaryDeformHandleCache.optionalMethod(renderer.getClass(), "setSortingLayer", layerBase.get());
+            if (setter.isEmpty()) {
+                return;
+            }
+            final Object instance = TemporaryDeformHandleCache.invoke0(
+                    TemporaryDeformHandleCache.staticFieldGetter(uiLayer.get(), DEFAULT_COLOR_NAME));
+            TemporaryDeformHandleCache.invoke2(setter.get(), renderer, instance);
         } catch (ReflectiveOperationException ignored) {
         }
     }
 
     private void refreshPointMeshAndBuffers(final Object renderer) throws ReflectiveOperationException {
-        try {
-            renderer.getClass().getMethod("updateMeshData").invoke(renderer);
-        } catch (NoSuchMethodException fallback) {
-            final Object meshUpdated =
-                    renderer.getClass().getMethod("getMeshUpdated").invoke(renderer);
-            meshUpdated.getClass().getMethod("invoke").invoke(meshUpdated);
+        final Class<?> rendererClass = renderer.getClass();
+        final Optional<MethodHandle> updateMeshData =
+                TemporaryDeformHandleCache.optionalMethod(rendererClass, "updateMeshData");
+        if (updateMeshData.isPresent()) {
+            TemporaryDeformHandleCache.invoke1(updateMeshData.get(), renderer);
+        } else {
+            final Object meshUpdated = TemporaryDeformHandleCache.invoke1(
+                    TemporaryDeformHandleCache.method(rendererClass, "getMeshUpdated"), renderer);
+            TemporaryDeformHandleCache.invoke1(
+                    TemporaryDeformHandleCache.method(meshUpdated.getClass(), "invoke"), meshUpdated);
         }
-        try {
-            final Object posBuffer =
-                    renderer.getClass().getMethod("getPositionsBuffer").invoke(renderer);
+        final Optional<MethodHandle> getPositionsBuffer =
+                TemporaryDeformHandleCache.optionalMethod(rendererClass, "getPositionsBuffer");
+        if (getPositionsBuffer.isPresent()) {
+            final Object posBuffer = TemporaryDeformHandleCache.invoke1(getPositionsBuffer.get(), renderer);
             if (posBuffer != null) {
-                posBuffer
-                        .getClass()
-                        .getMethod(HOST_POSITION_BUFFER_REFLOW_METHOD)
-                        .invoke(posBuffer);
+                final Optional<MethodHandle> reflow = TemporaryDeformHandleCache.optionalMethod(
+                        posBuffer.getClass(), HOST_POSITION_BUFFER_REFLOW_METHOD);
+                if (reflow.isPresent()) {
+                    TemporaryDeformHandleCache.invoke1(reflow.get(), posBuffer);
+                }
             }
-        } catch (NoSuchMethodException ignored) {
         }
     }
 
     private void applyPointMaterial(final Object renderer, final UiColor fillColor, final UiColor borderColor)
             throws ReflectiveOperationException {
-        final Object material = renderer.getClass().getMethod("getMaterial").invoke(renderer);
+        final Object material = TemporaryDeformHandleCache.invoke1(
+                TemporaryDeformHandleCache.method(renderer.getClass(), "getMaterial"), renderer);
         if (material == null) {
             return;
         }
-        final Class<?> materialClass = Class.forName(GMATERIAL_CLASS, false, hostLoader);
-        final Class<?> colorClass = Class.forName(CCOLOR_CLASS, false, hostLoader);
-        final Class<?> vec4Class = Class.forName(GVECTOR4_CLASS, false, hostLoader);
-        final Method premultiply = colorClass.getMethod(
+        final Class<?> materialClass = classes.load(GMATERIAL_CLASS);
+        final Class<?> colorClass = classes.load(CCOLOR_CLASS);
+        final Class<?> vec4Class = classes.load(GVECTOR4_CLASS);
+        final MethodHandle premultiply = TemporaryDeformHandleCache.method(
+                colorClass,
                 "toPremultiplied$default",
                 colorClass,
                 float.class,
@@ -794,47 +844,70 @@ final class NativeTemporaryDeformHandlerAdapter {
                 float.class,
                 int.class,
                 Object.class);
-        final Object inner = premultiply.invoke(
-                null, toNativeColor(fillColor), 0.0F, 0.0F, 0.0F, 0.0F, PREMULTIPLY_DEFAULT_MASK, null);
-        final Object outer = premultiply.invoke(
-                null, toNativeColor(borderColor), 0.0F, 0.0F, 0.0F, 0.0F, PREMULTIPLY_DEFAULT_MASK, null);
-        final Method setColor = materialClass.getMethod(
-                "setColor$default", materialClass, String.class, colorClass, Integer.class, int.class, Object.class);
-        setColor.invoke(null, material, UNIFORM_INNER_COLOR, inner, null, MATERIAL_SET_DEFAULT_MASK, null);
-        setColor.invoke(null, material, UNIFORM_OUTER_COLOR, outer, null, MATERIAL_SET_DEFAULT_MASK, null);
+        final Object inner = TemporaryDeformHandleCache.invoke(
+                premultiply, toNativeColor(fillColor), 0.0F, 0.0F, 0.0F, 0.0F, PREMULTIPLY_DEFAULT_MASK, null);
+        final Object outer = TemporaryDeformHandleCache.invoke(
+                premultiply, toNativeColor(borderColor), 0.0F, 0.0F, 0.0F, 0.0F, PREMULTIPLY_DEFAULT_MASK, null);
+        final MethodHandle setColor = TemporaryDeformHandleCache.method(
+                materialClass,
+                "setColor$default",
+                materialClass,
+                String.class,
+                colorClass,
+                Integer.class,
+                int.class,
+                Object.class);
+        TemporaryDeformHandleCache.invoke(
+                setColor, material, UNIFORM_INNER_COLOR, inner, null, MATERIAL_SET_DEFAULT_MASK, null);
+        TemporaryDeformHandleCache.invoke(
+                setColor, material, UNIFORM_OUTER_COLOR, outer, null, MATERIAL_SET_DEFAULT_MASK, null);
 
         // Cubism point shaders read 4 normalized step thresholds for inner/outer ring blending.
-        final Object steps = vec4Class.getConstructor().newInstance();
-        final Method setCoord = vec4Class.getMethod("set", int.class, float.class);
-        setCoord.invoke(steps, 0, POINT_STEP_0);
-        setCoord.invoke(steps, 1, POINT_STEP_1);
-        setCoord.invoke(steps, 2, POINT_STEP_2);
-        setCoord.invoke(steps, 3, POINT_STEP_3);
-        final Method setVector4 = materialClass.getMethod(
-                "setVector4$default", materialClass, String.class, vec4Class, Integer.class, int.class, Object.class);
-        setVector4.invoke(null, material, UNIFORM_POINT_STEPS, steps, null, MATERIAL_SET_DEFAULT_MASK, null);
+        final Object steps = TemporaryDeformHandleCache.invoke0(TemporaryDeformHandleCache.constructor(vec4Class));
+        final MethodHandle setCoord = TemporaryDeformHandleCache.method(vec4Class, "set", int.class, float.class);
+        TemporaryDeformHandleCache.invoke(setCoord, steps, 0, POINT_STEP_0);
+        TemporaryDeformHandleCache.invoke(setCoord, steps, 1, POINT_STEP_1);
+        TemporaryDeformHandleCache.invoke(setCoord, steps, 2, POINT_STEP_2);
+        TemporaryDeformHandleCache.invoke(setCoord, steps, 3, POINT_STEP_3);
+        final MethodHandle setVector4 = TemporaryDeformHandleCache.method(
+                materialClass,
+                "setVector4$default",
+                materialClass,
+                String.class,
+                vec4Class,
+                Integer.class,
+                int.class,
+                Object.class);
+        TemporaryDeformHandleCache.invoke(
+                setVector4, material, UNIFORM_POINT_STEPS, steps, null, MATERIAL_SET_DEFAULT_MASK, null);
     }
 
     private Object resolveLineShader() throws ReflectiveOperationException {
-        final Class<?> holder = Class.forName(SHADER_HOLDER_CLASS, true, hostLoader);
-        final Object instance = holder.getField(DEFAULT_COLOR_NAME).get(null);
-        return instance.getClass().getMethod(LINES_SHADER_METHOD).invoke(instance);
+        final Class<?> holder = classes.load(SHADER_HOLDER_CLASS, true);
+        final Object instance = TemporaryDeformHandleCache.invoke0(
+                TemporaryDeformHandleCache.staticFieldGetter(holder, DEFAULT_COLOR_NAME));
+        return TemporaryDeformHandleCache.invoke1(
+                TemporaryDeformHandleCache.method(instance.getClass(), LINES_SHADER_METHOD), instance);
     }
 
     private Object resolvePointShader() throws ReflectiveOperationException {
-        final Class<?> holder = Class.forName(profile.pointShaderClassName(), true, hostLoader);
-        final Object instance = holder.getField(DEFAULT_COLOR_NAME).get(null);
-        return instance.getClass().getMethod(profile.pointShaderMethodName()).invoke(instance);
+        final Class<?> holder = classes.load(profile.pointShaderClassName(), true);
+        final Object instance = TemporaryDeformHandleCache.invoke0(
+                TemporaryDeformHandleCache.staticFieldGetter(holder, DEFAULT_COLOR_NAME));
+        return TemporaryDeformHandleCache.invoke1(
+                TemporaryDeformHandleCache.method(instance.getClass(), profile.pointShaderMethodName()), instance);
     }
 
     private Object resolveNativeCursor(final TemporaryDeformCursor cursor) {
         try {
-            final Class<?> holder = Class.forName(profile.cursorClassName(), true, hostLoader);
-            final Object instance = holder.getField(DEFAULT_COLOR_NAME).get(null);
+            final Class<?> holder = classes.load(profile.cursorClassName(), true);
+            final Object instance = TemporaryDeformHandleCache.invoke0(
+                    TemporaryDeformHandleCache.staticFieldGetter(holder, DEFAULT_COLOR_NAME));
             final String methodName = cursor == TemporaryDeformCursor.DEFAULT
                     ? profile.defaultCursorMethodName()
                     : profile.hoverCursorMethodName();
-            return instance.getClass().getMethod(methodName).invoke(instance);
+            return TemporaryDeformHandleCache.invoke1(
+                    TemporaryDeformHandleCache.method(instance.getClass(), methodName), instance);
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             return null;
@@ -843,9 +916,9 @@ final class NativeTemporaryDeformHandlerAdapter {
 
     private Object resolveWarpHandlerType() {
         try {
-            final Class<?> enumClass = Class.forName(profile.enumInternalName().replace('/', '.'), false, hostLoader);
-            final Field constant = enumClass.getField(WARP_HANDLER_ENUM_CONSTANT);
-            return constant.get(null);
+            final Class<?> enumClass = classes.load(profile.enumInternalName().replace('/', '.'));
+            return TemporaryDeformHandleCache.invoke0(
+                    TemporaryDeformHandleCache.staticFieldGetter(enumClass, WARP_HANDLER_ENUM_CONSTANT));
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             return null;
@@ -853,10 +926,10 @@ final class NativeTemporaryDeformHandlerAdapter {
     }
 
     private Object toNativeColor(final UiColor color) throws ReflectiveOperationException {
-        final Class<?> cColorClass = Class.forName(CCOLOR_CLASS, false, hostLoader);
-        return cColorClass
-                .getConstructor(float.class, float.class, float.class, float.class)
-                .newInstance(color.red(), color.green(), color.blue(), color.alpha());
+        final Class<?> cColorClass = classes.load(CCOLOR_CLASS);
+        final MethodHandle ctor =
+                TemporaryDeformHandleCache.constructor(cColorClass, float.class, float.class, float.class, float.class);
+        return TemporaryDeformHandleCache.invokeFloat4(ctor, color.red(), color.green(), color.blue(), color.alpha());
     }
 
     private static int readEditLevel(final Object modelingView) {
@@ -864,10 +937,14 @@ final class NativeTemporaryDeformHandlerAdapter {
             return 2;
         }
         try {
-            final Object pack =
-                    modelingView.getClass().getMethod("getCompletePack").invoke(modelingView);
+            final Object pack = TemporaryDeformHandleCache.invoke1(
+                    TemporaryDeformHandleCache.method(modelingView.getClass(), "getCompletePack"), modelingView);
             if (pack != null) {
-                return ((Number) pack.getClass().getMethod("getEditLevel").invoke(pack)).intValue();
+                final Optional<MethodHandle> getEditLevel =
+                        TemporaryDeformHandleCache.optionalMethod(pack.getClass(), "getEditLevel");
+                if (getEditLevel.isPresent()) {
+                    return ((Number) TemporaryDeformHandleCache.invoke1(getEditLevel.get(), pack)).intValue();
+                }
             }
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);

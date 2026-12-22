@@ -43,8 +43,7 @@ final class ParameterPaletteCoalescePatcher {
     private static final String UPDATE_PARAM_NAME = "updateParameter";
     private static final String UPDATE_PARAM_DESC = "(Z)V";
     private static final String DOC_LOAD_NAME = OptimizationHostNames.DOC_LOAD_NAME2;
-    private static final String DOC_LOAD_DESC_500 = OptimizationHostNames.DOC_LOAD_DESC500;
-    private static final String DOC_LOAD_DESC_MODERN = OptimizationHostNames.DOC_LOAD_DESC_MODERN;
+    private static final Set<String> DOC_LOAD_DESCS = OptimizationHostNames.docLoadDescValues();
     private static final String CONTROLLER_UPDATE_NAME = OptimizationHostNames.CONTROLLER_UPDATE_NAME;
     private static final String CONTROLLER_UPDATE_DESC = "(Z)V";
 
@@ -163,8 +162,7 @@ final class ParameterPaletteCoalescePatcher {
                     final String signature,
                     final String[] exceptions) {
                 final MethodVisitor mv = super.visitMethod(access, name, desc, signature, exceptions);
-                if (!DOC_LOAD_NAME.equals(name)
-                        || (!DOC_LOAD_DESC_MODERN.equals(desc) && !DOC_LOAD_DESC_500.equals(desc))) {
+                if (!DOC_LOAD_NAME.equals(name) || !DOC_LOAD_DESCS.contains(desc)) {
                     return mv;
                 }
                 patched[0] = true;

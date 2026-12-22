@@ -26,6 +26,8 @@ import org.objectweb.asm.Opcodes;
  */
 public final class CursorValidationElisionTransformer implements ClassFileTransformer {
 
+    private static final String CONTRACT_ID = "cursor-validation-elision";
+
     private static final String PREDICATE = "java/util/function/Predicate";
     private static final String PREDICATE_TEST_METHOD = "test";
     private static final String PREDICATE_TEST_DESCRIPTOR = "(Ljava/lang/Object;)Z";
@@ -53,27 +55,37 @@ public final class CursorValidationElisionTransformer implements ClassFileTransf
     public CursorValidationElisionTransformer(final byte[] containerReference, final byte[] componentReference) {
         Objects.requireNonNull(containerReference, "containerReference");
         Objects.requireNonNull(componentReference, "componentReference");
-        validateShape = ReviewedMethodShape.read(
+        validateShape = ReviewedMethodShape.resolveExpected(
+                CONTRACT_ID,
+                "default",
                 containerReference,
                 CursorValidationElisionTarget.CONTAINER_OWNER,
                 CursorValidationElisionTarget.VALIDATE_METHOD,
                 CursorValidationElisionTarget.VALIDATE_DESCRIPTOR);
-        mousePositionShape = ReviewedMethodShape.read(
+        mousePositionShape = ReviewedMethodShape.resolveExpected(
+                CONTRACT_ID,
+                "default",
                 containerReference,
                 CursorValidationElisionTarget.CONTAINER_OWNER,
                 CursorValidationElisionTarget.GET_MOUSE_POSITION_METHOD,
                 CursorValidationElisionTarget.GET_MOUSE_POSITION_DESCRIPTOR);
-        setCursorShape = ReviewedMethodShape.read(
+        setCursorShape = ReviewedMethodShape.resolveExpected(
+                CONTRACT_ID,
+                "default",
                 componentReference,
                 CursorValidationElisionTarget.COMPONENT_OWNER,
                 CursorValidationElisionTarget.SET_CURSOR_METHOD,
                 CursorValidationElisionTarget.SET_CURSOR_DESCRIPTOR);
-        showShape = ReviewedMethodShape.read(
+        showShape = ReviewedMethodShape.resolveExpected(
+                CONTRACT_ID,
+                "default",
                 componentReference,
                 CursorValidationElisionTarget.COMPONENT_OWNER,
                 CursorValidationElisionTarget.SHOW_METHOD,
                 CursorValidationElisionTarget.SHOW_DESCRIPTOR);
-        hideShape = ReviewedMethodShape.read(
+        hideShape = ReviewedMethodShape.resolveExpected(
+                CONTRACT_ID,
+                "default",
                 componentReference,
                 CursorValidationElisionTarget.COMPONENT_OWNER,
                 CursorValidationElisionTarget.HIDE_METHOD,
@@ -133,14 +145,18 @@ public final class CursorValidationElisionTransformer implements ClassFileTransf
     private byte[] rewriteContainer(final byte[] bytes) {
         if (!matchesJrtShape(
                         validateShape,
-                        ReviewedMethodShape.read(
+                        ReviewedMethodShape.readObserved(
+                                CONTRACT_ID,
+                                "default",
                                 bytes,
                                 CursorValidationElisionTarget.CONTAINER_OWNER,
                                 CursorValidationElisionTarget.VALIDATE_METHOD,
                                 CursorValidationElisionTarget.VALIDATE_DESCRIPTOR))
                 || !matchesJrtShape(
                         mousePositionShape,
-                        ReviewedMethodShape.read(
+                        ReviewedMethodShape.readObserved(
+                                CONTRACT_ID,
+                                "default",
                                 bytes,
                                 CursorValidationElisionTarget.CONTAINER_OWNER,
                                 CursorValidationElisionTarget.GET_MOUSE_POSITION_METHOD,
@@ -186,21 +202,27 @@ public final class CursorValidationElisionTransformer implements ClassFileTransf
     private byte[] rewriteComponent(final byte[] bytes) {
         if (!matchesJrtShape(
                         setCursorShape,
-                        ReviewedMethodShape.read(
+                        ReviewedMethodShape.readObserved(
+                                CONTRACT_ID,
+                                "default",
                                 bytes,
                                 CursorValidationElisionTarget.COMPONENT_OWNER,
                                 CursorValidationElisionTarget.SET_CURSOR_METHOD,
                                 CursorValidationElisionTarget.SET_CURSOR_DESCRIPTOR))
                 || !matchesJrtShape(
                         showShape,
-                        ReviewedMethodShape.read(
+                        ReviewedMethodShape.readObserved(
+                                CONTRACT_ID,
+                                "default",
                                 bytes,
                                 CursorValidationElisionTarget.COMPONENT_OWNER,
                                 CursorValidationElisionTarget.SHOW_METHOD,
                                 CursorValidationElisionTarget.SHOW_DESCRIPTOR))
                 || !matchesJrtShape(
                         hideShape,
-                        ReviewedMethodShape.read(
+                        ReviewedMethodShape.readObserved(
+                                CONTRACT_ID,
+                                "default",
                                 bytes,
                                 CursorValidationElisionTarget.COMPONENT_OWNER,
                                 CursorValidationElisionTarget.HIDE_METHOD,

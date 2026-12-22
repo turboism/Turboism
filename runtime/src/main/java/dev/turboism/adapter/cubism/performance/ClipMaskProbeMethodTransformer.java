@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.performance;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
+import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import java.lang.instrument.ClassFileTransformer;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
@@ -39,11 +40,10 @@ import org.objectweb.asm.Opcodes;
  */
 public final class ClipMaskProbeMethodTransformer implements ClassFileTransformer {
 
+    private static final String CONTRACT_ID = "clip-mask-probe-method";
+
     /** Opt-in system property; the probe is off by default and measures nothing when unset. */
     public static final String ENABLE_PROPERTY = "turboism.validation.clipMaskProbe";
-
-    private static final String PROPERTIES = "java/util/Properties";
-    private static final String GET_PROPERTIES = "java/lang/System";
 
     private final ClassLoader loader;
     private final Path artifact;
@@ -132,13 +132,14 @@ public final class ClipMaskProbeMethodTransformer implements ClassFileTransforme
                 return null;
             }
             for (final ClipMaskProbeTargets.Slot slot : owned) {
-                final List<String> expected =
-                        ReviewedMethodShape.read(reference, name, slot.method(), slot.descriptor());
+                final List<String> expected = ReviewedMethodShape.resolveExpected(
+                        CONTRACT_ID, "default", reference, name, slot.method(), slot.descriptor());
                 if (expected == null) {
                     failures.put(name, "reviewed selector absent: " + name + "." + slot.method());
                     return null;
                 }
-                if (!expected.equals(ReviewedMethodShape.read(bytes, name, slot.method(), slot.descriptor()))) {
+                if (!expected.equals(ReviewedMethodShape.readObserved(
+                        CONTRACT_ID, "default", bytes, name, slot.method(), slot.descriptor()))) {
                     failures.put(name, "selector shape changed: " + name + "." + slot.method());
                     return null;
                 }
@@ -338,9 +339,7 @@ public final class ClipMaskProbeMethodTransformer implements ClassFileTransforme
             final Label done = new Label();
             super.visitTryCatchBlock(start, end, handler, "java/lang/Throwable");
             visitLabel(start);
-            visitMethodInsn(Opcodes.INVOKESTATIC, GET_PROPERTIES, "getProperties", "()Ljava/util/Properties;", false);
-            visitLdcInsn(key);
-            visitMethodInsn(Opcodes.INVOKEVIRTUAL, PROPERTIES, "get", "(Ljava/lang/Object;)Ljava/lang/Object;", false);
+            SlotBridgeEmitter.emitGetSlot(mv, key);
             visitInsn(Opcodes.DUP);
             visitTypeInsn(Opcodes.INSTANCEOF, iface);
             visitJumpInsn(Opcodes.IFEQ, discard);

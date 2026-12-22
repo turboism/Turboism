@@ -1,5 +1,10 @@
 {
-  "default": [ "com/live2d/cubism/CEAppCtrl", "com/live2d/cubism/h" ],
+  "format": "turboism.host-table/v2",
+  "schemaVersion": 2,
+  "default": [
+    "com/live2d/cubism/CEAppCtrl",
+    "com/live2d/cubism/h"
+  ],
   "values": {
     "default": {
       "declarationClassResource": "com/live2d/cubism/h.class",

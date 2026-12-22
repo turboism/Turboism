@@ -430,14 +430,6 @@ public final class ParameterSyncPlugin implements CubismPlugin {
                 }));
     }
 
-    private void handleOpenManager(final ActionRegistry.ActionContext actionContext) {
-        handleOpenSync(actionContext);
-    }
-
-    private void handleQuickSync(final ActionRegistry.ActionContext actionContext) {
-        handleOpenSync(actionContext);
-    }
-
     private void handleToggleGlobal(final ActionRegistry.ActionContext actionContext) {
         final Optional<CubismModel> activeOpt = activeModel();
         if (activeOpt.isEmpty()) {

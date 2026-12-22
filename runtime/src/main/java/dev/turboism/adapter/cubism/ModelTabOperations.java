@@ -1,8 +1,8 @@
 package dev.turboism.adapter.cubism;
 
 import dev.turboism.core.reflect.MethodHandleCache;
-import dev.turboism.internal.ReviewedVersions;
 import dev.turboism.mapping.verification.ProjectWorkspaceAliases;
+import dev.turboism.mapping.verification.ReviewedResourceTable;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.CubismFacade.ModelTabAction;
 import java.awt.EventQueue;
@@ -13,7 +13,8 @@ import java.util.Set;
 
 /** Limits native tab commands to unambiguous model views. Never discards unsaved work. */
 final class ModelTabOperations {
-    private static final Set<String> SUPPORTED = ReviewedVersions.since("5.3.00");
+    private static final Set<String> SUPPORTED =
+            ReviewedResourceTable.supportedVersions("host-symbols", "modelTabOperations.supportedSince");
     private static final String DOCUMENT = "document";
     private static final String CURRENT_VIEW = "getCurrentViewContext";
 

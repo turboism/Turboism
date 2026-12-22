@@ -7,8 +7,7 @@ import dev.turboism.runtime.log.RuntimeDiagnostics;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformContext;
-import java.lang.reflect.Constructor;
-import java.lang.reflect.Method;
+import java.lang.invoke.MethodHandle;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -46,7 +45,7 @@ final class NativeWarpDeformerTargetAdapter
     private final Object model;
     private final DeformerId deformerId;
     private final int editLevel;
-    private final ClassLoader hostLoader;
+    private final TemporaryDeformHandleCache.ClassCache classes;
 
     private Object actionContext;
     private List<Point2> strokeConversionBaseline;
@@ -58,12 +57,25 @@ final class NativeWarpDeformerTargetAdapter
     NativeWarpDeformerTargetAdapter(
             final Object deformer, final Object model, final int editLevel, final ClassLoader hostLoader)
             throws ReflectiveOperationException {
+        this(deformer, model, editLevel, hostLoader, new TemporaryDeformHandleCache.ClassCache(hostLoader));
+    }
+
+    NativeWarpDeformerTargetAdapter(
+            final Object deformer,
+            final Object model,
+            final int editLevel,
+            final ClassLoader hostLoader,
+            final TemporaryDeformHandleCache.ClassCache classes)
+            throws ReflectiveOperationException {
         this.deformer = Objects.requireNonNull(deformer, "deformer");
         this.model = Objects.requireNonNull(model, "model");
         this.editLevel = editLevel;
-        this.hostLoader = Objects.requireNonNull(hostLoader, "hostLoader");
-        this.source = deformer.getClass().getMethod("getSource").invoke(deformer);
-        final Object rawId = this.source.getClass().getMethod("getId").invoke(this.source);
+        Objects.requireNonNull(hostLoader, "hostLoader");
+        this.classes = Objects.requireNonNull(classes, "classes");
+        this.source = TemporaryDeformHandleCache.invoke1(
+                TemporaryDeformHandleCache.method(deformer.getClass(), "getSource"), deformer);
+        final Object rawId = TemporaryDeformHandleCache.invoke1(
+                TemporaryDeformHandleCache.method(this.source.getClass(), "getId"), this.source);
         this.deformerId = new DeformerId(String.valueOf(rawId));
     }
 
@@ -126,10 +138,12 @@ final class NativeWarpDeformerTargetAdapter
     @Override
     public TemporaryDeformContext.GridLayer conversionGrid() {
         try {
-            final int colSubdiv =
-                    ((Number) source.getClass().getMethod("getCol").invoke(source)).intValue();
-            final int rowSubdiv =
-                    ((Number) source.getClass().getMethod("getRow").invoke(source)).intValue();
+            final int colSubdiv = ((Number) TemporaryDeformHandleCache.invoke1(
+                            TemporaryDeformHandleCache.method(source.getClass(), "getCol"), source))
+                    .intValue();
+            final int rowSubdiv = ((Number) TemporaryDeformHandleCache.invoke1(
+                            TemporaryDeformHandleCache.method(source.getClass(), "getRow"), source))
+                    .intValue();
             final int cols = Math.max(1, colSubdiv + 1);
             final int rows = Math.max(1, rowSubdiv + 1);
             final List<Point2> points = captureConversionCanvasPoints();
@@ -150,18 +164,22 @@ final class NativeWarpDeformerTargetAdapter
                 return Optional.empty();
             }
             cachedBezierGrid = grid;
-            final Object[][] refs =
-                    (Object[][]) grid.getClass().getMethod("getBezierPtRef").invoke(grid);
+            final Object[][] refs = (Object[][]) TemporaryDeformHandleCache.invoke1(
+                    TemporaryDeformHandleCache.method(grid.getClass(), "getBezierPtRef"), grid);
             if (refs == null || refs.length == 0 || refs[0] == null || refs[0].length == 0) {
                 return Optional.empty();
             }
             final int cols = refs.length;
             final int rows = refs[0].length;
             final List<Point2> points = new ArrayList<>(cols * rows);
+            MethodHandle getAnchor = null;
             for (int r = 0; r < rows; r++) {
                 for (int c = 0; c < cols; c++) {
                     final Object pt = refs[c][r];
-                    final Object anchor = pt.getClass().getMethod("getAnchor").invoke(pt);
+                    if (getAnchor == null) {
+                        getAnchor = TemporaryDeformHandleCache.method(pt.getClass(), "getAnchor");
+                    }
+                    final Object anchor = TemporaryDeformHandleCache.invoke1(getAnchor, pt);
                     points.add(new Point2(readVecX(anchor), readVecY(anchor)));
                 }
             }
@@ -188,9 +206,9 @@ final class NativeWarpDeformerTargetAdapter
             if (refs == null || refs.size() != baseline.size()) {
                 return;
             }
-            final Class<?> vecClass = Class.forName(GVECTOR2_CLASS, false, hostLoader);
-            final Constructor<?> vecCtor = vecClass.getConstructor(float.class, float.class);
-            Method moveCanvasMethod = null;
+            final Class<?> vecClass = classes.load(GVECTOR2_CLASS);
+            final MethodHandle vecCtor = TemporaryDeformHandleCache.constructor(vecClass, float.class, float.class);
+            MethodHandle moveCanvasMethod = null;
             for (final Map.Entry<Integer, Point2> entry : deltaByPointIndex.entrySet()) {
                 final int index = entry.getKey();
                 if (index < 0 || index >= refs.size()) {
@@ -200,10 +218,12 @@ final class NativeWarpDeformerTargetAdapter
                 final Point2 delta = entry.getValue();
                 final Object ref = refs.get(index);
                 if (moveCanvasMethod == null) {
-                    moveCanvasMethod = ref.getClass().getMethod(HOST_MOVE_CANVAS_METHOD, vecClass, float.class);
+                    moveCanvasMethod = TemporaryDeformHandleCache.method(
+                            ref.getClass(), HOST_MOVE_CANVAS_METHOD, vecClass, float.class);
                 }
-                final Object targetVec = vecCtor.newInstance(base.x() + delta.x(), base.y() + delta.y());
-                moveCanvasMethod.invoke(ref, targetVec, FULL_WEIGHT);
+                final Object targetVec =
+                        TemporaryDeformHandleCache.invokeFloat2(vecCtor, base.x() + delta.x(), base.y() + delta.y());
+                TemporaryDeformHandleCache.invoke(moveCanvasMethod, ref, targetVec, FULL_WEIGHT);
             }
             propagateModelChanges();
             notifySourceUpdated();
@@ -226,14 +246,15 @@ final class NativeWarpDeformerTargetAdapter
             if (strokeBezierBaseline == null) {
                 captureBezierBaseline(grid);
             }
-            final Object[][] refs =
-                    (Object[][]) grid.getClass().getMethod("getBezierPtRef").invoke(grid);
+            final Class<?> gridClass = grid.getClass();
+            final Object[][] refs = (Object[][]) TemporaryDeformHandleCache.invoke1(
+                    TemporaryDeformHandleCache.method(gridClass, "getBezierPtRef"), grid);
             if (refs == null || refs.length != bezierCols || refs[0].length != bezierRows) {
                 return;
             }
             final int total = bezierCols * bezierRows;
-            final Class<?> vecClass = Class.forName(GVECTOR2_CLASS, false, hostLoader);
-            final Constructor<?> vecCtor = vecClass.getConstructor(float.class, float.class);
+            final Class<?> vecClass = classes.load(GVECTOR2_CLASS);
+            final MethodHandle vecCtor = TemporaryDeformHandleCache.constructor(vecClass, float.class, float.class);
 
             boolean anyApplied = false;
             for (final Map.Entry<Integer, Point2> entry : deltaByAnchorIndex.entrySet()) {
@@ -249,43 +270,52 @@ final class NativeWarpDeformerTargetAdapter
                 final float dx = delta.x();
                 final float dy = delta.y();
 
-                setPointField(pt, "setAnchor", vecCtor, base.ax + dx, base.ay + dy);
+                setPointField(pt, "setAnchor", vecClass, vecCtor, base.ax + dx, base.ay + dy);
                 if (base.hasCn) {
-                    setPointField(pt, "setCn", vecCtor, base.cnx + dx, base.cny + dy);
+                    setPointField(pt, "setCn", vecClass, vecCtor, base.cnx + dx, base.cny + dy);
                 }
                 if (base.hasCs) {
-                    setPointField(pt, "setCs", vecCtor, base.csx + dx, base.csy + dy);
+                    setPointField(pt, "setCs", vecClass, vecCtor, base.csx + dx, base.csy + dy);
                 }
                 if (base.hasCw) {
-                    setPointField(pt, "setCw", vecCtor, base.cwx + dx, base.cwy + dy);
+                    setPointField(pt, "setCw", vecClass, vecCtor, base.cwx + dx, base.cwy + dy);
                 }
                 if (base.hasCe) {
-                    setPointField(pt, "setCe", vecCtor, base.cex + dx, base.cey + dy);
+                    setPointField(pt, "setCe", vecClass, vecCtor, base.cex + dx, base.cey + dy);
                 }
                 anyApplied = true;
             }
             if (!anyApplied) {
                 return;
             }
-            grid.getClass().getMethod("setDirty").invoke(grid);
-            grid.getClass().getMethod("update").invoke(grid);
+            TemporaryDeformHandleCache.invoke1(TemporaryDeformHandleCache.method(gridClass, "setDirty"), grid);
+            TemporaryDeformHandleCache.invoke1(TemporaryDeformHandleCache.method(gridClass, "update"), grid);
 
-            final int convCols = ((Number) source.getClass().getMethod("getCol").invoke(source)).intValue() + 1;
-            final int convRows = ((Number) source.getClass().getMethod("getRow").invoke(source)).intValue() + 1;
-            final float[] projectedCanvas = (float[]) grid.getClass()
-                    .getMethod("createPointsOnBezier", int.class, int.class)
-                    .invoke(grid, convCols, convRows);
+            final int convCols = ((Number) TemporaryDeformHandleCache.invoke1(
+                                    TemporaryDeformHandleCache.method(source.getClass(), "getCol"), source))
+                            .intValue()
+                    + 1;
+            final int convRows = ((Number) TemporaryDeformHandleCache.invoke1(
+                                    TemporaryDeformHandleCache.method(source.getClass(), "getRow"), source))
+                            .intValue()
+                    + 1;
+            final float[] projectedCanvas = (float[]) TemporaryDeformHandleCache.invoke(
+                    TemporaryDeformHandleCache.method(gridClass, "createPointsOnBezier", int.class, int.class),
+                    grid,
+                    convCols,
+                    convRows);
             final List<?> convRefs = resolveEditablePointRefExList();
             if (convRefs != null && projectedCanvas != null && projectedCanvas.length >= convRefs.size() * STRIDE_2D) {
-                Method moveCanvasMethod = null;
+                MethodHandle moveCanvasMethod = null;
                 for (int i = 0; i < convRefs.size(); i++) {
                     final Object ref = convRefs.get(i);
                     if (moveCanvasMethod == null) {
-                        moveCanvasMethod = ref.getClass().getMethod(HOST_MOVE_CANVAS_METHOD, vecClass, float.class);
+                        moveCanvasMethod = TemporaryDeformHandleCache.method(
+                                ref.getClass(), HOST_MOVE_CANVAS_METHOD, vecClass, float.class);
                     }
-                    final Object canvasVec =
-                            vecCtor.newInstance(projectedCanvas[i * STRIDE_2D], projectedCanvas[i * STRIDE_2D + 1]);
-                    moveCanvasMethod.invoke(ref, canvasVec, FULL_WEIGHT);
+                    final Object canvasVec = TemporaryDeformHandleCache.invokeFloat2(
+                            vecCtor, projectedCanvas[i * STRIDE_2D], projectedCanvas[i * STRIDE_2D + 1]);
+                    TemporaryDeformHandleCache.invoke(moveCanvasMethod, ref, canvasVec, FULL_WEIGHT);
                 }
             }
             propagateModelChanges();
@@ -301,20 +331,20 @@ final class NativeWarpDeformerTargetAdapter
             return List.of();
         }
         final List<Point2> result = new ArrayList<>(refs.size());
-        Method canvasPosMethod = null;
+        MethodHandle canvasPosMethod = null;
         for (final Object ref : refs) {
             if (canvasPosMethod == null) {
-                canvasPosMethod = ref.getClass().getMethod(HOST_CANVAS_POS_METHOD);
+                canvasPosMethod = TemporaryDeformHandleCache.method(ref.getClass(), HOST_CANVAS_POS_METHOD);
             }
-            final Object vec = canvasPosMethod.invoke(ref);
+            final Object vec = TemporaryDeformHandleCache.invoke1(canvasPosMethod, ref);
             result.add(new Point2(readVecX(vec), readVecY(vec)));
         }
         return result;
     }
 
     private void captureBezierBaseline(final Object grid) throws ReflectiveOperationException {
-        final Object[][] refs =
-                (Object[][]) grid.getClass().getMethod("getBezierPtRef").invoke(grid);
+        final Object[][] refs = (Object[][]) TemporaryDeformHandleCache.invoke1(
+                TemporaryDeformHandleCache.method(grid.getClass(), "getBezierPtRef"), grid);
         if (refs == null || refs.length == 0 || refs[0] == null || refs[0].length == 0) {
             bezierCols = 0;
             bezierRows = 0;
@@ -325,14 +355,27 @@ final class NativeWarpDeformerTargetAdapter
         bezierRows = refs[0].length;
         final int total = bezierCols * bezierRows;
         final List<BezierPtBaseline> baselines = new ArrayList<>(total);
+        MethodHandle getAnchor = null;
+        MethodHandle getCn = null;
+        MethodHandle getCs = null;
+        MethodHandle getCw = null;
+        MethodHandle getCe = null;
         for (int r = 0; r < bezierRows; r++) {
             for (int c = 0; c < bezierCols; c++) {
                 final Object pt = refs[c][r];
-                final Object anchor = pt.getClass().getMethod("getAnchor").invoke(pt);
-                final Object cn = pt.getClass().getMethod("getCn").invoke(pt);
-                final Object cs = pt.getClass().getMethod("getCs").invoke(pt);
-                final Object cw = pt.getClass().getMethod("getCw").invoke(pt);
-                final Object ce = pt.getClass().getMethod("getCe").invoke(pt);
+                if (getAnchor == null) {
+                    final Class<?> ptClass = pt.getClass();
+                    getAnchor = TemporaryDeformHandleCache.method(ptClass, "getAnchor");
+                    getCn = TemporaryDeformHandleCache.method(ptClass, "getCn");
+                    getCs = TemporaryDeformHandleCache.method(ptClass, "getCs");
+                    getCw = TemporaryDeformHandleCache.method(ptClass, "getCw");
+                    getCe = TemporaryDeformHandleCache.method(ptClass, "getCe");
+                }
+                final Object anchor = TemporaryDeformHandleCache.invoke1(getAnchor, pt);
+                final Object cn = TemporaryDeformHandleCache.invoke1(getCn, pt);
+                final Object cs = TemporaryDeformHandleCache.invoke1(getCs, pt);
+                final Object cw = TemporaryDeformHandleCache.invoke1(getCw, pt);
+                final Object ce = TemporaryDeformHandleCache.invoke1(getCe, pt);
                 baselines.add(new BezierPtBaseline(
                         readVecX(anchor),
                         readVecY(anchor),
@@ -358,29 +401,23 @@ final class NativeWarpDeformerTargetAdapter
         if (cache == null) {
             return null;
         }
-        for (final Method method : cache.getClass().getDeclaredMethods()) {
-            if (method.getParameterCount() == 0
-                    && BEZIER_GRID_CLASS.equals(method.getReturnType().getName())) {
-                method.setAccessible(true);
-                return method.invoke(cache);
-            }
-        }
-        return null;
+        final Optional<MethodHandle> getter =
+                TemporaryDeformHandleCache.declaredZeroArgByReturnTypeName(cache.getClass(), BEZIER_GRID_CLASS);
+        return getter.isPresent() ? TemporaryDeformHandleCache.invoke1(getter.get(), cache) : null;
     }
 
     private Object ensureBezierControllerCache() throws ReflectiveOperationException {
-        try {
-            final Object indexed = deformer.getClass()
-                    .getMethod("getBezierControllerCache", int.class)
-                    .invoke(deformer, editLevel);
+        final Class<?> deformerClass = deformer.getClass();
+        final Optional<MethodHandle> indexedGetter =
+                TemporaryDeformHandleCache.optionalMethod(deformerClass, "getBezierControllerCache", int.class);
+        if (indexedGetter.isPresent()) {
+            final Object indexed = TemporaryDeformHandleCache.invoke(indexedGetter.get(), deformer, editLevel);
             if (indexed != null) {
                 return indexed;
             }
-        } catch (NoSuchMethodException ignored) {
         }
-        final List<?> caches = (List<?>) deformer.getClass()
-                .getMethod("getBezierControllerCache_forEditor")
-                .invoke(deformer);
+        final List<?> caches = (List<?>) TemporaryDeformHandleCache.invoke1(
+                TemporaryDeformHandleCache.method(deformerClass, "getBezierControllerCache_forEditor"), deformer);
         if (caches != null) {
             for (final Object cache : caches) {
                 if (cache != null) {
@@ -392,46 +429,55 @@ final class NativeWarpDeformerTargetAdapter
         if (extension == null) {
             return null;
         }
-        for (final Method method : extension.getClass().getMethods()) {
-            if ("setupBezier".equals(method.getName()) && method.getParameterCount() == 3) {
-                final Object cacheKey = buildBezierCacheKey(extension);
-                final Object created = method.invoke(extension, deformer, null, cacheKey);
-                if (created != null) {
-                    try {
-                        deformer.getClass()
-                                .getMethod("setBezierControllerCache", int.class, created.getClass())
-                                .invoke(deformer, editLevel, created);
-                    } catch (NoSuchMethodException ignored) {
-                    }
+        final Optional<MethodHandle> setup3 =
+                TemporaryDeformHandleCache.publicMethodByNameAndArity(extension.getClass(), "setupBezier", 3);
+        if (setup3.isPresent()) {
+            final Object cacheKey = buildBezierCacheKey(extension);
+            final Object created = TemporaryDeformHandleCache.invoke(setup3.get(), extension, deformer, null, cacheKey);
+            if (created != null) {
+                final Optional<MethodHandle> cacheSetter = TemporaryDeformHandleCache.optionalMethod(
+                        deformerClass, "setBezierControllerCache", int.class, created.getClass());
+                if (cacheSetter.isPresent()) {
+                    TemporaryDeformHandleCache.invoke(cacheSetter.get(), deformer, editLevel, created);
                 }
-                return created;
             }
+            return created;
         }
-        for (final Method method : extension.getClass().getMethods()) {
-            if ("setupBezier".equals(method.getName()) && method.getParameterCount() == 2) {
-                return method.invoke(extension, deformer, null);
-            }
+        final Optional<MethodHandle> setup2 =
+                TemporaryDeformHandleCache.publicMethodByNameAndArity(extension.getClass(), "setupBezier", 2);
+        if (setup2.isPresent()) {
+            return TemporaryDeformHandleCache.invoke(setup2.get(), extension, deformer, null);
         }
         return null;
     }
 
     private Object buildBezierCacheKey(final Object extension) throws ReflectiveOperationException {
-        final int bCol =
-                ((Number) extension.getClass().getMethod("getBezierCol").invoke(extension)).intValue();
-        final int bRow =
-                ((Number) extension.getClass().getMethod("getBezierRow").invoke(extension)).intValue();
-        final int col = ((Number) source.getClass().getMethod("getCol").invoke(source)).intValue();
-        final int row = ((Number) source.getClass().getMethod("getRow").invoke(source)).intValue();
-        final int version =
-                ((Number) source.getClass().getMethod("getUpdateVersion").invoke(source)).intValue();
-        final Class<?> keyClass = Class.forName(BEZIER_CACHE_KEY_CLASS, false, hostLoader);
-        return keyClass.getConstructor(int.class, int.class, int.class, int.class, int.class, int.class)
-                .newInstance(bCol, bRow, col, row, DEFAULT_FORM_HASH, version);
+        final Class<?> extClass = extension.getClass();
+        final Class<?> sourceClass = source.getClass();
+        final int bCol = ((Number) TemporaryDeformHandleCache.invoke1(
+                        TemporaryDeformHandleCache.method(extClass, "getBezierCol"), extension))
+                .intValue();
+        final int bRow = ((Number) TemporaryDeformHandleCache.invoke1(
+                        TemporaryDeformHandleCache.method(extClass, "getBezierRow"), extension))
+                .intValue();
+        final int col = ((Number) TemporaryDeformHandleCache.invoke1(
+                        TemporaryDeformHandleCache.method(sourceClass, "getCol"), source))
+                .intValue();
+        final int row = ((Number) TemporaryDeformHandleCache.invoke1(
+                        TemporaryDeformHandleCache.method(sourceClass, "getRow"), source))
+                .intValue();
+        final int version = ((Number) TemporaryDeformHandleCache.invoke1(
+                        TemporaryDeformHandleCache.method(sourceClass, "getUpdateVersion"), source))
+                .intValue();
+        final Class<?> keyClass = classes.load(BEZIER_CACHE_KEY_CLASS);
+        final MethodHandle keyCtor = TemporaryDeformHandleCache.constructor(
+                keyClass, int.class, int.class, int.class, int.class, int.class, int.class);
+        return TemporaryDeformHandleCache.invoke(keyCtor, bCol, bRow, col, row, DEFAULT_FORM_HASH, version);
     }
 
     private Object findBezierExtension() throws ReflectiveOperationException {
-        final List<?> extensions =
-                (List<?>) source.getClass().getMethod("getExtensions").invoke(source);
+        final List<?> extensions = (List<?>) TemporaryDeformHandleCache.invoke1(
+                TemporaryDeformHandleCache.method(source.getClass(), "getExtensions"), source);
         if (extensions == null) {
             return null;
         }
@@ -441,13 +487,13 @@ final class NativeWarpDeformerTargetAdapter
                 if (fallback == null) {
                     fallback = ext;
                 }
-                try {
-                    final int extLevel =
-                            ((Number) ext.getClass().getMethod("getEditLevel").invoke(ext)).intValue();
-                    if (extLevel == editLevel) {
-                        return ext;
-                    }
-                } catch (NoSuchMethodException ignored) {
+                final Optional<MethodHandle> getEditLevel =
+                        TemporaryDeformHandleCache.optionalMethod(ext.getClass(), "getEditLevel");
+                if (getEditLevel.isEmpty()) {
+                    return ext;
+                }
+                final int extLevel = ((Number) TemporaryDeformHandleCache.invoke1(getEditLevel.get(), ext)).intValue();
+                if (extLevel == editLevel) {
                     return ext;
                 }
             }
@@ -457,36 +503,40 @@ final class NativeWarpDeformerTargetAdapter
 
     private List<?> resolveEditablePointRefExList() throws ReflectiveOperationException {
         if (actionContext != null) {
-            try {
-                final Object guid = source.getClass().getMethod("getGuid").invoke(source);
+            final Optional<MethodHandle> getGuid =
+                    TemporaryDeformHandleCache.optionalMethod(source.getClass(), "getGuid");
+            final Optional<Class<?>> guidClass = classes.optionalLoad(GUID_CLASS, false);
+            if (getGuid.isPresent() && guidClass.isPresent()) {
+                final Object guid = TemporaryDeformHandleCache.invoke1(getGuid.get(), source);
                 if (guid != null) {
-                    final Class<?> guidClass = Class.forName(GUID_CLASS, false, hostLoader);
-                    final Object editableForm = actionContext
-                            .getClass()
-                            .getMethod(HOST_EDITABLE_FORM, guidClass, boolean.class)
-                            .invoke(actionContext, guid, false);
-                    if (editableForm != null) {
-                        final List<?> editableRefs = (List<?>) editableForm
-                                .getClass()
-                                .getMethod("getAllPointRefEx", model.getClass())
-                                .invoke(editableForm, model);
-                        if (editableRefs != null) {
-                            return editableRefs;
+                    final Optional<MethodHandle> editableFormMethod = TemporaryDeformHandleCache.optionalMethod(
+                            actionContext.getClass(), HOST_EDITABLE_FORM, guidClass.get(), boolean.class);
+                    if (editableFormMethod.isPresent()) {
+                        final Object editableForm =
+                                TemporaryDeformHandleCache.invoke(editableFormMethod.get(), actionContext, guid, false);
+                        if (editableForm != null) {
+                            final Optional<MethodHandle> allPointRefEx = TemporaryDeformHandleCache.optionalMethod(
+                                    editableForm.getClass(), "getAllPointRefEx", model.getClass());
+                            if (allPointRefEx.isPresent()) {
+                                final List<?> editableRefs = (List<?>)
+                                        TemporaryDeformHandleCache.invoke2(allPointRefEx.get(), editableForm, model);
+                                if (editableRefs != null) {
+                                    return editableRefs;
+                                }
+                            }
                         }
                     }
                 }
-            } catch (NoSuchMethodException | ClassNotFoundException ignored) {
-                // Fall back to deformer point refs when test stubs omit host keyform helpers.
             }
         }
-        return (List<?>) deformer.getClass().getMethod("getAllPointRefEx").invoke(deformer);
+        return (List<?>) TemporaryDeformHandleCache.invoke1(
+                TemporaryDeformHandleCache.method(deformer.getClass(), "getAllPointRefEx"), deformer);
     }
 
     private void propagateModelChanges() throws ReflectiveOperationException {
-        try {
-            model.getClass().getMethod("update").invoke(model);
-        } catch (NoSuchMethodException ignored) {
-            // Live Cubism updates calculated deformer forms via CECompletePack.updateParameter(false).
+        final Optional<MethodHandle> update = TemporaryDeformHandleCache.optionalMethod(model.getClass(), "update");
+        if (update.isPresent()) {
+            TemporaryDeformHandleCache.invoke1(update.get(), model);
         }
     }
 
@@ -501,7 +551,8 @@ final class NativeWarpDeformerTargetAdapter
      */
     private void notifySourceUpdated() {
         try {
-            source.getClass().getMethod(SET_UPDATED_FLAG_METHOD).invoke(source);
+            TemporaryDeformHandleCache.invoke1(
+                    TemporaryDeformHandleCache.method(source.getClass(), SET_UPDATED_FLAG_METHOD), source);
         } catch (ReflectiveOperationException failure) {
             RuntimeDiagnostics.warn(
                     LOG_COMPONENT,
@@ -511,18 +562,28 @@ final class NativeWarpDeformerTargetAdapter
     }
 
     private static void setPointField(
-            final Object bezierPt, final String setterName, final Constructor<?> vecCtor, final float x, final float y)
+            final Object bezierPt,
+            final String setterName,
+            final Class<?> vecClass,
+            final MethodHandle vecCtor,
+            final float x,
+            final float y)
             throws ReflectiveOperationException {
-        final Object vec = vecCtor.newInstance(x, y);
-        bezierPt.getClass().getMethod(setterName, vec.getClass()).invoke(bezierPt, vec);
+        final Object vec = TemporaryDeformHandleCache.invokeFloat2(vecCtor, x, y);
+        TemporaryDeformHandleCache.invoke2(
+                TemporaryDeformHandleCache.method(bezierPt.getClass(), setterName, vecClass), bezierPt, vec);
     }
 
     private static float readVecX(final Object vec) throws ReflectiveOperationException {
-        return ((Number) vec.getClass().getMethod("getX").invoke(vec)).floatValue();
+        return ((Number) TemporaryDeformHandleCache.invoke1(
+                        TemporaryDeformHandleCache.method(vec.getClass(), "getX"), vec))
+                .floatValue();
     }
 
     private static float readVecY(final Object vec) throws ReflectiveOperationException {
-        return ((Number) vec.getClass().getMethod("getY").invoke(vec)).floatValue();
+        return ((Number) TemporaryDeformHandleCache.invoke1(
+                        TemporaryDeformHandleCache.method(vec.getClass(), "getY"), vec))
+                .floatValue();
     }
 
     private record BezierPtBaseline(

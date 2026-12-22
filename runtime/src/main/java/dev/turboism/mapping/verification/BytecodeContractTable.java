@@ -1,0 +1,675 @@
+package dev.turboism.mapping.verification;
+
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * Loads and caches versioned {@code turboism.bytecode.contract} v1 JSON resources.
+ *
+ * <p>Lives in {@code dev.turboism.mapping.verification} alongside {@link ReviewedResourceTable} so
+ * adapter transformers, verification gates, and agent bootstrap code share one zero-dependency,
+ * immutable cache without cross-module coupling or reflection overhead.</p>
+ *
+ * <p>Each contract resource is parsed at most once per JVM launch and fails closed if missing,
+ * malformed, carrying an unsupported schema version, or not marked {@code VERIFIED}.</p>
+ */
+public final class BytecodeContractTable {
+
+    /** Expected format identifier for bytecode contract documents. */
+    public static final String FORMAT = "turboism.bytecode.contract";
+
+    /** Supported bytecode contract schema version. */
+    public static final int SCHEMA_VERSION = 1;
+
+    /** Required status for runtime-admitted bytecode contracts. */
+    public static final String VERIFIED_STATUS = "VERIFIED";
+
+    /** Wildcard token indicating a version-resolved or caller-scoped value. */
+    public static final String WILDCARD = "*";
+
+    /** Classpath directory holding every versioned bytecode contract resource. */
+    private static final String RESOURCE_PREFIX = "dev/turboism/mapping/bytecode-contracts/";
+
+    /** File extension of a bytecode contract resource. */
+    private static final String RESOURCE_SUFFIX = ".json";
+
+    /** Parsed contracts keyed by contract id; all values are deeply immutable. */
+    private static final Map<String, BytecodeContract> CACHE = new ConcurrentHashMap<>();
+
+    private BytecodeContractTable() {}
+
+    /**
+     * Loads and caches a verified bytecode contract from classpath JSON.
+     *
+     * @param contractId contract resource base name (e.g. {@code "render-pass-traversal"})
+     * @return the deeply immutable {@link BytecodeContract}
+     * @throws IllegalStateException if the resource is missing, malformed, or not {@code VERIFIED}
+     */
+    public static BytecodeContract load(final String contractId) {
+        Objects.requireNonNull(contractId, "contractId");
+        final BytecodeContract cached = CACHE.get(contractId);
+        if (cached != null) {
+            return cached;
+        }
+        final BytecodeContract parsed = loadUncached(contractId);
+        final BytecodeContract previous = CACHE.putIfAbsent(contractId, parsed);
+        return previous != null ? previous : parsed;
+    }
+
+    /**
+     * Parses a verified bytecode contract JSON document directly (primarily for offline tests).
+     *
+     * @param json JSON document text
+     * @param source diagnostic source name
+     * @return the deeply immutable {@link BytecodeContract}
+     * @throws IllegalStateException if malformed or not {@code VERIFIED}
+     */
+    public static BytecodeContract parse(final String json, final String source) {
+        Objects.requireNonNull(json, "json");
+        Objects.requireNonNull(source, "source");
+        final JsonReader reader = new JsonReader(json, source);
+        final Map<String, Object> root = reader.readObject();
+        reader.expectEnd();
+        return toContract(root, source);
+    }
+
+    private static BytecodeContract loadUncached(final String contractId) {
+        if (contractId.isBlank()
+                || contractId.contains("..")
+                || contractId.contains("/")
+                || contractId.contains("\\")) {
+            throw new IllegalStateException("invalid bytecode contract id: " + contractId);
+        }
+        final String path = RESOURCE_PREFIX + contractId + RESOURCE_SUFFIX;
+        final ClassLoader loader = BytecodeContractTable.class.getClassLoader();
+        try (InputStream input =
+                loader != null ? loader.getResourceAsStream(path) : ClassLoader.getSystemResourceAsStream(path)) {
+            if (input == null) {
+                throw new IllegalStateException("bytecode contract resource not found: " + path);
+            }
+            final BytecodeContract contract = parse(readFully(input), path);
+            if (!contractId.equals(contract.contractId())) {
+                throw new IllegalStateException("bytecode contractId '" + contract.contractId()
+                        + "' does not match resource '" + contractId + "' in " + path);
+            }
+            return contract;
+        } catch (final IOException failure) {
+            throw new IllegalStateException("bytecode contract could not be loaded: " + path, failure);
+        }
+    }
+
+    private static String readFully(final InputStream input) throws IOException {
+        final StringBuilder buffer = new StringBuilder(4096);
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(input, StandardCharsets.UTF_8))) {
+            final char[] chunk = new char[4096];
+            for (int read; (read = reader.read(chunk)) >= 0; ) {
+                buffer.append(chunk, 0, read);
+            }
+        }
+        return buffer.toString();
+    }
+
+    /** One parsed, verified {@code turboism.bytecode.contract} v1 document. */
+    public record BytecodeContract(
+            String contractId,
+            int schemaVersion,
+            String status,
+            String cubismVersion,
+            Map<String, MethodContract> methods,
+            Map<String, String> metadata) {
+
+        public BytecodeContract {
+            Objects.requireNonNull(contractId, "contractId");
+            Objects.requireNonNull(status, "status");
+            Objects.requireNonNull(cubismVersion, "cubismVersion");
+            methods = Collections.unmodifiableMap(new LinkedHashMap<>(Objects.requireNonNull(methods, "methods")));
+            metadata = Collections.unmodifiableMap(new LinkedHashMap<>(Objects.requireNonNull(metadata, "metadata")));
+        }
+
+        /** Returns the base method contract for {@code methodKey}, failing closed if absent. */
+        public MethodContract method(final String methodKey) {
+            Objects.requireNonNull(methodKey, "methodKey");
+            final MethodContract entry = methods.get(methodKey);
+            if (entry == null) {
+                throw new IllegalStateException(
+                        "bytecode contract '" + contractId + "' declares no method '" + methodKey + "'");
+            }
+            return entry;
+        }
+
+        /** Returns the version-resolved method contract for {@code methodKey}. */
+        public MethodContract method(final String methodKey, final String version) {
+            final MethodContract base = method(methodKey);
+            return version == null ? base : base.forVersion(version);
+        }
+    }
+
+    /** Scratch local-variable allocation budget and optional named slot groups. */
+    public record ScratchSlotSpec(
+            int budget, int safetyMargin, List<String> names, Map<String, List<Integer>> slotGroups) {
+
+        /** Empty scratch specification for methods requiring zero injected locals. */
+        public static final ScratchSlotSpec EMPTY = new ScratchSlotSpec(0, 0, List.of(), Map.of());
+
+        public ScratchSlotSpec {
+            if (budget < 0) {
+                throw new IllegalArgumentException("scratch budget must be non-negative: " + budget);
+            }
+            if (safetyMargin < 0) {
+                throw new IllegalArgumentException("scratch safetyMargin must be non-negative: " + safetyMargin);
+            }
+            names = List.copyOf(Objects.requireNonNull(names, "names"));
+            final Map<String, List<Integer>> copy = new LinkedHashMap<>();
+            for (final Map.Entry<String, List<Integer>> entry :
+                    Objects.requireNonNull(slotGroups, "slotGroups").entrySet()) {
+                copy.put(entry.getKey(), List.copyOf(entry.getValue()));
+            }
+            slotGroups = Collections.unmodifiableMap(copy);
+        }
+
+        /** Returns a defensive {@code int[]} copy of the named relative scratch-slot group. */
+        public int[] slotGroup(final String groupName) {
+            Objects.requireNonNull(groupName, "groupName");
+            final List<Integer> values = slotGroups.get(groupName);
+            if (values == null) {
+                throw new IllegalStateException("scratch slot group '" + groupName + "' not declared");
+            }
+            final int[] result = new int[values.size()];
+            for (int i = 0; i < values.size(); i++) {
+                result[i] = values.get(i);
+            }
+            return result;
+        }
+    }
+
+    /** Per-version partial override of a method contract. */
+    public record MethodOverride(
+            String owner,
+            String method,
+            String descriptor,
+            Map<String, Integer> hostSlots,
+            ScratchSlotSpec scratchSlots,
+            List<String> expectedShape) {
+
+        public MethodOverride {
+            hostSlots = hostSlots == null ? null : Collections.unmodifiableMap(new LinkedHashMap<>(hostSlots));
+            expectedShape = expectedShape == null ? null : List.copyOf(expectedShape);
+        }
+    }
+
+    /** One method entry inside a versioned bytecode contract. */
+    public record MethodContract(
+            String id,
+            String owner,
+            String method,
+            String descriptor,
+            Map<String, Integer> hostSlots,
+            ScratchSlotSpec scratchSlots,
+            List<String> expectedShape,
+            Map<String, MethodOverride> overrides) {
+
+        public MethodContract {
+            Objects.requireNonNull(id, "id");
+            Objects.requireNonNull(method, "method");
+            Objects.requireNonNull(descriptor, "descriptor");
+            hostSlots =
+                    Collections.unmodifiableMap(new LinkedHashMap<>(Objects.requireNonNull(hostSlots, "hostSlots")));
+            scratchSlots = Objects.requireNonNull(scratchSlots, "scratchSlots");
+            expectedShape = List.copyOf(Objects.requireNonNull(expectedShape, "expectedShape"));
+            overrides =
+                    Collections.unmodifiableMap(new LinkedHashMap<>(Objects.requireNonNull(overrides, "overrides")));
+        }
+
+        /** Returns the declared host local-variable slot index for {@code slotName}, failing closed if absent. */
+        public int hostSlot(final String slotName) {
+            Objects.requireNonNull(slotName, "slotName");
+            final Integer slot = hostSlots.get(slotName);
+            if (slot == null) {
+                throw new IllegalStateException(
+                        "method contract '" + id + "' declares no host slot '" + slotName + "'");
+            }
+            return slot;
+        }
+
+        /** Returns whether this method contract declares an explicit expected instruction shape. */
+        public boolean hasExpectedShape() {
+            return !expectedShape.isEmpty();
+        }
+
+        /** Applies any version-specific override, returning an immutable resolved {@link MethodContract}. */
+        public MethodContract forVersion(final String version) {
+            Objects.requireNonNull(version, "version");
+            final MethodOverride override = overrides.get(version);
+            if (override == null) {
+                return this;
+            }
+            final Map<String, Integer> mergedSlots;
+            if (override.hostSlots() == null) {
+                mergedSlots = hostSlots;
+            } else {
+                final Map<String, Integer> combined = new LinkedHashMap<>(hostSlots);
+                combined.putAll(override.hostSlots());
+                mergedSlots = combined;
+            }
+            return new MethodContract(
+                    id,
+                    override.owner() != null ? override.owner() : owner,
+                    override.method() != null ? override.method() : method,
+                    override.descriptor() != null ? override.descriptor() : descriptor,
+                    mergedSlots,
+                    override.scratchSlots() != null ? override.scratchSlots() : scratchSlots,
+                    override.expectedShape() != null ? override.expectedShape() : expectedShape,
+                    Map.of());
+        }
+
+        /** Returns whether this contract's owner/method/descriptor pattern admits the given target triple. */
+        public boolean matchesSignature(final String targetOwner, final String targetMethod, final String targetDesc) {
+            final boolean ownerOk = owner == null || WILDCARD.equals(owner) || owner.equals(targetOwner);
+            final boolean methodOk = WILDCARD.equals(method) || method.equals(targetMethod);
+            final boolean descOk = WILDCARD.equals(descriptor) || descriptor.equals(targetDesc);
+            return ownerOk && methodOk && descOk;
+        }
+    }
+
+    // ---- schema conversion and fail-closed validation ----
+
+    private static BytecodeContract toContract(final Map<String, Object> root, final String source) {
+        final String format = requireString(root, "format", source);
+        if (!FORMAT.equals(format)) {
+            throw new IllegalStateException("bytecode contract format must be " + FORMAT + " in " + source);
+        }
+        final int schemaVersion = requireNonNegativeInt(root, "schemaVersion", source);
+        if (schemaVersion != SCHEMA_VERSION) {
+            throw new IllegalStateException(
+                    "unsupported bytecode contract schemaVersion " + schemaVersion + " in " + source);
+        }
+        final String contractId = requireString(root, "contractId", source);
+        final String status = requireString(root, "status", source);
+        if (!VERIFIED_STATUS.equals(status)) {
+            throw new IllegalStateException(
+                    "bytecode contract status must be " + VERIFIED_STATUS + " (got " + status + ") in " + source);
+        }
+        final String cubismVersion = requireString(root, "cubismVersion", source);
+        final Map<String, Object> methodsRaw = requireObject(root, "methods", source);
+        if (methodsRaw.isEmpty()) {
+            throw new IllegalStateException("bytecode contract methods must not be empty in " + source);
+        }
+        final Map<String, MethodContract> methods = new LinkedHashMap<>();
+        for (final Map.Entry<String, Object> entry : methodsRaw.entrySet()) {
+            if (entry.getKey().isBlank()) {
+                throw new IllegalStateException("blank method key in " + source);
+            }
+            final Map<String, Object> methodObj = asObject(entry.getValue(), "methods." + entry.getKey(), source);
+            methods.put(entry.getKey(), toMethodContract(entry.getKey(), methodObj, source));
+        }
+        final Map<String, String> metadata = new LinkedHashMap<>();
+        if (root.containsKey("metadata") && root.get("metadata") != null) {
+            final Map<String, Object> metaObj = asObject(root.get("metadata"), "metadata", source);
+            for (final Map.Entry<String, Object> entry : metaObj.entrySet()) {
+                if (entry.getValue() != null) {
+                    metadata.put(entry.getKey(), String.valueOf(entry.getValue()));
+                }
+            }
+        }
+        return new BytecodeContract(contractId, schemaVersion, status, cubismVersion, methods, metadata);
+    }
+
+    private static MethodContract toMethodContract(
+            final String id, final Map<String, Object> obj, final String source) {
+        final String owner = optionalString(obj, "owner", source);
+        final String method = requireString(obj, "method", source);
+        final String descriptor = requireString(obj, "descriptor", source);
+        final Map<String, Integer> hostSlots = parseHostSlots(obj.get("hostSlots"), "methods." + id, source);
+        final ScratchSlotSpec scratchSlots = parseScratchSlots(obj.get("scratchSlots"), "methods." + id, source);
+        final List<String> expectedShape = parseExpectedShape(obj.get("expectedShape"), "methods." + id, source);
+        final Map<String, MethodOverride> overrides = new LinkedHashMap<>();
+        if (obj.containsKey("overrides") && obj.get("overrides") != null) {
+            final Map<String, Object> rawOverrides =
+                    asObject(obj.get("overrides"), "methods." + id + ".overrides", source);
+            for (final Map.Entry<String, Object> entry : rawOverrides.entrySet()) {
+                final Map<String, Object> ovObj =
+                        asObject(entry.getValue(), "methods." + id + ".overrides." + entry.getKey(), source);
+                overrides.put(
+                        entry.getKey(),
+                        new MethodOverride(
+                                optionalString(ovObj, "owner", source),
+                                optionalString(ovObj, "method", source),
+                                optionalString(ovObj, "descriptor", source),
+                                ovObj.containsKey("hostSlots")
+                                        ? parseHostSlots(ovObj.get("hostSlots"), entry.getKey(), source)
+                                        : null,
+                                ovObj.containsKey("scratchSlots")
+                                        ? parseScratchSlots(ovObj.get("scratchSlots"), entry.getKey(), source)
+                                        : null,
+                                ovObj.containsKey("expectedShape")
+                                        ? parseExpectedShape(ovObj.get("expectedShape"), entry.getKey(), source)
+                                        : null));
+            }
+        }
+        return new MethodContract(id, owner, method, descriptor, hostSlots, scratchSlots, expectedShape, overrides);
+    }
+
+    private static Map<String, Integer> parseHostSlots(final Object value, final String context, final String source) {
+        if (value == null) {
+            return Map.of();
+        }
+        final Map<String, Object> raw = asObject(value, context + ".hostSlots", source);
+        final Map<String, Integer> slots = new LinkedHashMap<>();
+        for (final Map.Entry<String, Object> entry : raw.entrySet()) {
+            if (entry.getKey().isBlank()) {
+                throw new IllegalStateException("blank hostSlot name in " + context + " of " + source);
+            }
+            slots.put(
+                    entry.getKey(),
+                    asNonNegativeInt(entry.getValue(), context + ".hostSlots." + entry.getKey(), source));
+        }
+        return slots;
+    }
+
+    private static ScratchSlotSpec parseScratchSlots(final Object value, final String context, final String source) {
+        if (value == null) {
+            return ScratchSlotSpec.EMPTY;
+        }
+        final Map<String, Object> raw = asObject(value, context + ".scratchSlots", source);
+        final int budget = requireNonNegativeInt(raw, "budget", source);
+        final int safetyMargin = raw.containsKey("safetyMargin") && raw.get("safetyMargin") != null
+                ? asNonNegativeInt(raw.get("safetyMargin"), context + ".scratchSlots.safetyMargin", source)
+                : 0;
+        final List<String> names = new ArrayList<>();
+        if (raw.containsKey("names") && raw.get("names") != null) {
+            for (final Object item : asList(raw.get("names"), context + ".scratchSlots.names", source)) {
+                final String name = asNonBlankString(item, context + ".scratchSlots.names", source);
+                if (names.contains(name)) {
+                    throw new IllegalStateException("duplicate scratch slot name '" + name + "' in " + source);
+                }
+                names.add(name);
+            }
+        }
+        final Map<String, List<Integer>> slotGroups = new LinkedHashMap<>();
+        if (raw.containsKey("slotGroups") && raw.get("slotGroups") != null) {
+            final Map<String, Object> rawGroups =
+                    asObject(raw.get("slotGroups"), context + ".scratchSlots.slotGroups", source);
+            for (final Map.Entry<String, Object> entry : rawGroups.entrySet()) {
+                final List<Object> items =
+                        asList(entry.getValue(), context + ".scratchSlots.slotGroups." + entry.getKey(), source);
+                if (items.isEmpty()) {
+                    throw new IllegalStateException("empty slotGroup '" + entry.getKey() + "' in " + source);
+                }
+                final List<Integer> indices = new ArrayList<>(items.size());
+                for (final Object item : items) {
+                    indices.add(asNonNegativeInt(item, context + ".scratchSlots.slotGroups." + entry.getKey(), source));
+                }
+                slotGroups.put(entry.getKey(), indices);
+            }
+        }
+        return new ScratchSlotSpec(budget, safetyMargin, names, slotGroups);
+    }
+
+    private static List<String> parseExpectedShape(final Object value, final String context, final String source) {
+        if (value == null) {
+            return List.of();
+        }
+        final List<Object> raw = asList(value, context + ".expectedShape", source);
+        if (raw.isEmpty()) {
+            throw new IllegalStateException("expectedShape must not be empty in " + context + " of " + source);
+        }
+        final List<String> tokens = new ArrayList<>(raw.size());
+        for (final Object item : raw) {
+            tokens.add(asNonBlankString(item, context + ".expectedShape", source));
+        }
+        return tokens;
+    }
+
+    private static String requireString(final Map<String, Object> obj, final String key, final String source) {
+        if (!obj.containsKey(key) || obj.get(key) == null) {
+            throw new IllegalStateException("missing required string field '" + key + "' in " + source);
+        }
+        return asNonBlankString(obj.get(key), key, source);
+    }
+
+    private static String optionalString(final Map<String, Object> obj, final String key, final String source) {
+        if (!obj.containsKey(key) || obj.get(key) == null) {
+            return null;
+        }
+        return asNonBlankString(obj.get(key), key, source);
+    }
+
+    private static int requireNonNegativeInt(final Map<String, Object> obj, final String key, final String source) {
+        if (!obj.containsKey(key) || obj.get(key) == null) {
+            throw new IllegalStateException("missing required integer field '" + key + "' in " + source);
+        }
+        return asNonNegativeInt(obj.get(key), key, source);
+    }
+
+    private static Map<String, Object> requireObject(
+            final Map<String, Object> obj, final String key, final String source) {
+        if (!obj.containsKey(key) || obj.get(key) == null) {
+            throw new IllegalStateException("missing required object field '" + key + "' in " + source);
+        }
+        return asObject(obj.get(key), key, source);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> asObject(final Object value, final String path, final String source) {
+        if (value instanceof Map<?, ?> map) {
+            return (Map<String, Object>) map;
+        }
+        throw new IllegalStateException("expected JSON object at " + path + " in " + source);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Object> asList(final Object value, final String path, final String source) {
+        if (value instanceof List<?> list) {
+            return (List<Object>) list;
+        }
+        throw new IllegalStateException("expected JSON array at " + path + " in " + source);
+    }
+
+    private static String asNonBlankString(final Object value, final String path, final String source) {
+        if (value instanceof String text && !text.isBlank()) {
+            return text;
+        }
+        throw new IllegalStateException("expected non-blank string at " + path + " in " + source);
+    }
+
+    private static int asNonNegativeInt(final Object value, final String path, final String source) {
+        if (value instanceof Long number && number >= 0 && number <= Integer.MAX_VALUE) {
+            return number.intValue();
+        }
+        throw new IllegalStateException("expected non-negative integer at " + path + " in " + source);
+    }
+
+    // ---- minimal zero-dependency strict JSON reader ----
+
+    private static final class JsonReader {
+
+        private final String json;
+        private final String source;
+        private int pos;
+
+        private JsonReader(final String json, final String source) {
+            this.json = json;
+            this.source = source;
+        }
+
+        private Map<String, Object> readObject() {
+            skipWhitespace();
+            expect('{');
+            final Map<String, Object> result = new LinkedHashMap<>();
+            skipWhitespace();
+            if (pos < json.length() && json.charAt(pos) == '}') {
+                pos++;
+                return result;
+            }
+            while (true) {
+                skipWhitespace();
+                final String key = readString();
+                skipWhitespace();
+                expect(':');
+                skipWhitespace();
+                final Object value = readValue();
+                if (result.containsKey(key)) {
+                    throw new IllegalStateException("duplicate JSON key '" + key + "' in " + source);
+                }
+                result.put(key, value);
+                skipWhitespace();
+                if (pos >= json.length()) {
+                    throw new IllegalStateException("unexpected end of JSON in " + source);
+                }
+                if (json.charAt(pos) == '}') {
+                    pos++;
+                    return result;
+                }
+                expect(',');
+            }
+        }
+
+        private List<Object> readArray() {
+            expect('[');
+            final List<Object> items = new ArrayList<>();
+            skipWhitespace();
+            if (pos < json.length() && json.charAt(pos) == ']') {
+                pos++;
+                return items;
+            }
+            while (true) {
+                skipWhitespace();
+                items.add(readValue());
+                skipWhitespace();
+                if (pos >= json.length()) {
+                    throw new IllegalStateException("unexpected end of JSON in " + source);
+                }
+                if (json.charAt(pos) == ']') {
+                    pos++;
+                    return items;
+                }
+                expect(',');
+            }
+        }
+
+        private Object readValue() {
+            skipWhitespace();
+            if (pos >= json.length()) {
+                throw new IllegalStateException("unexpected end of JSON in " + source);
+            }
+            final char ch = json.charAt(pos);
+            return switch (ch) {
+                case '{' -> readObject();
+                case '[' -> readArray();
+                case '"' -> readString();
+                case 't' -> readLiteral("true", Boolean.TRUE);
+                case 'f' -> readLiteral("false", Boolean.FALSE);
+                case 'n' -> readLiteral("null", null);
+                default -> {
+                    if (ch == '-' || (ch >= '0' && ch <= '9')) {
+                        yield readInteger();
+                    }
+                    throw new IllegalStateException("unexpected token '" + ch + "' at " + pos + " in " + source);
+                }
+            };
+        }
+
+        private Object readLiteral(final String literal, final Object value) {
+            if (json.startsWith(literal, pos)) {
+                pos += literal.length();
+                return value;
+            }
+            throw new IllegalStateException("invalid literal at " + pos + " in " + source);
+        }
+
+        private Long readInteger() {
+            final int start = pos;
+            if (json.charAt(pos) == '-') {
+                pos++;
+            }
+            if (pos >= json.length() || json.charAt(pos) < '0' || json.charAt(pos) > '9') {
+                throw new IllegalStateException("invalid number at " + start + " in " + source);
+            }
+            while (pos < json.length() && json.charAt(pos) >= '0' && json.charAt(pos) <= '9') {
+                pos++;
+            }
+            try {
+                return Long.parseLong(json.substring(start, pos));
+            } catch (final NumberFormatException failure) {
+                throw new IllegalStateException("integer out of range at " + start + " in " + source, failure);
+            }
+        }
+
+        private String readString() {
+            expect('"');
+            final StringBuilder out = new StringBuilder();
+            while (pos < json.length()) {
+                final char ch = json.charAt(pos++);
+                if (ch == '"') {
+                    return out.toString();
+                }
+                if (ch == '\\') {
+                    if (pos >= json.length()) {
+                        throw new IllegalStateException("unterminated escape in " + source);
+                    }
+                    final char esc = json.charAt(pos++);
+                    switch (esc) {
+                        case '"', '\\', '/' -> out.append(esc);
+                        case 'b' -> out.append('\b');
+                        case 'f' -> out.append('\f');
+                        case 'n' -> out.append('\n');
+                        case 'r' -> out.append('\r');
+                        case 't' -> out.append('\t');
+                        case 'u' -> {
+                            if (pos + 4 > json.length()) {
+                                throw new IllegalStateException("unterminated unicode escape in " + source);
+                            }
+                            final String hex = json.substring(pos, pos + 4);
+                            pos += 4;
+                            try {
+                                out.append((char) Integer.parseInt(hex, 16));
+                            } catch (final NumberFormatException failure) {
+                                throw new IllegalStateException("invalid unicode escape in " + source, failure);
+                            }
+                        }
+                        default -> throw new IllegalStateException("invalid escape '\\" + esc + "' in " + source);
+                    }
+                } else {
+                    out.append(ch);
+                }
+            }
+            throw new IllegalStateException("unterminated string in " + source);
+        }
+
+        private void expect(final char expected) {
+            if (pos >= json.length() || json.charAt(pos) != expected) {
+                final String actual = pos < json.length() ? "'" + json.charAt(pos) + "'" : "end of input";
+                throw new IllegalStateException(
+                        "expected '" + expected + "' but found " + actual + " at " + pos + " in " + source);
+            }
+            pos++;
+        }
+
+        private void expectEnd() {
+            skipWhitespace();
+            if (pos != json.length()) {
+                throw new IllegalStateException("trailing content at " + pos + " in " + source);
+            }
+        }
+
+        private void skipWhitespace() {
+            while (pos < json.length()) {
+                final char ch = json.charAt(pos);
+                if (ch != ' ' && ch != '\t' && ch != '\n' && ch != '\r') {
+                    break;
+                }
+                pos++;
+            }
+        }
+    }
+}

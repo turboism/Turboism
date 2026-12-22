@@ -26,6 +26,8 @@ import org.objectweb.asm.Opcodes;
  */
 public final class ParameterRowRepaintTransformer implements ClassFileTransformer {
 
+    private static final String CONTRACT_ID = "parameter-row-repaint";
+
     /** Total number of controller instrumentation sites required in a valid rewrite. */
     public static final int EXPECTED_SITES = 3;
 
@@ -33,12 +35,6 @@ public final class ParameterRowRepaintTransformer implements ClassFileTransforme
     private static final int MORPH_INFO_EXPECTED_SITES = 1;
     private static final int MORPH_SET_EXPECTED_SITES = 7;
 
-    private static final String SYSTEM_OWNER = "java/lang/System";
-    private static final String GET_PROPERTIES_METHOD = "getProperties";
-    private static final String GET_PROPERTIES_DESCRIPTOR = "()Ljava/util/Properties;";
-    private static final String PROPERTIES_OWNER = "java/util/Properties";
-    private static final String GET_PROPERTY_METHOD = "get";
-    private static final String GET_PROPERTY_DESCRIPTOR = "(Ljava/lang/Object;)Ljava/lang/Object;";
     private static final String PREDICATE_OWNER = "java/util/function/Predicate";
     private static final String TEST_METHOD = "test";
     private static final String TEST_DESCRIPTOR = "(Ljava/lang/Object;)Z";
@@ -119,7 +115,9 @@ public final class ParameterRowRepaintTransformer implements ClassFileTransforme
         this.target = Objects.requireNonNull(target, "target");
         this.allowedOwners = Set.copyOf(target.rewrittenOwners());
         this.morphRowInfoOwner = target.morphRowInfoOwner();
-        updateShape = ReviewedMethodShape.read(
+        updateShape = ReviewedMethodShape.resolveExpected(
+                CONTRACT_ID,
+                "default",
                 reference,
                 target.controllerOwner(),
                 ParameterRowRepaintTarget.UPDATE_METHOD,
@@ -172,7 +170,9 @@ public final class ParameterRowRepaintTransformer implements ClassFileTransforme
         }
         final int expectedSites = expectedSitesForOwner(name);
         if (target.controllerOwner().equals(name)
-                && !updateShape.equals(ReviewedMethodShape.read(
+                && !updateShape.equals(ReviewedMethodShape.readObserved(
+                        CONTRACT_ID,
+                        "default",
                         bytes,
                         target.controllerOwner(),
                         ParameterRowRepaintTarget.UPDATE_METHOD,
@@ -421,14 +421,7 @@ public final class ParameterRowRepaintTransformer implements ClassFileTransforme
 
     private static void emitPropertyLookup(
             final MethodVisitor mv, final String propertyKey, final String targetInterface, final Label skipLabel) {
-        mv.visitMethodInsn(Opcodes.INVOKESTATIC, SYSTEM_OWNER, GET_PROPERTIES_METHOD, GET_PROPERTIES_DESCRIPTOR, false);
-        mv.visitLdcInsn(propertyKey);
-        mv.visitMethodInsn(
-                Opcodes.INVOKEVIRTUAL, PROPERTIES_OWNER, GET_PROPERTY_METHOD, GET_PROPERTY_DESCRIPTOR, false);
-        mv.visitInsn(Opcodes.DUP);
-        mv.visitTypeInsn(Opcodes.INSTANCEOF, targetInterface);
-        mv.visitJumpInsn(Opcodes.IFEQ, skipLabel);
-        mv.visitTypeInsn(Opcodes.CHECKCAST, targetInterface);
+        SlotBridgeEmitter.emitTypedConsult(mv, propertyKey, targetInterface, skipLabel);
     }
 
     private static void emitSelectionGate(final MethodVisitor mv, final Label selectionEnd) {

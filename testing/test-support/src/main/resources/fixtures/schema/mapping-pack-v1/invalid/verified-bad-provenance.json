@@ -1,0 +1,23 @@
+{
+  "format": "turboism.mapping.pack",
+  "schemaVersion": 1,
+  "status": "VERIFIED",
+  "source": "static-verifier",
+  "cubismVersion": "5.3.02",
+  "provenance": {
+    "verifiedBy": "turboism-verifier-ci",
+    "verifiedAt": "2026-04-01T12:00:00Z",
+    "artifactSha256": "not-a-sha256"
+  },
+  "bytecodeContracts": [
+    "render-pass-traversal"
+  ],
+  "entries": [
+    {
+      "kind": "method",
+      "runtime": "a.b.c",
+      "named": "Project.activeModel",
+      "confidence": "high"
+    }
+  ]
+}

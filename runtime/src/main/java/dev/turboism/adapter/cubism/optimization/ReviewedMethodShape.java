@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization;
 
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -58,27 +59,6 @@ public final class ReviewedMethodShape {
      * @return the immutable semantic instructions, or {@code null} when the method does not qualify
      */
     public static List<String> read(byte[] bytes, String owner, String methodName, String descriptor) {
-        return read(null, bytes, owner, methodName, descriptor);
-    }
-
-    /**
-     * Returns immutable semantic instructions using an already-constructed {@link ClassReader} on
-     * cache miss so multi-pass transformers avoid parsing the same classfile bytes multiple times.
-     *
-     * @param reader pre-parsed class reader for {@code bytes}, or {@code null} to construct one on
-     *     cache miss
-     * @param bytes classfile bytes to fingerprint for cache lookup
-     * @param owner internal name of the class the caller expects these bytes to define
-     * @param methodName method name to select
-     * @param descriptor JVM descriptor of the selected method
-     * @return the immutable semantic instructions, or {@code null} when the method does not qualify
-     */
-    public static List<String> read(
-            final ClassReader reader,
-            final byte[] bytes,
-            final String owner,
-            final String methodName,
-            final String descriptor) {
         Objects.requireNonNull(bytes, "bytes");
         final ShapeKey key =
                 new ShapeKey(bytes.length, HashMix64.fingerprintBytes(bytes), owner, methodName, descriptor);
@@ -87,12 +67,179 @@ public final class ReviewedMethodShape {
                 return SHAPES.get(key);
             }
         }
-        final ClassReader effectiveReader = reader != null ? reader : HostClassWriters.newClassReader(bytes);
-        final List<String> shape = parse(effectiveReader, owner, methodName, descriptor);
+        final List<String> shape = parse(HostClassWriters.newClassReader(bytes), owner, methodName, descriptor);
         synchronized (SHAPES) {
             SHAPES.put(key, shape);
         }
         return shape;
+    }
+
+    /**
+     * Resolves the expected method shape for a consumer backed by a versioned JSON bytecode contract.
+     *
+     * <p>Loads the verified {@link BytecodeContractTable.MethodContract}, validates that the
+     * target {@code (owner, methodName, descriptor)} satisfies the contract signature, and uses the
+     * contract's explicit {@code expectedShape} when declared (verifying {@code reference} against
+     * it when supplied). When the contract delegates shape capture to attested host reference bytes,
+     * reads the shape from {@code reference}.</p>
+     *
+     * @param contractId bytecode contract id in {@code dev/turboism/mapping/bytecode-contracts/}
+     * @param methodKey logical method key declared in the contract
+     * @param reference attested reference class bytes (may be {@code null} when contract declares {@code expectedShape})
+     * @param owner expected internal class name
+     * @param methodName exact method name
+     * @param descriptor exact JVM descriptor
+     * @return immutable expected shape, or {@code null} if the contract or reference fails closed
+     */
+    public static List<String> resolveExpected(
+            final String contractId,
+            final String methodKey,
+            final byte[] reference,
+            final String owner,
+            final String methodName,
+            final String descriptor) {
+        return resolveExpected(contractId, methodKey, null, reference, owner, methodName, descriptor);
+    }
+
+    /**
+     * Version-scoped variant of {@link #resolveExpected(String, String, byte[], String, String, String)}.
+     */
+    public static List<String> resolveExpected(
+            final String contractId,
+            final String methodKey,
+            final String version,
+            final byte[] reference,
+            final String owner,
+            final String methodName,
+            final String descriptor) {
+        final BytecodeContractTable.MethodContract contract =
+                BytecodeContractTable.load(contractId).method(methodKey, version);
+        return resolveExpected(contract, reference, owner, methodName, descriptor);
+    }
+
+    /**
+     * Resolves the expected method shape against a parsed {@link BytecodeContractTable.MethodContract}.
+     */
+    public static List<String> resolveExpected(
+            final BytecodeContractTable.MethodContract contract,
+            final byte[] reference,
+            final String owner,
+            final String methodName,
+            final String descriptor) {
+        Objects.requireNonNull(contract, "contract");
+        if (!contract.matchesSignature(owner, methodName, descriptor)) {
+            return null;
+        }
+        final List<String> referenceShape = reference != null ? read(reference, owner, methodName, descriptor) : null;
+        if (contract.hasExpectedShape()) {
+            final List<String> declared = contract.expectedShape();
+            if (reference != null && !declared.equals(referenceShape)) {
+                return null;
+            }
+            return declared;
+        }
+        return referenceShape;
+    }
+
+    /**
+     * Reads the observed method shape from live class bytes after verifying the contract signature.
+     *
+     * @param contractId bytecode contract id in {@code dev/turboism/mapping/bytecode-contracts/}
+     * @param methodKey logical method key declared in the contract
+     * @param bytes live classfile bytes to inspect
+     * @param owner expected internal class name
+     * @param methodName exact method name
+     * @param descriptor exact JVM descriptor
+     * @return immutable observed shape, or {@code null} if contract signature fails or method is absent
+     */
+    public static List<String> readObserved(
+            final String contractId,
+            final String methodKey,
+            final byte[] bytes,
+            final String owner,
+            final String methodName,
+            final String descriptor) {
+        if (bytes == null) {
+            return null;
+        }
+        final BytecodeContractTable.MethodContract contract =
+                BytecodeContractTable.load(contractId).method(methodKey);
+        if (!contract.matchesSignature(owner, methodName, descriptor)) {
+            return null;
+        }
+        return read(bytes, owner, methodName, descriptor);
+    }
+
+    /**
+     * Verifies that {@code bytes} matches the expected method shape under a versioned bytecode contract.
+     */
+    public static boolean matches(
+            final String contractId,
+            final String methodKey,
+            final List<String> expectedShape,
+            final byte[] bytes,
+            final String owner,
+            final String methodName,
+            final String descriptor) {
+        return matches(contractId, methodKey, null, expectedShape, bytes, owner, methodName, descriptor);
+    }
+
+    /**
+     * Version-scoped variant of {@link #matches(String, String, List, byte[], String, String, String)}.
+     */
+    public static boolean matches(
+            final String contractId,
+            final String methodKey,
+            final String version,
+            final List<String> expectedShape,
+            final byte[] bytes,
+            final String owner,
+            final String methodName,
+            final String descriptor) {
+        if (expectedShape == null || bytes == null) {
+            return false;
+        }
+        final BytecodeContractTable.MethodContract contract =
+                BytecodeContractTable.load(contractId).method(methodKey, version);
+        if (!contract.matchesSignature(owner, methodName, descriptor)) {
+            return false;
+        }
+        final List<String> observed = read(bytes, owner, methodName, descriptor);
+        return expectedShape.equals(observed);
+    }
+
+    /**
+     * Builds {@link ReviewedHostContract.MethodShapeSpec} entries from a versioned JSON bytecode contract.
+     */
+    public static List<ReviewedHostContract.MethodShapeSpec> methodShapeSpecs(
+            final String contractId, final String version) {
+        return methodShapeSpecs(BytecodeContractTable.load(contractId), version);
+    }
+
+    /**
+     * Builds {@link ReviewedHostContract.MethodShapeSpec} entries from a parsed {@link BytecodeContractTable.BytecodeContract}.
+     */
+    public static List<ReviewedHostContract.MethodShapeSpec> methodShapeSpecs(
+            final BytecodeContractTable.BytecodeContract contract, final String version) {
+        Objects.requireNonNull(contract, "contract");
+        final List<ReviewedHostContract.MethodShapeSpec> specs = new ArrayList<>();
+        for (final BytecodeContractTable.MethodContract base :
+                contract.methods().values()) {
+            final BytecodeContractTable.MethodContract resolved = version == null ? base : base.forVersion(version);
+            if (!resolved.hasExpectedShape()) {
+                continue;
+            }
+            if (resolved.owner() == null
+                    || BytecodeContractTable.WILDCARD.equals(resolved.owner())
+                    || BytecodeContractTable.WILDCARD.equals(resolved.method())
+                    || BytecodeContractTable.WILDCARD.equals(resolved.descriptor())) {
+                throw new IllegalStateException("method contract '" + resolved.id()
+                        + "' declares expectedShape without concrete owner/method/descriptor");
+            }
+            specs.add(new ReviewedHostContract.MethodShapeSpec(
+                    resolved.owner(), resolved.method(), resolved.descriptor(), resolved.expectedShape()));
+        }
+        return List.copyOf(specs);
     }
 
     /**

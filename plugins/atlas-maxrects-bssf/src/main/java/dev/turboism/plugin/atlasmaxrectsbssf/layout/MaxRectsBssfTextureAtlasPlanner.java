@@ -165,25 +165,6 @@ public final class MaxRectsBssfTextureAtlasPlanner {
         return tryCandidate(ordered, constraints, orderIndex, pageIndex);
     }
 
-    private static CandidatePlan bestPage(
-            final List<TextureAtlasLayoutItem> items,
-            final TextureAtlasLayoutConstraints constraints,
-            final int pageIndex) {
-        final List<PreparedItem> prepared = prepare(items, constraints.itemPadding());
-        CandidatePlan best = null;
-        for (int orderIndex = 0; orderIndex < CANDIDATE_ORDERS.size(); orderIndex++) {
-            final Comparator<TextureAtlasLayoutItem> order =
-                    CANDIDATE_ORDERS.get(orderIndex).thenComparing(ID_ORDER);
-            final List<PreparedItem> ordered = new ArrayList<>(prepared);
-            ordered.sort(Comparator.comparing(PreparedItem::item, order));
-            final CandidatePlan candidate = tryCandidate(ordered, constraints, orderIndex, pageIndex);
-            if (candidate != null && (best == null || CandidatePlan.ORDER.compare(candidate, best) < 0)) {
-                best = candidate;
-            }
-        }
-        return best;
-    }
-
     private static List<PreparedItem> prepare(final List<TextureAtlasLayoutItem> items, final int padding) {
         final List<PreparedItem> prepared = new ArrayList<>();
         for (TextureAtlasLayoutItem item : items) {

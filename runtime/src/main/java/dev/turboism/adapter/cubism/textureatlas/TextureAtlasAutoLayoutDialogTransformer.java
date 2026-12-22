@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.textureatlas;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.internal.Requirements;
 import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
@@ -77,19 +78,7 @@ public final class TextureAtlasAutoLayoutDialogTransformer implements ClassFileT
                                 injected = true;
                                 final String callbackType =
                                         passArgument ? "java/util/function/BiConsumer" : "java/util/function/Consumer";
-                                visitMethodInsn(
-                                        Opcodes.INVOKESTATIC,
-                                        "java/lang/System",
-                                        "getProperties",
-                                        "()Ljava/util/Properties;",
-                                        false);
-                                visitLdcInsn(ingressKey);
-                                visitMethodInsn(
-                                        Opcodes.INVOKEVIRTUAL,
-                                        "java/util/Properties",
-                                        "get",
-                                        "(Ljava/lang/Object;)Ljava/lang/Object;",
-                                        false);
+                                SlotBridgeEmitter.emitGetSlot(mv, ingressKey);
                                 visitInsn(Opcodes.DUP);
                                 visitTypeInsn(Opcodes.INSTANCEOF, callbackType);
                                 final Label skip = new Label();

@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.integration;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.ModuleClassFileTransformer;
+import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.adapter.cubism.optimization.TransformOutcome;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.internal.Requirements;
@@ -155,7 +156,7 @@ public final class EditApiDispatchTransformer implements ModuleClassFileTransfor
 
                             @Override
                             public void visitLdcInsn(final Object value) {
-                                if (callbackKey.equals(value)) rejected[0] = true;
+                                if (SlotBridgeEmitter.matchesSlotLdc(value, callbackKey)) rejected[0] = true;
                             }
                         };
                     }
@@ -216,11 +217,7 @@ public final class EditApiDispatchTransformer implements ModuleClassFileTransfor
 
         mv.visitTryCatchBlock(start, end, handler, "java/lang/Throwable");
         mv.visitLabel(start);
-        mv.visitMethodInsn(
-                Opcodes.INVOKESTATIC, "java/lang/System", "getProperties", "()Ljava/util/Properties;", false);
-        mv.visitLdcInsn(callbackKey);
-        mv.visitMethodInsn(
-                Opcodes.INVOKEVIRTUAL, "java/util/Properties", "get", "(Ljava/lang/Object;)Ljava/lang/Object;", false);
+        SlotBridgeEmitter.emitGetSlot(mv, callbackKey);
         mv.visitInsn(Opcodes.DUP);
         mv.visitTypeInsn(Opcodes.INSTANCEOF, "java/util/function/BiFunction");
         mv.visitJumpInsn(Opcodes.IFNE, receiver);

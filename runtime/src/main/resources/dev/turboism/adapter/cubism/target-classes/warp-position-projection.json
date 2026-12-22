@@ -1,3 +1,12 @@
 {
-  "default": [ "com/live2d/cubism/doc/model/deformer/warp/CWarpDeformerForm", "com/live2d/cubism/doc/model/deformer/warp/CWarpDeformerSource", "com/live2d/cubism/doc/model/deformer/warp/WarpPointRef", "com/live2d/cubism/doc/model/interpolator/extendedInterpolation/CExtendedInterpolationExtension", "com/live2d/graphics3d/type/GVector2", "com/live2d/graphics3d/type/f" ]
+  "format": "turboism.host-table/v2",
+  "schemaVersion": 2,
+  "default": [
+    "com/live2d/cubism/doc/model/deformer/warp/CWarpDeformerForm",
+    "com/live2d/cubism/doc/model/deformer/warp/CWarpDeformerSource",
+    "com/live2d/cubism/doc/model/deformer/warp/WarpPointRef",
+    "com/live2d/cubism/doc/model/interpolator/extendedInterpolation/CExtendedInterpolationExtension",
+    "com/live2d/graphics3d/type/GVector2",
+    "com/live2d/graphics3d/type/f"
+  ]
 }

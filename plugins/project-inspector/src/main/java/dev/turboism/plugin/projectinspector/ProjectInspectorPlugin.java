@@ -270,27 +270,13 @@ public final class ProjectInspectorPlugin implements TurboismPlugin {
         boolean isHeadless();
 
         /**
-         * Legacy scheduling seam retained for test doubles that do not inject a scheduler.
-         *
-         * @param action the UI work to run; must not be null
-         * @deprecated use {@link #invokeLater(UiScheduler, Runnable)} so work stays fenced by the
-         *     framework scheduler
-         */
-        @Deprecated
-        default void invokeLater(final Runnable action) {
-            throw new UnsupportedOperationException("UI dispatch requires the plugin scheduler");
-        }
-
-        /**
          * Schedules {@code action} on the UI event thread through {@code scheduler} and returns
          * immediately.
          *
          * @param scheduler the plugin's UI scheduler, captured while the plugin was live
          * @param action the UI work to run; must not be null
          */
-        default void invokeLater(final UiScheduler scheduler, final Runnable action) {
-            invokeLater(action);
-        }
+        void invokeLater(UiScheduler scheduler, Runnable action);
 
         /**
          * Runs idempotent teardown {@code action} on the UI thread and waits for it, bounded; a hung

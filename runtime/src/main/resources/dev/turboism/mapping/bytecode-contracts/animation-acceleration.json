@@ -1,0 +1,103 @@
+{
+  "format": "turboism.bytecode.contract",
+  "schemaVersion": 1,
+  "contractId": "animation-acceleration",
+  "status": "VERIFIED",
+  "cubismVersion": "5.0-5.3",
+  "methods": {
+    "groupTrack": {
+      "owner": "com/live2d/cubism/doc/animation/movie/track/CMvTrack_Group_Instance",
+      "method": "*",
+      "descriptor": "*",
+      "scratchSlots": {
+        "budget": 4,
+        "safetyMargin": 2,
+        "names": ["list", "idx", "size", "child"]
+      }
+    },
+    "movieInfoSubframe": {
+      "owner": "com/live2d/cubism/doc/animation/movie/core/CMvMovieInfo",
+      "method": "*",
+      "descriptor": "*",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "timelineStatusTimecode": {
+      "owner": "*",
+      "method": "*",
+      "descriptor": "()V",
+      "scratchSlots": {
+        "budget": 10,
+        "safetyMargin": 2,
+        "names": [
+          "scene",
+          "movie",
+          "frame",
+          "sec",
+          "sub",
+          "isNeg",
+          "tcHandle",
+          "padHandle",
+          "timeStr",
+          "frameStr"
+        ]
+      }
+    },
+    "headerRowEdit": {
+      "owner": "*",
+      "method": "*",
+      "descriptor": "*",
+      "scratchSlots": {
+        "budget": 2,
+        "safetyMargin": 2,
+        "names": ["primary", "secondary"]
+      }
+    },
+    "graphPaint": {
+      "owner": "*",
+      "method": "*",
+      "descriptor": "*",
+      "scratchSlots": {
+        "budget": 3,
+        "safetyMargin": 2,
+        "names": ["df", "doubleVal"]
+      }
+    },
+    "drawCurve": {
+      "owner": "*",
+      "method": "*",
+      "descriptor": "*",
+      "hostSlots": {
+        "graphicsWrapper": 1,
+        "sequence": 2,
+        "path": 5,
+        "points": 6,
+        "visibleRange": 7,
+        "editable": 8,
+        "scaleFactor": 10,
+        "curveColor": 12,
+        "pointColorArg": 13,
+        "textColorArg": 14,
+        "attrName": 15,
+        "movieInfo": 17,
+        "pointHelperArg": 18,
+        "pointColorReceiver": 19,
+        "selectedIndex": 22,
+        "selectedLabelPoint": 26,
+        "selectedLabelText": 27,
+        "selectedDotPoint": 28
+      },
+      "scratchSlots": {
+        "budget": 45,
+        "safetyMargin": 2
+      }
+    }
+  },
+  "metadata": {
+    "transformer": "dev.turboism.adapter.cubism.optimization.animation.AnimationAccelerationTransformer",
+    "verifiedBy": "turboism-maintainer",
+    "verifiedAt": "2026-04-01T00:00:00Z"
+  }
+}

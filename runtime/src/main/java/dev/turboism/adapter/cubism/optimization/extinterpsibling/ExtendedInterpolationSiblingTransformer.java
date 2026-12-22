@@ -28,6 +28,8 @@ import org.objectweb.asm.Opcodes;
  */
 public final class ExtendedInterpolationSiblingTransformer implements ClassFileTransformer {
 
+    private static final String CONTRACT_ID = "extended-interpolation-sibling";
+
     /** Number of rewritten target methods expected on {@code extendedInterpolation.l}. */
     public static final int EXPECTED_SITES = 1;
 
@@ -98,7 +100,9 @@ public final class ExtendedInterpolationSiblingTransformer implements ClassFileT
         Objects.requireNonNull(referenceBytes, "referenceBytes");
         Objects.requireNonNull(target, "target");
 
-        referenceShape = ReviewedMethodShape.read(
+        referenceShape = ReviewedMethodShape.resolveExpected(
+                CONTRACT_ID,
+                "default",
                 referenceBytes,
                 ExtendedInterpolationSiblingTarget.OWNER,
                 ExtendedInterpolationSiblingTarget.TARGET_METHOD,
@@ -279,7 +283,9 @@ public final class ExtendedInterpolationSiblingTransformer implements ClassFileT
             failure = ERROR_LOADER_OR_SOURCE + name;
             return null;
         }
-        if (!referenceShape.equals(ReviewedMethodShape.read(
+        if (!referenceShape.equals(ReviewedMethodShape.readObserved(
+                CONTRACT_ID,
+                "default",
                 bytes,
                 ExtendedInterpolationSiblingTarget.OWNER,
                 ExtendedInterpolationSiblingTarget.TARGET_METHOD,
