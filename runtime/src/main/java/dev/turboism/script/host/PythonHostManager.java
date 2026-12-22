@@ -308,6 +308,15 @@ public final class PythonHostManager implements AutoCloseable {
      * <p>Plugins that declare a {@code vendorDir} run in a dedicated companion CPython worker with
      * {@code PYTHONPATH} set to the materialized SDK directory followed by {@code vendorDir}. Plugins
      * without a {@code vendorDir} share the default companion worker to save memory.</p>
+     *
+     * @param pluginId unique plugin identifier
+     * @param entryPath resolved filesystem path to the plugin's Python entrypoint
+     * @param entrySymbol optional callable or class symbol exported by {@code entryPath}
+     * @param permissions granted permission identifiers for the plugin's gateway session
+     * @param pluginContext host plugin context exposed to the Python plugin
+     * @param pluginScope disposable lifecycle scope owning the plugin's handles and dedicated worker
+     * @param vendorDir optional confined directory of vendored pure-Python packages, or {@code null}
+     * @return handle identifying the initialized plugin session inside its companion worker
      */
     public PluginSession initPlugin(
             final String pluginId,
@@ -475,7 +484,11 @@ public final class PythonHostManager implements AutoCloseable {
             return ctxHandle;
         }
 
-        /** Returns the companion worker process generation identifier hosting this plugin. */
+        /**
+         * Returns the companion worker process generation identifier hosting this plugin.
+         *
+         * @return companion worker generation identifier
+         */
         public long workerGenerationId() {
             return worker.generationId;
         }
