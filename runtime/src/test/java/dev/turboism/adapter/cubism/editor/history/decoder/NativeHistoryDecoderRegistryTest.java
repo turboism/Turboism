@@ -14,6 +14,7 @@ import dev.turboism.sdk.cubism.history.HistoryChange;
 import dev.turboism.sdk.cubism.history.HistoryEditContext;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
@@ -56,6 +57,63 @@ class NativeHistoryDecoderRegistryTest {
         assertEquals(NativeHistoryDecodeResult.Outcome.UNSUPPORTED, result.outcome());
         assertEquals("history.semantic-operation-unmapped", result.diagnosticId());
         assertTrue(result.detail().isEmpty());
+    }
+
+    @Test
+    void propertyDecoderProjectsExactArtMeshBooleanAndOpacityChanges() {
+        final ArrayList<StaticSelector> selectors = new ArrayList<>(propertySelectors());
+        selectors.addAll(keyFormGridSelectors());
+        final ArtMeshSourceDouble mesh = new ArtMeshSourceDouble(new HostId("ArtMesh1"), "Face");
+
+        final PropertyEntry visibleEntry = new PropertyEntry("visible", mesh, true, false);
+        final NativeHistoryDecodeResult visibleResult =
+                new NativeHistoryDecoderRegistry().decode(resolver(selectors), visibleEntry, "Toggle visible");
+
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, visibleResult.outcome());
+        final var visibleDetail = visibleResult.detail().orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, visibleDetail.detailLevel());
+        assertEquals("ART_MESH", visibleDetail.targets().get(0).type());
+        assertEquals(Optional.of("ArtMesh1"), visibleDetail.targets().get(0).id());
+        assertEquals(Optional.of("visible"), visibleDetail.changes().get(0).property());
+        assertEquals(Optional.of("true"), visibleDetail.changes().get(0).before());
+        assertEquals(Optional.of("false"), visibleDetail.changes().get(0).after());
+
+        final PropertyEntry missingPost = new PropertyEntry("opacity", mesh, 1.0f, null);
+        final NativeHistoryDecodeResult missingPostResult =
+                new NativeHistoryDecoderRegistry().decode(resolver(selectors), missingPost, "Set opacity");
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, missingPostResult.outcome());
+        assertEquals(
+                HistoryAction.DetailLevel.PARTIAL,
+                missingPostResult.detail().orElseThrow().detailLevel());
+        assertEquals(
+                Optional.of("history.after-value-unavailable"),
+                missingPostResult.detail().orElseThrow().degradationCode());
+    }
+
+    @Test
+    void propertyDecoderProjectsParameterGroupLabelColor() {
+        final ArrayList<StaticSelector> selectors = new ArrayList<>(propertySelectors());
+        selectors.add(StaticSelector.classSelector(
+                "object-context-menu.parameter-group.class", internal(ParameterGroupDouble.class)));
+        selectors.add(method(
+                "object-context-menu.parameter-group-id", ParameterGroupDouble.class, "id", "()Ljava/lang/String;"));
+
+        final PropertyEntry entry = new PropertyEntry(
+                "labelColor",
+                new ParameterGroupDouble("ParamGroup1"),
+                new java.awt.Color(0x11, 0x22, 0x33),
+                new java.awt.Color(0xAA, 0xBB, 0xCC));
+        final NativeHistoryDecodeResult result =
+                new NativeHistoryDecoderRegistry().decode(resolver(selectors), entry, "Label color");
+
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, result.outcome());
+        final var detail = result.detail().orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, detail.detailLevel());
+        assertEquals("PARAMETER_GROUP", detail.targets().get(0).type());
+        assertEquals(Optional.of("ParamGroup1"), detail.targets().get(0).id());
+        assertEquals(Optional.of("labelColor"), detail.changes().get(0).property());
+        assertEquals(Optional.of("#112233"), detail.changes().get(0).before());
+        assertEquals(Optional.of("#aabbcc"), detail.changes().get(0).after());
     }
 
     @Test
@@ -255,6 +313,18 @@ class NativeHistoryDecoderRegistryTest {
                         desc(Parameter.class)),
                 method("cubism.editor-model.parameter-source.id", Parameter.class, "id", desc(HostId.class)),
                 method("cubism.editor-model.id.value", HostId.class, "value", "()Ljava/lang/String;"));
+    }
+
+    public static class ParameterGroupDouble {
+        private final String id;
+
+        ParameterGroupDouble(final String id) {
+            this.id = id;
+        }
+
+        public String id() {
+            return id;
+        }
     }
 
     public static class BaseEntry {

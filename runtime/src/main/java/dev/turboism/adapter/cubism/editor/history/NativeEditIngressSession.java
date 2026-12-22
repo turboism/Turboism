@@ -3,7 +3,10 @@ package dev.turboism.adapter.cubism.editor.history;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
+import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
+import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
@@ -53,6 +56,7 @@ public final class NativeEditIngressSession implements AutoCloseable {
     private final NativeEditBeginBridge.BeforeSink beforeSink;
     private final Consumer<Runnable> eventThread;
     private final HistoryLifecycleEvents historyEvents;
+    private final Consumer<HistoryEntryDetail> observedDetailConsumer;
     private final AtomicBoolean drainScheduled = new AtomicBoolean();
     private final AtomicBoolean rebindScheduled = new AtomicBoolean();
     private final AtomicBoolean closed = new AtomicBoolean();
@@ -86,12 +90,39 @@ public final class NativeEditIngressSession implements AutoCloseable {
         this(publisher, beforeSink, eventThread, DEFAULT_RETRY);
     }
 
+    /**
+     * Creates a session with explicit history lifecycle event publication.
+     *
+     * @param publisher     receives confirmed host-observed operations
+     * @param beforeSink    receives native edit starts observed at the hook, off the host stack
+     * @param eventThread   posts a bounded amount of work onto the host event thread
+     * @param historyEvents publishes history lifecycle events
+     */
     public NativeEditIngressSession(
             final NativeEditIngress.Publisher publisher,
             final NativeEditBeginBridge.BeforeSink beforeSink,
             final Consumer<Runnable> eventThread,
             final HistoryLifecycleEvents historyEvents) {
-        this(publisher, beforeSink, eventThread, DEFAULT_RETRY, historyEvents);
+        this(publisher, beforeSink, eventThread, DEFAULT_RETRY, historyEvents, detail -> {});
+    }
+
+    /**
+     * Creates a session with explicit history lifecycle event publication and post-commit
+     * object-state observation.
+     *
+     * @param publisher              receives confirmed host-observed operations
+     * @param beforeSink             receives native edit starts observed at the hook, off the host stack
+     * @param eventThread            posts a bounded amount of work onto the host event thread
+     * @param historyEvents          publishes history lifecycle events
+     * @param observedDetailConsumer receives decoded non-SDK-authored history details after commit
+     */
+    public NativeEditIngressSession(
+            final NativeEditIngress.Publisher publisher,
+            final NativeEditBeginBridge.BeforeSink beforeSink,
+            final Consumer<Runnable> eventThread,
+            final HistoryLifecycleEvents historyEvents,
+            final Consumer<HistoryEntryDetail> observedDetailConsumer) {
+        this(publisher, beforeSink, eventThread, DEFAULT_RETRY, historyEvents, observedDetailConsumer);
     }
 
     NativeEditIngressSession(
@@ -99,7 +130,7 @@ public final class NativeEditIngressSession implements AutoCloseable {
             final NativeEditBeginBridge.BeforeSink beforeSink,
             final Consumer<Runnable> eventThread,
             final RetryPolicy retry) {
-        this(publisher, beforeSink, eventThread, retry, new HistoryLifecycleEvents());
+        this(publisher, beforeSink, eventThread, retry, new HistoryLifecycleEvents(), detail -> {});
     }
 
     private NativeEditIngressSession(
@@ -107,12 +138,14 @@ public final class NativeEditIngressSession implements AutoCloseable {
             final NativeEditBeginBridge.BeforeSink beforeSink,
             final Consumer<Runnable> eventThread,
             final RetryPolicy retry,
-            final HistoryLifecycleEvents historyEvents) {
+            final HistoryLifecycleEvents historyEvents,
+            final Consumer<HistoryEntryDetail> observedDetailConsumer) {
         this.publisher = Objects.requireNonNull(publisher, "publisher");
         this.beforeSink = Objects.requireNonNull(beforeSink, "beforeSink");
         this.eventThread = Objects.requireNonNull(eventThread, "eventThread");
         this.retry = Objects.requireNonNull(retry, "retry");
         this.historyEvents = Objects.requireNonNull(historyEvents, "historyEvents");
+        this.observedDetailConsumer = Objects.requireNonNull(observedDetailConsumer, "observedDetailConsumer");
     }
 
     /**
@@ -228,7 +261,12 @@ public final class NativeEditIngressSession implements AutoCloseable {
             } else {
                 closeLocked();
                 final NativeEditIngress candidate = new NativeEditIngress(
-                        request.resolver(), resolved, publisher, this::requestDrain, historyEvents);
+                        request.resolver(),
+                        resolved,
+                        publisher,
+                        this::requestDrain,
+                        historyEvents,
+                        observedDetailConsumer);
                 try {
                     candidate.attach();
                 } catch (RuntimeException refused) {
@@ -340,7 +378,10 @@ public final class NativeEditIngressSession implements AutoCloseable {
         }
         if (current == null) return;
         try {
-            NativeEditBeginBridge.drain(beforeSink);
+            NativeEditBeginBridge.drain(label -> {
+                historyEvents.before(HistoryLifecycleEvent.Kind.RECORD, Optional.empty());
+                beforeSink.nativeEditStarted(label);
+            });
             current.drain();
             synchronized (bindLock) {
                 drainCount++;

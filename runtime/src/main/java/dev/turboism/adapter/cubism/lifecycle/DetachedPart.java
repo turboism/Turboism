@@ -18,6 +18,10 @@ final class DetachedPart implements Part {
         this.parentIndex = parentIndex;
     }
 
+    static DetachedPart observed(final PartId id, final String name, final float opacity) {
+        return new DetachedPart(Objects.requireNonNull(id, "id"), Objects.requireNonNull(name, "name"), opacity, -1);
+    }
+
     static DetachedPart capture(final Part part, final String name, final float opacity) {
         final Part source = Objects.requireNonNull(part, "part");
         return new DetachedPart(source.id(), Objects.requireNonNull(name, "name"), opacity, source.parentIndex());
