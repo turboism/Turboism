@@ -17,6 +17,8 @@ import dev.turboism.sdk.cubism.ParameterSnapshot;
 import dev.turboism.sdk.cubism.ProjectContentKind;
 import dev.turboism.sdk.cubism.ProjectContentSnapshot;
 import dev.turboism.sdk.cubism.ProjectSnapshot;
+import dev.turboism.sdk.cubism.command.EditorCommandService;
+import dev.turboism.sdk.cubism.history.CubismHistory;
 import dev.turboism.sdk.cubism.model.ModelObjectCreateRequest;
 import dev.turboism.sdk.cubism.model.ModelObjectDescriptor;
 import dev.turboism.sdk.cubism.model.ModelObjectKind;
@@ -33,6 +35,8 @@ import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.PluginPaths;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.UiScheduler;
+import dev.turboism.sdk.ui.workspace.WorkspaceService;
+import dev.turboism.sdk.ui.workspace.layout.WorkspaceLayoutService;
 import dev.turboism.test.plugin.FakePluginPaths;
 import dev.turboism.test.ui.FakeDirectUiScheduler;
 import java.io.IOException;
@@ -1435,8 +1439,8 @@ final class McpHttpServerIntegrationTest {
                 DocumentKind.MODEL,
                 Optional.empty(),
                 Optional.empty());
-        reads.read.document(document);
-        reads.read.model(model);
+        reads.cubism.document(document);
+        reads.cubism.model(model);
 
         final McpHttpServer server = McpHttpServer.start(dependencies(new CapturingLogger(), objects, reads));
         try {
@@ -1547,7 +1551,7 @@ final class McpHttpServerIntegrationTest {
                 DocumentKind.MODEL,
                 Optional.of("ContentA"),
                 Optional.empty());
-        reads.read.project(new ProjectSnapshot(
+        reads.cubism.project(new ProjectSnapshot(
                 "ProjectA",
                 "Demo Project",
                 Optional.of(Path.of("Projects/Demo")),
@@ -1559,8 +1563,8 @@ final class McpHttpServerIntegrationTest {
                         Optional.of(Path.of("Models/Demo.cmo3")),
                         List.of("DocA"),
                         List.of()))));
-        reads.read.document(document);
-        reads.read.model(model);
+        reads.cubism.document(document);
+        reads.cubism.model(model);
 
         final McpHttpServer server =
                 McpHttpServer.start(dependencies(new CapturingLogger(), new MutableObjects(), reads));
@@ -2475,10 +2479,17 @@ final class McpHttpServerIntegrationTest {
                 reads.selection,
                 reads.read,
                 reads.clipMasks,
+                reads.cubism,
+                CubismHistory.unavailable(),
+                WorkspaceService.unavailable(),
+                WorkspaceLayoutService.unavailable(),
+                McpHttpServer.Dependencies.emptyDiagnostics(),
+                EditorCommandService.unavailable(),
                 uiScheduler,
                 stateDir,
                 0,
-                120);
+                120,
+                false);
     }
 
     private McpHttpServer.Dependencies dependencies(
@@ -2486,17 +2497,7 @@ final class McpHttpServerIntegrationTest {
             final ModelObjectService objects,
             final FakeReadServices reads,
             final Path stateDir) {
-        return new McpHttpServer.Dependencies(
-                logger,
-                objects,
-                reads.hierarchy,
-                reads.selection,
-                reads.read,
-                reads.clipMasks,
-                immediateUi(),
-                stateDir,
-                0,
-                120);
+        return dependencies(logger, objects, reads, stateDir, immediateUi());
     }
 
     private PluginContext pluginContext(
@@ -2532,7 +2533,7 @@ final class McpHttpServerIntegrationTest {
                                 .install(dev.turboism.sdk.mcp.McpConnectionService.class, connections)
                                 .fallback(dev.turboism.sdk.plugin.PluginServices.of((PluginContext) proxy))
                                 .build();
-                    case "cubism" -> McpHttpServer.Dependencies.unavailableCubism();
+                    case "cubism" -> reads.cubism;
                     case "diagnostics" -> McpHttpServer.Dependencies.emptyDiagnostics();
                     case "userFiles" -> dev.turboism.sdk.ui.UserFileAccessService.unavailable();
                     case "uiScheduler" -> immediateUi();
