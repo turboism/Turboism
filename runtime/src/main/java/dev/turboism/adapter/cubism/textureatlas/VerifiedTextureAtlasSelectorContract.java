@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.textureatlas;
 
-import dev.turboism.internal.ReviewedVersions;
+import dev.turboism.mapping.verification.ReviewedResourceTable;
 import dev.turboism.mapping.verification.selector.TextureAtlasSelectorContract;
 import java.util.Map;
 import java.util.Optional;
@@ -60,19 +60,22 @@ public final class VerifiedTextureAtlasSelectorContract {
                 Set.of());
     }
 
-    private static final Map<String, Profile> PROFILES = ReviewedVersions.since("5.0.00").stream()
-            .collect(java.util.stream.Collectors.toUnmodifiableMap(
-                    java.util.function.Function.identity(),
-                    version -> ReviewedVersions.since("5.2.00").contains(version)
-                            ? new Profile(
-                                    version,
-                                    REQUIRED_ALIASES,
-                                    HOOK_ALIASES,
-                                    AUTO_LAYOUT_HOOK_ALIASES,
-                                    NATIVE_INVOCATION_ALIASES,
-                                    DIALOG_INJECTION_ALIASES,
-                                    STATISTICS_ALIASES)
-                            : profile520AndBelow(version)));
+    private static final Map<String, Profile> PROFILES =
+            ReviewedResourceTable.supportedVersions("host-symbols").stream()
+                    .collect(java.util.stream.Collectors.toUnmodifiableMap(
+                            java.util.function.Function.identity(),
+                            version -> ReviewedResourceTable.supportedVersions(
+                                                    "host-symbols", "textureAtlasNativeInvocation.supportedSince")
+                                            .contains(version)
+                                    ? new Profile(
+                                            version,
+                                            REQUIRED_ALIASES,
+                                            HOOK_ALIASES,
+                                            AUTO_LAYOUT_HOOK_ALIASES,
+                                            NATIVE_INVOCATION_ALIASES,
+                                            DIALOG_INJECTION_ALIASES,
+                                            STATISTICS_ALIASES)
+                                    : profile520AndBelow(version)));
 
     /**
      * Returns the reviewed profile for one exact Cubism version.

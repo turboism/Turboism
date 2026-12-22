@@ -22,6 +22,8 @@ import org.objectweb.asm.Opcodes;
  */
 public final class CameraMatrixCacheTransformer implements ClassFileTransformer {
 
+    private static final String CONTRACT_ID = "camera-matrix-cache";
+
     private static final String FUNCTION = "java/util/function/Function";
     private static final String BIFUNCTION = "java/util/function/BiFunction";
     private static final int EXPECTED_RETURN_SITES = 1;
@@ -46,7 +48,9 @@ public final class CameraMatrixCacheTransformer implements ClassFileTransformer 
         this.artifact =
                 Objects.requireNonNull(artifact, "artifact").toAbsolutePath().normalize();
         Objects.requireNonNull(reference, "reference");
-        methodShape = ReviewedMethodShape.read(
+        methodShape = ReviewedMethodShape.resolveExpected(
+                CONTRACT_ID,
+                "default",
                 reference,
                 CameraMatrixCacheTarget.CAMERA_OWNER,
                 CameraMatrixCacheTarget.WORLD_TO_CAMERA_METHOD,
@@ -86,7 +90,9 @@ public final class CameraMatrixCacheTransformer implements ClassFileTransformer 
             failure = "unexpected loader or code source for " + name;
             return null;
         }
-        if (!methodShape.equals(ReviewedMethodShape.read(
+        if (!methodShape.equals(ReviewedMethodShape.readObserved(
+                CONTRACT_ID,
+                "default",
                 bytes,
                 CameraMatrixCacheTarget.CAMERA_OWNER,
                 CameraMatrixCacheTarget.WORLD_TO_CAMERA_METHOD,

@@ -21,15 +21,29 @@ one validation rule set decides what a table may declare.
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Any, Mapping, Sequence
+from typing import Any
 
 from .json_io import read_json, write_json
 
+FORMAT_KEY = "format"
+EXPECTED_FORMAT = "turboism.host-table/v2"
+SCHEMA_VERSION_KEY = "schemaVersion"
+EXPECTED_SCHEMA_VERSION = 2
+SUPPORTED_SINCE_KEY = "supportedSince"
 DEFAULT_KEY = "default"
 OVERRIDES_KEY = "overrides"
 VALUES_KEY = "values"
-COMPACT_KEYS = frozenset({DEFAULT_KEY, OVERRIDES_KEY, VALUES_KEY})
+RANGE_SEPARATOR = ".."
+COMPACT_KEYS = frozenset({
+    FORMAT_KEY,
+    SCHEMA_VERSION_KEY,
+    SUPPORTED_SINCE_KEY,
+    DEFAULT_KEY,
+    OVERRIDES_KEY,
+    VALUES_KEY,
+})
 VERSION_KEY = re.compile(r"^\d+\.\d+\.\d+$")
 
 INDENT = 2
@@ -40,8 +54,50 @@ class ClassPinError(ValueError):
 
 
 def is_compact(document: Mapping[str, Any]) -> bool:
-    """Return whether ``document`` uses the compact default/overrides shape."""
-    return DEFAULT_KEY in document or OVERRIDES_KEY in document
+    """Return whether ``document`` uses the compact/v2 default/overrides shape."""
+    return any(
+        key in document
+        for key in (FORMAT_KEY, SCHEMA_VERSION_KEY, SUPPORTED_SINCE_KEY, DEFAULT_KEY, OVERRIDES_KEY)
+    )
+
+
+def _validate_v2_header(document: Mapping[str, Any], *, require_v2: bool = False) -> None:
+    """Validate optional (or required) schema v2 header fields."""
+    has_header = FORMAT_KEY in document or SCHEMA_VERSION_KEY in document
+    if require_v2 and not has_header:
+        raise ClassPinError(f"v2 table requires '{FORMAT_KEY}' and '{SCHEMA_VERSION_KEY}'")
+    if not has_header:
+        return
+    if document.get(FORMAT_KEY) != EXPECTED_FORMAT:
+        raise ClassPinError(
+            f"unsupported or missing '{FORMAT_KEY}': expected '{EXPECTED_FORMAT}', "
+            f"got {document.get(FORMAT_KEY)!r}"
+        )
+    schema_version = document.get(SCHEMA_VERSION_KEY)
+    if type(schema_version) is not int or schema_version != EXPECTED_SCHEMA_VERSION:
+        raise ClassPinError(
+            f"missing or unsupported '{SCHEMA_VERSION_KEY}': expected {EXPECTED_SCHEMA_VERSION}, "
+            f"got {schema_version!r}"
+        )
+
+
+def _expand_selector(selector: str, admitted: list[str], label: str) -> list[str]:
+    """Expand an exact version or inclusive range selector (``start..end``) over ``admitted``."""
+    if RANGE_SEPARATOR in selector:
+        parts = selector.split(RANGE_SEPARATOR)
+        if len(parts) != 2:
+            raise ClassPinError(f"{label} has malformed range '{selector}'")
+        start, end = parts
+        if start not in admitted or end not in admitted:
+            raise ClassPinError(f"{label} range '{selector}' names an unadmitted version")
+        start_idx = admitted.index(start)
+        end_idx = admitted.index(end)
+        if start_idx > end_idx:
+            raise ClassPinError(f"{label} range '{selector}' is inverted")
+        return admitted[start_idx : end_idx + 1]
+    if selector not in admitted:
+        raise ClassPinError(f"{label} for unadmitted version '{selector}'")
+    return [selector]
 
 
 def _class_list(value: Any, label: str) -> list[str]:
@@ -62,14 +118,17 @@ def _class_list(value: Any, label: str) -> list[str]:
     return result
 
 
-def _value_map(value: Any, label: str) -> dict[str, str]:
+def _value_map(value: Any, label: str, *, allow_null: bool = False) -> dict[str, str | None]:
     """Return a validated copy of one named-value block."""
     if not isinstance(value, dict) or not value:
         raise ClassPinError(f"{label} must be a non-empty object of named values")
-    result: dict[str, str] = {}
+    result: dict[str, str | None] = {}
     for name, entry in value.items():
         if not isinstance(name, str) or not name.strip():
             raise ClassPinError(f"{label} names a blank value id")
+        if entry is None and allow_null:
+            result[name] = None
+            continue
         if not isinstance(entry, str) or not entry.strip():
             raise ClassPinError(f"{label} value '{name}' must be a non-blank string")
         result[name] = entry
@@ -77,11 +136,11 @@ def _value_map(value: Any, label: str) -> dict[str, str]:
 
 
 def expand_values(document: Any, versions: Sequence[str] | None = None) -> dict[str, dict[str, str]]:
-    """Return version -> named values for a compact table that carries a ``values`` block.
+    """Return version -> named values for a compact/v2 table that carries a ``values`` block.
 
-    The block uses the same ``default``/``overrides`` compaction as the class
-    lists: an override states the complete value map for the versions it names.
-    A table without the block yields an empty mapping.
+    Overrides are sparse patches merged onto ``values.default``; a ``null`` value
+    removes an inherited key. Override keys may be exact versions or inclusive
+    ranges (``start..end``). A table without a ``values`` block yields ``{}``.
     """
     if not isinstance(document, dict):
         raise ClassPinError("top-level object expected")
@@ -97,34 +156,47 @@ def expand_values(document: Any, versions: Sequence[str] | None = None) -> dict[
         raise ClassPinError(f"unknown field(s) {unknown} in '{VALUES_KEY}'")
     if DEFAULT_KEY not in block:
         raise ClassPinError(f"'{VALUES_KEY}' requires a 'default' block")
-    defaults = _value_map(block[DEFAULT_KEY], f"'{VALUES_KEY}.{DEFAULT_KEY}'")
+    defaults = {
+        k: v for k, v in _value_map(block[DEFAULT_KEY], f"'{VALUES_KEY}.{DEFAULT_KEY}'").items()
+        if v is not None
+    }
     overrides = block.get(OVERRIDES_KEY, {})
     if not isinstance(overrides, dict):
         raise ClassPinError(f"'{VALUES_KEY}.{OVERRIDES_KEY}' must be an object")
     admitted = [str(version) for version in versions]
-    known = set(admitted)
     resolved: dict[str, dict[str, str]] = {}
-    for version, entry in overrides.items():
-        if version not in known:
-            raise ClassPinError(f"{VALUES_KEY} override for unadmitted version '{version}'")
-        values = _value_map(entry, f"{VALUES_KEY} override '{version}'")
-        if values == defaults:
+    for selector, entry in overrides.items():
+        patch = _value_map(entry, f"{VALUES_KEY} override '{selector}'", allow_null=True)
+        merged = dict(defaults)
+        for key, value in patch.items():
+            if value is None:
+                merged.pop(key, None)
+            else:
+                merged[key] = value
+        if merged == defaults:
             raise ClassPinError(
-                f"{VALUES_KEY} override '{version}' repeats 'default' and must be removed")
-        resolved[version] = values
+                f"{VALUES_KEY} override '{selector}' repeats 'default' and must be removed"
+            )
+        for version in _expand_selector(selector, admitted, f"{VALUES_KEY} override"):
+            if version in resolved:
+                raise ClassPinError(f"{VALUES_KEY} override overlaps on version '{version}'")
+            resolved[version] = merged
     return {version: resolved.get(version, defaults) for version in admitted}
 
 
-def expand(document: Any, versions: Sequence[str] | None = None) -> dict[str, list[str]]:
-    """Return version -> target classes for a compact or legacy flat document.
+def expand(
+    document: Any, versions: Sequence[str] | None = None, *, require_v2: bool = False
+) -> dict[str, list[str]]:
+    """Return version -> target classes for a compact/v2 or legacy flat document.
 
-    ``versions`` is the admitted version universe. A compact document needs it to
+    ``versions`` is the admitted version universe. A compact/v2 document needs it to
     resolve which versions inherit ``default``; a legacy flat document is
     self-describing and ignores it. A ``values`` block is validated here so one
     reader decides what a table may declare; use :func:`expand_values` to read it.
     """
     if not isinstance(document, dict):
         raise ClassPinError("top-level object expected")
+    _validate_v2_header(document, require_v2=require_v2)
     if not is_compact(document):
         return {
             str(version): _class_list(block, f"version '{version}'")
@@ -137,21 +209,28 @@ def expand(document: Any, versions: Sequence[str] | None = None) -> dict[str, li
         raise ClassPinError("a compact table requires a 'default' block")
     if versions is None:
         raise ClassPinError("a compact table needs the admitted version list")
+    admitted = [str(version) for version in versions]
+    if SUPPORTED_SINCE_KEY in document:
+        since = document[SUPPORTED_SINCE_KEY]
+        if not isinstance(since, str) or since not in admitted:
+            raise ClassPinError(
+                f"'{SUPPORTED_SINCE_KEY}' names unadmitted version {since!r}"
+            )
     defaults = _class_list(document[DEFAULT_KEY], f"'{DEFAULT_KEY}'")
     overrides = document.get(OVERRIDES_KEY, {})
     if not isinstance(overrides, dict):
         raise ClassPinError(f"'{OVERRIDES_KEY}' must be an object")
-    admitted = [str(version) for version in versions]
-    known = set(admitted)
     resolved: dict[str, list[str]] = {}
-    for version, block in overrides.items():
-        if version not in known:
-            raise ClassPinError(f"override for unadmitted version '{version}'")
-        classes = _class_list(block, f"override '{version}'")
+    for selector, block in overrides.items():
+        classes = _class_list(block, f"override '{selector}'")
         if classes == defaults:
             raise ClassPinError(
-                f"override '{version}' repeats 'default' and must be removed")
-        resolved[version] = classes
+                f"override '{selector}' repeats 'default' and must be removed"
+            )
+        for version in _expand_selector(selector, admitted, "override"):
+            if version in resolved:
+                raise ClassPinError(f"override overlaps on version '{version}'")
+            resolved[version] = classes
     expand_values(document, versions)
     return {version: resolved.get(version, defaults) for version in admitted}
 
@@ -162,8 +241,8 @@ def fold(document: Any, versions: Sequence[str] | None = None) -> dict[str, Any]
     The most frequent class list becomes ``default``; a tie prefers the newest
     version so a fresh generation carries the shared block. Versions that differ
     stay in ``overrides``, and an all-identical table loses the block entirely.
-    A ``values`` block is carried through unchanged: it is authored data, not a
-    derivation of the class lists.
+    Schema v2 header fields, ``supportedSince``, and ``values`` are preserved
+    unchanged when present in ``document``.
     """
     flat = expand(document, versions)
     if not flat:
@@ -182,7 +261,15 @@ def fold(document: Any, versions: Sequence[str] | None = None) -> dict[str, Any]
         for version in flat
         if tuple(flat[version]) != default_key
     }
-    folded: dict[str, Any] = {DEFAULT_KEY: list(default_key)}
+    folded: dict[str, Any] = {}
+    if isinstance(document, dict):
+        if FORMAT_KEY in document:
+            folded[FORMAT_KEY] = document[FORMAT_KEY]
+        if SCHEMA_VERSION_KEY in document:
+            folded[SCHEMA_VERSION_KEY] = document[SCHEMA_VERSION_KEY]
+        if SUPPORTED_SINCE_KEY in document:
+            folded[SUPPORTED_SINCE_KEY] = document[SUPPORTED_SINCE_KEY]
+    folded[DEFAULT_KEY] = list(default_key)
     if overrides:
         folded[OVERRIDES_KEY] = overrides
     if isinstance(document, dict) and VALUES_KEY in document:
@@ -202,14 +289,16 @@ def load_values(path: Path | str, versions: Sequence[str] | None = None) -> dict
         raise ClassPinError(f"{path}: {failure}") from failure
 
 
-def load(path: Path | str, versions: Sequence[str] | None = None) -> dict[str, list[str]]:
+def load(
+    path: Path | str, versions: Sequence[str] | None = None, *, require_v2: bool = False
+) -> dict[str, list[str]]:
     """Read a target-class file and return its expanded version -> classes map."""
     try:
         document = read_json(path)
     except (OSError, ValueError) as failure:
         raise ClassPinError(f"{path}: unreadable JSON: {failure}") from failure
     try:
-        return expand(document, versions)
+        return expand(document, versions, require_v2=require_v2)
     except ClassPinError as failure:
         raise ClassPinError(f"{path}: {failure}") from failure
 
@@ -220,10 +309,17 @@ def write(path: Path | str, document: Mapping[str, Any]) -> None:
 
 
 def canonical(document: Mapping[str, Any]) -> dict[str, Any]:
-    """Return ``document`` with ``default`` first and override keys sorted."""
+    """Return ``document`` with v2 header first, ``default``, and sorted overrides."""
     if not is_compact(document):
         return dict(document)
-    ordered: dict[str, Any] = {DEFAULT_KEY: list(document[DEFAULT_KEY])}
+    ordered: dict[str, Any] = {}
+    if FORMAT_KEY in document:
+        ordered[FORMAT_KEY] = document[FORMAT_KEY]
+    if SCHEMA_VERSION_KEY in document:
+        ordered[SCHEMA_VERSION_KEY] = document[SCHEMA_VERSION_KEY]
+    if SUPPORTED_SINCE_KEY in document:
+        ordered[SUPPORTED_SINCE_KEY] = document[SUPPORTED_SINCE_KEY]
+    ordered[DEFAULT_KEY] = list(document[DEFAULT_KEY])
     overrides = document.get(OVERRIDES_KEY) or {}
     if overrides:
         ordered[OVERRIDES_KEY] = {

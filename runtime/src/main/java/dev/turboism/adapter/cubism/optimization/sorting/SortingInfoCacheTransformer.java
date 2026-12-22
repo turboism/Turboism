@@ -48,6 +48,8 @@ import org.objectweb.asm.Opcodes;
  */
 public final class SortingInfoCacheTransformer implements ClassFileTransformer {
 
+    private static final String CONTRACT_ID = "sorting-info-cache";
+
     private final ClassLoader loader;
     private final Path artifact;
     private final List<String> shape;
@@ -71,7 +73,9 @@ public final class SortingInfoCacheTransformer implements ClassFileTransformer {
                 Objects.requireNonNull(artifact, "artifact").toAbsolutePath().normalize();
         Objects.requireNonNull(target, "target");
         Objects.requireNonNull(reference, "reference");
-        shape = ReviewedMethodShape.read(
+        shape = ReviewedMethodShape.resolveExpected(
+                CONTRACT_ID,
+                "default",
                 reference,
                 SortingInfoCacheTarget.SORTING_OWNER,
                 SortingInfoCacheTarget.SORTING_METHOD,
@@ -107,7 +111,9 @@ public final class SortingInfoCacheTransformer implements ClassFileTransformer {
                 failure = "sorting-info source is not the reviewed artifact";
                 return null;
             }
-            if (!shape.equals(ReviewedMethodShape.read(
+            if (!shape.equals(ReviewedMethodShape.readObserved(
+                    CONTRACT_ID,
+                    "default",
                     bytes,
                     SortingInfoCacheTarget.SORTING_OWNER,
                     SortingInfoCacheTarget.SORTING_METHOD,

@@ -28,6 +28,8 @@ import org.objectweb.asm.Opcodes;
  */
 public final class LineRendererUploadSplitTransformer implements ClassFileTransformer {
 
+    private static final String CONTRACT_ID = "line-renderer-upload-split";
+
     private final ClassLoader loader;
     private final Path artifact;
     private final List<String> shape;
@@ -44,7 +46,9 @@ public final class LineRendererUploadSplitTransformer implements ClassFileTransf
         this.artifact =
                 Objects.requireNonNull(artifact, "artifact").toAbsolutePath().normalize();
         Objects.requireNonNull(reference, "reference");
-        shape = ReviewedMethodShape.read(
+        shape = ReviewedMethodShape.resolveExpected(
+                CONTRACT_ID,
+                "default",
                 reference,
                 LineRendererUploadSplitTarget.OWNER,
                 LineRendererUploadSplitTarget.METHOD,
@@ -80,8 +84,13 @@ public final class LineRendererUploadSplitTransformer implements ClassFileTransf
                 failure = "line-renderer source mismatch: " + name;
                 return null;
             }
-            if (!shape.equals(ReviewedMethodShape.read(
-                    bytes, name, LineRendererUploadSplitTarget.METHOD, LineRendererUploadSplitTarget.DESCRIPTOR))) {
+            if (!shape.equals(ReviewedMethodShape.readObserved(
+                    CONTRACT_ID,
+                    "default",
+                    bytes,
+                    name,
+                    LineRendererUploadSplitTarget.METHOD,
+                    LineRendererUploadSplitTarget.DESCRIPTOR))) {
                 failure = "GLineRenderer.updateMeshData shape changed";
                 return null;
             }

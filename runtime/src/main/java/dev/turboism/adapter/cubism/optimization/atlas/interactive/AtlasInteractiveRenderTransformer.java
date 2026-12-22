@@ -26,6 +26,8 @@ import org.objectweb.asm.Opcodes;
  */
 public final class AtlasInteractiveRenderTransformer implements ClassFileTransformer {
 
+    private static final String CONTRACT_ID = "atlas-interactive-render";
+
     private static final String OBJECT_OWNER = "java/lang/Object";
     private static final String BOOLEAN_OWNER = "java/lang/Boolean";
     private static final String INTEGER_OWNER = "java/lang/Integer";
@@ -207,44 +209,61 @@ public final class AtlasInteractiveRenderTransformer implements ClassFileTransfo
 
     private boolean matchesExpectedShapes(final String name, final byte[] bytes) {
         if (AtlasInteractiveRenderTarget.EDIT_LAYER_OWNER.equals(name)) {
-            return drawExeShape.equals(ReviewedMethodShape.read(
+            return drawExeShape.equals(ReviewedMethodShape.readObserved(
+                    CONTRACT_ID,
+                    "default",
                     bytes,
                     name,
                     AtlasInteractiveRenderTarget.DRAW_EXE_METHOD,
                     AtlasInteractiveRenderTarget.DRAW_EXE_DESCRIPTOR));
         }
         if (generation.canvasOwner().equals(name)) {
-            return canvasPaintShape.equals(ReviewedMethodShape.read(
+            return canvasPaintShape.equals(ReviewedMethodShape.readObserved(
+                            CONTRACT_ID,
+                            "default",
                             bytes,
                             name,
                             AtlasInteractiveRenderTarget.CANVAS_PAINT_METHOD,
                             AtlasInteractiveRenderTarget.CANVAS_PAINT_DESCRIPTOR))
-                    && canvasRenderShape.equals(ReviewedMethodShape.read(
+                    && canvasRenderShape.equals(ReviewedMethodShape.readObserved(
+                            CONTRACT_ID,
+                            "default",
                             bytes,
                             name,
                             AtlasInteractiveRenderTarget.CANVAS_RENDER_METHOD,
                             AtlasInteractiveRenderTarget.CANVAS_RENDER_DESCRIPTOR));
         }
         if (generation.unitPanelOwner().equals(name)) {
-            return unitLayerUpdatedShape.equals(ReviewedMethodShape.read(
+            return unitLayerUpdatedShape.equals(ReviewedMethodShape.readObserved(
+                    CONTRACT_ID,
+                    "default",
                     bytes,
                     name,
                     AtlasInteractiveRenderTarget.UNIT_LAYER_UPDATED_METHOD,
                     AtlasInteractiveRenderTarget.UNIT_LAYER_UPDATED_DESCRIPTOR));
         }
         if (generation.cameraOwner().equals(name)) {
-            return wheelZoomShape.equals(ReviewedMethodShape.read(
-                    bytes, name, generation.wheelZoomMethod(), generation.wheelZoomDescriptor()));
+            return wheelZoomShape.equals(ReviewedMethodShape.readObserved(
+                    CONTRACT_ID,
+                    "default",
+                    bytes,
+                    name,
+                    generation.wheelZoomMethod(),
+                    generation.wheelZoomDescriptor()));
         }
         if (generation.scrollDragOwner().equals(name)) {
-            return mouseDraggedShape.equals(ReviewedMethodShape.read(
+            return mouseDraggedShape.equals(ReviewedMethodShape.readObserved(
+                    CONTRACT_ID,
+                    "default",
                     bytes,
                     name,
                     AtlasInteractiveRenderTarget.MOUSE_DRAGGED_METHOD,
                     AtlasInteractiveRenderTarget.MOUSE_DRAGGED_DESCRIPTOR));
         }
         if (AtlasInteractiveRenderTarget.INSPECTOR_OWNER.equals(name)) {
-            return inspectorSyncShape.equals(ReviewedMethodShape.read(
+            return inspectorSyncShape.equals(ReviewedMethodShape.readObserved(
+                    CONTRACT_ID,
+                    "default",
                     bytes,
                     name,
                     generation.inspectorSyncMethod(),
@@ -1048,7 +1067,8 @@ public final class AtlasInteractiveRenderTransformer implements ClassFileTransfo
     private static List<String> requireShape(
             final byte[] bytes, final String owner, final String method, final String descriptor) {
         Objects.requireNonNull(bytes, owner);
-        final List<String> shape = ReviewedMethodShape.read(bytes, owner, method, descriptor);
+        final List<String> shape =
+                ReviewedMethodShape.readObserved(CONTRACT_ID, "default", bytes, owner, method, descriptor);
         if (shape == null) {
             throw new IllegalArgumentException(owner + "." + method + descriptor + " absent from reference");
         }

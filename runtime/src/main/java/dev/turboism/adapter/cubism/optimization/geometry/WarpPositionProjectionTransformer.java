@@ -21,6 +21,8 @@ import org.objectweb.asm.Opcodes;
 
 /** Bypasses only the first temporary-reference-to-position map; native writes stay untouched. */
 public final class WarpPositionProjectionTransformer implements ClassFileTransformer {
+
+    private static final String CONTRACT_ID = "warp-position-projection";
     /** Exact reviewed native consumer. */
     public static final String TARGET =
             "com/live2d/cubism/doc/model/interpolator/extendedInterpolation/CExtendedInterpolationExtension";
@@ -42,7 +44,7 @@ public final class WarpPositionProjectionTransformer implements ClassFileTransfo
     public WarpPositionProjectionTransformer(ClassLoader loader, Path artifact, byte[] reference) {
         this.loader = loader;
         this.artifact = artifact == null ? null : artifact.toAbsolutePath().normalize();
-        shape = ReviewedMethodShape.read(reference, TARGET, METHOD, DESCRIPTOR);
+        shape = ReviewedMethodShape.resolveExpected(CONTRACT_ID, "default", reference, TARGET, METHOD, DESCRIPTOR);
         if (shape == null) throw new IllegalArgumentException("reviewed position consumer absent");
         List<String> derived = null;
         if (MeshInterpolationTransformer.OWNER.equals(TARGET)) {
@@ -66,7 +68,8 @@ public final class WarpPositionProjectionTransformer implements ClassFileTransfo
         if (actualLoader != loader || !TARGET.equals(name) || bytes == null) return null;
         try {
             if (artifact != null && !HostCodeSource.matchesArtifact(domain, artifact)) return null;
-            List<String> observed = ReviewedMethodShape.read(bytes, TARGET, METHOD, DESCRIPTOR);
+            List<String> observed =
+                    ReviewedMethodShape.readObserved(CONTRACT_ID, "default", bytes, TARGET, METHOD, DESCRIPTOR);
             if (!shape.equals(observed) && (composedShape == null || !composedShape.equals(observed))) {
                 failure = "native position consumer differs from reviewed method";
                 return null;

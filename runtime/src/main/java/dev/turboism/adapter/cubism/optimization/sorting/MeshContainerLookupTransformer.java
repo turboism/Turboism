@@ -40,6 +40,8 @@ import org.objectweb.asm.Opcodes;
  */
 public final class MeshContainerLookupTransformer implements ClassFileTransformer {
 
+    private static final String CONTRACT_ID = "mesh-container-lookup";
+
     private final ClassLoader loader;
     private final Path artifact;
     private final List<String> shape;
@@ -57,7 +59,9 @@ public final class MeshContainerLookupTransformer implements ClassFileTransforme
         this.artifact =
                 Objects.requireNonNull(artifact, "artifact").toAbsolutePath().normalize();
         Objects.requireNonNull(reference, "reference");
-        shape = ReviewedMethodShape.read(
+        shape = ReviewedMethodShape.resolveExpected(
+                CONTRACT_ID,
+                "default",
                 reference,
                 SortingInfoCacheTarget.MESH_RENDERER_OWNER,
                 SortingInfoCacheTarget.MESH_CONTAINER_METHOD,
@@ -93,7 +97,9 @@ public final class MeshContainerLookupTransformer implements ClassFileTransforme
                 failure = "mesh-container source is not the reviewed artifact";
                 return null;
             }
-            if (!shape.equals(ReviewedMethodShape.read(
+            if (!shape.equals(ReviewedMethodShape.readObserved(
+                    CONTRACT_ID,
+                    "default",
                     bytes,
                     SortingInfoCacheTarget.MESH_RENDERER_OWNER,
                     SortingInfoCacheTarget.MESH_CONTAINER_METHOD,

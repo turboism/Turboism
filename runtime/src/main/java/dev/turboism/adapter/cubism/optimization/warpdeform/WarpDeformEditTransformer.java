@@ -1,10 +1,12 @@
 package dev.turboism.adapter.cubism.optimization.warpdeform;
 
+import dev.turboism.adapter.cubism.optimization.DynamicLocalAllocator;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
@@ -29,14 +31,14 @@ import org.objectweb.asm.Opcodes;
  */
 public final class WarpDeformEditTransformer implements ClassFileTransformer {
 
+    private static final String CONTRACT_ID = "warp-deform-edit-acceleration";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
+
     private static final int EXPECTED_SELECTED_BUFFER_UPLOADS = 2;
     private static final int EXPECTED_WARP_SOURCE_COPY_OF_SITES = 1;
     private static final int EXPECTED_ROT_TRANSFORM_SCRATCH_SITES = 6;
     private static final int EXPECTED_ROT_HELPER_SCRATCH_SITES = 3;
     private static final int EXPECTED_SELECTION_MESH_UPDATE_SITES = 1;
-    private static final int LOCAL_SAFETY_MARGIN = 4;
-    private static final int[] ROT_TRANSFORM_SCRATCH_SLOTS = {0, 1, 2, 2, 3, 4};
-    private static final int[] ROT_HELPER_SCRATCH_SLOTS = {5, 6, 7};
 
     private static final String SYSTEM_OWNER = "java/lang/System";
     private static final String ATOMIC_BOOLEAN_OWNER = "java/util/concurrent/atomic/AtomicBoolean";
@@ -296,7 +298,8 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
             }
             specs.put(owner, ownerMethods);
             for (final MethodSpec spec : ownerMethods) {
-                final List<String> shape = ReviewedMethodShape.read(refBytes, owner, spec.name(), spec.descriptor());
+                final List<String> shape = ReviewedMethodShape.resolveExpected(
+                        CONTRACT_ID, "default", refBytes, owner, spec.name(), spec.descriptor());
                 if (shape == null) {
                     throw new IllegalArgumentException(
                             "reviewed method absent: " + owner + "." + spec.name() + spec.descriptor());
@@ -383,8 +386,14 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
             }
             for (final MethodSpec spec : expectedMethods) {
                 final MethodKey key = new MethodKey(name, spec.name(), spec.descriptor());
-                final List<String> observed = ReviewedMethodShape.read(bytes, name, spec.name(), spec.descriptor());
-                if (!referenceShapes.get(key).equals(observed)) {
+                if (!ReviewedMethodShape.matches(
+                        CONTRACT_ID,
+                        "default",
+                        referenceShapes.get(key),
+                        bytes,
+                        name,
+                        spec.name(),
+                        spec.descriptor())) {
                     failure = "warp-deform-edit method shape mismatch: " + name + "." + spec.name() + spec.descriptor();
                     return null;
                 }
@@ -408,7 +417,7 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
                                 if (spec.name().equals(methodName)
                                         && spec.descriptor().equals(desc)) {
                                     matched[0]++;
-                                    return adaptMethod(name, methodName, desc, out);
+                                    return adaptMethod(name, methodName, desc, out, bytes);
                                 }
                             }
                             return out;
@@ -429,7 +438,11 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
     }
 
     private MethodVisitor adaptMethod(
-            final String owner, final String methodName, final String desc, final MethodVisitor out) {
+            final String owner,
+            final String methodName,
+            final String desc,
+            final MethodVisitor out,
+            final byte[] ownerBytes) {
         if (WarpDeformEditTarget.WARP_FORM_OWNER.equals(owner)) {
             if (WarpDeformEditTarget.FORM_IS_INSIDE_METHOD.equals(methodName)) {
                 return new EntrySlotIntBoolAdapter(
@@ -549,7 +562,9 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
                             new int[] {
                                 Opcodes.ALOAD, Opcodes.ALOAD, Opcodes.ILOAD, Opcodes.ILOAD, Opcodes.ALOAD, Opcodes.ILOAD
                             });
-                case WarpDeformEditTarget.DRAW_SELECTED_POINT_METHOD -> new DrawSelectedPointAdapter(out);
+                case WarpDeformEditTarget.DRAW_SELECTED_POINT_METHOD ->
+                    new DrawSelectedPointAdapter(
+                            out, scratchAllocator(ownerBytes, methodName, desc, "drawSelectedPoint"));
                 case WarpDeformEditTarget.DRAW_SOFT_SELECTION_METHOD ->
                     new DrawSoftSelectionAdapter(
                             out, softSelectionAnchor.selectionSlot(), softSelectionAnchor.colorSlot());
@@ -558,13 +573,22 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
         }
         if (owner.startsWith(WarpDeformEditTarget.ACTION_PACKAGE_PREFIX)) {
             if (WarpDeformEditTarget.ACTION_DEFORM_LIST_TO_FLOATS_METHOD.equals(methodName)) {
-                return new ActionListToFloatsAdapter(out);
+                return new ActionListToFloatsAdapter(
+                        out, scratchAllocator(ownerBytes, methodName, desc, "actionListToFloats"));
             }
             if (WarpDeformEditTarget.ACTION_LEGACY_TRANSFORM_FLOATS_METHOD.equals(methodName)) {
-                return new ActionLegacyTransformAdapter(out, owner, actionAnchors);
+                return new ActionLegacyTransformAdapter(
+                        out,
+                        owner,
+                        actionAnchors,
+                        scratchAllocator(ownerBytes, methodName, desc, "actionLegacyTransform"));
             }
             if (WarpDeformEditTarget.ACTION_OFFSET_FLOATS_METHOD.equals(methodName)) {
-                return new ActionOffsetFloatsAdapter(out, owner, actionAnchors);
+                return new ActionOffsetFloatsAdapter(
+                        out,
+                        owner,
+                        actionAnchors,
+                        scratchAllocator(ownerBytes, methodName, desc, "actionOffsetFloats"));
             }
         }
         if (target.updaterOwner().equals(owner) && WarpDeformEditTarget.UPDATE_MODEL_METHOD.equals(methodName)) {
@@ -583,12 +607,14 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
         if (WarpDeformEditTarget.ROT_FORM_OWNER.equals(owner)
                 && WarpDeformEditTarget.ROT_TRANSFORM_EXE_METHOD.equals(methodName)) {
             return EditSubtreeMethodWeavers.rotationScratchAdapter(
-                    out, ROT_TRANSFORM_SCRATCH_SLOTS, rotTransformNextFreeLocal);
+                    out,
+                    CONTRACT.method("default").scratchSlots().slotGroup("rotTransform"),
+                    rotTransformNextFreeLocal);
         }
         if (WarpDeformEditTarget.ROT_HELPER_OWNER.equals(owner)
                 && WarpDeformEditTarget.ROT_HELPER_METHOD.equals(methodName)) {
             return EditSubtreeMethodWeavers.rotationScratchAdapter(
-                    out, ROT_HELPER_SCRATCH_SLOTS, rotHelperNextFreeLocal);
+                    out, CONTRACT.method("default").scratchSlots().slotGroup("rotHelper"), rotHelperNextFreeLocal);
         }
         if (selectionViewOwner.equals(owner)
                 && resolvedSelectionDrawMethodName.equals(methodName)
@@ -813,9 +839,21 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
         };
     }
 
+    private static DynamicLocalAllocator scratchAllocator(
+            final byte[] classBytes, final String methodName, final String desc, final String contractMethodKey) {
+        final int hostMaxLocals = DynamicLocalAllocator.scanMaxLocals(classBytes, methodName, desc);
+        return DynamicLocalAllocator.above(
+                hostMaxLocals, CONTRACT.method(contractMethodKey).scratchSlots());
+    }
+
+    private static int localSafetyMargin() {
+        return CONTRACT.method("default").scratchSlots().safetyMargin();
+    }
+
     private static int[] inspectCopyOfAndMaxLocal(
             final byte[] bytes, final String methodName, final String methodDesc) {
-        final int[] res = {0, LOCAL_SAFETY_MARGIN};
+        final int safetyMargin = localSafetyMargin();
+        final int[] res = {0, safetyMargin};
         new ClassReader(bytes)
                 .accept(
                         new ClassVisitor(Opcodes.ASM9) {
@@ -859,7 +897,7 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
 
                                     @Override
                                     public void visitEnd() {
-                                        res[1] = maxLocal + LOCAL_SAFETY_MARGIN;
+                                        res[1] = maxLocal + safetyMargin;
                                     }
                                 };
                             }
@@ -870,7 +908,8 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
 
     private static int[] inspectFloat2AllocsAndMaxLocal(
             final byte[] bytes, final String methodName, final String methodDesc) {
-        final int[] res = {0, LOCAL_SAFETY_MARGIN};
+        final int safetyMargin = localSafetyMargin();
+        final int[] res = {0, safetyMargin};
         new ClassReader(bytes)
                 .accept(
                         new ClassVisitor(Opcodes.ASM9) {
@@ -951,7 +990,7 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
 
                                     @Override
                                     public void visitEnd() {
-                                        res[1] = maxLocal + LOCAL_SAFETY_MARGIN;
+                                        res[1] = maxLocal + safetyMargin;
                                     }
                                 };
                             }
@@ -961,6 +1000,7 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
     }
 
     private static SelectionDrawScan inspectSelectionDrawMethod(final byte[] bytes) {
+        final int safetyMargin = localSafetyMargin();
         final SelectionDrawScan[] res = {null};
         new ClassReader(bytes)
                 .accept(
@@ -1084,7 +1124,7 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
                                                     packSlot,
                                                     selectedSlot,
                                                     gluedSlot,
-                                                    maxLocal + LOCAL_SAFETY_MARGIN);
+                                                    maxLocal + safetyMargin);
                                         }
                                     }
                                 };
@@ -1107,8 +1147,7 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
                                     final String sig,
                                     final String[] ex) {
                                 if (!WarpDeformEditTarget.LEGACY_OVERLAY_DESCRIPTOR.equals(desc)
-                                        || (!WarpDeformEditTarget.LEGACY_OVERLAY_METHOD_V500.equals(name)
-                                                && !WarpDeformEditTarget.LEGACY_OVERLAY_METHOD_V506.equals(name))) {
+                                        || !WarpDeformEditTarget.LEGACY_OVERLAY_METHODS.contains(name)) {
                                     return null;
                                 }
                                 return new MethodVisitor(Opcodes.ASM9) {
@@ -1471,12 +1510,17 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
 
     private static final class ReinitAdapter extends MethodVisitor {
 
-        private static final int SRC_LOCAL = 3;
-        private static final int LEN_LOCAL = 4;
-        private static final int DST_LOCAL = 5;
+        private final DynamicLocalAllocator locals;
+        private final int srcLocal;
+        private final int lenLocal;
+        private final int dstLocal;
 
-        private ReinitAdapter(final MethodVisitor out) {
+        private ReinitAdapter(final MethodVisitor out, final DynamicLocalAllocator locals) {
             super(Opcodes.ASM9, out);
+            this.locals = locals;
+            this.srcLocal = locals.allocateRef();
+            this.lenLocal = locals.allocateInt();
+            this.dstLocal = locals.allocateRef();
         }
 
         @Override
@@ -1488,8 +1532,8 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
                     && ARRAYS_COPY_OF_DESCRIPTOR.equals(desc)) {
                 final Label fallback = new Label();
                 final Label done = new Label();
-                super.visitVarInsn(Opcodes.ISTORE, LEN_LOCAL);
-                super.visitVarInsn(Opcodes.ASTORE, SRC_LOCAL);
+                super.visitVarInsn(Opcodes.ISTORE, lenLocal);
+                super.visitVarInsn(Opcodes.ASTORE, srcLocal);
                 emitActiveSlotCheck(mv, fallback);
                 super.visitVarInsn(Opcodes.ALOAD, 0);
                 super.visitFieldInsn(
@@ -1498,31 +1542,31 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
                         POSITIONS_FIELD_NAME,
                         POSITIONS_FIELD_DESCRIPTOR);
                 super.visitInsn(Opcodes.DUP);
-                super.visitVarInsn(Opcodes.ASTORE, DST_LOCAL);
+                super.visitVarInsn(Opcodes.ASTORE, dstLocal);
                 super.visitJumpInsn(Opcodes.IFNULL, fallback);
-                super.visitVarInsn(Opcodes.ALOAD, DST_LOCAL);
-                super.visitVarInsn(Opcodes.ALOAD, SRC_LOCAL);
+                super.visitVarInsn(Opcodes.ALOAD, dstLocal);
+                super.visitVarInsn(Opcodes.ALOAD, srcLocal);
                 super.visitJumpInsn(Opcodes.IF_ACMPEQ, fallback);
-                super.visitVarInsn(Opcodes.ALOAD, DST_LOCAL);
+                super.visitVarInsn(Opcodes.ALOAD, dstLocal);
                 super.visitInsn(Opcodes.ARRAYLENGTH);
-                super.visitVarInsn(Opcodes.ILOAD, LEN_LOCAL);
+                super.visitVarInsn(Opcodes.ILOAD, lenLocal);
                 super.visitJumpInsn(Opcodes.IF_ICMPNE, fallback);
-                super.visitVarInsn(Opcodes.ALOAD, SRC_LOCAL);
+                super.visitVarInsn(Opcodes.ALOAD, srcLocal);
                 super.visitInsn(Opcodes.ICONST_0);
-                super.visitVarInsn(Opcodes.ALOAD, DST_LOCAL);
+                super.visitVarInsn(Opcodes.ALOAD, dstLocal);
                 super.visitInsn(Opcodes.ICONST_0);
-                super.visitVarInsn(Opcodes.ILOAD, LEN_LOCAL);
+                super.visitVarInsn(Opcodes.ILOAD, lenLocal);
                 super.visitMethodInsn(
                         Opcodes.INVOKESTATIC,
                         SYSTEM_OWNER,
                         SYSTEM_ARRAYCOPY_METHOD,
                         SYSTEM_ARRAYCOPY_DESCRIPTOR,
                         false);
-                super.visitVarInsn(Opcodes.ALOAD, DST_LOCAL);
+                super.visitVarInsn(Opcodes.ALOAD, dstLocal);
                 super.visitJumpInsn(Opcodes.GOTO, done);
                 super.visitLabel(fallback);
-                super.visitVarInsn(Opcodes.ALOAD, SRC_LOCAL);
-                super.visitVarInsn(Opcodes.ILOAD, LEN_LOCAL);
+                super.visitVarInsn(Opcodes.ALOAD, srcLocal);
+                super.visitVarInsn(Opcodes.ILOAD, lenLocal);
                 super.visitMethodInsn(opcode, owner, name, desc, itf);
                 super.visitLabel(done);
                 return;
@@ -1532,7 +1576,7 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
 
         @Override
         public void visitMaxs(final int maxStack, final int maxLocals) {
-            super.visitMaxs(maxStack, Math.max(maxLocals, DST_LOCAL + 1));
+            super.visitMaxs(maxStack, Math.max(maxLocals, locals.maxLocals()));
         }
     }
 
@@ -1835,14 +1879,18 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
 
     private static final class DrawSelectedPointAdapter extends MethodVisitor {
 
-        private static final int RENDERER_LOCAL = 40;
-        private static final int BUFFER_LOCAL = 41;
+        private final DynamicLocalAllocator locals;
+        private final int rendererLocal;
+        private final int bufferLocal;
 
         private boolean pendingIsPositions;
         private boolean hasPendingKind;
 
-        private DrawSelectedPointAdapter(final MethodVisitor out) {
+        private DrawSelectedPointAdapter(final MethodVisitor out, final DynamicLocalAllocator locals) {
             super(Opcodes.ASM9, out);
+            this.locals = locals;
+            this.rendererLocal = locals.allocateRef();
+            this.bufferLocal = locals.allocateRef();
         }
 
         @Override
@@ -1853,7 +1901,7 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
                     && BUFFER_WRAPPER_DESCRIPTOR.equals(desc)
                     && (GET_POSITIONS_BUFFER_METHOD.equals(name) || GET_COLORS_BUFFER_METHOD.equals(name))) {
                 super.visitInsn(Opcodes.DUP);
-                super.visitVarInsn(Opcodes.ASTORE, RENDERER_LOCAL);
+                super.visitVarInsn(Opcodes.ASTORE, rendererLocal);
                 pendingIsPositions = GET_POSITIONS_BUFFER_METHOD.equals(name);
                 hasPendingKind = true;
                 super.visitMethodInsn(opcode, owner, name, desc, itf);
@@ -1865,7 +1913,7 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
                     && BUFFER_UPLOAD_DESCRIPTOR.equals(desc)
                     && hasPendingKind) {
                 hasPendingKind = false;
-                super.visitVarInsn(Opcodes.ASTORE, BUFFER_LOCAL);
+                super.visitVarInsn(Opcodes.ASTORE, bufferLocal);
                 final Label tryStart = new Label();
                 final Label tryEnd = new Label();
                 final Label handler = new Label();
@@ -1876,8 +1924,8 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
                 super.visitLabel(tryStart);
                 SlotBridgeEmitter.emitMethodHandleConsult(
                         mv, EditOverlayBridge.DRAW_SELECTED_POINT_UPLOAD_PROPERTY, notHandle);
-                super.visitVarInsn(Opcodes.ALOAD, BUFFER_LOCAL);
-                super.visitVarInsn(Opcodes.ALOAD, RENDERER_LOCAL);
+                super.visitVarInsn(Opcodes.ALOAD, bufferLocal);
+                super.visitVarInsn(Opcodes.ALOAD, rendererLocal);
                 super.visitInsn(pendingIsPositions ? Opcodes.ICONST_1 : Opcodes.ICONST_0);
                 super.visitMethodInsn(
                         Opcodes.INVOKEVIRTUAL,
@@ -1894,7 +1942,7 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
                 super.visitLabel(handler);
                 super.visitInsn(Opcodes.POP);
                 super.visitLabel(doUpload);
-                super.visitVarInsn(Opcodes.ALOAD, BUFFER_LOCAL);
+                super.visitVarInsn(Opcodes.ALOAD, bufferLocal);
                 super.visitMethodInsn(opcode, owner, name, desc, itf);
                 super.visitLabel(done);
                 return;
@@ -1904,7 +1952,7 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
 
         @Override
         public void visitMaxs(final int maxStack, final int maxLocals) {
-            super.visitMaxs(maxStack, Math.max(maxLocals, BUFFER_LOCAL + 1));
+            super.visitMaxs(maxStack, Math.max(maxLocals, locals.maxLocals()));
         }
     }
 
@@ -1986,13 +2034,19 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
 
     private static final class ActionListToFloatsAdapter extends MethodVisitor {
 
-        private static final int SIZE_LOCAL = 20;
-        private static final int OUT_LOCAL = 21;
-        private static final int INDEX_LOCAL = 22;
-        private static final int PT_LOCAL = 23;
+        private final DynamicLocalAllocator locals;
+        private final int sizeLocal;
+        private final int outLocal;
+        private final int indexLocal;
+        private final int ptLocal;
 
-        private ActionListToFloatsAdapter(final MethodVisitor out) {
+        private ActionListToFloatsAdapter(final MethodVisitor out, final DynamicLocalAllocator locals) {
             super(Opcodes.ASM9, out);
+            this.locals = locals;
+            this.sizeLocal = locals.allocateInt();
+            this.outLocal = locals.allocateRef();
+            this.indexLocal = locals.allocateInt();
+            this.ptLocal = locals.allocateRef();
         }
 
         @Override
@@ -2009,75 +2063,84 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
 
             mv.visitVarInsn(Opcodes.ALOAD, 1);
             mv.visitMethodInsn(Opcodes.INVOKEINTERFACE, LIST_OWNER, LIST_SIZE_METHOD, LIST_SIZE_DESCRIPTOR, true);
-            mv.visitVarInsn(Opcodes.ISTORE, SIZE_LOCAL);
-            mv.visitVarInsn(Opcodes.ILOAD, SIZE_LOCAL);
+            mv.visitVarInsn(Opcodes.ISTORE, sizeLocal);
+            mv.visitVarInsn(Opcodes.ILOAD, sizeLocal);
             mv.visitInsn(Opcodes.ICONST_2);
             mv.visitInsn(Opcodes.IMUL);
             mv.visitIntInsn(Opcodes.NEWARRAY, Opcodes.T_FLOAT);
-            mv.visitVarInsn(Opcodes.ASTORE, OUT_LOCAL);
+            mv.visitVarInsn(Opcodes.ASTORE, outLocal);
             mv.visitInsn(Opcodes.ICONST_0);
-            mv.visitVarInsn(Opcodes.ISTORE, INDEX_LOCAL);
+            mv.visitVarInsn(Opcodes.ISTORE, indexLocal);
 
             mv.visitLabel(loopStart);
-            mv.visitVarInsn(Opcodes.ILOAD, INDEX_LOCAL);
-            mv.visitVarInsn(Opcodes.ILOAD, SIZE_LOCAL);
+            mv.visitVarInsn(Opcodes.ILOAD, indexLocal);
+            mv.visitVarInsn(Opcodes.ILOAD, sizeLocal);
             mv.visitJumpInsn(Opcodes.IF_ICMPGE, loopEnd);
             mv.visitVarInsn(Opcodes.ALOAD, 1);
-            mv.visitVarInsn(Opcodes.ILOAD, INDEX_LOCAL);
+            mv.visitVarInsn(Opcodes.ILOAD, indexLocal);
             mv.visitMethodInsn(Opcodes.INVOKEINTERFACE, LIST_OWNER, LIST_GET_METHOD, LIST_GET_DESCRIPTOR, true);
             mv.visitTypeInsn(Opcodes.CHECKCAST, WarpDeformEditTarget.GVECTOR2_OWNER);
-            mv.visitVarInsn(Opcodes.ASTORE, PT_LOCAL);
+            mv.visitVarInsn(Opcodes.ASTORE, ptLocal);
 
-            mv.visitVarInsn(Opcodes.ALOAD, OUT_LOCAL);
-            mv.visitVarInsn(Opcodes.ILOAD, INDEX_LOCAL);
+            mv.visitVarInsn(Opcodes.ALOAD, outLocal);
+            mv.visitVarInsn(Opcodes.ILOAD, indexLocal);
             mv.visitInsn(Opcodes.ICONST_2);
             mv.visitInsn(Opcodes.IMUL);
-            mv.visitVarInsn(Opcodes.ALOAD, PT_LOCAL);
+            mv.visitVarInsn(Opcodes.ALOAD, ptLocal);
             mv.visitMethodInsn(
                     Opcodes.INVOKEVIRTUAL, WarpDeformEditTarget.GVECTOR2_OWNER, "getX", FLOAT_GETTER_DESCRIPTOR, false);
             mv.visitInsn(Opcodes.FASTORE);
 
-            mv.visitVarInsn(Opcodes.ALOAD, OUT_LOCAL);
-            mv.visitVarInsn(Opcodes.ILOAD, INDEX_LOCAL);
+            mv.visitVarInsn(Opcodes.ALOAD, outLocal);
+            mv.visitVarInsn(Opcodes.ILOAD, indexLocal);
             mv.visitInsn(Opcodes.ICONST_2);
             mv.visitInsn(Opcodes.IMUL);
             mv.visitInsn(Opcodes.ICONST_1);
             mv.visitInsn(Opcodes.IADD);
-            mv.visitVarInsn(Opcodes.ALOAD, PT_LOCAL);
+            mv.visitVarInsn(Opcodes.ALOAD, ptLocal);
             mv.visitMethodInsn(
                     Opcodes.INVOKEVIRTUAL, WarpDeformEditTarget.GVECTOR2_OWNER, "getY", FLOAT_GETTER_DESCRIPTOR, false);
             mv.visitInsn(Opcodes.FASTORE);
 
-            mv.visitIincInsn(INDEX_LOCAL, 1);
+            mv.visitIincInsn(indexLocal, 1);
             mv.visitJumpInsn(Opcodes.GOTO, loopStart);
 
             mv.visitLabel(loopEnd);
-            mv.visitVarInsn(Opcodes.ALOAD, OUT_LOCAL);
+            mv.visitVarInsn(Opcodes.ALOAD, outLocal);
             mv.visitInsn(Opcodes.ARETURN);
             mv.visitLabel(fallback);
         }
 
         @Override
         public void visitMaxs(final int maxStack, final int maxLocals) {
-            super.visitMaxs(maxStack, Math.max(maxLocals, PT_LOCAL + 1));
+            super.visitMaxs(maxStack, Math.max(maxLocals, locals.maxLocals()));
         }
     }
 
     private static final class ActionLegacyTransformAdapter extends MethodVisitor {
 
-        private static final int SRC_LOCAL = 20;
-        private static final int OUT_LOCAL = 21;
-        private static final int LEN_LOCAL = 22;
-        private static final int INDEX_LOCAL = 23;
+        private final DynamicLocalAllocator locals;
+        private final int srcLocal;
+        private final int outLocal;
+        private final int lenLocal;
+        private final int indexLocal;
 
         private final String owner;
         private final ActionTransformAnchors anchors;
 
         private ActionLegacyTransformAdapter(
-                final MethodVisitor out, final String owner, final ActionTransformAnchors anchors) {
+                final MethodVisitor out,
+                final String owner,
+                final ActionTransformAnchors anchors,
+                final DynamicLocalAllocator locals) {
             super(Opcodes.ASM9, out);
             this.owner = owner;
             this.anchors = anchors;
+            this.locals = locals;
+            this.srcLocal = locals.allocateRef();
+            this.outLocal = locals.allocateRef();
+            this.lenLocal = locals.allocateInt();
+            this.indexLocal = locals.allocateInt();
         }
 
         @Override
@@ -2101,62 +2164,73 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
                     anchors.helperCallDesc(),
                     false);
             mv.visitInsn(Opcodes.DUP);
-            mv.visitVarInsn(Opcodes.ASTORE, SRC_LOCAL);
+            mv.visitVarInsn(Opcodes.ASTORE, srcLocal);
             mv.visitInsn(Opcodes.ARRAYLENGTH);
             mv.visitInsn(Opcodes.DUP);
-            mv.visitVarInsn(Opcodes.ISTORE, LEN_LOCAL);
+            mv.visitVarInsn(Opcodes.ISTORE, lenLocal);
             mv.visitIntInsn(Opcodes.NEWARRAY, Opcodes.T_FLOAT);
-            mv.visitVarInsn(Opcodes.ASTORE, OUT_LOCAL);
+            mv.visitVarInsn(Opcodes.ASTORE, outLocal);
             mv.visitInsn(Opcodes.ICONST_0);
-            mv.visitVarInsn(Opcodes.ISTORE, INDEX_LOCAL);
+            mv.visitVarInsn(Opcodes.ISTORE, indexLocal);
 
             mv.visitLabel(loopStart);
-            mv.visitVarInsn(Opcodes.ILOAD, INDEX_LOCAL);
-            mv.visitVarInsn(Opcodes.ILOAD, LEN_LOCAL);
+            mv.visitVarInsn(Opcodes.ILOAD, indexLocal);
+            mv.visitVarInsn(Opcodes.ILOAD, lenLocal);
             mv.visitJumpInsn(Opcodes.IF_ICMPGE, loopEnd);
-            mv.visitVarInsn(Opcodes.ALOAD, OUT_LOCAL);
-            mv.visitVarInsn(Opcodes.ILOAD, INDEX_LOCAL);
+            mv.visitVarInsn(Opcodes.ALOAD, outLocal);
+            mv.visitVarInsn(Opcodes.ILOAD, indexLocal);
             mv.visitVarInsn(Opcodes.ALOAD, 0);
-            mv.visitVarInsn(Opcodes.ILOAD, INDEX_LOCAL);
-            mv.visitVarInsn(Opcodes.ALOAD, SRC_LOCAL);
-            mv.visitVarInsn(Opcodes.ILOAD, INDEX_LOCAL);
+            mv.visitVarInsn(Opcodes.ILOAD, indexLocal);
+            mv.visitVarInsn(Opcodes.ALOAD, srcLocal);
+            mv.visitVarInsn(Opcodes.ILOAD, indexLocal);
             mv.visitInsn(Opcodes.FALOAD);
             mv.visitVarInsn(Opcodes.ALOAD, 1);
             mv.visitMethodInsn(
                     Opcodes.INVOKESPECIAL, owner, anchors.sampleMethodName(), anchors.sampleMethodDesc(), false);
             mv.visitInsn(Opcodes.FASTORE);
-            mv.visitIincInsn(INDEX_LOCAL, 1);
+            mv.visitIincInsn(indexLocal, 1);
             mv.visitJumpInsn(Opcodes.GOTO, loopStart);
 
             mv.visitLabel(loopEnd);
-            mv.visitVarInsn(Opcodes.ALOAD, OUT_LOCAL);
+            mv.visitVarInsn(Opcodes.ALOAD, outLocal);
             mv.visitInsn(Opcodes.ARETURN);
             mv.visitLabel(fallback);
         }
 
         @Override
         public void visitMaxs(final int maxStack, final int maxLocals) {
-            super.visitMaxs(maxStack, Math.max(maxLocals, INDEX_LOCAL + 1));
+            super.visitMaxs(maxStack, Math.max(maxLocals, locals.maxLocals()));
         }
     }
 
     private static final class ActionOffsetFloatsAdapter extends MethodVisitor {
 
-        private static final int SRC_LOCAL = 20;
-        private static final int LEN_LOCAL = 21;
-        private static final int OUT_LOCAL = 22;
-        private static final int DX_LOCAL = 23;
-        private static final int DY_LOCAL = 24;
-        private static final int INDEX_LOCAL = 25;
+        private final DynamicLocalAllocator locals;
+        private final int srcLocal;
+        private final int lenLocal;
+        private final int outLocal;
+        private final int dxLocal;
+        private final int dyLocal;
+        private final int indexLocal;
 
         private final String owner;
         private final ActionTransformAnchors anchors;
 
         private ActionOffsetFloatsAdapter(
-                final MethodVisitor out, final String owner, final ActionTransformAnchors anchors) {
+                final MethodVisitor out,
+                final String owner,
+                final ActionTransformAnchors anchors,
+                final DynamicLocalAllocator locals) {
             super(Opcodes.ASM9, out);
             this.owner = owner;
             this.anchors = anchors;
+            this.locals = locals;
+            this.srcLocal = locals.allocateRef();
+            this.lenLocal = locals.allocateInt();
+            this.outLocal = locals.allocateRef();
+            this.dxLocal = locals.allocateFloat();
+            this.dyLocal = locals.allocateFloat();
+            this.indexLocal = locals.allocateInt();
         }
 
         @Override
@@ -2178,65 +2252,65 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
                     anchors.offsetGetterDesc(),
                     false);
             mv.visitInsn(Opcodes.DUP);
-            mv.visitVarInsn(Opcodes.ASTORE, SRC_LOCAL);
+            mv.visitVarInsn(Opcodes.ASTORE, srcLocal);
             mv.visitJumpInsn(Opcodes.IFNONNULL, notNull);
             mv.visitInsn(Opcodes.ACONST_NULL);
             mv.visitInsn(Opcodes.ARETURN);
 
             mv.visitLabel(notNull);
-            mv.visitVarInsn(Opcodes.ALOAD, SRC_LOCAL);
+            mv.visitVarInsn(Opcodes.ALOAD, srcLocal);
             mv.visitInsn(Opcodes.ARRAYLENGTH);
-            mv.visitVarInsn(Opcodes.ISTORE, LEN_LOCAL);
-            mv.visitVarInsn(Opcodes.ILOAD, LEN_LOCAL);
+            mv.visitVarInsn(Opcodes.ISTORE, lenLocal);
+            mv.visitVarInsn(Opcodes.ILOAD, lenLocal);
             mv.visitIntInsn(Opcodes.NEWARRAY, Opcodes.T_FLOAT);
-            mv.visitVarInsn(Opcodes.ASTORE, OUT_LOCAL);
-            mv.visitVarInsn(Opcodes.ILOAD, LEN_LOCAL);
+            mv.visitVarInsn(Opcodes.ASTORE, outLocal);
+            mv.visitVarInsn(Opcodes.ILOAD, lenLocal);
             mv.visitJumpInsn(Opcodes.IFEQ, loopEnd);
             mv.visitVarInsn(Opcodes.ALOAD, 1);
             mv.visitMethodInsn(
                     Opcodes.INVOKEVIRTUAL, WarpDeformEditTarget.GVECTOR2_OWNER, "getX", FLOAT_GETTER_DESCRIPTOR, false);
-            mv.visitVarInsn(Opcodes.FSTORE, DX_LOCAL);
+            mv.visitVarInsn(Opcodes.FSTORE, dxLocal);
             mv.visitVarInsn(Opcodes.ALOAD, 1);
             mv.visitMethodInsn(
                     Opcodes.INVOKEVIRTUAL, WarpDeformEditTarget.GVECTOR2_OWNER, "getY", FLOAT_GETTER_DESCRIPTOR, false);
-            mv.visitVarInsn(Opcodes.FSTORE, DY_LOCAL);
+            mv.visitVarInsn(Opcodes.FSTORE, dyLocal);
             mv.visitInsn(Opcodes.ICONST_0);
-            mv.visitVarInsn(Opcodes.ISTORE, INDEX_LOCAL);
+            mv.visitVarInsn(Opcodes.ISTORE, indexLocal);
 
             mv.visitLabel(loopStart);
-            mv.visitVarInsn(Opcodes.ILOAD, INDEX_LOCAL);
-            mv.visitVarInsn(Opcodes.ILOAD, LEN_LOCAL);
+            mv.visitVarInsn(Opcodes.ILOAD, indexLocal);
+            mv.visitVarInsn(Opcodes.ILOAD, lenLocal);
             mv.visitJumpInsn(Opcodes.IF_ICMPGE, loopEnd);
-            mv.visitVarInsn(Opcodes.ALOAD, OUT_LOCAL);
-            mv.visitVarInsn(Opcodes.ILOAD, INDEX_LOCAL);
-            mv.visitVarInsn(Opcodes.ALOAD, SRC_LOCAL);
-            mv.visitVarInsn(Opcodes.ILOAD, INDEX_LOCAL);
+            mv.visitVarInsn(Opcodes.ALOAD, outLocal);
+            mv.visitVarInsn(Opcodes.ILOAD, indexLocal);
+            mv.visitVarInsn(Opcodes.ALOAD, srcLocal);
+            mv.visitVarInsn(Opcodes.ILOAD, indexLocal);
             mv.visitInsn(Opcodes.FALOAD);
-            mv.visitVarInsn(Opcodes.ILOAD, INDEX_LOCAL);
+            mv.visitVarInsn(Opcodes.ILOAD, indexLocal);
             mv.visitInsn(Opcodes.ICONST_1);
             mv.visitInsn(Opcodes.IAND);
             final Label useY = new Label();
             final Label addDone = new Label();
             mv.visitJumpInsn(Opcodes.IFNE, useY);
-            mv.visitVarInsn(Opcodes.FLOAD, DX_LOCAL);
+            mv.visitVarInsn(Opcodes.FLOAD, dxLocal);
             mv.visitJumpInsn(Opcodes.GOTO, addDone);
             mv.visitLabel(useY);
-            mv.visitVarInsn(Opcodes.FLOAD, DY_LOCAL);
+            mv.visitVarInsn(Opcodes.FLOAD, dyLocal);
             mv.visitLabel(addDone);
             mv.visitInsn(Opcodes.FADD);
             mv.visitInsn(Opcodes.FASTORE);
-            mv.visitIincInsn(INDEX_LOCAL, 1);
+            mv.visitIincInsn(indexLocal, 1);
             mv.visitJumpInsn(Opcodes.GOTO, loopStart);
 
             mv.visitLabel(loopEnd);
-            mv.visitVarInsn(Opcodes.ALOAD, OUT_LOCAL);
+            mv.visitVarInsn(Opcodes.ALOAD, outLocal);
             mv.visitInsn(Opcodes.ARETURN);
             mv.visitLabel(fallback);
         }
 
         @Override
         public void visitMaxs(final int maxStack, final int maxLocals) {
-            super.visitMaxs(maxStack, Math.max(maxLocals, INDEX_LOCAL + 1));
+            super.visitMaxs(maxStack, Math.max(maxLocals, locals.maxLocals()));
         }
     }
 }
