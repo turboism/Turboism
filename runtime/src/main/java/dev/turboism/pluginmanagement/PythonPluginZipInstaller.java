@@ -36,7 +36,7 @@ final class PythonPluginZipInstaller {
     private static final int COPY_BUFFER_BYTES = 8192;
     private static final String STAGING_PREFIX = ".py-staging-";
     private static final List<String> README_CANDIDATES =
-            List.of("README_zh.md", "README.md", "readme.md", "README.txt");
+            List.of("README.md", "readme.md", "README.txt");
 
     private PythonPluginZipInstaller() {}
 
@@ -246,8 +246,15 @@ final class PythonPluginZipInstaller {
 
     private static Optional<String> readReadme(final Path pluginDir, final Locale locale) {
         final List<String> candidates = new ArrayList<>();
-        if (locale != null && "zh".equalsIgnoreCase(locale.getLanguage())) {
-            candidates.add("README_zh.md");
+        if (locale != null) {
+            final String language = locale.getLanguage();
+            if ("zh".equalsIgnoreCase(language)) {
+                candidates.add("README_zh.md");
+            } else if ("ja".equalsIgnoreCase(language)) {
+                candidates.add("README_ja.md");
+            } else if ("ko".equalsIgnoreCase(language)) {
+                candidates.add("README_ko.md");
+            }
         }
         candidates.addAll(README_CANDIDATES);
         for (String name : candidates) {

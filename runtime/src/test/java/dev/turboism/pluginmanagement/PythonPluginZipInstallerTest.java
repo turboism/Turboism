@@ -68,6 +68,64 @@ final class PythonPluginZipInstallerTest {
         assertFalse(Files.exists(tempDir.resolve("escaped.py")));
     }
 
+    @Test
+    void selectsLocalizedReadmeByLocaleAndFallsBackToEnglishReadme() throws Exception {
+        final Path pluginsDir = tempDir.resolve("plugins");
+        final Path zipFile = tempDir.resolve("i18n-py-plugin.zip");
+        try (ZipOutputStream zos = new ZipOutputStream(Files.newOutputStream(zipFile), StandardCharsets.UTF_8)) {
+            writeEntry(zos, "i18n-py-plugin/plugin.json", """
+                    {
+                      "schemaVersion": 2,
+                      "id": "dev.turboism.test.i18n-py",
+                      "name": "Localized Python Plugin",
+                      "version": "1.0.0",
+                      "language": "py",
+                      "entry": "main.py"
+                    }
+                    """);
+            writeEntry(zos, "i18n-py-plugin/main.py", "def enable(): pass\n");
+            writeEntry(zos, "i18n-py-plugin/README.md", "# English README\n");
+            writeEntry(zos, "i18n-py-plugin/README_zh.md", "# Chinese README\n");
+            writeEntry(zos, "i18n-py-plugin/README_ja.md", "# Japanese README\n");
+            writeEntry(zos, "i18n-py-plugin/README_ko.md", "# Korean README\n");
+        }
+
+        final PythonPluginZipInstaller.InstallResult result = PythonPluginZipInstaller.installZip(zipFile, pluginsDir);
+        assertTrue(result.accepted(), result.message());
+
+        final Path installedDir = result.installedDir();
+        assertEquals(
+                "# Japanese README\n",
+                PythonPluginZipInstaller.readMetadata(installedDir, Locale.JAPANESE, true)
+                        .orElseThrow()
+                        .readme()
+                        .orElse(""));
+        assertEquals(
+                "# Korean README\n",
+                PythonPluginZipInstaller.readMetadata(installedDir, Locale.KOREAN, true)
+                        .orElseThrow()
+                        .readme()
+                        .orElse(""));
+        assertEquals(
+                "# Chinese README\n",
+                PythonPluginZipInstaller.readMetadata(installedDir, Locale.SIMPLIFIED_CHINESE, true)
+                        .orElseThrow()
+                        .readme()
+                        .orElse(""));
+        assertEquals(
+                "# English README\n",
+                PythonPluginZipInstaller.readMetadata(installedDir, Locale.ENGLISH, true)
+                        .orElseThrow()
+                        .readme()
+                        .orElse(""));
+        assertEquals(
+                "# English README\n",
+                PythonPluginZipInstaller.readMetadata(installedDir, Locale.FRENCH, true)
+                        .orElseThrow()
+                        .readme()
+                        .orElse(""));
+    }
+
     private static void writeEntry(final ZipOutputStream zos, final String name, final String content)
             throws Exception {
         zos.putNextEntry(new ZipEntry(name));
