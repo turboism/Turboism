@@ -3,20 +3,31 @@ package dev.turboism.adapter.cubism.optimization.save;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.io.RandomAccessFile;
+import java.lang.reflect.Field;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Random;
 import java.util.StringJoiner;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.zip.CRC32;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
@@ -24,6 +35,10 @@ import java.util.zip.ZipInputStream;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.Label;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
 
 /**
  * Verifies exact functional parity for primitive array formatting, parallel ZIP construction,
@@ -282,5 +297,421 @@ final class SaveOptimizationParityTest {
         final Path untouched = tempDir.resolve("premul.png");
         assertFalse(ImageSaveFastPngSupport.trySavePng(premul, untouched.toFile(), "png"));
         assertFalse(Files.exists(untouched));
+    }
+
+    @Test
+    void fastPngSupportTriStateStatusIsolatesIoFailuresFromFallback(@TempDir final Path tempDir) {
+        final BufferedImage img = new BufferedImage(32, 32, BufferedImage.TYPE_INT_ARGB);
+        final BufferedImage premul = new BufferedImage(4, 4, BufferedImage.TYPE_INT_ARGB_PRE);
+        final ByteArrayOutputStream okStream = new ByteArrayOutputStream();
+
+        assertEquals(
+                ImageSaveFastPngSupport.RESULT_FALLBACK,
+                ImageSaveFastPngSupport.trySavePngStatus(null, okStream, "png"));
+        assertEquals(
+                ImageSaveFastPngSupport.RESULT_FALLBACK, ImageSaveFastPngSupport.trySavePngStatus(img, null, "png"));
+        assertEquals(
+                ImageSaveFastPngSupport.RESULT_FALLBACK, ImageSaveFastPngSupport.trySavePngStatus(img, okStream, null));
+        assertEquals(
+                ImageSaveFastPngSupport.RESULT_FALLBACK,
+                ImageSaveFastPngSupport.trySavePngStatus(img, okStream, "jpg"));
+        assertEquals(
+                ImageSaveFastPngSupport.RESULT_FALLBACK,
+                ImageSaveFastPngSupport.trySavePngStatus(premul, okStream, "png"));
+        assertEquals(0, okStream.size());
+
+        final FailingMidStreamOutputStream midStreamFail = new FailingMidStreamOutputStream(16);
+        assertEquals(
+                ImageSaveFastPngSupport.RESULT_IO_FAILURE,
+                ImageSaveFastPngSupport.trySavePngStatus(img, midStreamFail, "png"));
+        assertTrue(midStreamFail.bytesWritten() > 0, "Expected partial PNG bytes before simulated I/O error");
+
+        final OutputStream flushFail = new ByteArrayOutputStream() {
+            @Override
+            public void flush() throws IOException {
+                throw new IOException("simulated flush failure");
+            }
+        };
+        assertEquals(
+                ImageSaveFastPngSupport.RESULT_IO_FAILURE,
+                ImageSaveFastPngSupport.trySavePngStatus(img, flushFail, "png"));
+
+        try {
+            ImageSaveFastPngSupport.registerPreparedPngConsumer(out -> {
+                out.write(new byte[] {(byte) 0x89, 'P', 'N', 'G'});
+                throw new IOException("simulated prepared consumer failure");
+            });
+            final ByteArrayOutputStream consumerTarget = new ByteArrayOutputStream();
+            assertEquals(
+                    ImageSaveFastPngSupport.RESULT_IO_FAILURE,
+                    ImageSaveFastPngSupport.trySavePngStatus(img, consumerTarget, "png"));
+            assertEquals(4, consumerTarget.size());
+        } finally {
+            ImageSaveFastPngSupport.registerPreparedPngConsumer(null);
+        }
+
+        assertEquals(
+                ImageSaveFastPngSupport.RESULT_IO_FAILURE,
+                ImageSaveFastPngSupport.trySavePngStatus(img, tempDir.toFile(), "png"));
+    }
+
+    @Test
+    void utImagePngPatcherReturnsFalseWithoutFallbackOnIoFailure(@TempDir final Path tempDir) throws Exception {
+        final Map<String, byte[]> stubs = new HashMap<>();
+        stubs.put("jp/noids/framework/e/c", emptyStubClass("jp/noids/framework/e/c"));
+        final byte[] rawUtImage = syntheticUtImageBytes();
+        final InMemoryClassLoader loader = new InMemoryClassLoader(getClass().getClassLoader(), stubs);
+        final byte[] patchedUtImage = UtImagePngPatcher.tryPatch(UtImagePngPatcher.TARGET, loader, rawUtImage);
+        assertNotNull(patchedUtImage);
+        loader.define(UtImagePngPatcher.TARGET, patchedUtImage);
+
+        final Class<?> utImageClass = loader.loadClass(UtImagePngPatcher.TARGET.replace('/', '.'));
+        final Class<?> paramClass = loader.loadClass("jp.noids.framework.e.c");
+        final Method saveImageExe = utImageClass.getMethod(
+                "saveImage_exe", BufferedImage.class, Object.class, String.class, float.class, paramClass);
+        final Field fallbackCalls = utImageClass.getField("fallbackCalls");
+
+        final BufferedImage img = new BufferedImage(24, 24, BufferedImage.TYPE_INT_ARGB);
+        final ByteArrayOutputStream okOut = new ByteArrayOutputStream();
+        assertTrue((boolean) saveImageExe.invoke(null, img, okOut, "png", 1.0f, null));
+        assertEquals(0, fallbackCalls.getInt(null));
+        assertNotNull(ImageIO.read(new ByteArrayInputStream(okOut.toByteArray())));
+
+        final FailingMidStreamOutputStream failingOut = new FailingMidStreamOutputStream(16);
+        assertFalse((boolean) saveImageExe.invoke(null, img, failingOut, "png", 1.0f, null));
+        assertEquals(0, fallbackCalls.getInt(null), "Stock fallback must not run after mid-stream OutputStream error");
+        assertEquals(16, failingOut.bytesWritten(), "Fallback must not append additional bytes to failing stream");
+
+        assertFalse((boolean) saveImageExe.invoke(null, img, tempDir.toFile(), "png", 1.0f, null));
+        assertEquals(0, fallbackCalls.getInt(null), "Stock fallback must not run after File write I/O error");
+
+        final BufferedImage premul = new BufferedImage(4, 4, BufferedImage.TYPE_INT_ARGB_PRE);
+        assertTrue((boolean) saveImageExe.invoke(null, premul, new ByteArrayOutputStream(), "png", 1.0f, null));
+        assertEquals(1, fallbackCalls.getInt(null));
+
+        assertTrue((boolean) saveImageExe.invoke(null, img, new ByteArrayOutputStream(), "jpg", 1.0f, null));
+        assertEquals(2, fallbackCalls.getInt(null));
+    }
+
+    @Test
+    void streamingXmlArchivePatcherClearsPendingDocumentOnException() throws Exception {
+        StreamingXmlArchiveBridge.clearPendingDocument();
+        final AtomicBoolean pendingSeenBeforeThrow = new AtomicBoolean();
+
+        final Map<String, byte[]> stubs = new HashMap<>();
+        stubs.put("org/jdom/Document", emptyStubClass("org/jdom/Document"));
+        stubs.put("com/live2d/util/aL", syntheticXmlUtilBytes());
+        stubs.put("com/live2d/serialize/CompressOption", emptyStubClass("com/live2d/serialize/CompressOption"));
+        stubs.put("com/live2d/graphics/CWritableImage", emptyStubClass("com/live2d/graphics/CWritableImage"));
+        stubs.put("com/live2d/serialize/XmlWriter", emptyStubClass("com/live2d/serialize/XmlWriter"));
+        stubs.put("kotlin/jvm/functions/Function2", emptyInterfaceStub("kotlin/jvm/functions/Function2"));
+        stubs.put(
+                "com/live2d/serialize/archiver/ArchiveWriter",
+                syntheticArchiveWriterBytes("com/live2d/serialize/archiver/ArchiveWriter"));
+
+        final InMemoryClassLoader loader = new InMemoryClassLoader(getClass().getClassLoader(), stubs);
+        final byte[] rawSerializer = syntheticThrowingSerializeExeBytes();
+        final byte[] patchedSerializer =
+                StreamingXmlArchivePatcher.tryPatch(StreamingXmlArchivePatcher.TARGET, loader, rawSerializer);
+        assertNotNull(patchedSerializer);
+        loader.define(StreamingXmlArchivePatcher.TARGET, patchedSerializer);
+
+        final Class<?> serializerClass = loader.loadClass(StreamingXmlArchivePatcher.TARGET.replace('/', '.'));
+        final Object serializer = serializerClass.getDeclaredConstructor().newInstance();
+        final Method serializeExe = serializerClass.getMethod(
+                "serialize_exe",
+                Object.class,
+                boolean.class,
+                loader.loadClass("com.live2d.serialize.CompressOption"),
+                loader.loadClass("com.live2d.graphics.CWritableImage"),
+                HashMap.class,
+                boolean.class,
+                int.class);
+
+        final Runnable probeBeforeThrow = () -> pendingSeenBeforeThrow.set(readPendingDocumentThreadLocal() != null);
+        final InvocationTargetException thrown = assertThrows(
+                InvocationTargetException.class,
+                () -> serializeExe.invoke(serializer, probeBeforeThrow, true, null, null, null, false, 0));
+        final IllegalStateException cause = assertInstanceOf(IllegalStateException.class, thrown.getCause());
+        assertEquals("simulated xml archive failure", cause.getMessage());
+        assertTrue(
+                pendingSeenBeforeThrow.get(),
+                "Expected captureDocumentForArchive to populate PENDING_DOCUMENT before throwing");
+        assertNull(
+                readPendingDocumentThreadLocal(),
+                "Expected StreamingXmlArchivePatcher catch-all handler to clear PENDING_DOCUMENT on exception");
+    }
+
+    private static Object readPendingDocumentThreadLocal() {
+        try {
+            final Field field = StreamingXmlArchiveBridge.class.getDeclaredField("PENDING_DOCUMENT");
+            field.setAccessible(true);
+            return ((ThreadLocal<?>) field.get(null)).get();
+        } catch (final ReflectiveOperationException failure) {
+            throw new AssertionError("Failed to inspect PENDING_DOCUMENT", failure);
+        }
+    }
+
+    private static byte[] syntheticUtImageBytes() {
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, UtImagePngPatcher.TARGET, null, "java/lang/Object", null);
+        cw.visitField(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "fallbackCalls", "I", null, 0)
+                .visitEnd();
+        final MethodVisitor mv = cw.visitMethod(
+                Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC,
+                "saveImage_exe",
+                OptimizationHostNames.SAVE_IMAGE_EXE_DESC,
+                null,
+                null);
+        mv.visitCode();
+        mv.visitFieldInsn(Opcodes.GETSTATIC, UtImagePngPatcher.TARGET, "fallbackCalls", "I");
+        mv.visitInsn(Opcodes.ICONST_1);
+        mv.visitInsn(Opcodes.IADD);
+        mv.visitFieldInsn(Opcodes.PUTSTATIC, UtImagePngPatcher.TARGET, "fallbackCalls", "I");
+        mv.visitInsn(Opcodes.ICONST_1);
+        mv.visitInsn(Opcodes.IRETURN);
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    private static byte[] syntheticXmlUtilBytes() {
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "com/live2d/util/aL", null, "java/lang/Object", null);
+        cw.visitField(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "a", "Lcom/live2d/util/aL;", null, null)
+                .visitEnd();
+
+        final MethodVisitor clinit = cw.visitMethod(Opcodes.ACC_STATIC, "<clinit>", "()V", null, null);
+        clinit.visitCode();
+        clinit.visitTypeInsn(Opcodes.NEW, "com/live2d/util/aL");
+        clinit.visitInsn(Opcodes.DUP);
+        clinit.visitMethodInsn(Opcodes.INVOKESPECIAL, "com/live2d/util/aL", "<init>", "()V", false);
+        clinit.visitFieldInsn(Opcodes.PUTSTATIC, "com/live2d/util/aL", "a", "Lcom/live2d/util/aL;");
+        clinit.visitInsn(Opcodes.RETURN);
+        clinit.visitMaxs(0, 0);
+        clinit.visitEnd();
+
+        final MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        init.visitCode();
+        init.visitVarInsn(Opcodes.ALOAD, 0);
+        init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        init.visitInsn(Opcodes.RETURN);
+        init.visitMaxs(0, 0);
+        init.visitEnd();
+
+        final MethodVisitor xmlToString = cw.visitMethod(
+                Opcodes.ACC_PUBLIC,
+                OptimizationHostNames.XML_STRING_METHOD_NAME,
+                "(Lorg/jdom/Document;Ljava/lang/String;Z)Ljava/lang/String;",
+                null,
+                null);
+        xmlToString.visitCode();
+        xmlToString.visitLdcInsn("");
+        xmlToString.visitInsn(Opcodes.ARETURN);
+        xmlToString.visitMaxs(0, 0);
+        xmlToString.visitEnd();
+
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    private static byte[] syntheticArchiveWriterBytes(final String internalName) {
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, "java/lang/Object", null);
+        final MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        init.visitCode();
+        init.visitVarInsn(Opcodes.ALOAD, 0);
+        init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        init.visitInsn(Opcodes.RETURN);
+        init.visitMaxs(0, 0);
+        init.visitEnd();
+
+        final MethodVisitor addFileEntry = cw.visitMethod(
+                Opcodes.ACC_PUBLIC,
+                "addFileEntry",
+                "(Ljava/lang/String;Ljava/lang/String;Lcom/live2d/serialize/CompressOption;"
+                        + "Lkotlin/jvm/functions/Function2;)Ljava/lang/String;",
+                null,
+                null);
+        addFileEntry.visitCode();
+        addFileEntry.visitVarInsn(Opcodes.ALOAD, 1);
+        addFileEntry.visitInsn(Opcodes.ARETURN);
+        addFileEntry.visitMaxs(0, 0);
+        addFileEntry.visitEnd();
+
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    private static byte[] syntheticThrowingSerializeExeBytes() {
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, StreamingXmlArchivePatcher.TARGET, null, "java/lang/Object", null);
+
+        final MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        init.visitCode();
+        init.visitVarInsn(Opcodes.ALOAD, 0);
+        init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        init.visitInsn(Opcodes.RETURN);
+        init.visitMaxs(0, 0);
+        init.visitEnd();
+
+        final MethodVisitor exe = cw.visitMethod(
+                Opcodes.ACC_PUBLIC,
+                "serialize_exe",
+                "(Ljava/lang/Object;ZLcom/live2d/serialize/CompressOption;"
+                        + "Lcom/live2d/graphics/CWritableImage;Ljava/util/HashMap;ZI)"
+                        + "Lcom/live2d/serialize/XmlWriter;",
+                null,
+                null);
+        exe.visitCode();
+        exe.visitTypeInsn(Opcodes.NEW, "org/jdom/Document");
+        exe.visitInsn(Opcodes.DUP);
+        exe.visitMethodInsn(Opcodes.INVOKESPECIAL, "org/jdom/Document", "<init>", "()V", false);
+        exe.visitVarInsn(Opcodes.ASTORE, 8);
+
+        exe.visitFieldInsn(Opcodes.GETSTATIC, "com/live2d/util/aL", "a", "Lcom/live2d/util/aL;");
+        exe.visitVarInsn(Opcodes.ALOAD, 8);
+        exe.visitLdcInsn("  ");
+        exe.visitInsn(Opcodes.ICONST_1);
+        exe.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                "com/live2d/util/aL",
+                OptimizationHostNames.XML_STRING_METHOD_NAME,
+                "(Lorg/jdom/Document;Ljava/lang/String;Z)Ljava/lang/String;",
+                false);
+        exe.visitInsn(Opcodes.POP);
+
+        exe.visitFieldInsn(Opcodes.GETSTATIC, "com/live2d/util/aL", "a", "Lcom/live2d/util/aL;");
+        exe.visitVarInsn(Opcodes.ALOAD, 8);
+        exe.visitLdcInsn("  ");
+        exe.visitInsn(Opcodes.ICONST_1);
+        exe.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                "com/live2d/util/aL",
+                OptimizationHostNames.XML_STRING_METHOD_NAME,
+                "(Lorg/jdom/Document;Ljava/lang/String;Z)Ljava/lang/String;",
+                false);
+        exe.visitVarInsn(Opcodes.ASTORE, 9);
+
+        final Label continueToArchive = new Label();
+        exe.visitVarInsn(Opcodes.ILOAD, 2);
+        exe.visitJumpInsn(Opcodes.IFEQ, continueToArchive);
+        exe.visitVarInsn(Opcodes.ALOAD, 1);
+        exe.visitTypeInsn(Opcodes.CHECKCAST, "java/lang/Runnable");
+        exe.visitMethodInsn(Opcodes.INVOKEINTERFACE, "java/lang/Runnable", "run", "()V", true);
+        exe.visitTypeInsn(Opcodes.NEW, "java/lang/IllegalStateException");
+        exe.visitInsn(Opcodes.DUP);
+        exe.visitLdcInsn("simulated xml archive failure");
+        exe.visitMethodInsn(
+                Opcodes.INVOKESPECIAL, "java/lang/IllegalStateException", "<init>", "(Ljava/lang/String;)V", false);
+        exe.visitInsn(Opcodes.ATHROW);
+
+        exe.visitLabel(continueToArchive);
+        exe.visitInsn(Opcodes.ACONST_NULL);
+        exe.visitLdcInsn("main.xml");
+        exe.visitVarInsn(Opcodes.ALOAD, 9);
+        exe.visitVarInsn(Opcodes.ALOAD, 3);
+        exe.visitInsn(Opcodes.ACONST_NULL);
+        exe.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL,
+                "com/live2d/serialize/archiver/ArchiveWriter",
+                "addFileEntry",
+                "(Ljava/lang/String;Ljava/lang/String;Lcom/live2d/serialize/CompressOption;"
+                        + "Lkotlin/jvm/functions/Function2;)Ljava/lang/String;",
+                false);
+        exe.visitInsn(Opcodes.POP);
+        exe.visitInsn(Opcodes.ACONST_NULL);
+        exe.visitInsn(Opcodes.ARETURN);
+        exe.visitMaxs(0, 0);
+        exe.visitEnd();
+
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    private static byte[] emptyStubClass(final String internalName) {
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, "java/lang/Object", null);
+        final MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        init.visitCode();
+        init.visitVarInsn(Opcodes.ALOAD, 0);
+        init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        init.visitInsn(Opcodes.RETURN);
+        init.visitMaxs(0, 0);
+        init.visitEnd();
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    private static byte[] emptyInterfaceStub(final String internalName) {
+        final ClassWriter cw = new ClassWriter(0);
+        cw.visit(
+                Opcodes.V17,
+                Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT | Opcodes.ACC_INTERFACE,
+                internalName,
+                null,
+                "java/lang/Object",
+                null);
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    private static final class FailingMidStreamOutputStream extends OutputStream {
+
+        private final int failAfterBytes;
+        private int written;
+
+        private FailingMidStreamOutputStream(final int failAfterBytes) {
+            this.failAfterBytes = failAfterBytes;
+        }
+
+        private int bytesWritten() {
+            return this.written;
+        }
+
+        @Override
+        public void write(final int b) throws IOException {
+            if (this.written >= this.failAfterBytes) {
+                throw new IOException("simulated mid-stream write failure");
+            }
+            this.written++;
+        }
+
+        @Override
+        public void write(final byte[] bytes, final int off, final int len) throws IOException {
+            final int remaining = this.failAfterBytes - this.written;
+            if (remaining <= 0) {
+                throw new IOException("simulated mid-stream write failure");
+            }
+            if (len > remaining) {
+                this.written += remaining;
+                throw new IOException("simulated mid-stream write failure");
+            }
+            this.written += len;
+        }
+    }
+
+    private static final class InMemoryClassLoader extends ClassLoader {
+
+        private final Map<String, byte[]> classes;
+
+        private InMemoryClassLoader(final ClassLoader parent, final Map<String, byte[]> classes) {
+            super(parent);
+            this.classes = new HashMap<>(classes);
+        }
+
+        private void define(final String internalName, final byte[] bytes) {
+            this.classes.put(internalName, bytes);
+        }
+
+        @Override
+        protected Class<?> findClass(final String name) throws ClassNotFoundException {
+            final byte[] bytes = this.classes.get(name.replace('.', '/'));
+            if (bytes == null) {
+                throw new ClassNotFoundException(name);
+            }
+            return defineClass(name, bytes, 0, bytes.length);
+        }
     }
 }
