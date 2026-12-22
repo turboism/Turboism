@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.shader;
 
+import dev.turboism.adapter.cubism.optimization.LoadedClassIndex;
 import java.lang.instrument.Instrumentation;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
@@ -60,11 +61,10 @@ public final class VerifiedShaderUniformInstaller {
         ShaderUniformTransformer transformer = new ShaderUniformTransformer(diagnostic);
         boolean registered = false;
         try {
-            for (Class<?> loaded : instrumentation.getAllLoadedClasses()) {
-                if (loaded.getName().equals(ShaderUniformTransformer.OWNER.replace('/', '.'))) {
-                    OWNED.set(false);
-                    return null;
-                }
+            if (LoadedClassIndex.snapshot(instrumentation)
+                    .containsName(ShaderUniformTransformer.OWNER.replace('/', '.'))) {
+                OWNED.set(false);
+                return null;
             }
             instrumentation.addTransformer(transformer, false);
             registered = true;

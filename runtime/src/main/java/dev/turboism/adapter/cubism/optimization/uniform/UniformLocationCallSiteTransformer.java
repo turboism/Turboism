@@ -37,6 +37,8 @@ import org.objectweb.asm.Opcodes;
  * one native query remain. Any other body fails closed.</p>
  */
 public final class UniformLocationCallSiteTransformer implements ClassFileTransformer {
+
+    private static final String CONTRACT_ID = "uniform-location-call-site";
     /** Typed {@code (Object,int,String)int} lookup; values below minus one mean miss. */
     public static final String LOOKUP_PROPERTY = "turboism.uniform-location.lookup";
     /** Typed {@code (Object,int,String,int)void} native-result observation. */
@@ -88,7 +90,7 @@ public final class UniformLocationCallSiteTransformer implements ClassFileTransf
         this.artifact =
                 Objects.requireNonNull(artifact, "artifact").toAbsolutePath().normalize();
         Objects.requireNonNull(reference, "reference");
-        shape = ReviewedMethodShape.read(reference, OWNER, METHOD, DESCRIPTOR);
+        shape = ReviewedMethodShape.resolveExpected(CONTRACT_ID, "default", reference, OWNER, METHOD, DESCRIPTOR);
         if (shape == null) throw new IllegalArgumentException("reviewed shader method absent");
         int[] inspected = {-1, 0};
         new ClassReader(reference)
@@ -169,7 +171,8 @@ public final class UniformLocationCallSiteTransformer implements ClassFileTransf
                 failure = "shader query source mismatch";
                 return null;
             }
-            List<String> observed = ReviewedMethodShape.read(bytes, OWNER, METHOD, DESCRIPTOR);
+            List<String> observed =
+                    ReviewedMethodShape.readObserved(CONTRACT_ID, "default", bytes, OWNER, METHOD, DESCRIPTOR);
             final List<String> composedExpected = composedShape;
             final ComposedSeam seam = composedSeam;
             final boolean composed;

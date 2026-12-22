@@ -23,6 +23,8 @@ import org.objectweb.asm.Opcodes;
  * matrix is shared across invocations; original traversal and arithmetic order remain intact.
  */
 public final class MatrixScratchTransformer implements ClassFileTransformer {
+
+    private static final String CONTRACT_ID = "matrix-scratch";
     /** Candidate opt-in property; absent means the original allocation path. */
     public static final String ENABLE_PROPERTY = "turboism.optimization.matrixScratch";
     /** Installer-owned AtomicBoolean; a user request alone never admits reuse. */
@@ -85,7 +87,7 @@ public final class MatrixScratchTransformer implements ClassFileTransformer {
     public MatrixScratchTransformer(ClassLoader loader, Path artifact, byte[] reference) {
         this.loader = Objects.requireNonNull(loader);
         this.artifact = Objects.requireNonNull(artifact).toAbsolutePath().normalize();
-        shape = ReviewedMethodShape.read(reference, OWNER, METHOD, DESCRIPTOR);
+        shape = ReviewedMethodShape.resolveExpected(CONTRACT_ID, "default", reference, OWNER, METHOD, DESCRIPTOR);
         if (shape == null) throw new IllegalArgumentException(REJECT_ABSENT_MESSAGE);
         int[] inspection = {-1, 0};
         new ClassReader(reference)
@@ -137,7 +139,8 @@ public final class MatrixScratchTransformer implements ClassFileTransformer {
                 failure = REJECT_SOURCE_MESSAGE;
                 return null;
             }
-            if (!shape.equals(ReviewedMethodShape.read(bytes, OWNER, METHOD, DESCRIPTOR))) {
+            if (!shape.equals(
+                    ReviewedMethodShape.readObserved(CONTRACT_ID, "default", bytes, OWNER, METHOD, DESCRIPTOR))) {
                 failure = REJECT_CHANGED_MESSAGE;
                 return null;
             }

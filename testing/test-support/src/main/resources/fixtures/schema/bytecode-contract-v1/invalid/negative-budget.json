@@ -1,0 +1,16 @@
+{
+  "format": "turboism.bytecode.contract",
+  "schemaVersion": 1,
+  "contractId": "sample-render-pass",
+  "status": "VERIFIED",
+  "cubismVersion": "5.3.02",
+  "methods": {
+    "renderPass": {
+      "method": "a",
+      "descriptor": "()V",
+      "scratchSlots": {
+        "budget": -1
+      }
+    }
+  }
+}

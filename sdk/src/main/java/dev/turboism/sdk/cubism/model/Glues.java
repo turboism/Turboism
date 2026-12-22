@@ -16,6 +16,25 @@ public interface Glues {
     Glue find(GlueId id);
 
     /**
+     * Deletes {@code glue} from the model inside the native Undo envelope.
+     *
+     * @throws UnsupportedOperationException when Glue deletion is unavailable on this host
+     */
+    default void remove(final Glue glue) {
+        throw new UnsupportedOperationException("Glue deletion is unavailable.");
+    }
+
+    /**
+     * Deletes the Glue identified by {@code id} from the model inside the native Undo envelope.
+     *
+     * @throws NoSuchElementException when the ID is absent
+     * @throws UnsupportedOperationException when Glue deletion is unavailable on this host
+     */
+    default void remove(final GlueId id) {
+        throw new UnsupportedOperationException("Glue deletion is unavailable.");
+    }
+
+    /**
      * Returns the exact Cubism Editor version of the verified Glue provider.
      *
      * <p>Core-only or otherwise unversioned providers return empty. Callers must compare the

@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.atlas.image;
 
+import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import java.util.LinkedHashMap;
@@ -183,80 +184,79 @@ public final class AtlasTileBboxPatcher {
      *                          the patched class's loader
      */
     public static byte[] patch(final byte[] original, final String ownerInternalName) throws NotApplicable {
-        final Map<String, Integer> anchors = scan(original);
+        final ClassReader reader = HostClassWriters.newClassReader(original);
+        final Map<String, Integer> anchors = scan(reader);
         if (!shapeOk(anchors)) {
             throw new NotApplicable("anchor mismatch: " + anchors);
         }
-        return rewrite(original, ownerInternalName);
+        return rewrite(reader, ownerInternalName);
     }
 
     /** Runs only the shape gate; the counts are returned for diagnostics. */
     public static Anchors inspect(final byte[] original) {
-        return new Anchors(scan(original));
+        return new Anchors(scan(HostClassWriters.newClassReader(original)));
     }
 
-    private static Map<String, Integer> scan(final byte[] original) {
+    private static Map<String, Integer> scan(final ClassReader reader) {
         final Map<String, Integer> anchors = new LinkedHashMap<>();
-        new ClassReader(original)
-                .accept(
-                        new ClassVisitor(Opcodes.ASM9) {
+        reader.accept(
+                new ClassVisitor(Opcodes.ASM9) {
+                    @Override
+                    public MethodVisitor visitMethod(
+                            final int access,
+                            final String name,
+                            final String descriptor,
+                            final String signature,
+                            final String[] exceptions) {
+                        if (!METHOD_NAME.equals(name)
+                                || !METHOD_DESC.equals(descriptor)
+                                || (access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0) {
+                            return null;
+                        }
+                        anchors.merge("method", 1, Integer::sum);
+                        return new MethodVisitor(Opcodes.ASM9) {
                             @Override
-                            public MethodVisitor visitMethod(
-                                    final int access,
-                                    final String name,
-                                    final String descriptor,
-                                    final String signature,
-                                    final String[] exceptions) {
-                                if (!METHOD_NAME.equals(name)
-                                        || !METHOD_DESC.equals(descriptor)
-                                        || (access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0) {
-                                    return null;
-                                }
-                                anchors.merge("method", 1, Integer::sum);
-                                return new MethodVisitor(Opcodes.ASM9) {
-                                    @Override
-                                    public void visitMethodInsn(
-                                            final int opcode,
-                                            final String owner,
-                                            final String nm,
-                                            final String desc,
-                                            final boolean isInterface) {
-                                        // The host helper names come from the reviewed
-                                        // table, so they are not compile-time constants.
-                                        final String callSite = owner + CALL_SEPARATOR + nm;
-                                        if (POOL_GET_CALL.equals(callSite)) {
-                                            anchors.merge("pool.get", 1, Integer::sum);
-                                        } else if (POOL_RELEASE_CALL.equals(callSite)) {
-                                            anchors.merge("pool.release", 1, Integer::sum);
-                                        } else if (EDGE_FILL_CALL.equals(callSite)) {
-                                            anchors.merge("h.edgefill", 1, Integer::sum);
-                                        } else if (HINTS_QUALITY_CALL.equals(callSite)) {
-                                            anchors.merge("i.a", 1, Integer::sum);
-                                        } else if (HINTS_SPEED_CALL.equals(callSite)) {
-                                            anchors.merge("i.b", 1, Integer::sum);
-                                        } else if (HINTS_MASK_CALL.equals(callSite)) {
-                                            anchors.merge("i.c", 1, Integer::sum);
-                                        } else if (DRAW_IMAGE_CALL.equals(callSite)) {
-                                            anchors.merge("drawImage", 1, Integer::sum);
-                                        } else if (ARRAYS_FILL_CALL.equals(callSite)) {
-                                            anchors.merge("arraysFill", 1, Integer::sum);
-                                        } else if (RASTER_INT_CALL.equals(callSite)) {
-                                            anchors.merge("f.c", 1, Integer::sum);
-                                        } else if (RASTER_BYTE_CALL.equals(callSite)) {
-                                            anchors.merge("f.f", 1, Integer::sum);
-                                        } else if (RASTER_COPY_CALL.equals(callSite)
-                                                || RASTER_FILL_CALL.equals(callSite)) {
-                                            if (desc.equals(RASTER_COPY_DESC)) {
-                                                anchors.merge("f.copy", 1, Integer::sum);
-                                            } else if (desc.equals(RASTER_FILL_DESC)) {
-                                                anchors.merge("f.fill", 1, Integer::sum);
-                                            }
-                                        }
+                            public void visitMethodInsn(
+                                    final int opcode,
+                                    final String owner,
+                                    final String nm,
+                                    final String desc,
+                                    final boolean isInterface) {
+                                // The host helper names come from the reviewed
+                                // table, so they are not compile-time constants.
+                                final String callSite = owner + CALL_SEPARATOR + nm;
+                                if (POOL_GET_CALL.equals(callSite)) {
+                                    anchors.merge("pool.get", 1, Integer::sum);
+                                } else if (POOL_RELEASE_CALL.equals(callSite)) {
+                                    anchors.merge("pool.release", 1, Integer::sum);
+                                } else if (EDGE_FILL_CALL.equals(callSite)) {
+                                    anchors.merge("h.edgefill", 1, Integer::sum);
+                                } else if (HINTS_QUALITY_CALL.equals(callSite)) {
+                                    anchors.merge("i.a", 1, Integer::sum);
+                                } else if (HINTS_SPEED_CALL.equals(callSite)) {
+                                    anchors.merge("i.b", 1, Integer::sum);
+                                } else if (HINTS_MASK_CALL.equals(callSite)) {
+                                    anchors.merge("i.c", 1, Integer::sum);
+                                } else if (DRAW_IMAGE_CALL.equals(callSite)) {
+                                    anchors.merge("drawImage", 1, Integer::sum);
+                                } else if (ARRAYS_FILL_CALL.equals(callSite)) {
+                                    anchors.merge("arraysFill", 1, Integer::sum);
+                                } else if (RASTER_INT_CALL.equals(callSite)) {
+                                    anchors.merge("f.c", 1, Integer::sum);
+                                } else if (RASTER_BYTE_CALL.equals(callSite)) {
+                                    anchors.merge("f.f", 1, Integer::sum);
+                                } else if (RASTER_COPY_CALL.equals(callSite) || RASTER_FILL_CALL.equals(callSite)) {
+                                    if (desc.equals(RASTER_COPY_DESC)) {
+                                        anchors.merge("f.copy", 1, Integer::sum);
+                                    } else if (desc.equals(RASTER_FILL_DESC)) {
+                                        anchors.merge("f.fill", 1, Integer::sum);
                                     }
-                                };
+                                }
                             }
-                        },
-                        ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+                        };
+                    }
+                },
+                ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
         return anchors;
     }
 
@@ -276,56 +276,55 @@ public final class AtlasTileBboxPatcher {
                 && a.getOrDefault("arraysFill", 0) == 2;
     }
 
-    private static byte[] rewrite(final byte[] original, final String ownerInternalName) {
-        final ClassWriter writer = new ClassWriter(new ClassReader(original), ClassWriter.COMPUTE_MAXS);
-        new ClassReader(original)
-                .accept(
-                        new ClassVisitor(Opcodes.ASM9, writer) {
+    private static byte[] rewrite(final ClassReader reader, final String ownerInternalName) {
+        final ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
+        reader.accept(
+                new ClassVisitor(Opcodes.ASM9, writer) {
+                    @Override
+                    public MethodVisitor visitMethod(
+                            final int access,
+                            final String name,
+                            final String descriptor,
+                            final String signature,
+                            final String[] exceptions) {
+                        final MethodVisitor delegate =
+                                super.visitMethod(access, name, descriptor, signature, exceptions);
+                        if (!METHOD_NAME.equals(name)
+                                || !METHOD_DESC.equals(descriptor)
+                                || (access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0) {
+                            return delegate;
+                        }
+                        // Swallow the entire original body (instructions, frames, try/catch,
+                        // locals); emit only the delegate call. Forward visitMaxs/visitEnd
+                        // so the writer finalizes the method correctly.
+                        return new MethodVisitor(Opcodes.ASM9) {
                             @Override
-                            public MethodVisitor visitMethod(
-                                    final int access,
-                                    final String name,
-                                    final String descriptor,
-                                    final String signature,
-                                    final String[] exceptions) {
-                                final MethodVisitor delegate =
-                                        super.visitMethod(access, name, descriptor, signature, exceptions);
-                                if (!METHOD_NAME.equals(name)
-                                        || !METHOD_DESC.equals(descriptor)
-                                        || (access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0) {
-                                    return delegate;
-                                }
-                                // Swallow the entire original body (instructions, frames, try/catch,
-                                // locals); emit only the delegate call. Forward visitMaxs/visitEnd
-                                // so the writer finalizes the method correctly.
-                                return new MethodVisitor(Opcodes.ASM9) {
-                                    @Override
-                                    public void visitCode() {
-                                        delegate.visitCode();
-                                        delegate.visitLdcInsn(Type.getObjectType(ownerInternalName));
-                                        delegate.visitVarInsn(Opcodes.ALOAD, 1);
-                                        delegate.visitVarInsn(Opcodes.ALOAD, 2);
-                                        delegate.visitVarInsn(Opcodes.ALOAD, 3);
-                                        delegate.visitVarInsn(Opcodes.ILOAD, 4);
-                                        delegate.visitVarInsn(Opcodes.ILOAD, 5);
-                                        delegate.visitMethodInsn(
-                                                Opcodes.INVOKESTATIC, DELEGATE, DELEGATE_METHOD, DELEGATE_DESC, false);
-                                        delegate.visitInsn(Opcodes.RETURN);
-                                    }
-
-                                    @Override
-                                    public void visitMaxs(final int maxStack, final int maxLocals) {
-                                        delegate.visitMaxs(maxStack, maxLocals);
-                                    }
-
-                                    @Override
-                                    public void visitEnd() {
-                                        delegate.visitEnd();
-                                    }
-                                };
+                            public void visitCode() {
+                                delegate.visitCode();
+                                delegate.visitLdcInsn(Type.getObjectType(ownerInternalName));
+                                delegate.visitVarInsn(Opcodes.ALOAD, 1);
+                                delegate.visitVarInsn(Opcodes.ALOAD, 2);
+                                delegate.visitVarInsn(Opcodes.ALOAD, 3);
+                                delegate.visitVarInsn(Opcodes.ILOAD, 4);
+                                delegate.visitVarInsn(Opcodes.ILOAD, 5);
+                                delegate.visitMethodInsn(
+                                        Opcodes.INVOKESTATIC, DELEGATE, DELEGATE_METHOD, DELEGATE_DESC, false);
+                                delegate.visitInsn(Opcodes.RETURN);
                             }
-                        },
-                        ClassReader.SKIP_DEBUG);
+
+                            @Override
+                            public void visitMaxs(final int maxStack, final int maxLocals) {
+                                delegate.visitMaxs(maxStack, maxLocals);
+                            }
+
+                            @Override
+                            public void visitEnd() {
+                                delegate.visitEnd();
+                            }
+                        };
+                    }
+                },
+                ClassReader.SKIP_DEBUG);
         return writer.toByteArray();
     }
 }

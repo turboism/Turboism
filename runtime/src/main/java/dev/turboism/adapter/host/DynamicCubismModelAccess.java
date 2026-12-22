@@ -378,16 +378,18 @@ final class DynamicCubismModelAccess
     }
 
     Deformer unwrapDeformer(final long expectedGeneration, final Deformer value) {
-        if (value instanceof SessionDeformer wrapped && wrapped.generation == expectedGeneration) {
-            return wrapped.delegate;
-        }
-        if (value instanceof SessionWarpDeformer wrapped && wrapped.generation == expectedGeneration) {
-            return wrapped.delegate;
-        }
-        if (value instanceof SessionRotationDeformer wrapped && wrapped.generation == expectedGeneration) {
+        if (value instanceof AbstractSessionDeformer<?> wrapped && wrapped.generation == expectedGeneration) {
             return wrapped.delegate;
         }
         throw staleFailure();
+    }
+
+    dev.turboism.sdk.cubism.model.Glue unwrapGlue(
+            final long expectedGeneration, final dev.turboism.sdk.cubism.model.Glue value) {
+        if (!(value instanceof SessionGlue wrapped) || wrapped.generation != expectedGeneration) {
+            throw staleFailure();
+        }
+        return wrapped.delegate;
     }
 
     private dev.turboism.adapter.host.RuntimeModelAppearanceAccess appearanceAccess() {

@@ -8,5 +8,6 @@ public enum ModelObjectKind {
     PART,
     ART_MESH,
     WARP_DEFORMER,
-    ROTATION_DEFORMER
+    ROTATION_DEFORMER,
+    GLUE
 }

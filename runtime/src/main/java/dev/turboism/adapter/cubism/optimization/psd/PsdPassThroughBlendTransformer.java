@@ -29,6 +29,8 @@ import org.objectweb.asm.Opcodes;
  * {@code CBlend_PassThrough} without mutating shared map state.</p>
  */
 public final class PsdPassThroughBlendTransformer implements ClassFileTransformer {
+
+    private static final String CONTRACT_ID = "psd-pass-through-blend";
     /** Exact host class carrying the PSD blend lookup companion method. */
     public static final String OWNER = OptimizationHostNames.PSD_PASS_THROUGH_BLEND_OWNER;
     /** Exact reviewed lookup method name. */
@@ -71,7 +73,7 @@ public final class PsdPassThroughBlendTransformer implements ClassFileTransforme
         this.loader = Objects.requireNonNull(loader, "loader");
         this.artifact =
                 Objects.requireNonNull(artifact, "artifact").toAbsolutePath().normalize();
-        this.shape = ReviewedMethodShape.read(reference, OWNER, METHOD, DESCRIPTOR);
+        this.shape = ReviewedMethodShape.resolveExpected(CONTRACT_ID, "default", reference, OWNER, METHOD, DESCRIPTOR);
         if (shape == null) {
             throw new IllegalArgumentException("reviewed PSD blend lookup method absent");
         }
@@ -109,7 +111,8 @@ public final class PsdPassThroughBlendTransformer implements ClassFileTransforme
                 failure = "psd blend source mismatch";
                 return null;
             }
-            if (!shape.equals(ReviewedMethodShape.read(bytes, OWNER, METHOD, DESCRIPTOR))) {
+            if (!shape.equals(
+                    ReviewedMethodShape.readObserved(CONTRACT_ID, "default", bytes, OWNER, METHOD, DESCRIPTOR))) {
                 failure = "psd blend lookup method changed";
                 return null;
             }

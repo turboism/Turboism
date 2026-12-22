@@ -40,19 +40,17 @@ ENUM_TAIL = """
 MENU_BODY = """    %s(ReviewedVersions.since("5.0.00")),
     %s_OTHER(ReviewedVersions.since("5.0.00"));"""
 
-FILE_BODY = """    OPEN(UserFileMode.READ, ReviewedVersions.since("5.0.00")),
-    SAVE_AS(UserFileMode.WRITE, ReviewedVersions.since("5.0.00")),
-    EXPORT_MOTION(UserFileMode.WRITE, Set.of());"""
+FILE_BODY = ",\n".join(
+    [
+        f'    {name}(UserFileMode.READ, ReviewedVersions.since("5.0.00"))'
+        if name == "OPEN"
+        else f'    {name}(UserFileMode.WRITE, ReviewedVersions.since("5.0.00"))'
+        for name in GEN.FILE_COMMAND_ALIASES
+    ]
+    + ["    UNIMPLEMENTED_FILE_COMMAND(UserFileMode.WRITE, Set.of())"]
+) + ";"
 
-FILE_ALIASES = (
-    "cubism.editor-command.file.app-controller.instance",
-    "cubism.editor-command.file.open-model",
-    "cubism.editor-command.canvas.current-view-context",
-    "cubism.editor-command.file.scene-content",
-    "cubism.editor-command.file.scene-document",
-    "cubism.editor-command.file.save-model",
-    "cubism.editor-command.file.save-scene",
-)
+FILE_ALIASES = tuple(sorted({alias for aliases in GEN.FILE_COMMAND_ALIASES.values() for alias in aliases}))
 
 
 def record(spans: dict[str, str]) -> dict:
@@ -151,12 +149,12 @@ class GenerateCommandTablesTest(unittest.TestCase):
             "sdk/src/main/java/dev/turboism/sdk/cubism/command/EditorFileCommand.java"]
         self.assertIn('OPEN(UserFileMode.READ, ReviewedVersions.since("5.0.00"))', rendered)
         self.assertIn('SAVE_AS(UserFileMode.WRITE, ReviewedVersions.since("5.1.00"))', rendered)
-        self.assertIn("EXPORT_MOTION(UserFileMode.WRITE, Set.of())", rendered)
+        self.assertIn("UNIMPLEMENTED_FILE_COMMAND(UserFileMode.WRITE, Set.of())", rendered)
 
     def test_file_command_without_a_replayed_selector_advertises_nothing(self) -> None:
         rendered = self.fixture.render()[
             "sdk/src/main/java/dev/turboism/sdk/cubism/command/EditorFileCommand.java"]
-        self.assertIn("EXPORT_MOTION(UserFileMode.WRITE, Set.of())", rendered)
+        self.assertIn("UNIMPLEMENTED_FILE_COMMAND(UserFileMode.WRITE, Set.of())", rendered)
 
     def test_unreviewed_absence_fails_closed(self) -> None:
         self.fixture.write_boundaries(boundaries({"COPY": ["5.9.09"]}))
