@@ -99,7 +99,7 @@ public final class PythonHostManager implements AutoCloseable {
     private final ObjectHandleRegistry handles = new ObjectHandleRegistry();
     private final Map<String, ActiveExecution> executions = new ConcurrentHashMap<>();
     private final Map<String, WorkerSession> pendingCancels = new ConcurrentHashMap<>();
-    private final Map<Long, CompletableFuture<Void>> pendingLifecycleCalls = new ConcurrentHashMap<>();
+    private final Map<Long, CompletableFuture<Map<?, ?>>> pendingLifecycleCalls = new ConcurrentHashMap<>();
     private final AtomicLong lifecycleReqCounter = new AtomicLong(1L);
     private final Map<Long, PendingCallback> pendingCallbacks = new ConcurrentHashMap<>();
     private final AtomicLong callbackReqCounter = new AtomicLong(1L);
@@ -339,7 +339,6 @@ public final class PythonHostManager implements AutoCloseable {
             sessionsByContextHandle.remove(ctxHandle);
         });
 
-        final PluginSession session = new PluginSession(pluginKey, ownerId, ctxHandle, worker);
         final Map<String, Object> frame = new LinkedHashMap<>();
         frame.put("t", "PL_INIT");
         frame.put("pluginKey", pluginKey);
@@ -348,8 +347,39 @@ public final class PythonHostManager implements AutoCloseable {
         frame.put("symbol", entrySymbol != null ? entrySymbol : "");
         frame.put("ctx", ctxHandle);
         frame.put("perms", List.copyOf(permissions));
-        sendLifecycleCall(worker, frame);
-        return session;
+        final Map<?, ?> initResponse = sendLifecycleCall(worker, frame);
+        final Map<String, Integer> declaredHooks = parseDeclaredHooks(initResponse);
+        final Set<String> subscribedEvents = parseSubscribedEvents(initResponse);
+        return new PluginSession(
+                pluginKey, ownerId, ctxHandle, worker, gatewaySession, declaredHooks, subscribedEvents);
+    }
+
+    private static Map<String, Integer> parseDeclaredHooks(final Map<?, ?> response) {
+        if (response == null || !(response.get("hooks") instanceof Map<?, ?> rawHooks) || rawHooks.isEmpty()) {
+            return Map.of();
+        }
+        final Map<String, Integer> hooks = new LinkedHashMap<>(rawHooks.size() * 2);
+        for (Map.Entry<?, ?> entry : rawHooks.entrySet()) {
+            if (entry.getKey() != null && entry.getValue() instanceof Number cid) {
+                hooks.put(String.valueOf(entry.getKey()), cid.intValue());
+            }
+        }
+        return Map.copyOf(hooks);
+    }
+
+    private static Set<String> parseSubscribedEvents(final Map<?, ?> response) {
+        if (response == null
+                || !(response.get("subscribedEvents") instanceof List<?> rawEvents)
+                || rawEvents.isEmpty()) {
+            return Set.of();
+        }
+        final Set<String> events = new java.util.LinkedHashSet<>(rawEvents.size() * 2);
+        for (Object item : rawEvents) {
+            if (item != null) {
+                events.add(String.valueOf(item));
+            }
+        }
+        return Set.copyOf(events);
     }
 
     /** Invokes {@code enable()} on a previously initialized full-lifecycle Python plugin. */
@@ -385,14 +415,14 @@ public final class PythonHostManager implements AutoCloseable {
         sendLifecycleCall(session.worker, frame);
     }
 
-    private void sendLifecycleCall(final WorkerSession worker, final Map<String, Object> frame) throws Exception {
+    private Map<?, ?> sendLifecycleCall(final WorkerSession worker, final Map<String, Object> frame) throws Exception {
         final long reqId = lifecycleReqCounter.getAndIncrement();
         frame.put("id", reqId);
-        final CompletableFuture<Void> future = new CompletableFuture<>();
+        final CompletableFuture<Map<?, ?>> future = new CompletableFuture<>();
         pendingLifecycleCalls.put(reqId, future);
         try {
             worker.sendFrame(frame);
-            future.get(PLUGIN_LIFECYCLE_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
+            return future.get(PLUGIN_LIFECYCLE_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
         } catch (java.util.concurrent.ExecutionException wrapped) {
             final Throwable cause = wrapped.getCause();
             if (cause instanceof Exception ex) {
@@ -410,13 +440,25 @@ public final class PythonHostManager implements AutoCloseable {
         private final String ownerId;
         private final long ctxHandle;
         private final WorkerSession worker;
+        private final PythonSdkGatewaySession gatewaySession;
+        private final Map<String, Integer> declaredHookCallbacks;
+        private final Set<String> subscribedEventTypes;
 
         private PluginSession(
-                final String pluginKey, final String ownerId, final long ctxHandle, final WorkerSession worker) {
+                final String pluginKey,
+                final String ownerId,
+                final long ctxHandle,
+                final WorkerSession worker,
+                final PythonSdkGatewaySession gatewaySession,
+                final Map<String, Integer> declaredHookCallbacks,
+                final Set<String> subscribedEventTypes) {
             this.pluginKey = pluginKey;
             this.ownerId = ownerId;
             this.ctxHandle = ctxHandle;
             this.worker = worker;
+            this.gatewaySession = gatewaySession;
+            this.declaredHookCallbacks = declaredHookCallbacks;
+            this.subscribedEventTypes = subscribedEventTypes;
         }
 
         /** Returns the handle-registry owner bucket identifier for this plugin session. */
@@ -427,6 +469,33 @@ public final class PythonHostManager implements AutoCloseable {
         /** Returns the root {@code PluginContext} handle identifier bound to this plugin session. */
         public long contextHandleId() {
             return ctxHandle;
+        }
+
+        /**
+         * Returns the gateway session bound to this Python plugin.
+         *
+         * @return bound gateway session
+         */
+        public PythonSdkGatewaySession gatewaySession() {
+            return gatewaySession;
+        }
+
+        /**
+         * Returns the map of declared Java {@code CubismPlugin} hook method names to Python callback IDs.
+         *
+         * @return immutable map from Java hook method name to Python callback ID
+         */
+        public Map<String, Integer> declaredHookCallbacks() {
+            return declaredHookCallbacks;
+        }
+
+        /**
+         * Returns the binary event type names declared via {@code @subscribe_event} on this plugin.
+         *
+         * @return immutable set of subscribed event binary type names
+         */
+        public Set<String> subscribedEventTypes() {
+            return subscribedEventTypes;
         }
     }
 
@@ -768,12 +837,12 @@ public final class PythonHostManager implements AutoCloseable {
         final String type = String.valueOf(frame.get("t"));
         if ("PL_RES".equals(type)) {
             final long reqId = ((Number) frame.get("id")).longValue();
-            final CompletableFuture<Void> pending = pendingLifecycleCalls.remove(reqId);
+            final CompletableFuture<Map<?, ?>> pending = pendingLifecycleCalls.remove(reqId);
             if (pending == null) {
                 return;
             }
             if (Boolean.TRUE.equals(frame.get("ok"))) {
-                pending.complete(null);
+                pending.complete(frame);
             } else {
                 final String code =
                         frame.get("code") != null ? String.valueOf(frame.get("code")) : "PYTHON_PLUGIN_FAILED";
@@ -978,7 +1047,7 @@ public final class PythonHostManager implements AutoCloseable {
                                 new IOException("Companion Python worker process exited during synchronous callback."));
             }
         }
-        for (Map.Entry<Long, CompletableFuture<Void>> entry : pendingLifecycleCalls.entrySet()) {
+        for (Map.Entry<Long, CompletableFuture<Map<?, ?>>> entry : pendingLifecycleCalls.entrySet()) {
             if (pendingLifecycleCalls.remove(entry.getKey(), entry.getValue())) {
                 entry.getValue()
                         .completeExceptionally(new IOException(
@@ -1182,7 +1251,16 @@ public final class PythonHostManager implements AutoCloseable {
             @Override
             public void sendAsyncCallback(
                     final int callbackId, final long rootContextHandleId, final List<Object> wireArgs) {
-                worker.sendCallback(callbackId, ownerId, rootContextHandleId, wireArgs);
+                worker.sendCallback(callbackId, null, ownerId, rootContextHandleId, wireArgs);
+            }
+
+            @Override
+            public void sendAsyncCallback(
+                    final int callbackId,
+                    final String methodName,
+                    final long rootContextHandleId,
+                    final List<Object> wireArgs) {
+                worker.sendCallback(callbackId, methodName, ownerId, rootContextHandleId, wireArgs);
             }
 
             @Override
@@ -1192,7 +1270,28 @@ public final class PythonHostManager implements AutoCloseable {
                     final List<Object> wireArgs,
                     final Duration timeout)
                     throws Exception {
-                return worker.sendSyncCallback(callbackId, ownerId, rootContextHandleId, wireArgs, timeout);
+                return worker.sendSyncCallback(callbackId, null, ownerId, rootContextHandleId, wireArgs, timeout);
+            }
+
+            @Override
+            public Object sendSyncCallback(
+                    final int callbackId,
+                    final String methodName,
+                    final long rootContextHandleId,
+                    final List<Object> wireArgs,
+                    final Duration timeout)
+                    throws Exception {
+                return worker.sendSyncCallback(callbackId, methodName, ownerId, rootContextHandleId, wireArgs, timeout);
+            }
+
+            @Override
+            public CompletableFuture<Object> startSyncCallback(
+                    final int callbackId,
+                    final String methodName,
+                    final long rootContextHandleId,
+                    final List<Object> wireArgs,
+                    final Duration timeout) {
+                return worker.startSyncCallback(callbackId, methodName, ownerId, rootContextHandleId, wireArgs);
             }
 
             @Override
@@ -1367,15 +1466,22 @@ public final class PythonHostManager implements AutoCloseable {
         }
 
         void sendCallback(
-                final int callbackId, final String ownerId, final long ctxHandleId, final List<Object> wireArgs) {
+                final int callbackId,
+                final String methodName,
+                final String ownerId,
+                final long ctxHandleId,
+                final List<Object> wireArgs) {
             if (!isAlive()) {
                 return;
             }
             try {
                 writerLane.execute(() -> {
-                    final Map<String, Object> frame = new LinkedHashMap<>(8);
+                    final Map<String, Object> frame = new LinkedHashMap<>(10);
                     frame.put("t", "CB");
                     frame.put("cb", callbackId);
+                    if (methodName != null && !methodName.isEmpty()) {
+                        frame.put("m", methodName);
+                    }
                     frame.put("owner", ownerId);
                     frame.put("ctx", ctxHandleId);
                     frame.put("async", Boolean.TRUE);
@@ -1396,8 +1502,45 @@ public final class PythonHostManager implements AutoCloseable {
             }
         }
 
+        CompletableFuture<Object> startSyncCallback(
+                final int callbackId,
+                final String methodName,
+                final String ownerId,
+                final long ctxHandleId,
+                final List<Object> wireArgs) {
+            final CompletableFuture<Object> future = new CompletableFuture<>();
+            if (!isAlive()) {
+                future.completeExceptionally(
+                        new IllegalStateException("Companion Python worker is not alive for callback " + callbackId));
+                return future;
+            }
+            final long reqId = callbackReqCounter.getAndIncrement();
+            final PendingCallback pending = new PendingCallback(this, future);
+            pendingCallbacks.put(reqId, pending);
+            future.whenComplete((ignoredVal, ignoredErr) -> pendingCallbacks.remove(reqId, pending));
+            final Map<String, Object> frame = new LinkedHashMap<>(10);
+            frame.put("t", "CB");
+            frame.put("id", reqId);
+            frame.put("cb", callbackId);
+            if (methodName != null && !methodName.isEmpty()) {
+                frame.put("m", methodName);
+            }
+            frame.put("owner", ownerId);
+            frame.put("ctx", ctxHandleId);
+            frame.put("async", Boolean.FALSE);
+            frame.put("a", wireArgs);
+            try {
+                sendFrame(frame);
+            } catch (IOException sendFailure) {
+                pendingCallbacks.remove(reqId, pending);
+                future.completeExceptionally(sendFailure);
+            }
+            return future;
+        }
+
         Object sendSyncCallback(
                 final int callbackId,
+                final String methodName,
                 final String ownerId,
                 final long ctxHandleId,
                 final List<Object> wireArgs,
@@ -1411,10 +1554,13 @@ public final class PythonHostManager implements AutoCloseable {
             final PendingCallback pending = new PendingCallback(this, future);
             pendingCallbacks.put(reqId, pending);
             try {
-                final Map<String, Object> frame = new LinkedHashMap<>(8);
+                final Map<String, Object> frame = new LinkedHashMap<>(10);
                 frame.put("t", "CB");
                 frame.put("id", reqId);
                 frame.put("cb", callbackId);
+                if (methodName != null && !methodName.isEmpty()) {
+                    frame.put("m", methodName);
+                }
                 frame.put("owner", ownerId);
                 frame.put("ctx", ctxHandleId);
                 frame.put("async", Boolean.FALSE);

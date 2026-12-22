@@ -15,15 +15,18 @@ import array
 import asyncio
 import contextlib
 import ctypes
+import functools
 import importlib.util
 import io
 import mmap
 import os
+import re
 import socket
 import struct
 import sys
 import threading
 import traceback
+import types
 import weakref
 from collections.abc import Callable, Iterator
 from dataclasses import fields, is_dataclass
@@ -34,7 +37,7 @@ PROTOCOL_VERSION = 2
 MAX_FRAME_BYTES = 16 * 1024 * 1024
 ENV_AUTH_TOKEN = "TURBOISM_PYTHON_AUTH_TOKEN"
 _RESERVED_WIRE_TAGS = frozenset(
-    {"$h", "$t", "$e", "$r", "$cls", "$cb", "$shm", "$arr", "$err", "$map", "$tx_ref", "$fut"}
+    {"$h", "$t", "$e", "$r", "$cls", "$cb", "$cbm", "$shm", "$arr", "$err", "$map", "$tx_ref", "$fut"}
 )
 ENV_SANDBOX_MODE = "TURBOISM_PYTHON_SANDBOX_MODE"
 ENV_ALLOWED_WRITE_ROOTS = "TURBOISM_PYTHON_ALLOWED_WRITE_ROOTS"
@@ -1061,14 +1064,176 @@ def authoring_transaction(label: str) -> DeferredAuthoringTransaction:
     return DeferredAuthoringTransaction(label)
 
 
-def subscribe_event(event_type: type[Any] | str) -> Callable[[Callable[[Any], None]], Callable[[Any], None]]:
-    """Decorator marking a plugin method as an asynchronous EventBus subscriber."""
+_EVENT_PRIORITY_TYPE = "dev.turboism.sdk.event.EventPriority"
+_VALID_EVENT_PRIORITIES = frozenset({"HIGHEST", "HIGH", "NORMAL", "LOW", "LOWEST"})
+_CAMEL_BOUNDARY_RE = re.compile(r"(?<=[a-z0-9])([A-Z])")
+
+_CUBISM_HOOK_JAVA_NAMES: tuple[str, ...] = (
+    # ParameterHooks (3)
+    "beforeSetParameterValue",
+    "onParameterValueChanged",
+    "afterSetParameterValue",
+    # PartHooks (6)
+    "beforeSetPartName",
+    "onPartNameChanged",
+    "afterSetPartName",
+    "beforeSetPartOpacity",
+    "onPartOpacityChanged",
+    "afterSetPartOpacity",
+    # DrawableHooks (12)
+    "beforeSetDrawableOpacity",
+    "onDrawableOpacityChanged",
+    "afterSetDrawableOpacity",
+    "beforeSetDrawableVisible",
+    "onDrawableVisibilityChanged",
+    "afterSetDrawableVisible",
+    "beforeSetDrawableLocked",
+    "onDrawableLockChanged",
+    "afterSetDrawableLocked",
+    "beforeReplaceDrawableGeometry",
+    "onDrawableGeometryChanged",
+    "afterReplaceDrawableGeometry",
+    # DeformerHooks (18)
+    "beforeSetDeformerOpacity",
+    "onDeformerOpacityChanged",
+    "afterSetDeformerOpacity",
+    "beforeSetDeformerVisible",
+    "onDeformerVisibilityChanged",
+    "afterSetDeformerVisible",
+    "beforeSetDeformerLocked",
+    "onDeformerLockChanged",
+    "afterSetDeformerLocked",
+    "beforeReplaceWarpDeformerGrid",
+    "onWarpDeformerGridChanged",
+    "afterReplaceWarpDeformerGrid",
+    "beforeSetRotationDeformerBaseAngle",
+    "onRotationDeformerBaseAngleChanged",
+    "afterSetRotationDeformerBaseAngle",
+    "beforeReplaceRotationDeformerForm",
+    "onRotationDeformerFormChanged",
+    "afterReplaceRotationDeformerForm",
+    # ModelFileHooks (12)
+    "beforeCreateModel",
+    "onModelCreated",
+    "afterCreateModel",
+    "beforeOpenModel",
+    "onModelOpened",
+    "afterOpenModel",
+    "beforeSaveModel",
+    "onModelSaved",
+    "afterSaveModel",
+    "beforeCloseModel",
+    "onModelClosed",
+    "afterCloseModel",
+    # AnimationFileHooks (12)
+    "beforeCreateAnimation",
+    "onAnimationCreated",
+    "afterCreateAnimation",
+    "beforeOpenAnimation",
+    "onAnimationOpened",
+    "afterOpenAnimation",
+    "beforeSaveAnimation",
+    "onAnimationSaved",
+    "afterSaveAnimation",
+    "beforeCloseAnimation",
+    "onAnimationClosed",
+    "afterCloseAnimation",
+    # EditorLifecycleHooks (6)
+    "beforeEditorStartup",
+    "onEditorStarted",
+    "afterEditorStartup",
+    "beforeEditorExit",
+    "onEditorExiting",
+    "afterEditorExit",
+    # SemanticOperationHooks (3)
+    "beforeCubismOperation",
+    "onCubismOperationConfirmed",
+    "afterCubismOperation",
+)
+
+
+def _camel_to_snake(name: str) -> str:
+    return _CAMEL_BOUNDARY_RE.sub(r"_\1", name).lower()
+
+
+def _snake_to_camel(name: str) -> str:
+    parts = [p for p in name.split("_") if p]
+    if not parts:
+        return name
+    return parts[0] + "".join(p[:1].upper() + p[1:] for p in parts[1:])
+
+
+def _is_user_defined_member(target: Any, attr_name: str) -> bool:
+    """Returns True if ``attr_name`` is defined by user code rather than a generated SdkObject stub."""
+    if isinstance(target, types.ModuleType):
+        return callable(getattr(target, attr_name, None))
+    inst_dict = getattr(target, "__dict__", None)
+    if isinstance(inst_dict, dict) and attr_name in inst_dict:
+        return callable(inst_dict[attr_name])
+    for cls in type(target).__mro__:
+        if attr_name in cls.__dict__:
+            if cls is object or hasattr(cls, "__turboism_type__"):
+                return False
+            return callable(getattr(target, attr_name, None))
+    return False
+
+
+def _discover_declared_hooks(target: Any) -> dict[str, Callable[..., Any]]:
+    """Discovers user-declared CubismPlugin hook methods on ``target`` keyed by Java method name."""
+    discovered: dict[str, Callable[..., Any]] = {}
+    for java_name in _CUBISM_HOOK_JAVA_NAMES:
+        snake_name = _camel_to_snake(java_name)
+        if _is_user_defined_member(target, snake_name):
+            discovered[java_name] = getattr(target, snake_name)
+        elif _is_user_defined_member(target, java_name):
+            discovered[java_name] = getattr(target, java_name)
+    return discovered
+
+
+def _discover_subscribed_events(target: Any) -> list[tuple[Callable[..., Any], str, SdkEnumValue]]:
+    """Scans ``target`` for ``@subscribe_event`` methods in deterministic order."""
+    found: list[tuple[Callable[..., Any], str, SdkEnumValue]] = []
+    for attr_name in dir(target):
+        if attr_name.startswith("__"):
+            continue
+        member = getattr(target, attr_name, None)
+        event_type_name = getattr(member, "__turboism_subscribe_event__", None)
+        if callable(member) and event_type_name:
+            priority = getattr(member, "__turboism_subscribe_priority__", None)
+            if not isinstance(priority, SdkEnumValue):
+                priority = SdkEnumValue(_EVENT_PRIORITY_TYPE, "NORMAL")
+            found.append((member, str(event_type_name), priority))
+    return found
+
+
+def _normalize_event_priority(priority: Any) -> SdkEnumValue:
+    if priority is None:
+        return SdkEnumValue(_EVENT_PRIORITY_TYPE, "NORMAL")
+    if isinstance(priority, SdkEnumValue):
+        if priority.enum_type != _EVENT_PRIORITY_TYPE or priority.name not in _VALID_EVENT_PRIORITIES:
+            raise ValueError(f"Invalid EventPriority: {priority!r}")
+        return priority
+    if isinstance(priority, str):
+        upper = priority.strip().upper()
+        if upper not in _VALID_EVENT_PRIORITIES:
+            raise ValueError(f"Invalid EventPriority: {priority!r}")
+        return SdkEnumValue(_EVENT_PRIORITY_TYPE, upper)
+    raise ValueError(f"Invalid EventPriority: {priority!r}")
+
+
+def subscribe_event(
+    event_type: type[Any] | str,
+    priority: Any = None,
+) -> Callable[[Callable[..., None]], Callable[..., None]]:
+    """Decorator marking a plugin method as an EventBus subscriber with optional ``EventPriority``."""
     type_name = event_type if isinstance(event_type, str) else getattr(event_type, "__turboism_type__", "")
     if not type_name:
         raise ValueError(f"Invalid SDK event type: {event_type!r}")
+    resolved_priority = _normalize_event_priority(priority)
 
-    def decorator(fn: Callable[[Any], None]) -> Callable[[Any], None]:
+    def decorator(fn: Callable[..., None]) -> Callable[..., None]:
         fn.__turboism_subscribe_event__ = type_name  # type: ignore[attr-defined]
+        fn.__turboism_subscribe_priority__ = resolved_priority  # type: ignore[attr-defined]
         return fn
 
     return decorator
@@ -1076,14 +1241,22 @@ def subscribe_event(event_type: type[Any] | str) -> Callable[[Callable[[Any], No
 
 def register_event_subscribers(ctx: Any, target: Any) -> list[Any]:
     """Scans ``target`` for ``@subscribe_event`` methods and subscribes them on ``ctx.event_bus()``."""
+    subscribers = _discover_subscribed_events(target)
+    if not subscribers:
+        return []
     bus = ctx.event_bus()
     registrations: list[Any] = []
-    for attr_name in dir(target):
-        member = getattr(target, attr_name, None)
-        event_type_name = getattr(member, "__turboism_subscribe_event__", None)
-        if callable(member) and event_type_name:
+    for member, event_type_name, priority in subscribers:
+        if isinstance(bus, SdkObject):
+            reg = _invoke_overload(
+                "dev.turboism.sdk.event.EventBus",
+                "subscribe",
+                bus._handle_id,
+                ({"$cls": event_type_name}, priority, member),
+            )
+        else:
             reg = bus.subscribe({"$cls": event_type_name}, member)
-            registrations.append(reg)
+        registrations.append(reg)
     return registrations
 
 
@@ -1130,7 +1303,9 @@ class BridgeConnection:
         self._next_req_id = 1
         self._released_handles: list[int] = []
         self._release_lock = threading.Lock()
-        self._callbacks: dict[int, Callable[..., Any]] = {}
+        self._callbacks: dict[int, Any] = {}
+        self._callback_security: dict[int, tuple[frozenset[str], Path | None]] = {}
+        self._owner_callbacks: dict[str, set[int]] = {}
         self._next_cb_id = 1
         self._cb_lock = threading.Lock()
         self._handle_lock = threading.Lock()
@@ -1157,12 +1332,48 @@ class BridgeConnection:
             del self._released_handles[:256]
             return batch
 
-    def register_callback(self, fn: Callable[..., Any]) -> int:
+    def register_callback(self, fn: Any, owner_id: str | None = None) -> int:
+        resolved_owner = owner_id if owner_id is not None else getattr(_THREAD_STATE, "owner_id", None)
+        perms = frozenset(getattr(_THREAD_STATE, "permissions", frozenset()))
+        write_root = getattr(_THREAD_STATE, "plugin_write_root", None)
         with self._cb_lock:
             cid = self._next_cb_id
             self._next_cb_id += 1
             self._callbacks[cid] = fn
+            self._callback_security[cid] = (perms, write_root)
+            if isinstance(resolved_owner, str) and resolved_owner:
+                self._owner_callbacks.setdefault(resolved_owner, set()).add(cid)
             return cid
+
+    def release_owner_callbacks(self, owner_id: str | None) -> int:
+        if not owner_id:
+            return 0
+        with self._cb_lock:
+            cids = self._owner_callbacks.pop(owner_id, None)
+            if not cids:
+                return 0
+            for cid in cids:
+                self._callbacks.pop(cid, None)
+                self._callback_security.pop(cid, None)
+            return len(cids)
+
+    def _register_callback_object(self, val: Any) -> dict[str, int]:
+        method_map: dict[str, int] = {}
+        for attr_name in dir(val):
+            if attr_name.startswith("_"):
+                continue
+            if not _is_user_defined_member(val, attr_name):
+                continue
+            member = getattr(val, attr_name, None)
+            if not callable(member):
+                continue
+            cid = self.register_callback(member)
+            method_map[attr_name] = cid
+            if "_" in attr_name:
+                camel = _snake_to_camel(attr_name)
+                if camel != attr_name and camel not in method_map:
+                    method_map[camel] = cid
+        return method_map
 
     def send_frame(self, frame: dict[str, Any]) -> None:
         releases = self._drain_releases()
@@ -1366,17 +1577,38 @@ class BridgeConnection:
                 "sh": list(val.shape),
             }
         if callable(val):
+            if isinstance(
+                val,
+                (
+                    types.FunctionType,
+                    types.MethodType,
+                    types.BuiltinFunctionType,
+                    types.BuiltinMethodType,
+                    functools.partial,
+                ),
+            ):
+                cid = self.register_callback(val)
+                return {"$cb": cid}
+            method_map = self._register_callback_object(val)
+            if method_map:
+                return {"$cbm": method_map}
             cid = self.register_callback(val)
             return {"$cb": cid}
         if isinstance(val, (list, tuple, set)):
             return [self.to_wire(x) for x in val]
         if isinstance(val, dict):
-            if any(tag in val for tag in ("$cls", "$h", "$r", "$e", "$err", "$map", "$tx_ref", "$fut", "$shm", "$arr", "$cb")):
+            if any(
+                tag in val
+                for tag in ("$cls", "$h", "$r", "$e", "$err", "$map", "$tx_ref", "$fut", "$shm", "$arr", "$cb", "$cbm")
+            ):
                 return val
             all_plain_str_keys = all(isinstance(k, str) and k not in _RESERVED_WIRE_TAGS for k in val)
             if all_plain_str_keys:
                 return {k: self.to_wire(v) for k, v in val.items()}
             return {"$map": [[self.to_wire(k), self.to_wire(v)] for k, v in val.items()]}
+        method_map = self._register_callback_object(val)
+        if method_map:
+            return {"$cbm": method_map}
         raise TypeError(f"Cannot marshal value to SDK wire format: {val!r}")
 
     def from_wire(self, raw: Any) -> Any:
@@ -1509,18 +1741,44 @@ class BridgeConnection:
     def _handle_callback_frame(self, frame: dict[str, Any]) -> None:
         cb_id = int(frame["cb"])
         req_id = frame.get("id")
+        method_name = frame.get("m")
         one_way = bool(frame.get("async", True))
         ctx_handle = frame.get("ctx")
         owner_id = frame.get("owner")
         with self._cb_lock:
-            fn = self._callbacks.get(cb_id)
-        if fn is None:
+            target = self._callbacks.get(cb_id)
+            cb_perms, cb_write_root = self._callback_security.get(cb_id, (frozenset(), None))
+        if target is None:
             if not one_way and req_id is not None:
                 self.send_frame({"t": "CBR", "id": req_id, "ok": False, "msg": f"Unknown callback {cb_id}"})
+            return
+        fn: Callable[..., Any] | None
+        if callable(target):
+            fn = target
+        elif isinstance(method_name, str) and method_name:
+            snake_name = _camel_to_snake(method_name)
+            candidate = getattr(target, snake_name, None)
+            if not callable(candidate):
+                candidate = getattr(target, method_name, None)
+            fn = candidate if callable(candidate) else None
+        else:
+            fn = None
+        if fn is None:
+            if not one_way and req_id is not None:
+                self.send_frame(
+                    {
+                        "t": "CBR",
+                        "id": req_id,
+                        "ok": False,
+                        "msg": f"Callback {cb_id} does not implement method {method_name!r}",
+                    }
+                )
             return
         _THREAD_STATE.connection = self
         _THREAD_STATE.exec_id = None
         _THREAD_STATE.owner_id = str(owner_id) if isinstance(owner_id, str) and owner_id else None
+        _THREAD_STATE.permissions = cb_perms
+        _THREAD_STATE.plugin_write_root = cb_write_root
         if ctx_handle is not None:
             _THREAD_STATE.context = self.from_wire({"$h": int(ctx_handle), "$t": "dev.turboism.sdk.plugin.PluginContext"})
         try:
@@ -1534,6 +1792,10 @@ class BridgeConnection:
             else:
                 traceback.print_exc(file=sys.__stderr__)
                 sys.__stderr__.flush()
+        finally:
+            _THREAD_STATE.owner_id = None
+            _THREAD_STATE.permissions = frozenset()
+            _THREAD_STATE.plugin_write_root = None
 
 
 # ---------------------------------------------------------------------------
@@ -1718,8 +1980,18 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                 _THREAD_STATE.stderr_buf = None
 
         plugins: dict[str, tuple[Any, Any, str | None, frozenset[str], Path | None]] = {}
+        plugin_event_regs: dict[str, list[Any]] = {}
         plugins_lock = threading.Lock()
         plugin_gen = [0]
+
+        def close_plugin_event_regs(plugin_key: str) -> None:
+            with plugins_lock:
+                regs = plugin_event_regs.pop(plugin_key, None)
+            if not regs:
+                return
+            for reg in reversed(regs):
+                with contextlib.suppress(Exception):
+                    reg.close()
 
         def resolve_plugin_target(mod: Any, symbol: str) -> Any:
             if symbol:
@@ -1735,6 +2007,8 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
             plugin_cls = getattr(mod, "Plugin", None)
             if isinstance(plugin_cls, type):
                 return plugin_cls()
+            if _discover_declared_hooks(mod) or _discover_subscribed_events(mod):
+                return mod
             raise ValueError(
                 "Python plugin module must define init/enable/disable/shutdown functions, create_plugin(), or a Plugin class"
             )
@@ -1777,7 +2051,21 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                     init_fn = getattr(target, "init", None)
                     if callable(init_fn):
                         init_fn(ctx_obj)
-                    conn.send_frame({"t": "PL_RES", "id": req_id, "ok": True})
+                    declared_hooks = _discover_declared_hooks(target)
+                    hook_ids = {
+                        java_name: conn.register_callback(hook_fn, owner_id=owner_id)
+                        for java_name, hook_fn in declared_hooks.items()
+                    }
+                    subscribed_types = sorted({etype for _fn, etype, _prio in _discover_subscribed_events(target)})
+                    conn.send_frame(
+                        {
+                            "t": "PL_RES",
+                            "id": req_id,
+                            "ok": True,
+                            "hooks": hook_ids,
+                            "subscribedEvents": subscribed_types,
+                        }
+                    )
                 elif ftype == "PL_ENABLE":
                     with plugins_lock:
                         entry = plugins.get(plugin_key)
@@ -1788,6 +2076,11 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                     _THREAD_STATE.owner_id = owner_id
                     _THREAD_STATE.permissions = perms
                     _THREAD_STATE.plugin_write_root = plugin_root
+                    close_plugin_event_regs(plugin_key)
+                    regs = register_event_subscribers(ctx_obj, target)
+                    if regs:
+                        with plugins_lock:
+                            plugin_event_regs[plugin_key] = regs
                     enable_fn = getattr(target, "enable", None)
                     if callable(enable_fn):
                         enable_fn()
@@ -1801,6 +2094,7 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                         _THREAD_STATE.owner_id = owner_id
                         _THREAD_STATE.permissions = perms
                         _THREAD_STATE.plugin_write_root = plugin_root
+                        close_plugin_event_regs(plugin_key)
                         disable_fn = getattr(target, "disable", None)
                         if callable(disable_fn):
                             disable_fn()
@@ -1814,9 +2108,13 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                         _THREAD_STATE.owner_id = owner_id
                         _THREAD_STATE.permissions = perms
                         _THREAD_STATE.plugin_write_root = plugin_root
-                        shutdown_fn = getattr(target, "shutdown", None)
-                        if callable(shutdown_fn):
-                            shutdown_fn()
+                        close_plugin_event_regs(plugin_key)
+                        try:
+                            shutdown_fn = getattr(target, "shutdown", None)
+                            if callable(shutdown_fn):
+                                shutdown_fn()
+                        finally:
+                            conn.release_owner_callbacks(owner_id)
                     conn.send_frame({"t": "PL_RES", "id": req_id, "ok": True})
             except SdkException as sdk_err:
                 conn.send_frame(
