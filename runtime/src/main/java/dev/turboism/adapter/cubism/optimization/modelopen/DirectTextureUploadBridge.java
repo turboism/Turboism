@@ -86,9 +86,9 @@ public final class DirectTextureUploadBridge {
     private static final long MAX_TOTAL_PIXELS = (long) MAX_DIMENSION * MAX_DIMENSION;
     static final int MAX_POOLED_BUFFER_BYTES = 67_108_864;
     static final long MAX_PREPACKED_CACHE_BYTES = 192L * 1024L * 1024L;
-    // Keep pre-packed heap buffers at or below 1 MiB to avoid G1 humongous old-generation allocations;
-    // larger textures (>= 262,144 pixels) pack in parallel directly into the pooled direct buffer.
-    static final int MAX_SINGLE_PREPACK_BYTES = 1_048_576;
+    // Direct pre-packed buffers live off-heap (avoiding G1 humongous allocations) and match
+    // MAX_POOLED_BUFFER_BYTES so consumed buffers return directly to DIRECT_BUFFER_POOL.
+    static final int MAX_SINGLE_PREPACK_BYTES = MAX_POOLED_BUFFER_BYTES;
     static final long PARALLEL_PIXEL_THRESHOLD = 262_144L;
     private static final int HASH_PRIME = 31;
     private static final int HASH_TRUE = 1231;
@@ -1223,7 +1223,7 @@ public final class DirectTextureUploadBridge {
 
         boolean committed = false;
         try {
-            final ByteBuffer buffer = ByteBuffer.allocate(requiredBytes);
+            final ByteBuffer buffer = ByteBuffer.allocateDirect(requiredBytes).order(ByteOrder.nativeOrder());
             if (!packRgbaPremultipliedBand(image, dstW, dstH, ZERO_OFFSET, dstH, flipY, buffer, null, false)) {
                 return;
             }

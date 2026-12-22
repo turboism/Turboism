@@ -218,8 +218,7 @@ public final class MaxRectsBssfTextureAtlasPlanner {
             }
             final Rect used =
                     new Rect(candidate.x(), candidate.y(), prepared.reservedWidth(), prepared.reservedHeight());
-            splitFreeRects(freeRects, used);
-            pruneContained(freeRects);
+            splitAndPrune(freeRects, used);
             final TextureAtlasLayoutItem item = prepared.item();
             placements.add(new TextureAtlasPlacement(
                     item.textureId(), pageIndex, candidate.x(), candidate.y(), item.width(), item.height(), false));
@@ -266,43 +265,89 @@ public final class MaxRectsBssfTextureAtlasPlanner {
         return best;
     }
 
-    private static void splitFreeRects(final List<Rect> freeRects, final Rect used) {
-        final List<Rect> replacements = new ArrayList<>();
-        for (Rect free : freeRects) {
+    private static void splitAndPrune(final List<Rect> freeRects, final Rect used) {
+        final List<Rect> newSplits = new ArrayList<>();
+        int unchangedCount = 0;
+        for (int index = 0; index < freeRects.size(); index++) {
+            final Rect free = freeRects.get(index);
             if (!free.intersects(used)) {
-                replacements.add(free);
+                if (free.hasArea()) {
+                    freeRects.set(unchangedCount++, free);
+                }
                 continue;
             }
             if (used.x() > free.x()) {
-                replacements.add(new Rect(free.x(), free.y(), used.x() - free.x(), free.height()));
+                addIfHasArea(newSplits, free.x(), free.y(), used.x() - free.x(), free.height());
             }
             if (used.right() < free.right()) {
-                replacements.add(new Rect(used.right(), free.y(), free.right() - used.right(), free.height()));
+                addIfHasArea(newSplits, used.right(), free.y(), free.right() - used.right(), free.height());
             }
             if (used.y() > free.y()) {
-                replacements.add(new Rect(free.x(), free.y(), free.width(), used.y() - free.y()));
+                addIfHasArea(newSplits, free.x(), free.y(), free.width(), used.y() - free.y());
             }
             if (used.bottom() < free.bottom()) {
-                replacements.add(new Rect(free.x(), used.bottom(), free.width(), free.bottom() - used.bottom()));
+                addIfHasArea(newSplits, free.x(), used.bottom(), free.width(), free.bottom() - used.bottom());
             }
         }
-        freeRects.clear();
-        replacements.stream().filter(Rect::hasArea).forEach(freeRects::add);
-    }
+        freeRects.subList(unchangedCount, freeRects.size()).clear();
 
-    private static void pruneContained(final List<Rect> freeRects) {
-        for (int left = 0; left < freeRects.size(); left++) {
-            for (int right = left + 1; right < freeRects.size(); right++) {
-                final Rect first = freeRects.get(left);
-                final Rect second = freeRects.get(right);
+        // The unchanged prefix is already containment-free, and no newly split sub-rectangle
+        // can contain an unchanged rectangle (otherwise its parent intersecting rectangle would
+        // have contained it already). Filter new splits against the unchanged prefix first,
+        // then prune containment among the surviving new splits and append them.
+        int survivingCount = 0;
+        for (int index = 0; index < newSplits.size(); index++) {
+            final Rect candidate = newSplits.get(index);
+            if (!isContainedByAny(freeRects, unchangedCount, candidate)) {
+                newSplits.set(survivingCount++, candidate);
+            }
+        }
+        if (survivingCount == 0) {
+            return;
+        }
+        if (survivingCount == 1) {
+            freeRects.add(newSplits.get(0));
+            return;
+        }
+        final boolean[] discarded = new boolean[survivingCount];
+        for (int left = 0; left < survivingCount; left++) {
+            if (discarded[left]) {
+                continue;
+            }
+            final Rect first = newSplits.get(left);
+            for (int right = left + 1; right < survivingCount; right++) {
+                if (discarded[right]) {
+                    continue;
+                }
+                final Rect second = newSplits.get(right);
                 if (first.contains(second)) {
-                    freeRects.remove(right--);
+                    discarded[right] = true;
                 } else if (second.contains(first)) {
-                    freeRects.remove(left--);
+                    discarded[left] = true;
                     break;
                 }
             }
+            if (!discarded[left]) {
+                freeRects.add(first);
+            }
         }
+    }
+
+    private static void addIfHasArea(
+            final List<Rect> target, final int x, final int y, final int width, final int height) {
+        final Rect rect = new Rect(x, y, width, height);
+        if (rect.hasArea()) {
+            target.add(rect);
+        }
+    }
+
+    private static boolean isContainedByAny(final List<Rect> rects, final int count, final Rect candidate) {
+        for (int index = 0; index < count; index++) {
+            if (rects.get(index).contains(candidate)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static Comparator<TextureAtlasLayoutItem> descending(

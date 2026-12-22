@@ -1,13 +1,19 @@
 package dev.turboism.adapter.cubism.textureatlas;
 
+import dev.turboism.adapter.cubism.editor.transaction.EditorAmbientTransactionRejection;
+import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
+import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
+import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
 import dev.turboism.adapter.cubism.textureatlas.TextureAtlasLayoutProvider.ApplyOutcome;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.selector.EditorEditSessionSelectorContract;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutConstraints;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutItem;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutPlan;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasPlacement;
 import java.awt.geom.AffineTransform;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -23,6 +29,11 @@ final class VerifiedTextureAtlasLayoutProviderEngine {
     private static final int DEFAULT_MAX_ATLAS_COUNT = 32;
     private static final int DEFAULT_ATLAS_EDGE = 2048;
     private static final String UNCREATED_ATLAS_ID = "turboism:uncreated-atlas";
+    private static final String OPERATION_ID = "cubism.texture-atlas.layout";
+    private static final String UNDO_LABEL = "Update TextureAtlas";
+    private static final String AMBIENT_ENVELOPE_JOIN_PROPERTY = "turboism.editorAmbientEnvelopeJoin";
+    private static final Set<String> GROUP_UNDO_REQUIRED = Set.of("cubism.editor-model.undo.group-undo");
+    private static final double MIN_TRANSFORM_DETERMINANT = 9.99999993922529e-9;
 
     private final VerifiedMemberResolver resolver;
     private final String sessionIdentity;
@@ -33,6 +44,8 @@ final class VerifiedTextureAtlasLayoutProviderEngine {
     private final Set<String> requiredAliases;
     /** Reports whether an authoring transaction ambient scope is open on the calling thread. */
     private final BooleanSupplier ambientScopeActive;
+
+    private final EditorAuthoringWriter authoringWriter;
 
     private final IdentityHashMap<Object, Long> revisions = new IdentityHashMap<>();
     private Object directDocument;
@@ -47,7 +60,8 @@ final class VerifiedTextureAtlasLayoutProviderEngine {
             final String adapterSliceId,
             final String capabilityId,
             final Set<String> requiredAliases,
-            final BooleanSupplier ambientScopeActive) {
+            final BooleanSupplier ambientScopeActive,
+            final EditorAuthoringWriter authoringWriter) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.sessionIdentity = requireText(sessionIdentity, "sessionIdentity");
         this.capture = Objects.requireNonNull(capture, "capture");
@@ -56,6 +70,7 @@ final class VerifiedTextureAtlasLayoutProviderEngine {
         this.capabilityId = requireText(capabilityId, "capabilityId");
         this.requiredAliases = Set.copyOf(requiredAliases);
         this.ambientScopeActive = Objects.requireNonNull(ambientScopeActive, "ambientScopeActive");
+        this.authoringWriter = authoringWriter;
     }
 
     Optional<TextureAtlasAuthoringState> current() {
@@ -68,11 +83,11 @@ final class VerifiedTextureAtlasLayoutProviderEngine {
     ApplyOutcome apply(final TextureAtlasAuthoringState expected, final TextureAtlasLayoutPlan plan) {
         Objects.requireNonNull(expected, "expected");
         Objects.requireNonNull(plan, "plan");
-        // An active authoring transaction owns the host thread's Undo stack. This write
-        // cannot join that ambient scope, so it refuses before any native edit, staging or
-        // image work rather than creating a detached Undo group the root transaction can
-        // neither join nor roll back (see EditorAmbientTransactionRejection).
-        if (ambientScopeActive.getAsBoolean()) return ApplyOutcome.REJECTED;
+        // Fail closed before any native edit, staging, or image work when an ambient scope is open
+        // and this provider cannot join it (no writer, kill switch disabled, or group-undo absent).
+        if (ambientScopeActive.getAsBoolean() && !canJoinAmbientScope()) {
+            return ApplyOutcome.REJECTED;
+        }
         if (!available()) return ApplyOutcome.REJECTED;
         final Binding binding = binding();
         if (binding == null || !sameBinding(expected, binding)) return ApplyOutcome.REJECTED;
@@ -81,32 +96,56 @@ final class VerifiedTextureAtlasLayoutProviderEngine {
         if (plan.equals(current.currentPlan())) return ApplyOutcome.NO_CHANGE;
 
         final Map<String, Object> images = imagesById(binding.textureManager());
-        final List<Object> staged = stage(plan, images, binding.modelSource());
+        final List<StagedPlacementTransform> placementTransforms = preparePlacementTransforms(plan, images);
+        if (placementTransforms == null) return ApplyOutcome.REJECTED;
+        final List<Object> staged = stage(plan, images, binding.modelSource(), placementTransforms);
         final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
         final Object completePack = resolver.invoke("cubism.editor-model.app-controller.complete-pack", app);
+        if (authoringWriter != null) {
+            final List<Object> beforeAtlases = List.copyOf(atlases(binding.textureManager()));
+            final EditorAuthoringWrite write = EditorAuthoringWrite.of(OPERATION_ID, UNDO_LABEL)
+                    .subject("texture-atlas:" + binding.modelId())
+                    .refusalLabel(UNDO_LABEL)
+                    .admit((edit, transactionLabel) -> {
+                        final Object undo = resolver.construct(
+                                "cubism.texture-atlas.undo.create",
+                                UNDO_LABEL,
+                                binding.modelSource(),
+                                beforeAtlases,
+                                staged);
+                        resolver.invoke("cubism.texture-atlas.undo.force-redo", undo);
+                        resolver.invoke("cubism.texture-atlas.group-undo.add", edit, undo);
+                        registerUndoListener(undo, binding, completePack);
+                    })
+                    .mutate(() -> relinkTextureInputs(binding.modelSource(), binding.textureManager(), true))
+                    .verifyApplied(() -> sameAtlases(atlases(binding.textureManager()), staged))
+                    .restored(() -> sameAtlases(atlases(binding.textureManager()), beforeAtlases))
+                    .refresh(EnumSet.of(
+                            EditorRefreshRequirement.MODEL_INSTANCES,
+                            EditorRefreshRequirement.CANVAS,
+                            EditorRefreshRequirement.MARK_DIRTY))
+                    .build();
+            try {
+                authoringWriter.apply(write);
+            } catch (EditorAmbientTransactionRejection rejected) {
+                return ApplyOutcome.REJECTED;
+            }
+            revisions.put(binding.dataModel(), current.revision() + 1);
+            return ApplyOutcome.APPLIED;
+        }
         final Object editMode = resolver.invoke("cubism.editor-model.modeling-document.edit-mode", binding.document());
-        final Object groupUndo =
-                resolver.invoke("cubism.editor-model.edit-mode.begin", editMode, "Update TextureAtlas");
+        final Object groupUndo = resolver.invoke("cubism.editor-model.edit-mode.begin", editMode, UNDO_LABEL);
         boolean completed = false;
         try {
             final Object undo = resolver.construct(
                     "cubism.texture-atlas.undo.create",
-                    "Update TextureAtlas",
+                    UNDO_LABEL,
                     binding.modelSource(),
                     atlases(binding.textureManager()),
                     staged);
             resolver.invoke("cubism.texture-atlas.undo.force-redo", undo);
             resolver.invoke("cubism.texture-atlas.group-undo.add", groupUndo, undo);
-            final Object listener =
-                    resolver.createFunctionalProxy("cubism.editor-model.undo-listener.class", ignored -> {
-                        relinkTextureInputs(binding.modelSource(), binding.textureManager(), false);
-                        refresh(binding.modelSource(), completePack);
-                        return null;
-                    });
-            final Object listenerAccepted = resolver.invoke("cubism.editor-model.undo.add-listener", undo, listener);
-            if (!(listenerAccepted instanceof Boolean accepted) || !accepted) {
-                throw new IllegalStateException("Cubism rejected the texture-atlas Undo/Redo refresh listener.");
-            }
+            registerUndoListener(undo, binding, completePack);
             relinkTextureInputs(binding.modelSource(), binding.textureManager(), true);
             refresh(binding.modelSource(), completePack);
             resolver.invoke("cubism.editor-model.modeling-document.mark-dirty", binding.document());
@@ -116,6 +155,37 @@ final class VerifiedTextureAtlasLayoutProviderEngine {
         }
         revisions.put(binding.dataModel(), current.revision() + 1);
         return ApplyOutcome.APPLIED;
+    }
+
+    private boolean canJoinAmbientScope() {
+        if (authoringWriter == null) return false;
+        if ("false".equalsIgnoreCase(System.getProperty(AMBIENT_ENVELOPE_JOIN_PROPERTY))) {
+            return false;
+        }
+        return resolver.authorizesFeature(
+                EditorEditSessionSelectorContract.ADAPTER_SLICE_ID,
+                EditorEditSessionSelectorContract.EDIT_BEGIN_CAPABILITY_ID,
+                GROUP_UNDO_REQUIRED);
+    }
+
+    private void registerUndoListener(final Object undo, final Binding binding, final Object completePack) {
+        final Object listener = resolver.createFunctionalProxy("cubism.editor-model.undo-listener.class", ignored -> {
+            relinkTextureInputs(binding.modelSource(), binding.textureManager(), false);
+            refresh(binding.modelSource(), completePack);
+            return null;
+        });
+        final Object listenerAccepted = resolver.invoke("cubism.editor-model.undo.add-listener", undo, listener);
+        if (!(listenerAccepted instanceof Boolean accepted) || !accepted) {
+            throw new IllegalStateException("Cubism rejected the texture-atlas Undo/Redo refresh listener.");
+        }
+    }
+
+    private static boolean sameAtlases(final List<?> actual, final List<?> expected) {
+        if (actual.size() != expected.size()) return false;
+        for (int index = 0; index < actual.size(); index++) {
+            if (actual.get(index) != expected.get(index)) return false;
+        }
+        return true;
     }
 
     private boolean available() {
@@ -256,7 +326,7 @@ final class VerifiedTextureAtlasLayoutProviderEngine {
         // Snapshot plans preserve the issued transforms even when raw image rectangles overlap.
         placements.sort(java.util.Comparator.comparing(TextureAtlasPlacement::textureId));
         final TextureAtlasLayoutConstraints constraints =
-                new TextureAtlasLayoutConstraints(atlasWidth, atlasHeight, 0, 0, DEFAULT_MAX_ATLAS_COUNT, false, false);
+                new TextureAtlasLayoutConstraints(atlasWidth, atlasHeight, 0, 0, DEFAULT_MAX_ATLAS_COUNT, true, true);
         return new TextureAtlasAuthoringState(
                 binding.documentId(),
                 binding.modelId(),
@@ -300,8 +370,60 @@ final class VerifiedTextureAtlasLayoutProviderEngine {
         }
     }
 
+    private List<StagedPlacementTransform> preparePlacementTransforms(
+            final TextureAtlasLayoutPlan plan, final Map<String, Object> images) {
+        final List<StagedPlacementTransform> transforms =
+                new ArrayList<>(plan.placements().size());
+        for (TextureAtlasPlacement placement : plan.placements()) {
+            final Object image = images.get(placement.textureId());
+            if (image == null || placement.pageIndex() >= plan.pageCount()) {
+                throw new IllegalStateException("Texture atlas plan references an unavailable verified image.");
+            }
+            final int srcWidth = integer(resolver.invoke("cubism.texture-atlas.image.width", image));
+            final int srcHeight = integer(resolver.invoke("cubism.texture-atlas.image.height", image));
+            if (srcWidth < 1 || srcHeight < 1) {
+                return null;
+            }
+            final boolean translationOnly =
+                    !placement.rotated() && placement.width() == srcWidth && placement.height() == srcHeight;
+            final AffineTransform transform = placement.rotated()
+                    ? new AffineTransform(
+                            0.0,
+                            (double) placement.height() / srcWidth,
+                            -((double) placement.width() / srcHeight),
+                            0.0,
+                            (double) placement.x() + placement.width(),
+                            placement.y())
+                    : new AffineTransform(
+                            (double) placement.width() / srcWidth,
+                            0.0,
+                            0.0,
+                            (double) placement.height() / srcHeight,
+                            placement.x(),
+                            placement.y());
+            if (!isValidTransform(transform)) {
+                return null;
+            }
+            transforms.add(new StagedPlacementTransform(placement, image, transform, translationOnly));
+        }
+        return transforms;
+    }
+
+    private static boolean isValidTransform(final AffineTransform transform) {
+        final double[] matrix = new double[6];
+        transform.getMatrix(matrix);
+        for (double component : matrix) {
+            if (!Double.isFinite(component)) return false;
+        }
+        final double determinant = transform.getDeterminant();
+        return Double.isFinite(determinant) && determinant > MIN_TRANSFORM_DETERMINANT;
+    }
+
     private List<Object> stage(
-            final TextureAtlasLayoutPlan plan, final Map<String, Object> images, final Object modelSource) {
+            final TextureAtlasLayoutPlan plan,
+            final Map<String, Object> images,
+            final Object modelSource,
+            final List<StagedPlacementTransform> placementTransforms) {
         final List<Object> atlases = new ArrayList<>(plan.pageCount());
         for (int index = 0; index < plan.pageCount(); index++) {
             atlases.add(resolver.construct(
@@ -335,19 +457,23 @@ final class VerifiedTextureAtlasLayoutProviderEngine {
                 append(resolver.invoke("cubism.texture-atlas.atlas.entries", atlas), entry);
             }
         }
-        for (TextureAtlasPlacement placement : plan.placements()) {
-            final Object image = images.get(placement.textureId());
-            if (image == null || placement.pageIndex() >= atlases.size()) {
-                throw new IllegalStateException("Texture atlas plan references an unavailable verified image.");
-            }
+        for (StagedPlacementTransform stagedPlacement : placementTransforms) {
+            final TextureAtlasPlacement placement = stagedPlacement.placement();
             final Object affine = resolver.construct("cubism.texture-atlas.affine.create");
-            resolver.invoke(
-                    "cubism.texture-atlas.affine.translate", affine, (float) placement.x(), (float) placement.y());
+            if (stagedPlacement.translationOnly()) {
+                resolver.invoke(
+                        "cubism.texture-atlas.affine.translate", affine, (float) placement.x(), (float) placement.y());
+            } else {
+                if (!(affine instanceof AffineTransform target)) {
+                    throw new IllegalStateException("Verified texture atlas transform is unavailable.");
+                }
+                target.setTransform(stagedPlacement.transform());
+            }
             final Object atlas = atlases.get(placement.pageIndex());
             final Object entry = resolver.construct(
                     "cubism.texture-atlas.entry.create",
                     atlas,
-                    resolver.invoke("cubism.texture-atlas.image.guid", image),
+                    resolver.invoke("cubism.texture-atlas.image.guid", stagedPlacement.image()),
                     affine);
             append(resolver.invoke("cubism.texture-atlas.atlas.entries", atlas), entry);
         }
@@ -466,6 +592,9 @@ final class VerifiedTextureAtlasLayoutProviderEngine {
         if (normalized == null) throw new IllegalArgumentException(name + " must not be blank");
         return normalized;
     }
+
+    private record StagedPlacementTransform(
+            TextureAtlasPlacement placement, Object image, AffineTransform transform, boolean translationOnly) {}
 
     private record Binding(
             Object document,

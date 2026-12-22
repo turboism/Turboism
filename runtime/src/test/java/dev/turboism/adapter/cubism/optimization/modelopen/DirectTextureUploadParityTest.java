@@ -19,6 +19,7 @@ import java.awt.image.DataBufferByte;
 import java.awt.image.DataBufferInt;
 import java.awt.image.Raster;
 import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -408,8 +409,60 @@ final class DirectTextureUploadParityTest {
         assertNull(DirectTextureUploadBridge.tryConsumePrepackedRgba(img, alignedW, alignedH, false));
         DirectTextureUploadBridge.offerPrepackedRgba(img, alignedW, alignedH, false);
         assertEquals(expectedBytes, DirectTextureUploadBridge.prepackedCacheBytes());
+        final ByteBuffer consumedSmall =
+                DirectTextureUploadBridge.tryConsumePrepackedRgba(img, alignedW, alignedH, false);
+        assertNotNull(consumedSmall);
+        assertTrue(consumedSmall.isDirect());
+        assertEquals(ByteOrder.nativeOrder(), consumedSmall.order());
+        assertEquals(expectedBytes, consumedSmall.remaining());
+        final byte[] consumedSmallBytes = new byte[(int) expectedBytes];
+        consumedSmall.slice().get(consumedSmallBytes);
+        assertArrayEquals(referencePremulRgba(img, alignedW, alignedH, false), consumedSmallBytes);
+
+        DirectTextureUploadBridge.offerPrepackedRgba(img, alignedW, alignedH, false);
+        assertEquals(expectedBytes, DirectTextureUploadBridge.prepackedCacheBytes());
         ModelOpenFlowBridge.beginFactoryOpen();
         assertEquals(0L, DirectTextureUploadBridge.prepackedCacheBytes());
+
+        // Textures larger than 1 MiB (e.g. 600x500 aligned to 608x512 = 1.19 MiB) prepack into direct
+        // native-order buffers, preserve exact pixel parity, and return to DIRECT_BUFFER_POOL after upload.
+        final BufferedImage largeImg = buildSyntheticLargeImage(600, 500, BufferedImage.TYPE_INT_ARGB);
+        final int largeAlignedW = 608;
+        final int largeAlignedH = 512;
+        final long largeExpectedBytes = (long) largeAlignedW * largeAlignedH * 4L;
+        assertTrue(largeExpectedBytes > 1_048_576L);
+        assertEquals(
+                DirectTextureUploadBridge.MAX_POOLED_BUFFER_BYTES, DirectTextureUploadBridge.MAX_SINGLE_PREPACK_BYTES);
+
+        DirectTextureUploadBridge.offerPrepackedRgba(largeImg, largeAlignedW, largeAlignedH, false);
+        assertEquals(largeExpectedBytes, DirectTextureUploadBridge.prepackedCacheBytes());
+        final ByteBuffer consumedLarge =
+                DirectTextureUploadBridge.tryConsumePrepackedRgba(largeImg, largeAlignedW, largeAlignedH, false);
+        assertNotNull(consumedLarge);
+        assertTrue(consumedLarge.isDirect());
+        assertEquals(ByteOrder.nativeOrder(), consumedLarge.order());
+        assertEquals(largeExpectedBytes, consumedLarge.remaining());
+        final byte[] expectedLargeRgba = referencePremulRgba(largeImg, largeAlignedW, largeAlignedH, false);
+        final byte[] consumedLargeBytes = new byte[(int) largeExpectedBytes];
+        consumedLarge.slice().get(consumedLargeBytes);
+        assertArrayEquals(expectedLargeRgba, consumedLargeBytes);
+
+        DirectTextureUploadBridge.offerPrepackedRgba(largeImg, largeAlignedW, largeAlignedH, false);
+        assertEquals(largeExpectedBytes, DirectTextureUploadBridge.prepackedCacheBytes());
+        final long largeHitsBefore = DirectTextureUploadBridge.prepackedCacheHitCount();
+        final long largeSingleBefore = DirectTextureUploadBridge.directGl3SingleUploadCount();
+        gl3Env.resetRecording(4, 13, 2, 7);
+        final int[] largeAlignOut = new int[3];
+        assertTrue(DirectTextureUploadBridge.tryUploadMipmapAligned(
+                gl3Env.shader, gl3Env.gl3, largeImg, BufferedImage.TYPE_INT_ARGB, 16, largeAlignOut));
+        assertEquals(largeAlignedW, largeAlignOut[1]);
+        assertEquals(largeAlignedH, largeAlignOut[2]);
+        assertEquals(largeHitsBefore + 1L, DirectTextureUploadBridge.prepackedCacheHitCount());
+        assertEquals(largeSingleBefore + 1L, DirectTextureUploadBridge.directGl3SingleUploadCount());
+        assertEquals(0L, DirectTextureUploadBridge.prepackedCacheBytes());
+        assertTrue(DirectTextureUploadBridge.pooledBufferCount() > 0);
+        assertEquals(1, gl3Env.texImage2dUploads.size());
+        assertArrayEquals(expectedLargeRgba, gl3Env.texImage2dUploads.get(0));
 
         // Non-GL3 context still falls back to TextureIO.newTexture (returns stub texture ID 77).
         final FakeJoglEnv nonGl3 = FakeJoglEnv.create(false);
