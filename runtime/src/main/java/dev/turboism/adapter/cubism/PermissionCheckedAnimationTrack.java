@@ -106,4 +106,46 @@ final class PermissionCheckedAnimationTrack implements AnimationTrack {
         facade.requireModelRead("model.animationTrack.linkedSceneGuid");
         return delegate.linkedSceneGuid();
     }
+
+    @Override
+    public void rename(final String name) {
+        facade.requireModelWrite("model.animationTrack.rename");
+        delegate.rename(name);
+    }
+
+    @Override
+    public void setStartFrame(final int startFrame) {
+        facade.requireModelWrite("model.animationTrack.setStartFrame");
+        delegate.setStartFrame(startFrame);
+    }
+
+    @Override
+    public void setDurationFrames(final int durationFrames) {
+        facade.requireModelWrite("model.animationTrack.setDurationFrames");
+        delegate.setDurationFrames(durationFrames);
+    }
+
+    @Override
+    public void setVisible(final boolean visible) {
+        facade.requireModelWrite("model.animationTrack.setVisible");
+        delegate.setVisible(visible);
+    }
+
+    @Override
+    public void setMuted(final boolean muted) {
+        facade.requireModelWrite("model.animationTrack.setMuted");
+        delegate.setMuted(muted);
+    }
+
+    @Override
+    public void setRepeat(final boolean repeat) {
+        facade.requireModelWrite("model.animationTrack.setRepeat");
+        delegate.setRepeat(repeat);
+    }
+
+    @Override
+    public void moveToGroup(final String groupTrackGuid) {
+        facade.requireModelWrite("model.animationTrack.moveToGroup");
+        delegate.moveToGroup(groupTrackGuid);
+    }
 }
