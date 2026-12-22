@@ -1,0 +1,55 @@
+{
+  "format": "turboism.plugin.meta",
+  "schemaVersion": 3,
+  "id": "dev.turboism.validation.parameter-lock",
+  "name": "Parameter Lock Host Validation Exerciser",
+  "version": "0.0.0",
+  "description": "Task-local exerciser for parameter-lock on a real Cubism Editor host: document file-identity scoping, non-blocking preload, and ParameterEditingTracker row lock synchronization.",
+  "entrypoints": [
+    "dev.turboism.validation.parameterlock.ParameterLockHostValidationPlugin"
+  ],
+  "turboismApi": "[0.67.0,1.0.0)",
+  "authors": [
+    {
+      "name": "Turboism Validation"
+    }
+  ],
+  "license": "Project License",
+  "website": "https://turboism.dev",
+  "resources": [],
+  "i18n": {
+    "baseName": "META-INF/turboism/i18n/messages",
+    "locales": []
+  },
+  "dependencies": [],
+  "permissions": [
+    {
+      "id": "turboism.cubism.model.read",
+      "scope": "application",
+      "reason": "Reads active Cubism model parameters and document identity for validation evidence."
+    },
+    {
+      "id": "turboism.cubism.model.write",
+      "scope": "application",
+      "reason": "Verifies parameter write interception behavior on locked and unlocked parameters."
+    },
+    {
+      "id": "turboism.cubism.project.read",
+      "scope": "application",
+      "reason": "Reads active document snapshot path to validate file-identity lock scoping."
+    }
+  ],
+  "capabilities": [
+    "cubism.model.read",
+    "cubism.model.write"
+  ],
+  "environment": {
+    "requiresCubism": true,
+    "ui": "none"
+  },
+  "category": "utility",
+  "tags": [
+    "validation",
+    "parameter-lock"
+  ]
+}

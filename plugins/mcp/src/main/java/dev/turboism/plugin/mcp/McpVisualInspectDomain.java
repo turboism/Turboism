@@ -104,7 +104,7 @@ final class McpVisualInspectDomain {
                 McpRegisteredTool.typedUiSnapshot(
                         McpVisualInspectSchemas.artMeshDefinition(),
                         McpOperationEffect.READ,
-                        false,
+                        true,
                         support,
                         execution,
                         this::prepareArtMesh,
@@ -113,7 +113,7 @@ final class McpVisualInspectDomain {
                 McpRegisteredTool.typedUiSnapshot(
                         McpVisualInspectSchemas.textureAtlasDefinition(),
                         McpOperationEffect.READ,
-                        false,
+                        true,
                         support,
                         execution,
                         this::prepareTextureAtlas,
@@ -122,7 +122,7 @@ final class McpVisualInspectDomain {
                 McpRegisteredTool.typedUiSnapshot(
                         McpVisualInspectSchemas.deformerDefinition(),
                         McpOperationEffect.READ,
-                        false,
+                        true,
                         support,
                         execution,
                         this::prepareDeformer,

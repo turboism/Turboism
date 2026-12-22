@@ -6,7 +6,7 @@
   "version": "0.68.25",
   "description": "Loopback Model Context Protocol server exposing typed Cubism inspection, editing, history, and Editor-command workflows.",
   "entrypoints": [ "dev.turboism.plugin.mcp.McpPlugin" ],
-  "turboismApi": "[0.70.15,)",
+  "turboismApi": "[0.70.18,)",
   "authors": [ {
     "name": "Turboism Contributors"
   } ],

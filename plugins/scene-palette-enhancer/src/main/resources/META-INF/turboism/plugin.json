@@ -19,14 +19,6 @@
   },
   "dependencies": [ ],
   "permissions": [ {
-    "id": "turboism.file.read",
-    "scope": "application",
-    "reason": "Restores per-project Scene palette manual order."
-  }, {
-    "id": "turboism.file.write",
-    "scope": "application",
-    "reason": "Persists per-project Scene palette manual order."
-  }, {
     "id": "turboism.event.subscribe",
     "scope": "application",
     "reason": "Subscribes to Runtime-owned Scene palette observations."

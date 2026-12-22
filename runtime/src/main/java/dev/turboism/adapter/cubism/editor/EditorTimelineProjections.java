@@ -767,6 +767,61 @@ final class EditorTimelineProjections {
         }
 
         @Override
+        public void setBezierHandles(
+                final int frame, final AnimationBezierHandle inHandle, final AnimationBezierHandle outHandle) {
+            if (inHandle == null && outHandle == null) {
+                throw new IllegalArgumentException("at least one of inHandle or outHandle must be non-null");
+            }
+            EditorHostThread.dispatch("Cubism animation bezier handle write", () -> {
+                setBezierHandlesOnEdt(frame, inHandle, outHandle);
+                return null;
+            });
+        }
+
+        private void setBezierHandlesOnEdt(
+                final int frame, final AnimationBezierHandle inHandle, final AnimationBezierHandle outHandle) {
+            if (kind != AnimationAttributeKind.FLOAT) {
+                throw new IllegalArgumentException("bezier handles only apply to float attributes");
+            }
+            requireWritableAttribute();
+            final Object sequence = core.mutableSequence(attribute);
+            if (sequence == null) {
+                throw new IllegalStateException("Editor animation attribute sequence is not mutable.");
+            }
+            final Object existingPoint =
+                    core.resolver.invoke("cubism.editor-model.mutable-sequence.point", sequence, frame);
+            if (existingPoint == null) {
+                throw new IllegalArgumentException("No keyframe exists at frame " + frame);
+            }
+            core.requireInstance(
+                    "cubism.editor-model.bezier-point.class",
+                    existingPoint,
+                    "Editor animation bezier point is invalid.");
+            final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
+            core.write(sceneDocument, attribute, "Turboism: Set Animation Bezier Handles", () -> {
+                final Object point =
+                        core.resolver.invoke("cubism.editor-model.mutable-sequence.point", sequence, frame);
+                if (point == null) {
+                    throw new IllegalStateException(
+                            "Keyframe disappeared before bezier handle write at frame " + frame);
+                }
+                core.requireInstance(
+                        "cubism.editor-model.bezier-point.class", point, "Editor animation bezier point is invalid.");
+                if (inHandle != null) {
+                    restoreHandle(
+                            core.resolver.invoke("cubism.editor-model.bezier-point.prev", point),
+                            new HandleData(inHandle.frame(), inHandle.value(), inHandle.corner()));
+                }
+                if (outHandle != null) {
+                    restoreHandle(
+                            core.resolver.invoke("cubism.editor-model.bezier-point.next", point),
+                            new HandleData(outHandle.frame(), outHandle.value(), outHandle.corner()));
+                }
+                core.resolver.invoke("cubism.editor-model.mutable-sequence.force-update", sequence);
+            });
+        }
+
+        @Override
         public void recordKeyframe(final int frame, final AnimationCurveType curveType) {
             EditorHostThread.dispatch("Cubism animation keyframe write", () -> {
                 recordKeyframeOnEdt(frame, curveType);
@@ -822,26 +877,29 @@ final class EditorTimelineProjections {
             final Object flags = core.resolver.construct("cubism.editor-model.eval-flags.create", Boolean.FALSE);
             final int originalFrame = core.intValue(
                     core.resolver.invoke("cubism.editor-model.scene-time.frame", time), "Editor animation scene time");
-            final int[] written = {0};
+            final List<BakedSample> samples = new ArrayList<>();
+            try {
+                for (long frame = fromFrame; frame <= toFrame; frame += stepFrames) {
+                    core.resolver.invoke("cubism.editor-model.scene-time.set-frame", time, (int) frame);
+                    core.resolver.invoke(
+                            "cubism.editor-model.track-instance.update", rootTrack, viewContext, time, flags);
+                    samples.add(new BakedSample((int) frame, evaluatedParameterValue(parameterSet)));
+                }
+            } finally {
+                core.resolver.invoke("cubism.editor-model.scene-time.set-frame", time, originalFrame);
+            }
+            final Object curveConstant = core.curveTypeConstant(curveType);
             core.write(sceneDocument, attribute, "Turboism: Bake Evaluated Keyframes", () -> {
-                try {
-                    for (long frame = fromFrame; frame <= toFrame; frame += stepFrames) {
-                        core.resolver.invoke("cubism.editor-model.scene-time.set-frame", time, (int) frame);
-                        core.resolver.invoke(
-                                "cubism.editor-model.track-instance.update", rootTrack, viewContext, time, flags);
-                        core.resolver.invoke(
-                                "cubism.editor-model.attr-f.set-value-curve",
-                                attribute,
-                                (int) frame,
-                                evaluatedParameterValue(parameterSet),
-                                core.curveTypeConstant(curveType));
-                        written[0]++;
-                    }
-                } finally {
-                    core.resolver.invoke("cubism.editor-model.scene-time.set-frame", time, originalFrame);
+                for (BakedSample sample : samples) {
+                    core.resolver.invoke(
+                            "cubism.editor-model.attr-f.set-value-curve",
+                            attribute,
+                            sample.frame(),
+                            sample.value(),
+                            curveConstant);
                 }
             });
-            return written[0];
+            return samples.size();
         }
 
         /** First live instance of the scene this attribute animates. */
@@ -1148,6 +1206,9 @@ final class EditorTimelineProjections {
                     outHandle == null ? null : outHandle.scaled(originFrame, factor));
         }
     }
+
+    /** Buffered sample captured during phase 1 of {@code bakeEvaluatedOnEdt}. */
+    record BakedSample(int frame, double value) {}
 
     /** Stored bezier control point values used to rebuild handles. */
     record HandleData(float frame, double value, boolean corner) {

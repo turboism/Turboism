@@ -188,7 +188,7 @@ class ReleaseWorkflowTest(unittest.TestCase):
     def test_release_notes_are_extracted_from_changelog(self):
         workflow = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
         self.assertIn("scripts/release/extract-release-notes.py", workflow)
-        self.assertIn('CHANGELOG.md "${{ steps.version.outputs.version }}"', workflow)
+        self.assertIn('CHANGELOG.md "$RELEASE_VERSION"', workflow)
         self.assertIn("build/release-orchestrator/release-notes.md", workflow)
         publisher = (ROOT / ".github/workflows/release-github-only.yml").read_text(encoding="utf-8")
         self.assertNotIn("--generate-notes", workflow + publisher)

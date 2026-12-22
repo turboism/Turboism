@@ -39,7 +39,7 @@ final class McpImageBindingDomain {
                         McpImageBindingSchemas.definition(READ),
                         McpOperationEffect.READ,
                         McpExecutionAffinity.UI_THREAD,
-                        false,
+                        true,
                         McpVersionSupport.exact(
                                 "cubism.editor-model.texture.read",
                                 versions,
@@ -75,7 +75,7 @@ final class McpImageBindingDomain {
                         McpImageBindingSchemas.definition(RESULT),
                         McpOperationEffect.READ,
                         McpExecutionAffinity.DIRECT,
-                        false,
+                        true,
                         execution,
                         this::result)));
     }

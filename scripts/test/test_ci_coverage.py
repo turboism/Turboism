@@ -374,6 +374,33 @@ def workflow_gates(root: Path, options: dict[str, dict[str, bool]]) -> dict[str,
     return gates
 
 
+def check_no_inline_run_expressions(document: dict, workflow_name: str = '<workflow>') -> None:
+    """Reject GitHub Actions `${{ ... }}` interpolation inside shell `run:` blocks."""
+    offenses: list[str] = []
+    for job_name, job in (document.get('jobs') or {}).items():
+        if not isinstance(job, dict):
+            continue
+        for index, step in enumerate(job.get('steps') or []):
+            if not isinstance(step, dict):
+                continue
+            run = step.get('run')
+            if not isinstance(run, str) or '${{' not in run:
+                continue
+            step_label = step.get('name') or f'step[{index}]'
+            for line in run.splitlines():
+                if '${{' in line:
+                    offenses.append(f'{workflow_name} ({job_name} / {step_label}): {line.strip()}')
+    assert not offenses, (
+        'workflow step `run:` blocks must pass `${{ ... }}` values through `env:`, not inline:\n  '
+        + '\n  '.join(offenses))
+
+
+def check_workflow_run_expressions(root: Path) -> None:
+    """Every workflow file keeps `${{ ... }}` expressions out of shell `run:` blocks."""
+    for path in sorted((root / '.github/workflows').glob('*.yml')):
+        check_no_inline_run_expressions(yaml.safe_load(path.read_text(encoding='utf-8')) or {}, path.name)
+
+
 # A full regression suite executes once in the repository; a second copy is
 # duplication, not extra coverage.
 DEDUP_MARKERS = (('node --test distribution/test/*.test.mjs', 'the Node distribution suite'),
@@ -1067,9 +1094,30 @@ def self_test() -> None:
              'release gate must set -PturboismRelease=true')):
         rejected([{'run': broken}], expected, PACKAGING_GATE, release_flags=True)
 
+    # Inline `${{ ... }}` expressions inside step `run:` blocks must be rejected,
+    # while `env:`, `if:`, and `with:` remain valid places for GitHub Actions expressions.
+    try:
+        check_no_inline_run_expressions(
+            {'jobs': {'sign': {'steps': [{'name': 'Unsafe', 'run': 'echo "${{ inputs.version }}"'}]}}},
+            'fixture.yml')
+    except AssertionError as err:
+        assert 'fixture.yml' in str(err) and '${{ inputs.version }}' in str(err), str(err)
+    else:
+        raise AssertionError('inline run expression accepted')
+    check_no_inline_run_expressions(
+        {'jobs': {'sign': {
+            'if': "${{ inputs.channel == 'stable' }}",
+            'steps': [
+                {'uses': 'actions/checkout@v4', 'with': {'ref': '${{ inputs.source_sha }}'}},
+                {'name': 'Safe', 'env': {'VERSION': '${{ inputs.version }}'}, 'run': 'echo "$VERSION"'},
+            ],
+        }}},
+        'safe-fixture.yml')
+
 
 def contract(root: Path) -> None:
     self_test()
+    check_workflow_run_expressions(root)
     manifest = load_manifest(root)
     gates = workflow_gates(root, gate_options(manifest))
     check_workflow(root, gates)

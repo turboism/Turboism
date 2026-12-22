@@ -27,6 +27,7 @@ import static org.objectweb.asm.Opcodes.PUTSTATIC;
 import static org.objectweb.asm.Opcodes.RETURN;
 import static org.objectweb.asm.Opcodes.V17;
 
+import dev.turboism.adapter.cubism.optimization.ExternalMutationVersion;
 import dev.turboism.adapter.cubism.optimization.modelupdate.ModelUpdateSkipBridge;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.util.ArrayList;
@@ -1399,5 +1400,42 @@ class IncrementalUpdateBridgeTest {
         } finally {
             props().remove(ModelUpdateSkipBridge.MUTATION_VERSION_PROPERTY, mutationVersion);
         }
+    }
+
+    @Test
+    void externalMutationVersionWorksWithoutModelUpdateSkipBridge() throws Exception {
+        Loader loader = host();
+        World world = new World(loader);
+        System.setProperty(IncrementalUpdateBridge.ENABLE_PROPERTY, "true");
+        assertNull(props().get(ModelUpdateSkipBridge.MUTATION_VERSION_PROPERTY));
+        try (IncrementalUpdateBridge bridge = installed(loader)) {
+            final Object published = props().get(ModelUpdateSkipBridge.MUTATION_VERSION_PROPERTY);
+            assertTrue(
+                    published instanceof AtomicLong,
+                    "IncrementalUpdateBridge must publish MUTATION_VERSION_PROPERTY when absent");
+
+            begin().accept(world.epoch());
+            end().accept(world.epoch());
+
+            begin().accept(world.epoch());
+            assertTrue((boolean) field(loader.of(N + "view/ay"), "e"));
+            end().accept(world.epoch());
+
+            ExternalMutationVersion.bump();
+            begin().accept(world.epoch());
+            assertFalse(
+                    (boolean) field(loader.of(N + "view/ay"), "e"),
+                    "external mutation bump must disable skip-interpolation without ModelUpdateSkipBridge");
+            end().accept(world.epoch());
+
+            begin().accept(world.epoch());
+            assertTrue(
+                    (boolean) field(loader.of(N + "view/ay"), "e"),
+                    "unchanged frame resumes incremental reuse after native refresh");
+            end().accept(world.epoch());
+        }
+        assertNull(
+                props().get(ModelUpdateSkipBridge.MUTATION_VERSION_PROPERTY),
+                "closing sole IncrementalUpdateBridge must remove owned MUTATION_VERSION_PROPERTY slot");
     }
 }

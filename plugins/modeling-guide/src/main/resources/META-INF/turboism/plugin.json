@@ -19,6 +19,10 @@
   },
   "dependencies": [ ],
   "permissions": [ {
+    "id": "turboism.action.register",
+    "scope": "application",
+    "reason": "Registers an explicit user action to reset modeling guide angles."
+  }, {
     "id": "turboism.event.subscribe",
     "scope": "application",
     "reason": "Subscribes to history and document lifecycle events for guide persistence."

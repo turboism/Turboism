@@ -22,6 +22,7 @@ import java.awt.FlowLayout;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -30,8 +31,10 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
+import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.LongSupplier;
+import java.util.function.Predicate;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JEditorPane;
@@ -45,6 +48,7 @@ import javax.swing.JTable;
 import javax.swing.JTextArea;
 import javax.swing.ListSelectionModel;
 import javax.swing.Timer;
+import javax.swing.event.HyperlinkEvent;
 import javax.swing.table.AbstractTableModel;
 
 /** Modeless UI. Mutable view state is EDT-owned; disk/network/leases belong to the serial worker. */
@@ -96,6 +100,8 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
     private final Function<String, List<PluginUpdateRow>> planner;
     private final Function<PluginUpdateRow, String> notesLoader;
     private final FrameworkNotesLoader frameworkNotesLoader;
+    private final Predicate<String> linkOpener;
+    private final BiConsumer<String, String> messageDialog;
     private final ExecutorService notesWorker =
             RuntimeThreads.serialLane(RuntimeThreads.daemonThreadsWithFixedName("turboism-update-notes"));
     private final Map<PluginUpdateRow, CompletableFuture<String>> notesCache = new HashMap<>();
@@ -234,6 +240,30 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
             final LongSupplier nanoTime,
             final Function<PluginUpdateRow, String> customNotesLoader,
             final FrameworkNotesLoader customFrameworkNotesLoader) {
+        this(
+                i18n,
+                discovery,
+                plugins,
+                coordinator,
+                customPlanner,
+                nanoTime,
+                customNotesLoader,
+                customFrameworkNotesLoader,
+                null,
+                null);
+    }
+
+    FrameworkUpdatesWindow(
+            final PluginLocalization i18n,
+            final CoreUpdateService discovery,
+            final CorePluginManagement plugins,
+            final CoordinatedPluginUpdateService coordinator,
+            final Function<String, List<PluginUpdateRow>> customPlanner,
+            final LongSupplier nanoTime,
+            final Function<PluginUpdateRow, String> customNotesLoader,
+            final FrameworkNotesLoader customFrameworkNotesLoader,
+            final Predicate<String> customLinkOpener,
+            final BiConsumer<String, String> customMessageDialog) {
         this.i18n = i18n;
         this.nanoTime = nanoTime;
         this.discovery = discovery;
@@ -242,6 +272,10 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
         this.frameworkNotesLoader = customFrameworkNotesLoader != null
                 ? customFrameworkNotesLoader
                 : new StructuredChangelogClient()::fetchRange;
+        this.linkOpener = customLinkOpener != null ? customLinkOpener : ShellWindowHost::openHttpLink;
+        this.messageDialog = customMessageDialog != null
+                ? customMessageDialog
+                : (title, message) -> CoreDialogs.message(window, title, message);
         pluginTableModel = new PluginSelectionTableModel();
         pluginTable = new JTable(pluginTableModel);
         notesLoader = customNotesLoader != null
@@ -303,6 +337,13 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
         releaseNotes.addPropertyChangeListener("UI", event -> {
             if (displayedNotes != null) CoreDialogs.onEdt(this::renderNotes);
         });
+        releaseNotes.addHyperlinkListener(event -> {
+            if (closed || event.getEventType() != HyperlinkEvent.EventType.ACTIVATED) return;
+            final String target = event.getURL() != null ? event.getURL().toExternalForm() : event.getDescription();
+            if (target != null && !target.isBlank()) {
+                openExternal(target);
+            }
+        });
         progress.setStringPainted(true);
         progress.setLayout(new BorderLayout());
         elapsed.setHorizontalAlignment(JLabel.TRAILING);
@@ -353,6 +394,7 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
             planState = PlanState.IDLE;
             plannedChannel = discovery.updateChannel();
             notesCache.clear();
+            frameworkNotesCache.clear();
             persistentDetailMessage = "";
             discovery.checkManual().whenComplete((result, failure) -> CoreDialogs.onEdt(this::render));
             render();
@@ -388,6 +430,7 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
         plannedChannel = selected.id();
         selectedVersion = "";
         notesCache.clear();
+        frameworkNotesCache.clear();
         persistentDetailMessage = "";
         discovery.checkManual().whenComplete((result, failure) -> CoreDialogs.onEdt(this::render));
         render();
@@ -717,6 +760,11 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
             return;
         }
         final PluginUpdateRow row = pluginTableModel.pluginAt(index).withSelected(false);
+        if (row.status() != CoordinatedPluginUpdateService.CompatibilityStatus.DUAL_COMPATIBLE
+                && row.plannedUpdate().isEmpty()) {
+            showNotes(formatCompatibilityNotes(row));
+            return;
+        }
         final var future = notesCache.computeIfAbsent(
                 row, key -> CompletableFuture.supplyAsync(() -> notesLoader.apply(key), notesWorker));
         if (!future.isDone()) showNotes(text("updates.install.notes.loading"));
@@ -724,6 +772,25 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
             if (closed || generation != notesGeneration) return;
             showNotes(failure == null ? notes : text("updates.install.notes.failed"));
         }));
+    }
+
+    private void openExternal(final String target) {
+        if (!linkOpener.test(target)) {
+            messageDialog.accept(text("common.turboism"), text("plugins.details.open-failed"));
+        }
+    }
+
+    private String statusText(final CoordinatedPluginUpdateService.CompatibilityStatus status) {
+        return text("updates.plugins.status." + status.name().toLowerCase(Locale.ROOT));
+    }
+
+    private String formatCompatibilityNotes(final PluginUpdateRow row) {
+        final String status = statusText(row.status());
+        final String explanation = row.explanation();
+        if (explanation == null || explanation.isBlank()) {
+            return "### " + status;
+        }
+        return "### " + status + "\n\n" + explanation;
     }
 
     private void renderFrameworkNotes(final long generation) {
@@ -748,7 +815,9 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
         if (!future.isDone()) {
             showNotes(text("updates.install.notes.loading"));
         }
-        final String unavailable = text("updates.install.notes.failed");
+        final String unavailable = fallback == null || fallback.isBlank()
+                ? text("updates.install.notes.failed")
+                : "> " + text("updates.install.notes.fallback") + "\n\n---\n\n" + fallback;
         future.whenComplete((notes, failure) -> CoreDialogs.onEdt(() -> {
             if (closed || generation != notesGeneration) return;
             final String resolved = (failure == null && notes != null)
@@ -1166,13 +1235,25 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
             refresh(selectedKey);
         }
 
+        private static boolean isSelectableUpdate(final PluginUpdateRow row) {
+            return row.status() == CoordinatedPluginUpdateService.CompatibilityStatus.DUAL_COMPATIBLE
+                    && !row.targetVersion().isBlank()
+                    && !row.targetVersion().equals(row.installedVersion());
+        }
+
+        private static boolean isVisibleRow(final PluginUpdateRow row) {
+            return isSelectableUpdate(row)
+                    || row.status() == CoordinatedPluginUpdateService.CompatibilityStatus.FUTURE_ONLY
+                    || row.status() == CoordinatedPluginUpdateService.CompatibilityStatus.TARGET_INCOMPATIBLE
+                    || row.status() == CoordinatedPluginUpdateService.CompatibilityStatus.NOT_OFFICIAL;
+        }
+
         void setRows(final List<PluginUpdateRow> value) {
             final String selectedKey = selectionKey();
             rows = List.copyOf(value);
             visibleRows = rows.stream()
-                    .filter(row -> !row.targetVersion().isBlank()
-                            && !row.targetVersion().equals(row.installedVersion())
-                            && row.status() == CoordinatedPluginUpdateService.CompatibilityStatus.DUAL_COMPATIBLE)
+                    .filter(PluginSelectionTableModel::isVisibleRow)
+                    .sorted(Comparator.comparingInt(row -> isSelectableUpdate(row) ? 0 : 1))
                     .toList();
             refresh(selectedKey);
         }
@@ -1233,7 +1314,7 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
                 case 1 -> row.pluginName();
                 case 2 -> row.installedVersion();
                 case 3 -> row.targetVersion().isEmpty() ? "-" : row.targetVersion();
-                case 4 -> text("updates.plugins.status." + row.status().name().toLowerCase(java.util.Locale.ROOT));
+                case 4 -> statusText(row.status());
                 default -> "";
             };
         }

@@ -51,27 +51,30 @@ tasks.test {
     dependsOn(":plugins:selection-brush:jar")
     dependsOn(":plugins:geometric-mesh-layout:jar")
     systemProperty("projectRoot", rootProject.projectDir.absolutePath)
-    systemProperty("sdkBuildDir", project(":sdk").buildDir.absolutePath)
+    systemProperty("sdkBuildDir", project(":sdk").layout.buildDirectory.get().asFile.absolutePath)
     systemProperty(
         "projectInspectorBuildDir",
-        project(":plugins:project-inspector").buildDir.absolutePath,
+        project(":plugins:project-inspector").layout.buildDirectory.get().asFile.absolutePath,
     )
-    systemProperty("mcpBuildDir", project(":plugins:mcp").buildDir.absolutePath)
+    systemProperty(
+        "mcpBuildDir",
+        project(":plugins:mcp").layout.buildDirectory.get().asFile.absolutePath,
+    )
     systemProperty(
         "parameterLockBuildDir",
-        project(":plugins:parameter-lock").buildDir.absolutePath,
+        project(":plugins:parameter-lock").layout.buildDirectory.get().asFile.absolutePath,
     )
     systemProperty(
         "parameterSyncBuildDir",
-        project(":plugins:parameter-sync").buildDir.absolutePath,
+        project(":plugins:parameter-sync").layout.buildDirectory.get().asFile.absolutePath,
     )
     systemProperty(
         "selectionBrushBuildDir",
-        project(":plugins:selection-brush").buildDir.absolutePath,
+        project(":plugins:selection-brush").layout.buildDirectory.get().asFile.absolutePath,
     )
     systemProperty(
         "geometricMeshLayoutBuildDir",
-        project(":plugins:geometric-mesh-layout").buildDir.absolutePath,
+        project(":plugins:geometric-mesh-layout").layout.buildDirectory.get().asFile.absolutePath,
     )
 }
 
@@ -91,12 +94,18 @@ val admissionUnitTests by
         useJUnitPlatform()
         maxParallelForks = 1
         systemProperty("projectRoot", rootProject.projectDir.absolutePath)
-        systemProperty("sdkBuildDir", project(":sdk").buildDir.absolutePath)
+        systemProperty(
+            "sdkBuildDir",
+            project(":sdk").layout.buildDirectory.get().asFile.absolutePath,
+        )
         systemProperty(
             "projectInspectorBuildDir",
-            project(":plugins:project-inspector").buildDir.absolutePath,
+            project(":plugins:project-inspector").layout.buildDirectory.get().asFile.absolutePath,
         )
-        systemProperty("mcpBuildDir", project(":plugins:mcp").buildDir.absolutePath)
+        systemProperty(
+            "mcpBuildDir",
+            project(":plugins:mcp").layout.buildDirectory.get().asFile.absolutePath,
+        )
         filter {
             includeTestsMatching("dev.turboism.tests.mapping.*")
             isFailOnNoMatchingTests = true
@@ -115,9 +124,12 @@ tasks.register<Test>("previewPluginRuntimeTest") {
     systemProperty("java.awt.headless", "true")
     systemProperty(
         "projectInspectorBuildDir",
-        project(":plugins:project-inspector").buildDir.absolutePath,
+        project(":plugins:project-inspector").layout.buildDirectory.get().asFile.absolutePath,
     )
-    systemProperty("mcpBuildDir", project(":plugins:mcp").buildDir.absolutePath)
+    systemProperty(
+        "mcpBuildDir",
+        project(":plugins:mcp").layout.buildDirectory.get().asFile.absolutePath,
+    )
     filter {
         includeTestsMatching("dev.turboism.tests.preview.LocalPluginRuntimeIntegrationTest")
         includeTestsMatching("dev.turboism.tests.preview.McpPluginRuntimeIntegrationTest")
@@ -139,7 +151,7 @@ val asyncHostReadPreviewIntegrationTest by
         systemProperty("java.awt.headless", "true")
         systemProperty(
             "projectInspectorBuildDir",
-            project(":plugins:project-inspector").buildDir.absolutePath,
+            project(":plugins:project-inspector").layout.buildDirectory.get().asFile.absolutePath,
         )
         filter {
             includeTestsMatching("dev.turboism.tests.preview.LocalPluginRuntimeIntegrationTest")
