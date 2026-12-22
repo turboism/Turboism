@@ -589,7 +589,7 @@ def case_version_token_in_new_production_roots(root: Path) -> None:
         )
     result = run(root, "naming")
     assert result.returncode == 1, "new production roots must be scanned"
-    assert result.stdout.count("encodes a Cubism version") == 5
+    assert result.stdout.count("encodes a Cubism version") == 4
 
 
 def case_retired_asset_token(root: Path) -> None:
@@ -687,10 +687,29 @@ def case_invoke_and_wait_exemption_and_async_post(root: Path) -> None:
     assert result.returncode == 0, f"exempt dispatch and async posts must pass, got:\n{result.stdout}"
 
 
-def run_ratchet(root: Path, maximum: int | None = None) -> subprocess.CompletedProcess[str]:
+def run_ratchet(
+    root: Path,
+    maximum: int | None = None,
+    *,
+    rules: str | None = "javadoc,naming,assets,edt-dispatch,controlchars,startup-dialogs",
+    constructor_maximum: int | None = None,
+    member_maximum: int | None = None,
+    tag_maximum: int | None = None,
+    package_info_maximum: int | None = None,
+) -> subprocess.CompletedProcess[str]:
     command = [sys.executable, str(CHECKER), str(root), "--ratchet"]
+    if rules is not None:
+        command += ["--rules", rules]
     if maximum is not None:
         command += ["--backlog-maximum", str(maximum)]
+    if constructor_maximum is not None:
+        command += ["--constructor-backlog-maximum", str(constructor_maximum)]
+    if member_maximum is not None:
+        command += ["--member-backlog-maximum", str(member_maximum)]
+    if tag_maximum is not None:
+        command += ["--tag-backlog-maximum", str(tag_maximum)]
+    if package_info_maximum is not None:
+        command += ["--package-info-backlog-maximum", str(package_info_maximum)]
     return subprocess.run(command, capture_output=True, text=True)
 
 
@@ -805,6 +824,203 @@ def case_startup_dialog_exemptions(root: Path) -> None:
     assert result.returncode == 0, f"exempt implementations must pass, got:\n{result.stdout}"
 
 
+def case_undocumented_constructor(root: Path) -> None:
+    """Public constructors (including compact record constructors) require Javadoc; non-public do not."""
+    write(
+        root,
+        "sdk/src/main/java/dev/turboism/sample/Constructed.java",
+        "package dev.turboism.sample;\n\n"
+        "/** Documented. */\n"
+        "public final class Constructed {\n"
+        "    public Constructed() { }\n"
+        "    /** Documented constructor. */\n"
+        "    public Constructed(int x) { }\n"
+        "    Constructed(String pkgPrivate) { }\n"
+        "    private Constructed(boolean secret) { }\n"
+        "}\n",
+    )
+    write(
+        root,
+        "sdk/src/main/java/dev/turboism/sample/CompactRec.java",
+        "package dev.turboism.sample;\n\n"
+        "/** Documented. */\n"
+        "public record CompactRec(int value) {\n"
+        "    public CompactRec { }\n"
+        "}\n",
+    )
+    result = run(root, "javadoc-constructors")
+    assert result.returncode == 1, "undocumented public constructors must fail"
+    assert "undocumented public constructor Constructed: sdk/src/main/java/dev/turboism/sample/Constructed.java:5" in result.stdout
+    assert "undocumented public constructor CompactRec: sdk/src/main/java/dev/turboism/sample/CompactRec.java:5" in result.stdout
+    assert result.stdout.count("undocumented public constructor") == 2
+
+
+def case_undocumented_enum_constants_and_fields(root: Path) -> None:
+    """Enum constants and public fields (including implicit interface constants) require Javadoc."""
+    write(
+        root,
+        "sdk/src/main/java/dev/turboism/sample/Mode.java",
+        "package dev.turboism.sample;\n\n"
+        "/** Documented enum. */\n"
+        "public enum Mode {\n"
+        "    /** Documented constant. */\n"
+        "    FAST,\n"
+        "    SAFE;\n"
+        "    public static final int DEFAULT_BUDGET = 10;\n"
+        "    private static final int HIDDEN = 1;\n"
+        "}\n",
+    )
+    write(
+        root,
+        "sdk/src/main/java/dev/turboism/sample/Constants.java",
+        "package dev.turboism.sample;\n\n"
+        "/** Documented interface. */\n"
+        "public interface Constants {\n"
+        "    String IMPLICIT_PUBLIC = \"x\";\n"
+        "    /** Documented constant. */\n"
+        "    String DOCUMENTED = \"y\";\n"
+        "}\n",
+    )
+    result = run(root, "javadoc-members")
+    assert result.returncode == 1, "undocumented enum constants and public fields must fail"
+    assert "undocumented public enum-constant SAFE: sdk/src/main/java/dev/turboism/sample/Mode.java:7" in result.stdout
+    assert "undocumented public field DEFAULT_BUDGET: sdk/src/main/java/dev/turboism/sample/Mode.java:8" in result.stdout
+    assert "undocumented public field IMPLICIT_PUBLIC: sdk/src/main/java/dev/turboism/sample/Constants.java:5" in result.stdout
+    assert "FAST" not in result.stdout
+    assert "HIDDEN" not in result.stdout
+    assert "DOCUMENTED" not in result.stdout
+
+
+def case_missing_param_and_return_tags(root: Path) -> None:
+    """Documented public methods and constructors must document @param and non-void @return tags."""
+    write(
+        root,
+        "sdk/src/main/java/dev/turboism/sample/Sample.java",
+        "package dev.turboism.sample;\n\n"
+        "/** Documented. */\n"
+        "public final class Sample {\n"
+        "    /**\n"
+        "     * Creates a sample.\n"
+        "     * @param keep documented parameter\n"
+        "     */\n"
+        "    public Sample(int keep, int missing) { }\n"
+        "    /**\n"
+        "     * Generic method.\n"
+        "     * @param <T> type parameter does not satisfy value parameter\n"
+        "     */\n"
+        "    public <T> T pick(T item) { return item; }\n"
+        "    /**\n"
+        "     * Void method with documented param.\n"
+        "     * @param value the value\n"
+        "     */\n"
+        "    public void accept(int value) { }\n"
+        "    /** {@return inline return satisfies return check} */\n"
+        "    public int inlineReturn() { return 1; }\n"
+        "    @Override\n"
+        "    public String toString() { return \"s\"; }\n"
+        "}\n",
+    )
+    result = run(root, "javadoc-tags")
+    assert result.returncode == 1, "missing @param and @return tags must fail"
+    assert "missing @param tag for Sample(missing): sdk/src/main/java/dev/turboism/sample/Sample.java:9" in result.stdout
+    assert "missing @param tag for pick(item): sdk/src/main/java/dev/turboism/sample/Sample.java:14" in result.stdout
+    assert "missing @return tag for pick: sdk/src/main/java/dev/turboism/sample/Sample.java:14" in result.stdout
+    assert "Sample(keep)" not in result.stdout
+    assert "accept" not in result.stdout
+    assert "inlineReturn" not in result.stdout
+    assert "toString" not in result.stdout
+
+
+def case_package_info_check(root: Path) -> None:
+    """Every non-empty package directory in PRODUCTION_ROOTS needs a documented package-info.java."""
+    write(
+        root,
+        "plugins/demo/src/main/java/dev/turboism/demo/PluginOnly.java",
+        "package dev.turboism.demo;\n\n/** Doc. */\npublic final class PluginOnly { }\n",
+    )
+    result = run(root, "javadoc-packages")
+    assert result.returncode == 1, "missing package-info.java in sdk must fail"
+    assert "missing package-info.java: sdk/src/main/java/dev/turboism/sample" in result.stdout
+    assert "plugins/demo" not in result.stdout
+
+    # An undocumented package-info.java must still fail.
+    write(
+        root,
+        "sdk/src/main/java/dev/turboism/sample/package-info.java",
+        "/* Not Javadoc. */\npackage dev.turboism.sample;\n",
+    )
+    result = run(root, "javadoc-packages")
+    assert result.returncode == 1, "undocumented package-info.java must fail"
+    assert "undocumented package-info.java for dev.turboism.sample" in result.stdout
+
+    # A documented package-info.java must pass.
+    write(
+        root,
+        "sdk/src/main/java/dev/turboism/sample/package-info.java",
+        "/** Sample package overview. */\npackage dev.turboism.sample;\n",
+    )
+    result = run(root, "javadoc-packages")
+    assert result.returncode == 0, f"documented package-info.java must pass, got:\n{result.stdout}"
+
+
+def case_depth_ratchet_ceilings(root: Path) -> None:
+    """Depth ratchets fail above ceiling, hold at ceiling, demand lowering below, and fail in strict mode."""
+    write(
+        root,
+        "sdk/src/main/java/dev/turboism/sample/Sample.java",
+        "package dev.turboism.sample;\n\n"
+        "/** Documented. */\n"
+        "public final class Sample {\n"
+        "    public static final int UNDOC_FIELD = 1;\n"
+        "    public Sample() { }\n"
+        "    /** Documented method without return tag. */\n"
+        "    public int value() { return 1; }\n"
+        "}\n",
+    )
+    rules = "javadoc,javadoc-constructors,javadoc-members,javadoc-tags,javadoc-packages"
+    # Exact match holds.
+    hold = run_ratchet(
+        root,
+        rules=rules,
+        maximum=0,
+        constructor_maximum=1,
+        member_maximum=1,
+        tag_maximum=1,
+        package_info_maximum=1,
+    )
+    assert hold.returncode == 0, f"matching depth ceilings must pass, got:\n{hold.stdout}"
+
+    # Exceeding constructor ceiling fails.
+    exceed = run_ratchet(
+        root,
+        rules=rules,
+        maximum=0,
+        constructor_maximum=0,
+        member_maximum=1,
+        tag_maximum=1,
+        package_info_maximum=1,
+    )
+    assert exceed.returncode == 1, "exceeding constructor ceiling must fail"
+    assert "new javadoc-constructors finding(s)" in exceed.stdout
+
+    # Lowering below package-info ceiling demands lowering the recorded constant.
+    lower = run_ratchet(
+        root,
+        rules=rules,
+        maximum=0,
+        constructor_maximum=1,
+        member_maximum=1,
+        tag_maximum=1,
+        package_info_maximum=2,
+    )
+    assert lower.returncode == 1, "shrunken package-info backlog must demand lowering constant"
+    assert "JAVADOC_PACKAGE_INFO_BACKLOG_MAXIMUM" in lower.stdout
+
+    # Strict mode (no --ratchet) fails on any remaining backlog.
+    strict = run(root, rules)
+    assert strict.returncode == 1, "strict mode must bypass ratchets and fail on remaining backlog"
+
+
 CASES = (
     case_clean_baseline,
     case_undocumented_type,
@@ -848,6 +1064,11 @@ CASES = (
     case_startup_dialog_actuation_variants,
     case_startup_dialog_markers_or_clicks_alone_pass,
     case_startup_dialog_exemptions,
+    case_undocumented_constructor,
+    case_undocumented_enum_constants_and_fields,
+    case_missing_param_and_return_tags,
+    case_package_info_check,
+    case_depth_ratchet_ceilings,
 )
 
 

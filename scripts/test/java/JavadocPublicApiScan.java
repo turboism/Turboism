@@ -1,13 +1,22 @@
+import com.sun.source.doctree.DocCommentTree;
+import com.sun.source.doctree.DocTree;
+import com.sun.source.doctree.ParamTree;
+import com.sun.source.doctree.ReturnTree;
 import com.sun.source.tree.ClassTree;
 import com.sun.source.tree.CompilationUnitTree;
 import com.sun.source.tree.MethodTree;
+import com.sun.source.tree.NewClassTree;
+import com.sun.source.tree.PackageTree;
+import com.sun.source.tree.PrimitiveTypeTree;
 import com.sun.source.tree.Tree;
+import com.sun.source.tree.VariableTree;
 import com.sun.source.util.DocTrees;
 import com.sun.source.util.JavacTask;
 import com.sun.source.util.TreePath;
 import com.sun.source.util.TreePathScanner;
 
 import javax.lang.model.element.Modifier;
+import javax.lang.model.type.TypeKind;
 import javax.tools.Diagnostic;
 import javax.tools.DiagnosticCollector;
 import javax.tools.JavaFileObject;
@@ -19,6 +28,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -30,15 +40,21 @@ import java.util.Set;
  * DocTrees for the doc comment actually attached to each declaration. A
  * declaration is a target when it is publicly reachable: a public top-level or
  * nested type (nested types in interfaces/annotation types are implicitly
- * public), or a public method of a reachable type (interface and annotation
- * methods are implicitly public unless private). Constructors and fields are
- * not targets; @Override methods keep their existing exemption.
+ * public), a public method of a reachable type (interface and annotation
+ * methods are implicitly public unless private), a public constructor of a
+ * reachable type, an enum constant of a reachable enum, or a public
+ * non-synthetic field of a reachable type (interface fields are implicitly
+ * public). For documented non-@Override public methods and documented public
+ * constructors, block tags are also inspected for missing @param tags and (for
+ * non-void methods) missing @return tags. For package-info.java files, the
+ * package declaration must carry a non-empty Javadoc comment.
  *
  * Input: argv[0] is a UTF-8 file with one "display-path<TAB>absolute-path" pair
  * per source file. Output: one "FINDING<TAB>kind<TAB>name<TAB>display<TAB>line"
- * line per undocumented target. Exit 0 when the batch parsed; 3 when any source
- * failed to parse; 2 on tool or usage errors. Exit codes other than 0 mean no
- * trustworthy result exists.
+ * line per finding, where kind is one of: type, method, constructor,
+ * enum-constant, field, param, return, package-info. Exit 0 when the batch
+ * parsed; 3 when any source failed to parse; 2 on tool or usage errors. Exit
+ * codes other than 0 mean no trustworthy result exists.
  */
 public final class JavadocPublicApiScan {
 
@@ -94,8 +110,14 @@ public final class JavadocPublicApiScan {
             DocTrees trees = DocTrees.instance(task);
             for (CompilationUnitTree unit : task.parse()) {
                 String display = displayByUri.get(unit.getSourceFile().toUri().toString());
+                String resolvedDisplay = display != null ? display : unit.getSourceFile().getName();
+                if (resolvedDisplay.equals("package-info.java")
+                        || resolvedDisplay.endsWith("/package-info.java")) {
+                    checkPackageInfo(unit, trees, resolvedDisplay, findings);
+                    continue;
+                }
                 PublicApiScanner scanner =
-                    new PublicApiScanner(unit, trees, display != null ? display : unit.getSourceFile().getName());
+                    new PublicApiScanner(unit, trees, resolvedDisplay);
                 scanner.scan(unit, true);
                 findings.addAll(scanner.findings());
             }
@@ -116,9 +138,43 @@ public final class JavadocPublicApiScan {
             .anyMatch(d -> d.getKind() == Diagnostic.Kind.ERROR) ? 3 : 0;
     }
 
+    private static void checkPackageInfo(
+            CompilationUnitTree unit,
+            DocTrees trees,
+            String display,
+            List<String> findings) {
+        PackageTree pkg = unit.getPackage();
+        if (pkg == null) {
+            findings.add("FINDING\tpackage-info\t<default>\t" + display + "\t1");
+            return;
+        }
+        TreePath pkgPath = new TreePath(new TreePath(unit), pkg);
+        DocCommentTree doc = trees.getDocCommentTree(pkgPath);
+        if (doc == null || !hasNonBlankBody(doc)) {
+            long position = trees.getSourcePositions().getStartPosition(unit, pkg);
+            long line = position >= 0 ? unit.getLineMap().getLineNumber(position) : 1;
+            findings.add("FINDING\tpackage-info\t" + pkg.getPackageName() + "\t" + display + "\t" + line);
+        }
+    }
+
+    private static boolean hasNonBlankBody(DocCommentTree doc) {
+        for (DocTree node : doc.getFullBody()) {
+            if (!node.toString().isBlank()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static boolean isInterfaceKind(ClassTree node) {
         return node.getKind() == Tree.Kind.INTERFACE
             || node.getKind() == Tree.Kind.ANNOTATION_TYPE;
+    }
+
+    private static boolean isVoidReturn(MethodTree node) {
+        Tree returnType = node.getReturnType();
+        return returnType instanceof PrimitiveTypeTree primitive
+            && primitive.getPrimitiveTypeKind() == TypeKind.VOID;
     }
 
     private static final class PublicApiScanner extends TreePathScanner<Void, Boolean> {
@@ -154,6 +210,10 @@ public final class JavadocPublicApiScan {
 
         @Override
         public Void visitMethod(MethodTree node, Boolean ownerVisible) {
+            if (!Boolean.TRUE.equals(ownerVisible)
+                    || trees.getSourcePositions().getStartPosition(unit, node) < 0) {
+                return null;
+            }
             Tree owner = getCurrentPath().getParentPath().getLeaf();
             boolean implicitPublic = owner instanceof ClassTree ownerClass
                 && isInterfaceKind(ownerClass)
@@ -161,23 +221,106 @@ public final class JavadocPublicApiScan {
             boolean isPublic = implicitPublic
                 || node.getModifiers().getFlags().contains(Modifier.PUBLIC);
             boolean constructor = node.getReturnType() == null;
+            if (constructor) {
+                if (node.getModifiers().getFlags().contains(Modifier.PUBLIC)) {
+                    String name = owner instanceof ClassTree ownerClass
+                        ? ownerClass.getSimpleName().toString()
+                        : node.getName().toString();
+                    DocCommentTree doc = trees.getDocCommentTree(getCurrentPath());
+                    if (doc == null) {
+                        addFinding(node, "constructor", name);
+                    } else {
+                        checkParamTags(node, name, doc);
+                    }
+                }
+                return null;
+            }
             boolean override = node.getModifiers().getAnnotations().stream()
                 .map(annotation -> annotation.getAnnotationType().toString())
                 .anyMatch(OVERRIDE_ANNOTATIONS::contains);
-            if (Boolean.TRUE.equals(ownerVisible) && isPublic && !constructor && !override) {
-                check(node, "method", node.getName().toString());
+            if (isPublic && !override) {
+                String name = node.getName().toString();
+                DocCommentTree doc = trees.getDocCommentTree(getCurrentPath());
+                if (doc == null) {
+                    addFinding(node, "method", name);
+                } else {
+                    checkParamTags(node, name, doc);
+                    checkReturnTag(node, name, doc);
+                }
             }
             // Method bodies never contain publicly reachable declarations.
             return null;
         }
 
+        @Override
+        public Void visitVariable(VariableTree node, Boolean ownerVisible) {
+            Tree owner = getCurrentPath().getParentPath().getLeaf();
+            if (!(owner instanceof ClassTree ownerClass)
+                    || !Boolean.TRUE.equals(ownerVisible)
+                    || trees.getSourcePositions().getStartPosition(unit, node) < 0) {
+                return null;
+            }
+            if (ownerClass.getKind() == Tree.Kind.ENUM
+                    && node.getInitializer() instanceof NewClassTree
+                    && (node.getType() == null
+                        || trees.getSourcePositions().getEndPosition(unit, node.getType()) < 0)) {
+                check(node, "enum-constant", node.getName().toString());
+                return null;
+            }
+            boolean isPublic = isInterfaceKind(ownerClass)
+                || node.getModifiers().getFlags().contains(Modifier.PUBLIC);
+            if (isPublic) {
+                check(node, "field", node.getName().toString());
+            }
+            return null;
+        }
+
+        private void checkParamTags(MethodTree node, String methodName, DocCommentTree doc) {
+            if (node.getParameters().isEmpty()) {
+                return;
+            }
+            Set<String> documented = new HashSet<>();
+            for (DocTree tag : doc.getBlockTags()) {
+                if (tag instanceof ParamTree paramTree && !paramTree.isTypeParameter()) {
+                    documented.add(paramTree.getName().getName().toString());
+                }
+            }
+            for (VariableTree parameter : node.getParameters()) {
+                String paramName = parameter.getName().toString();
+                if (!documented.contains(paramName)) {
+                    addFinding(node, "param", methodName + "(" + paramName + ")");
+                }
+            }
+        }
+
+        private void checkReturnTag(MethodTree node, String methodName, DocCommentTree doc) {
+            if (isVoidReturn(node)) {
+                return;
+            }
+            for (DocTree tag : doc.getBlockTags()) {
+                if (tag instanceof ReturnTree) {
+                    return;
+                }
+            }
+            for (DocTree inline : doc.getFullBody()) {
+                if (inline instanceof ReturnTree) {
+                    return;
+                }
+            }
+            addFinding(node, "return", methodName);
+        }
+
         private void check(Tree node, String kind, String name) {
             TreePath path = getCurrentPath();
             if (trees.getDocCommentTree(path) == null) {
-                long position = trees.getSourcePositions().getStartPosition(unit, node);
-                long line = position >= 0 ? unit.getLineMap().getLineNumber(position) : 0;
-                findings.add("FINDING\t" + kind + "\t" + name + "\t" + display + "\t" + line);
+                addFinding(node, kind, name);
             }
+        }
+
+        private void addFinding(Tree node, String kind, String name) {
+            long position = trees.getSourcePositions().getStartPosition(unit, node);
+            long line = position >= 0 ? unit.getLineMap().getLineNumber(position) : 0;
+            findings.add("FINDING\t" + kind + "\t" + name + "\t" + display + "\t" + line);
         }
     }
 }

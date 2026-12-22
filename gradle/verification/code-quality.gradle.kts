@@ -19,7 +19,9 @@ import org.gradle.testing.jacoco.tasks.JacocoReport
 val codeQualityJavaHome = JavaToolchainHomes.compilerHome(project, 17)
 
 // The ratchet rule set the gate enforces unless -PturboismCodeQualityRules selects a subset.
-val DEFAULT_CODE_QUALITY_RULES = "javadoc,naming,assets,edt-dispatch,controlchars,startup-dialogs"
+val DEFAULT_CODE_QUALITY_RULES =
+    "javadoc,javadoc-constructors,javadoc-members,javadoc-tags,javadoc-packages," +
+        "naming,assets,edt-dispatch,controlchars,startup-dialogs"
 
 /*
  * Every catch (Throwable) site must classify through FatalErrors.rethrowIfFatal, a preceding
@@ -74,6 +76,7 @@ tasks.register<Exec>("checkCodeQuality") {
         fileTree("core/compatibility-policy/src/main/java") { include("**/*.java") },
         fileTree("core/event-processor/src/main/java") { include("**/*.java") },
         fileTree("plugins") { include("**/src/main/**/*.java") },
+        fileTree("scripts/verification-sources/templates") { include("**/*.java") },
         fileTree("compatibility/cubism") { include("**/*.json") },
     )
     // The controlchars rule also scans these roots for literal control bytes.
