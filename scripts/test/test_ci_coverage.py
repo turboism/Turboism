@@ -480,12 +480,26 @@ def check_plugin_version_bump_workflow(root: Path) -> None:
     runs = '\n'.join(job_runs(job) for job in workflow['jobs'].values())
     for marker in (
         'scripts/release/prepare-market-release.py',
+        '--plan',
         '--check-only',
         '--catalog https://plugin.turboism.dev/api/v2/catalog.json',
         'validatePluginMeta verifyFirstPartyPluginMetadata',
         ':jar',
     ):
         assert marker in runs, f'check-plugin-version-bumps.yml lost required command marker: {marker}'
+
+    scope_steps = [step for step in all_steps if step.get('id') == 'scope']
+    assert len(scope_steps) == 1, 'check-plugin-version-bumps.yml must define a single scope selection step'
+    scope_run = scope_steps[0].get('run', '')
+    for non_plugin_path in (
+        '".github/workflows/check-plugin-version-bumps.yml"',
+        '".github/workflows/publish-selected-plugins.yml"',
+        '"scripts/release/prepare-market-release.py"',
+        '"scripts/test/test_prepare_market_release.py"',
+    ):
+        assert non_plugin_path not in scope_run, (
+            f'check-plugin-version-bumps.yml scope step must not force mode=all on non-plugin file {non_plugin_path}'
+        )
 
 
 def check_fast_stable_promotion(workflow: dict) -> None:

@@ -72,18 +72,11 @@ jobs:
               "plugins/build.gradle.kts",
               "packaging/market-plugins.txt",
               "packaging/market-plugins.json",
-              "scripts/release/prepare-market-release.py",
-              "scripts/release/turboism-release.py",
-              "scripts/test/test_prepare_market_release.py",
-              "scripts/test/test_release_orchestrator.py",
-              ".github/workflows/publish-selected-plugins.yml",
-              ".github/workflows/check-plugin-version-bumps.yml",
           }
           shared_prefixes = (
               "gradle/",
               "sdk/",
               "plugins/shared/",
-              "scripts/release/turboism_release/",
           )
 
           def is_shared(path: str) -> bool:
@@ -127,6 +120,14 @@ jobs:
           print(f"projects={' '.join(projects)}")
           print(f"gradle_tasks={' '.join(tasks)}")
           PY
+
+      - name: Validate store eligibility policy
+        if: steps.scope.outputs.mode == 'none'
+        run: |
+          python3 scripts/release/prepare-market-release.py \
+            --repo-root "$GITHUB_WORKSPACE" \
+            --manifest packaging/market-plugins.json \
+            --plan
 
       - name: Set up Java 17
         if: steps.scope.outputs.mode != 'none'
