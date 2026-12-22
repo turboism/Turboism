@@ -6,11 +6,12 @@ import dev.turboism.adapter.cubism.editor.EditorMocExportAccess;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.mapping.verification.ProtectedExportVerificationManifest;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.ui.host.EdtDispatch;
+import dev.turboism.ui.host.EdtDispatchException;
 import java.awt.Component;
 import java.awt.GraphicsEnvironment;
 import java.io.File;
 import java.io.IOException;
-import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -18,11 +19,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
 import javax.swing.JFileChooser;
 import javax.swing.JOptionPane;
-import javax.swing.SwingUtilities;
 import javax.swing.filechooser.FileNameExtensionFilter;
 
 /**
@@ -1040,21 +1039,12 @@ public final class VerifiedProtectedExportHostOperations implements ProtectedExp
         if (GraphicsEnvironment.isHeadless()) {
             return null;
         }
-        final AtomicReference<File> chosen = new AtomicReference<>();
-        final Runnable prompt = () -> chosen.set(promptForExportDestination(sourceFile));
-        if (SwingUtilities.isEventDispatchThread()) {
-            prompt.run();
-        } else {
-            try {
-                SwingUtilities.invokeAndWait(prompt);
-            } catch (InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
-                return null;
-            } catch (InvocationTargetException failure) {
-                return null;
-            }
+        try {
+            return EdtDispatch.call(
+                    "protected export destination chooser", () -> promptForExportDestination(sourceFile));
+        } catch (EdtDispatchException failure) {
+            return null;
         }
-        return chosen.get();
     }
 
     private File promptForExportDestination(final File sourceFile) {
