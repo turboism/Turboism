@@ -16,6 +16,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.util.Optional;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -201,7 +202,11 @@ final class PythonPluginHotReloadIntegrationTest {
             Files.writeString(externalSecret, "secret", StandardCharsets.UTF_8);
             final Path stagedSymlinkV2 = temporary.resolve("staging").resolve("py-symlink-v2");
             writePythonPlugin(stagedSymlinkV2, PLUGIN_ID, "0.2.0", true, "v2-symlink", stateFile, pidFile, false);
-            Files.createSymbolicLink(stagedSymlinkV2.resolve("escape.txt"), externalSecret);
+            try {
+                Files.createSymbolicLink(stagedSymlinkV2.resolve("escape.txt"), externalSecret);
+            } catch (UnsupportedOperationException | IOException | SecurityException unavailable) {
+                Assumptions.assumeTrue(false, "symbolic links are not creatable on this platform");
+            }
 
             final var rejected = coordinator.hotReplace(PLUGIN_ID, stagedSymlinkV2, installedDir);
             assertFalse(rejected.succeeded());
