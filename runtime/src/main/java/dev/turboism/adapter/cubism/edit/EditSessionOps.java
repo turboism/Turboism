@@ -806,7 +806,7 @@ final class EditSessionOps {
             primaryFailure = failure;
             throw failure;
         } finally {
-            Throwable restoreFailure = null;
+            RuntimeException restoreFailure = null;
             for (int i = applied.size() - 1; i >= 0; i--) {
                 final ParameterSnapshot snapshot = applied.get(i);
                 try {
@@ -815,7 +815,7 @@ final class EditSessionOps {
                             paramOp,
                             snapshot.paramSource(),
                             Float.valueOf(snapshot.priorValue()));
-                } catch (Throwable failure) {
+                } catch (RuntimeException failure) {
                     if (restoreFailure == null) {
                         restoreFailure = failure;
                     } else {
@@ -826,7 +826,7 @@ final class EditSessionOps {
             if (!applied.isEmpty()) {
                 try {
                     access.invoke("cubism.editor-model.model-source.update-instances", access.modelSource());
-                } catch (Throwable failure) {
+                } catch (RuntimeException failure) {
                     if (restoreFailure == null) {
                         restoreFailure = failure;
                     } else {
@@ -837,12 +837,8 @@ final class EditSessionOps {
             if (restoreFailure != null) {
                 if (primaryFailure != null) {
                     primaryFailure.addSuppressed(restoreFailure);
-                } else if (restoreFailure instanceof RuntimeException runtime) {
-                    throw runtime;
-                } else if (restoreFailure instanceof Error error) {
-                    throw error;
                 } else {
-                    throw new IllegalStateException("Failed to restore conditioned parameters.", restoreFailure);
+                    throw restoreFailure;
                 }
             }
         }
