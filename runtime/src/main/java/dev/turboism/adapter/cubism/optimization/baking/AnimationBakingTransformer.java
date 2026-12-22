@@ -2,10 +2,10 @@ package dev.turboism.adapter.cubism.optimization.baking;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
+import dev.turboism.adapter.cubism.optimization.ModuleClassFileTransformer;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.core.runtime.work.FatalErrors;
-import java.lang.instrument.ClassFileTransformer;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
 import java.util.LinkedHashMap;
@@ -41,7 +41,7 @@ import org.objectweb.asm.Type;
  * in {@link System#getProperties()} via {@link SlotBridgeEmitter}, so woven host classes never
  * depend on Turboism classes.</p>
  */
-public final class AnimationBakingTransformer implements ClassFileTransformer {
+public final class AnimationBakingTransformer implements ModuleClassFileTransformer {
 
     /** Transformation outcome recorded for diagnostics and verification tests. */
     public enum Outcome {
@@ -140,16 +140,6 @@ public final class AnimationBakingTransformer implements ClassFileTransformer {
     /** Resolved version-specific target, or {@code null} in premain multi-version mode. */
     public AnimationBakingTarget target() {
         return target;
-    }
-
-    @Override
-    public byte[] transform(
-            final ClassLoader loader,
-            final String className,
-            final Class<?> classBeingRedefined,
-            final ProtectionDomain protectionDomain,
-            final byte[] classfileBuffer) {
-        return transform((Module) null, loader, className, classBeingRedefined, protectionDomain, classfileBuffer);
     }
 
     @Override

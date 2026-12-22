@@ -704,7 +704,7 @@ private fun checkSourceFile(root: Project, project: Project, file: java.io.File,
         (file.startsWith(project.file("src/main/java")) ||
             file.startsWith(project.file("src/tooling/java")))
     ) {
-        checkRuntimePackageBoundaries(root, file, lines, state)
+        checkRuntimePackageBoundaries(root, file, source, lines, state)
     }
 }
 
@@ -725,6 +725,7 @@ private fun runtimeSourceRelativePath(root: Project, file: java.io.File): String
 private fun checkRuntimePackageBoundaries(
     root: Project,
     file: java.io.File,
+    source: JavaSourceScan.SourceFile,
     lines: List<String>,
     state: BoundaryState
 ) {
@@ -755,7 +756,7 @@ private fun checkRuntimePackageBoundaries(
             )
         }
     }
-    checkRuntimeBytecodeBoundaries(relative, topPackage, lines, state)
+    checkRuntimeBytecodeBoundaries(relative, topPackage, source, lines, state)
     checkRuntimeSubPackageBoundaries(relative, lines, state)
 }
 
@@ -763,29 +764,31 @@ private val runtimeAdmittedBytecodePackages = setOf("adapter", "mapping")
 
 /**
  * Restricts ASM and JVMTI instrumentation imports inside `:runtime` to the bottom-most host
- * verification (`mapping`) and adapter (`adapter`) packages so UI surfaces, features, and
- * composition layers never hand-roll bytecode weavers outside `HostClassWriters`.
+ * verification (`mapping`) and adapter (`adapter`) packages, and blocks custom `ClassWriter`
+ * subclasses or `getCommonSuperClass` overrides everywhere in `:runtime` main sources except
+ * `HostClassWriters.java`.
  */
 private fun checkRuntimeBytecodeBoundaries(
     relative: String,
     topPackage: String,
+    source: JavaSourceScan.SourceFile,
     lines: List<String>,
     state: BoundaryState
 ) {
-    if (topPackage in runtimeAdmittedBytecodePackages) {
-        return
-    }
-    val bytecodeImportPattern = Regex(
-        """^\s*import\s+(?:static\s+)?((?:org\.objectweb\.asm|java\.lang\.instrument)\.[\w.*]+)\s*;"""
-    )
-    lines.forEach { line ->
-        val imported = bytecodeImportPattern.find(line.trimStart())?.groupValues?.get(1) ?: return@forEach
-        state.reject(
-            "Runtime bytecode boundary violation in runtime/.../$relative: " +
-                "dev.turboism.$topPackage must not import $imported " +
-                "(keep bytecode verification in mapping and host weaving in adapter)"
+    if (topPackage !in runtimeAdmittedBytecodePackages) {
+        val bytecodeImportPattern = Regex(
+            """^\s*import\s+(?:static\s+)?((?:org\.objectweb\.asm|java\.lang\.instrument)\.[\w.*]+)\s*;"""
         )
+        lines.forEach { line ->
+            val imported = bytecodeImportPattern.find(line.trimStart())?.groupValues?.get(1) ?: return@forEach
+            state.reject(
+                "Runtime bytecode boundary violation in runtime/.../$relative: " +
+                    "dev.turboism.$topPackage must not import $imported " +
+                    "(keep bytecode verification in mapping and host weaving in adapter)"
+            )
+        }
     }
+    JavaSourceScan.runtimeClassWriterBoundaries(source).forEach(state::reject)
 }
 
 /**

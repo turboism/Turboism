@@ -262,6 +262,54 @@ def main() -> None:
             ),
             expected="Runtime bytecode boundary violation in runtime/.../ui/Fixture.java",
         ),
+        lambda: run_gradle(
+            "adapter-class-writer-bypass",
+            "class Fixture {}\n",
+            runtime_sources=(
+                (
+                    "adapter/cubism/Fixture.java",
+                    "package dev.turboism.adapter.cubism;\n\n"
+                    "import org.objectweb.asm.ClassWriter;\n\n"
+                    "final class Fixture {\n"
+                    "    ClassWriter writer(Object reader) {\n"
+                    "        return new ClassWriter(0) {\n"
+                    "            @Override protected ClassLoader getClassLoader() { return null; }\n"
+                    "        };\n"
+                    "    }\n"
+                    "}\n",
+                ),
+            ),
+            expected="Runtime bytecode boundary violation in runtime/src/main/java/dev/turboism/adapter/cubism/Fixture.java:7",
+        ),
+        lambda: run_gradle(
+            "adapter-plain-class-writer-and-host-class-writers-ok",
+            "class Fixture {}\n",
+            runtime_sources=(
+                (
+                    "adapter/cubism/optimization/HostClassWriters.java",
+                    "package dev.turboism.adapter.cubism.optimization;\n\n"
+                    "import org.objectweb.asm.ClassWriter;\n\n"
+                    "public final class HostClassWriters {\n"
+                    "    static final class Custom extends ClassWriter {\n"
+                    "        Custom() { super(0); }\n"
+                    "        @Override protected String getCommonSuperClass(String a, String b) { return a; }\n"
+                    "    }\n"
+                    "}\n",
+                ),
+                (
+                    "adapter/cubism/PlainWriter.java",
+                    "package dev.turboism.adapter.cubism;\n\n"
+                    "import org.objectweb.asm.ClassReader;\n"
+                    "import org.objectweb.asm.ClassWriter;\n\n"
+                    "/** Mentions getCommonSuperClass and extends ClassWriter in Javadoc only. */\n"
+                    "final class PlainWriter {\n"
+                    "    ClassWriter writer(ClassReader reader) {\n"
+                    "        return new ClassWriter(reader, 0);\n"
+                    "    }\n"
+                    "}\n",
+                ),
+            ),
+        ),
         # Six documented intra-package contracts enforced by ``runtimeSubPackageRules``:
         lambda: run_gradle(
             "kernel-report-upward-import",
