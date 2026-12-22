@@ -367,6 +367,9 @@ final class HookInstallPipeline {
                 batchTargets.addAll(weave.prepareAndRegister());
             }
             return true;
+        } catch (VerifiedDeferredGlErrorCheckInstaller.SeamRefusalException refusal) {
+            handleSeamRefusal(pending, environment, refusal);
+            return false;
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             RuntimeDiagnostics.error(
@@ -416,6 +419,9 @@ final class HookInstallPipeline {
                 callback.run();
             }
             return true;
+        } catch (VerifiedDeferredGlErrorCheckInstaller.SeamRefusalException refusal) {
+            handleSeamRefusal(pending, environment, refusal);
+            return false;
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             RuntimeDiagnostics.error(
@@ -425,6 +431,24 @@ final class HookInstallPipeline {
             disableHookCapabilities(pending.contributor(), environment);
             registry.get().closeHook(pending.contributor().id(), warn, info);
             return false;
+        }
+    }
+
+    private void handleSeamRefusal(
+            final BoundHook pending,
+            final HookEnvironment environment,
+            final VerifiedDeferredGlErrorCheckInstaller.SeamRefusalException refusal) {
+        final String line = pending.contributor().id() + " deferred=INACTIVE reason=" + refusal.reason()
+                + DeclarativeHooks.MESA_ONLY_RISK;
+        if (environment.runtime().isPresent()) {
+            environment.runtime().get().warn("bootstrap", line);
+        } else {
+            RuntimeDiagnostics.warn("bootstrap", line);
+        }
+        disableHookCapabilities(pending.contributor(), environment);
+        registry.get().closeHook(pending.contributor().id(), warn, info);
+        if (pending.contributor() instanceof NativeOptimizationHookContributor reported) {
+            reported.markDeferredRefusal(refusal.reason());
         }
     }
 
