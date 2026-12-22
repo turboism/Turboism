@@ -21,6 +21,9 @@ import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.runtime.RuntimeLogReader;
 import dev.turboism.sdk.runtime.RuntimeSettings;
 import dev.turboism.sdk.runtime.RuntimeSettingsService;
+import dev.turboism.sdk.ui.settings.SettingsAction;
+import dev.turboism.sdk.ui.settings.SettingsActionHandle;
+import dev.turboism.sdk.ui.settings.SettingsActionResult;
 import dev.turboism.sdk.ui.settings.SettingsBinding;
 import dev.turboism.sdk.ui.settings.SettingsContribution;
 import dev.turboism.sdk.ui.settings.SettingsControl;
@@ -49,7 +52,9 @@ import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JDialog;
+import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.JPasswordField;
 import javax.swing.JScrollPane;
 import javax.swing.JTabbedPane;
 import javax.swing.JTextField;
@@ -1814,6 +1819,149 @@ class DeclarativeSettingsRendererTest {
                         "optimization status button must be removed from the Performance tab");
             }
         });
+    }
+
+    @Test
+    void passwordControlMasksInputSupportsClearAndPersistsClearedValue() throws Exception {
+        final AtomicReference<String> stored = new AtomicReference<>("********");
+        final SettingsControl.Password control = new SettingsControl.Password(
+                "webdav.password", "Password", 24, SettingsBinding.of(stored::get, stored::set), "Clear");
+        final SettingsSnapshot.Tab tab = new SettingsSnapshot.Tab(
+                "webdav",
+                "WebDAV",
+                OptionalInt.of(100),
+                List.of(new SettingsSnapshot.Entry(
+                        "plugin.webdav",
+                        new SettingsContribution(
+                                "webdav.password",
+                                new SettingsTab("webdav", "WebDAV", OptionalInt.of(100)),
+                                OptionalInt.of(1),
+                                control))));
+        SwingUtilities.invokeAndWait(() -> {
+            try (TestSettingsWindows windows = new TestSettingsWindows(
+                    localization(),
+                    settings(),
+                    () -> List.of(tab),
+                    plugins(),
+                    RuntimeLogReader.unavailable(),
+                    dev.turboism.internal.core.KeybindingService.unavailable())) {
+                final SettingsWindows.RenderedSettings rendered = render(windows);
+                final JPanel form = formInTab(rendered.tabs(), 0);
+                final JPasswordField passwordField = findComponent(form, JPasswordField.class);
+                assertNotNull(passwordField, "Password control must render a JPasswordField");
+                assertEquals("********", new String(passwordField.getPassword()));
+
+                final JButton clearButton = findButtonByText(form, "Clear");
+                assertNotNull(clearButton, "Password control with clearLabel must render a Clear button");
+                assertTrue(clearButton.isEnabled(), "Clear button should be enabled when password field is non-empty");
+
+                clearButton.doClick();
+                assertEquals("", new String(passwordField.getPassword()));
+                assertFalse(clearButton.isEnabled(), "Clear button should disable once the password field is empty");
+
+                assertTrue(rendered.save().getAsBoolean());
+                assertEquals("", stored.get(), "Applying after Clear must write an empty string to the binding");
+            }
+        });
+    }
+
+    @Test
+    void actionControlRunsSettingsActionAndDisplaysInlineResultCallout() throws Exception {
+        final AtomicInteger invocations = new AtomicInteger();
+        final SettingsAction action = () -> {
+            invocations.incrementAndGet();
+            final SettingsActionResult result = SettingsActionResult.failed(
+                    "Connection failed", "Authentication failed (HTTP 401). Check your username and password.");
+            return new SettingsActionHandle() {
+                @Override
+                public dev.turboism.sdk.ui.settings.SettingsActionProgress progress() {
+                    return dev.turboism.sdk.ui.settings.SettingsActionProgress.indeterminate(
+                            "Testing WebDAV connection...");
+                }
+
+                @Override
+                public java.util.concurrent.CompletionStage<SettingsActionResult> completion() {
+                    return java.util.concurrent.CompletableFuture.completedFuture(result);
+                }
+
+                @Override
+                public boolean cancel() {
+                    return false;
+                }
+            };
+        };
+        final SettingsControl.Action control =
+                new SettingsControl.Action("webdav.test", "Test WebDAV connection", action);
+        final SettingsSnapshot.Tab tab = new SettingsSnapshot.Tab(
+                "webdav",
+                "WebDAV",
+                OptionalInt.of(100),
+                List.of(new SettingsSnapshot.Entry(
+                        "plugin.webdav",
+                        new SettingsContribution(
+                                "webdav.test",
+                                new SettingsTab("webdav", "WebDAV", OptionalInt.of(100)),
+                                OptionalInt.of(1),
+                                control))));
+        final AtomicReference<JPanel> formRef = new AtomicReference<>();
+        try (TestSettingsWindows windows = new TestSettingsWindows(
+                localization(),
+                settings(),
+                () -> List.of(tab),
+                plugins(),
+                RuntimeLogReader.unavailable(),
+                dev.turboism.internal.core.KeybindingService.unavailable())) {
+            SwingUtilities.invokeAndWait(() -> {
+                final SettingsWindows.RenderedSettings rendered = render(windows);
+                final JPanel form = formInTab(rendered.tabs(), 0);
+                formRef.set(form);
+                final JButton actionButton = findButtonByText(form, "Test WebDAV connection");
+                assertNotNull(actionButton, "Action control must render an inline JButton");
+                actionButton.doClick();
+            });
+            Await.condition(
+                    "inline result callout displays error detail",
+                    () -> {
+                        final AtomicReference<String> text = new AtomicReference<>("");
+                        try {
+                            SwingUtilities.invokeAndWait(() -> {
+                                final JLabel resultLabel = findLabelByName(formRef.get(), "webdav.test.result");
+                                if (resultLabel != null
+                                        && resultLabel.getParent() != null
+                                        && resultLabel.getParent().isVisible()) {
+                                    text.set(resultLabel.getText());
+                                }
+                            });
+                        } catch (Exception ignored) {
+                            return false;
+                        }
+                        return text.get().contains("HTTP 401");
+                    },
+                    java.time.Duration.ofSeconds(5));
+            assertEquals(1, invocations.get());
+        }
+    }
+
+    private static JLabel findLabelByName(final Component root, final String name) {
+        if (root instanceof JLabel label && name.equals(label.getName())) return label;
+        if (root instanceof Container container) {
+            for (final Component child : container.getComponents()) {
+                final JLabel found = findLabelByName(child, name);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    private static <T extends Component> T findComponent(final Component root, final Class<T> type) {
+        if (type.isInstance(root)) return type.cast(root);
+        if (root instanceof Container container) {
+            for (final Component child : container.getComponents()) {
+                final T found = findComponent(child, type);
+                if (found != null) return found;
+            }
+        }
+        return null;
     }
 
     private static JButton findButtonByText(final Component root, final String text) {
