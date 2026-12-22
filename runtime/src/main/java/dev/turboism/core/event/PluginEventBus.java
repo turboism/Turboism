@@ -46,6 +46,11 @@ public final class PluginEventBus implements EventBus {
     /**
      * Subscribes {@code listener} to events assignable to {@code type} with an explicit
      * {@link EventPriority}.
+     *
+     * @param type event class or supertype to subscribe to
+     * @param priority dispatch priority for {@code listener}
+     * @param listener event callback invoked when matching events are published
+     * @return registration handle that unsubscribes {@code listener} when closed
      */
     public <T extends TurboismEvent> Registration subscribe(
             final Class<T> type, final EventPriority priority, final Consumer<T> listener) {

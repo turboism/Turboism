@@ -466,17 +466,29 @@ public final class PythonHostManager implements AutoCloseable {
             return ctxHandle;
         }
 
-        /** Returns the gateway session bound to this Python plugin. */
+        /**
+         * Returns the gateway session bound to this Python plugin.
+         *
+         * @return bound gateway session
+         */
         public PythonSdkGatewaySession gatewaySession() {
             return gatewaySession;
         }
 
-        /** Returns the map of declared Java {@code CubismPlugin} hook method names to Python callback IDs. */
+        /**
+         * Returns the map of declared Java {@code CubismPlugin} hook method names to Python callback IDs.
+         *
+         * @return immutable map from Java hook method name to Python callback ID
+         */
         public Map<String, Integer> declaredHookCallbacks() {
             return declaredHookCallbacks;
         }
 
-        /** Returns the binary event type names declared via {@code @subscribe_event} on this plugin. */
+        /**
+         * Returns the binary event type names declared via {@code @subscribe_event} on this plugin.
+         *
+         * @return immutable set of subscribed event binary type names
+         */
         public Set<String> subscribedEventTypes() {
             return subscribedEventTypes;
         }

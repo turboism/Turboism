@@ -123,6 +123,11 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         /**
          * Dispatches a reverse callback invocation asynchronously to the Python worker with an
          * optional target method name for multi-method interface dispatch.
+         *
+         * @param callbackId Python-registered callback identifier
+         * @param methodName optional target method name for multi-method proxies, or {@code null}
+         * @param rootContextHandleId root {@link PluginContext} handle ID for thread binding
+         * @param wireArgs serialized wire arguments
          */
         default void sendAsyncCallback(
                 final int callbackId,
@@ -155,6 +160,14 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         /**
          * Dispatches a reverse callback invocation synchronously with an optional method name and
          * waits up to {@code timeout} for the correlated {@code CBR} response.
+         *
+         * @param callbackId Python-registered callback identifier
+         * @param methodName optional target method name for multi-method proxies, or {@code null}
+         * @param rootContextHandleId root {@link PluginContext} handle ID for thread binding
+         * @param wireArgs serialized wire arguments
+         * @param timeout strict per-call wait timeout
+         * @return raw wire return value from Python
+         * @throws Exception if the callback fails, times out, or the worker disconnects
          */
         default Object sendSyncCallback(
                 final int callbackId,
@@ -170,6 +183,13 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
          * Starts a synchronous callback round-trip without blocking the calling thread, returning a
          * future completed when the correlated {@code CBR} frame arrives. Returns {@code null} when
          * the sender only implements blocking {@link #sendSyncCallback}.
+         *
+         * @param callbackId Python-registered callback identifier
+         * @param methodName optional target method name for multi-method proxies, or {@code null}
+         * @param rootContextHandleId root {@link PluginContext} handle ID for thread binding
+         * @param wireArgs serialized wire arguments
+         * @param timeout strict per-call wait timeout
+         * @return future completed with the raw wire return value, or {@code null} if unsupported
          */
         default CompletableFuture<Object> startSyncCallback(
                 final int callbackId,
@@ -1038,6 +1058,12 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
     /**
      * Dispatches a declared {@link dev.turboism.sdk.cubism.CubismPlugin} hook method to Python
      * using this session's wire codecs and bounded EDT-safe callback dispatch.
+     *
+     * @param method Java hook interface method being invoked
+     * @param callbackId Python-registered callback identifier for the declared hook
+     * @param methodArgs Java hook invocation arguments
+     * @return decoded hook return value, or {@code null} for {@code void} hooks
+     * @throws Exception if synchronous dispatch fails, times out, or the worker disconnects
      */
     public Object invokeHookCallback(final Method method, final int callbackId, final Object[] methodArgs)
             throws Exception {

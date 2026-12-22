@@ -17,9 +17,9 @@ import threading
 import traceback
 import types
 import weakref
+from collections.abc import Callable, Iterator
 from dataclasses import fields, is_dataclass
 from pathlib import Path
-from collections.abc import Callable, Iterator
 from typing import Any
 
 PROTOCOL_VERSION = 1
