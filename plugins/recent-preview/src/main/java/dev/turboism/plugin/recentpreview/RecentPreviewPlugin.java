@@ -34,8 +34,6 @@ import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
 import java.awt.event.WindowEvent;
-import java.awt.image.BufferedImage;
-import java.io.ByteArrayInputStream;
 import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
@@ -46,7 +44,6 @@ import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import javax.imageio.ImageIO;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 
@@ -582,15 +579,16 @@ public final class RecentPreviewPlugin implements CubismPlugin {
             if (published >= MAX_REPLAY_ENTRIES) break;
             final Optional<byte[]> png = currentController.image(file.id());
             if (png.isEmpty()) continue;
+            final byte[] bytes = png.get();
+            final long dimensions = PreviewCacheIndex.parsePngDimensions(bytes);
+            if (dimensions < 0L) continue;
+            final int width = (int) (dimensions >>> 32);
+            final int height = (int) dimensions;
             try {
-                final BufferedImage decoded = ImageIO.read(new ByteArrayInputStream(png.get()));
-                if (decoded == null || decoded.getWidth() < 1 || decoded.getHeight() < 1) continue;
                 publishCaptured(new RecentPreviewCapturedEvent(
-                        file.id(),
-                        file.displayName(),
-                        new ScreenshotImage(decoded.getWidth(), decoded.getHeight(), png.get())));
+                        file.id(), file.displayName(), new ScreenshotImage(width, height, bytes)));
                 published++;
-            } catch (java.io.IOException | RuntimeException failure) {
+            } catch (RuntimeException failure) {
                 currentContext
                         .logger()
                         .warn("Recent preview cache replay skipped one entry: "
