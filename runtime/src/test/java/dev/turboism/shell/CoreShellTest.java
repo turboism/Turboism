@@ -503,12 +503,132 @@ class CoreShellTest {
             }
         };
         final CoreShell plugin = plugin(management);
+        try {
+            plugin.start(context);
+            context.actions().execute("turboism.core.plugins.disable.example.plugin");
 
-        plugin.start(context);
-        context.actions().execute("turboism.core.plugins.disable.example.plugin");
+            final long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
+            while (!context.recordedLogger().warnings.contains("Plugin operation failed safely.")
+                    && System.nanoTime() < deadline) {
+                SwingUtilities.invokeAndWait(() -> {});
+                Thread.sleep(10L);
+            }
 
-        assertEquals(1, context.uiHost().panelContributions().size());
-        assertTrue(context.recordedLogger().warnings.contains("Plugin operation failed safely."));
+            assertEquals(1, context.uiHost().panelContributions().size());
+            assertTrue(context.recordedLogger().warnings.contains("Plugin operation failed safely."));
+        } finally {
+            closePluginScope(context);
+        }
+    }
+
+    @Test
+    void pluginToggleAndUninstallActionsRunOffEdtAndCompleteOnEdt() throws Exception {
+        final java.util.concurrent.atomic.AtomicBoolean confirmOnEdt = new java.util.concurrent.atomic.AtomicBoolean();
+        final RecordingPluginContext context = new RecordingPluginContext(new RecordingUiHost() {
+            @Override
+            public boolean confirmDialog(final DialogRequest request) {
+                confirmOnEdt.set(SwingUtilities.isEventDispatchThread());
+                return true;
+            }
+        });
+        final java.util.concurrent.atomic.AtomicBoolean calledOnEdt = new java.util.concurrent.atomic.AtomicBoolean();
+        final java.util.concurrent.CountDownLatch opEntered = new java.util.concurrent.CountDownLatch(1);
+        final java.util.concurrent.CountDownLatch releaseOps = new java.util.concurrent.CountDownLatch(1);
+        final java.util.List<String> calls = java.util.Collections.synchronizedList(new ArrayList<>());
+        final CorePluginManagement management = new CorePluginManagement() {
+            @Override
+            public List<PluginInfo> plugins() {
+                return List.of(new PluginInfo(
+                        "example.plugin",
+                        "Example",
+                        "1.0.0",
+                        "",
+                        "ENABLED",
+                        "ENABLED",
+                        false,
+                        Optional.empty(),
+                        "other",
+                        List.of()));
+            }
+
+            @Override
+            public OperationResult install() {
+                return OperationResult.rejected("Unavailable");
+            }
+
+            @Override
+            public OperationResult uninstall(final String id) {
+                if (SwingUtilities.isEventDispatchThread()) {
+                    calledOnEdt.set(true);
+                }
+                calls.add("uninstall:" + id);
+                return OperationResult.accepted("PLUGIN_UNINSTALL_PENDING", "Uninstalled " + id);
+            }
+
+            @Override
+            public OperationResult setEnabled(final String id, final boolean enabled) {
+                if (SwingUtilities.isEventDispatchThread()) {
+                    calledOnEdt.set(true);
+                }
+                opEntered.countDown();
+                try {
+                    releaseOps.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+                calls.add("setEnabled:" + id + ":" + enabled);
+                return OperationResult.accepted(
+                        enabled ? "PLUGIN_ENABLE_PENDING" : "PLUGIN_DISABLE_PENDING",
+                        (enabled ? "Enabled " : "Disabled ") + id);
+            }
+        };
+        final CoreShell plugin = plugin(management);
+        try {
+            plugin.start(context);
+
+            final long[] edtElapsedMs = new long[1];
+            SwingUtilities.invokeAndWait(() -> {
+                final long start = System.nanoTime();
+                context.actions().execute("turboism.core.plugins.disable.example.plugin");
+                context.actions().execute("turboism.core.plugins.enable.example.plugin");
+                context.actions().execute("turboism.core.plugins.uninstall.example.plugin");
+                edtElapsedMs[0] = java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+            });
+
+            assertTrue(
+                    opEntered.await(5, java.util.concurrent.TimeUnit.SECONDS),
+                    "first plugin operation must start on background lane");
+            assertTrue(
+                    edtElapsedMs[0] < 50L,
+                    "EDT action dispatch must not block on plugin operation (elapsedMs=" + edtElapsedMs[0] + ")");
+            releaseOps.countDown();
+
+            final long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
+            while (context.recordedLogger().infos.stream()
+                                    .filter(msg -> msg.startsWith("Disabled ")
+                                            || msg.startsWith("Enabled ")
+                                            || msg.startsWith("Uninstalled "))
+                                    .count()
+                            < 3
+                    && System.nanoTime() < deadline) {
+                SwingUtilities.invokeAndWait(() -> {});
+                Thread.sleep(10L);
+            }
+
+            assertTrue(confirmOnEdt.get(), "uninstall confirmation dialog must run on the Swing EDT");
+            assertFalse(calledOnEdt.get(), "setEnabled() and uninstall() must never run on the Swing EDT");
+            assertEquals(
+                    List.of(
+                            "setEnabled:example.plugin:false",
+                            "setEnabled:example.plugin:true",
+                            "uninstall:example.plugin"),
+                    calls);
+            assertEquals(1, context.uiHost().panelContributions().size());
+        } finally {
+            releaseOps.countDown();
+            closePluginScope(context);
+        }
+        assertTrue(plugin.pluginOperationExecutorShutdown(), "plugin operation executor must shut down on scope close");
     }
 
     @Test
@@ -1809,13 +1929,16 @@ class CoreShellTest {
     }
 
     private static final class NoopPluginLogger implements PluginLogger {
-        private final List<String> warnings = new ArrayList<>();
+        private final List<String> infos = java.util.Collections.synchronizedList(new ArrayList<>());
+        private final List<String> warnings = java.util.Collections.synchronizedList(new ArrayList<>());
 
         @Override
         public void debug(String message) {}
 
         @Override
-        public void info(String message) {}
+        public void info(String message) {
+            infos.add(message);
+        }
 
         @Override
         public void warn(String message) {

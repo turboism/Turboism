@@ -18,12 +18,17 @@ import java.awt.Rectangle;
 import java.awt.Window;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
@@ -74,17 +79,29 @@ final class PluginSettingsWindow {
     private final SettingsContributionStore settingsStore;
     private final CorePluginManagement plugins;
     private final ControlRenderer controlRenderer;
+    private final Executor metadataExecutor;
     private JDialog dialog;
+    private long listRefreshRequest;
 
     PluginSettingsWindow(
             final PluginLocalization i18n,
             final SettingsContributionStore settingsStore,
             final CorePluginManagement plugins,
             final ControlRenderer controlRenderer) {
+        this(i18n, settingsStore, plugins, controlRenderer, null);
+    }
+
+    PluginSettingsWindow(
+            final PluginLocalization i18n,
+            final SettingsContributionStore settingsStore,
+            final CorePluginManagement plugins,
+            final ControlRenderer controlRenderer,
+            final Executor metadataExecutor) {
         this.i18n = Objects.requireNonNull(i18n, "i18n");
         this.settingsStore = settingsStore;
         this.plugins = Objects.requireNonNull(plugins, "plugins");
         this.controlRenderer = Objects.requireNonNull(controlRenderer, "controlRenderer");
+        this.metadataExecutor = metadataExecutor;
     }
 
     void show(final Optional<String> initialPluginId) {
@@ -136,14 +153,22 @@ final class PluginSettingsWindow {
         if (tabs.isEmpty()) {
             return null;
         }
-        final String displayName =
-                resolvePluginDisplayName(pluginId, tabs.get(0).title());
-        final String title = displayName + TITLE_SEPARATOR + i18n.text("plugin-settings.title");
+        final String fallbackName =
+                fallbackPluginDisplayName(pluginId, tabs.get(0).title());
+        final String titleSuffix = TITLE_SEPARATOR + i18n.text("plugin-settings.title");
+        final String title = fallbackName + titleSuffix;
         final Window effectiveOwner = owner != null ? owner : CoreDialogs.owner();
         final JDialog modal = TurboismWindowFactory.dialog(effectiveOwner, title, true);
         if (modal == null) {
             return null;
         }
+        final AtomicBoolean disposed = new AtomicBoolean();
+        modal.addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowClosed(final WindowEvent event) {
+                disposed.set(true);
+            }
+        });
         modal.setName(SINGLE_PLUGIN_DIALOG_NAME);
         modal.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
         modal.setLayout(new BorderLayout(LAYOUT_GAP, LAYOUT_GAP));
@@ -172,22 +197,48 @@ final class PluginSettingsWindow {
         final int fittedWidth = Math.min(MODAL_DIALOG_WIDTH, usable.width);
         final int fittedHeight = Math.min(MODAL_DIALOG_HEIGHT, usable.height);
         modal.setSize(fittedWidth, fittedHeight);
+        refreshModalTitleAsync(modal, pluginId, titleSuffix, disposed);
         return modal;
     }
 
-    private String resolvePluginDisplayName(final String pluginId, final String fallbackTitle) {
+    private static String fallbackPluginDisplayName(final String pluginId, final String fallbackTitle) {
+        return (fallbackTitle != null && !fallbackTitle.isBlank()) ? fallbackTitle : pluginId;
+    }
+
+    private void refreshModalTitleAsync(
+            final JDialog modal, final String pluginId, final String titleSuffix, final AtomicBoolean disposed) {
+        if (metadataExecutor == null) {
+            return;
+        }
+        try {
+            metadataExecutor.execute(() -> {
+                final String resolved = readPluginDisplayNames().get(pluginId);
+                if (resolved == null || resolved.isBlank()) {
+                    return;
+                }
+                CoreDialogs.onEdt(() -> {
+                    if (!disposed.get()) {
+                        modal.setTitle(resolved + titleSuffix);
+                    }
+                });
+            });
+        } catch (RejectedExecutionException rejected) {
+            // Window teardown already shut down the executor.
+        }
+    }
+
+    private Map<String, String> readPluginDisplayNames() {
+        final Map<String, String> namesById = new HashMap<>();
         try {
             for (CorePluginManagement.PluginInfo info : plugins.plugins()) {
-                if (pluginId.equals(info.id())
-                        && info.name() != null
-                        && !info.name().isBlank()) {
-                    return info.name();
+                if (info.id() != null && info.name() != null && !info.name().isBlank()) {
+                    namesById.put(info.id(), info.name());
                 }
             }
         } catch (RuntimeException ignored) {
-            // Fall back to the tab title when plugin metadata is unavailable.
+            // Fall back to existing labels when plugin metadata is unavailable.
         }
-        return (fallbackTitle != null && !fallbackTitle.isBlank()) ? fallbackTitle : pluginId;
+        return namesById;
     }
 
     private JPanel createActionButtons(
@@ -272,18 +323,9 @@ final class PluginSettingsWindow {
             return win;
         }
 
-        final Map<String, String> namesById = new HashMap<>();
-        try {
-            for (CorePluginManagement.PluginInfo info : plugins.plugins()) {
-                namesById.put(info.id(), info.name());
-            }
-        } catch (RuntimeException ignored) {
-        }
-
         final DefaultListModel<PluginEntry> listModel = new DefaultListModel<>();
         for (String id : contributingIds) {
-            final String displayName = namesById.getOrDefault(id, id);
-            listModel.addElement(new PluginEntry(id, displayName));
+            listModel.addElement(new PluginEntry(id, id));
         }
 
         final JList<PluginEntry> pluginList = new JList<>(listModel);
@@ -345,7 +387,42 @@ final class PluginSettingsWindow {
 
         win.add(splitPane, BorderLayout.CENTER);
         win.add(buttonPanel, BorderLayout.SOUTH);
+        refreshListDisplayNamesAsync(win, listModel, pluginList);
         return win;
+    }
+
+    private void refreshListDisplayNamesAsync(
+            final JDialog target, final DefaultListModel<PluginEntry> listModel, final JList<PluginEntry> pluginList) {
+        if (metadataExecutor == null) {
+            return;
+        }
+        final long request = ++listRefreshRequest;
+        try {
+            metadataExecutor.execute(() -> {
+                final Map<String, String> namesById = readPluginDisplayNames();
+                if (namesById.isEmpty()) {
+                    return;
+                }
+                CoreDialogs.onEdt(() -> {
+                    if (request != listRefreshRequest || (dialog != null && target != dialog)) {
+                        return;
+                    }
+                    final int selectedIndex = pluginList.getSelectedIndex();
+                    for (int i = 0; i < listModel.size(); i++) {
+                        final PluginEntry current = listModel.get(i);
+                        final String resolved = namesById.get(current.id());
+                        if (resolved != null && !resolved.isBlank() && !resolved.equals(current.name())) {
+                            listModel.set(i, new PluginEntry(current.id(), resolved));
+                        }
+                    }
+                    if (selectedIndex >= 0 && selectedIndex < listModel.size()) {
+                        pluginList.setSelectedIndex(selectedIndex);
+                    }
+                });
+            });
+        } catch (RejectedExecutionException rejected) {
+            // Window teardown already shut down the executor.
+        }
     }
 
     private JPanel renderPluginTabs(
