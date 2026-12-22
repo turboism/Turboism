@@ -8,7 +8,6 @@ import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import java.io.IOException;
-import java.lang.invoke.MethodHandle;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.nio.file.Path;
@@ -114,18 +113,6 @@ public final class TextureAtlasParallelMeshes implements AutoCloseable {
 
     boolean isPrepared(final Object mesh) {
         return prepared.containsKey(mesh);
-    }
-
-    /** Backward-compatible capture entrypoint retained for callers outside the full-apply pipeline. */
-    public static boolean capture(final Object solver, final Object progress, final MethodHandle solve) {
-        return false;
-    }
-
-    /** Backward-compatible solve entrypoint retained for callers outside the full-apply pipeline. */
-    public static Object solve(final Object solver, final Object progress, final Object mesh, final MethodHandle solve)
-            throws Throwable {
-        solve.invoke(solver, progress);
-        return solver;
     }
 
     private void prepare(final Map<?, ?> drawables, final Host admitted) {
