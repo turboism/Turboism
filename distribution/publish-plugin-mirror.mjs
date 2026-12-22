@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-/** Verify the production signed plugin catalog, mirror every active JAR into private R2,
+/** Verify the production signed plugin catalog, mirror every active JAR or ZIP into private R2,
  * then publish the allowlist index last. Requires CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID.
  *
- * Active artifacts whose mediaType is not application/java-archive (Python plugin bundles,
- * for example) stay out of the mirror because distribution/plugin-jars.mjs serves .jar names only.
+ * Active artifacts with mediaType application/java-archive (.jar) or application/zip (.zip) are
+ * mirrored and stored with their mediaType in plugins/index-v1.json for distribution/plugin-jars.mjs.
  *
- * Pass --force to re-upload every active JAR even when already present on dl.turboism.dev.
+ * Pass --force to re-upload every active artifact even when already present on dl.turboism.dev.
  */
 import {createHash,createPublicKey,verify as verifySignature} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
@@ -24,8 +24,8 @@ const HTTP_OK=200;
 const MAX_ARTIFACT_BYTES=16*1024*1024;
 const PUBLIC_KEY=`-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAInBe/5VBI64eUXrBC+3Wzw6NppxshBXP+ItSwNhLjfM=\n-----END PUBLIC KEY-----\n`;
 const SHA=/^[a-f0-9]{64}$/;
-const NAME=/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.jar$/;
-const JAR_MEDIA_TYPE='application/java-archive';
+const NAME=/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.(?:jar|zip)$/;
+const SUPPORTED_MEDIA_TYPES=new Map([['application/java-archive','.jar'],['application/zip','.zip']]);
 const FORCE=process.argv.includes('--force');
 const sha=b=>createHash('sha256').update(b).digest('hex');
 async function bytes(url,max){const r=await fetch(url,{redirect:'follow',signal:AbortSignal.timeout(FETCH_TIMEOUT_MS),headers:{'User-Agent':USER_AGENT}});if(!r.ok)throw new Error(`${url}: HTTP ${r.status}`);const b=Buffer.from(await r.arrayBuffer());if(b.length>max)throw new Error(`${url}: too large`);return b;}
@@ -47,7 +47,7 @@ try{
  if(!verifySignature(null,catalogBytes,createPublicKey(PUBLIC_KEY),Buffer.from(envelope.signature,'base64')))throw new Error('catalog Ed25519 signature failed');
  if(catalog.format!=='turboism.plugin.catalog'||catalog.schemaVersion!==2||!Number.isSafeInteger(catalog.catalogVersion)||!Array.isArray(catalog.plugins))throw new Error('invalid catalog');
  const byKey=new Map(),skippedMediaTypes=new Set();
- for(const plugin of catalog.plugins)for(const release of plugin.releases??[]){if(release.status!=='active')continue;const a=release.artifact??{};if(a.mediaType!==JAR_MEDIA_TYPE){skippedMediaTypes.add(String(a.mediaType));continue;}if(!SHA.test(a.sha256??'')||!NAME.test(a.fileName??'')||!Number.isSafeInteger(a.size)||a.size<1||a.size>MAX_ARTIFACT_BYTES||!SHA.test(a.descriptorSha256??''))throw new Error(`invalid artifact ${plugin.id} ${release.version}`);const x={pluginId:plugin.id,version:release.version,sha256:a.sha256,fileName:a.fileName,descriptorSha256:a.descriptorSha256,size:a.size,githubUrl:a.url};const k=a.sha256+'/'+a.fileName;if(byKey.has(k)&&JSON.stringify(byKey.get(k))!==JSON.stringify(x))throw new Error(`conflicting artifact ${k}`);byKey.set(k,x);}
+ for(const plugin of catalog.plugins)for(const release of plugin.releases??[]){if(release.status!=='active')continue;const a=release.artifact??{};const expectedExt=SUPPORTED_MEDIA_TYPES.get(a.mediaType);if(!expectedExt){skippedMediaTypes.add(String(a.mediaType));continue;}if(!SHA.test(a.sha256??'')||!NAME.test(a.fileName??'')||!a.fileName.endsWith(expectedExt)||!Number.isSafeInteger(a.size)||a.size<1||a.size>MAX_ARTIFACT_BYTES||!SHA.test(a.descriptorSha256??''))throw new Error(`invalid artifact ${plugin.id} ${release.version}`);const x={pluginId:plugin.id,version:release.version,sha256:a.sha256,fileName:a.fileName,mediaType:a.mediaType,descriptorSha256:a.descriptorSha256,size:a.size,githubUrl:a.url};const k=a.sha256+'/'+a.fileName;if(byKey.has(k)&&JSON.stringify(byKey.get(k))!==JSON.stringify(x))throw new Error(`conflicting artifact ${k}`);byKey.set(k,x);}
  const artifacts=[...byKey.values()];
  let uploaded=0, skipped=0;
  for(let i=0;i<artifacts.length;i++){
@@ -58,7 +58,7 @@ try{
   const file=join(root,a.fileName);
   writeFileSync(file,b);
   console.log(`[${i+1}/${artifacts.length}] upload ${a.pluginId} ${a.version}`);
-  put(`plugins/objects/${a.sha256}/${a.fileName}`,file,'application/java-archive','public, max-age=31536000, immutable');
+  put(`plugins/objects/${a.sha256}/${a.fileName}`,file,a.mediaType,'public, max-age=31536000, immutable');
   uploaded++;
  }
  const index={schemaVersion:1,catalogVersion:catalog.catalogVersion,signedCatalogSha256:sha(catalogBytes),artifacts};
@@ -66,5 +66,5 @@ try{
  writeFileSync(indexFile,JSON.stringify(index)+'\n');
  put('plugins/index-v1.json',indexFile,'application/json','no-store');
  console.log(`published catalog ${catalog.catalogVersion}, ${artifacts.length} artifacts (${uploaded} uploaded, ${skipped} unchanged)`);
- if(skippedMediaTypes.size)console.log(`skipped non-JAR catalog artifacts (${[...skippedMediaTypes].join(', ')}); the mirror gateway serves Java plugin archives only`);
+ if(skippedMediaTypes.size)console.log(`skipped unsupported catalog artifacts (${[...skippedMediaTypes].join(', ')}); the mirror gateway serves .jar and .zip plugin archives only`);
 }finally{rmSync(root,{recursive:true,force:true});}
