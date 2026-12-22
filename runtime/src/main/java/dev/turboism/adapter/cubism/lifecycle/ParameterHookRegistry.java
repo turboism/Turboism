@@ -219,8 +219,7 @@ public final class ParameterHookRegistry {
                             new Class<?>[] {dev.turboism.sdk.cubism.model.Parameter.class, float.class, float.class};
                         default -> throw new IllegalArgumentException("Unknown parameter hook method: " + methodName);
                     };
-            return HookEntrypointSupport.overrides(
-                    entrypoint.getClass(), methodName, parameterTypes, PARAMETER_HOOK_BASES);
+            return HookEntrypointSupport.overrides(entrypoint, methodName, parameterTypes, PARAMETER_HOOK_BASES);
         } catch (NoSuchMethodException failure) {
             throw new IllegalStateException("Parameter hook contract is unavailable: " + methodName, failure);
         }

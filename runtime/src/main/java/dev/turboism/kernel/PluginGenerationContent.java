@@ -122,7 +122,7 @@ final class PluginGenerationContent implements AdmittedGeneration.Content<LocalP
             shared.scope = new DisposableScope();
             final List<EventSubscriberDescriptor> eventSubscribers;
             if (candidate.isPythonPlugin()) {
-                entrypoints.add(new PythonPluginBridge(
+                entrypoints.add(PythonPluginBridge.create(
                         contextFactory.pythonHost(), descriptor, candidate.pythonPlugin(), shared.scope));
                 eventSubscribers = List.of();
             } else {
