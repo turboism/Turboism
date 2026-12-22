@@ -1137,8 +1137,17 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                     _THREAD_STATE.context = ctx_obj
                     _THREAD_STATE.owner_id = owner_id
                     plugin_dir = str(entry_path.parent)
+                    vendor_dir_raw = str(frame.get("vendorDir") or "").strip()
+                    sdk_root = str(Path(__file__).resolve().parent.parent)
+                    if vendor_dir_raw and vendor_dir_raw not in sys.path:
+                        try:
+                            sdk_idx = sys.path.index(sdk_root)
+                            sys.path.insert(sdk_idx + 1, vendor_dir_raw)
+                        except ValueError:
+                            sys.path.append(vendor_dir_raw)
                     if plugin_dir and plugin_dir not in sys.path:
-                        sys.path.insert(0, plugin_dir)
+                        insert_at = 1 if sys.path and sys.path[0] == sdk_root else 0
+                        sys.path.insert(insert_at, plugin_dir)
                     with plugins_lock:
                         plugin_gen[0] += 1
                         mod_name = f"_turboism_pyplugin_{plugin_gen[0]}"

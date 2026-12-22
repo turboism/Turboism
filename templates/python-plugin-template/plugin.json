@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 2,
+  "id": "com.example.my-python-plugin",
+  "name": "My Python Plugin",
+  "version": "0.1.0",
+  "description": "Starter full-lifecycle Python plugin for Turboism.",
+  "language": "py",
+  "entry": "main.py:StarterPlugin",
+  "turboismApi": "[0.70.17,)",
+  "authors": [
+    {
+      "name": "Your Name"
+    }
+  ],
+  "license": "MIT",
+  "permissions": [
+    "turboism.cubism.model.read",
+    "turboism.cubism.model.write",
+    "turboism.cubism.parameter.read",
+    "turboism.action.register"
+  ],
+  "hotReload": true,
+  "python": {
+    "requiresPython": ">=3.10",
+    "vendorDir": "vendor"
+  }
+}

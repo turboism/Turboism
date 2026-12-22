@@ -101,6 +101,20 @@ def compatibility_entries(version: str) -> tuple[tuple[str, bytes], ...]:
     )
 
 
+def python_wheel_archive(path: Path, version: str) -> None:
+    from turboism_release.artifact_layout import pep440_version
+
+    pep440 = pep440_version(version)
+    dist_info = f"turboism_sdk-{pep440}.dist-info"
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("turboism/__init__.py", "# turboism\n")
+        z.writestr("turboism/__init__.pyi", "# turboism stub\n")
+        z.writestr("turboism/py.typed", "")
+        z.writestr(f"{dist_info}/METADATA", f"Metadata-Version: 2.1\nName: turboism-sdk\nVersion: {pep440}\n")
+        z.writestr(f"{dist_info}/WHEEL", "Wheel-Version: 1.0\nRoot-Is-Purelib: true\nTag: py3-none-any\n")
+        z.writestr(f"{dist_info}/RECORD", f"{dist_info}/RECORD,,\n")
+
+
 def event_processor_archive(path: Path) -> None:
     """Minimal developer event-processor JAR carrying the annotation processor."""
     with zipfile.ZipFile(path, "w") as output:
@@ -436,6 +450,9 @@ class ReleaseVerifierTest(unittest.TestCase):
         staged_sdk.parent.mkdir(parents=True)
         sdk = dist / f"turboism-sdk-{version}.jar"
         processor = dist / f"turboism-event-processor-{version}.jar"
+        from turboism_release.artifact_layout import pep440_version
+
+        wheel = dist / f"turboism_sdk-{pep440_version(version)}-py3-none-any.whl"
         archive(thin, version)
         archive(full, version, self.PLUGINS)
         full_exe.write_bytes(b"exe")
@@ -443,7 +460,8 @@ class ReleaseVerifierTest(unittest.TestCase):
         sdk_archive(staged_sdk)
         sdk.write_bytes(staged_sdk.read_bytes())
         event_processor_archive(processor)
-        for path in (thin, full, full_exe, thin_exe, sdk, processor):
+        python_wheel_archive(wheel, version)
+        for path in (thin, full, full_exe, thin_exe, sdk, processor, wheel):
             sidecar(path)
         return dist, roster, stage
 
@@ -473,7 +491,7 @@ class ReleaseVerifierTest(unittest.TestCase):
     def test_accepts_standard_layout_with_optional_graaljs(self):
         fixture = self.standard_fixture()
         self.verify(fixture)
-        self.assertEqual(len(release.artifact_manifest(fixture[0], "0.42.0", fixture[1], fixture[2])["artifacts"]), 8)
+        self.assertEqual(len(release.artifact_manifest(fixture[0], "0.42.0", fixture[1], fixture[2])["artifacts"]), 10)
 
     def test_unified_zip_build_receipt_is_verified_without_full_thin_archives(self):
         import base64
@@ -554,7 +572,7 @@ class ReleaseVerifierTest(unittest.TestCase):
         dist, roster, stage = self.fixture()
         manifest = release.artifact_manifest(dist, "0.42.0", roster, stage)
         self.assertEqual(manifest["format"], "turboism.framework-artifacts")
-        self.assertEqual(len(manifest["artifacts"]), 12)
+        self.assertEqual(len(manifest["artifacts"]), 14)
         self.assertEqual(
             sorted(path.name for path in dist.iterdir()),
             sorted(item["name"] for item in manifest["artifacts"]),
@@ -1042,11 +1060,14 @@ class PreSigningVerifyTest(unittest.TestCase):
             archive(dist / f"turboism-{version}.zip", version, plugins=plugins, extra=extra)
             (dist / f"turboism-sdk-{version}.jar").write_bytes(sdk_path.read_bytes())
             event_processor_archive(dist / f"turboism-event-processor-{version}.jar")
+            from turboism_release.artifact_layout import pep440_version
+
+            python_wheel_archive(dist / f"turboism_sdk-{pep440_version(version)}-py3-none-any.whl", version)
             for item in list(dist.iterdir()):
                 sidecar(item)
 
             manifest = release.artifact_manifest(dist, version, roster, stage, "beta", include_installer=False)
-            self.assertEqual(len(manifest["artifacts"]), 6)
+            self.assertEqual(len(manifest["artifacts"]), 8)
             with self.assertRaises(ValueError):
                 release.verify(dist, version, roster, stage, "beta", include_installer=True)
 

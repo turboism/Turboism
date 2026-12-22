@@ -37,6 +37,7 @@ public final class PythonPluginManifestReader {
     private static final String DEFAULT_LICENSE = "Unspecified";
     private static final String DEFAULT_PERMISSION_SCOPE = "application";
     private static final String DEFAULT_PERMISSION_REASON = "Declared by Python plugin manifest.";
+    private static final String DEFAULT_VENDOR_DIR = "vendor";
     private static final Set<String> ALLOWED_FIELDS = Set.of(
             "schemaVersion",
             "id",
@@ -52,7 +53,9 @@ public final class PythonPluginManifestReader {
             "permissions",
             "dependencies",
             "hotReload",
-            "environment");
+            "environment",
+            "python");
+    private static final Set<String> ALLOWED_PYTHON_FIELDS = Set.of("requiresPython", "vendorDir");
     private static final ObjectMapper MAPPER = RuntimeJson.standard();
 
     private PythonPluginManifestReader() {}
@@ -116,6 +119,7 @@ public final class PythonPluginManifestReader {
         final List<PluginDescriptor.DependencyRef> dependencies = parseDependencies(node.get("dependencies"));
         final boolean hotReload = node.has("hotReload") && node.get("hotReload").asBoolean(false);
         final PluginDescriptor.Environment environment = parseEnvironment(node.get("environment"));
+        final PythonConfig pythonConfig = parsePythonConfig(root, dir, node.get("python"));
 
         final PluginDescriptor descriptor = new CorePluginDescriptor(
                 id,
@@ -139,7 +143,14 @@ public final class PythonPluginManifestReader {
                 List.of(),
                 List.of(),
                 hotReload);
-        return new ParsedPythonPlugin(descriptor, new PythonPluginSpec(dir, entryTarget.file(), entryTarget.symbol()));
+        return new ParsedPythonPlugin(
+                descriptor,
+                new PythonPluginSpec(
+                        dir,
+                        entryTarget.file(),
+                        entryTarget.symbol(),
+                        pythonConfig.requiresPython(),
+                        pythonConfig.vendorDir()));
     }
 
     private static EntryTarget parseEntry(final Path root, final Path pluginDir, final String rawEntry)
@@ -284,6 +295,109 @@ public final class PythonPluginManifestReader {
         return text;
     }
 
+    private static PythonConfig parsePythonConfig(final Path root, final Path pluginDir, final JsonNode node)
+            throws IOException {
+        if (node == null || node.isNull() || node.isMissingNode()) {
+            return new PythonConfig(Optional.empty(), Optional.empty());
+        }
+        if (!node.isObject()) {
+            throw new IllegalArgumentException("python must be an object");
+        }
+        node.fieldNames().forEachRemaining(field -> {
+            if (!ALLOWED_PYTHON_FIELDS.contains(field)) {
+                throw new IllegalArgumentException("Unknown python manifest field: " + field);
+            }
+        });
+        final Optional<String> requiresPython;
+        final JsonNode reqNode = node.get("requiresPython");
+        if (reqNode == null || reqNode.isNull() || reqNode.isMissingNode()) {
+            requiresPython = Optional.empty();
+        } else if (!reqNode.isTextual()) {
+            throw new IllegalArgumentException("python.requiresPython must be a string");
+        } else {
+            final String text = reqNode.textValue().trim();
+            if (text.isEmpty() || text.length() > 128) {
+                throw new IllegalArgumentException("python.requiresPython must contain 1-128 characters");
+            }
+            requiresPython = Optional.of(text);
+        }
+
+        final Optional<Path> vendorDir;
+        final JsonNode vendorNode = node.get("vendorDir");
+        final boolean explicitVendor = vendorNode != null && !vendorNode.isNull() && !vendorNode.isMissingNode();
+        if (explicitVendor) {
+            if (!vendorNode.isTextual()) {
+                throw new IllegalArgumentException("python.vendorDir must be a string");
+            }
+            final String rawVendor = vendorNode.textValue().trim();
+            if (rawVendor.isEmpty() || rawVendor.length() > 512) {
+                throw new IllegalArgumentException("python.vendorDir must contain 1-512 characters");
+            }
+            vendorDir = Optional.of(validateVendorDir(root, pluginDir, rawVendor));
+        } else {
+            final Path defaultVendor = pluginDir.resolve(DEFAULT_VENDOR_DIR).normalize();
+            if (Files.exists(defaultVendor, LinkOption.NOFOLLOW_LINKS)) {
+                vendorDir = Optional.of(validateVendorDir(root, pluginDir, DEFAULT_VENDOR_DIR));
+            } else {
+                vendorDir = Optional.empty();
+            }
+        }
+        return new PythonConfig(requiresPython, vendorDir);
+    }
+
+    private static Path validateVendorDir(final Path root, final Path pluginDir, final String rawVendor)
+            throws IOException {
+        final String normalizedRaw = rawVendor.replace('\\', '/');
+        if (normalizedRaw.startsWith("/") || normalizedRaw.contains(":")) {
+            throw new IllegalArgumentException("python.vendorDir must be a relative path inside the plugin directory");
+        }
+        final Path relative = Path.of(normalizedRaw);
+        if (relative.isAbsolute()) {
+            throw new IllegalArgumentException("python.vendorDir must be a relative path inside the plugin directory");
+        }
+        for (Path segment : relative) {
+            if ("..".equals(segment.toString())) {
+                throw new IllegalArgumentException("python.vendorDir must not traverse parent directories");
+            }
+        }
+        final Path resolved = pluginDir.resolve(relative).normalize();
+        if (!resolved.startsWith(pluginDir) || resolved.equals(pluginDir)) {
+            throw new IllegalArgumentException("python.vendorDir must stay inside the plugin directory: " + rawVendor);
+        }
+        if (!pathHasNoLinks(root, resolved)) {
+            throw new IllegalArgumentException("python.vendorDir must not traverse symbolic links: " + rawVendor);
+        }
+        if (!isRegularDirectory(resolved)) {
+            throw new IllegalArgumentException("python.vendorDir does not exist or is not a directory: " + rawVendor);
+        }
+        if (!treeHasNoLinks(resolved)) {
+            throw new IllegalArgumentException(
+                    "python.vendorDir must not contain symbolic links or reparse points: " + rawVendor);
+        }
+        return resolved;
+    }
+
+    private static boolean isRegularDirectory(final Path path) {
+        try {
+            return Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS)
+                    .isDirectory();
+        } catch (IOException | RuntimeException unavailable) {
+            return false;
+        }
+    }
+
+    private static boolean treeHasNoLinks(final Path dir) throws IOException {
+        try (var stream = Files.walk(dir)) {
+            for (var it = stream.iterator(); it.hasNext(); ) {
+                final Path current = it.next();
+                if (Files.isSymbolicLink(current) || isWindowsReparsePoint(current)) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
     private static boolean isRegularFile(final Path path) {
         try {
             return Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS)
@@ -319,6 +433,8 @@ public final class PythonPluginManifestReader {
     }
 
     private record EntryTarget(Path file, String symbol) {}
+
+    private record PythonConfig(Optional<String> requiresPython, Optional<Path> vendorDir) {}
 
     /** Validated descriptor and entrypoint specification for a full-lifecycle Python plugin. */
     public record ParsedPythonPlugin(PluginDescriptor descriptor, PythonPluginSpec spec) {}

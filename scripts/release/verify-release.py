@@ -132,14 +132,18 @@ def release_artifacts(
         sys.path.insert(0, module_root)
     from turboism_release.channels import require_version
     require_version(version, channel)
-    from turboism_release.artifact_layout import product_primary, DEVELOPER_PRIMARY
+    from turboism_release.artifact_layout import (
+        DEVELOPER_PRIMARY,
+        format_artifact_name,
+        product_primary,
+    )
     product_patterns = product_primary(dist, version)
     if not include_installer:
         # Pre-signing candidate builds skip the NSIS installer until the signing job packages receipts.
         product_patterns = tuple(
             pattern for pattern in product_patterns if not pattern.startswith("TurboismInstaller-")
         )
-    primary = [dist / name.format(version=version)
+    primary = [dist / format_artifact_name(name, version)
                for name in (*product_patterns, *DEVELOPER_PRIMARY)]
     return sorted(primary + [path.with_name(path.name + ".sha256") for path in primary])
 
@@ -185,6 +189,26 @@ def verify_event_processor_jar(path: Path) -> None:
             )
 
 
+def verify_python_sdk_wheel(path: Path, version: str) -> None:
+    """Verify the standalone pure-Python turboism_sdk wheel artifact."""
+    from turboism_release.artifact_layout import pep440_version
+
+    dist_info = f"turboism_sdk-{pep440_version(version)}.dist-info"
+    required = {
+        "turboism/__init__.py",
+        "turboism/__init__.pyi",
+        "turboism/py.typed",
+        f"{dist_info}/METADATA",
+        f"{dist_info}/WHEEL",
+        f"{dist_info}/RECORD",
+    }
+    with zipfile.ZipFile(path) as archive:
+        names = set(archive.namelist())
+        missing = sorted(required - names)
+        if missing:
+            raise ValueError(f"Python SDK wheel {path} is missing required entries: {missing}")
+
+
 def verify(
     dist: Path,
     version: str,
@@ -224,6 +248,9 @@ def verify(
         verify_optional_engine(dist, version, windows_stage)
     verify_sdk_jar(dist / f"turboism-sdk-{version}.jar", version, windows_stage)
     verify_event_processor_jar(dist / f"turboism-event-processor-{version}.jar")
+    from turboism_release.artifact_layout import pep440_version
+
+    verify_python_sdk_wheel(dist / f"turboism_sdk-{pep440_version(version)}-py3-none-any.whl", version)
 
 
 COMPAT_SCRIPT_ENGINE_SCRIPT_MARKER = "# turboism-retired-script-engine-compatibility-shim"
@@ -295,6 +322,7 @@ def artifact_manifest(
             ".zip": "application/zip",
             ".exe": "application/octet-stream",
             ".jar": "application/java-archive",
+            ".whl": "application/octet-stream",
             ".sha256": "text/plain",
         }[suffix]
         artifacts.append({

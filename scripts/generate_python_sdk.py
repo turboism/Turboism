@@ -1065,12 +1065,120 @@ def render_module_files(
 
 
 
+def to_pep440_version(version: str) -> str:
+    """Convert a Turboism SemVer/channel version string into a canonical PEP 440 version."""
+    import re
+
+    cleaned = version.strip()
+    if cleaned.endswith("-SNAPSHOT"):
+        return cleaned[: -len("-SNAPSHOT")] + ".dev0"
+    nightly = re.fullmatch(r"(.+)-0\.nightly\.([1-9]\d*)", cleaned)
+    if nightly:
+        return f"{nightly.group(1)}.dev{nightly.group(2)}"
+    pre = re.fullmatch(r"(.+)-(alpha|beta|rc)\.(0|[1-9]\d*)", cleaned)
+    if pre:
+        tag = {"alpha": "a", "beta": "b", "rc": "rc"}[pre.group(2)]
+        return f"{pre.group(1)}{tag}{pre.group(3)}"
+    return cleaned
+
+
+def build_pure_python_wheel(
+    dist_dir: Path,
+    version: str,
+    readme_text: str,
+) -> Path:
+    """Build a deterministic, PEP 427-compliant pure-Python wheel without external build deps."""
+    import base64
+    import csv
+    import hashlib
+    import io
+    import zipfile
+
+    pep440_version = to_pep440_version(version)
+    wheel_dir = dist_dir / "dist"
+    if wheel_dir.exists():
+        import shutil
+
+        shutil.rmtree(wheel_dir)
+    wheel_dir.mkdir(parents=True, exist_ok=True)
+    wheel_name = f"turboism_sdk-{pep440_version}-py3-none-any.whl"
+    wheel_path = wheel_dir / wheel_name
+    dist_info = f"turboism_sdk-{pep440_version}.dist-info"
+    src_root = dist_dir / "src"
+
+    metadata = (
+        "Metadata-Version: 2.1\n"
+        "Name: turboism-sdk\n"
+        f"Version: {pep440_version}\n"
+        "Summary: Official Pythonic SDK and type stubs for the Turboism Live2D Cubism Editor framework\n"
+        "Home-page: https://turboism.dev\n"
+        "Author: Turboism Contributors\n"
+        "License: AGPL-3.0-only\n"
+        "Project-URL: Homepage, https://turboism.dev\n"
+        "Project-URL: Repository, https://github.com/turboism/Turboism\n"
+        "Project-URL: Issues, https://github.com/turboism/Turboism/issues\n"
+        "Keywords: live2d,cubism,turboism,sdk,plugin,automation\n"
+        "Classifier: Development Status :: 4 - Beta\n"
+        "Classifier: Intended Audience :: Developers\n"
+        "Classifier: License :: OSI Approved :: GNU Affero General Public License v3\n"
+        "Classifier: Operating System :: Microsoft :: Windows\n"
+        "Classifier: Operating System :: POSIX :: Linux\n"
+        "Classifier: Programming Language :: Python :: 3\n"
+        "Classifier: Programming Language :: Python :: 3.10\n"
+        "Classifier: Programming Language :: Python :: 3.11\n"
+        "Classifier: Programming Language :: Python :: 3.12\n"
+        "Classifier: Programming Language :: Python :: 3.13\n"
+        "Classifier: Typing :: Typed\n"
+        "Requires-Python: >=3.10\n"
+        "Description-Content-Type: text/markdown\n"
+        "Provides-Extra: scientific\n"
+        'Requires-Dist: numpy>=1.26; extra == "scientific"\n'
+        "\n"
+        + readme_text
+    )
+    wheel_meta = (
+        "Wheel-Version: 1.0\n"
+        "Generator: turboism-generate-python-sdk\n"
+        "Root-Is-Purelib: true\n"
+        "Tag: py3-none-any\n"
+    )
+
+    entries: list[tuple[str, bytes]] = []
+    for file_path in sorted(p for p in (src_root / "turboism").rglob("*") if p.is_file()):
+        arcname = file_path.relative_to(src_root).as_posix()
+        entries.append((arcname, file_path.read_bytes()))
+    entries.append((f"{dist_info}/METADATA", metadata.encode("utf-8")))
+    entries.append((f"{dist_info}/WHEEL", wheel_meta.encode("utf-8")))
+
+    record_rows: list[tuple[str, str, str]] = []
+    with zipfile.ZipFile(wheel_path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
+        for arcname, payload in entries:
+            info = zipfile.ZipInfo(arcname, date_time=(1980, 1, 1, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.external_attr = 0o644 << 16
+            zf.writestr(info, payload)
+            digest = base64.urlsafe_b64encode(hashlib.sha256(payload).digest()).rstrip(b"=").decode("ascii")
+            record_rows.append((arcname, f"sha256={digest}", str(len(payload))))
+
+        record_arcname = f"{dist_info}/RECORD"
+        record_rows.append((record_arcname, "", ""))
+        buf = io.StringIO()
+        writer = csv.writer(buf, lineterminator="\n")
+        writer.writerows(record_rows)
+        record_info = zipfile.ZipInfo(record_arcname, date_time=(1980, 1, 1, 0, 0, 0))
+        record_info.compress_type = zipfile.ZIP_DEFLATED
+        record_info.external_attr = 0o644 << 16
+        zf.writestr(record_info, buf.getvalue().encode("utf-8"))
+
+    return wheel_path
+
+
 def render_pyproject_dist(
     dist_dir: Path,
     package_source_dir: Path,
     version: str,
 ) -> None:
-    """Emit a standalone PEP 621 PyPI-ready distribution layout under ``dist_dir``."""
+    """Emit a standalone PEP 621 PyPI-ready distribution layout and pure-Python wheel under ``dist_dir``."""
     import shutil
 
     dist_dir.mkdir(parents=True, exist_ok=True)
@@ -1079,7 +1187,7 @@ def render_pyproject_dist(
         shutil.rmtree(src_pkg)
     shutil.copytree(package_source_dir / "turboism", src_pkg)
 
-    pep440_version = version.replace("-SNAPSHOT", ".dev0").replace("-beta.", "b")
+    pep440_version = to_pep440_version(version)
     pyproject = f"""[build-system]
 requires = ["setuptools>=68.0"]
 build-backend = "setuptools.build_meta"
@@ -1130,9 +1238,9 @@ Official Pythonic SDK and `.pyi` type stubs generated directly from `dev.turbois
 ## Installation
 
 ```bash
-pip install turboism-sdk
+pip install turboism_sdk-{pep440_version}-py3-none-any.whl
 # Optional zero-copy NumPy shared-memory array views:
-pip install "turboism-sdk[scientific]"
+pip install "turboism_sdk-{pep440_version}-py3-none-any.whl[scientific]"
 ```
 
 ## Quick Example
@@ -1152,6 +1260,7 @@ with authoring_transaction("Batch Update Parameters"):
 ```
 """
     (dist_dir / "README.md").write_text(readme, encoding="utf-8")
+    build_pure_python_wheel(dist_dir, version, readme)
 
 
 def main() -> int:

@@ -61,6 +61,8 @@ def developer_artifacts(version="0.43.0"):
         f"turboism-event-processor-{version}.jar.sha256",
         f"turboism-sdk-{version}.jar",
         f"turboism-sdk-{version}.jar.sha256",
+        f"turboism_sdk-{version}-py3-none-any.whl",
+        f"turboism_sdk-{version}-py3-none-any.whl.sha256",
     ]
     return [
         {"name": name, "size": index + 9, "sha256": f"{index + 9:064x}",

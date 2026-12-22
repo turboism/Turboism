@@ -57,18 +57,19 @@ def classify_framework(
     artifacts = framework.get("artifacts")
     if not eligible:
         return {"action": "none", "reason": "source has no exact release tag"}
-    from .artifact_layout import PRODUCT_PRIMARY, LEGACY_PRODUCT_PRIMARY
+    from .artifact_layout import DEVELOPER_PRIMARY, LEGACY_PRODUCT_PRIMARY, PRODUCT_PRIMARY
     version = framework.get("version")
     rosters = [{name.format(version=version) for pattern in roster for name in (pattern, pattern + ".sha256")}
                for roster in (PRODUCT_PRIMARY, LEGACY_PRODUCT_PRIMARY)]
     names = {a.get("name") for a in artifacts if isinstance(a, dict)} if isinstance(artifacts, list) else set()
     if names not in rosters or len(artifacts) != len(names):
         raise ReleaseError("tagged framework candidate must contain a complete canonical verified artifact set")
-    # Developer artifacts (the standalone SDK and event-processor jars) are GitHub
-    # Release assets only; they never enter the product or Updates media contracts.
+    # Developer artifacts (the standalone SDK jar, event-processor jar, and Python SDK wheel)
+    # are GitHub Release assets only; they never enter the product or Updates media contracts.
     developer = framework.get("developerArtifacts")
-    if not isinstance(developer, list) or len(developer) != 4:
-        raise ReleaseError("tagged framework candidate must contain exactly four developer artifacts")
+    expected_developer_count = len(DEVELOPER_PRIMARY) * 2
+    if not isinstance(developer, list) or len(developer) != expected_developer_count:
+        raise ReleaseError(f"tagged framework candidate must contain exactly {expected_developer_count} developer artifacts")
     expected = _artifact_map(artifacts, "framework candidate")
     github_expected = {**expected, **_artifact_map(developer, "framework candidate developer")}
     github_result = _classify_artifact_host(github_expected, github, "GitHub Release")

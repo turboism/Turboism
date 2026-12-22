@@ -96,12 +96,13 @@ public final class PythonHostManager implements AutoCloseable {
     private final ObjectHandleRegistry handles = new ObjectHandleRegistry();
     private final Map<String, ActiveExecution> executions = new ConcurrentHashMap<>();
     private final Map<String, WorkerSession> pendingCancels = new ConcurrentHashMap<>();
-    private final Map<Long, CompletableFuture<Void>> pendingLifecycleCalls = new ConcurrentHashMap<>();
+    private final Map<Long, PendingLifecycleCall> pendingLifecycleCalls = new ConcurrentHashMap<>();
     private final AtomicLong lifecycleReqCounter = new AtomicLong(1L);
     private final Map<Long, PendingCallback> pendingCallbacks = new ConcurrentHashMap<>();
     private final AtomicLong callbackReqCounter = new AtomicLong(1L);
     private final Map<Long, PythonSdkGatewaySession> sessionsByContextHandle = new ConcurrentHashMap<>();
     private final Map<String, PythonSdkGatewaySession> sessionsByOwner = new ConcurrentHashMap<>();
+    private final Set<WorkerSession> dedicatedWorkers = ConcurrentHashMap.newKeySet();
     private final ExecutorService callPool = RuntimeThreads.fixedLane(
             CALL_WORKER_THREADS,
             CALL_QUEUE_CAPACITY,
@@ -298,6 +299,25 @@ public final class PythonHostManager implements AutoCloseable {
             final PluginContext pluginContext,
             final DisposableScope pluginScope)
             throws Exception {
+        return initPlugin(pluginId, entryPath, entrySymbol, permissions, pluginContext, pluginScope, null);
+    }
+
+    /**
+     * Initializes a full-lifecycle Python plugin bound to {@code pluginScope}.
+     *
+     * <p>Plugins that declare a {@code vendorDir} run in a dedicated companion CPython worker with
+     * {@code PYTHONPATH} set to the materialized SDK directory followed by {@code vendorDir}. Plugins
+     * without a {@code vendorDir} share the default companion worker to save memory.</p>
+     */
+    public PluginSession initPlugin(
+            final String pluginId,
+            final Path entryPath,
+            final String entrySymbol,
+            final Set<String> permissions,
+            final PluginContext pluginContext,
+            final DisposableScope pluginScope,
+            final Path vendorDir)
+            throws Exception {
         Objects.requireNonNull(pluginId, "pluginId");
         Objects.requireNonNull(entryPath, "entryPath");
         Objects.requireNonNull(permissions, "permissions");
@@ -312,20 +332,31 @@ public final class PythonHostManager implements AutoCloseable {
                     "Python runtime is not configured. Install Python 3.10+ or set -Dturboism.python.executable.");
         }
 
+        final Path normalizedVendorDir =
+                vendorDir != null ? vendorDir.toAbsolutePath().normalize() : null;
         final String pluginKey = pluginId + ":" + UUID.randomUUID();
         final String ownerId = "plugin:" + pluginKey;
         handles.openBucket(ownerId, pluginScope);
 
-        final WorkerSession worker = ensureWorkerStarted();
-        final PythonSdkGatewaySession gatewaySession = new PythonSdkGatewaySession(
-                ownerId,
-                pluginContext,
-                Set.copyOf(permissions),
-                handles,
-                dispatcher,
-                worker.sharedMemory,
-                createCallbackSender(worker, ownerId),
-                PythonSdkGatewaySession.DEFAULT_UI_TIMEOUT);
+        final WorkerSession worker =
+                normalizedVendorDir != null ? startDedicatedWorker(normalizedVendorDir) : ensureWorkerStarted();
+        final PythonSdkGatewaySession gatewaySession;
+        try {
+            gatewaySession = new PythonSdkGatewaySession(
+                    ownerId,
+                    pluginContext,
+                    Set.copyOf(permissions),
+                    handles,
+                    dispatcher,
+                    worker.sharedMemory,
+                    createCallbackSender(worker, ownerId),
+                    PythonSdkGatewaySession.DEFAULT_UI_TIMEOUT);
+        } catch (RuntimeException failure) {
+            if (worker.dedicated) {
+                closeDedicatedWorker(worker);
+            }
+            throw failure;
+        }
 
         final long ctxHandle = gatewaySession.rootContextHandleId();
         sessionsByOwner.put(ownerId, gatewaySession);
@@ -333,6 +364,9 @@ public final class PythonHostManager implements AutoCloseable {
         pluginScope.register(() -> {
             sessionsByOwner.remove(ownerId);
             sessionsByContextHandle.remove(ctxHandle);
+            if (worker.dedicated) {
+                closeDedicatedWorker(worker);
+            }
         });
 
         final PluginSession session = new PluginSession(pluginKey, ownerId, ctxHandle, worker);
@@ -343,7 +377,17 @@ public final class PythonHostManager implements AutoCloseable {
         frame.put("path", entryPath.toAbsolutePath().normalize().toString());
         frame.put("symbol", entrySymbol != null ? entrySymbol : "");
         frame.put("ctx", ctxHandle);
-        sendLifecycleCall(worker, frame);
+        if (normalizedVendorDir != null) {
+            frame.put("vendorDir", normalizedVendorDir.toString());
+        }
+        try {
+            sendLifecycleCall(worker, frame);
+        } catch (Exception failure) {
+            if (worker.dedicated) {
+                closeDedicatedWorker(worker);
+            }
+            throw failure;
+        }
         return session;
     }
 
@@ -371,20 +415,27 @@ public final class PythonHostManager implements AutoCloseable {
     /** Invokes {@code shutdown()} and releases Python-side state for a full-lifecycle Python plugin. */
     public void shutdownPlugin(final PluginSession session) throws Exception {
         Objects.requireNonNull(session, "session");
-        if (!session.worker.isAlive()) {
-            return;
+        try {
+            if (!session.worker.isAlive()) {
+                return;
+            }
+            final Map<String, Object> frame = new LinkedHashMap<>();
+            frame.put("t", "PL_SHUTDOWN");
+            frame.put("pluginKey", session.pluginKey);
+            sendLifecycleCall(session.worker, frame);
+        } finally {
+            if (session.worker.dedicated) {
+                closeDedicatedWorker(session.worker);
+            }
         }
-        final Map<String, Object> frame = new LinkedHashMap<>();
-        frame.put("t", "PL_SHUTDOWN");
-        frame.put("pluginKey", session.pluginKey);
-        sendLifecycleCall(session.worker, frame);
     }
 
     private void sendLifecycleCall(final WorkerSession worker, final Map<String, Object> frame) throws Exception {
         final long reqId = lifecycleReqCounter.getAndIncrement();
         frame.put("id", reqId);
         final CompletableFuture<Void> future = new CompletableFuture<>();
-        pendingLifecycleCalls.put(reqId, future);
+        final PendingLifecycleCall pending = new PendingLifecycleCall(worker, future);
+        pendingLifecycleCalls.put(reqId, pending);
         try {
             worker.sendFrame(frame);
             future.get(PLUGIN_LIFECYCLE_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
@@ -395,7 +446,7 @@ public final class PythonHostManager implements AutoCloseable {
             }
             throw new IllegalStateException("Python plugin lifecycle call failed", cause);
         } finally {
-            pendingLifecycleCalls.remove(reqId);
+            pendingLifecycleCalls.remove(reqId, pending);
         }
     }
 
@@ -422,6 +473,11 @@ public final class PythonHostManager implements AutoCloseable {
         /** Returns the root {@code PluginContext} handle identifier bound to this plugin session. */
         public long contextHandleId() {
             return ctxHandle;
+        }
+
+        /** Returns the companion worker process generation identifier hosting this plugin. */
+        public long workerGenerationId() {
+            return worker.generationId;
         }
     }
 
@@ -503,10 +559,43 @@ public final class PythonHostManager implements AutoCloseable {
             activeWorker.closeQuietly();
             activeWorker = null;
         }
+        final WorkerSession session = startWorker(null, false);
+        activeWorker = session;
+        return session;
+    }
+
+    private WorkerSession startDedicatedWorker(final Path vendorDir) throws IOException {
+        if (closed.get()) {
+            throw new IOException("Python host manager is closed");
+        }
+        final WorkerSession session = startWorker(vendorDir, true);
+        dedicatedWorkers.add(session);
+        if (closed.get()) {
+            closeDedicatedWorker(session);
+            throw new IOException("Python host manager is closed");
+        }
+        return session;
+    }
+
+    private void closeDedicatedWorker(final WorkerSession worker) {
+        dedicatedWorkers.remove(worker);
+        if (worker.isAlive()) {
+            try {
+                worker.sendFrame(Map.of("t", "SHUTDOWN"));
+            } catch (IOException ignored) {
+                // Ignore during dedicated worker shutdown
+            }
+        }
+        worker.closeQuietly();
+    }
+
+    private WorkerSession startWorker(final Path vendorDir, final boolean dedicated) throws IOException {
         final Path sdkDir = ensureSdkMaterialized();
         final Path workspace = configuration.pythonWorkspaceRoot();
         Files.createDirectories(workspace);
-        SharedMemoryArena.sweepStaleFiles(workspace);
+        if (!dedicated) {
+            SharedMemoryArena.sweepStaleFiles(workspace);
+        }
 
         final byte[] tokenBytes = new byte[AUTH_TOKEN_BYTES];
         secureRandom.nextBytes(tokenBytes);
@@ -524,12 +613,14 @@ public final class PythonHostManager implements AutoCloseable {
             pb.environment().remove("PYTHONHOME");
             pb.environment().put(ENV_AUTH_TOKEN, authToken);
             final String existingPyPath = pb.environment().get("PYTHONPATH");
-            pb.environment()
-                    .put(
-                            "PYTHONPATH",
-                            existingPyPath == null || existingPyPath.isBlank()
-                                    ? sdkDir.toString()
-                                    : sdkDir + java.io.File.pathSeparator + existingPyPath);
+            final StringBuilder pyPath = new StringBuilder(sdkDir.toString());
+            if (vendorDir != null) {
+                pyPath.append(java.io.File.pathSeparator).append(vendorDir);
+            }
+            if (existingPyPath != null && !existingPyPath.isBlank()) {
+                pyPath.append(java.io.File.pathSeparator).append(existingPyPath);
+            }
+            pb.environment().put("PYTHONPATH", pyPath.toString());
             pb.environment().put("PYTHONIOENCODING", "utf-8");
             pb.environment().put("PYTHONDONTWRITEBYTECODE", "1");
             process = pb.start();
@@ -554,6 +645,7 @@ public final class PythonHostManager implements AutoCloseable {
 
             final WorkerSession session = new WorkerSession(
                     genId,
+                    dedicated,
                     startedProcess,
                     channel,
                     in,
@@ -564,7 +656,6 @@ public final class PythonHostManager implements AutoCloseable {
                     stderrTail,
                     stderrThread);
             startReaderLoop(session);
-            activeWorker = session;
             return session;
         } catch (IOException | RuntimeException failure) {
             listener.closeAll();
@@ -744,18 +835,18 @@ public final class PythonHostManager implements AutoCloseable {
         final String type = String.valueOf(frame.get("t"));
         if ("PL_RES".equals(type)) {
             final long reqId = ((Number) frame.get("id")).longValue();
-            final CompletableFuture<Void> pending = pendingLifecycleCalls.remove(reqId);
+            final PendingLifecycleCall pending = pendingLifecycleCalls.remove(reqId);
             if (pending == null) {
                 return;
             }
             if (Boolean.TRUE.equals(frame.get("ok"))) {
-                pending.complete(null);
+                pending.future.complete(null);
             } else {
                 final String code =
                         frame.get("code") != null ? String.valueOf(frame.get("code")) : "PYTHON_PLUGIN_FAILED";
                 final String msg =
                         frame.get("msg") != null ? String.valueOf(frame.get("msg")) : "Python plugin lifecycle failed";
-                pending.completeExceptionally(new IllegalStateException(code + ": " + msg));
+                pending.future.completeExceptionally(new IllegalStateException(code + ": " + msg));
             }
             return;
         }
@@ -937,9 +1028,13 @@ public final class PythonHostManager implements AutoCloseable {
         if (unexpectedExit && !stderrSummary.isEmpty()) {
             diagnostics.accept("PYTHON_WORKER_STDERR: " + stderrSummary);
         }
-        synchronized (this) {
-            if (activeWorker == worker) {
-                activeWorker = null;
+        if (worker.dedicated) {
+            dedicatedWorkers.remove(worker);
+        } else {
+            synchronized (this) {
+                if (activeWorker == worker) {
+                    activeWorker = null;
+                }
             }
         }
         pendingCancels.entrySet().removeIf(entry -> entry.getValue() == worker);
@@ -951,9 +1046,10 @@ public final class PythonHostManager implements AutoCloseable {
                                 new IOException("Companion Python worker process exited during synchronous callback."));
             }
         }
-        for (Map.Entry<Long, CompletableFuture<Void>> entry : pendingLifecycleCalls.entrySet()) {
-            if (pendingLifecycleCalls.remove(entry.getKey(), entry.getValue())) {
+        for (Map.Entry<Long, PendingLifecycleCall> entry : pendingLifecycleCalls.entrySet()) {
+            if (entry.getValue().worker == worker && pendingLifecycleCalls.remove(entry.getKey(), entry.getValue())) {
                 entry.getValue()
+                        .future
                         .completeExceptionally(new IOException(
                                 "Companion Python worker process exited during plugin lifecycle call."));
             }
@@ -1066,6 +1162,16 @@ public final class PythonHostManager implements AutoCloseable {
             }
             worker.closeQuietly();
         }
+        final List<WorkerSession> dedicatedSnapshot = List.copyOf(dedicatedWorkers);
+        dedicatedWorkers.clear();
+        for (WorkerSession dedicated : dedicatedSnapshot) {
+            try {
+                dedicated.sendFrame(Map.of("t", "SHUTDOWN"));
+            } catch (IOException ignored) {
+                // Ignore during shutdown
+            }
+            dedicated.closeQuietly();
+        }
         for (ActiveExecution exec : executions.values()) {
             exec.future.complete(
                     new TransportResult(Status.CANCELLED, "PYTHON_HOST_CLOSED", "Python script host closed.", ""));
@@ -1077,6 +1183,10 @@ public final class PythonHostManager implements AutoCloseable {
             pending.future.completeExceptionally(new IOException("Python script host closed."));
         }
         pendingCallbacks.clear();
+        for (PendingLifecycleCall pending : pendingLifecycleCalls.values()) {
+            pending.future.completeExceptionally(new IOException("Python script host closed."));
+        }
+        pendingLifecycleCalls.clear();
         SharedMemoryArena.sweepStaleFiles(configuration.pythonWorkspaceRoot());
         callPool.shutdownNow();
         writerLane.shutdownNow();
@@ -1172,6 +1282,8 @@ public final class PythonHostManager implements AutoCloseable {
 
     private record PendingCallback(WorkerSession worker, CompletableFuture<Object> future) {}
 
+    private record PendingLifecycleCall(WorkerSession worker, CompletableFuture<Void> future) {}
+
     private record ActiveExecution(
             ScriptExecutionId id,
             String ownerId,
@@ -1227,6 +1339,7 @@ public final class PythonHostManager implements AutoCloseable {
 
     private final class WorkerSession {
         private final long generationId;
+        private final boolean dedicated;
         private final Process process;
         private final SocketChannel channel;
         private final InputStream in;
@@ -1244,6 +1357,7 @@ public final class PythonHostManager implements AutoCloseable {
 
         private WorkerSession(
                 final long generationId,
+                final boolean dedicated,
                 final Process process,
                 final SocketChannel channel,
                 final InputStream in,
@@ -1254,6 +1368,7 @@ public final class PythonHostManager implements AutoCloseable {
                 final StderrTailBuffer stderrTail,
                 final Thread stderrReader) {
             this.generationId = generationId;
+            this.dedicated = dedicated;
             this.process = process;
             this.channel = channel;
             this.in = in;

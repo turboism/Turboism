@@ -106,11 +106,32 @@ mkdir -p "$dist" "$generated"
 # A signing repack has no Gradle build directory, so it reuses the developer artifact of the
 # verified previous candidate dist only. An ordinary build never falls back to an old dist,
 # because that would hide a missing artifact that should fail first.
+PEP440_VER="$(python3 -c '
+import re, sys
+v = sys.argv[1].strip()
+if v.endswith("-SNAPSHOT"):
+    print(v[:-len("-SNAPSHOT")] + ".dev0")
+elif (m := re.fullmatch(r"(.+)-0\.nightly\.([1-9]\d*)", v)):
+    print(f"{m.group(1)}.dev{m.group(2)}")
+elif (m := re.fullmatch(r"(.+)-(alpha|beta|rc)\.(0|[1-9]\d*)", v)):
+    tag = {"alpha": "a", "beta": "b", "rc": "rc"}[m.group(2)]
+    print(f"{m.group(1)}{tag}{m.group(3)}")
+else:
+    print(v)
+' "$VER")"
+python_wheel_name="turboism_sdk-${PEP440_VER}-py3-none-any.whl"
+
 preserved_event_processor=""
 if [[ "$SKIP_GRADLE" == "1" && -f "$dist/turboism-event-processor-$VER.jar" && ! -L "$dist/turboism-event-processor-$VER.jar" ]]; then
   mkdir -p "$generated/previous"
   cp -p "$dist/turboism-event-processor-$VER.jar" "$generated/previous/event-processor.jar"
   preserved_event_processor="$generated/previous/event-processor.jar"
+fi
+preserved_python_wheel=""
+if [[ "$SKIP_GRADLE" == "1" && -f "$dist/$python_wheel_name" && ! -L "$dist/$python_wheel_name" ]]; then
+  mkdir -p "$generated/previous"
+  cp -p "$dist/$python_wheel_name" "$generated/previous/$python_wheel_name"
+  preserved_python_wheel="$generated/previous/$python_wheel_name"
 fi
 # Reassembly must not leak obsolete full/thin assets into the new exact roster.
 find "$dist" -maxdepth 1 -type f -delete
@@ -876,6 +897,11 @@ if [[ "$SKIP_GRADLE" == "1" ]]; then
     exit 1
   fi
   cp -p "$preserved_event_processor" "$dist/turboism-event-processor-$VER.jar"
+  if [[ -z "$preserved_python_wheel" || ! -f "$preserved_python_wheel" ]]; then
+    echo "error: --skip-gradle requires the verified Python SDK wheel ($python_wheel_name) already published in $dist" >&2
+    exit 1
+  fi
+  cp -p "$preserved_python_wheel" "$dist/$python_wheel_name"
 else
   wt_id="$(bash "$repo_root/scripts/dev/worktree-id.sh")"
   event_processor_jar="$repo_root/build/worktree/$wt_id/event-processor/libs/event-processor-$VER.jar"
@@ -884,6 +910,15 @@ else
     exit 1
   fi
   cp "$event_processor_jar" "$dist/turboism-event-processor-$VER.jar"
+  python_wheel_path="$repo_root/build/worktree/$wt_id/python-sdk-dist/dist/$python_wheel_name"
+  if [[ ! -f "$python_wheel_path" || -L "$python_wheel_path" ]]; then
+    python_wheel_path="$repo_root/build/python-sdk-dist/dist/$python_wheel_name"
+  fi
+  if [[ ! -f "$python_wheel_path" || -L "$python_wheel_path" ]]; then
+    echo "error: expected built Python SDK wheel named $python_wheel_name under build/python-sdk-dist/dist" >&2
+    exit 1
+  fi
+  cp "$python_wheel_path" "$dist/$python_wheel_name"
 fi
 
 # The sidecar records the bare file name only, so a download verifies with `sha256sum -c *.sha256` in the asset directory.
@@ -892,6 +927,7 @@ fi
   sha256sum "turboism-$VER.zip" > "turboism-$VER.zip.sha256"
   sha256sum "turboism-sdk-$VER.jar" > "turboism-sdk-$VER.jar.sha256"
   sha256sum "turboism-event-processor-$VER.jar" > "turboism-event-processor-$VER.jar.sha256"
+  sha256sum "$python_wheel_name" > "${python_wheel_name}.sha256"
 )
 
 # ---------- 5. NSIS installer ----------

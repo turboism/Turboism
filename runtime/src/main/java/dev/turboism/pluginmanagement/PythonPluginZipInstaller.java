@@ -30,9 +30,9 @@ import java.util.zip.ZipFile;
  */
 final class PythonPluginZipInstaller {
 
-    private static final long MAX_ZIP_BYTES = 16L * 1024L * 1024L;
-    private static final long MAX_UNCOMPRESSED_BYTES = 64L * 1024L * 1024L;
-    private static final int MAX_ENTRIES = 512;
+    private static final long MAX_ZIP_BYTES = 32L * 1024L * 1024L;
+    private static final long MAX_UNCOMPRESSED_BYTES = 128L * 1024L * 1024L;
+    private static final int MAX_ENTRIES = 2048;
     private static final int COPY_BUFFER_BYTES = 8192;
     private static final String STAGING_PREFIX = ".py-staging-";
     private static final List<String> README_CANDIDATES =
@@ -67,7 +67,7 @@ final class PythonPluginZipInstaller {
             final long zipSize = Files.size(normalizedZip);
             if (zipSize <= 0L || zipSize > MAX_ZIP_BYTES) {
                 return InstallResult.rejected(
-                        "PLUGIN_ZIP_TOO_LARGE", "Python plugin ZIP must be between 1 byte and 16 MiB.");
+                        "PLUGIN_ZIP_TOO_LARGE", "Python plugin ZIP must be between 1 byte and 32 MiB.");
             }
             Files.createDirectories(normalizedPlugins);
             final Path stagingDir = normalizedPlugins.resolve(STAGING_PREFIX + UUID.randomUUID());

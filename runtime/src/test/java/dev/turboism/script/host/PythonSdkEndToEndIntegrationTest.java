@@ -486,6 +486,171 @@ final class PythonSdkEndToEndIntegrationTest {
         assertTrue(Files.isRegularFile(pypiRoot.resolve("src/turboism/py.typed")));
         assertTrue(Files.isRegularFile(pypiRoot.resolve("src/turboism/__init__.py")));
         assertTrue(Files.isRegularFile(pypiRoot.resolve("src/turboism/__init__.pyi")));
+        final Path wheelDir = pypiRoot.resolve("dist");
+        assertTrue(Files.isDirectory(wheelDir), "Standalone wheel dist dir must exist at " + wheelDir);
+        final java.util.List<Path> wheels;
+        try (var stream = Files.list(wheelDir)) {
+            wheels = stream.filter(p -> p.getFileName().toString().startsWith("turboism_sdk-")
+                            && p.getFileName().toString().endsWith("-py3-none-any.whl"))
+                    .toList();
+        }
+        assertEquals(1, wheels.size(), "Expected exactly one turboism_sdk wheel under " + wheelDir);
+        try (var zf = new java.util.zip.ZipFile(wheels.get(0).toFile())) {
+            assertTrue(zf.getEntry("turboism/__init__.py") != null);
+            assertTrue(zf.getEntry("turboism/__init__.pyi") != null);
+            assertTrue(zf.getEntry("turboism/py.typed") != null);
+            assertTrue(zf.stream().anyMatch(e -> e.getName().endsWith(".dist-info/METADATA")));
+            assertTrue(zf.stream().anyMatch(e -> e.getName().endsWith(".dist-info/WHEEL")));
+            assertTrue(zf.stream().anyMatch(e -> e.getName().endsWith(".dist-info/RECORD")));
+        }
+    }
+
+    @Test
+    void isolatesConflictingVendoredPackagesInDedicatedWorkersWhileSharingDefaultWorker() throws Exception {
+        final PythonHostConfiguration config = PythonHostConfiguration.resolve(home);
+        assertTrue(config.enabled(), "Python 3.10+ interpreter is required for E2E verification");
+
+        final Path pluginADir = home.resolve("plugin-a");
+        final Path vendorA = pluginADir.resolve("vendor");
+        Files.createDirectories(vendorA.resolve("demo_dep"));
+        Files.writeString(vendorA.resolve("demo_dep/__init__.py"), "VERSION = 1.0\n");
+        final Path entryA = pluginADir.resolve("main.py");
+        Files.writeString(entryA, """
+                import demo_dep
+                from turboism.cubism.id import ParameterId
+
+                class PluginA:
+                    def init(self, ctx):
+                        self.ctx = ctx
+
+                    def enable(self):
+                        model = self.ctx.cubism().model().active()
+                        model.parameters().find_by_id(ParameterId("ParamAngleX")).set_value(demo_dep.VERSION)
+
+                    def disable(self):
+                        pass
+
+                    def shutdown(self):
+                        self.ctx = None
+                """);
+
+        final Path pluginBDir = home.resolve("plugin-b");
+        final Path vendorB = pluginBDir.resolve("vendor");
+        Files.createDirectories(vendorB.resolve("demo_dep"));
+        Files.writeString(vendorB.resolve("demo_dep/__init__.py"), "VERSION = 2.0\n");
+        final Path entryB = pluginBDir.resolve("main.py");
+        Files.writeString(entryB, """
+                import demo_dep
+                from turboism.cubism.id import ParameterId
+
+                class PluginB:
+                    def init(self, ctx):
+                        self.ctx = ctx
+
+                    def enable(self):
+                        model = self.ctx.cubism().model().active()
+                        model.parameters().find_by_id(ParameterId("ParamAngleY")).set_value(demo_dep.VERSION)
+
+                    def disable(self):
+                        pass
+
+                    def shutdown(self):
+                        self.ctx = None
+                """);
+
+        final Path shared1Dir = home.resolve("shared-1");
+        Files.createDirectories(shared1Dir);
+        final Path shared1Entry = shared1Dir.resolve("main.py");
+        Files.writeString(shared1Entry, "def init(ctx): pass\ndef enable(): pass\n");
+
+        final Path shared2Dir = home.resolve("shared-2");
+        Files.createDirectories(shared2Dir);
+        final Path shared2Entry = shared2Dir.resolve("main.py");
+        Files.writeString(shared2Entry, "def init(ctx): pass\ndef enable(): pass\n");
+
+        final FakeParameter paramX = new FakeParameter("ParamAngleX", "Angle X", 0.0f, -30.0f, 30.0f, 0.0f);
+        final FakeParameter paramY = new FakeParameter("ParamAngleY", "Angle Y", 0.0f, -30.0f, 30.0f, 0.0f);
+        final FakeCubismModel model = new FakeCubismModel(List.of(paramX, paramY), List.of());
+        final FakeCubismFacade facade = new FakeCubismFacade(model, null);
+        final List<String> perms = List.of(
+                PermissionIds.TURBOISM_CUBISM_MODEL_READ,
+                PermissionIds.TURBOISM_CUBISM_MODEL_WRITE,
+                PermissionIds.TURBOISM_CUBISM_PARAMETER_READ);
+
+        final DisposableScope scopeA = new DisposableScope();
+        final DisposableScope scopeB = new DisposableScope();
+        final DisposableScope scopeS1 = new DisposableScope();
+        final DisposableScope scopeS2 = new DisposableScope();
+        final var permList =
+                perms.stream().map(PythonSdkEndToEndIntegrationTest::perm).toList();
+        final PluginContext ctxA = FakePluginContext.builder()
+                .cubism(facade)
+                .disposableScope(scopeA)
+                .permissions(permList)
+                .build();
+        final PluginContext ctxB = FakePluginContext.builder()
+                .cubism(facade)
+                .disposableScope(scopeB)
+                .permissions(permList)
+                .build();
+        final PluginContext ctxS1 = FakePluginContext.builder()
+                .cubism(facade)
+                .disposableScope(scopeS1)
+                .permissions(permList)
+                .build();
+        final PluginContext ctxS2 = FakePluginContext.builder()
+                .cubism(facade)
+                .disposableScope(scopeS2)
+                .permissions(permList)
+                .build();
+
+        try (PythonHostManager host = new PythonHostManager(config, ignored -> {})) {
+            final var s1 =
+                    host.initPlugin("test.shared.1", shared1Entry, "", java.util.Set.copyOf(perms), ctxS1, scopeS1);
+            final var s2 =
+                    host.initPlugin("test.shared.2", shared2Entry, "", java.util.Set.copyOf(perms), ctxS2, scopeS2);
+            assertEquals(
+                    s1.workerGenerationId(), s2.workerGenerationId(), "Zero-dep plugins must share the default worker");
+
+            final var sessionA = host.initPlugin(
+                    "test.vendor.a", entryA, "PluginA", java.util.Set.copyOf(perms), ctxA, scopeA, vendorA);
+            final var sessionB = host.initPlugin(
+                    "test.vendor.b", entryB, "PluginB", java.util.Set.copyOf(perms), ctxB, scopeB, vendorB);
+
+            assertTrue(
+                    sessionA.workerGenerationId() != s1.workerGenerationId(),
+                    "Vendored plugin A must use dedicated worker");
+            assertTrue(
+                    sessionB.workerGenerationId() != s1.workerGenerationId(),
+                    "Vendored plugin B must use dedicated worker");
+            assertTrue(
+                    sessionA.workerGenerationId() != sessionB.workerGenerationId(),
+                    "Vendored plugins A and B must run in separate workers");
+
+            host.enablePlugin(sessionA);
+            host.enablePlugin(sessionB);
+            assertEquals(1.0f, paramX.getValue(), 1e-4f, "Plugin A must import demo_dep 1.0");
+            assertEquals(2.0f, paramY.getValue(), 1e-4f, "Plugin B must import demo_dep 2.0");
+
+            host.disablePlugin(sessionA);
+            host.shutdownPlugin(sessionA);
+            scopeA.close();
+
+            host.disablePlugin(sessionB);
+            host.shutdownPlugin(sessionB);
+            scopeB.close();
+
+            host.shutdownPlugin(s1);
+            host.shutdownPlugin(s2);
+            scopeS1.close();
+            scopeS2.close();
+            assertEquals(0, host.handleRegistry().liveHandleCount());
+        } finally {
+            scopeA.close();
+            scopeB.close();
+            scopeS1.close();
+            scopeS2.close();
+        }
     }
 
     @Test

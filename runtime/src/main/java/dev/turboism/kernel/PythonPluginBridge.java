@@ -38,7 +38,13 @@ final class PythonPluginBridge implements TurboismPlugin {
                 .map(PluginDescriptor.PermissionRef::id)
                 .collect(Collectors.toUnmodifiableSet());
         this.session = host.initPlugin(
-                descriptor.id(), spec.entryFile(), spec.entrySymbol(), permissions, context, pluginScope);
+                descriptor.id(),
+                spec.entryFile(),
+                spec.entrySymbol(),
+                permissions,
+                context,
+                pluginScope,
+                spec.vendorDir().orElse(null));
     }
 
     @Override

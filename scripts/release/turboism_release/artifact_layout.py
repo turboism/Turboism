@@ -1,5 +1,6 @@
 """Canonical release layouts; previously published full/thin files stay readable."""
 from pathlib import Path
+import re
 
 PRODUCT_PRIMARY = (
     "TurboismInstaller-{version}.exe",
@@ -14,7 +15,30 @@ LEGACY_PRODUCT_PRIMARY = (
 DEVELOPER_PRIMARY = (
     "turboism-sdk-{version}.jar",
     "turboism-event-processor-{version}.jar",
+    "turboism_sdk-{pep440_version}-py3-none-any.whl",
 )
+
+_NIGHTLY_RE = re.compile(r"^(.+)-0\.nightly\.([1-9]\d*)$")
+_PRERELEASE_RE = re.compile(r"^(.+)-(alpha|beta|rc)\.(0|[1-9]\d*)$")
+_PRERELEASE_MAP = {"alpha": "a", "beta": "b", "rc": "rc"}
+
+
+def pep440_version(version: str) -> str:
+    """Convert a Turboism release version into its canonical PEP 440 wheel version."""
+    cleaned = version.strip()
+    if cleaned.endswith("-SNAPSHOT"):
+        return cleaned[: -len("-SNAPSHOT")] + ".dev0"
+    nightly = _NIGHTLY_RE.fullmatch(cleaned)
+    if nightly:
+        return f"{nightly.group(1)}.dev{nightly.group(2)}"
+    pre = _PRERELEASE_RE.fullmatch(cleaned)
+    if pre:
+        return f"{pre.group(1)}{_PRERELEASE_MAP[pre.group(2)]}{pre.group(3)}"
+    return cleaned
+
+
+def format_artifact_name(pattern: str, version: str) -> str:
+    return pattern.format(version=version, pep440_version=pep440_version(version))
 
 
 def legacy_layout(dist: Path, version: str) -> bool:
