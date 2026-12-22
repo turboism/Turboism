@@ -40,11 +40,16 @@ final class McpMultiDomainTransactionTest {
     private static final Set<String> ELIGIBLE_AFFINITIES = Set.of("UI_THREAD", "DIRECT");
     private static final Set<String> INELIGIBLE_EFFECTS =
             Set.of("EXTERNAL_SIDE_EFFECT", "HISTORY_CONTROL", "TRANSACTION_CONTROL");
-    private static final Set<String> NON_JOINING_WRITE_TOOLS = Set.of(
+    private static final Set<String> NON_JOINING_OR_INEXACT_TOOLS = Set.of(
             McpArtMeshGeometryDomain.APPLY_DECLARATIVE,
             McpMaskDomain.IMPORT_PSD,
             McpModelTemplateDomain.APPLY,
-            McpSkinningDomain.APPLY);
+            McpSkinningDomain.APPLY,
+            McpAnimationDomain.READ,
+            McpAnimationDomain.SCENE_WRITE,
+            McpAnimationDomain.KEYFRAME_WRITE,
+            McpAnimationDomain.BAKE,
+            McpAnimationExportDomain.PLAN);
 
     @TempDir
     Path temporaryDirectory;
@@ -89,7 +94,7 @@ final class McpMultiDomainTransactionTest {
 
                 if (INELIGIBLE_EFFECTS.contains(effect)
                         || "COMPLETION_STAGE".equals(affinity)
-                        || NON_JOINING_WRITE_TOOLS.contains(name)) {
+                        || NON_JOINING_OR_INEXACT_TOOLS.contains(name)) {
                     assertFalse(
                             eligible,
                             "Non-transactional or non-joining tool must remain transactionEligible=false: "
