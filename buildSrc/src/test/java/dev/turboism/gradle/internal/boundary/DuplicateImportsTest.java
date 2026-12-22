@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
-
 import org.junit.jupiter.api.Test;
 
 /**
@@ -69,8 +68,7 @@ class DuplicateImportsTest {
         assertEquals(
                 List.of(FIXTURE + ":2 repeats import java.util.*; (first at line 1)"),
                 DuplicateImports.duplicates(
-                        FIXTURE,
-                        List.of("import java.util.*;", "import java.util.*;", "class Fixture {}")));
+                        FIXTURE, List.of("import java.util.*;", "import java.util.*;", "class Fixture {}")));
     }
 
     @Test
@@ -96,11 +94,7 @@ class DuplicateImportsTest {
                 List.of(),
                 DuplicateImports.duplicates(
                         FIXTURE,
-                        List.of(
-                                "import java.util.List;",
-                                "class Fixture {",
-                                "    import java.util.List;",
-                                "}")));
+                        List.of("import java.util.List;", "class Fixture {", "    import java.util.List;", "}")));
     }
 
     @Test
@@ -133,8 +127,8 @@ class DuplicateImportsTest {
 
     @Test
     void ignoresAnUnterminatedBlockCommentSwallowingTheImportBlock() {
-        assertTrue(DuplicateImports.duplicates(
-                        FIXTURE, List.of("/*", "import java.util.List;", "import java.util.List;"))
-                .isEmpty());
+        assertTrue(
+                DuplicateImports.duplicates(FIXTURE, List.of("/*", "import java.util.List;", "import java.util.List;"))
+                        .isEmpty());
     }
 }

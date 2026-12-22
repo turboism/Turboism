@@ -17,18 +17,7 @@
       "scratchSlots": {
         "budget": 10,
         "safetyMargin": 0,
-        "names": [
-          "preLabels",
-          "postLabels",
-          "tempInt",
-          "loopIdx",
-          "loopLimit",
-          "stack",
-          "entity",
-          "renderer",
-          "children",
-          "childIdx"
-        ]
+        "names": [ "preLabels", "postLabels", "tempInt", "loopIdx", "loopLimit", "stack", "entity", "renderer", "children", "childIdx" ]
       }
     },
     "traverse": {
@@ -46,15 +35,7 @@
       "scratchSlots": {
         "budget": 7,
         "safetyMargin": 0,
-        "names": [
-          "ignored",
-          "shouldDraw",
-          "renderer",
-          "nextInGroup",
-          "children",
-          "count",
-          "index"
-        ]
+        "names": [ "ignored", "shouldDraw", "renderer", "nextInGroup", "children", "count", "index" ]
       }
     }
   },

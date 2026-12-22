@@ -1,41 +1,17 @@
 {
- "format": "turboism.verification-source-family/v1",
- "family": "ui-embedded-panel",
- "records": [
-  "cubism-5.0.00-ui-embedded-panel.json",
-  "cubism-5.0.01-ui-embedded-panel.json",
-  "cubism-5.0.02-ui-embedded-panel.json",
-  "cubism-5.0.03-ui-embedded-panel.json",
-  "cubism-5.0.04-ui-embedded-panel.json",
-  "cubism-5.0.05-ui-embedded-panel.json",
-  "cubism-5.0.06-ui-embedded-panel.json",
-  "cubism-5.1.00-ui-embedded-panel.json",
-  "cubism-5.1.01-ui-embedded-panel.json",
-  "cubism-5.1.02-ui-embedded-panel.json",
-  "cubism-5.1.03-ui-embedded-panel.json",
-  "cubism-5.2.00-ui-embedded-panel.json",
-  "cubism-5.2.01-ui-embedded-panel.json",
-  "cubism-5.2.02-ui-embedded-panel.json",
-  "cubism-5.2.03-ui-embedded-panel.json",
-  "cubism-5.3.00-ui-embedded-panel.json",
-  "cubism-5.3.01-ui-embedded-panel.json",
-  "cubism-5.3.02-ui-embedded-panel.json",
-  "cubism-5.3.03-ui-embedded-panel.json",
-  "cubism-5.3.04-ui-embedded-panel.json",
-  "cubism-5.3.05-ui-embedded-panel.json"
- ],
- "files": [
-  "dev/turboism/mapping/verification/EmbeddedPanelVerificationManifest.java"
- ],
- "coverage": true,
- "packs": [],
- "extraLiterals": [],
- "coverageSources": [],
- "aliases": {
-  "className": "UiEmbeddedPanelAliases",
-  "prefix": "cubism.ui-panel."
- },
- "vocabulary": {
-  "admissionEqualsUse": false
- }
+  "format": "turboism.verification-source-family/v1",
+  "family": "ui-embedded-panel",
+  "records": [ "cubism-5.0.00-ui-embedded-panel.json", "cubism-5.0.01-ui-embedded-panel.json", "cubism-5.0.02-ui-embedded-panel.json", "cubism-5.0.03-ui-embedded-panel.json", "cubism-5.0.04-ui-embedded-panel.json", "cubism-5.0.05-ui-embedded-panel.json", "cubism-5.0.06-ui-embedded-panel.json", "cubism-5.1.00-ui-embedded-panel.json", "cubism-5.1.01-ui-embedded-panel.json", "cubism-5.1.02-ui-embedded-panel.json", "cubism-5.1.03-ui-embedded-panel.json", "cubism-5.2.00-ui-embedded-panel.json", "cubism-5.2.01-ui-embedded-panel.json", "cubism-5.2.02-ui-embedded-panel.json", "cubism-5.2.03-ui-embedded-panel.json", "cubism-5.3.00-ui-embedded-panel.json", "cubism-5.3.01-ui-embedded-panel.json", "cubism-5.3.02-ui-embedded-panel.json", "cubism-5.3.03-ui-embedded-panel.json", "cubism-5.3.04-ui-embedded-panel.json", "cubism-5.3.05-ui-embedded-panel.json" ],
+  "files": [ "dev/turboism/mapping/verification/EmbeddedPanelVerificationManifest.java" ],
+  "coverage": true,
+  "packs": [ ],
+  "extraLiterals": [ ],
+  "coverageSources": [ ],
+  "aliases": {
+    "className": "UiEmbeddedPanelAliases",
+    "prefix": "cubism.ui-panel."
+  },
+  "vocabulary": {
+    "admissionEqualsUse": false
+  }
 }

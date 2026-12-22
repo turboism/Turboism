@@ -195,9 +195,8 @@ public final class SilhouetteAnalyzer {
         }
         final double meanHalfWidth = primaryCount > 0 ? interiorSum / primaryCount : 1.0;
         final double effectiveHalfWidth = Math.max(1.0, meanHalfWidth * 1.45);
-        final double estimatedSkeletonLength = Math.max(
-                2.0 * Math.sqrt(lambda1) * 1.732,
-                primaryCount / Math.max(2.0 * effectiveHalfWidth, 1.0));
+        final double estimatedSkeletonLength =
+                Math.max(2.0 * Math.sqrt(lambda1) * 1.732, primaryCount / Math.max(2.0 * effectiveHalfWidth, 1.0));
         final double lengthToWidth = estimatedSkeletonLength / Math.max(2.0 * effectiveHalfWidth, 1.0);
 
         final double hullArea = Math.max(1.0, ContourTracer.convexHullArea(mask, w, h));
@@ -209,7 +208,10 @@ public final class SilhouetteAnalyzer {
         final double[] radii = samplePolarRadii(sdf, w, h, originX, originY, POLAR_ANALYSIS_RAYS);
         final PolarFeatures polar = extractPolarFeatures(radii);
 
-        final double tightArea = Math.max(1.0, (double) frames.tightAlphaRect().width() * frames.tightAlphaRect().height());
+        final double tightArea = Math.max(
+                1.0,
+                (double) frames.tightAlphaRect().width()
+                        * frames.tightAlphaRect().height());
         final double cropArea = Math.max(1.0, (double) w * h);
         final CropUvPoint centroidUv = clampCropUv(cx / w, cy / h);
         final CropUvPoint poleUv = clampCropUv(poleX / w, poleY / h);
@@ -269,7 +271,8 @@ public final class SilhouetteAnalyzer {
         final double span = Math.max(tightRect.width(), tightRect.height());
         return switch (primitive) {
             case CONCENTRIC_RADIAL -> {
-                final double minSep = polar.peakCount() >= 20 ? 4.0 : ConcentricRadialSpec.DEFAULT_MIN_PEAK_SEPARATION_DEG;
+                final double minSep =
+                        polar.peakCount() >= 20 ? 4.0 : ConcentricRadialSpec.DEFAULT_MIN_PEAK_SEPARATION_DEG;
                 final ConcentricRadialSpec spec = new ConcentricRadialSpec(
                         null,
                         ConcentricRadialSpec.DEFAULT_RING_RATIOS,
@@ -291,9 +294,8 @@ public final class SilhouetteAnalyzer {
                         null);
             }
             case MEDIAL_AXIS_STRIP -> {
-                final int segments = Math.max(
-                        STRIP_MIN_SEGMENTS,
-                        Math.min(STRIP_MAX_SEGMENTS, (int) Math.round(skeletonLengthPx * STRIP_SEGMENT_SCALE)));
+                final int segments = Math.max(STRIP_MIN_SEGMENTS, Math.min(STRIP_MAX_SEGMENTS, (int)
+                        Math.round(skeletonLengthPx * STRIP_SEGMENT_SCALE)));
                 final MedialAxisStripSpec spec = new MedialAxisStripSpec(
                         segments,
                         MedialAxisStripSpec.DEFAULT_CROSS_RATIOS,
@@ -311,8 +313,8 @@ public final class SilhouetteAnalyzer {
                         null);
             }
             case CONTOUR_OFFSET_GRID, FEATURE_ANCHORED_PATCH -> {
-                final double boundary = Math.max(
-                        GRID_SPACING_MIN_PX, Math.min(GRID_SPACING_MAX_PX, span * GRID_SPACING_RATIO));
+                final double boundary =
+                        Math.max(GRID_SPACING_MIN_PX, Math.min(GRID_SPACING_MAX_PX, span * GRID_SPACING_RATIO));
                 final ContourOffsetGridSpec spec = new ContourOffsetGridSpec(
                         boundary,
                         boundary * INTERIOR_SPACING_FACTOR,

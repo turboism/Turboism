@@ -10,9 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-
 import javax.inject.Inject;
-
 import org.gradle.api.provider.ListProperty;
 import org.gradle.api.provider.MapProperty;
 import org.gradle.api.provider.Property;
@@ -35,7 +33,7 @@ import org.gradle.process.ExecSpec;
  * A caller that needs a task input derives it with {@code map}, so the command still runs once.
  */
 public abstract class CommandLineValueSource
-    implements ValueSource<CommandLineValueSource.Result, CommandLineValueSource.Parameters> {
+        implements ValueSource<CommandLineValueSource.Result, CommandLineValueSource.Parameters> {
 
     /** One captured command outcome: exit status, decoded streams and launch failure. */
     public static final class Result implements Serializable {
@@ -46,8 +44,7 @@ public abstract class CommandLineValueSource
         private final String standardError;
         private final String failure;
 
-        Result(final int exitValue, final String standardOutput, final String standardError,
-               final String failure) {
+        Result(final int exitValue, final String standardOutput, final String standardError, final String failure) {
             this.exitValue = exitValue;
             this.standardOutput = standardOutput;
             this.standardError = standardError;
@@ -87,10 +84,10 @@ public abstract class CommandLineValueSource
         @Override
         public boolean equals(final Object other) {
             return other instanceof Result that
-                && exitValue == that.exitValue
-                && Objects.equals(standardOutput, that.standardOutput)
-                && Objects.equals(standardError, that.standardError)
-                && Objects.equals(failure, that.failure);
+                    && exitValue == that.exitValue
+                    && Objects.equals(standardOutput, that.standardOutput)
+                    && Objects.equals(standardError, that.standardError)
+                    && Objects.equals(failure, that.failure);
         }
 
         @Override
@@ -130,7 +127,7 @@ public abstract class CommandLineValueSource
             return new Result(-1, "", "", "command line is empty");
         }
         Map<String, String> environment =
-            new LinkedHashMap<>(parameters.getEnvironment().getOrElse(Collections.emptyMap()));
+                new LinkedHashMap<>(parameters.getEnvironment().getOrElse(Collections.emptyMap()));
         File workingDirectory = parameters.getWorkingDirectory().getOrNull();
         boolean ignoreExitValue = parameters.getIgnoreExitValue().getOrElse(true);
         try {
@@ -152,8 +149,11 @@ public abstract class CommandLineValueSource
         }
     }
 
-    private static void configure(final ExecSpec spec, final List<String> commandLine,
-                                  final Map<String, String> environment, final File workingDirectory) {
+    private static void configure(
+            final ExecSpec spec,
+            final List<String> commandLine,
+            final Map<String, String> environment,
+            final File workingDirectory) {
         spec.commandLine(new ArrayList<>(commandLine));
         if (workingDirectory != null) {
             spec.workingDir(workingDirectory);

@@ -5,29 +5,25 @@
   "name": "Windows Editor Object Peer Validation Probe",
   "version": "0.1.0",
   "description": "Manual-test-only second plugin context for exact-host plugin-scope isolation evidence.",
-  "entrypoints": [
-    "dev.turboism.tests.plugin.WindowsEditorObjectPeerValidationProbe"
-  ],
+  "entrypoints": [ "dev.turboism.tests.plugin.WindowsEditorObjectPeerValidationProbe" ],
   "turboismApi": "[0.67.0,1.0.0)",
-  "authors": [
-    { "name": "Turboism Contributors" }
-  ],
+  "authors": [ {
+    "name": "Turboism Contributors"
+  } ],
   "license": "Project License",
   "website": "https://turboism.dev",
-  "resources": [],
+  "resources": [ ],
   "i18n": {
     "baseName": "META-INF/turboism/i18n/messages",
-    "locales": []
+    "locales": [ ]
   },
-  "dependencies": [],
-  "permissions": [
-    {
-      "id": "turboism.cubism.model.read",
-      "scope": "application",
-      "reason": "Verify a second plugin context can still read the active Editor model after the primary validation plugin closes."
-    }
-  ],
-  "capabilities": [],
+  "dependencies": [ ],
+  "permissions": [ {
+    "id": "turboism.cubism.model.read",
+    "scope": "application",
+    "reason": "Verify a second plugin context can still read the active Editor model after the primary validation plugin closes."
+  } ],
+  "capabilities": [ ],
   "environment": {
     "requiresCubism": true,
     "ui": "swing"

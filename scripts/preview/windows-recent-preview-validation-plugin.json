@@ -5,61 +5,49 @@
   "name": "Windows Recent Preview Validation Probe",
   "version": "0.1.0",
   "description": "Manual-test-only SDK probe for recent-file listing, bounded screenshot capture, typed save lifecycle hooks, the production preview cache, and the File->Recent hover popup.",
-  "entrypoints": [
-    "dev.turboism.tests.plugin.WindowsRecentPreviewValidationProbe"
-  ],
+  "entrypoints": [ "dev.turboism.tests.plugin.WindowsRecentPreviewValidationProbe" ],
   "turboismApi": "[0.67.0,1.0.0)",
-  "authors": [
-    {
-      "name": "Turboism Contributors"
-    }
-  ],
+  "authors": [ {
+    "name": "Turboism Contributors"
+  } ],
   "license": "Project License",
   "website": "https://turboism.dev",
-  "resources": [],
+  "resources": [ ],
   "i18n": {
     "baseName": "META-INF/turboism/i18n/messages",
-    "locales": []
+    "locales": [ ]
   },
-  "dependencies": [],
-  "permissions": [
-    {
-      "id": "turboism.cubism.recent-file.read",
-      "scope": "application",
-      "reason": "Lists the host recent-file projection during manual validation."
-    },
-    {
-      "id": "turboism.ui.viewport.read",
-      "scope": "application",
-      "reason": "Captures a bounded preview PNG during manual validation."
-    },
-    {
-      "id": "turboism.ui.recent-preview.contribute",
-      "scope": "application",
-      "reason": "Observes the recent-preview popup contribution surface during manual validation."
-    },
-    {
-      "id": "turboism.cubism.model.read",
-      "scope": "application",
-      "reason": "Reads the active document parameters during manual validation."
-    },
-    {
-      "id": "turboism.cubism.model.write",
-      "scope": "application",
-      "reason": "Writes a single parameter delta during manual validation so the native save command has real work."
-    },
-    {
-      "id": "turboism.cubism.model.observe",
-      "scope": "application",
-      "reason": "Receives typed ModelFileHooks.onModelSaved callbacks during manual validation; without it the lifecycle registry filters on* callbacks out."
-    },
-    {
-      "id": "turboism.file.write",
-      "scope": "application",
-      "reason": "Atomically writes probe PNG evidence and result properties into plugin-confined state."
-    }
-  ],
-  "capabilities": [],
+  "dependencies": [ ],
+  "permissions": [ {
+    "id": "turboism.cubism.recent-file.read",
+    "scope": "application",
+    "reason": "Lists the host recent-file projection during manual validation."
+  }, {
+    "id": "turboism.ui.viewport.read",
+    "scope": "application",
+    "reason": "Captures a bounded preview PNG during manual validation."
+  }, {
+    "id": "turboism.ui.recent-preview.contribute",
+    "scope": "application",
+    "reason": "Observes the recent-preview popup contribution surface during manual validation."
+  }, {
+    "id": "turboism.cubism.model.read",
+    "scope": "application",
+    "reason": "Reads the active document parameters during manual validation."
+  }, {
+    "id": "turboism.cubism.model.write",
+    "scope": "application",
+    "reason": "Writes a single parameter delta during manual validation so the native save command has real work."
+  }, {
+    "id": "turboism.cubism.model.observe",
+    "scope": "application",
+    "reason": "Receives typed ModelFileHooks.onModelSaved callbacks during manual validation; without it the lifecycle registry filters on* callbacks out."
+  }, {
+    "id": "turboism.file.write",
+    "scope": "application",
+    "reason": "Atomically writes probe PNG evidence and result properties into plugin-confined state."
+  } ],
+  "capabilities": [ ],
   "environment": {
     "requiresCubism": true,
     "ui": "swing"

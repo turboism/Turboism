@@ -1,25 +1,10 @@
 {
   "format": "turboism.host-table/v2",
   "schemaVersion": 2,
-  "default": [
-    "com/live2d/graphics3d/mesh/a/a",
-    "com/live2d/graphics3d/mesh/a/b",
-    "com/live2d/graphics3d/mesh/a/c",
-    "com/live2d/graphics3d/shader/w"
-  ],
+  "default": [ "com/live2d/graphics3d/mesh/a/a", "com/live2d/graphics3d/mesh/a/b", "com/live2d/graphics3d/mesh/a/c", "com/live2d/graphics3d/shader/w" ],
   "overrides": {
-    "5.2.00..5.2.03": [
-      "com/live2d/graphics3d/mesh/a/a",
-      "com/live2d/graphics3d/mesh/a/b",
-      "com/live2d/graphics3d/mesh/a/c",
-      "com/live2d/graphics3d/shader/y"
-    ],
-    "5.3.00..5.3.05": [
-      "com/live2d/graphics3d/mesh/a/a",
-      "com/live2d/graphics3d/mesh/a/b",
-      "com/live2d/graphics3d/mesh/a/c",
-      "com/live2d/graphics3d/shader/A"
-    ]
+    "5.2.00..5.2.03": [ "com/live2d/graphics3d/mesh/a/a", "com/live2d/graphics3d/mesh/a/b", "com/live2d/graphics3d/mesh/a/c", "com/live2d/graphics3d/shader/y" ],
+    "5.3.00..5.3.05": [ "com/live2d/graphics3d/mesh/a/a", "com/live2d/graphics3d/mesh/a/b", "com/live2d/graphics3d/mesh/a/c", "com/live2d/graphics3d/shader/A" ]
   },
   "values": {
     "default": {

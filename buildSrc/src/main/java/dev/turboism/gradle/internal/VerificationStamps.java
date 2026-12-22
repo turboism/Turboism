@@ -6,7 +6,6 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.function.BooleanSupplier;
-
 import org.gradle.api.Task;
 import org.gradle.api.file.RegularFile;
 import org.gradle.api.provider.Provider;
@@ -20,8 +19,7 @@ import org.gradle.api.provider.Provider;
  */
 public final class VerificationStamps {
 
-    private VerificationStamps() {
-    }
+    private VerificationStamps() {}
 
     /** Registers build/verification-stamps/<task>.stamp as the task's only output. */
     public static void apply(Task task) {
@@ -34,8 +32,10 @@ public final class VerificationStamps {
      * any existing stamp is deleted so the task cannot be cached as successful.
      */
     public static void apply(Task task, BooleanSupplier writeCondition) {
-        Provider<RegularFile> stamp = task.getProject().getLayout().getBuildDirectory()
-            .file("verification-stamps/" + task.getName() + ".stamp");
+        Provider<RegularFile> stamp = task.getProject()
+                .getLayout()
+                .getBuildDirectory()
+                .file("verification-stamps/" + task.getName() + ".stamp");
         task.getOutputs().file(stamp);
         task.getOutputs().upToDateWhen(t -> writeCondition.getAsBoolean());
         task.getOutputs().cacheIf(t -> writeCondition.getAsBoolean());

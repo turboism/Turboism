@@ -75,7 +75,8 @@ final class MedialAxisStripSolver {
         final List<Point2> extended = extendEndsToBoundary(smoothed, sdf, w, h, margin + spec.endCapMarginPx());
         final int stations = Math.min(
                 spec.lengthSegments() + 1,
-                Math.max(3, recipe.maxVertices() / Math.max(2, spec.crossRatios().size())));
+                Math.max(
+                        3, recipe.maxVertices() / Math.max(2, spec.crossRatios().size())));
         final List<Point2> sampled = resampleByArcLength(extended, stations);
 
         final double[] sx = new double[stations];
@@ -144,9 +145,7 @@ final class MedialAxisStripSolver {
 
         // Hairpin-curvature or irregular-silhouette fallback: mesh the guaranteed simple dilated contour cleanly.
         final double fallbackBoundary = clamp(
-                Math.max(avgStep, medianW * FALLBACK_WIDTH_RATIO),
-                FALLBACK_MIN_SPACING_PX,
-                FALLBACK_MAX_SPACING_PX);
+                Math.max(avgStep, medianW * FALLBACK_WIDTH_RATIO), FALLBACK_MIN_SPACING_PX, FALLBACK_MAX_SPACING_PX);
         final ContourOffsetGridSpec fallbackSpec = new ContourOffsetGridSpec(
                 fallbackBoundary,
                 fallbackBoundary * FALLBACK_INTERIOR_RATIO,
@@ -469,9 +468,11 @@ final class MedialAxisStripSolver {
                 }
             }
         }
-        final Point2 a = new Point2((float) clamp(cx + minProj * ux, 0.0, width), (float) clamp(cy + minProj * uy, 0.0, height));
+        final Point2 a =
+                new Point2((float) clamp(cx + minProj * ux, 0.0, width), (float) clamp(cy + minProj * uy, 0.0, height));
         final Point2 m = new Point2((float) cx, (float) cy);
-        final Point2 b = new Point2((float) clamp(cx + maxProj * ux, 0.0, width), (float) clamp(cy + maxProj * uy, 0.0, height));
+        final Point2 b =
+                new Point2((float) clamp(cx + maxProj * ux, 0.0, width), (float) clamp(cy + maxProj * uy, 0.0, height));
         return List.of(a, m, b);
     }
 
@@ -518,11 +519,7 @@ final class MedialAxisStripSolver {
     }
 
     private static List<Point2> extendEndsToBoundary(
-            final List<Point2> spine,
-            final double[] sdf,
-            final int width,
-            final int height,
-            final double margin) {
+            final List<Point2> spine, final double[] sdf, final int width, final int height, final double margin) {
         final int n = spine.size();
         if (n < 2) {
             return spine;
@@ -572,9 +569,8 @@ final class MedialAxisStripSolver {
             }
         }
         final double total = exitDist + END_CAP_EXTRA_PX;
-        return new Point2(
-                (float) clamp(origin.x() + total * dx, 0.0, width),
-                (float) clamp(origin.y() + total * dy, 0.0, height));
+        return new Point2((float) clamp(origin.x() + total * dx, 0.0, width), (float)
+                clamp(origin.y() + total * dy, 0.0, height));
     }
 
     private static List<Point2> resampleByArcLength(final List<Point2> polyline, final int count) {
@@ -679,7 +675,8 @@ final class MedialAxisStripSolver {
             final double margin,
             final double medianW) {
         final int stations = sx.length;
-        final double maxAllowed = Math.max(medianW * MAX_WIDTH_EXPANSION_MULTIPLIER, margin + MAX_WIDTH_EXPANSION_SLACK_PX);
+        final double maxAllowed =
+                Math.max(medianW * MAX_WIDTH_EXPANSION_MULTIPLIER, margin + MAX_WIDTH_EXPANSION_SLACK_PX);
         for (int y = 0; y < height; y++) {
             final int row = y * width;
             for (int x = 0; x < width; x++) {
@@ -695,7 +692,8 @@ final class MedialAxisStripSolver {
                     final double dx = sx[i + 1] - sx[i];
                     final double dy = sy[i + 1] - sy[i];
                     final double lenSq = dx * dx + dy * dy;
-                    final double t = lenSq > EPS ? clamp(((px - sx[i]) * dx + (py - sy[i]) * dy) / lenSq, 0.0, 1.0) : 0.0;
+                    final double t =
+                            lenSq > EPS ? clamp(((px - sx[i]) * dx + (py - sy[i]) * dy) / lenSq, 0.0, 1.0) : 0.0;
                     final double projX = sx[i] + t * dx;
                     final double projY = sy[i] + t * dy;
                     final double dSq = (px - projX) * (px - projX) + (py - projY) * (py - projY);
@@ -716,11 +714,7 @@ final class MedialAxisStripSolver {
     }
 
     private static void relaxNormalsToPreventFolds(
-            final double[] sx,
-            final double[] sy,
-            final double[] nx,
-            final double[] ny,
-            final double[] halfWidth) {
+            final double[] sx, final double[] sy, final double[] nx, final double[] ny, final double[] halfWidth) {
         final int n = sx.length;
         for (int pass = 0; pass < NORMAL_RELAXATION_PASSES; pass++) {
             boolean adjusted = false;

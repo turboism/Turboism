@@ -5,8 +5,10 @@ plugins {
 tasks.test {
     maxHeapSize = "2g"
     systemProperty("mi3d.repo", rootProject.projectDir.absolutePath)
-    val requireFixtures = providers.gradleProperty("turboism.requireImport3dFixtures")
-        .orElse(providers.environmentVariable("TURBOISM_REQUIRE_IMPORT_3D_FIXTURES"))
+    val requireFixtures =
+        providers
+            .gradleProperty("turboism.requireImport3dFixtures")
+            .orElse(providers.environmentVariable("TURBOISM_REQUIRE_IMPORT_3D_FIXTURES"))
     if (requireFixtures.isPresent) {
         systemProperty("turboism.requireImport3dFixtures", requireFixtures.get())
     }

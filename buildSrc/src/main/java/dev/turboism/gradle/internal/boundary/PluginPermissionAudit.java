@@ -8,7 +8,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-
 import org.gradle.api.GradleException;
 
 /**
@@ -228,8 +227,7 @@ public final class PluginPermissionAudit {
             "java/nio/file/Files",
             Tracked.of("newByteChannel"));
 
-    private PluginPermissionAudit() {
-    }
+    private PluginPermissionAudit() {}
 
     /**
      * The constant-pool member references of one class file, in constant-pool index order.
@@ -258,8 +256,8 @@ public final class PluginPermissionAudit {
                 switch (tag) {
                     case CONSTANT_UTF8 -> {
                         int length = u2(bytes, position + 1);
-                        utf8[index] = new String(
-                                bytes, position + UTF8_HEADER_BYTES, length, StandardCharsets.ISO_8859_1);
+                        utf8[index] =
+                                new String(bytes, position + UTF8_HEADER_BYTES, length, StandardCharsets.ISO_8859_1);
                         position += UTF8_HEADER_BYTES + length;
                     }
                     case CONSTANT_INTEGER, CONSTANT_FLOAT -> position += U4_ENTRY_BYTES;
@@ -285,8 +283,9 @@ public final class PluginPermissionAudit {
                     case CONSTANT_METHOD_HANDLE -> position += METHOD_HANDLE_ENTRY_BYTES;
                     case CONSTANT_METHOD_TYPE, CONSTANT_MODULE, CONSTANT_PACKAGE -> position += U2_ENTRY_BYTES;
                     case CONSTANT_DYNAMIC, CONSTANT_INVOKE_DYNAMIC -> position += U4_ENTRY_BYTES;
-                    default -> throw new UnparseableClassException(
-                            file, "unknown constant-pool tag " + tag + " at entry " + index);
+                    default ->
+                        throw new UnparseableClassException(
+                                file, "unknown constant-pool tag " + tag + " at entry " + index);
                 }
                 index++;
             }
@@ -343,10 +342,7 @@ public final class PluginPermissionAudit {
      * @throws UnparseableClassException when any class file cannot be parsed; the caller aborts
      */
     public static List<String> audit(
-            String pluginPath,
-            List<ClassFile> classes,
-            Set<String> declaredPermissions,
-            Map<String, String> waivers) {
+            String pluginPath, List<ClassFile> classes, Set<String> declaredPermissions, Map<String, String> waivers) {
         List<String> violations = new ArrayList<>();
         for (ClassFile classFile : classes) {
             for (MemberRef member : memberReferences(classFile)) {
@@ -454,8 +450,7 @@ public final class PluginPermissionAudit {
     }
 
     /** A class file already read from disk; the caller owns IO, order and relative paths. */
-    public record ClassFile(String relativePath, byte[] bytes) {
-    }
+    public record ClassFile(String relativePath, byte[] bytes) {}
 
     /**
      * The audit cannot decide what a class file requires.

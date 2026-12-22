@@ -1,11 +1,11 @@
-import groovy.json.JsonSlurper
 import dev.turboism.gradle.internal.boundary.InstallerManifest
-import org.gradle.api.tasks.SourceSetContainer
+import groovy.json.JsonSlurper
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.util.HexFormat
 import java.util.Properties
 import java.util.zip.ZipFile
+import org.gradle.api.tasks.SourceSetContainer
 
 /*
  * Turboism cross-platform Java installer (Lane C packaging).
@@ -47,9 +47,14 @@ val releaseBuild = rootProject.extra["turboismReleaseBuild"] as Boolean
 val strictVersion = Regex("^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$")
 
 fun validateInstallerVersion(version: String): String {
-    val prerelease = Regex("^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)-(?:(?:alpha|beta|rc)\\.(?:0|[1-9][0-9]*)|0\\.nightly\\.[1-9][0-9]*)$")
+    val prerelease =
+        Regex(
+            "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)-(?:(?:alpha|beta|rc)\\.(?:0|[1-9][0-9]*)|0\\.nightly\\.[1-9][0-9]*)$"
+        )
     if (!strictVersion.matches(version) && !prerelease.matches(version)) {
-        throw GradleException("installerVersion must be a canonical published product version: $version")
+        throw GradleException(
+            "installerVersion must be a canonical published product version: $version"
+        )
     }
     if (version != frameworkVersion) {
         throw GradleException(
@@ -62,11 +67,12 @@ fun validateInstallerVersion(version: String): String {
     return version
 }
 
-fun requireInstallerVersion(): String = validateInstallerVersion(
-    installerVersion.orElse("").get().ifBlank {
-        throw GradleException("installer tasks require -PinstallerVersion=<version>")
-    }
-)
+fun requireInstallerVersion(): String =
+    validateInstallerVersion(
+        installerVersion.orElse("").get().ifBlank {
+            throw GradleException("installer tasks require -PinstallerVersion=<version>")
+        }
+    )
 
 val payloadDir = layout.buildDirectory.dir("windows-installer/staging")
 val distDir = layout.buildDirectory.dir("windows-installer/dist")
@@ -81,44 +87,46 @@ val izpackBaseDir = layout.buildDirectory.dir("java-installer/izpack")
 // plugin JAR.
 val releasePluginsFile: File = rootProject.file("packaging/release-plugins.txt")
 
-val allowedPluginModules: List<String> = InstallerManifest.parseReleasePluginManifest(
-    releasePluginsFile,
-    rootProject.subprojects.map { it.path }.toSet()
-)
-val pluginModuleNames: List<String> = allowedPluginModules
-    .map { it.removePrefix(":plugins:") }
+val allowedPluginModules: List<String> =
+    InstallerManifest.parseReleasePluginManifest(
+        releasePluginsFile,
+        rootProject.subprojects.map { it.path }.toSet(),
+    )
+val pluginModuleNames: List<String> = allowedPluginModules.map { it.removePrefix(":plugins:") }
 
-val installerTemplateFiles = listOf(
-    "LICENSE",
-    "packaging/eula/EULA.en.txt",
-    "packaging/eula/EULA.zh-Hans.txt",
-    "packaging/eula/EULA.ja.txt",
-    "packaging/eula/EULA.ko.txt",
-    "packaging/windows-installer/config.template.json",
-    "packaging/windows-installer/README.en.txt.template",
-    "packaging/windows-installer/README.zh.txt.template",
-    "packaging/windows-installer/README.ja.txt.template",
-    "packaging/windows-installer/README.ko.txt.template",
-    "packaging/windows-installer/bootstrap-receipt.ps1",
-    "packaging/windows-installer/launch-cubism-turboism.bat",
-    "packaging/windows-installer/launch-cubism-turboism.ps1",
-    "packaging/windows-installer/configure_turboism.ps1",
-    "packaging/windows-installer/cubism-launch-common.ps1",
-    "packaging/windows-installer/install-jar-payload.ps1",
-    "packaging/windows-installer/install-managed-graal.ps1",
-    "packaging/retired-plugins.txt",
-    "packaging/managed-graal.json",
-    "packaging/windows-installer/assets/turboism.ico",
-    "packaging/windows-installer/assets/turboism.png",
-    "packaging/windows-installer/compatibility/install-script-engine.ps1",
-    "packaging/windows-installer/compatibility/script-engine.json",
-    "packaging/java-installer/uninstall.command",
-    "packaging/java-installer/README.java-installer.txt"
-)
+val installerTemplateFiles =
+    listOf(
+        "LICENSE",
+        "packaging/eula/EULA.en.txt",
+        "packaging/eula/EULA.zh-Hans.txt",
+        "packaging/eula/EULA.ja.txt",
+        "packaging/eula/EULA.ko.txt",
+        "packaging/windows-installer/config.template.json",
+        "packaging/windows-installer/README.en.txt.template",
+        "packaging/windows-installer/README.zh.txt.template",
+        "packaging/windows-installer/README.ja.txt.template",
+        "packaging/windows-installer/README.ko.txt.template",
+        "packaging/windows-installer/bootstrap-receipt.ps1",
+        "packaging/windows-installer/launch-cubism-turboism.bat",
+        "packaging/windows-installer/launch-cubism-turboism.ps1",
+        "packaging/windows-installer/configure_turboism.ps1",
+        "packaging/windows-installer/cubism-launch-common.ps1",
+        "packaging/windows-installer/install-jar-payload.ps1",
+        "packaging/windows-installer/install-managed-graal.ps1",
+        "packaging/retired-plugins.txt",
+        "packaging/managed-graal.json",
+        "packaging/windows-installer/assets/turboism.ico",
+        "packaging/windows-installer/assets/turboism.png",
+        "packaging/windows-installer/compatibility/install-script-engine.ps1",
+        "packaging/windows-installer/compatibility/script-engine.json",
+        "packaging/java-installer/uninstall.command",
+        "packaging/java-installer/README.java-installer.txt",
+    )
 
 tasks.register("checkInstallerVersion") {
     group = "release verification"
-    description = "Verifies the release installer and framework versions are identical and non-SNAPSHOT."
+    description =
+        "Verifies the release installer and framework versions are identical and non-SNAPSHOT."
     doLast {
         validateInstallerVersion(requireInstallerVersion())
         if (project(":bootstrap").version.toString() != frameworkVersion) {
@@ -129,49 +137,53 @@ tasks.register("checkInstallerVersion") {
     }
 }
 
-val customLangPackFiles = listOf(
-    "CustomLangPack.xml",
-    "CustomLangPack.xml_eng",
-    "CustomLangPack.xml_chn",
-    "CustomLangPack.xml_jpn",
-    "CustomLangPack.xml_kor"
-)// Plugin metadata parser contract and shared Windows payload staging
+val customLangPackFiles =
+    listOf(
+        "CustomLangPack.xml",
+        "CustomLangPack.xml_eng",
+        "CustomLangPack.xml_chn",
+        "CustomLangPack.xml_jpn",
+        "CustomLangPack.xml_kor",
+    ) // Plugin metadata parser contract and shared Windows payload staging
 // ---------------------------------------------------------------------------
 
 val checkInstallerPluginJsonUnicodeEscapes by tasks.registering {
     group = "verification"
     description = "Pins ASCII-only JSON Unicode escapes for installer plugin metadata."
     doLast {
-        val valid = InstallerManifest.rejectNonAsciiJsonUnicodeEscapes(
-            "{\"id\":\"dev.turboism.plugin.\\u006dcp\"}".toByteArray(StandardCharsets.UTF_8),
-            "valid fixture"
-        )
+        val valid =
+            InstallerManifest.rejectNonAsciiJsonUnicodeEscapes(
+                "{\"id\":\"dev.turboism.plugin.\\u006dcp\"}".toByteArray(StandardCharsets.UTF_8),
+                "valid fixture",
+            )
         val parsed = JsonSlurper().parseText(valid) as Map<*, *>
         if (parsed["id"] != "dev.turboism.plugin.mcp") {
             throw GradleException("ASCII plugin.json Unicode escape did not parse canonically")
         }
         listOf(
-            "{\"id\":\"dev.turboism.plugin.\\u٠٠٦dcp\"}" to "Arabic-Indic",
-            "{\"id\":\"dev.turboism.plugin.\\u００６dcp\"}" to "fullwidth"
-        ).forEach { (fixture, name) ->
-            try {
-                InstallerManifest.rejectNonAsciiJsonUnicodeEscapes(
-                    fixture.toByteArray(StandardCharsets.UTF_8),
-                    "$name fixture"
-                )
-                throw GradleException("$name plugin.json Unicode escape was accepted")
-            } catch (expected: GradleException) {
-                if (!expected.message.orEmpty().contains("ASCII hexadecimal")) {
-                    throw expected
+                "{\"id\":\"dev.turboism.plugin.\\u٠٠٦dcp\"}" to "Arabic-Indic",
+                "{\"id\":\"dev.turboism.plugin.\\u００６dcp\"}" to "fullwidth",
+            )
+            .forEach { (fixture, name) ->
+                try {
+                    InstallerManifest.rejectNonAsciiJsonUnicodeEscapes(
+                        fixture.toByteArray(StandardCharsets.UTF_8),
+                        "$name fixture",
+                    )
+                    throw GradleException("$name plugin.json Unicode escape was accepted")
+                } catch (expected: GradleException) {
+                    if (!expected.message.orEmpty().contains("ASCII hexadecimal")) {
+                        throw expected
+                    }
                 }
             }
-        }
     }
 }
 
 val stageInstallerPayload by tasks.registering {
     group = "packaging"
-    description = "Stages the shared Turboism payload (agent, plugins, docs, launchers) for NSIS, ZIP and Java installer."
+    description =
+        "Stages the shared Turboism payload (agent, plugins, docs, launchers) for NSIS, ZIP and Java installer."
     inputs.property("installerVersion", installerVersion)
     // The release-plugin allowlist is an incremental task input: editing it
     // invalidates the staged payload.
@@ -187,7 +199,9 @@ val stageInstallerPayload by tasks.registering {
     outputs.dir(payloadDir)
     dependsOn(project(":bootstrap").tasks.named("jar"))
     dependsOn(project(":sdk").tasks.named("jar"))
-    pluginModuleNames.forEach { module -> dependsOn(project(":plugins:$module").tasks.named("jar")) }
+    pluginModuleNames.forEach { module ->
+        dependsOn(project(":plugins:$module").tasks.named("jar"))
+    }
     doLast {
         val version = requireInstallerVersion()
         val stage = payloadDir.get().asFile
@@ -200,7 +214,11 @@ val stageInstallerPayload by tasks.registering {
             into(stage)
             rename { "turboism-agent.jar" }
         }
-        val sdkJar = (project(":sdk").tasks.named("jar").get() as org.gradle.jvm.tasks.Jar).archiveFile.get().asFile
+        val sdkJar =
+            (project(":sdk").tasks.named("jar").get() as org.gradle.jvm.tasks.Jar)
+                .archiveFile
+                .get()
+                .asFile
         copy {
             from(sdkJar)
             into(stage.resolve("graal/lib"))
@@ -235,15 +253,18 @@ val stageInstallerPayload by tasks.registering {
             into(stage)
         }
         listOf(
-            "README.en.txt.template" to "README.txt",
-            "README.zh.txt.template" to "README.zh.txt",
-            "README.ja.txt.template" to "README.ja.txt",
-            "README.ko.txt.template" to "README.ko.txt"
-        ).forEach { (template, target) ->
-            val text = file("packaging/windows-installer/$template").readText()
-                .replace("__VERSION__", version)
-            file("$stage/$target").writeText(text)
-        }
+                "README.en.txt.template" to "README.txt",
+                "README.zh.txt.template" to "README.zh.txt",
+                "README.ja.txt.template" to "README.ja.txt",
+                "README.ko.txt.template" to "README.ko.txt",
+            )
+            .forEach { (template, target) ->
+                val text =
+                    file("packaging/windows-installer/$template")
+                        .readText()
+                        .replace("__VERSION__", version)
+                file("$stage/$target").writeText(text)
+            }
         // OS-appropriate launcher/configuration files
         copy {
             from("packaging/windows-installer/bootstrap-receipt.ps1")
@@ -271,8 +292,8 @@ val stageInstallerPayload by tasks.registering {
             entry.time = 315532800000L
             stream.putNextEntry(entry)
             stream.write(
-                ("Manifest-Version: 1.0\r\n" +
-                    "Turboism-Framework-Layout-Shim: true\r\n\r\n").toByteArray(StandardCharsets.UTF_8)
+                ("Manifest-Version: 1.0\r\n" + "Turboism-Framework-Layout-Shim: true\r\n\r\n")
+                    .toByteArray(StandardCharsets.UTF_8)
             )
             stream.closeEntry()
         }
@@ -282,10 +303,12 @@ val stageInstallerPayload by tasks.registering {
 
 // Opt-in source-bound build inventory for offline incremental signing. Not an installation receipt.
 val frameworkUpdateLayout = file("packaging/framework-update-layout.json")
-val frameworkPayloadInventory = layout.buildDirectory.file("windows-installer/generated/framework-payload-inventory.json")
+val frameworkPayloadInventory =
+    layout.buildDirectory.file("windows-installer/generated/framework-payload-inventory.json")
 val writeFrameworkPayloadInventory by tasks.registering {
     group = "distribution"
-    description = "Inventories explicit Windows build outputs for offline update signing; never signs or publishes."
+    description =
+        "Inventories explicit Windows build outputs for offline update signing; never signs or publishes."
     dependsOn(stageInstallerPayload)
     inputs.dir(payloadDir)
     inputs.file(frameworkUpdateLayout)
@@ -294,45 +317,70 @@ val writeFrameworkPayloadInventory by tasks.registering {
     outputs.file(frameworkPayloadInventory)
     doLast {
         val metadata = rootProject.extra["turboismBuildMetadata"] as Map<*, *>
-        val build = metadata["buildNumber"].toString().toLongOrNull()
-            ?: throw GradleException("Update inventory requires an allocated numbered CI build")
+        val build =
+            metadata["buildNumber"].toString().toLongOrNull()
+                ?: throw GradleException("Update inventory requires an allocated numbered CI build")
         if (metadata["dirty"] != "false" || metadata["buildKind"] != "ci") {
             throw GradleException("Update inventory requires clean CI build provenance")
         }
         val policy = JsonSlurper().parse(frameworkUpdateLayout) as Map<*, *>
         val roots = (policy["frameworkRootFiles"] as List<*>).map { it.toString() }
-        val compatibilityRoots = (policy["compatibilityRootFiles"] as? List<*>)?.map { it.toString() } ?: emptyList()
+        val compatibilityRoots =
+            (policy["compatibilityRootFiles"] as? List<*>)?.map { it.toString() } ?: emptyList()
         val stage = payloadDir.get().asFile
-        val closure = stage.resolve("graal/lib").listFiles()?.toList()
-            ?: throw GradleException("Missing staged Graal host libraries")
-        if (closure.any { !it.isFile || java.nio.file.Files.isSymbolicLink(it.toPath()) || !it.name.endsWith(".jar") }) {
+        val closure =
+            stage.resolve("graal/lib").listFiles()?.toList()
+                ?: throw GradleException("Missing staged Graal host libraries")
+        if (
+            closure.any {
+                !it.isFile ||
+                    java.nio.file.Files.isSymbolicLink(it.toPath()) ||
+                    !it.name.endsWith(".jar")
+            }
+        ) {
             throw GradleException("Unsafe Graal build output")
         }
         val paths = roots + compatibilityRoots + closure.map { "graal/lib/${it.name}" }
-        val entries = paths.sorted().map { relative ->
-            val source = stage.resolve(relative)
-            if (!source.isFile || java.nio.file.Files.isSymbolicLink(source.toPath())) {
-                throw GradleException("Missing or unsafe explicit framework build output")
-            }
-            val digest = MessageDigest.getInstance("SHA-256")
-            source.inputStream().use { input ->
-                val buffer = ByteArray(8192)
-                while (true) {
-                    val count = input.read(buffer)
-                    if (count < 0) break
-                    digest.update(buffer, 0, count)
+        val entries =
+            paths.sorted().map { relative ->
+                val source = stage.resolve(relative)
+                if (!source.isFile || java.nio.file.Files.isSymbolicLink(source.toPath())) {
+                    throw GradleException("Missing or unsafe explicit framework build output")
                 }
+                val digest = MessageDigest.getInstance("SHA-256")
+                source.inputStream().use { input ->
+                    val buffer = ByteArray(8192)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        digest.update(buffer, 0, count)
+                    }
+                }
+                mapOf(
+                    "relativePath" to relative,
+                    "bytes" to source.length(),
+                    "sha256" to HexFormat.of().formatHex(digest.digest()),
+                )
             }
-            mapOf("relativePath" to relative, "bytes" to source.length(),
-                "sha256" to HexFormat.of().formatHex(digest.digest()))
-        }
-        val identity = mapOf("version" to metadata["version"], "channel" to metadata["channel"],
-            "buildNumber" to build, "sourceRevision" to metadata["sourceRevision"])
-        val excluded = (policy["excludedStateFiles"] as List<*>).map { it.toString() } +
-            pluginModuleNames.map { "plugins/$it.jar" }
-        val result = mapOf("format" to "turboism.framework-payload-inventory", "schemaVersion" to 1,
-            "layout" to policy["layout"], "identity" to identity, "files" to entries,
-            "excludedPaths" to excluded.sorted())
+        val identity =
+            mapOf(
+                "version" to metadata["version"],
+                "channel" to metadata["channel"],
+                "buildNumber" to build,
+                "sourceRevision" to metadata["sourceRevision"],
+            )
+        val excluded =
+            (policy["excludedStateFiles"] as List<*>).map { it.toString() } +
+                pluginModuleNames.map { "plugins/$it.jar" }
+        val result =
+            mapOf(
+                "format" to "turboism.framework-payload-inventory",
+                "schemaVersion" to 1,
+                "layout" to policy["layout"],
+                "identity" to identity,
+                "files" to entries,
+                "excludedPaths" to excluded.sorted(),
+            )
         frameworkPayloadInventory.get().asFile.apply {
             parentFile.mkdirs()
             writeText(groovy.json.JsonOutput.toJson(result) + "\n", Charsets.UTF_8)
@@ -347,82 +395,116 @@ val writeFrameworkPayloadInventory by tasks.registering {
 val libs = rootProject.extensions.getByType<VersionCatalogsExtension>().named("libs")
 val izpackVersion = libs.findVersion("izpack").get().requiredVersion
 
-val installerListenerSourceSet = extensions.getByType(SourceSetContainer::class.java).create("installerListener") {
-    java.srcDir(file("packaging/java-installer/listener-src"))
-}
+val installerListenerSourceSet =
+    extensions.getByType(SourceSetContainer::class.java).create("installerListener") {
+        java.srcDir(file("packaging/java-installer/listener-src"))
+    }
+
 dependencies.add("installerListenerCompileOnly", "org.codehaus.izpack:izpack-api:$izpackVersion")
+
 // Custom GUI/console/automation panel siblings are compiled against the
 // installer and console APIs already embedded by the IzPack installer runtime.
 // Keep both compile-only edges non-transitive: izpack-api is declared above,
 // and no implementation dependency belongs in the listener compile classpath.
 dependencies.add(
-    "installerListenerCompileOnly", "org.codehaus.izpack:izpack-installer:$izpackVersion"
-) { isTransitive = false }
+    "installerListenerCompileOnly",
+    "org.codehaus.izpack:izpack-installer:$izpackVersion",
+) {
+    isTransitive = false
+}
+
 dependencies.add(
-    "installerListenerCompileOnly", "org.codehaus.izpack:izpack-gui:$izpackVersion"
-) { isTransitive = false }
+    "installerListenerCompileOnly",
+    "org.codehaus.izpack:izpack-gui:$izpackVersion",
+) {
+    isTransitive = false
+}
+
 dependencies.add(
-    "installerListenerCompileOnly", "org.codehaus.izpack:izpack-util:$izpackVersion"
-) { isTransitive = false }
+    "installerListenerCompileOnly",
+    "org.codehaus.izpack:izpack-util:$izpackVersion",
+) {
+    isTransitive = false
+}
+
 // Pinned IzPack toolchain (frozen spec: org.izpack.gradle:3.2.3 + izpack-ant:5.2.6)
 dependencies.add("izpack", "org.codehaus.izpack:izpack-ant:$izpackVersion")
 
-val installerListenerJarTask = tasks.register<Jar>("installerListenerJar") {
-    group = "packaging"
-    archiveBaseName.set("turboism-installer-listener")
-    destinationDirectory.set(layout.buildDirectory.dir("java-installer/lib"))
-    dependsOn(tasks.named("compileInstallerListenerJava"), stageInstallerPayload)
-    from(installerListenerSourceSet.output)
-    // fresh-install seed: the canonical template from the shared payload
-    from(payloadDir) {
-        include("config.template.json")
-        include("retired-plugins.txt")
-        into("turboism")
+val installerListenerJarTask =
+    tasks.register<Jar>("installerListenerJar") {
+        group = "packaging"
+        archiveBaseName.set("turboism-installer-listener")
+        destinationDirectory.set(layout.buildDirectory.dir("java-installer/lib"))
+        dependsOn(tasks.named("compileInstallerListenerJava"), stageInstallerPayload)
+        from(installerListenerSourceSet.output)
+        // fresh-install seed: the canonical template from the shared payload
+        from(payloadDir) {
+            include("config.template.json")
+            include("retired-plugins.txt")
+            into("turboism")
+        }
     }
-}
 
 // Test-only regression harness for the bounded config merge and listener
 // policy: compiles the same listener sources plus the regression main into a
 // separate jar that is never embedded in the installer; the Python verifier
 // runs it before the live-install matrix.
-val installerRegressionSourceSet = extensions.getByType(SourceSetContainer::class.java).create("installerRegression") {
-    java.srcDir(file("packaging/java-installer/listener-src"))
-    java.srcDir(file("packaging/java-installer/regression-src"))
-}
-dependencies.add("installerRegressionCompileOnly", "org.codehaus.izpack:izpack-api:$izpackVersion")
-dependencies.add(
-    "installerRegressionCompileOnly", "org.codehaus.izpack:izpack-installer:$izpackVersion"
-) { isTransitive = false }
-dependencies.add(
-    "installerRegressionCompileOnly", "org.codehaus.izpack:izpack-gui:$izpackVersion"
-) { isTransitive = false }
-dependencies.add(
-    "installerRegressionCompileOnly", "org.codehaus.izpack:izpack-util:$izpackVersion"
-) { isTransitive = false }
-dependencies.add("installerRegressionCompileOnly", "org.codehaus.izpack:izpack-tools:$izpackVersion")
-
-val installerRegressionJarTask = tasks.register<Jar>("installerRegressionJar") {
-    group = "packaging"
-    archiveBaseName.set("turboism-installer-regression")
-    destinationDirectory.set(layout.buildDirectory.dir("java-installer/lib"))
-    dependsOn(tasks.named("compileInstallerRegressionJava"), stageInstallerPayload)
-    from(installerRegressionSourceSet.output)
-    from(payloadDir) {
-        include("config.template.json")
-        include("retired-plugins.txt")
-        into("turboism")
+val installerRegressionSourceSet =
+    extensions.getByType(SourceSetContainer::class.java).create("installerRegression") {
+        java.srcDir(file("packaging/java-installer/listener-src"))
+        java.srcDir(file("packaging/java-installer/regression-src"))
     }
-    // The behavioral listener regression uses an InstallData proxy, whose full
-    // IzPack API signature includes Platform from izpack-tools. Bundle these
-    // test-only API classes so the verifier remains a one-jar executable.
-    from(installerRegressionSourceSet.compileClasspath.files.map { zipTree(it) })
-    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+
+dependencies.add("installerRegressionCompileOnly", "org.codehaus.izpack:izpack-api:$izpackVersion")
+
+dependencies.add(
+    "installerRegressionCompileOnly",
+    "org.codehaus.izpack:izpack-installer:$izpackVersion",
+) {
+    isTransitive = false
 }
+
+dependencies.add(
+    "installerRegressionCompileOnly",
+    "org.codehaus.izpack:izpack-gui:$izpackVersion",
+) {
+    isTransitive = false
+}
+
+dependencies.add(
+    "installerRegressionCompileOnly",
+    "org.codehaus.izpack:izpack-util:$izpackVersion",
+) {
+    isTransitive = false
+}
+
+dependencies.add(
+    "installerRegressionCompileOnly",
+    "org.codehaus.izpack:izpack-tools:$izpackVersion",
+)
+
+val installerRegressionJarTask =
+    tasks.register<Jar>("installerRegressionJar") {
+        group = "packaging"
+        archiveBaseName.set("turboism-installer-regression")
+        destinationDirectory.set(layout.buildDirectory.dir("java-installer/lib"))
+        dependsOn(tasks.named("compileInstallerRegressionJava"), stageInstallerPayload)
+        from(installerRegressionSourceSet.output)
+        from(payloadDir) {
+            include("config.template.json")
+            include("retired-plugins.txt")
+            into("turboism")
+        }
+        // The behavioral listener regression uses an InstallData proxy, whose full
+        // IzPack API signature includes Platform from izpack-tools. Bundle these
+        // test-only API classes so the verifier remains a one-jar executable.
+        from(installerRegressionSourceSet.compileClasspath.files.map { zipTree(it) })
+        duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    }
 
 // ---------------------------------------------------------------------------
 // Installer XML generation (from staged plugin JAR metadata)
 // ---------------------------------------------------------------------------
-
 
 val javaInstallerPayloadDir = layout.buildDirectory.dir("java-installer/staging")
 
@@ -467,52 +549,76 @@ val generateInstallerXml by tasks.registering {
             val name: String,
             val version: String,
             val description: String,
-            val localized: Map<String, Pair<String, String>>
+            val localized: Map<String, Pair<String, String>>,
         )
 
         val seen = mutableSetOf<String>()
         val plugins = mutableListOf<PluginMeta>()
-        stage.resolve("plugins").listFiles { f -> f.name.endsWith(".jar") }
+        stage
+            .resolve("plugins")
+            .listFiles { f -> f.name.endsWith(".jar") }
             ?.sortedBy { it.name }
             ?.forEach { jarFile ->
                 val localized = linkedMapOf<String, Pair<String, String>>()
-                val meta = ZipFile(jarFile).use { zip ->
-                    val entry = zip.getEntry("META-INF/turboism/plugin.json")
-                        ?: throw GradleException("${jarFile.name}: missing META-INF/turboism/plugin.json")
-                    val parsed = try {
-                        val bytes = zip.getInputStream(entry).use { it.readBytes() }
-                        val canonical = InstallerManifest.rejectNonAsciiJsonUnicodeEscapes(
-                            bytes,
-                            "${jarFile.name}: META-INF/turboism/plugin.json"
-                        )
-                        JsonSlurper().parseText(canonical) as Map<*, *>
-                    } catch (e: GradleException) {
-                        throw e
-                    } catch (e: Exception) {
-                        throw GradleException("${jarFile.name}: malformed META-INF/turboism/plugin.json", e)
+                val meta =
+                    ZipFile(jarFile).use { zip ->
+                        val entry =
+                            zip.getEntry("META-INF/turboism/plugin.json")
+                                ?: throw GradleException(
+                                    "${jarFile.name}: missing META-INF/turboism/plugin.json"
+                                )
+                        val parsed =
+                            try {
+                                val bytes = zip.getInputStream(entry).use { it.readBytes() }
+                                val canonical =
+                                    InstallerManifest.rejectNonAsciiJsonUnicodeEscapes(
+                                        bytes,
+                                        "${jarFile.name}: META-INF/turboism/plugin.json",
+                                    )
+                                JsonSlurper().parseText(canonical) as Map<*, *>
+                            } catch (e: GradleException) {
+                                throw e
+                            } catch (e: Exception) {
+                                throw GradleException(
+                                    "${jarFile.name}: malformed META-INF/turboism/plugin.json",
+                                    e,
+                                )
+                            }
+                        listOf("eng" to "en", "chn" to "zh_Hans", "jpn" to "ja", "kor" to "ko")
+                            .forEach { (locale, suffix) ->
+                                val resource =
+                                    "META-INF/turboism/i18n/messages_${suffix}.properties"
+                                val localizedEntry =
+                                    zip.getEntry(resource)
+                                        ?: throw GradleException(
+                                            "${jarFile.name}: missing installer localization $resource"
+                                        )
+                                val properties =
+                                    Properties().apply {
+                                        zip.getInputStream(localizedEntry)
+                                            .reader(StandardCharsets.UTF_8)
+                                            .use(::load)
+                                    }
+                                val name = properties.getProperty("plugin.name", "").trim()
+                                val description =
+                                    properties.getProperty("plugin.description", "").trim()
+                                if (name.isEmpty() || description.isEmpty()) {
+                                    throw GradleException(
+                                        "${jarFile.name}: $resource must define plugin.name and plugin.description"
+                                    )
+                                }
+                                localized[locale] = name to description
+                            }
+                        parsed
                     }
-                    listOf("eng" to "en", "chn" to "zh_Hans", "jpn" to "ja", "kor" to "ko").forEach { (locale, suffix) ->
-                        val resource = "META-INF/turboism/i18n/messages_${suffix}.properties"
-                        val localizedEntry = zip.getEntry(resource)
-                            ?: throw GradleException("${jarFile.name}: missing installer localization $resource")
-                        val properties = Properties().apply {
-                            zip.getInputStream(localizedEntry).reader(StandardCharsets.UTF_8).use(::load)
-                        }
-                        val name = properties.getProperty("plugin.name", "").trim()
-                        val description = properties.getProperty("plugin.description", "").trim()
-                        if (name.isEmpty() || description.isEmpty()) {
-                            throw GradleException("${jarFile.name}: $resource must define plugin.name and plugin.description")
-                        }
-                        localized[locale] = name to description
-                    }
-                    parsed
-                }
                 val id = meta["id"]?.toString()?.trim()
                 if (id.isNullOrEmpty()) {
                     throw GradleException("${jarFile.name}: plugin.json has no id")
                 }
                 if (id == "turboism.core") {
-                    throw GradleException("${jarFile.name}: reserved framework id must not be packaged")
+                    throw GradleException(
+                        "${jarFile.name}: reserved framework id must not be packaged"
+                    )
                 }
                 if (!seen.add(id)) {
                     throw GradleException("duplicate plugin id '$id' in staged payload")
@@ -524,7 +630,7 @@ val generateInstallerXml by tasks.registering {
                         name = meta["name"]?.toString()?.takeIf { it.isNotBlank() } ?: id,
                         version = meta["version"]?.toString() ?: "",
                         description = meta["description"]?.toString() ?: "",
-                        localized = localized.toMap()
+                        localized = localized.toMap(),
                     )
                 )
             }
@@ -533,31 +639,58 @@ val generateInstallerXml by tasks.registering {
         }
         plugins.sortBy { it.id }
 
-        fun xmlEscape(s: String): String = s
-            .replace("&", "&amp;")
-            .replace("<", "&lt;")
-            .replace(">", "&gt;")
-            .replace("\"", "&quot;")
-            .replace("'", "&apos;")
+        fun xmlEscape(s: String): String =
+            s.replace("&", "&amp;")
+                .replace("<", "&lt;")
+                .replace(">", "&gt;")
+                .replace("\"", "&quot;")
+                .replace("'", "&apos;")
 
-        val stageRel = izpackDir.toPath().toAbsolutePath().normalize()
-            .relativize(stage.toPath().toAbsolutePath().normalize())
-            .toString().replace('\\', '/')
-        val listenerJarRel = izpackDir.toPath().toAbsolutePath().normalize()
-            .relativize(installerListenerJarTask.get().archiveFile.get().asFile.toPath().toAbsolutePath().normalize())
-            .toString().replace('\\', '/')
+        val stageRel =
+            izpackDir
+                .toPath()
+                .toAbsolutePath()
+                .normalize()
+                .relativize(stage.toPath().toAbsolutePath().normalize())
+                .toString()
+                .replace('\\', '/')
+        val listenerJarRel =
+            izpackDir
+                .toPath()
+                .toAbsolutePath()
+                .normalize()
+                .relativize(
+                    installerListenerJarTask
+                        .get()
+                        .archiveFile
+                        .get()
+                        .asFile
+                        .toPath()
+                        .toAbsolutePath()
+                        .normalize()
+                )
+                .toString()
+                .replace('\\', '/')
 
-        fun titleOf(p: PluginMeta): String = if (p.version.isBlank()) p.name else "${p.name} ${p.version}"
+        fun titleOf(p: PluginMeta): String =
+            if (p.version.isBlank()) p.name else "${p.name} ${p.version}"
 
         // r6 separates the JAR copy from the plugin checkbox. One required payload pack carries
         // every plugin JAR, so a checkbox cannot block the installation, and each plugin gets a
         // metadata-only selection pack whose id equals the plugin id. That id is the only
         // selection identity the listener reads for disabledPlugins.
         val payloadPack = buildString {
-            append("        <pack id=\"turboism-plugin-payload\" name=\"Turboism Plugins\" required=\"true\" installGroups=\"full,thin\">\n")
-            append("            <description>All bundled first-party plugin JARs. Plugin selection packs control disabledPlugins only.</description>\n")
+            append(
+                "        <pack id=\"turboism-plugin-payload\" name=\"Turboism Plugins\" required=\"true\" installGroups=\"full,thin\">\n"
+            )
+            append(
+                "            <description>All bundled first-party plugin JARs. Plugin selection packs control disabledPlugins only.</description>\n"
+            )
             plugins.forEach { p ->
-                append("            <file src=\"").append(stageRel).append("/plugins/").append(xmlEscape(p.module))
+                append("            <file src=\"")
+                    .append(stageRel)
+                    .append("/plugins/")
+                    .append(xmlEscape(p.module))
                 append(".jar\" targetdir=\"\$INSTALL_PATH/plugins\" override=\"true\"/>\n")
             }
             append("        </pack>")
@@ -568,29 +701,47 @@ val generateInstallerXml by tasks.registering {
         // localized note. The four inline languages of installer.xml are the fallback, and the
         // en/zh/ja/ko CustomLangPack <pluginId>.description overrides them with one language, as
         // the langpack injection below shows.
-        val noteEn = "The plugin JAR is installed with the Turboism Plugins payload; the checkbox only controls the enabled list."
+        val noteEn =
+            "The plugin JAR is installed with the Turboism Plugins payload; the checkbox only controls the enabled list."
         val noteZh = "插件 JAR 已随 Turboism Plugins 载荷一并安装；勾选仅控制启用列表。"
         val noteJa = "プラグイン JAR は Turboism Plugins ペイロードに含めてインストールされます。チェックボックスは有効化リストの制御のみです。"
         val noteKo = "플러그인 JAR은 Turboism Plugins 페이로드와 함께 설치됩니다. 체크박스는 활성화 목록만 제어합니다."
-        val selectionPacks = plugins.joinToString("\n") { p ->
-            val title = titleOf(p)
-            buildString {
-                append("        <pack id=\"").append(xmlEscape(p.id))
-                append("\" name=\"").append(xmlEscape(title))
-                append("\" required=\"no\" preselected=\"true\" installGroups=\"full,thin\">\n")
-                append("            <description>").append(xmlEscape(p.description + " " + noteEn + " / " + noteZh + " / " + noteJa + " / " + noteKo)).append("</description>\n")
-                append("        </pack>")
+        val selectionPacks =
+            plugins.joinToString("\n") { p ->
+                val title = titleOf(p)
+                buildString {
+                    append("        <pack id=\"").append(xmlEscape(p.id))
+                    append("\" name=\"").append(xmlEscape(title))
+                    append("\" required=\"no\" preselected=\"true\" installGroups=\"full,thin\">\n")
+                    append("            <description>")
+                        .append(
+                            xmlEscape(
+                                p.description +
+                                    " " +
+                                    noteEn +
+                                    " / " +
+                                    noteZh +
+                                    " / " +
+                                    noteJa +
+                                    " / " +
+                                    noteKo
+                            )
+                        )
+                        .append("</description>\n")
+                    append("        </pack>")
+                }
             }
-        }
         val pluginPacks = payloadPack + "\n" + selectionPacks
         val bundled = plugins.joinToString(",") { it.id }
 
-        val xml = file("packaging/java-installer/installer.xml.template").readText()
-            .replace("__INSTALLER_VERSION__", version)
-            .replace("__STAGE_REL__", stageRel)
-            .replace("__LISTENER_JAR_REL__", listenerJarRel)
-            .replace("__BUNDLED_PLUGINS__", bundled)
-            .replace("__PLUGIN_PACKS__", pluginPacks)
+        val xml =
+            file("packaging/java-installer/installer.xml.template")
+                .readText()
+                .replace("__INSTALLER_VERSION__", version)
+                .replace("__STAGE_REL__", stageRel)
+                .replace("__LISTENER_JAR_REL__", listenerJarRel)
+                .replace("__BUNDLED_PLUGINS__", bundled)
+                .replace("__PLUGIN_PACKS__", pluginPacks)
         file("$izpackDir/installer.xml").writeText(xml)
         copy {
             from("packaging/java-installer/CustomLangPack.xml")
@@ -606,23 +757,39 @@ val generateInstallerXml by tasks.registering {
         // only when that key is missing. The injection appends to the generated copy only, so the
         // CustomLangPack source files in the repository stay unchanged.
         listOf(
-            Triple("CustomLangPack.xml", "eng", noteEn),
-            Triple("CustomLangPack.xml_eng", "eng", noteEn),
-            Triple("CustomLangPack.xml_chn", "chn", noteZh),
-            Triple("CustomLangPack.xml_jpn", "jpn", noteJa),
-            Triple("CustomLangPack.xml_kor", "kor", noteKo)
-        ).forEach { (file, locale, localeNote) ->
-            val target = izpackDir.resolve(file)
-            val entries = plugins.joinToString("\n") { p ->
-                val localized = p.localized.getValue(locale)
-                val title = localized.first + if (p.version.isBlank()) "" else " " + p.version
-                "    <str id=\"" + xmlEscape(p.id) + "\" txt=\"" + xmlEscape(title) + "\"/>\n" +
-                    "    <str id=\"" + xmlEscape(p.id) + ".description\" txt=\"" +
-                    xmlEscape(localized.second + " — " + localeNote) + "\"/>"
+                Triple("CustomLangPack.xml", "eng", noteEn),
+                Triple("CustomLangPack.xml_eng", "eng", noteEn),
+                Triple("CustomLangPack.xml_chn", "chn", noteZh),
+                Triple("CustomLangPack.xml_jpn", "jpn", noteJa),
+                Triple("CustomLangPack.xml_kor", "kor", noteKo),
+            )
+            .forEach { (file, locale, localeNote) ->
+                val target = izpackDir.resolve(file)
+                val entries =
+                    plugins.joinToString("\n") { p ->
+                        val localized = p.localized.getValue(locale)
+                        val title =
+                            localized.first + if (p.version.isBlank()) "" else " " + p.version
+                        "    <str id=\"" +
+                            xmlEscape(p.id) +
+                            "\" txt=\"" +
+                            xmlEscape(title) +
+                            "\"/>\n" +
+                            "    <str id=\"" +
+                            xmlEscape(p.id) +
+                            ".description\" txt=\"" +
+                            xmlEscape(localized.second + " — " + localeNote) +
+                            "\"/>"
+                    }
+                target.writeText(
+                    target
+                        .readText()
+                        .replace("</izpack:langpack>", entries + "\n</izpack:langpack>")
+                )
             }
-            target.writeText(target.readText().replace("</izpack:langpack>", entries + "\n</izpack:langpack>"))
-        }
-        logger.lifecycle("installer.xml: ${plugins.size} plugin selection packs + required plugin payload pack")
+        logger.lifecycle(
+            "installer.xml: ${plugins.size} plugin selection packs + required plugin payload pack"
+        )
     }
 }
 
@@ -635,28 +802,51 @@ tasks.named("izPackCreateInstaller") {
     // the generated installer.xml references these by path; changes must rebuild the jar
     inputs.dir(javaInstallerPayloadDir)
     inputs.file(installerListenerJarTask.flatMap { it.archiveFile })
-    inputs.property("turboismBuildNumber", providers.environmentVariable("TURBOISM_BUILD_NUMBER").orElse(""))
-    inputs.property("turboismBuildSource", providers.environmentVariable("TURBOISM_SOURCE_REVISION").orElse(""))
-    inputs.property("turboismBuildChannel", providers.environmentVariable("TURBOISM_BUILD_CHANNEL").orElse(""))
-    inputs.property("turboismBuildVersion", providers.environmentVariable("TURBOISM_BUILD_VERSION").orElse(""))
+    inputs.property(
+        "turboismBuildNumber",
+        providers.environmentVariable("TURBOISM_BUILD_NUMBER").orElse(""),
+    )
+    inputs.property(
+        "turboismBuildSource",
+        providers.environmentVariable("TURBOISM_SOURCE_REVISION").orElse(""),
+    )
+    inputs.property(
+        "turboismBuildChannel",
+        providers.environmentVariable("TURBOISM_BUILD_CHANNEL").orElse(""),
+    )
+    inputs.property(
+        "turboismBuildVersion",
+        providers.environmentVariable("TURBOISM_BUILD_VERSION").orElse(""),
+    )
     // The JAR and its SHA-256 sidecar are both declared outputs: deleting only
     // the sidecar marks the task out-of-date and recreates it next invocation.
-    outputs.file(distDir.map { it.file("TurboismInstaller-${requireInstallerVersion()}.jar").asFile })
-    outputs.file(distDir.map { it.file("TurboismInstaller-${requireInstallerVersion()}.jar.sha256").asFile })
+    outputs.file(
+        distDir.map { it.file("TurboismInstaller-${requireInstallerVersion()}.jar").asFile }
+    )
+    outputs.file(
+        distDir.map { it.file("TurboismInstaller-${requireInstallerVersion()}.jar.sha256").asFile }
+    )
     doLast {
         val jar = distDir.get().file("TurboismInstaller-${requireInstallerVersion()}.jar").asFile
         // IzPack produces this archive outside Gradle's Jar task type. Stamp it
         // before calculating its checksum; publication never mutates these bytes.
         val buildNumber = providers.environmentVariable("TURBOISM_BUILD_NUMBER").orElse("").get()
         if (buildNumber.isNotEmpty()) {
-            java.nio.file.FileSystems.newFileSystem(jar.toPath(), emptyMap<String, String>()).use { zip ->
+            java.nio.file.FileSystems.newFileSystem(jar.toPath(), emptyMap<String, String>()).use {
+                zip ->
                 val path = zip.getPath("/META-INF/MANIFEST.MF")
                 val modified = java.nio.file.Files.getLastModifiedTime(path)
                 val mf = java.nio.file.Files.newInputStream(path).use { java.util.jar.Manifest(it) }
                 mf.mainAttributes.putValue("Turboism-Build-Number", buildNumber)
-                mf.mainAttributes.putValue("Turboism-Channel", providers.environmentVariable("TURBOISM_BUILD_CHANNEL").get())
+                mf.mainAttributes.putValue(
+                    "Turboism-Channel",
+                    providers.environmentVariable("TURBOISM_BUILD_CHANNEL").get(),
+                )
                 mf.mainAttributes.putValue("Turboism-Version", requireInstallerVersion())
-                mf.mainAttributes.putValue("Turboism-Source-Revision", providers.environmentVariable("TURBOISM_SOURCE_REVISION").get())
+                mf.mainAttributes.putValue(
+                    "Turboism-Source-Revision",
+                    providers.environmentVariable("TURBOISM_SOURCE_REVISION").get(),
+                )
                 java.nio.file.Files.newOutputStream(path).use { mf.write(it) }
                 java.nio.file.Files.setLastModifiedTime(path, modified)
             }
@@ -671,7 +861,8 @@ tasks.named("izPackCreateInstaller") {
                 digest.update(buf, 0, n)
             }
         }
-        // Records the bare file name only, so a downloaded release asset verifies with sha256sum -c.
+        // Records the bare file name only, so a downloaded release asset verifies with sha256sum
+        // -c.
         shaFile.writeText(
             java.util.HexFormat.of().formatHex(digest.digest()) + "  " + jar.name + "\n"
         )
@@ -683,25 +874,41 @@ tasks.named("izPackCreateInstaller") {
 // checkJavaInstaller — deterministic non-GUI verification
 // ---------------------------------------------------------------------------
 
-val checkJavaInstaller by tasks.registering(Exec::class) {
-    group = "verification"
-    description = "Runs the deterministic non-GUI Java installer verification matrix (console mode)."
-    dependsOn(
-        tasks.named("izPackCreateInstaller"),
-        installerRegressionJarTask,
-        checkInstallerPluginJsonUnicodeEscapes
-    )
-    workingDir(rootDir)
-    doFirst {
-        commandLine(
-            "python3",
-            "packaging/java-installer/verify-installer.py",
-            "--installer", distDir.get().file("TurboismInstaller-${requireInstallerVersion()}.jar").asFile.absolutePath,
-            "--sha256", distDir.get().file("TurboismInstaller-${requireInstallerVersion()}.jar.sha256").asFile.absolutePath,
-            "--payload", javaInstallerPayloadDir.get().asFile.absolutePath,
-            "--regression-jar", installerRegressionJarTask.get().archiveFile.get().asFile.absolutePath,
-            "--manifest", releasePluginsFile.absolutePath,
-            "--installer-xml", izpackBaseDir.get().file("installer.xml").asFile.absolutePath
+val checkJavaInstaller by
+    tasks.registering(Exec::class) {
+        group = "verification"
+        description =
+            "Runs the deterministic non-GUI Java installer verification matrix (console mode)."
+        dependsOn(
+            tasks.named("izPackCreateInstaller"),
+            installerRegressionJarTask,
+            checkInstallerPluginJsonUnicodeEscapes,
         )
+        workingDir(rootDir)
+        doFirst {
+            commandLine(
+                "python3",
+                "packaging/java-installer/verify-installer.py",
+                "--installer",
+                distDir
+                    .get()
+                    .file("TurboismInstaller-${requireInstallerVersion()}.jar")
+                    .asFile
+                    .absolutePath,
+                "--sha256",
+                distDir
+                    .get()
+                    .file("TurboismInstaller-${requireInstallerVersion()}.jar.sha256")
+                    .asFile
+                    .absolutePath,
+                "--payload",
+                javaInstallerPayloadDir.get().asFile.absolutePath,
+                "--regression-jar",
+                installerRegressionJarTask.get().archiveFile.get().asFile.absolutePath,
+                "--manifest",
+                releasePluginsFile.absolutePath,
+                "--installer-xml",
+                izpackBaseDir.get().file("installer.xml").asFile.absolutePath,
+            )
+        }
     }
-}

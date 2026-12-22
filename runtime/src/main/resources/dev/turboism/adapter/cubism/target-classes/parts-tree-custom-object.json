@@ -1,11 +1,7 @@
 {
   "format": "turboism.host-table/v2",
   "schemaVersion": 2,
-  "default": [
-    "com/live2d/cubism/view/palette/parts/b",
-    "com/live2d/cubism/view/palette/parts/CPartsTreeTable/a",
-    "com/live2d/cubism/view/palette/inspector/d"
-  ],
+  "default": [ "com/live2d/cubism/view/palette/parts/b", "com/live2d/cubism/view/palette/parts/CPartsTreeTable/a", "com/live2d/cubism/view/palette/inspector/d" ],
   "values": {
     "default": {
       "partsPanelOwner": "com/live2d/cubism/view/palette/parts/b",

@@ -1,8 +1,4 @@
 {
-  "default": [
-    "com/example/Shared"
-  ],
-  "5.3.04": [
-    "com/example/Special"
-  ]
+  "default": [ "com/example/Shared" ],
+  "5.3.04": [ "com/example/Special" ]
 }

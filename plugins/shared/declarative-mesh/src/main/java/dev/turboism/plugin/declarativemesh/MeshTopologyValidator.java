@@ -365,12 +365,7 @@ public final class MeshTopologyValidator {
     }
 
     private static boolean trianglesInteriorOverlap(
-            final Point2 a1,
-            final Point2 b1,
-            final Point2 c1,
-            final Point2 a2,
-            final Point2 b2,
-            final Point2 c2) {
+            final Point2 a1, final Point2 b1, final Point2 c1, final Point2 a2, final Point2 b2, final Point2 c2) {
         final Point2[] tri1 = new Point2[] {a1, b1, c1};
         final Point2[] tri2 = new Point2[] {a2, b2, c2};
         for (int i = 0; i < TRIANGLE_STRIDE; i++) {

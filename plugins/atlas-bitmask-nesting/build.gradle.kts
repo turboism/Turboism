@@ -10,10 +10,16 @@ tasks.register<JavaExec>("capturedNestingBenchmark") {
     mainClass.set("dev.turboism.plugin.atlasnesting.layout.CapturedNestingBenchmark")
     maxHeapSize = "2048m"
     if (providers.gradleProperty("nestingProfile").isPresent) {
-        jvmArgs("-XX:StartFlightRecording=filename=${rootProject.layout.buildDirectory.get()}/nesting-captured-profile.jfr,settings=profile,dumponexit=true")
+        jvmArgs(
+            "-XX:StartFlightRecording=filename=${rootProject.layout.buildDirectory.get()}/nesting-captured-profile.jfr,settings=profile,dumponexit=true"
+        )
     }
     providers.gradleProperty("nestingCapture").orNull?.let { args(it) }
-    args(providers.gradleProperty("nestingOutput").getOrElse("${rootProject.layout.buildDirectory.get()}/nesting-replay"))
+    args(
+        providers
+            .gradleProperty("nestingOutput")
+            .getOrElse("${rootProject.layout.buildDirectory.get()}/nesting-replay")
+    )
     providers.gradleProperty("nestingScale").orNull?.let { args(it) }
 }
 
@@ -31,6 +37,8 @@ tasks.register<JavaExec>("nestingBenchmark") {
     args(rootProject.layout.buildDirectory.file("nesting-benchmark.csv").get().asFile.absolutePath)
     providers.gradleProperty("nestingCase").orNull?.let { args(it) }
     if (providers.gradleProperty("nestingProfile").isPresent) {
-        jvmArgs("-XX:StartFlightRecording=filename=${rootProject.layout.buildDirectory.get()}/nesting-profile.jfr,settings=profile,dumponexit=true")
+        jvmArgs(
+            "-XX:StartFlightRecording=filename=${rootProject.layout.buildDirectory.get()}/nesting-profile.jfr,settings=profile,dumponexit=true"
+        )
     }
 }

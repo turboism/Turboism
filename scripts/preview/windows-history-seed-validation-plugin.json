@@ -5,34 +5,29 @@
   "name": "Windows History Seed Validation Probe",
   "version": "0.1.0",
   "description": "Manual-test-only SDK writer that creates and restores Parameter metadata entries plus one native-decoded Artmesh form entry.",
-  "entrypoints": [
-    "dev.turboism.tests.plugin.WindowsHistorySeedValidationProbe"
-  ],
+  "entrypoints": [ "dev.turboism.tests.plugin.WindowsHistorySeedValidationProbe" ],
   "turboismApi": "[0.67.0,1.0.0)",
-  "authors": [
-    { "name": "Turboism Contributors" }
-  ],
+  "authors": [ {
+    "name": "Turboism Contributors"
+  } ],
   "license": "Project License",
   "website": "https://turboism.dev",
-  "resources": [],
+  "resources": [ ],
   "i18n": {
     "baseName": "META-INF/turboism/i18n/messages",
-    "locales": []
+    "locales": [ ]
   },
-  "dependencies": [],
-  "permissions": [
-    {
-      "id": "turboism.cubism.model.read",
-      "scope": "application",
-      "reason": "Select one finite-range Parameter and one Artmesh, then verify their authoritative values during isolated exact-host validation."
-    },
-    {
-      "id": "turboism.cubism.model.write",
-      "scope": "application",
-      "reason": "Create and restore Parameter history plus one Artmesh multiply-color Undo item in the copied fixture."
-    }
-  ],
-  "capabilities": [],
+  "dependencies": [ ],
+  "permissions": [ {
+    "id": "turboism.cubism.model.read",
+    "scope": "application",
+    "reason": "Select one finite-range Parameter and one Artmesh, then verify their authoritative values during isolated exact-host validation."
+  }, {
+    "id": "turboism.cubism.model.write",
+    "scope": "application",
+    "reason": "Create and restore Parameter history plus one Artmesh multiply-color Undo item in the copied fixture."
+  } ],
+  "capabilities": [ ],
   "environment": {
     "requiresCubism": true,
     "ui": "swing"

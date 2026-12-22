@@ -36,6 +36,7 @@ member devCheck checkArchitectureRules
 member devCheck checkGoldenSnapshotManifest
 member devCheck :runtime:persistenceGoldenSnapshotsTest
 member devCheck @all-module-classes
+member devCheck @all-module-spotless
 member devCheck checkDuplicateJavaImports
 member devCheck checkPackageLayout
 member devCheck checkModuleBoundaries

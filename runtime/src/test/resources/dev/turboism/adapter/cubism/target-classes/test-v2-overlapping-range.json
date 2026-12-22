@@ -1,15 +1,9 @@
 {
   "format": "turboism.host-table/v2",
   "schemaVersion": 2,
-  "default": [
-    "com/example/A"
-  ],
+  "default": [ "com/example/A" ],
   "overrides": {
-    "5.0.00..5.1.00": [
-      "com/example/B"
-    ],
-    "5.1.00..5.1.03": [
-      "com/example/C"
-    ]
+    "5.0.00..5.1.00": [ "com/example/B" ],
+    "5.1.00..5.1.03": [ "com/example/C" ]
   }
 }

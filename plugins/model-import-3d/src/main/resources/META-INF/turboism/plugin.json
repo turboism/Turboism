@@ -5,62 +5,45 @@
   "name": "3D Model Import",
   "version": "0.68.7",
   "description": "Imports GLB, glTF, OBJ/MTL and ZIP models as native Cubism meshes with material textures, XYZ rotation, bundled shape presets and an interactive import preview.",
-  "entrypoints": [
-    "dev.turboism.plugin.modelimport3d.ModelImportPlugin"
-  ],
+  "entrypoints": [ "dev.turboism.plugin.modelimport3d.ModelImportPlugin" ],
   "turboismApi": "[0.70.0,)",
-  "authors": [
-    {
-      "name": "Turboism Contributors"
-    }
-  ],
+  "authors": [ {
+    "name": "Turboism Contributors"
+  } ],
   "license": "Project License",
   "website": "https://turboism.dev",
-  "resources": [],
+  "resources": [ ],
   "i18n": {
     "baseName": "META-INF/turboism/i18n/messages",
-    "locales": [
-      "en",
-      "ja",
-      "ko",
-      "zh-Hans",
-      "zh-Hant"
-    ]
+    "locales": [ "en", "ja", "ko", "zh-Hans", "zh-Hant" ]
   },
-  "dependencies": [],
-  "permissions": [
-    {
-      "id": "turboism.action.register",
-      "scope": "application",
-      "reason": "Registers the 3D model import action."
-    },
-    {
-      "id": "turboism.ui.menu.contribute",
-      "scope": "application",
-      "reason": "Contributes the 3D model import menu item."
-    },
-    {
-      "id": "turboism.ui.file-chooser.request",
-      "scope": "application",
-      "reason": "Requests user selection of a GLB, glTF, OBJ, or model ZIP file."
-    },
-    {
-      "id": "turboism.file.read",
-      "scope": "application",
-      "reason": "Reads the user-selected model file and referenced textures."
-    },
-    {
-      "id": "turboism.cubism.model.read",
-      "scope": "application",
-      "reason": "Inspects the active model and parameters."
-    },
-    {
-      "id": "turboism.cubism.model.write",
-      "scope": "application",
-      "reason": "Creates model meshes and parameters in a single undoable transaction."
-    }
-  ],
-  "capabilities": [],
+  "dependencies": [ ],
+  "permissions": [ {
+    "id": "turboism.action.register",
+    "scope": "application",
+    "reason": "Registers the 3D model import action."
+  }, {
+    "id": "turboism.ui.menu.contribute",
+    "scope": "application",
+    "reason": "Contributes the 3D model import menu item."
+  }, {
+    "id": "turboism.ui.file-chooser.request",
+    "scope": "application",
+    "reason": "Requests user selection of a GLB, glTF, OBJ, or model ZIP file."
+  }, {
+    "id": "turboism.file.read",
+    "scope": "application",
+    "reason": "Reads the user-selected model file and referenced textures."
+  }, {
+    "id": "turboism.cubism.model.read",
+    "scope": "application",
+    "reason": "Inspects the active model and parameters."
+  }, {
+    "id": "turboism.cubism.model.write",
+    "scope": "application",
+    "reason": "Creates model meshes and parameters in a single undoable transaction."
+  } ],
+  "capabilities": [ ],
   "environment": {
     "requiresCubism": true,
     "ui": "embedded"
@@ -69,11 +52,5 @@
     "hotReload": true
   },
   "category": "workflow",
-  "tags": [
-    "3d",
-    "glb",
-    "gltf",
-    "obj",
-    "import"
-  ]
+  "tags": [ "3d", "glb", "gltf", "obj", "import" ]
 }

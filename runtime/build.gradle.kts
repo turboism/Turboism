@@ -8,237 +8,247 @@ plugins {
     id("java-test-fixtures")
 }
 
-val generatedCoreCatalogRoot = layout.buildDirectory.dir(
-    "generated/sources/cubism-core-catalog/java/main"
-)
+val generatedCoreCatalogRoot =
+    layout.buildDirectory.dir("generated/sources/cubism-core-catalog/java/main")
 val generatedCoreCatalogFile = generatedCoreCatalogRoot.map {
-    it.file(
-        "dev/turboism/adapter/cubism/core/GeneratedCorePublicApiCatalog.java"
-    )
+    it.file("dev/turboism/adapter/cubism/core/GeneratedCorePublicApiCatalog.java")
 }
 val generatedCoreSelectorContractFile = generatedCoreCatalogRoot.map {
-    it.file(
-        "dev/turboism/mapping/verification/selector/CorePublicApiSelectorContract.java"
-    )
+    it.file("dev/turboism/mapping/verification/selector/CorePublicApiSelectorContract.java")
 }
 
-val generateCorePublicApiCatalog by tasks.registering(Exec::class) {
-    group = "build"
-    description = "Generates the complete internal Cubism Core public-member catalog."
-    inputs.files(
-        rootProject.file("scripts/cubism_core_api.py"),
-        rootProject.file("scripts/cubism_core_policy.py"),
-        rootProject.file(
-            "compatibility/cubism/core-api/policy/cubism-core-member-policy.json"
-        ),
-        fileTree(
-            rootProject.file("compatibility/cubism/core-api/observed")
-        ) { include("*.json") }
-    )
-    outputs.file(generatedCoreCatalogFile)
-    outputs.cacheIf { true }
-    doFirst {
-        val output = generatedCoreCatalogFile.get().asFile
-        output.parentFile.mkdirs()
-        val inventories = rootProject.file("compatibility/cubism/core-api/observed")
-            .listFiles { f -> f.name.endsWith(".json") }
-            .sorted()
-            .flatMap { inventory -> listOf("--inventory", inventory.absolutePath) }
-        commandLine(
-            listOf(
-                "python3",
-                rootProject.file("scripts/cubism_core_policy.py").absolutePath,
-                "render-java",
-                "--policy",
-                rootProject.file(
-                    "compatibility/cubism/core-api/policy/cubism-core-member-policy.json"
-                ).absolutePath,
-                "--output",
-                output.absolutePath
-            ) + inventories
+val generateCorePublicApiCatalog by
+    tasks.registering(Exec::class) {
+        group = "build"
+        description = "Generates the complete internal Cubism Core public-member catalog."
+        inputs.files(
+            rootProject.file("scripts/cubism_core_api.py"),
+            rootProject.file("scripts/cubism_core_policy.py"),
+            rootProject.file("compatibility/cubism/core-api/policy/cubism-core-member-policy.json"),
+            fileTree(rootProject.file("compatibility/cubism/core-api/observed")) {
+                include("*.json")
+            },
         )
-    }
-}
-
-val generatedVerificationRoot = layout.buildDirectory.dir(
-    "generated/sources/verification/java/main"
-)
-
-val generateVerificationSources by tasks.registering(Exec::class) {
-    dependsOn(rootProject.tasks.named("materializeDraftContracts"))
-    dependsOn(rootProject.tasks.named("materializeVerificationRecords"))
-    group = "build"
-    description = "Renders verification manifests and selector contracts from byte-hashed records plus family authoring files."
-    inputs.files(
-        rootProject.file("scripts/generate_verification_sources.py"),
-        rootProject.file("compatibility/cubism/reviewed-releases.json"),
-        rootProject.file("scripts/preview/reviewed_host_artifacts.py"),
-        rootProject.file("scripts/turboism_dev/alias_vocabulary.py"),
-        rootProject.file("scripts/turboism_dev/json_io.py"),
-        rootProject.file("runtime/src/main/resources/dev/turboism/adapter/cubism/target-classes/model-update-skip.json"),
-        rootProject.file("runtime/src/main/resources/dev/turboism/adapter/cubism/target-classes/incremental-update.json"),
-        fileTree(rootProject.file("scripts/verification-sources")),
-        fileTree(rootProject.file("build/generated/verification")) {
-            include("*.json")
-        },
-        fileTree(rootProject.file("build/generated/draft/mapping-packs")) {
-            include("*.json")
-        },
-        fileTree(
-            rootProject.file("runtime/src/main/java/dev/turboism/adapter/cubism")
-        ) { include("**/*.java") },
-        fileTree(rootProject.file("runtime/src/main/java/dev/turboism/ui")) {
-            include("**/*.java")
-        }
-    )
-    outputs.dir(generatedVerificationRoot)
-    outputs.cacheIf { true }
-    doFirst {
-        commandLine(
-            "python3",
-            rootProject.file("scripts/generate_verification_sources.py"),
-            rootProject.rootDir.absolutePath,
-            "render",
-            "--out",
-            generatedVerificationRoot.get().asFile
-        )
-    }
-}
-
-val generateCorePublicApiSelectorContract by tasks.registering(Exec::class) {
-    dependsOn(rootProject.tasks.named("materializeVerificationRecords"))
-    group = "build"
-    description = "Generates the exact Cubism Core selector/profile contract."
-    inputs.files(
-        rootProject.file("scripts/cubism_core_api.py"),
-        rootProject.file("scripts/cubism_core_selector_policy.py"),
-        rootProject.file(
-            "compatibility/cubism/core-api/policy/cubism-core-selector-policy.json"
-        ),
-        fileTree(
-            rootProject.file("build/generated/verification")
-        ) { include("cubism-*-core-model-read.json") }
-    )
-    outputs.file(generatedCoreSelectorContractFile)
-    outputs.cacheIf { true }
-    doFirst {
-        val output = generatedCoreSelectorContractFile.get().asFile
-        output.parentFile.mkdirs()
-        // The task declares one output file, so Gradle will not remove a copy this generator
-        // emitted under a previous package. An exact-host run found exactly that: a stale
-        // CorePublicApiSelectorContract from the pre-`selector` package was still compiled into
-        // the agent jar alongside the current one, and the classloader reached the stale
-        // constants first. Sweep any same-named generated source outside the current package.
-        val root = generatedCoreCatalogRoot.get().asFile
-        root.walkTopDown()
-            .filter { it.isFile && it.name == output.name && it != output }
-            .forEach {
-                logger.lifecycle("removing stale generated ${it.relativeTo(root)}")
-                it.delete()
-            }
-        commandLine(
-            listOf(
-                "python3",
-                rootProject.file("scripts/cubism_core_selector_policy.py").absolutePath,
-                "render-java",
-                "--policy",
-                rootProject.file(
-                    "compatibility/cubism/core-api/policy/cubism-core-selector-policy.json"
-                ).absolutePath,
-                "--record-dir",
-                rootProject.file("build/generated/verification").absolutePath,
-                "--output",
-                output.absolutePath
+        outputs.file(generatedCoreCatalogFile)
+        outputs.cacheIf { true }
+        doFirst {
+            val output = generatedCoreCatalogFile.get().asFile
+            output.parentFile.mkdirs()
+            val inventories =
+                rootProject
+                    .file("compatibility/cubism/core-api/observed")
+                    .listFiles { f -> f.name.endsWith(".json") }
+                    .sorted()
+                    .flatMap { inventory -> listOf("--inventory", inventory.absolutePath) }
+            commandLine(
+                listOf(
+                    "python3",
+                    rootProject.file("scripts/cubism_core_policy.py").absolutePath,
+                    "render-java",
+                    "--policy",
+                    rootProject
+                        .file("compatibility/cubism/core-api/policy/cubism-core-member-policy.json")
+                        .absolutePath,
+                    "--output",
+                    output.absolutePath,
+                ) + inventories
             )
-        )
+        }
     }
-}
 
+val generatedVerificationRoot =
+    layout.buildDirectory.dir("generated/sources/verification/java/main")
 
-val generatedPythonSdkJavaRoot = layout.buildDirectory.dir(
-    "generated/sources/python-sdk/java/main"
-)
+val generateVerificationSources by
+    tasks.registering(Exec::class) {
+        dependsOn(rootProject.tasks.named("materializeDraftContracts"))
+        dependsOn(rootProject.tasks.named("materializeVerificationRecords"))
+        group = "build"
+        description =
+            "Renders verification manifests and selector contracts from byte-hashed records plus family authoring files."
+        inputs.files(
+            rootProject.file("scripts/generate_verification_sources.py"),
+            rootProject.file("compatibility/cubism/reviewed-releases.json"),
+            rootProject.file("scripts/preview/reviewed_host_artifacts.py"),
+            rootProject.file("scripts/turboism_dev/alias_vocabulary.py"),
+            rootProject.file("scripts/turboism_dev/json_io.py"),
+            rootProject.file(
+                "runtime/src/main/resources/dev/turboism/adapter/cubism/target-classes/model-update-skip.json"
+            ),
+            rootProject.file(
+                "runtime/src/main/resources/dev/turboism/adapter/cubism/target-classes/incremental-update.json"
+            ),
+            fileTree(rootProject.file("scripts/verification-sources")),
+            fileTree(rootProject.file("build/generated/verification")) {
+                include("*.json")
+            },
+            fileTree(rootProject.file("build/generated/draft/mapping-packs")) {
+                include("*.json")
+            },
+            fileTree(rootProject.file("runtime/src/main/java/dev/turboism/adapter/cubism")) {
+                include("**/*.java")
+            },
+            fileTree(rootProject.file("runtime/src/main/java/dev/turboism/ui")) {
+                include("**/*.java")
+            },
+        )
+        outputs.dir(generatedVerificationRoot)
+        outputs.cacheIf { true }
+        doFirst {
+            commandLine(
+                "python3",
+                rootProject.file("scripts/generate_verification_sources.py"),
+                rootProject.rootDir.absolutePath,
+                "render",
+                "--out",
+                generatedVerificationRoot.get().asFile,
+            )
+        }
+    }
+
+val generateCorePublicApiSelectorContract by
+    tasks.registering(Exec::class) {
+        dependsOn(rootProject.tasks.named("materializeVerificationRecords"))
+        group = "build"
+        description = "Generates the exact Cubism Core selector/profile contract."
+        inputs.files(
+            rootProject.file("scripts/cubism_core_api.py"),
+            rootProject.file("scripts/cubism_core_selector_policy.py"),
+            rootProject.file(
+                "compatibility/cubism/core-api/policy/cubism-core-selector-policy.json"
+            ),
+            fileTree(rootProject.file("build/generated/verification")) {
+                include("cubism-*-core-model-read.json")
+            },
+        )
+        outputs.file(generatedCoreSelectorContractFile)
+        outputs.cacheIf { true }
+        doFirst {
+            val output = generatedCoreSelectorContractFile.get().asFile
+            output.parentFile.mkdirs()
+            // The task declares one output file, so Gradle will not remove a copy this generator
+            // emitted under a previous package. An exact-host run found exactly that: a stale
+            // CorePublicApiSelectorContract from the pre-`selector` package was still compiled into
+            // the agent jar alongside the current one, and the classloader reached the stale
+            // constants first. Sweep any same-named generated source outside the current package.
+            val root = generatedCoreCatalogRoot.get().asFile
+            root
+                .walkTopDown()
+                .filter { it.isFile && it.name == output.name && it != output }
+                .forEach {
+                    logger.lifecycle("removing stale generated ${it.relativeTo(root)}")
+                    it.delete()
+                }
+            commandLine(
+                listOf(
+                    "python3",
+                    rootProject.file("scripts/cubism_core_selector_policy.py").absolutePath,
+                    "render-java",
+                    "--policy",
+                    rootProject
+                        .file(
+                            "compatibility/cubism/core-api/policy/cubism-core-selector-policy.json"
+                        )
+                        .absolutePath,
+                    "--record-dir",
+                    rootProject.file("build/generated/verification").absolutePath,
+                    "--output",
+                    output.absolutePath,
+                )
+            )
+        }
+    }
+
+val generatedPythonSdkJavaRoot = layout.buildDirectory.dir("generated/sources/python-sdk/java/main")
 val generatedPythonSdkJavaFile = generatedPythonSdkJavaRoot.map {
     it.file("dev/turboism/script/gateway/GeneratedSdkDispatcher.java")
 }
-val generatedPythonSdkResourceRoot = layout.buildDirectory.dir(
-    "generated/resources/python-sdk"
-)
+val generatedPythonSdkResourceRoot = layout.buildDirectory.dir("generated/resources/python-sdk")
 val generatedPythonSdkPackageDir = generatedPythonSdkResourceRoot.map {
     it.dir("META-INF/turboism/python")
 }
 val generatedPythonSdkPypiDistDir = rootProject.layout.buildDirectory.dir("python-sdk-dist")
 
-val generatePythonSdkBindings by tasks.registering(Exec::class) {
-    group = "build"
-    description = "Generates the zero-reflection Java SDK dispatch table and Pythonic turboism SDK + .pyi stubs + PyPI package."
-    val sdkClasses = project(":sdk").extensions.getByType<SourceSetContainer>().named("main").map { it.output.classesDirs }
-    val sdkVersion = rootProject.extra["turboismFrameworkVersion"] as String
-    dependsOn(":sdk:classes")
-    inputs.files(
-        rootProject.file("scripts/generate_python_sdk.py"),
-        fileTree(rootProject.file("scripts/sdk-api")) { include("*.py") },
-        rootProject.file("scripts/python_sdk_template/_runtime.py"),
-        sdkClasses
-    )
-    inputs.property("sdkVersion", sdkVersion)
-    outputs.file(generatedPythonSdkJavaFile)
-    outputs.dir(generatedPythonSdkResourceRoot)
-    outputs.dir(generatedPythonSdkPypiDistDir)
-    outputs.cacheIf { true }
-    doFirst {
-        generatedPythonSdkJavaFile.get().asFile.parentFile.mkdirs()
-        generatedPythonSdkPackageDir.get().asFile.mkdirs()
-        generatedPythonSdkPypiDistDir.get().asFile.mkdirs()
-        commandLine(
-            "python3",
-            rootProject.file("scripts/generate_python_sdk.py").absolutePath,
-            "--sdk-input",
-            sdkClasses.get().singleFile.absolutePath,
-            "--java-output",
-            generatedPythonSdkJavaFile.get().asFile.absolutePath,
-            "--python-output-dir",
-            generatedPythonSdkPackageDir.get().asFile.absolutePath,
-            "--pypi-dist-dir",
-            generatedPythonSdkPypiDistDir.get().asFile.absolutePath,
-            "--version",
-            sdkVersion
+val generatePythonSdkBindings by
+    tasks.registering(Exec::class) {
+        group = "build"
+        description =
+            "Generates the zero-reflection Java SDK dispatch table and Pythonic turboism SDK + .pyi stubs + PyPI package."
+        val sdkClasses =
+            project(":sdk").extensions.getByType<SourceSetContainer>().named("main").map {
+                it.output.classesDirs
+            }
+        val sdkVersion = rootProject.extra["turboismFrameworkVersion"] as String
+        dependsOn(":sdk:classes")
+        inputs.files(
+            rootProject.file("scripts/generate_python_sdk.py"),
+            fileTree(rootProject.file("scripts/sdk-api")) { include("*.py") },
+            rootProject.file("scripts/python_sdk_template/_runtime.py"),
+            sdkClasses,
         )
+        inputs.property("sdkVersion", sdkVersion)
+        outputs.file(generatedPythonSdkJavaFile)
+        outputs.dir(generatedPythonSdkResourceRoot)
+        outputs.dir(generatedPythonSdkPypiDistDir)
+        outputs.cacheIf { true }
+        doFirst {
+            generatedPythonSdkJavaFile.get().asFile.parentFile.mkdirs()
+            generatedPythonSdkPackageDir.get().asFile.mkdirs()
+            generatedPythonSdkPypiDistDir.get().asFile.mkdirs()
+            commandLine(
+                "python3",
+                rootProject.file("scripts/generate_python_sdk.py").absolutePath,
+                "--sdk-input",
+                sdkClasses.get().singleFile.absolutePath,
+                "--java-output",
+                generatedPythonSdkJavaFile.get().asFile.absolutePath,
+                "--python-output-dir",
+                generatedPythonSdkPackageDir.get().asFile.absolutePath,
+                "--pypi-dist-dir",
+                generatedPythonSdkPypiDistDir.get().asFile.absolutePath,
+                "--version",
+                sdkVersion,
+            )
+        }
     }
-}
 
-val generatedHostTableBindingsRoot = layout.buildDirectory.dir(
-    "generated/sources/host-table-bindings/java/main"
-)
+val generatedHostTableBindingsRoot =
+    layout.buildDirectory.dir("generated/sources/host-table-bindings/java/main")
 
-val generateHostTableBindings by tasks.registering(Exec::class) {
-    group = "build"
-    description = "Validates all 57 host mapping JSON tables against schema v2 and generates OptimizationHostNames.java."
-    inputs.files(
-        rootProject.file("scripts/generate_host_table_bindings.py"),
-        rootProject.file("scripts/turboism_dev/class_pins.py"),
-        rootProject.file("scripts/turboism_dev/json_io.py"),
-        rootProject.file("scripts/preview/reviewed_host_artifacts.py"),
-        rootProject.file("compatibility/cubism/reviewed-releases.json"),
-        rootProject.file("runtime/src/main/resources/dev/turboism/mapping/host-symbols.json"),
-        fileTree(
-            rootProject.file("runtime/src/main/resources/dev/turboism/adapter/cubism/target-classes")
-        ) { include("*.json") }
-    )
-    outputs.dir(generatedHostTableBindingsRoot)
-    outputs.cacheIf { true }
-    doFirst {
-        generatedHostTableBindingsRoot.get().asFile.mkdirs()
-        commandLine(
-            "python3",
-            rootProject.file("scripts/generate_host_table_bindings.py").absolutePath,
-            rootProject.rootDir.absolutePath,
-            "render",
-            "--out",
-            generatedHostTableBindingsRoot.get().asFile.absolutePath
+val generateHostTableBindings by
+    tasks.registering(Exec::class) {
+        group = "build"
+        description =
+            "Validates all 57 host mapping JSON tables against schema v2 and generates OptimizationHostNames.java."
+        inputs.files(
+            rootProject.file("scripts/generate_host_table_bindings.py"),
+            rootProject.file("scripts/turboism_dev/class_pins.py"),
+            rootProject.file("scripts/turboism_dev/json_io.py"),
+            rootProject.file("scripts/preview/reviewed_host_artifacts.py"),
+            rootProject.file("compatibility/cubism/reviewed-releases.json"),
+            rootProject.file("runtime/src/main/resources/dev/turboism/mapping/host-symbols.json"),
+            fileTree(
+                rootProject.file(
+                    "runtime/src/main/resources/dev/turboism/adapter/cubism/target-classes"
+                )
+            ) {
+                include("*.json")
+            },
         )
+        outputs.dir(generatedHostTableBindingsRoot)
+        outputs.cacheIf { true }
+        doFirst {
+            generatedHostTableBindingsRoot.get().asFile.mkdirs()
+            commandLine(
+                "python3",
+                rootProject.file("scripts/generate_host_table_bindings.py").absolutePath,
+                rootProject.rootDir.absolutePath,
+                "render",
+                "--out",
+                generatedHostTableBindingsRoot.get().asFile.absolutePath,
+            )
+        }
     }
-}
 
 sourceSets.named("main") {
     java.srcDir(generatedCoreCatalogRoot)
@@ -252,6 +262,7 @@ sourceSets.named("main") {
 // as the main JAR: build output must stay attributable to one worktree
 // (`scripts/test/test_worktree_artifact_boundary.sh`).
 val resolvedWorktreeId = rootProject.extra["turboismResolvedWorktreeId"] as String
+
 tasks.named<Jar>("testFixturesJar") {
     archiveClassifier.set("test-fixtures-$resolvedWorktreeId")
 }
@@ -266,9 +277,10 @@ sourceSets.named("test") {
     runtimeClasspath = output + sourceSets.main.get().output + runtimeClasspath
 }
 
-val frameworkVersionResource = layout.buildDirectory.file(
-    "generated/resources/turboism-framework-version/framework-version.properties"
-)
+val frameworkVersionResource =
+    layout.buildDirectory.file(
+        "generated/resources/turboism-framework-version/framework-version.properties"
+    )
 
 val generateFrameworkVersionResource by tasks.registering {
     group = "build"
@@ -281,7 +293,9 @@ val generateFrameworkVersionResource by tasks.registering {
         val file = frameworkVersionResource.get().asFile
         file.parentFile.mkdirs()
         // Stable order and no generated timestamp: rebuilding identical inputs is reproducible.
-        file.writeText(metadata.entries.joinToString("\n", postfix = "\n") { (key, value) -> "$key=$value" })
+        file.writeText(
+            metadata.entries.joinToString("\n", postfix = "\n") { (key, value) -> "$key=$value" }
+        )
     }
 }
 
@@ -323,168 +337,189 @@ tasks.named("compileJava") {
         generateCorePublicApiSelectorContract,
         generateVerificationSources,
         generatePythonSdkBindings,
-        generateHostTableBindings
+        generateHostTableBindings,
     )
 }
 
-val protocolRecordValidationTest by tasks.registering(Test::class) {
-    group = "verification"
-    description = "Runs the focused Distribution Slice 1A protocol-record validation suite."
-    testClassesDirs = sourceSets.test.get().output.classesDirs
-    classpath = sourceSets.test.get().runtimeClasspath
-    useJUnitPlatform()
-    filter {
-        includeTestsMatching("dev.turboism.distribution.record.*")
-        isFailOnNoMatchingTests = true
-    }
-}
-
-val asyncHostReadFoundationTest by tasks.registering(Test::class) {
-    group = "verification"
-    description = "Runs the runtime async host-read lane, source, and lifecycle contract tests."
-    testClassesDirs = sourceSets.test.get().output.classesDirs
-    classpath = sourceSets.test.get().runtimeClasspath
-    useJUnitPlatform()
-    maxParallelForks = 1
-    filter {
-        includeTestsMatching("dev.turboism.hostread.*")
-        isFailOnNoMatchingTests = true
-    }
-}
-
-val warpAltMirrorArtifactTest by tasks.registering(Test::class) {
-    group = "verification"
-    description = "Checks warp Alt-mirror hook and toolbar contracts against every reviewed Cubism JAR."
-    val refRoot = providers.environmentVariable("TURBOISM_CUBISM_REF_ROOT").orElse("")
-    testClassesDirs = sourceSets.test.get().output.classesDirs
-    classpath = sourceSets.test.get().runtimeClasspath
-    useJUnitPlatform()
-    systemProperty("turboism.cubismRefRoot", refRoot.get())
-    inputs.property("cubismRefRoot", refRoot)
-    if (refRoot.get().isNotBlank()) {
-        inputs.files(fileTree(refRoot.get()) { include("*/Live2D_Cubism.jar") })
-    }
-    // Real host constructors create a relative data/.tmp tree. Keep it in this worktree's build output.
-    val isolatedHostDir = layout.buildDirectory.dir("warp-alt-mirror-artifact-host")
-    doFirst {
-        isolatedHostDir.get().asFile.mkdirs()
-        workingDir(isolatedHostDir.get().asFile)
-    }
-    doFirst {
-        require(refRoot.get().isNotBlank()) {
-            "Set TURBOISM_CUBISM_REF_ROOT to a directory containing <version>/Live2D_Cubism.jar"
+val protocolRecordValidationTest by
+    tasks.registering(Test::class) {
+        group = "verification"
+        description = "Runs the focused Distribution Slice 1A protocol-record validation suite."
+        testClassesDirs = sourceSets.test.get().output.classesDirs
+        classpath = sourceSets.test.get().runtimeClasspath
+        useJUnitPlatform()
+        filter {
+            includeTestsMatching("dev.turboism.distribution.record.*")
+            isFailOnNoMatchingTests = true
         }
     }
-    filter {
-        includeTestsMatching("dev.turboism.adapter.cubism.warpalt.WarpAltMirrorReviewedArtifactsTest")
-        isFailOnNoMatchingTests = true
-    }
-}
 
-val parameterLockArtifactTest by tasks.registering(Test::class) {
-    group = "verification"
-    description = "Checks parameter-lock interception, row UI transformations and lifecycle targets against every reviewed Cubism JAR."
-    val refRoot = providers.environmentVariable("TURBOISM_CUBISM_REF_ROOT").orElse("")
-    testClassesDirs = sourceSets.test.get().output.classesDirs
-    classpath = sourceSets.test.get().runtimeClasspath
-    useJUnitPlatform()
-    maxParallelForks = 1
-    systemProperty("turboism.cubismRefRoot", refRoot.get())
-    inputs.property("cubismRefRoot", refRoot)
-    dependsOn(rootProject.tasks.named("materializeVerificationRecords"))
-    inputs.files(rootProject.fileTree("build/generated/verification") {
-        include("cubism-*-editor-model.json", "cubism-*-ui-control-appearance.json")
-    })
-    if (refRoot.get().isNotBlank()) {
-        inputs.files(fileTree(refRoot.get()) { include("*/Live2D_Cubism.jar") })
-    }
-    doFirst {
-        require(refRoot.get().isNotBlank()) {
-            "Set TURBOISM_CUBISM_REF_ROOT to a directory containing <version>/Live2D_Cubism.jar"
+val asyncHostReadFoundationTest by
+    tasks.registering(Test::class) {
+        group = "verification"
+        description = "Runs the runtime async host-read lane, source, and lifecycle contract tests."
+        testClassesDirs = sourceSets.test.get().output.classesDirs
+        classpath = sourceSets.test.get().runtimeClasspath
+        useJUnitPlatform()
+        maxParallelForks = 1
+        filter {
+            includeTestsMatching("dev.turboism.hostread.*")
+            isFailOnNoMatchingTests = true
         }
     }
-    filter {
-        includeTestsMatching("dev.turboism.mapping.verification.ParameterLockReviewedArtifactsTest")
-        isFailOnNoMatchingTests = true
-    }
-}
 
-val corePublicApiProviderTest by tasks.registering(Test::class) {
-    group = "verification"
-    description = "Runs synthetic Cubism Core admission, lease, call-site, and structural projection tests."
-    testClassesDirs = sourceSets.test.get().output.classesDirs
-    classpath = sourceSets.test.get().runtimeClasspath
-    useJUnitPlatform()
-    filter {
-        includeTestsMatching("dev.turboism.adapter.cubism.core.*")
-        includeTestsMatching(
-            "dev.turboism.mapping.verification.VerifiedMethodCallSiteTest"
+val warpAltMirrorArtifactTest by
+    tasks.registering(Test::class) {
+        group = "verification"
+        description =
+            "Checks warp Alt-mirror hook and toolbar contracts against every reviewed Cubism JAR."
+        val refRoot = providers.environmentVariable("TURBOISM_CUBISM_REF_ROOT").orElse("")
+        testClassesDirs = sourceSets.test.get().output.classesDirs
+        classpath = sourceSets.test.get().runtimeClasspath
+        useJUnitPlatform()
+        systemProperty("turboism.cubismRefRoot", refRoot.get())
+        inputs.property("cubismRefRoot", refRoot)
+        if (refRoot.get().isNotBlank()) {
+            inputs.files(fileTree(refRoot.get()) { include("*/Live2D_Cubism.jar") })
+        }
+        // Real host constructors create a relative data/.tmp tree. Keep it in this worktree's build
+        // output.
+        val isolatedHostDir = layout.buildDirectory.dir("warp-alt-mirror-artifact-host")
+        doFirst {
+            isolatedHostDir.get().asFile.mkdirs()
+            workingDir(isolatedHostDir.get().asFile)
+        }
+        doFirst {
+            require(refRoot.get().isNotBlank()) {
+                "Set TURBOISM_CUBISM_REF_ROOT to a directory containing <version>/Live2D_Cubism.jar"
+            }
+        }
+        filter {
+            includeTestsMatching(
+                "dev.turboism.adapter.cubism.warpalt.WarpAltMirrorReviewedArtifactsTest"
+            )
+            isFailOnNoMatchingTests = true
+        }
+    }
+
+val parameterLockArtifactTest by
+    tasks.registering(Test::class) {
+        group = "verification"
+        description =
+            "Checks parameter-lock interception, row UI transformations and lifecycle targets against every reviewed Cubism JAR."
+        val refRoot = providers.environmentVariable("TURBOISM_CUBISM_REF_ROOT").orElse("")
+        testClassesDirs = sourceSets.test.get().output.classesDirs
+        classpath = sourceSets.test.get().runtimeClasspath
+        useJUnitPlatform()
+        maxParallelForks = 1
+        systemProperty("turboism.cubismRefRoot", refRoot.get())
+        inputs.property("cubismRefRoot", refRoot)
+        dependsOn(rootProject.tasks.named("materializeVerificationRecords"))
+        inputs.files(
+            rootProject.fileTree("build/generated/verification") {
+                include("cubism-*-editor-model.json", "cubism-*-ui-control-appearance.json")
+            }
         )
-        isFailOnNoMatchingTests = true
+        if (refRoot.get().isNotBlank()) {
+            inputs.files(fileTree(refRoot.get()) { include("*/Live2D_Cubism.jar") })
+        }
+        doFirst {
+            require(refRoot.get().isNotBlank()) {
+                "Set TURBOISM_CUBISM_REF_ROOT to a directory containing <version>/Live2D_Cubism.jar"
+            }
+        }
+        filter {
+            includeTestsMatching(
+                "dev.turboism.mapping.verification.ParameterLockReviewedArtifactsTest"
+            )
+            isFailOnNoMatchingTests = true
+        }
     }
-}
 
-val admissionPreflightTest by tasks.registering(Test::class) {
-    group = "verification"
-    description = "Offline admission preflight: replays the production manifest-record gate for every reviewed record x generated manifest without a host artifact."
-    testClassesDirs = sourceSets.test.get().output.classesDirs
-    classpath = sourceSets.test.get().runtimeClasspath
-    useJUnitPlatform()
-    filter {
-        includeTestsMatching("dev.turboism.mapping.verification.*AdmissionPreflight*")
-        isFailOnNoMatchingTests = true
+val corePublicApiProviderTest by
+    tasks.registering(Test::class) {
+        group = "verification"
+        description =
+            "Runs synthetic Cubism Core admission, lease, call-site, and structural projection tests."
+        testClassesDirs = sourceSets.test.get().output.classesDirs
+        classpath = sourceSets.test.get().runtimeClasspath
+        useJUnitPlatform()
+        filter {
+            includeTestsMatching("dev.turboism.adapter.cubism.core.*")
+            includeTestsMatching("dev.turboism.mapping.verification.VerifiedMethodCallSiteTest")
+            isFailOnNoMatchingTests = true
+        }
     }
-}
+
+val admissionPreflightTest by
+    tasks.registering(Test::class) {
+        group = "verification"
+        description =
+            "Offline admission preflight: replays the production manifest-record gate for every reviewed record x generated manifest without a host artifact."
+        testClassesDirs = sourceSets.test.get().output.classesDirs
+        classpath = sourceSets.test.get().runtimeClasspath
+        useJUnitPlatform()
+        filter {
+            includeTestsMatching("dev.turboism.mapping.verification.*AdmissionPreflight*")
+            isFailOnNoMatchingTests = true
+        }
+    }
 
 // Test classes or individual methods requiring separately staged licensed Cubism evidence; they
 // live in legacyCubismEvidenceTest and never run in the offline suites. The exclusions are a shared
 // fixture under src/test/resources so LegacyCubismEvidenceExclusionsTest can assert them offline
 // (no Cubism JAR): a stale entry fails there instead of excluding nothing and passing silently.
-val legacyEvidenceTests: List<String> = file(
-    "src/test/resources/dev/turboism/mapping/verification/legacy-cubism-evidence-exclusions.txt"
-).readLines()
-    .map(String::trim)
-    .filter { it.isNotEmpty() && !it.startsWith("#") }
+val legacyEvidenceTests: List<String> =
+    file(
+            "src/test/resources/dev/turboism/mapping/verification/legacy-cubism-evidence-exclusions.txt"
+        )
+        .readLines()
+        .map(String::trim)
+        .filter { it.isNotEmpty() && !it.startsWith("#") }
 
 require(legacyEvidenceTests.isNotEmpty()) {
     "legacy-cubism-evidence-exclusions.txt must keep the licensed-evidence exclusions"
 }
 
-val legacyCubismEvidenceTest by tasks.registering(Test::class) {
-    group = "host verification"
-    description = "Runs tests that require separately supplied licensed Cubism binary evidence."
-    testClassesDirs = sourceSets.test.get().output.classesDirs
-    classpath = sourceSets.test.get().runtimeClasspath
-    useJUnitPlatform()
-    // Evidence supplied to Gradle must also reach the opt-in evidence JVM.
-    listOf(
-        "turboism.test.cubismEditorJar",
-        "turboism.test.cubismCoreJar",
-        "turboism.test.cubism5302Jar",
-        "turboism.test.cubism5304Jar",
-        "turboism.test.cubism5305Jar",
-        "turboism.test.cubismRefDir",
-        "turboism.test.verificationDir"
-    ).forEach { name ->
-        providers.systemProperty(name).orNull?.let { systemProperty(name, it) }
+val legacyCubismEvidenceTest by
+    tasks.registering(Test::class) {
+        group = "host verification"
+        description = "Runs tests that require separately supplied licensed Cubism binary evidence."
+        testClassesDirs = sourceSets.test.get().output.classesDirs
+        classpath = sourceSets.test.get().runtimeClasspath
+        useJUnitPlatform()
+        // Evidence supplied to Gradle must also reach the opt-in evidence JVM.
+        listOf(
+                "turboism.test.cubismEditorJar",
+                "turboism.test.cubismCoreJar",
+                "turboism.test.cubism5302Jar",
+                "turboism.test.cubism5304Jar",
+                "turboism.test.cubism5305Jar",
+                "turboism.test.cubismRefDir",
+                "turboism.test.verificationDir",
+            )
+            .forEach { name ->
+                providers.systemProperty(name).orNull?.let { systemProperty(name, it) }
+            }
+        filter {
+            legacyEvidenceTests.forEach { includeTestsMatching(it) }
+            isFailOnNoMatchingTests = true
+        }
     }
-    filter {
-        legacyEvidenceTests.forEach { includeTestsMatching(it) }
-        isFailOnNoMatchingTests = true
-    }
-}
 
 // Cross-language update verification consumes the actual offline Python/OpenSSL producer.
-val frameworkUpdateToolingFiles = files(
-    rootProject.file("scripts/release/build-framework-update.py"),
-    rootProject.fileTree("scripts/release/turboism_release") { include("*.py") },
-    rootProject.file("scripts/test/test_release_tooling.py"),
-    rootProject.file("packaging/framework-update-layout.json")
-)
+val frameworkUpdateToolingFiles =
+    files(
+        rootProject.file("scripts/release/build-framework-update.py"),
+        rootProject.fileTree("scripts/release/turboism_release") { include("*.py") },
+        rootProject.file("scripts/test/test_release_tooling.py"),
+        rootProject.file("packaging/framework-update-layout.json"),
+    )
 
 // Enables optional test-JVM parallelism for isolated runtime test suites.
 // Serial lanes pin maxParallelForks = 1 on their own tasks.
-val runtimeTestParallelForks = (findProperty("runtimeTestForks") as String?)?.toInt()?.coerceAtLeast(1) ?: 1
+val runtimeTestParallelForks =
+    (findProperty("runtimeTestForks") as String?)?.toInt()?.coerceAtLeast(1) ?: 1
 
 tasks.named<Test>("test") {
     inputs.files(frameworkUpdateToolingFiles)
@@ -492,24 +527,29 @@ tasks.named<Test>("test") {
     val buildMetadata = rootProject.extra["turboismBuildMetadata"] as Map<String, String>
     systemProperty("turboism.expectedFrameworkVersion", buildMetadata.getValue("version"))
     maxParallelForks = runtimeTestParallelForks
-    // Host-structure AST inspection and 128 MiB user-file tests exceed Gradle's 512 MiB default heap.
+    // Host-structure AST inspection and 128 MiB user-file tests exceed Gradle's 512 MiB default
+    // heap.
     maxHeapSize = "2g"
     // Optional real-host evidence paths for gated sample tests; absent means skip.
     listOf(
-        "turboism.test.cubismEditorJar",
-        "turboism.test.cubismCoreJar",
-        "turboism.test.cubism5302Jar",
-        "turboism.test.cubism5304Jar",
-        "turboism.test.cubism5305Jar",
-        "turboism.test.cubismRefDir",
-        "turboism.test.verificationDir"
-    ).forEach { name ->
-        providers.systemProperty(name).orNull?.let { systemProperty(name, it) }
-    }
+            "turboism.test.cubismEditorJar",
+            "turboism.test.cubismCoreJar",
+            "turboism.test.cubism5302Jar",
+            "turboism.test.cubism5304Jar",
+            "turboism.test.cubism5305Jar",
+            "turboism.test.cubismRefDir",
+            "turboism.test.verificationDir",
+        )
+        .forEach { name ->
+            providers.systemProperty(name).orNull?.let { systemProperty(name, it) }
+        }
     filter {
         legacyEvidenceTests.forEach { excludeTestsMatching(it) }
-        // Need TURBOISM_CUBISM_REF_ROOT; run only in warpAltMirrorArtifactTest / parameterLockArtifactTest.
-        excludeTestsMatching("dev.turboism.adapter.cubism.warpalt.WarpAltMirrorReviewedArtifactsTest")
+        // Need TURBOISM_CUBISM_REF_ROOT; run only in warpAltMirrorArtifactTest /
+        // parameterLockArtifactTest.
+        excludeTestsMatching(
+            "dev.turboism.adapter.cubism.warpalt.WarpAltMirrorReviewedArtifactsTest"
+        )
         excludeTestsMatching("dev.turboism.mapping.verification.ParameterLockReviewedArtifactsTest")
     }
 }
@@ -522,79 +562,87 @@ tasks.named<Test>("test") {
  * checkCompletedCommit; this suite keeps the daily gate honest without paying
  * for the full test task.
  */
-val admissionUnitTests by tasks.registering(Test::class) {
-    group = "verification"
-    description = "Runs the offline mapping, adapter, and plugin-context admission unit tests."
-    @Suppress("UNCHECKED_CAST")
-    val buildMetadata = rootProject.extra["turboismBuildMetadata"] as Map<String, String>
-    testClassesDirs = sourceSets.test.get().output.classesDirs
-    classpath = sourceSets.test.get().runtimeClasspath
-    useJUnitPlatform()
-    maxParallelForks = runtimeTestParallelForks
-    // Host-structure AST inspection and CanonicalRgbaImage large-image tests exceed Gradle's 512 MiB default heap.
-    maxHeapSize = "2g"
-    systemProperty("turboism.expectedFrameworkVersion", buildMetadata.getValue("version"))
-    listOf(
-        "turboism.test.cubismEditorJar",
-        "turboism.test.cubismCoreJar",
-        "turboism.test.cubism5302Jar",
-        "turboism.test.cubism5304Jar",
-        "turboism.test.cubism5305Jar",
-        "turboism.test.cubismRefDir",
-        "turboism.test.verificationDir"
-    ).forEach { name ->
-        providers.systemProperty(name).orNull?.let { systemProperty(name, it) }
+val admissionUnitTests by
+    tasks.registering(Test::class) {
+        group = "verification"
+        description = "Runs the offline mapping, adapter, and plugin-context admission unit tests."
+        @Suppress("UNCHECKED_CAST")
+        val buildMetadata = rootProject.extra["turboismBuildMetadata"] as Map<String, String>
+        testClassesDirs = sourceSets.test.get().output.classesDirs
+        classpath = sourceSets.test.get().runtimeClasspath
+        useJUnitPlatform()
+        maxParallelForks = runtimeTestParallelForks
+        // Host-structure AST inspection and CanonicalRgbaImage large-image tests exceed Gradle's
+        // 512 MiB default heap.
+        maxHeapSize = "2g"
+        systemProperty("turboism.expectedFrameworkVersion", buildMetadata.getValue("version"))
+        listOf(
+                "turboism.test.cubismEditorJar",
+                "turboism.test.cubismCoreJar",
+                "turboism.test.cubism5302Jar",
+                "turboism.test.cubism5304Jar",
+                "turboism.test.cubism5305Jar",
+                "turboism.test.cubismRefDir",
+                "turboism.test.verificationDir",
+            )
+            .forEach { name ->
+                providers.systemProperty(name).orNull?.let { systemProperty(name, it) }
+            }
+        filter {
+            includeTestsMatching("dev.turboism.mapping.*")
+            includeTestsMatching("dev.turboism.adapter.*")
+            includeTestsMatching("dev.turboism.core.lifecycle.*")
+            includeTestsMatching("dev.turboism.kernel.context.*")
+            legacyEvidenceTests.forEach { excludeTestsMatching(it) }
+            isFailOnNoMatchingTests = true
+        }
     }
-    filter {
-        includeTestsMatching("dev.turboism.mapping.*")
-        includeTestsMatching("dev.turboism.adapter.*")
-        includeTestsMatching("dev.turboism.core.lifecycle.*")
-        includeTestsMatching("dev.turboism.kernel.context.*")
-        legacyEvidenceTests.forEach { excludeTestsMatching(it) }
-        isFailOnNoMatchingTests = true
-    }
-}
 
-val updateUiRegressionTest by tasks.registering(Test::class) {
-    group = "verification"
-    description = "Checks update channel policy and native row interaction without a Cubism host."
-    inputs.files(frameworkUpdateToolingFiles)
-    testClassesDirs = sourceSets.test.get().output.classesDirs
-    classpath = sourceSets.test.get().runtimeClasspath
-    useJUnitPlatform()
-    filter {
-        includeTestsMatching("dev.turboism.update.RuntimeUpdateServiceTest")
-        includeTestsMatching("dev.turboism.update.UpdateManifestVerifierTest")
-        includeTestsMatching("dev.turboism.update.FrameworkUpdateHelperTest")
-        includeTestsMatching("dev.turboism.shell.FrameworkUpdatesWindowTest")
-        includeTestsMatching("dev.turboism.ui.appearance.control.NativeRowActionTrackerTest")
-        isFailOnNoMatchingTests = true
+val updateUiRegressionTest by
+    tasks.registering(Test::class) {
+        group = "verification"
+        description =
+            "Checks update channel policy and native row interaction without a Cubism host."
+        inputs.files(frameworkUpdateToolingFiles)
+        testClassesDirs = sourceSets.test.get().output.classesDirs
+        classpath = sourceSets.test.get().runtimeClasspath
+        useJUnitPlatform()
+        filter {
+            includeTestsMatching("dev.turboism.update.RuntimeUpdateServiceTest")
+            includeTestsMatching("dev.turboism.update.UpdateManifestVerifierTest")
+            includeTestsMatching("dev.turboism.update.FrameworkUpdateHelperTest")
+            includeTestsMatching("dev.turboism.shell.FrameworkUpdatesWindowTest")
+            includeTestsMatching("dev.turboism.ui.appearance.control.NativeRowActionTrackerTest")
+            isFailOnNoMatchingTests = true
+        }
     }
-}
 
 tasks.named<ProcessResources>("processTestResources") {
-    from(project(":testing:test-support").file(
-        "src/main/resources/fixtures/schema/preview-report-v1"
-    )) {
+    from(
+        project(":testing:test-support")
+            .file("src/main/resources/fixtures/schema/preview-report-v1")
+    ) {
         into("fixtures/schema/preview-report-v1")
     }
 }
 
 // Build a real production-runtime artifact with the framework UI physically absent.
 // The headless probe must load and close an external plugin without resolving shell classes.
-val headlessRuntimeJar by tasks.registering(Jar::class) {
-    archiveFileName.set("runtime-without-shell.jar")
-    destinationDirectory.set(layout.buildDirectory.dir("headless-probe"))
-    from(sourceSets.main.get().output) {
-        exclude("dev/turboism/shell/**", "META-INF/turboism/shell/**")
+val headlessRuntimeJar by
+    tasks.registering(Jar::class) {
+        archiveFileName.set("runtime-without-shell.jar")
+        destinationDirectory.set(layout.buildDirectory.dir("headless-probe"))
+        from(sourceSets.main.get().output) {
+            exclude("dev/turboism/shell/**", "META-INF/turboism/shell/**")
+        }
     }
-}
 
 sourceSets {
     create("headlessProbe") {
         java.srcDir("src/headlessProbe/java")
     }
 }
+
 sourceSets.named("headlessProbe") {
     compileClasspath += sourceSets.main.get().output + sourceSets.main.get().compileClasspath
     runtimeClasspath += sourceSets.main.get().runtimeClasspath
@@ -610,10 +658,12 @@ sourceSets {
         java.srcDir("src/tooling/java")
     }
 }
+
 sourceSets.named("tooling") {
     compileClasspath += sourceSets.main.get().output + sourceSets.main.get().compileClasspath
     runtimeClasspath += sourceSets.main.get().runtimeClasspath
 }
+
 // The matching tests stay in src/test/java. The two source sets declare disjoint packages, so
 // the tooling output is added to the test classpath rather than duplicated into a toolingTest
 // source set.
@@ -621,13 +671,15 @@ sourceSets.named("test") {
     compileClasspath += sourceSets["tooling"].output
     runtimeClasspath += sourceSets["tooling"].output
 }
+
 // Single consumable projection of the tooling output so the integration fixture tests depend on
 // it by name instead of reaching into another project's source sets.
-val toolingJar by tasks.registering(Jar::class) {
-    description = "Packages the build-time mapping review tooling; never a runtime dependency."
-    from(sourceSets["tooling"].output)
-    archiveClassifier.set("tooling-${rootProject.extra["turboismResolvedWorktreeId"]}")
-}
+val toolingJar by
+    tasks.registering(Jar::class) {
+        description = "Packages the build-time mapping review tooling; never a runtime dependency."
+        from(sourceSets["tooling"].output)
+        archiveClassifier.set("tooling-${rootProject.extra["turboismResolvedWorktreeId"]}")
+    }
 val toolingElements by configurations.creating {
     isCanBeConsumed = true
     isCanBeResolved = false
@@ -644,33 +696,38 @@ artifacts {
 
 val headlessProbeHome = layout.buildDirectory.dir("headless-probe/home")
 
-val headlessClasspathStamp = layout.buildDirectory.file("verification-stamps/checkHeadlessRuntimeClasspath.stamp")
+val headlessClasspathStamp =
+    layout.buildDirectory.file("verification-stamps/checkHeadlessRuntimeClasspath.stamp")
 
-val checkHeadlessRuntimeClasspath by tasks.registering(JavaExec::class) {
-    group = "verification"
-    description = "Loads and closes a real external plugin with framework shell classes " +
-        "physically absent from the production runtime artifact."
-    dependsOn(headlessRuntimeJar, "compileHeadlessProbeJava")
-    classpath = sourceSets["headlessProbe"].output + files(headlessRuntimeJar) +
-        configurations.runtimeClasspath.get()
-    mainClass.set("dev.turboism.kernel.HeadlessRuntimeProbeMain")
-    jvmArgs("-Djava.awt.headless=true")
-    // The probe verdict is a pure function of the classpath above; the stamp gives
-    // Gradle a persistent output so a passing run is not repeated unchanged.
-    outputs.file(headlessClasspathStamp)
-    doFirst {
-        val home = headlessProbeHome.get().asFile
-        home.deleteRecursively()
-        home.mkdirs()
-        args(home.absolutePath)
-    }
-    doLast {
-        headlessClasspathStamp.get().asFile.apply {
-            parentFile.mkdirs()
-            writeText("ok\n")
+val checkHeadlessRuntimeClasspath by
+    tasks.registering(JavaExec::class) {
+        group = "verification"
+        description =
+            "Loads and closes a real external plugin with framework shell classes " +
+                "physically absent from the production runtime artifact."
+        dependsOn(headlessRuntimeJar, "compileHeadlessProbeJava")
+        classpath =
+            sourceSets["headlessProbe"].output +
+                files(headlessRuntimeJar) +
+                configurations.runtimeClasspath.get()
+        mainClass.set("dev.turboism.kernel.HeadlessRuntimeProbeMain")
+        jvmArgs("-Djava.awt.headless=true")
+        // The probe verdict is a pure function of the classpath above; the stamp gives
+        // Gradle a persistent output so a passing run is not repeated unchanged.
+        outputs.file(headlessClasspathStamp)
+        doFirst {
+            val home = headlessProbeHome.get().asFile
+            home.deleteRecursively()
+            home.mkdirs()
+            args(home.absolutePath)
+        }
+        doLast {
+            headlessClasspathStamp.get().asFile.apply {
+                parentFile.mkdirs()
+                writeText("ok\n")
+            }
         }
     }
-}
 
 dependencies {
     testImplementation(project(":plugins:selection-brush"))
@@ -705,21 +762,31 @@ dependencies {
     implementation(libs.resilience4j.bulkhead)
     implementation(libs.resilience4j.timelimiter)
     implementation(libs.resilience4j.circuitbreaker)
-
 }
 
 // Keep standalone focused gates useful, while the full suite owns their coverage
 // whenever it is present (including devCheck + checkCompletedCommit in CI).
-listOf("admissionUnitTests", "admissionPreflightTest", "corePublicApiProviderTest", "asyncHostReadFoundationTest").forEach { name ->
-    tasks.named<Test>(name) {
-        description += " Skipped when :runtime:test is scheduled, which includes this coverage."
-        onlyIf("the full runtime suite is not scheduled") { !gradle.taskGraph.hasTask(":runtime:test") }
+listOf(
+        "admissionUnitTests",
+        "admissionPreflightTest",
+        "corePublicApiProviderTest",
+        "asyncHostReadFoundationTest",
+    )
+    .forEach { name ->
+        tasks.named<Test>(name) {
+            description += " Skipped when :runtime:test is scheduled, which includes this coverage."
+            onlyIf("the full runtime suite is not scheduled") {
+                !gradle.taskGraph.hasTask(":runtime:test")
+            }
+        }
     }
-}
+
 listOf("admissionPreflightTest", "corePublicApiProviderTest").forEach { name ->
     tasks.named<Test>(name) {
         description += " Also covered by admissionUnitTests when that task is scheduled."
-        onlyIf("the admission unit suite is not scheduled") { !gradle.taskGraph.hasTask(":runtime:admissionUnitTests") }
+        onlyIf("the admission unit suite is not scheduled") {
+            !gradle.taskGraph.hasTask(":runtime:admissionUnitTests")
+        }
     }
 }
 
@@ -729,10 +796,12 @@ tasks.withType<Test>().configureEach {
     inputs.files(rootProject.tasks.named("materializeDraftContracts"))
 }
 
-val bootstrapReceiptTestClasspathFile = layout.buildDirectory.file("update-test/bootstrap-receipt-test-classpath.txt")
+val bootstrapReceiptTestClasspathFile =
+    layout.buildDirectory.file("update-test/bootstrap-receipt-test-classpath.txt")
 val writeBootstrapReceiptTestClasspath by tasks.registering {
     group = "verification"
-    description = "Exports the exact runtime test classpath for Issue #50 bootstrap receipt integration tests."
+    description =
+        "Exports the exact runtime test classpath for Issue #50 bootstrap receipt integration tests."
     dependsOn(tasks.named("testClasses"))
     inputs.files(sourceSets["test"].runtimeClasspath)
     outputs.file(bootstrapReceiptTestClasspathFile)
@@ -750,10 +819,12 @@ val writeBootstrapReceiptTestClasspath by tasks.registering {
 // The complete byte-for-byte fixture inventory is evaluated in ordinary runtime:test
 // as well as by a focused offline development gate.
 val persistenceGoldenFixtures = rootProject.file("testing/fixtures/snapshots")
+
 tasks.withType<Test>().configureEach {
     inputs.dir(persistenceGoldenFixtures)
     systemProperty("turboism.goldenSnapshotRoot", persistenceGoldenFixtures.absolutePath)
 }
+
 tasks.register<Test>("persistenceGoldenSnapshotsTest") {
     group = "verification"
     description = "Replays every immutable persisted-data golden fixture without Cubism."
@@ -762,7 +833,9 @@ tasks.register<Test>("persistenceGoldenSnapshotsTest") {
     useJUnitPlatform()
     filter {
         includeTestsMatching("dev.turboism.config.PersistenceGoldenSnapshotsTest")
-        includeTestsMatching("dev.turboism.pluginmanagement.PluginPersistenceJournalCompatibilityTest")
+        includeTestsMatching(
+            "dev.turboism.pluginmanagement.PluginPersistenceJournalCompatibilityTest"
+        )
         includeTestsMatching("dev.turboism.update.GoldenUpdateStateSnapshotsTest")
         isFailOnNoMatchingTests = true
     }

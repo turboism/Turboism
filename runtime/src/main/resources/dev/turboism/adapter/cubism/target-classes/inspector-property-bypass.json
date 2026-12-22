@@ -1,26 +1,9 @@
 {
   "format": "turboism.host-table/v2",
   "schemaVersion": 2,
-  "default": [
-    "com/live2d/cubism/doc/model/CModelSource",
-    "com/live2d/cubism/doc/model/drawable/artMesh/CArtMesh",
-    "com/live2d/cubism/doc/model/parts/CPart",
-    "com/live2d/cubism/view/palette/inspector/editPalette/ArtMesh_wrapperForInspector",
-    "com/live2d/cubism/view/palette/inspector/editPalette/Parts_wrapperForInspector"
-  ],
+  "default": [ "com/live2d/cubism/doc/model/CModelSource", "com/live2d/cubism/doc/model/drawable/artMesh/CArtMesh", "com/live2d/cubism/doc/model/parts/CPart", "com/live2d/cubism/view/palette/inspector/editPalette/ArtMesh_wrapperForInspector", "com/live2d/cubism/view/palette/inspector/editPalette/Parts_wrapperForInspector" ],
   "overrides": {
-    "5.3.00..5.3.05": [
-      "com/live2d/cubism/doc/model/CModelSource",
-      "com/live2d/cubism/doc/model/alias/CAlias",
-      "com/live2d/cubism/doc/model/drawable/artMesh/CArtMesh",
-      "com/live2d/cubism/doc/model/parts/CPart",
-      "com/live2d/cubism/view/palette/inspector/editPalette/Alias_wrapperForInspector$DrawingSetting",
-      "com/live2d/cubism/view/palette/inspector/editPalette/Alias_wrapperForInspector$DrawingSetting$alphaComposition$1",
-      "com/live2d/cubism/view/palette/inspector/editPalette/ArtMesh_wrapperForInspector",
-      "com/live2d/cubism/view/palette/inspector/editPalette/ArtMesh_wrapperForInspector$alphaComposition$1",
-      "com/live2d/cubism/view/palette/inspector/editPalette/Parts_wrapperForInspector",
-      "com/live2d/cubism/view/palette/inspector/editPalette/Parts_wrapperForInspector$alphaComposition$1"
-    ]
+    "5.3.00..5.3.05": [ "com/live2d/cubism/doc/model/CModelSource", "com/live2d/cubism/doc/model/alias/CAlias", "com/live2d/cubism/doc/model/drawable/artMesh/CArtMesh", "com/live2d/cubism/doc/model/parts/CPart", "com/live2d/cubism/view/palette/inspector/editPalette/Alias_wrapperForInspector$DrawingSetting", "com/live2d/cubism/view/palette/inspector/editPalette/Alias_wrapperForInspector$DrawingSetting$alphaComposition$1", "com/live2d/cubism/view/palette/inspector/editPalette/ArtMesh_wrapperForInspector", "com/live2d/cubism/view/palette/inspector/editPalette/ArtMesh_wrapperForInspector$alphaComposition$1", "com/live2d/cubism/view/palette/inspector/editPalette/Parts_wrapperForInspector", "com/live2d/cubism/view/palette/inspector/editPalette/Parts_wrapperForInspector$alphaComposition$1" ]
   },
   "values": {
     "default": {

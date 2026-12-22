@@ -11,7 +11,6 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-
 import org.gradle.api.GradleException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -49,7 +48,8 @@ class InstallerManifestTest {
                 () -> InstallerManifest.rejectNonAsciiJsonUnicodeEscapes(
                         bytes("{\"id\":\"dev.turboism.plugin.\\u\u0660\u0660\u0666dcp\"}"), "Arabic-Indic fixture"));
 
-        assertEquals("Arabic-Indic fixture: JSON Unicode escape must use ASCII hexadecimal digits", rejected.getMessage());
+        assertEquals(
+                "Arabic-Indic fixture: JSON Unicode escape must use ASCII hexadecimal digits", rejected.getMessage());
     }
 
     @Test
@@ -66,7 +66,8 @@ class InstallerManifestTest {
     void rejectsATruncatedEscape() {
         GradleException rejected = assertThrows(
                 GradleException.class,
-                () -> InstallerManifest.rejectNonAsciiJsonUnicodeEscapes(bytes("{\"id\":\"a\\u006"), "truncated fixture"));
+                () -> InstallerManifest.rejectNonAsciiJsonUnicodeEscapes(
+                        bytes("{\"id\":\"a\\u006"), "truncated fixture"));
 
         assertEquals("truncated fixture: truncated JSON Unicode escape", rejected.getMessage());
     }
@@ -110,7 +111,8 @@ class InstallerManifestTest {
     void rejectsAMissingManifest() {
         GradleException rejected = assertThrows(
                 GradleException.class,
-                () -> InstallerManifest.parseReleasePluginManifest(root.resolve("absent.txt").toFile(), Set.of()));
+                () -> InstallerManifest.parseReleasePluginManifest(
+                        root.resolve("absent.txt").toFile(), Set.of()));
 
         assertTrue(rejected.getMessage().startsWith("release-plugins.txt missing: "), rejected.getMessage());
     }
@@ -158,8 +160,7 @@ class InstallerManifestTest {
 
     private String parseFailure(Path manifest) {
         GradleException rejected = assertThrows(
-                GradleException.class,
-                () -> InstallerManifest.parseReleasePluginManifest(manifest.toFile(), Set.of()));
+                GradleException.class, () -> InstallerManifest.parseReleasePluginManifest(manifest.toFile(), Set.of()));
         return rejected.getMessage();
     }
 

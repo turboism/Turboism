@@ -5,66 +5,45 @@
   "name": "Physics Settings Enhancer",
   "version": "0.68.4",
   "description": "Adds a native-parameter overview above the Physics Simulator parameter list, Physics Settings group select-all, reopen retention and preview GIF recording.",
-  "entrypoints": [
-    "dev.turboism.plugin.physicseditor.PhysicsEditorPlugin"
-  ],
+  "entrypoints": [ "dev.turboism.plugin.physicseditor.PhysicsEditorPlugin" ],
   "turboismApi": "[0.70.0,)",
-  "authors": [
-    {
-      "name": "Turboism Contributors"
-    }
-  ],
+  "authors": [ {
+    "name": "Turboism Contributors"
+  } ],
   "license": "Project License",
   "website": "https://turboism.dev",
-  "resources": [
-    "icons/"
-  ],
+  "resources": [ "icons/" ],
   "i18n": {
     "baseName": "META-INF/turboism/i18n/messages",
-    "locales": [
-      "en",
-      "ja",
-      "ko",
-      "zh-Hans",
-      "zh-Hant"
-    ]
+    "locales": [ "en", "ja", "ko", "zh-Hans", "zh-Hant" ]
   },
-  "dependencies": [],
-  "permissions": [
-    {
-      "id": "turboism.action.register",
-      "scope": "application",
-      "reason": "Register GIF recording, pause, stop, and discard actions with configurable shortcuts."
-    },
-    {
-      "id": "turboism.cubism.model.write",
-      "scope": "application",
-      "reason": "Atomically enables or disables Physics Settings groups through the verified Editor transaction path."
-    },
-    {
-      "id": "turboism.file.read",
-      "scope": "application",
-      "reason": "Checks the remembered GIF export directory and the exported file size."
-    },
-    {
-      "id": "turboism.file.write",
-      "scope": "application",
-      "reason": "Writes the recording, its temporary encoder output and the GIF the user exports."
-    },
-    {
-      "id": "turboism.ui.viewport.read",
-      "scope": "application",
-      "reason": "Reads the focused preview surface so the GIF recording strip can follow it and capture frames."
-    },
-    {
-      "id": "turboism.process.run",
-      "scope": "application",
-      "reason": "Runs the user-supplied Gifsicle executable to optimize an exported GIF to the requested size."
-    }
-  ],
-  "capabilities": [
-    "cubism.preview.capture"
-  ],
+  "dependencies": [ ],
+  "permissions": [ {
+    "id": "turboism.action.register",
+    "scope": "application",
+    "reason": "Register GIF recording, pause, stop, and discard actions with configurable shortcuts."
+  }, {
+    "id": "turboism.cubism.model.write",
+    "scope": "application",
+    "reason": "Atomically enables or disables Physics Settings groups through the verified Editor transaction path."
+  }, {
+    "id": "turboism.file.read",
+    "scope": "application",
+    "reason": "Checks the remembered GIF export directory and the exported file size."
+  }, {
+    "id": "turboism.file.write",
+    "scope": "application",
+    "reason": "Writes the recording, its temporary encoder output and the GIF the user exports."
+  }, {
+    "id": "turboism.ui.viewport.read",
+    "scope": "application",
+    "reason": "Reads the focused preview surface so the GIF recording strip can follow it and capture frames."
+  }, {
+    "id": "turboism.process.run",
+    "scope": "application",
+    "reason": "Runs the user-supplied Gifsicle executable to optimize an exported GIF to the requested size."
+  } ],
+  "capabilities": [ "cubism.preview.capture" ],
   "environment": {
     "requiresCubism": true,
     "ui": "swing"
@@ -72,10 +51,6 @@
   "lifecycle": {
     "hotReload": true
   },
-  "tags": [
-    "physics",
-    "editing",
-    "simulation"
-  ],
+  "tags": [ "physics", "editing", "simulation" ],
   "category": "modeling"
 }

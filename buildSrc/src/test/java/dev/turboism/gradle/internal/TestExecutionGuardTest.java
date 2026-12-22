@@ -9,7 +9,6 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-
 import org.gradle.api.GradleException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -44,12 +43,10 @@ class TestExecutionGuardTest {
 
         GradleException failure = assertThrows(
                 GradleException.class,
-                () -> TestExecutionGuard.inspect(
-                        ":runtime:test", results, skipAllowlist, zeroExecutedAllowlist));
+                () -> TestExecutionGuard.inspect(":runtime:test", results, skipAllowlist, zeroExecutedAllowlist));
 
         assertTrue(
-                failure.getMessage().contains("executed 0 tests"),
-                () -> "unexpected message: " + failure.getMessage());
+                failure.getMessage().contains("executed 0 tests"), () -> "unexpected message: " + failure.getMessage());
         assertTrue(
                 failure.getMessage().contains("zero-executed-allowlist.txt"),
                 () -> "the failure must name the allowlist to register: " + failure.getMessage());
@@ -63,8 +60,7 @@ class TestExecutionGuardTest {
 
         assertThrows(
                 GradleException.class,
-                () -> TestExecutionGuard.inspect(
-                        ":runtime:test", results, skipAllowlist, zeroExecutedAllowlist));
+                () -> TestExecutionGuard.inspect(":runtime:test", results, skipAllowlist, zeroExecutedAllowlist));
     }
 
     @Test
@@ -74,8 +70,8 @@ class TestExecutionGuardTest {
         Path zeroExecutedAllowlist =
                 writeFile("zero-executed-allowlist.txt", ":runtime:test # fixtures are gitignored locally\n");
 
-        TestExecutionGuard.Summary summary = TestExecutionGuard.inspect(
-                ":runtime:test", results, skipAllowlist, zeroExecutedAllowlist);
+        TestExecutionGuard.Summary summary =
+                TestExecutionGuard.inspect(":runtime:test", results, skipAllowlist, zeroExecutedAllowlist);
 
         assertEquals(0, summary.executed());
         assertEquals(2, summary.skipped());
@@ -90,12 +86,10 @@ class TestExecutionGuardTest {
 
         GradleException failure = assertThrows(
                 GradleException.class,
-                () -> TestExecutionGuard.inspect(
-                        ":runtime:test", results, skipAllowlist, zeroExecutedAllowlist));
+                () -> TestExecutionGuard.inspect(":runtime:test", results, skipAllowlist, zeroExecutedAllowlist));
 
         assertTrue(
-                failure.getMessage().contains("without a reason"),
-                () -> "unexpected message: " + failure.getMessage());
+                failure.getMessage().contains("without a reason"), () -> "unexpected message: " + failure.getMessage());
     }
 
     @Test
@@ -104,8 +98,8 @@ class TestExecutionGuardTest {
         Path skipAllowlist = writeFile("skip-allowlist.txt", SKIP_ALLOWLIST);
         Path zeroExecutedAllowlist = writeFile("zero-executed-allowlist.txt", "");
 
-        TestExecutionGuard.Summary summary = TestExecutionGuard.inspect(
-                ":runtime:test", results, skipAllowlist, zeroExecutedAllowlist);
+        TestExecutionGuard.Summary summary =
+                TestExecutionGuard.inspect(":runtime:test", results, skipAllowlist, zeroExecutedAllowlist);
 
         assertEquals(2, summary.executed());
         assertEquals(1, summary.skipped());
@@ -121,12 +115,10 @@ class TestExecutionGuardTest {
 
         GradleException failure = assertThrows(
                 GradleException.class,
-                () -> TestExecutionGuard.inspect(
-                        ":runtime:test", results, skipAllowlist, zeroExecutedAllowlist));
+                () -> TestExecutionGuard.inspect(":runtime:test", results, skipAllowlist, zeroExecutedAllowlist));
 
         assertTrue(
-                failure.getMessage().contains("not registered"),
-                () -> "unexpected message: " + failure.getMessage());
+                failure.getMessage().contains("not registered"), () -> "unexpected message: " + failure.getMessage());
     }
 
     @Test
@@ -136,8 +128,8 @@ class TestExecutionGuardTest {
         Path zeroExecutedAllowlist =
                 writeFile("zero-executed-allowlist.txt", ":runtime:test # registered for this fixture\n");
 
-        TestExecutionGuard.Summary summary = TestExecutionGuard.inspect(
-                ":runtime:test", results, skipAllowlist, zeroExecutedAllowlist);
+        TestExecutionGuard.Summary summary =
+                TestExecutionGuard.inspect(":runtime:test", results, skipAllowlist, zeroExecutedAllowlist);
 
         assertEquals(2, summary.skipped());
         assertTrue(summary.sanctionedZeroExecution());
@@ -153,11 +145,19 @@ class TestExecutionGuardTest {
     private void writeResults(String className, int total, int skipped) throws IOException {
         StringBuilder xml = new StringBuilder();
         xml.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
-        xml.append("<testsuite name=\"").append(className).append("\" tests=\"").append(total).append("\" skipped=\"")
-                .append(skipped).append("\">\n");
+        xml.append("<testsuite name=\"")
+                .append(className)
+                .append("\" tests=\"")
+                .append(total)
+                .append("\" skipped=\"")
+                .append(skipped)
+                .append("\">\n");
         for (int index = 0; index < total; index++) {
-            xml.append("  <testcase name=\"case").append(index).append("()\" classname=\"")
-                    .append(className).append("\"");
+            xml.append("  <testcase name=\"case")
+                    .append(index)
+                    .append("()\" classname=\"")
+                    .append(className)
+                    .append("\"");
             if (index < skipped) {
                 xml.append("><skipped/></testcase>\n");
             } else {

@@ -90,7 +90,8 @@ final class ContourTracer {
             if (absArea < minAreaPx) {
                 continue;
             }
-            // In pixel (+Y down) coordinates, clockwise boundary trace around interior pixels yields positive shoelace area.
+            // In pixel (+Y down) coordinates, clockwise boundary trace around interior pixels yields positive shoelace
+            // area.
             final boolean isHole = signed < 0.0;
             rings.add(new TracedRing(isHole, absArea, simplified));
         }
@@ -187,9 +188,8 @@ final class ContourTracer {
                 final int segments = Math.max(2, (int) Math.ceil(len / maxSpacingPx));
                 for (int s = 1; s < segments; s++) {
                     final double t = (double) s / segments;
-                    subdivided.add(new Point2(
-                            (float) (a.x() + (b.x() - a.x()) * t),
-                            (float) (a.y() + (b.y() - a.y()) * t)));
+                    subdivided.add(
+                            new Point2((float) (a.x() + (b.x() - a.x()) * t), (float) (a.y() + (b.y() - a.y()) * t)));
                 }
             }
         }
@@ -220,9 +220,7 @@ final class ContourTracer {
                 final int segments = Math.max(2, (int) Math.ceil(len / localTarget));
                 for (int s = 1; s < segments; s++) {
                     final double t = (double) s / segments;
-                    out.add(new Point2(
-                            (float) (a.x() + (b.x() - a.x()) * t),
-                            (float) (a.y() + (b.y() - a.y()) * t)));
+                    out.add(new Point2((float) (a.x() + (b.x() - a.x()) * t), (float) (a.y() + (b.y() - a.y()) * t)));
                 }
             }
         }
@@ -486,7 +484,8 @@ final class ContourTracer {
         double maxDist = -1.0;
         int maxIdx = 0;
         for (int i = 1; i < n - 1; i++) {
-            final double dist = pointToSegmentDistance(points.get(i).x(), points.get(i).y(), start, end);
+            final double dist =
+                    pointToSegmentDistance(points.get(i).x(), points.get(i).y(), start, end);
             if (dist > maxDist) {
                 maxDist = dist;
                 maxIdx = i;
@@ -558,7 +557,8 @@ final class ContourTracer {
             }
             boolean conflicts = false;
             for (final int[] existing : accepted) {
-                if (segmentsConflict(u, v, pu, pv, existing[0], existing[1], vertices.get(existing[0]), vertices.get(existing[1]))) {
+                if (segmentsConflict(
+                        u, v, pu, pv, existing[0], existing[1], vertices.get(existing[0]), vertices.get(existing[1]))) {
                     conflicts = true;
                     break;
                 }

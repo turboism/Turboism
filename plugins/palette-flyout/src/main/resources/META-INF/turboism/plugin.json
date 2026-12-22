@@ -5,86 +5,61 @@
   "name": "Sidebar Panels",
   "version": "0.68.14",
   "description": "Adds Photoshop-style vertical-strip flyout toggles for native Cubism palettes and custom Turboism tabs, sharing one reusable flyout window with real-time live content.",
-  "entrypoints": [
-    "dev.turboism.plugin.paletteflyout.PaletteFlyoutPlugin"
-  ],
+  "entrypoints": [ "dev.turboism.plugin.paletteflyout.PaletteFlyoutPlugin" ],
   "turboismApi": "[0.70.11,)",
-  "authors": [
-    {
-      "name": "Turboism Contributors"
-    }
-  ],
+  "authors": [ {
+    "name": "Turboism Contributors"
+  } ],
   "license": "Project License",
   "website": "https://turboism.dev",
-  "resources": [
-    "icons/"
-  ],
+  "resources": [ "icons/" ],
   "i18n": {
     "baseName": "META-INF/turboism/i18n/messages",
-    "locales": [
-      "en",
-      "ja",
-      "ko",
-      "zh-Hans",
-      "zh-Hant"
-    ]
+    "locales": [ "en", "ja", "ko", "zh-Hans", "zh-Hant" ]
   },
-  "dependencies": [],
-  "permissions": [
-    {
-      "id": "turboism.event.subscribe",
-      "scope": "application",
-      "reason": "Refresh sidebar buttons on editor startup, plugin changes, and document changes."
-    },
-    {
-      "id": "turboism.ui.panel.contribute",
-      "scope": "application",
-      "reason": "Discover live workspace palette tabs and borrow them into the shared vertical-toolbar flyout."
-    },
-    {
-      "id": "turboism.ui.toolbar.main.contribute",
-      "scope": "application",
-      "reason": "Attach palette flyout icon buttons to the vertical tool strip."
-    },
-    {
-      "id": "turboism.action.register",
-      "scope": "application",
-      "reason": "Register per-palette toggle actions for the vertical tool-strip buttons."
-    },
-    {
-      "id": "turboism.config.plugin.read",
-      "scope": "application",
-      "reason": "Reads persisted per-panel visibility preferences for the right sidebar."
-    },
-    {
-      "id": "turboism.config.plugin.write",
-      "scope": "application",
-      "reason": "Saves per-panel visibility preferences for the right sidebar."
-    },
-    {
-      "id": "turboism.ui.settings.contribute",
-      "scope": "application",
-      "reason": "Contributes per-panel visibility toggles in Plugin Settings."
-    },
-    {
-      "id": "turboism.plugin.lifecycle.observe",
-      "scope": "application",
-      "reason": "Reconciles sidebar buttons immediately when other plugins load or unload custom panels."
-    },
-    {
-      "id": "turboism.cubism.project.read",
-      "scope": "application",
-      "reason": "Reconciles sidebar buttons when workspace documents open or switch."
-    },
-    {
-      "id": "turboism.cubism.model.observe",
-      "scope": "application",
-      "reason": "Reconciles sidebar buttons once Cubism Editor finishes initializing native palettes."
-    }
-  ],
-  "capabilities": [
-    "ui.embedded-panel.contribute"
-  ],
+  "dependencies": [ ],
+  "permissions": [ {
+    "id": "turboism.event.subscribe",
+    "scope": "application",
+    "reason": "Refresh sidebar buttons on editor startup, plugin changes, and document changes."
+  }, {
+    "id": "turboism.ui.panel.contribute",
+    "scope": "application",
+    "reason": "Discover live workspace palette tabs and borrow them into the shared vertical-toolbar flyout."
+  }, {
+    "id": "turboism.ui.toolbar.main.contribute",
+    "scope": "application",
+    "reason": "Attach palette flyout icon buttons to the vertical tool strip."
+  }, {
+    "id": "turboism.action.register",
+    "scope": "application",
+    "reason": "Register per-palette toggle actions for the vertical tool-strip buttons."
+  }, {
+    "id": "turboism.config.plugin.read",
+    "scope": "application",
+    "reason": "Reads persisted per-panel visibility preferences for the right sidebar."
+  }, {
+    "id": "turboism.config.plugin.write",
+    "scope": "application",
+    "reason": "Saves per-panel visibility preferences for the right sidebar."
+  }, {
+    "id": "turboism.ui.settings.contribute",
+    "scope": "application",
+    "reason": "Contributes per-panel visibility toggles in Plugin Settings."
+  }, {
+    "id": "turboism.plugin.lifecycle.observe",
+    "scope": "application",
+    "reason": "Reconciles sidebar buttons immediately when other plugins load or unload custom panels."
+  }, {
+    "id": "turboism.cubism.project.read",
+    "scope": "application",
+    "reason": "Reconciles sidebar buttons when workspace documents open or switch."
+  }, {
+    "id": "turboism.cubism.model.observe",
+    "scope": "application",
+    "reason": "Reconciles sidebar buttons once Cubism Editor finishes initializing native palettes."
+  } ],
+  "capabilities": [ "ui.embedded-panel.contribute" ],
   "environment": {
     "requiresCubism": false,
     "ui": "embedded"
@@ -92,11 +67,6 @@
   "lifecycle": {
     "hotReload": true
   },
-  "tags": [
-    "palette",
-    "flyout",
-    "workflow",
-    "floating-window"
-  ],
+  "tags": [ "palette", "flyout", "workflow", "floating-window" ],
   "category": "workflow"
 }

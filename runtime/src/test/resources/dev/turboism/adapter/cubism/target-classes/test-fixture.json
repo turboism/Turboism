@@ -1,9 +1,4 @@
 {
-  "5.2.03": [
-    "com/example/ClassA",
-    "com/example/ClassB"
-  ],
-  "5.3.02": [
-    "com/example/ClassA"
-  ]
+  "5.2.03": [ "com/example/ClassA", "com/example/ClassB" ],
+  "5.3.02": [ "com/example/ClassA" ]
 }

@@ -5,84 +5,57 @@
   "name": "History Panel Plugin",
   "version": "0.68.8",
   "description": "Photoshop-style history pane projecting the active document's native Undo history with snapshot-bound Undo/Redo navigation.",
-  "entrypoints": [
-    "dev.turboism.plugin.historypanel.HistoryPanelPlugin"
-  ],
+  "entrypoints": [ "dev.turboism.plugin.historypanel.HistoryPanelPlugin" ],
   "turboismApi": "[0.70.4,)",
-  "authors": [
-    {
-      "name": "Turboism Contributors"
-    }
-  ],
+  "authors": [ {
+    "name": "Turboism Contributors"
+  } ],
   "license": "Project License",
   "website": "https://turboism.dev",
-  "resources": [
-    "icons/"
-  ],
+  "resources": [ "icons/" ],
   "i18n": {
     "baseName": "META-INF/turboism/i18n/messages",
-    "locales": [
-      "en",
-      "ja",
-      "ko",
-      "zh-Hans",
-      "zh-Hant"
-    ]
+    "locales": [ "en", "ja", "ko", "zh-Hans", "zh-Hant" ]
   },
-  "dependencies": [],
-  "permissions": [
-    {
-      "id": "turboism.cubism.model.read",
-      "scope": "application",
-      "reason": "Read the active document's native Undo history snapshot for the pane."
-    },
-    {
-      "id": "turboism.cubism.model.write",
-      "scope": "application",
-      "reason": "Move the native Undo cursor when the user clicks a history entry (PS-style jump)."
-    },
-    {
-      "id": "turboism.ui.panel.contribute",
-      "scope": "application",
-      "reason": "Contribute the History embedded dock panel."
-    },
-    {
-      "id": "turboism.ui.toolbar.main.contribute",
-      "scope": "application",
-      "reason": "Attach the vertical History tool-strip button to the Cubism main frame."
-    },
-    {
-      "id": "turboism.ui.status.notify",
-      "scope": "application",
-      "reason": "Notify history snapshot availability and move attempts."
-    },
-    {
-      "id": "turboism.action.register",
-      "scope": "application",
-      "reason": "Register history entry move actions for the panel."
-    },
-    {
-      "id": "turboism.event.subscribe",
-      "scope": "application",
-      "reason": "Subscribes to history and selection lifecycle events so the pane refreshes on change instead of polling."
-    },
-    {
-      "id": "turboism.cubism.model.observe",
-      "scope": "application",
-      "reason": "Receives history and selection lifecycle event states for the open pane."
-    },
-    {
-      "id": "turboism.cubism.selection.observe",
-      "scope": "application",
-      "reason": "Refreshes the history pane when the active document or selection changed."
-    }
-  ],
-  "capabilities": [
-    "cubism.editor-history.read",
-    "cubism.editor-history.move",
-    "ui.embedded-panel.contribute",
-    "ui.status.notify"
-  ],
+  "dependencies": [ ],
+  "permissions": [ {
+    "id": "turboism.cubism.model.read",
+    "scope": "application",
+    "reason": "Read the active document's native Undo history snapshot for the pane."
+  }, {
+    "id": "turboism.cubism.model.write",
+    "scope": "application",
+    "reason": "Move the native Undo cursor when the user clicks a history entry (PS-style jump)."
+  }, {
+    "id": "turboism.ui.panel.contribute",
+    "scope": "application",
+    "reason": "Contribute the History embedded dock panel."
+  }, {
+    "id": "turboism.ui.toolbar.main.contribute",
+    "scope": "application",
+    "reason": "Attach the vertical History tool-strip button to the Cubism main frame."
+  }, {
+    "id": "turboism.ui.status.notify",
+    "scope": "application",
+    "reason": "Notify history snapshot availability and move attempts."
+  }, {
+    "id": "turboism.action.register",
+    "scope": "application",
+    "reason": "Register history entry move actions for the panel."
+  }, {
+    "id": "turboism.event.subscribe",
+    "scope": "application",
+    "reason": "Subscribes to history and selection lifecycle events so the pane refreshes on change instead of polling."
+  }, {
+    "id": "turboism.cubism.model.observe",
+    "scope": "application",
+    "reason": "Receives history and selection lifecycle event states for the open pane."
+  }, {
+    "id": "turboism.cubism.selection.observe",
+    "scope": "application",
+    "reason": "Refreshes the history pane when the active document or selection changed."
+  } ],
+  "capabilities": [ "cubism.editor-history.read", "cubism.editor-history.move", "ui.embedded-panel.contribute", "ui.status.notify" ],
   "environment": {
     "requiresCubism": false,
     "ui": "embedded"
@@ -90,10 +63,6 @@
   "lifecycle": {
     "hotReload": true
   },
-  "tags": [
-    "history",
-    "navigation",
-    "floating-window"
-  ],
+  "tags": [ "history", "navigation", "floating-window" ],
   "category": "workflow"
 }

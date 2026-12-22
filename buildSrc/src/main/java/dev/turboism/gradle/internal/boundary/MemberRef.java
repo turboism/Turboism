@@ -9,5 +9,4 @@ package dev.turboism.gradle.internal.boundary;
  * permission rules are keyed to it, and no resolution or class loading happens anywhere in the
  * audit.
  */
-public record MemberRef(String owner, String name, String descriptor) {
-}
+public record MemberRef(String owner, String name, String descriptor) {}

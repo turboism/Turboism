@@ -1,5 +1,3 @@
 {
-  "default": [
-    "com/example/Shared"
-  ]
+  "default": [ "com/example/Shared" ]
 }

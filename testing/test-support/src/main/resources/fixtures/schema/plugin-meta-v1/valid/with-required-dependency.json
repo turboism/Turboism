@@ -8,17 +8,15 @@
     "plugin": "dev.turboism.plugin.demo.DemoPlugin"
   },
   "turboismApi": "[0.67.0,1.0.0)",
-  "dependencies": [
-    {
-      "id": "dev.turboism.plugin.workspace",
-      "version": "[0.1.0,0.2.0)",
-      "type": "required",
-      "ordering": "before",
-      "reason": "Requires workspace service for project panels."
-    }
-  ],
-  "permissions": [],
-  "capabilities": [],
+  "dependencies": [ {
+    "id": "dev.turboism.plugin.workspace",
+    "version": "[0.1.0,0.2.0)",
+    "type": "required",
+    "ordering": "before",
+    "reason": "Requires workspace service for project panels."
+  } ],
+  "permissions": [ ],
+  "capabilities": [ ],
   "environment": {
     "requiresCubism": false,
     "ui": "none"

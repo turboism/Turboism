@@ -13,8 +13,8 @@
         "budget": 0,
         "safetyMargin": 4,
         "slotGroups": {
-          "rotTransform": [0, 1, 2, 2, 3, 4],
-          "rotHelper": [5, 6, 7]
+          "rotTransform": [ 0, 1, 2, 2, 3, 4 ],
+          "rotHelper": [ 5, 6, 7 ]
         }
       }
     },
@@ -25,7 +25,7 @@
       "scratchSlots": {
         "budget": 3,
         "safetyMargin": 0,
-        "names": ["src", "len", "dst"]
+        "names": [ "src", "len", "dst" ]
       }
     },
     "drawSelectedPoint": {
@@ -35,7 +35,7 @@
       "scratchSlots": {
         "budget": 2,
         "safetyMargin": 0,
-        "names": ["renderer", "buffer"]
+        "names": [ "renderer", "buffer" ]
       }
     },
     "actionListToFloats": {
@@ -45,7 +45,7 @@
       "scratchSlots": {
         "budget": 4,
         "safetyMargin": 0,
-        "names": ["size", "out", "index", "pt"]
+        "names": [ "size", "out", "index", "pt" ]
       }
     },
     "actionLegacyTransform": {
@@ -55,7 +55,7 @@
       "scratchSlots": {
         "budget": 4,
         "safetyMargin": 0,
-        "names": ["src", "out", "len", "index"]
+        "names": [ "src", "out", "len", "index" ]
       }
     },
     "actionOffsetFloats": {
@@ -65,7 +65,7 @@
       "scratchSlots": {
         "budget": 6,
         "safetyMargin": 0,
-        "names": ["src", "len", "out", "dx", "dy", "index"]
+        "names": [ "src", "len", "out", "dx", "dy", "index" ]
       }
     }
   },

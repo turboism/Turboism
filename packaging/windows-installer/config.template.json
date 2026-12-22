@@ -3,7 +3,7 @@
   "schemaVersion": 1,
   "optimizationDefaultsVersion": 2,
   "worktreeId": "turboism-runtime",
-  "pluginDirs": ["plugins"],
+  "pluginDirs": [ "plugins" ],
   "useTextIcon": false,
   "guide": {
     "showOnStartup": true

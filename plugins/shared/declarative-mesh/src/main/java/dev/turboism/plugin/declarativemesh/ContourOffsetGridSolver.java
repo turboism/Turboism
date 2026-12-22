@@ -47,12 +47,7 @@ final class ContourOffsetGridSolver {
      */
     static PolarRadialSolver.PixelMesh solve(final CroppedAlphaContext context, final DeclarativeMeshRecipe recipe) {
         return solveWithField(
-                context,
-                recipe.contourOffsetGrid(),
-                recipe.outerMarginPx(),
-                recipe.maxVertices(),
-                null,
-                List.of());
+                context, recipe.contourOffsetGrid(), recipe.outerMarginPx(), recipe.maxVertices(), null, List.of());
     }
 
     /**
@@ -82,7 +77,9 @@ final class ContourOffsetGridSolver {
 
         // Keep Douglas-Peucker simplification strictly within the anti-clipping margin so raw pixels stay covered.
         final double safeSimplify = outerMarginPx > 0.0
-                ? Math.min(spec.simplifyTolerancePx(), Math.max(MIN_SIMPLIFY_FLOOR_PX, outerMarginPx * SIMPLIFY_MARGIN_CAP_FACTOR))
+                ? Math.min(
+                        spec.simplifyTolerancePx(),
+                        Math.max(MIN_SIMPLIFY_FLOOR_PX, outerMarginPx * SIMPLIFY_MARGIN_CAP_FACTOR))
                 : spec.simplifyTolerancePx();
         final List<ContourTracer.TracedRing> traced =
                 ContourTracer.traceMaskRings(dilated, w, h, safeSimplify, MIN_ISLAND_AREA_PX);
@@ -100,7 +97,8 @@ final class ContourOffsetGridSolver {
 
         for (final ContourTracer.TracedRing ring : traced) {
             final List<Point2> resampled = sizingField != null
-                    ? ContourTracer.resampleClosedRingAdaptive(ring.points(), sizingField, Math.max(2.0, minBoundaryEdge * HALF))
+                    ? ContourTracer.resampleClosedRingAdaptive(
+                            ring.points(), sizingField, Math.max(2.0, minBoundaryEdge * HALF))
                     : ContourTracer.resampleClosedRing(ring.points(), baseBoundarySpacing, minBoundaryEdge);
             if (resampled.size() < 3 || vertices.size() + resampled.size() > maxVertices) {
                 if (outerPolygons.isEmpty() && !ring.hole()) {
@@ -163,15 +161,19 @@ final class ContourOffsetGridSolver {
                     ContourTracer.traceMaskRings(eroded, w, h, Math.max(1.0, safeSimplify), MIN_ISLAND_AREA_PX);
             for (final ContourTracer.TracedRing inset : insetRings) {
                 final List<Point2> sampled = sizingField != null
-                        ? ContourTracer.resampleClosedRingAdaptive(inset.points(), sizingField, Math.max(2.0, baseInteriorSpacing * 0.25))
-                        : ContourTracer.resampleClosedRing(inset.points(), baseInteriorSpacing, baseInteriorSpacing * 0.45);
+                        ? ContourTracer.resampleClosedRingAdaptive(
+                                inset.points(), sizingField, Math.max(2.0, baseInteriorSpacing * 0.25))
+                        : ContourTracer.resampleClosedRing(
+                                inset.points(), baseInteriorSpacing, baseInteriorSpacing * 0.45);
                 for (final Point2 p : sampled) {
                     if (vertices.size() >= maxVertices) {
                         break;
                     }
-                    final double localH = sizingField != null ? sizingField.targetSpacing(p.x(), p.y()) : baseInteriorSpacing;
+                    final double localH =
+                            sizingField != null ? sizingField.targetSpacing(p.x(), p.y()) : baseInteriorSpacing;
                     if (insideDomain(p.x(), p.y(), outerPolygons, holePolygons)
-                            && distanceToRings(p.x(), p.y(), outerPolygons, holePolygons) >= localH * INTERIOR_CLEARANCE_FACTOR * 0.8
+                            && distanceToRings(p.x(), p.y(), outerPolygons, holePolygons)
+                                    >= localH * INTERIOR_CLEARANCE_FACTOR * 0.8
                             && !tooCloseToExisting(p, vertices, localH * INTERIOR_CLEARANCE_FACTOR)) {
                         vertices.add(p);
                     }
@@ -181,14 +183,7 @@ final class ContourOffsetGridSolver {
 
         // Fill remaining interior with deterministic stratified Poisson-disk sites.
         populatePoissonInterior(
-                w,
-                h,
-                outerPolygons,
-                holePolygons,
-                vertices,
-                baseInteriorSpacing,
-                sizingField,
-                maxVertices);
+                w, h, outerPolygons, holePolygons, vertices, baseInteriorSpacing, sizingField, maxVertices);
 
         final List<int[]> safeConstraints = ContourTracer.sanitizeNonCrossingConstraints(vertices, constraints);
 
@@ -203,10 +198,7 @@ final class ContourOffsetGridSolver {
                 spec.poissonRelaxationIterations());
 
         final ConstrainedDelaunay.Result triangulated = ConstrainedDelaunay.triangulate(
-                relaxed,
-                safeConstraints,
-                (x, y) -> insideDomain(x, y, outerPolygons, holePolygons),
-                domainRings);
+                relaxed, safeConstraints, (x, y) -> insideDomain(x, y, outerPolygons, holePolygons), domainRings);
         final List<Integer> filtered = filterTrianglesInsideDomain(
                 triangulated.points(), triangulated.triangleIndices(), outerPolygons, holePolygons);
         if (filtered.isEmpty()) {
@@ -235,8 +227,8 @@ final class ContourOffsetGridSolver {
                 dense.add(a);
             }
             final double len = ContourTracer.distance(a, b);
-            final double localH = Math.max(
-                    minSpacing, spacingFn.targetSpacing((a.x() + b.x()) * HALF, (a.y() + b.y()) * HALF));
+            final double localH =
+                    Math.max(minSpacing, spacingFn.targetSpacing((a.x() + b.x()) * HALF, (a.y() + b.y()) * HALF));
             final int steps = Math.max(1, (int) Math.ceil(len / localH));
             for (int s = 1; s <= steps; s++) {
                 final double t = (double) s / steps;
@@ -330,10 +322,7 @@ final class ContourOffsetGridSolver {
         final int n = current.size();
         for (int iter = 0; iter < iterations; iter++) {
             final ConstrainedDelaunay.Result mesh = ConstrainedDelaunay.triangulate(
-                    current,
-                    constraints,
-                    (x, y) -> insideDomain(x, y, outerPolygons, holePolygons),
-                    domainRings);
+                    current, constraints, (x, y) -> insideDomain(x, y, outerPolygons, holePolygons), domainRings);
             final List<Integer> tris = mesh.triangleIndices();
             if (tris.isEmpty()) {
                 break;

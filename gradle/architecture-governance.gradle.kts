@@ -28,7 +28,8 @@ tasks.register<Exec>("checkArchitectureRules") {
 
 tasks.register<Exec>("checkAxiomaticDesignMatrix") {
     group = "verification"
-    description = "Verifies Axiomatic Design FR/DP matrix schema, evidence paths, inventory alignment, and SCC classification."
+    description =
+        "Verifies Axiomatic Design FR/DP matrix schema, evidence paths, inventory alignment, and SCC classification."
     workingDir(rootDir)
     inputs.files(
         "scripts/dev/axiomatic_design_matrix.py",
@@ -36,7 +37,7 @@ tasks.register<Exec>("checkAxiomaticDesignMatrix") {
         "docs/architecture/design-matrix.json",
         "docs/architecture/AXIOMATIC_DESIGN.md",
         "docs/architecture/dependency-inventory.json",
-        "settings.gradle.kts"
+        "settings.gradle.kts",
     )
     VerificationStamps.apply(this)
     commandLine("python3", "scripts/dev/axiomatic_design_matrix.py", "--check")
