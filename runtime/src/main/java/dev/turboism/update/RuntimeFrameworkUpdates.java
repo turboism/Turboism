@@ -90,11 +90,14 @@ public final class RuntimeFrameworkUpdates implements CoreFrameworkUpdates, Auto
     private static final String TEMP_EPHEMERAL_DIRECTORY = "turboism-self-update-ephemeral";
     private static final String EPHEMERAL_RUN_PREFIX = "run-";
     private static final String TEMP_DIR_PROPERTY = "java.io.tmpdir";
+    private static final int DOWNLOAD_IO_WORKERS = 4;
+    private static final int DOWNLOAD_IO_QUEUE_CAPACITY = 64;
 
     /** Production startup seam: absence of release activation or dedicated keys leaves installation unavailable. */
     public static CoreFrameworkUpdates createConfigured(
             final java.nio.file.Path home, final RuntimeUpdateService discovery, final Consumer<String> diagnostic) {
         java.util.concurrent.ExecutorService worker = null;
+        java.util.concurrent.ExecutorService downloadIo = null;
         java.util.concurrent.ScheduledExecutorService timer = null;
         try {
             final var policy = FrameworkUpdateClientPolicy.bundled();
@@ -116,6 +119,10 @@ public final class RuntimeFrameworkUpdates implements CoreFrameworkUpdates, Auto
             final java.nio.file.Path area = prepareSelfUpdateArea(root);
             sweepStaleEphemeralCaches(area);
             worker = RuntimeThreads.serialLane(RuntimeThreads.daemonThreadsWithFixedName("turboism-framework-update"));
+            downloadIo = RuntimeThreads.fixedLane(
+                    DOWNLOAD_IO_WORKERS,
+                    DOWNLOAD_IO_QUEUE_CAPACITY,
+                    RuntimeThreads.daemonThreads("turboism-framework-update-io"));
             timer = RuntimeThreads.serialTimer(
                     RuntimeThreads.daemonThreadsWithFixedName("turboism-framework-update-timeout"));
             final var verifier = new UpdateManifestVerifier(keys);
@@ -123,7 +130,7 @@ public final class RuntimeFrameworkUpdates implements CoreFrameworkUpdates, Auto
                     area.resolve(RESOURCES_DIRECTORY),
                     policy.source(),
                     verifier,
-                    worker,
+                    downloadIo,
                     timer,
                     installation -> ephemeralFallbackCandidates(area, installation));
             final var coordinator = new FrameworkUpdateCoordinator(
@@ -141,15 +148,18 @@ public final class RuntimeFrameworkUpdates implements CoreFrameworkUpdates, Auto
                 result.diagnosticSink = diagnostic;
             }
             final var ownedWorker = worker;
+            final var ownedDownloadIo = downloadIo;
             final var ownedTimer = timer;
             result.ownedShutdown = () -> {
                 ownedWorker.shutdownNow();
+                ownedDownloadIo.shutdownNow();
                 ownedTimer.shutdownNow();
                 downloader.cleanupEphemeralCaches();
             };
             return result;
         } catch (Exception unavailable) {
             if (worker != null) worker.shutdownNow();
+            if (downloadIo != null) downloadIo.shutdownNow();
             if (timer != null) timer.shutdownNow();
             final String reason = describeFailure(unavailable);
             diagnostic.accept(DIAGNOSTIC_PREFIX + unavailable.getClass().getSimpleName() + ": " + reason);
