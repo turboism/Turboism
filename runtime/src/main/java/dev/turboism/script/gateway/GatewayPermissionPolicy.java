@@ -41,6 +41,7 @@ import dev.turboism.sdk.diagnostics.DiagnosticReport;
 import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.hostread.AsyncHostReadService;
 import dev.turboism.sdk.i18n.PluginLocalization;
+import dev.turboism.sdk.io.BoundedLineReader;
 import dev.turboism.sdk.mcp.McpConnectionService;
 import dev.turboism.sdk.menu.MenuRegistry;
 import dev.turboism.sdk.performance.PerformanceProbeService;
@@ -121,7 +122,8 @@ final class GatewayPermissionPolicy {
             ScriptService.class,
             ScriptRunHandle.class,
             RuntimeSettingsService.class,
-            UiResourceService.class);
+            UiResourceService.class,
+            BoundedLineReader.class);
 
     private static final Set<Class<?>> UNPRIVILEGED_DIRECTORY_SERVICES = Set.of(
             PluginLocalization.class,
