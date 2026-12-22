@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.deferred;
 
+import dev.turboism.adapter.cubism.optimization.shader.NativeShaderUniformBridge;
 import dev.turboism.adapter.cubism.optimization.uniform.DeferredGlErrorReporter;
 import dev.turboism.adapter.cubism.optimization.uniform.UniformLocationHookBridge;
 import dev.turboism.adapter.cubism.optimization.uploadelision.SkippedFrameUploadElisionBridge;
@@ -30,6 +31,7 @@ public final class DeferredGlErrorCheckBridge implements AutoCloseable {
     private final MethodHandle glToContext;
     private final MethodHandle currentContext;
     private final MethodHandle contextCreated;
+    private final MethodHandle contextHandle;
     private final UniformLocationHookBridge.DeferredAccessors deferredAccessors;
     private final Class<?> supportedGlType;
     private final AtomicBoolean deferredActive = new AtomicBoolean();
@@ -67,6 +69,7 @@ public final class DeferredGlErrorCheckBridge implements AutoCloseable {
     public DeferredGlErrorCheckBridge(final ClassLoader loader) throws ReflectiveOperationException {
         this(
                 DeferredGlErrorReporter.resolveFrameContext(loader),
+                DeferredGlErrorReporter.resolveContextHandle(loader),
                 requireDeferredAccessors(loader),
                 Class.forName(HOST_GL_IMPL, false, loader));
     }
@@ -76,11 +79,20 @@ public final class DeferredGlErrorCheckBridge implements AutoCloseable {
             final DeferredGlErrorReporter.FrameContextAccessors frameAccessors,
             final UniformLocationHookBridge.DeferredAccessors deferredAccessors,
             final Class<?> supportedGlType) {
+        this(frameAccessors, null, deferredAccessors, supportedGlType);
+    }
+
+    private DeferredGlErrorCheckBridge(
+            final DeferredGlErrorReporter.FrameContextAccessors frameAccessors,
+            final MethodHandle contextHandle,
+            final UniformLocationHookBridge.DeferredAccessors deferredAccessors,
+            final Class<?> supportedGlType) {
         Objects.requireNonNull(frameAccessors, "frameAccessors");
         this.frameToGl = frameAccessors.frameToGl();
         this.glToContext = frameAccessors.glToContext();
         this.currentContext = frameAccessors.currentContext();
         this.contextCreated = frameAccessors.contextCreated();
+        this.contextHandle = contextHandle;
         this.deferredAccessors = Objects.requireNonNull(deferredAccessors, "deferredAccessors");
         this.supportedGlType = supportedGlType;
         try {
@@ -177,6 +189,16 @@ public final class DeferredGlErrorCheckBridge implements AutoCloseable {
             if (!contextValid) {
                 rejectedFrames++;
                 SkippedFrameUploadElisionBridge.invalidateUploads();
+                NativeShaderUniformBridge.endFrame();
+            } else if (contextHandle != null) {
+                final long handle = (long) contextHandle.invokeExact(context);
+                if (handle != 0L) {
+                    NativeShaderUniformBridge.beginFrame(gl, context, handle);
+                } else {
+                    NativeShaderUniformBridge.endFrame();
+                }
+            } else {
+                NativeShaderUniformBridge.endFrame();
             }
             token = opened;
             frameOwner = Thread.currentThread();
@@ -202,6 +224,7 @@ public final class DeferredGlErrorCheckBridge implements AutoCloseable {
         if (frameOwner != Thread.currentThread() || scope == 0L || scope != token) {
             return;
         }
+        NativeShaderUniformBridge.endFrame();
         deferredActive.set(false);
         if (deferredQueries > 0) {
             try {
@@ -211,7 +234,7 @@ public final class DeferredGlErrorCheckBridge implements AutoCloseable {
                 if (observed != 0) {
                     glErrors++;
                     deferredErrors++;
-                    dev.turboism.adapter.cubism.optimization.shader.NativeShaderUniformBridge.invalidateAll();
+                    NativeShaderUniformBridge.invalidateAll();
                     final Throwable report = DeferredGlErrorReporter.buildReport(
                             deferredAccessors, observed, deferredContext, deferredThrowSite);
                     if (report != null) {
@@ -302,7 +325,7 @@ public final class DeferredGlErrorCheckBridge implements AutoCloseable {
     private void retire() {
         deferredActive.set(false);
         SkippedFrameUploadElisionBridge.invalidateUploads();
-        dev.turboism.adapter.cubism.optimization.shader.NativeShaderUniformBridge.invalidateAll();
+        NativeShaderUniformBridge.invalidateAll();
         frameContextValid = false;
         retired = true;
         failures++;
@@ -310,6 +333,7 @@ public final class DeferredGlErrorCheckBridge implements AutoCloseable {
 
     @Override
     public synchronized void close() {
+        NativeShaderUniformBridge.endFrame();
         deferredActive.set(false);
         SkippedFrameUploadElisionBridge.invalidateUploads();
         closed = true;

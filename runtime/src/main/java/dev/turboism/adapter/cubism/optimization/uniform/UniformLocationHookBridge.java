@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.uniform;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.shader.NativeShaderUniformBridge;
 import dev.turboism.adapter.cubism.optimization.uploadelision.SkippedFrameUploadElisionBridge;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -134,6 +135,7 @@ public final class UniformLocationHookBridge implements AutoCloseable {
 
     private final FrameUniformLocationCache cache = new FrameUniformLocationCache(4096);
     private final MethodHandle frameToGl, glToContext, currentContext, contextShared, contextCreated;
+    private final MethodHandle contextHandle;
     private final DeferredAccessors deferredAccessors;
     private final AtomicBoolean deferredActive = new AtomicBoolean();
     private final Map<String, Object> callbacks = new LinkedHashMap<>();
@@ -181,21 +183,24 @@ public final class UniformLocationHookBridge implements AutoCloseable {
      * @throws ReflectiveOperationException when the required accessor shape is absent
      */
     public UniformLocationHookBridge(ClassLoader loader) throws ReflectiveOperationException {
-        this(accessors(loader), DeferredAccessors.resolve(loader));
+        this(
+                accessors(loader),
+                DeferredGlErrorReporter.resolveContextHandle(loader),
+                DeferredAccessors.resolve(loader));
         supportedGlType = Class.forName("jogamp.opengl.gl4.GL4bcImpl", false, loader);
     }
 
     private UniformLocationHookBridge(MethodHandle[] accessors) {
-        this(accessors, null);
+        this(accessors, null, null);
     }
 
-    private UniformLocationHookBridge(MethodHandle[] accessors, DeferredAccessors deferred) {
-        this(accessors[0], accessors[1], accessors[2], accessors[3], accessors[4], deferred);
+    private UniformLocationHookBridge(MethodHandle[] accessors, MethodHandle handle, DeferredAccessors deferred) {
+        this(accessors[0], accessors[1], accessors[2], accessors[3], accessors[4], handle, deferred);
     }
 
     UniformLocationHookBridge(
             MethodHandle frame, MethodHandle context, MethodHandle current, MethodHandle shared, MethodHandle created) {
-        this(frame, context, current, shared, created, null);
+        this(frame, context, current, shared, created, null, null);
     }
 
     UniformLocationHookBridge(
@@ -205,11 +210,23 @@ public final class UniformLocationHookBridge implements AutoCloseable {
             MethodHandle shared,
             MethodHandle created,
             DeferredAccessors deferred) {
+        this(frame, context, current, shared, created, null, deferred);
+    }
+
+    UniformLocationHookBridge(
+            MethodHandle frame,
+            MethodHandle context,
+            MethodHandle current,
+            MethodHandle shared,
+            MethodHandle created,
+            MethodHandle handle,
+            DeferredAccessors deferred) {
         frameToGl = Objects.requireNonNull(frame, "frame");
         glToContext = Objects.requireNonNull(context, "context");
         currentContext = Objects.requireNonNull(current, "current");
         contextShared = Objects.requireNonNull(shared, "shared");
         contextCreated = Objects.requireNonNull(created, "created");
+        contextHandle = handle;
         deferredAccessors = deferred;
         try {
             MethodHandles.Lookup lookup = MethodHandles.lookup();
@@ -398,7 +415,18 @@ public final class UniformLocationHookBridge implements AutoCloseable {
             if (opened == 0L) {
                 frameContextValid = false;
                 frameSupported = false;
+                NativeShaderUniformBridge.endFrame();
                 return 0L;
+            }
+            if (contextValid && contextHandle != null) {
+                final long handle = (long) contextHandle.invokeExact(context);
+                if (handle != 0L) {
+                    NativeShaderUniformBridge.beginFrame(gl, context, handle);
+                } else {
+                    NativeShaderUniformBridge.endFrame();
+                }
+            } else {
+                NativeShaderUniformBridge.endFrame();
             }
             if (!supported) rejectedFrames++;
             if (shared) sharedFrames++;
@@ -423,6 +451,7 @@ public final class UniformLocationHookBridge implements AutoCloseable {
     /** Releases only the matching render token and its retained host references. */
     public synchronized void end(long scope) {
         if (frameOwner != Thread.currentThread() || scope == 0L || scope != token) return;
+        NativeShaderUniformBridge.endFrame();
         deferredActive.set(false);
         // Deferred error checking: the frame's checkpoints skipped their native
         // queries, so this frame boundary performs the one real glGetError the
@@ -548,6 +577,7 @@ public final class UniformLocationHookBridge implements AutoCloseable {
         if (error != 0) {
             deferredActive.set(false);
             frameContextValid = false;
+            NativeShaderUniformBridge.endFrame();
         }
         if (error != 0
                 || (!deferredMode
@@ -664,7 +694,7 @@ public final class UniformLocationHookBridge implements AutoCloseable {
     public synchronized void invalidate() {
         deferredActive.set(false);
         SkippedFrameUploadElisionBridge.invalidateUploads();
-        dev.turboism.adapter.cubism.optimization.shader.NativeShaderUniformBridge.invalidateAll();
+        NativeShaderUniformBridge.invalidateAll();
         cache.invalidate();
         frameSupported = false;
         frameContextValid = false;
@@ -676,7 +706,7 @@ public final class UniformLocationHookBridge implements AutoCloseable {
     public synchronized void retire() {
         deferredActive.set(false);
         SkippedFrameUploadElisionBridge.invalidateUploads();
-        dev.turboism.adapter.cubism.optimization.shader.NativeShaderUniformBridge.invalidateAll();
+        NativeShaderUniformBridge.invalidateAll();
         cache.invalidate();
         frameSupported = false;
         frameContextValid = false;
@@ -715,6 +745,7 @@ public final class UniformLocationHookBridge implements AutoCloseable {
 
     @Override
     public synchronized void close() {
+        NativeShaderUniformBridge.endFrame();
         deferredActive.set(false);
         SkippedFrameUploadElisionBridge.invalidateUploads();
         closed = true;

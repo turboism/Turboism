@@ -5,6 +5,14 @@ import static org.junit.jupiter.api.Assertions.*;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -14,30 +22,38 @@ final class NativeShaderUniformBridgeTest {
     private static final int ALLOCATION_SAMPLE_PASSES = 10;
 
     public static final class Context {
-        static Context current;
-        long handle = 1;
-        boolean created = true;
+        static volatile Context current;
+        static final AtomicInteger CURRENT_CALLS = new AtomicInteger();
+        volatile long handle = 1;
+        volatile boolean created = true;
+        final AtomicInteger handleCalls = new AtomicInteger();
+        final AtomicInteger createdCalls = new AtomicInteger();
 
         public long getHandle() {
+            handleCalls.incrementAndGet();
             return handle;
         }
 
         public boolean isCreated() {
+            createdCalls.incrementAndGet();
             return created;
         }
 
         public static Context getCurrent() {
+            CURRENT_CALLS.incrementAndGet();
             return current;
         }
     }
 
     public static final class Gl {
-        Context context = new Context();
+        volatile Context context = new Context();
         int calls;
-        int epoch;
+        volatile int epoch;
         RuntimeException failure;
+        final AtomicInteger getContextCalls = new AtomicInteger();
 
         public Context getContext() {
+            getContextCalls.incrementAndGet();
             return context;
         }
 
@@ -49,22 +65,32 @@ final class NativeShaderUniformBridgeTest {
     }
 
     public static final class Shader {
-        int program = 3;
+        volatile int program = 3;
         HashMap<String, Object> uniforms = new HashMap<>(Map.of("active", 1));
+        final AtomicInteger programIdCalls = new AtomicInteger();
+        final AtomicInteger uniformMapCalls = new AtomicInteger();
 
         public int getGlProgramID() {
+            programIdCalls.incrementAndGet();
             return program;
         }
 
         public HashMap<String, Object> getUniformMap() {
+            uniformMapCalls.incrementAndGet();
             return uniforms;
         }
     }
 
     @BeforeEach
     void enabled() {
+        NativeShaderUniformBridge.endFrame();
         NativeShaderUniformBridge.enabled(true);
         Context.current = null;
+    }
+
+    @AfterEach
+    void cleanupFrame() {
+        NativeShaderUniformBridge.endFrame();
     }
 
     @Test
@@ -356,6 +382,221 @@ final class NativeShaderUniformBridgeTest {
                 0L,
                 observedMin,
                 () -> "cached use program label lookup must allocate zero bytes (minAllocated=" + observedMin + ")");
+    }
+
+    @Test
+    void inFrameWarmHitsElideReflectiveContextValidation() {
+        final Gl gl = new Gl();
+        final Shader shader = new Shader();
+        Context.current = gl.context;
+        final float[] projection = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+        final float[] projectionUpdated = {2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+
+        // Warm uniform and camera matrix outside frame.
+        assertEquals(306, NativeShaderUniformBridge.lookup(gl, 3, "active", shader));
+        NativeShaderUniformBridge.recordCameraMatrix(
+                gl, 3, shader, NativeShaderUniformBridge.MATRIX_KIND_PROJECTION, 5, projection);
+
+        NativeShaderUniformBridge.beginFrame(gl, gl.context, gl.context.handle);
+        try {
+            final int glCtxBefore = gl.getContextCalls.get();
+            final int handleBefore = gl.context.handleCalls.get();
+            final int createdBefore = gl.context.createdCalls.get();
+            final int currentBefore = Context.CURRENT_CALLS.get();
+            final int programBefore = shader.programIdCalls.get();
+            final int mapBefore = shader.uniformMapCalls.get();
+            final int nativeCallsBefore = gl.calls;
+
+            for (int i = 0; i < 32; i++) {
+                assertEquals(306, NativeShaderUniformBridge.lookup(gl, 3, "active", shader));
+                assertFalse(NativeShaderUniformBridge.shouldUploadCameraMatrix(
+                        gl, 3, shader, NativeShaderUniformBridge.MATRIX_KIND_PROJECTION, 5, projection));
+            }
+            // Updating matrix on an already-warm shader in-frame also avoids reflective validation.
+            assertTrue(NativeShaderUniformBridge.shouldUploadCameraMatrix(
+                    gl, 3, shader, NativeShaderUniformBridge.MATRIX_KIND_PROJECTION, 5, projectionUpdated));
+            NativeShaderUniformBridge.recordCameraMatrix(
+                    gl, 3, shader, NativeShaderUniformBridge.MATRIX_KIND_PROJECTION, 5, projectionUpdated);
+            assertFalse(NativeShaderUniformBridge.shouldUploadCameraMatrix(
+                    gl, 3, shader, NativeShaderUniformBridge.MATRIX_KIND_PROJECTION, 5, projectionUpdated));
+
+            assertEquals(nativeCallsBefore, gl.calls);
+            assertEquals(glCtxBefore, gl.getContextCalls.get());
+            assertEquals(handleBefore, gl.context.handleCalls.get());
+            assertEquals(createdBefore, gl.context.createdCalls.get());
+            assertEquals(currentBefore, Context.CURRENT_CALLS.get());
+            assertEquals(programBefore, shader.programIdCalls.get());
+            assertEquals(mapBefore, shader.uniformMapCalls.get());
+        } finally {
+            NativeShaderUniformBridge.endFrame();
+        }
+    }
+
+    @Test
+    void frameEndGlMismatchInvalidateAllAndThreadSwitchFallBackToFullValidation() throws Exception {
+        final Gl gl1 = new Gl();
+        final Gl gl2 = new Gl();
+        final Shader shader = new Shader();
+        Context.current = gl1.context;
+
+        assertEquals(306, NativeShaderUniformBridge.lookup(gl1, 3, "active", shader));
+
+        // 1. Mid-frame GL mismatch falls back to full validation.
+        NativeShaderUniformBridge.beginFrame(gl1, gl1.context, gl1.context.handle);
+        try {
+            final int gl2CtxBefore = gl2.getContextCalls.get();
+            // gl2 has a different context that is not current -> must fall back to official query.
+            assertEquals(306, NativeShaderUniformBridge.lookup(gl2, 3, "active", shader));
+            assertTrue(gl2.getContextCalls.get() > gl2CtxBefore);
+            assertEquals(1, gl2.calls);
+
+            // 2. Different thread while frame is active on main thread must run full validation.
+            final ExecutorService worker = Executors.newSingleThreadExecutor();
+            try {
+                final int gl1CtxBeforeWorker = gl1.getContextCalls.get();
+                final int workerResult = worker.submit(() -> NativeShaderUniformBridge.lookup(gl1, 3, "active", shader))
+                        .get(5, TimeUnit.SECONDS);
+                assertEquals(306, workerResult);
+                assertTrue(gl1.getContextCalls.get() > gl1CtxBeforeWorker);
+            } finally {
+                worker.shutdownNow();
+            }
+
+            // 3. invalidateAll() inside active frame clears the frame scope so later draws re-validate.
+            gl1.epoch = 1000;
+            NativeShaderUniformBridge.invalidateAll();
+            assertEquals(1306, NativeShaderUniformBridge.lookup(gl1, 3, "active", shader));
+            // Even after re-warming the shader, the cleared frame scope must keep validating until next beginFrame().
+            final int gl1CtxAfterInvalidate = gl1.getContextCalls.get();
+            assertEquals(1306, NativeShaderUniformBridge.lookup(gl1, 3, "active", shader));
+            assertTrue(gl1.getContextCalls.get() > gl1CtxAfterInvalidate);
+        } finally {
+            NativeShaderUniformBridge.endFrame();
+        }
+
+        // 4. After endFrame(), context invalidity is detected immediately on the next call.
+        NativeShaderUniformBridge.beginFrame(gl1, gl1.context, gl1.context.handle);
+        NativeShaderUniformBridge.endFrame();
+        Context.current = null;
+        final int callsBefore = gl1.calls;
+        assertEquals(1306, NativeShaderUniformBridge.lookup(gl1, 3, "active", shader));
+        assertEquals(callsBefore + 1, gl1.calls);
+    }
+
+    @Test
+    void concurrentInvalidationAndLookupsRemainConsistent() throws Exception {
+        final Gl gl = new Gl();
+        final Shader shaderA = new Shader();
+        final Shader shaderB = new Shader();
+        Context.current = gl.context;
+        final float[] matrixA = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+        final float[] matrixB = {3, 0, 0, 0, 0, 3, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+        final float[] matrixNeverStored = {9, 9, 9, 9, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+
+        final AtomicBoolean running = new AtomicBoolean(true);
+        final CountDownLatch started = new CountDownLatch(3);
+        final ExecutorService pool = Executors.newFixedThreadPool(3);
+        try {
+            final Future<?> reader = pool.submit(() -> {
+                started.countDown();
+                while (running.get()) {
+                    final int locA = NativeShaderUniformBridge.lookup(gl, 3, "active", shaderA);
+                    assertTrue(locA == 306 || locA == 1306, "unexpected location: " + locA);
+                    final int locB = NativeShaderUniformBridge.lookup(gl, 3, "missing", shaderB);
+                    assertEquals(-1, locB);
+                    assertTrue(NativeShaderUniformBridge.shouldUploadCameraMatrix(
+                            gl, 3, shaderA, NativeShaderUniformBridge.MATRIX_KIND_PROJECTION, 5, matrixNeverStored));
+                    NativeShaderUniformBridge.shouldUploadCameraMatrix(
+                            gl, 3, shaderA, NativeShaderUniformBridge.MATRIX_KIND_PROJECTION, 5, matrixA);
+                }
+            });
+            final Future<?> matrixWriter = pool.submit(() -> {
+                started.countDown();
+                boolean toggle = false;
+                while (running.get()) {
+                    toggle = !toggle;
+                    NativeShaderUniformBridge.recordCameraMatrix(
+                            gl,
+                            3,
+                            shaderA,
+                            NativeShaderUniformBridge.MATRIX_KIND_PROJECTION,
+                            5,
+                            toggle ? matrixA : matrixB);
+                }
+            });
+            final Future<?> invalidator = pool.submit(() -> {
+                started.countDown();
+                for (int i = 0; i < 200; i++) {
+                    if ((i & 1) == 0) {
+                        NativeShaderUniformBridge.invalidate(shaderA);
+                    } else {
+                        NativeShaderUniformBridge.invalidateAll();
+                    }
+                    Thread.yield();
+                }
+                running.set(false);
+            });
+            assertTrue(started.await(5, TimeUnit.SECONDS));
+            invalidator.get(10, TimeUnit.SECONDS);
+            reader.get(10, TimeUnit.SECONDS);
+            matrixWriter.get(10, TimeUnit.SECONDS);
+        } finally {
+            running.set(false);
+            pool.shutdownNow();
+        }
+
+        // After concurrent stress, a fresh invalidation + epoch bump must observe the updated native location.
+        gl.epoch = 1000;
+        NativeShaderUniformBridge.invalidateAll();
+        assertEquals(1306, NativeShaderUniformBridge.lookup(gl, 3, "active", shaderA));
+    }
+
+    @Test
+    void inFrameSteadyStateLookupAndMatrixCacheCheckAllocateZeroBytes() {
+        final Gl gl = new Gl();
+        final Shader shader = new Shader();
+        Context.current = gl.context;
+        final float[] projection = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+
+        assertEquals(306, NativeShaderUniformBridge.lookup(gl, 3, "active", shader));
+        NativeShaderUniformBridge.recordCameraMatrix(
+                gl, 3, shader, NativeShaderUniformBridge.MATRIX_KIND_PROJECTION, 5, projection);
+
+        NativeShaderUniformBridge.beginFrame(gl, gl.context, gl.context.handle);
+        try {
+            final var allocMx =
+                    (com.sun.management.ThreadMXBean) java.lang.management.ManagementFactory.getThreadMXBean();
+            for (int i = 0; i < ALLOCATION_WARMUP_ITERATIONS; i++) {
+                assertEquals(306, NativeShaderUniformBridge.lookup(gl, 3, "active", shader));
+                assertFalse(NativeShaderUniformBridge.shouldUploadCameraMatrix(
+                        gl, 3, shader, NativeShaderUniformBridge.MATRIX_KIND_PROJECTION, 5, projection));
+            }
+
+            final long tid = Thread.currentThread().getId();
+            allocMx.getThreadAllocatedBytes(tid);
+            long minAllocated = Long.MAX_VALUE;
+            for (int pass = 0; pass < ALLOCATION_SAMPLE_PASSES; pass++) {
+                final long before = allocMx.getThreadAllocatedBytes(tid);
+                for (int i = 0; i < ALLOCATION_MEASURE_ITERATIONS; i++) {
+                    assertEquals(306, NativeShaderUniformBridge.lookup(gl, 3, "active", shader));
+                    assertFalse(NativeShaderUniformBridge.shouldUploadCameraMatrix(
+                            gl, 3, shader, NativeShaderUniformBridge.MATRIX_KIND_PROJECTION, 5, projection));
+                }
+                minAllocated = Math.min(minAllocated, allocMx.getThreadAllocatedBytes(tid) - before);
+                if (minAllocated == 0L) {
+                    break;
+                }
+            }
+            final long observedMin = minAllocated;
+            assertEquals(
+                    0L,
+                    observedMin,
+                    () -> "in-frame steady-state lookup and matrix checks must allocate zero bytes (minAllocated="
+                            + observedMin
+                            + ")");
+        } finally {
+            NativeShaderUniformBridge.endFrame();
+        }
     }
 
     private static int countEntries(final Map.Entry<?, ?>[] entries) {

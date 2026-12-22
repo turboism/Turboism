@@ -100,6 +100,19 @@ public final class DeferredGlErrorReporter {
     }
 
     /**
+     * Resolves {@code GLContext.getHandle()J} on the admitted host loader without initializing types.
+     *
+     * @param loader host class loader
+     * @return bound context-handle accessor
+     * @throws ReflectiveOperationException when {@code GLContext.getHandle()} is absent
+     */
+    public static MethodHandle resolveContextHandle(final ClassLoader loader) throws ReflectiveOperationException {
+        Objects.requireNonNull(loader, "loader");
+        final Class<?> context = HostHandles.load(loader, GL_CONTEXT_OWNER);
+        return HostHandles.virtual(context, "getHandle", "()J", MethodType.methodType(long.class, Object.class));
+    }
+
+    /**
      * Maps known OpenGL error codes to the host logger's formatted error string, or {@code null}.
      *
      * @param error OpenGL error code returned by {@code glGetError()}

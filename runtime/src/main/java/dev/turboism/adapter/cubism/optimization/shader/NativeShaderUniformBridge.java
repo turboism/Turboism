@@ -4,14 +4,16 @@ import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
+import java.lang.invoke.VarHandle;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.WeakHashMap;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReferenceArray;
+import java.util.concurrent.atomic.LongAdder;
 import java.util.function.BiConsumer;
 
 /**
@@ -23,11 +25,13 @@ import java.util.function.BiConsumer;
 public final class NativeShaderUniformBridge {
     private static volatile boolean enabled;
     private static volatile boolean patched;
-    private static final WeakHashMap<Object, State> CACHE = new WeakHashMap<>();
-    private static final AtomicLong HITS = new AtomicLong();
+    private static volatile long invalidationEpoch = 1L;
+    private static final int INITIAL_STATE_TABLE_CAPACITY = 64;
+    private static final WeakStateTable CACHE = new WeakStateTable(INITIAL_STATE_TABLE_CAPACITY);
+    private static final LongAdder HITS = new LongAdder();
     private static final AtomicLong QUERIES = new AtomicLong();
     private static final AtomicLong INVALIDATIONS = new AtomicLong();
-    private static final AtomicLong MATRIX_HITS = new AtomicLong();
+    private static final LongAdder MATRIX_HITS = new LongAdder();
     private static final AtomicLong MATRIX_UPLOADS = new AtomicLong();
     static final int MAX_SHADERS = 1024;
     static final int MAX_NAMES = 4096;
@@ -40,6 +44,8 @@ public final class NativeShaderUniformBridge {
 
     private static final int MATRIX_FLOAT_COUNT = 16;
     private static final int UNKNOWN_LOCATION = Integer.MIN_VALUE;
+    private static final int INITIAL_LOCATION_CAPACITY = 16;
+    private static final VarHandle STRING_ARRAY_HANDLE = MethodHandles.arrayElementVarHandle(String[].class);
 
     private static final int INITIAL_ENTRY_CAPACITY = 16;
     private static final int REENTRANT_POOL_LIMIT = 4;
@@ -48,7 +54,7 @@ public final class NativeShaderUniformBridge {
     private static final String[] USE_PROGRAM_LABELS = buildUseProgramLabels();
     private static final Map.Entry<?, ?>[] EMPTY_ENTRIES = new Map.Entry<?, ?>[0];
     private static final ThreadLocal<EntryPool> ENTRY_POOL = ThreadLocal.withInitial(EntryPool::new);
-    private static final ThreadLocal<ContextStamp> CONTEXT_SCRATCH = ThreadLocal.withInitial(ContextStamp::new);
+    private static final ThreadLocal<RenderThreadState> THREAD_STATE = ThreadLocal.withInitial(RenderThreadState::new);
 
     private static final String METHOD_GL_GET_UNIFORM_LOCATION = "glGetUniformLocation";
     private static final String METHOD_GET_CONTEXT = "getContext";
@@ -116,7 +122,7 @@ public final class NativeShaderUniformBridge {
      * @return total cache hits served without a native uniform query
      */
     public static long hits() {
-        return HITS.get();
+        return HITS.sum();
     }
 
     /**
@@ -140,7 +146,7 @@ public final class NativeShaderUniformBridge {
      * @return elided camera-matrix upload count
      */
     public static long matrixHits() {
-        return MATRIX_HITS.get();
+        return MATRIX_HITS.sum();
     }
 
     /**
@@ -185,6 +191,30 @@ public final class NativeShaderUniformBridge {
     }
 
     /**
+     * Opens a render-thread frame scope for an already validated OpenGL context so warm per-draw
+     * cache hits on this thread and {@code gl} instance skip redundant reflective context checks.
+     *
+     * @param gl validated host GL instance for this render frame
+     * @param context validated current host GL context
+     * @param handle non-zero native GL context handle
+     */
+    public static void beginFrame(final Object gl, final Object context, final long handle) {
+        final RenderThreadState rs = THREAD_STATE.get();
+        if (gl == null || context == null || handle == 0L) {
+            rs.clearFrame();
+            return;
+        }
+        rs.beginFrame(gl, context, handle, invalidationEpoch);
+    }
+
+    /**
+     * Closes the active render-thread frame scope and clears frame-retained host references.
+     */
+    public static void endFrame() {
+        THREAD_STATE.get().clearFrame();
+    }
+
+    /**
      * Resolves a uniform location, reusing the recorded location while the same shader, GL
      * context identity and handle, and program stay current. Every ineligible call (disabled,
      * missing or empty host uniform table, mismatched program, inactive or non-current context)
@@ -197,29 +227,45 @@ public final class NativeShaderUniformBridge {
      * @return the uniform location
      */
     public static int lookup(Object gl, int program, String name, Object shader) {
-        if (!enabled || program <= 0 || name == null) return original(gl, program, name);
-        final ContextStamp stamp = verifyContextStamp(gl, program, shader);
-        if (stamp == null) return original(gl, program, name);
-        final Object context = stamp.context;
-        final long handle = stamp.handle;
-        stamp.clear();
-        State state;
-        synchronized (CACHE) {
-            state = CACHE.get(shader);
-            if (state == null || !state.same(context, handle, program)) {
-                if (CACHE.size() >= MAX_SHADERS) CACHE.clear();
-                state = new State(context, handle, program);
-                CACHE.put(shader, state);
-            }
-            Integer location = state.locations.get(name);
-            if (location != null) {
-                HITS.incrementAndGet();
-                return location;
+        if (!enabled || program <= 0 || name == null || gl == null || shader == null) {
+            return original(gl, program, name);
+        }
+        final RenderThreadState rs = THREAD_STATE.get();
+        final long epoch = invalidationEpoch;
+        if (rs.isFrameValid(gl, epoch)) {
+            final State warmState = findValidState(rs, shader, rs.frameContext, rs.frameHandle, program, epoch);
+            if (warmState != null) {
+                final int cached = warmState.lookupLocation(name);
+                if (cached != UNKNOWN_LOCATION) {
+                    HITS.increment();
+                    return cached;
+                }
             }
         }
-        int location = original(gl, program, name);
-        synchronized (CACHE) {
-            if (CACHE.get(shader) == state && state.locations.size() < MAX_NAMES) state.locations.put(name, location);
+        if (!verifyContextStamp(rs, gl, program, shader)) {
+            return original(rs, gl, program, name);
+        }
+        final Object context = rs.verifiedContext;
+        final long handle = rs.verifiedHandle;
+        rs.clearVerified();
+        final long currentEpoch = invalidationEpoch;
+        State state = findValidState(rs, shader, context, handle, program, currentEpoch);
+        if (state != null) {
+            final int cached = state.lookupLocation(name);
+            if (cached != UNKNOWN_LOCATION) {
+                HITS.increment();
+                return cached;
+            }
+        } else {
+            state = CACHE.getOrCreate(shader, context, handle, program);
+            rs.lastState = state;
+        }
+        final int location = original(rs, gl, program, name);
+        if (!state.invalidated
+                && state.epoch == invalidationEpoch
+                && location != UNKNOWN_LOCATION
+                && CACHE.get(shader) == state) {
+            state.putLocation(name, location);
         }
         return location;
     }
@@ -253,22 +299,33 @@ public final class NativeShaderUniformBridge {
                 || location < 0
                 || values == null
                 || values.length < MATRIX_FLOAT_COUNT
-                || !validMatrixKind(kind)) {
+                || !validMatrixKind(kind)
+                || gl == null
+                || shader == null) {
             return true;
         }
-        final ContextStamp stamp = verifyContextStampSafely(gl, program, shader);
-        if (stamp == null) {
-            return true;
-        }
-        final Object context = stamp.context;
-        final long handle = stamp.handle;
-        stamp.clear();
-        synchronized (CACHE) {
-            final State state = CACHE.get(shader);
-            if (state != null && state.same(context, handle, program) && state.matchesMatrix(kind, location, values)) {
-                MATRIX_HITS.incrementAndGet();
-                return false;
+        final RenderThreadState rs = THREAD_STATE.get();
+        final long epoch = invalidationEpoch;
+        if (rs.isFrameValid(gl, epoch)) {
+            final State warmState = findValidState(rs, shader, rs.frameContext, rs.frameHandle, program, epoch);
+            if (warmState != null) {
+                if (warmState.matchesMatrix(kind, location, values)) {
+                    MATRIX_HITS.increment();
+                    return false;
+                }
+                return true;
             }
+        }
+        if (!verifyContextStampSafely(rs, gl, program, shader)) {
+            return true;
+        }
+        final Object context = rs.verifiedContext;
+        final long handle = rs.verifiedHandle;
+        rs.clearVerified();
+        final State state = findValidState(rs, shader, context, handle, program, invalidationEpoch);
+        if (state != null && state.matchesMatrix(kind, location, values)) {
+            MATRIX_HITS.increment();
+            return false;
         }
         return true;
     }
@@ -297,64 +354,100 @@ public final class NativeShaderUniformBridge {
                 || location < 0
                 || values == null
                 || values.length < MATRIX_FLOAT_COUNT
-                || !validMatrixKind(kind)) {
+                || !validMatrixKind(kind)
+                || gl == null
+                || shader == null) {
             return;
         }
-        final ContextStamp stamp = verifyContextStampSafely(gl, program, shader);
-        if (stamp == null) {
-            return;
-        }
-        final Object context = stamp.context;
-        final long handle = stamp.handle;
-        stamp.clear();
-        synchronized (CACHE) {
-            State state = CACHE.get(shader);
-            if (state == null || !state.same(context, handle, program)) {
-                if (CACHE.size() >= MAX_SHADERS) {
-                    CACHE.clear();
-                }
-                state = new State(context, handle, program);
-                CACHE.put(shader, state);
+        final RenderThreadState rs = THREAD_STATE.get();
+        final long epoch = invalidationEpoch;
+        if (rs.isFrameValid(gl, epoch)) {
+            final State warmState = findValidState(rs, shader, rs.frameContext, rs.frameHandle, program, epoch);
+            if (warmState != null) {
+                warmState.storeMatrix(kind, location, values);
+                return;
             }
-            state.storeMatrix(kind, location, values);
         }
+        if (!verifyContextStampSafely(rs, gl, program, shader)) {
+            return;
+        }
+        final Object context = rs.verifiedContext;
+        final long handle = rs.verifiedHandle;
+        rs.clearVerified();
+        final long currentEpoch = invalidationEpoch;
+        State state = findValidState(rs, shader, context, handle, program, currentEpoch);
+        if (state == null) {
+            state = CACHE.getOrCreate(shader, context, handle, program);
+            rs.lastState = state;
+        }
+        state.storeMatrix(kind, location, values);
+    }
+
+    private static State findValidState(
+            final RenderThreadState rs,
+            final Object shader,
+            final Object context,
+            final long handle,
+            final int program,
+            final long epoch) {
+        State state = rs.lastState;
+        if (state != null
+                && !state.invalidated
+                && state.epoch == epoch
+                && state.shaderRef.get() == shader
+                && state.same(context, handle, program)) {
+            return state;
+        }
+        state = CACHE.get(shader);
+        if (state != null && !state.invalidated && state.epoch == epoch && state.same(context, handle, program)) {
+            rs.lastState = state;
+            return state;
+        }
+        return null;
     }
 
     private static boolean validMatrixKind(final int kind) {
         return kind == MATRIX_KIND_PROJECTION || kind == MATRIX_KIND_WORLD_TO_CAMERA;
     }
 
-    private static ContextStamp verifyContextStampSafely(final Object gl, final int program, final Object shader) {
+    private static boolean verifyContextStampSafely(
+            final RenderThreadState rs, final Object gl, final int program, final Object shader) {
         try {
-            return verifyContextStamp(gl, program, shader);
+            return verifyContextStamp(rs, gl, program, shader);
         } catch (RuntimeException | Error ignored) {
             FatalErrors.rethrowIfFatal(ignored);
-            return null;
+            rs.clearVerified();
+            return false;
         }
     }
 
-    private static ContextStamp verifyContextStamp(final Object gl, final int program, final Object shader) {
+    private static boolean verifyContextStamp(
+            final RenderThreadState rs, final Object gl, final int program, final Object shader) {
         if (gl == null || shader == null) {
-            return null;
+            return false;
         }
         try {
-            final GlAccess glApi = GL.get(gl.getClass());
+            final GlAccess glApi = rs.glAccess(gl);
             final Object context = (Object) glApi.getContext().invokeExact(gl);
             if (context == null) {
-                return null;
+                return false;
             }
-            final ContextAccess ctxApi = CONTEXT.get(context.getClass());
+            final ContextAccess ctxApi = rs.contextAccess(context);
             final long handle = (long) ctxApi.getHandle().invokeExact(context);
-            final ShaderAccess shaderApi = SHADER.get(shader.getClass());
+            final ShaderAccess shaderApi = rs.shaderAccess(shader);
             final boolean eligible = handle != 0
                     && (boolean) ctxApi.isCreated().invokeExact(context)
                     && (Object) ctxApi.getCurrent().invokeExact() == context
                     && (int) shaderApi.getProgramId().invokeExact(shader) == program
                     && (Object) shaderApi.getUniformMap().invokeExact(shader) instanceof Map<?, ?> uniforms
                     && !uniforms.isEmpty();
-            return eligible ? CONTEXT_SCRATCH.get().assign(context, handle) : null;
+            if (!eligible) {
+                return false;
+            }
+            rs.assignVerified(context, handle);
+            return true;
         } catch (IllegalStateException rejected) {
-            return null;
+            return false;
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             throw wrapOrRethrow(failure);
@@ -367,7 +460,7 @@ public final class NativeShaderUniformBridge {
      * @param shader host shader instance
      */
     public static void invalidate(Object shader) {
-        synchronized (CACHE) {
+        if (shader != null) {
             CACHE.remove(shader);
         }
         INVALIDATIONS.incrementAndGet();
@@ -377,9 +470,7 @@ public final class NativeShaderUniformBridge {
      * Drops every recorded uniform location across all shaders when GL programs mutate.
      */
     public static void invalidateAll() {
-        synchronized (CACHE) {
-            CACHE.clear();
-        }
+        CACHE.clearAndAdvanceEpoch();
         INVALIDATIONS.incrementAndGet();
     }
 
@@ -514,54 +605,247 @@ public final class NativeShaderUniformBridge {
         }
     }
 
-    private static final class ContextStamp {
-        Object context;
-        long handle;
+    private static final class RenderThreadState {
+        private Class<?> lastGlClass;
+        private GlAccess lastGlAccess;
+        private Class<?> lastContextClass;
+        private ContextAccess lastContextAccess;
+        private Class<?> lastShaderClass;
+        private ShaderAccess lastShaderAccess;
 
-        ContextStamp assign(final Object context, final long handle) {
-            this.context = context;
-            this.handle = handle;
-            return this;
+        boolean frameActive;
+        Object frameGl;
+        Object frameContext;
+        long frameHandle;
+        long frameEpoch;
+
+        Object verifiedContext;
+        long verifiedHandle;
+
+        State lastState;
+
+        GlAccess glAccess(final Object gl) {
+            final Class<?> type = gl.getClass();
+            if (type == lastGlClass) {
+                return lastGlAccess;
+            }
+            final GlAccess resolved = GL.get(type);
+            lastGlClass = type;
+            lastGlAccess = resolved;
+            return resolved;
         }
 
-        void clear() {
-            this.context = null;
-            this.handle = 0L;
+        ContextAccess contextAccess(final Object context) {
+            final Class<?> type = context.getClass();
+            if (type == lastContextClass) {
+                return lastContextAccess;
+            }
+            final ContextAccess resolved = CONTEXT.get(type);
+            lastContextClass = type;
+            lastContextAccess = resolved;
+            return resolved;
+        }
+
+        ShaderAccess shaderAccess(final Object shader) {
+            final Class<?> type = shader.getClass();
+            if (type == lastShaderClass) {
+                return lastShaderAccess;
+            }
+            final ShaderAccess resolved = SHADER.get(type);
+            lastShaderClass = type;
+            lastShaderAccess = resolved;
+            return resolved;
+        }
+
+        void beginFrame(final Object gl, final Object context, final long handle, final long epoch) {
+            this.frameGl = gl;
+            this.frameContext = context;
+            this.frameHandle = handle;
+            this.frameEpoch = epoch;
+            this.frameActive = true;
+        }
+
+        void clearFrame() {
+            this.frameActive = false;
+            this.frameGl = null;
+            this.frameContext = null;
+            this.frameHandle = 0L;
+            this.frameEpoch = 0L;
+            this.lastState = null;
+        }
+
+        boolean isFrameValid(final Object gl, final long epoch) {
+            if (!frameActive) {
+                return false;
+            }
+            if (frameEpoch != epoch) {
+                clearFrame();
+                return false;
+            }
+            return frameGl == gl;
+        }
+
+        void assignVerified(final Object context, final long handle) {
+            this.verifiedContext = context;
+            this.verifiedHandle = handle;
+        }
+
+        void clearVerified() {
+            this.verifiedContext = null;
+            this.verifiedHandle = 0L;
+        }
+    }
+
+    private static final class LocationTable {
+        final String[] names;
+        final int[] locations;
+        final int mask;
+
+        LocationTable(final int capacity) {
+            this.names = new String[capacity];
+            this.locations = new int[capacity];
+            this.mask = capacity - 1;
         }
     }
 
     private static final class State {
+        final WeakReference<Object> shaderRef;
         final WeakReference<Object> context;
         final long handle;
         final int program;
-        final Map<String, Integer> locations = new HashMap<>();
-        int projectionLocation = UNKNOWN_LOCATION;
-        float[] projectionValues;
-        int worldToCameraLocation = UNKNOWN_LOCATION;
-        float[] worldToCameraValues;
+        final long epoch;
+        volatile boolean invalidated;
+        volatile LocationTable locations;
+        private int locationCount;
 
-        State(Object context, long handle, int program) {
+        private volatile int matrixSeq;
+        private int projectionLocation = UNKNOWN_LOCATION;
+        private float[] projectionValues;
+        private int worldToCameraLocation = UNKNOWN_LOCATION;
+        private float[] worldToCameraValues;
+
+        State(final Object shader, final Object context, final long handle, final int program, final long epoch) {
+            this.shaderRef = new WeakReference<>(shader);
             this.context = new WeakReference<>(context);
             this.handle = handle;
             this.program = program;
+            this.epoch = epoch;
         }
 
-        boolean same(Object context, long handle, int program) {
+        void invalidate() {
+            this.invalidated = true;
+        }
+
+        boolean same(final Object context, final long handle, final int program) {
             return this.context.get() == context && this.handle == handle && this.program == program;
         }
 
-        boolean matchesMatrix(final int kind, final int location, final float[] values) {
-            if (kind == MATRIX_KIND_PROJECTION) {
-                return location == projectionLocation
-                        && projectionValues != null
-                        && Arrays.equals(projectionValues, 0, MATRIX_FLOAT_COUNT, values, 0, MATRIX_FLOAT_COUNT);
+        int lookupLocation(final String name) {
+            final LocationTable table = this.locations;
+            if (table == null) {
+                return UNKNOWN_LOCATION;
             }
-            return location == worldToCameraLocation
-                    && worldToCameraValues != null
-                    && Arrays.equals(worldToCameraValues, 0, MATRIX_FLOAT_COUNT, values, 0, MATRIX_FLOAT_COUNT);
+            final String[] names = table.names;
+            final int mask = table.mask;
+            for (int slot = smearNameHash(name) & mask; ; slot = (slot + 1) & mask) {
+                final String key = (String) STRING_ARRAY_HANDLE.getAcquire(names, slot);
+                if (key == null) {
+                    return UNKNOWN_LOCATION;
+                }
+                if (key.equals(name)) {
+                    return table.locations[slot];
+                }
+            }
         }
 
-        void storeMatrix(final int kind, final int location, final float[] values) {
+        synchronized void putLocation(final String name, final int location) {
+            if (invalidated || location == UNKNOWN_LOCATION) {
+                return;
+            }
+            LocationTable table = this.locations;
+            if (table == null) {
+                table = new LocationTable(INITIAL_LOCATION_CAPACITY);
+                final int slot = smearNameHash(name) & table.mask;
+                table.locations[slot] = location;
+                table.names[slot] = name;
+                locationCount = 1;
+                this.locations = table;
+                return;
+            }
+            final int mask = table.mask;
+            int slot = smearNameHash(name) & mask;
+            while (table.names[slot] != null) {
+                final String existing = table.names[slot];
+                if (existing.equals(name)) {
+                    return;
+                }
+                slot = (slot + 1) & mask;
+            }
+            if (locationCount >= MAX_NAMES) {
+                return;
+            }
+            if ((locationCount + 1) * 2 > table.names.length) {
+                final LocationTable next = new LocationTable(table.names.length << 1);
+                final int nextMask = next.mask;
+                for (int i = 0; i < table.names.length; i++) {
+                    final String existing = table.names[i];
+                    if (existing != null) {
+                        int dst = smearNameHash(existing) & nextMask;
+                        while (next.names[dst] != null) {
+                            dst = (dst + 1) & nextMask;
+                        }
+                        next.locations[dst] = table.locations[i];
+                        next.names[dst] = existing;
+                    }
+                }
+                int dst = smearNameHash(name) & nextMask;
+                while (next.names[dst] != null) {
+                    dst = (dst + 1) & nextMask;
+                }
+                next.locations[dst] = location;
+                next.names[dst] = name;
+                locationCount++;
+                this.locations = next;
+                return;
+            }
+            table.locations[slot] = location;
+            STRING_ARRAY_HANDLE.setRelease(table.names, slot, name);
+            locationCount++;
+        }
+
+        boolean matchesMatrix(final int kind, final int location, final float[] values) {
+            for (int attempt = 0; attempt < 2; attempt++) {
+                final int seqBefore = matrixSeq;
+                if ((seqBefore & 1) != 0) {
+                    return false;
+                }
+                final int storedLocation;
+                final float[] storedValues;
+                if (kind == MATRIX_KIND_PROJECTION) {
+                    storedLocation = projectionLocation;
+                    storedValues = projectionValues;
+                } else {
+                    storedLocation = worldToCameraLocation;
+                    storedValues = worldToCameraValues;
+                }
+                final boolean matched = storedLocation == location
+                        && storedValues != null
+                        && Arrays.equals(storedValues, 0, MATRIX_FLOAT_COUNT, values, 0, MATRIX_FLOAT_COUNT);
+                VarHandle.loadLoadFence();
+                final int seqAfter = matrixSeq;
+                if (seqBefore == seqAfter) {
+                    return matched;
+                }
+            }
+            return false;
+        }
+
+        synchronized void storeMatrix(final int kind, final int location, final float[] values) {
+            if (invalidated) {
+                return;
+            }
+            final int seq = matrixSeq;
+            matrixSeq = seq + 1;
             if (kind == MATRIX_KIND_PROJECTION) {
                 if (projectionValues == null) {
                     projectionValues = new float[MATRIX_FLOAT_COUNT];
@@ -574,6 +858,245 @@ public final class NativeShaderUniformBridge {
                 }
                 worldToCameraLocation = location;
                 System.arraycopy(values, 0, worldToCameraValues, 0, MATRIX_FLOAT_COUNT);
+            }
+            matrixSeq = seq + 2;
+        }
+
+        private static int smearNameHash(final String name) {
+            final int hash = name.hashCode();
+            return hash ^ (hash >>> 16);
+        }
+    }
+
+    /** Lock-free open-addressed weak-key table mapping live shaders to their uniform/matrix state. */
+    private static final class WeakStateTable {
+        private static final int LOAD_DENOMINATOR = 2;
+        private static final int GROW_THRESHOLD_DENOMINATOR = 4;
+        private static final int IDENTITY_HASH_SHIFT = 16;
+        private static final int GOLDEN_RATIO_MIX = 0x9E3779B9;
+        private static final WeakKey DEAD_KEY = new WeakKey(null, 0, null);
+        private static final WeakKey MOVED_KEY = new WeakKey(null, 0, null);
+
+        private final int initialCapacity;
+        private final Object writeLock = new Object();
+        private volatile BucketTable currentTable;
+
+        WeakStateTable(final int initialCapacity) {
+            this.initialCapacity = initialCapacity;
+            this.currentTable = new BucketTable(initialCapacity);
+        }
+
+        State get(final Object shader) {
+            final int hash = smearIdentityHash(shader);
+            BucketTable table = this.currentTable;
+            for (; ; ) {
+                final AtomicReferenceArray<WeakKey> slots = table.slots;
+                final int mask = table.mask;
+                boolean moved = false;
+                for (int idx = hash & mask, step = 0; step <= mask; idx = (idx + 1) & mask, step++) {
+                    final WeakKey key = slots.get(idx);
+                    if (key == null) {
+                        return null;
+                    }
+                    if (key == MOVED_KEY) {
+                        table = advanceTable(table);
+                        moved = true;
+                        break;
+                    }
+                    if (key != DEAD_KEY && key.identityHash == hash && key.get() == shader) {
+                        return key.state;
+                    }
+                }
+                if (!moved) {
+                    return null;
+                }
+            }
+        }
+
+        State getOrCreate(final Object shader, final Object context, final long handle, final int program) {
+            final int hash = smearIdentityHash(shader);
+            synchronized (writeLock) {
+                final long epoch = invalidationEpoch;
+                BucketTable table = this.currentTable;
+                for (; ; ) {
+                    final AtomicReferenceArray<WeakKey> slots = table.slots;
+                    final int mask = table.mask;
+                    int firstReusable = -1;
+                    boolean exhausted = true;
+                    boolean cleared = false;
+                    for (int idx = hash & mask, step = 0; step <= mask; idx = (idx + 1) & mask, step++) {
+                        final WeakKey key = slots.get(idx);
+                        if (key == null) {
+                            if (table.used >= MAX_SHADERS && countLiveLocked(table) >= MAX_SHADERS) {
+                                table = clearTableLocked(table);
+                                cleared = true;
+                                break;
+                            }
+                            if (firstReusable >= 0) {
+                                final State created = new State(shader, context, handle, program, epoch);
+                                slots.set(firstReusable, new WeakKey(shader, hash, created));
+                                return created;
+                            }
+                            if ((table.used + 1) * LOAD_DENOMINATOR > mask + 1) {
+                                exhausted = false;
+                                break;
+                            }
+                            final State created = new State(shader, context, handle, program, epoch);
+                            slots.set(idx, new WeakKey(shader, hash, created));
+                            table.used++;
+                            return created;
+                        }
+                        if (key == DEAD_KEY || key.get() == null) {
+                            if (firstReusable < 0) {
+                                firstReusable = idx;
+                            }
+                            continue;
+                        }
+                        if (key.identityHash == hash && key.get() == shader) {
+                            final State existing = key.state;
+                            if (existing != null
+                                    && !existing.invalidated
+                                    && existing.epoch == epoch
+                                    && existing.same(context, handle, program)) {
+                                return existing;
+                            }
+                            if (existing != null) {
+                                existing.invalidate();
+                            }
+                            final State replacement = new State(shader, context, handle, program, epoch);
+                            key.state = replacement;
+                            return replacement;
+                        }
+                    }
+                    if (cleared) {
+                        continue;
+                    }
+                    if (exhausted && firstReusable >= 0) {
+                        if (table.used >= MAX_SHADERS && countLiveLocked(table) >= MAX_SHADERS) {
+                            table = clearTableLocked(table);
+                            continue;
+                        }
+                        final State created = new State(shader, context, handle, program, epoch);
+                        slots.set(firstReusable, new WeakKey(shader, hash, created));
+                        return created;
+                    }
+                    table = rehashLocked(table);
+                }
+            }
+        }
+
+        void remove(final Object shader) {
+            final int hash = smearIdentityHash(shader);
+            synchronized (writeLock) {
+                final BucketTable table = this.currentTable;
+                final AtomicReferenceArray<WeakKey> slots = table.slots;
+                final int mask = table.mask;
+                for (int idx = hash & mask, step = 0; step <= mask; idx = (idx + 1) & mask, step++) {
+                    final WeakKey key = slots.get(idx);
+                    if (key == null) {
+                        return;
+                    }
+                    if (key != DEAD_KEY && key != MOVED_KEY && key.identityHash == hash && key.get() == shader) {
+                        final State existing = key.state;
+                        if (existing != null) {
+                            existing.invalidate();
+                        }
+                        key.state = null;
+                        slots.set(idx, DEAD_KEY);
+                        return;
+                    }
+                }
+            }
+        }
+
+        void clearAndAdvanceEpoch() {
+            synchronized (writeLock) {
+                invalidationEpoch = invalidationEpoch + 1L;
+                clearTableLocked(this.currentTable);
+            }
+        }
+
+        private BucketTable clearTableLocked(final BucketTable oldTable) {
+            final BucketTable emptyTable = new BucketTable(initialCapacity);
+            oldTable.next = emptyTable;
+            for (int i = 0; i <= oldTable.mask; i++) {
+                oldTable.slots.set(i, MOVED_KEY);
+            }
+            this.currentTable = emptyTable;
+            return emptyTable;
+        }
+
+        private static int countLiveLocked(final BucketTable table) {
+            int live = 0;
+            for (int i = 0; i <= table.mask; i++) {
+                final WeakKey key = table.slots.get(i);
+                if (key != null && key != DEAD_KEY && key != MOVED_KEY && key.get() != null) {
+                    live++;
+                }
+            }
+            return live;
+        }
+
+        private BucketTable rehashLocked(final BucketTable oldTable) {
+            final int capacity = oldTable.mask + 1;
+            final int live = countLiveLocked(oldTable);
+            if (live >= MAX_SHADERS) {
+                return clearTableLocked(oldTable);
+            }
+            final int nextCapacity = live * GROW_THRESHOLD_DENOMINATOR >= capacity ? capacity << 1 : capacity;
+            final BucketTable nextTable = new BucketTable(Math.max(initialCapacity, nextCapacity));
+            oldTable.next = nextTable;
+            for (int i = 0; i <= oldTable.mask; i++) {
+                final WeakKey key = oldTable.slots.getAndSet(i, MOVED_KEY);
+                if (key != null && key != DEAD_KEY && key != MOVED_KEY && key.get() != null) {
+                    insertMigrated(nextTable, key);
+                }
+            }
+            this.currentTable = nextTable;
+            return nextTable;
+        }
+
+        private static void insertMigrated(final BucketTable target, final WeakKey key) {
+            final int mask = target.mask;
+            for (int idx = key.identityHash & mask; ; idx = (idx + 1) & mask) {
+                if (target.slots.get(idx) == null) {
+                    target.slots.set(idx, key);
+                    target.used++;
+                    return;
+                }
+            }
+        }
+
+        private BucketTable advanceTable(final BucketTable table) {
+            final BucketTable next = table.next;
+            return next != null ? next : this.currentTable;
+        }
+
+        private static int smearIdentityHash(final Object shader) {
+            final int raw = System.identityHashCode(shader) * GOLDEN_RATIO_MIX;
+            return raw ^ (raw >>> IDENTITY_HASH_SHIFT);
+        }
+
+        private static final class BucketTable {
+            final int mask;
+            final AtomicReferenceArray<WeakKey> slots;
+            int used;
+            volatile BucketTable next;
+
+            BucketTable(final int capacity) {
+                this.mask = capacity - 1;
+                this.slots = new AtomicReferenceArray<>(capacity);
+            }
+        }
+
+        private static final class WeakKey extends WeakReference<Object> {
+            final int identityHash;
+            volatile State state;
+
+            WeakKey(final Object referent, final int identityHash, final State state) {
+                super(referent);
+                this.identityHash = identityHash;
+                this.state = state;
             }
         }
     }
@@ -664,9 +1187,13 @@ public final class NativeShaderUniformBridge {
     }
 
     private static int original(final Object gl, final int program, final String name) {
+        return original(THREAD_STATE.get(), gl, program, name);
+    }
+
+    private static int original(final RenderThreadState rs, final Object gl, final int program, final String name) {
         QUERIES.incrementAndGet();
         try {
-            return (int) GL.get(gl.getClass()).glGetUniformLocation().invokeExact(gl, program, name);
+            return (int) rs.glAccess(gl).glGetUniformLocation().invokeExact(gl, program, name);
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             throw wrapOrRethrow(failure);
