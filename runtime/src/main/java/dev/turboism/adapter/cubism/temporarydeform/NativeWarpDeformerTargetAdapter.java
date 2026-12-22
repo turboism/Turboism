@@ -19,7 +19,8 @@ import java.util.Optional;
  * Native-backed {@link TemporaryDeformContext.WarpDeformerTarget} wrapping one selected
  * {@code CWarpDeformer} for conversion and Bezier grid edits.
  */
-final class NativeWarpDeformerTargetAdapter implements TemporaryDeformContext.WarpDeformerTarget {
+final class NativeWarpDeformerTargetAdapter
+        implements TemporaryDeformContext.WarpDeformerTarget, NativeTemporaryDeformTarget {
     /** Host obfuscated names loaded once from the reviewed host-symbols table. */
     private static final String HOST_CANVAS_POS_METHOD = hostSymbol("canvasPosMethod");
 
@@ -70,13 +71,20 @@ final class NativeWarpDeformerTargetAdapter implements TemporaryDeformContext.Wa
         return deformer;
     }
 
-    Object source() {
+    @Override
+    public Object source() {
         return source;
     }
 
     /** Binds the active stroke action context used to resolve the editable keyform. */
-    void setActionContext(final Object actionContext) {
+    @Override
+    public void setActionContext(final Object actionContext) {
         this.actionContext = actionContext;
+    }
+
+    @Override
+    public TemporaryDeformContext.DeformTarget asSdkTarget() {
+        return this;
     }
 
     @Override
@@ -90,7 +98,8 @@ final class NativeWarpDeformerTargetAdapter implements TemporaryDeformContext.Wa
     }
 
     /** Captures canvas and local control-point baselines before a drag stroke begins. */
-    void snapshotStrokeBaseline() {
+    @Override
+    public void snapshotStrokeBaseline() {
         try {
             strokeConversionBaseline = captureConversionCanvasPoints();
             cachedBezierGrid = resolveBezierGrid();
@@ -108,7 +117,8 @@ final class NativeWarpDeformerTargetAdapter implements TemporaryDeformContext.Wa
     }
 
     /** Clears transient per-stroke baselines after pointer release. */
-    void clearStrokeBaseline() {
+    @Override
+    public void clearStrokeBaseline() {
         strokeConversionBaseline = null;
         strokeBezierBaseline = null;
     }

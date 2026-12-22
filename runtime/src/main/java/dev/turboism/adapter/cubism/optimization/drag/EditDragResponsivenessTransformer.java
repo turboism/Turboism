@@ -188,6 +188,61 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
         return EXPECTED_MOUSE_SITES + EXPECTED_WIDGET_SITES + 5 * EXPECTED_SINGLE_SITE;
     }
 
+    /**
+     * Derives the rewritten {@code display} instruction shape from official {@code GLJPanelWrapper$c}
+     * bytes so downstream transforms can verify composition against an attested baseline.
+     *
+     * @param reference official classfile bytes of {@link EditDragResponsivenessTarget#CANVAS_DISPLAY_OWNER}
+     * @return rewritten {@code display} instruction shape, or {@code null} when the input does not match
+     */
+    public static List<String> composedCanvasDisplayShape(final byte[] reference) {
+        if (reference == null) {
+            return null;
+        }
+        try {
+            final List<String> displayShape = ReviewedMethodShape.read(
+                    reference,
+                    EditDragResponsivenessTarget.CANVAS_DISPLAY_OWNER,
+                    EditDragResponsivenessTarget.DISPLAY_METHOD,
+                    EditDragResponsivenessTarget.DISPLAY_DESCRIPTOR);
+            if (displayShape == null) {
+                return null;
+            }
+            final ClassReader reader = HostClassWriters.newClassReader(reference);
+            final ClassWriter writer = HostClassWriters.newFrameWriter(reader, null);
+            final boolean[] applied = {false};
+            reader.accept(
+                    HostClassWriters.preservingClassVersion(reference, new ClassVisitor(Opcodes.ASM9, writer) {
+                        @Override
+                        public MethodVisitor visitMethod(
+                                final int access,
+                                final String method,
+                                final String descriptor,
+                                final String signature,
+                                final String[] exceptions) {
+                            final MethodVisitor delegate =
+                                    super.visitMethod(access, method, descriptor, signature, exceptions);
+                            if (EditDragResponsivenessTarget.DISPLAY_METHOD.equals(method)
+                                    && EditDragResponsivenessTarget.DISPLAY_DESCRIPTOR.equals(descriptor)) {
+                                return new CanvasDisplayEntryVisitor(delegate, applied);
+                            }
+                            return delegate;
+                        }
+                    }),
+                    ClassReader.EXPAND_FRAMES);
+            if (!applied[0]) {
+                return null;
+            }
+            return ReviewedMethodShape.read(
+                    writer.toByteArray(),
+                    EditDragResponsivenessTarget.CANVAS_DISPLAY_OWNER,
+                    EditDragResponsivenessTarget.DISPLAY_METHOD,
+                    EditDragResponsivenessTarget.DISPLAY_DESCRIPTOR);
+        } catch (final Exception | LinkageError rejected) {
+            return null;
+        }
+    }
+
     @Override
     public byte[] transform(
             final Module module,

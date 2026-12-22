@@ -1107,6 +1107,22 @@ final class PermissionCheckedModel implements CubismModel {
                 facade.requireModelRead("model.glues.providerVersion");
                 return values.providerVersion();
             }
+
+            @Override
+            public void remove(final dev.turboism.sdk.cubism.model.Glue glue) {
+                facade.requireModelWrite("model.glues.remove");
+                final dev.turboism.sdk.cubism.model.Glue target =
+                        Objects.requireNonNull(glue, "glue") instanceof PermissionCheckedGlue wrapped
+                                ? wrapped.delegate
+                                : glue;
+                values.remove(target);
+            }
+
+            @Override
+            public void remove(final dev.turboism.sdk.cubism.model.GlueId id) {
+                facade.requireModelWrite("model.glues.remove");
+                values.remove(Objects.requireNonNull(id, "id"));
+            }
         };
     }
 

@@ -66,7 +66,7 @@ public final class ReviewedMethodShape {
                 return SHAPES.get(key);
             }
         }
-        final List<String> shape = parse(bytes, owner, methodName, descriptor);
+        final List<String> shape = parse(HostClassWriters.newClassReader(bytes), owner, methodName, descriptor);
         synchronized (SHAPES) {
             SHAPES.put(key, shape);
         }
@@ -109,8 +109,7 @@ public final class ReviewedMethodShape {
         return found[0];
     }
 
-    private static List<String> parse(byte[] bytes, String owner, String methodName, String descriptor) {
-        ClassReader reader = HostClassWriters.newClassReader(bytes);
+    private static List<String> parse(ClassReader reader, String owner, String methodName, String descriptor) {
         if (!owner.equals(reader.getClassName())) return null;
         List<List<String>> results = new ArrayList<>();
         int[] count = {0};

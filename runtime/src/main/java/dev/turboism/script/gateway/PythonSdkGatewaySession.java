@@ -13,9 +13,6 @@ import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.ui.host.EdtDispatch;
 import dev.turboism.ui.host.EdtDispatchException;
 import java.lang.reflect.Array;
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
-import java.lang.reflect.Modifier;
 import java.lang.reflect.Proxy;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -81,6 +78,7 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
     private final String ownerId;
     private final PluginContext effectiveContext;
     private final Set<String> grantedPermissionIds;
+    private final boolean narrowed;
     private final ObjectHandleRegistry handles;
     private final SdkDispatchTable dispatcher;
     private final SharedMemoryArena sharedMemory;
@@ -198,6 +196,7 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             callerGranted.add(p.id());
         }
         if (allowedPermissions == null) {
+            this.narrowed = false;
             this.grantedPermissionIds = Set.copyOf(callerGranted);
             this.effectiveContext = callerContext;
         } else {
@@ -209,8 +208,9 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                             + requested);
                 }
             }
+            this.narrowed = true;
             this.grantedPermissionIds = Set.copyOf(allowedPermissions);
-            this.effectiveContext = narrowContext(callerContext, this.grantedPermissionIds);
+            this.effectiveContext = GatewayPermissionPolicy.narrowContext(callerContext, this.grantedPermissionIds);
         }
         this.rootContextHandleId = handles.register(this.ownerId, this.effectiveContext, PluginContext.class.getName());
     }
@@ -244,8 +244,8 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
      */
     public Object handleInvoke(final int methodId, final Long handleId, final List<?> wireArgs) throws Exception {
         final Object receiver = handleId == null ? null : handles.resolve(ownerId, handleId);
-        checkReceiverPermissions(receiver, dispatcher.memberName(methodId));
         final Object[] args = wireArgs == null ? new Object[0] : wireArgs.toArray();
+        checkReceiverPermissions(receiver, dispatcher.memberName(methodId), args.length);
         final Callable<Object> call = () -> dispatcher.invoke(methodId, receiver, args, this);
         final Object raw;
         if (dispatcher.requiresUiThread(methodId) && !Boolean.TRUE.equals(activeUiTurn.get())) {
@@ -272,8 +272,8 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         Objects.requireNonNull(ownerBinaryName, "ownerBinaryName");
         Objects.requireNonNull(memberName, "memberName");
         final Object receiver = handleId == null ? null : handles.resolve(ownerId, handleId);
-        checkReceiverPermissions(receiver, memberName);
         final Object[] args = wireArgs == null ? new Object[0] : wireArgs.toArray();
+        checkReceiverPermissions(receiver, memberName, args.length);
         final int methodId = resolveTargetMethodId(ownerBinaryName, memberName, receiver, args);
         if (methodId >= 0) {
             return handleInvoke(methodId, handleId, wireArgs);
@@ -363,14 +363,15 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             if ("id".equals(kind)) {
                 final int methodId = ((Number) Objects.requireNonNull(op.get("m"), "methodId")).intValue();
                 final Object receiver = handleId == null ? null : handles.resolve(ownerId, handleId);
-                checkReceiverPermissions(receiver, dispatcher.memberName(methodId));
-                results.add(dispatcher.invoke(methodId, receiver, args.toArray(), this));
+                final Object[] arr = args.toArray();
+                checkReceiverPermissions(receiver, dispatcher.memberName(methodId), arr.length);
+                results.add(dispatcher.invoke(methodId, receiver, arr, this));
             } else if ("ov".equals(kind)) {
                 final String owner = String.valueOf(op.get("o"));
                 final String member = String.valueOf(op.get("n"));
                 final Object receiver = handleId == null ? null : handles.resolve(ownerId, handleId);
-                checkReceiverPermissions(receiver, member);
                 final Object[] arr = args.toArray();
+                checkReceiverPermissions(receiver, member, arr.length);
                 final int methodId = resolveTargetMethodId(owner, member, receiver, arr);
                 if (methodId < 0) {
                     throw new IllegalArgumentException("Unknown batch overload: " + owner + "#" + member);
@@ -398,59 +399,13 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         return -1;
     }
 
-    private void checkReceiverPermissions(final Object receiver, final String memberName) {
-        if (receiver == null) {
-            return;
-        }
-        final String sdkType = resolvePublicSdkTypeName(receiver.getClass());
-        final String pkg = receiver.getClass().getName();
-        if (receiver instanceof dev.turboism.sdk.cubism.CubismFacade
-                || sdkType.startsWith("dev.turboism.sdk.cubism.")
-                || pkg.contains(".cubism.model")
-                || pkg.contains(".adapter.cubism")) {
-            if (!grantedPermissionIds.contains(PermissionIds.TURBOISM_CUBISM_MODEL_READ)
-                    && !grantedPermissionIds.contains(PermissionIds.TURBOISM_CUBISM_PARAMETER_READ)
-                    && !grantedPermissionIds.contains(PermissionIds.TURBOISM_CUBISM_MESH_READ)) {
-                throw new CubismPermissionException(
-                        "Missing required permission: " + PermissionIds.TURBOISM_CUBISM_MODEL_READ);
-            }
-            if (memberName != null && isWriteMethodName(memberName)) {
-                requirePermission(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE);
-            }
-        } else if (receiver instanceof dev.turboism.sdk.event.EventBus) {
-            if ("publish".equals(memberName)) {
-                requirePermission(PermissionIds.TURBOISM_EVENT_PUBLISH);
-            } else {
-                requirePermission(PermissionIds.TURBOISM_EVENT_SUBSCRIBE);
-            }
-        } else if (receiver instanceof dev.turboism.sdk.action.ActionRegistry) {
-            if ("invoke".equals(memberName)) {
-                requirePermission(PermissionIds.TURBOISM_ACTION_INVOKE);
-            } else if (memberName != null && memberName.startsWith("register")) {
-                requirePermission(PermissionIds.TURBOISM_ACTION_REGISTER);
-            }
-        } else if (receiver instanceof dev.turboism.sdk.menu.MenuRegistry) {
-            requirePermission(PermissionIds.TURBOISM_UI_MENU_CONTRIBUTE);
-        }
-    }
-
-    private static boolean isWriteMethodName(final String name) {
-        return name.startsWith("set")
-                || name.startsWith("reset")
-                || name.startsWith("update")
-                || name.startsWith("create")
-                || name.startsWith("delete")
-                || name.startsWith("remove")
-                || name.startsWith("apply")
-                || name.startsWith("clear")
-                || name.startsWith("rename");
+    private void checkReceiverPermissions(final Object receiver, final String memberName, final int argCount) {
+        GatewayPermissionPolicy.checkReceiverPermissions(
+                receiver, memberName, argCount, grantedPermissionIds, narrowed);
     }
 
     private void requirePermission(final String permissionId) {
-        if (!grantedPermissionIds.contains(permissionId)) {
-            throw new CubismPermissionException(
-                    "Script or plugin did not declare required permission: " + permissionId);
-        }
+        GatewayPermissionPolicy.requirePermission(grantedPermissionIds, permissionId);
     }
 
     private Object runOnUiThread(final Object receiver, final Callable<Object> operation) throws Exception {
@@ -1029,32 +984,7 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
     }
 
     private static List<Class<?>> collectPublicSdkTypes(final Class<?> concreteClass) {
-        final List<Class<?>> result = new ArrayList<>();
-        Class<?> current = concreteClass;
-        while (current != null && current != Object.class) {
-            if (Modifier.isPublic(current.getModifiers())
-                    && current.getName().startsWith("dev.turboism.sdk.")
-                    && !current.getName().startsWith("dev.turboism.sdk.ui.window.")) {
-                result.add(current);
-            }
-            for (Class<?> iface : current.getInterfaces()) {
-                collectSdkInterfaces(iface, result);
-            }
-            current = current.getSuperclass();
-        }
-        return result;
-    }
-
-    private static void collectSdkInterfaces(final Class<?> iface, final List<Class<?>> sink) {
-        if (Modifier.isPublic(iface.getModifiers())
-                && iface.getName().startsWith("dev.turboism.sdk.")
-                && !iface.getName().startsWith("dev.turboism.sdk.ui.window.")
-                && !sink.contains(iface)) {
-            sink.add(iface);
-        }
-        for (Class<?> parent : iface.getInterfaces()) {
-            collectSdkInterfaces(parent, sink);
-        }
+        return GatewayPermissionPolicy.collectPublicSdkTypes(concreteClass);
     }
 
     private static String resolvePublicSdkTypeName(final Class<?> concreteClass) {
@@ -1065,29 +995,5 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
     private static boolean isUnavailableSentinel(final Object service) {
         return service instanceof Enum<?> e
                 && "Unavailable".equals(e.getDeclaringClass().getSimpleName());
-    }
-
-    private static PluginContext narrowContext(final PluginContext delegate, final Set<String> scriptPermissions) {
-        final List<PluginPermission> filteredPermissions = delegate.permissions().stream()
-                .filter(p -> scriptPermissions.contains(p.id()))
-                .toList();
-        return (PluginContext) Proxy.newProxyInstance(
-                PluginContext.class.getClassLoader(), new Class<?>[] {PluginContext.class}, (proxy, method, args) -> {
-                    if ("permissions".equals(method.getName()) && (args == null || args.length == 0)) {
-                        return filteredPermissions;
-                    }
-                    try {
-                        return invokeContextMethod(delegate, method, args);
-                    } catch (InvocationTargetException targetFailure) {
-                        final Throwable cause = targetFailure.getCause();
-                        FatalErrors.rethrowIfFatal(cause);
-                        throw cause;
-                    }
-                });
-    }
-
-    private static Object invokeContextMethod(final PluginContext delegate, final Method method, final Object[] args)
-            throws IllegalAccessException, InvocationTargetException {
-        return method.invoke(delegate, args);
     }
 }

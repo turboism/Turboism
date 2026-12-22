@@ -14,15 +14,22 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.nio.file.attribute.FileTime;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
 
 /** Single Runtime-owned authority for the canonical global config document. */
 public final class RuntimeConfigRepository {
     private static final ObjectMapper JSON = RuntimeJson.strict();
+    private static final RuntimeConfigValidator VALIDATOR = new RuntimeConfigValidator();
+    private static final ConcurrentHashMap<Path, CachedSnapshot> CACHE = new ConcurrentHashMap<>();
     private static final long MAX_BYTES = 64L * 1024L;
     private static final String CONFIG_FILE_NAME = "config.json";
     /** Document schema version this repository writes on first use. */
@@ -86,6 +93,7 @@ public final class RuntimeConfigRepository {
     public ObjectNode read() {
         synchronized (lock) {
             if (!Files.exists(configPath, LinkOption.NOFOLLOW_LINKS)) {
+                CACHE.remove(configPath);
                 // First canonical read materializes the defaults through the same
                 // bounded, pretty-JSON, symlink-rejecting atomic write path used by
                 // update(); a creation failure stays observable as
@@ -94,7 +102,7 @@ public final class RuntimeConfigRepository {
                 writeLocked(created);
                 return created;
             }
-            return readLocked();
+            return readSnapshotLocked(null).document().deepCopy();
         }
     }
 
@@ -104,10 +112,15 @@ public final class RuntimeConfigRepository {
      * @throws IllegalStateException under the same conditions as {@link #read()}
      */
     public Set<String> disabledPlugins() {
-        final JsonNode values = read().path(RuntimeConfigKeys.DISABLED_PLUGINS);
-        final Set<String> result = new HashSet<>();
-        values.forEach(value -> result.add(value.textValue()));
-        return Set.copyOf(result);
+        synchronized (lock) {
+            if (!Files.exists(configPath, LinkOption.NOFOLLOW_LINKS)) {
+                CACHE.remove(configPath);
+                final ObjectNode created = defaults();
+                writeLocked(created);
+                return extractDisabledPlugins(created);
+            }
+            return readSnapshotLocked(null).disabledPlugins();
+        }
     }
 
     /**
@@ -157,8 +170,8 @@ public final class RuntimeConfigRepository {
     public ObjectNode update(final UnaryOperator<ObjectNode> change) {
         synchronized (lock) {
             final ToleratedValues tolerated = new ToleratedValues();
-            final ObjectNode updated =
-                    Objects.requireNonNull(change.apply(readLocked(tolerated).deepCopy()), "updated");
+            final ObjectNode updated = Objects.requireNonNull(
+                    change.apply(readSnapshotLocked(tolerated).document().deepCopy()), "updated");
             restoreToleratedValues(updated, tolerated);
             validateUpdate(updated, tolerated);
             writeLocked(updated);
@@ -211,68 +224,121 @@ public final class RuntimeConfigRepository {
         validate(strict, "RUNTIME_CONFIG_WRITE_INVALID");
     }
 
-    private ObjectNode readLocked() {
-        return readLocked(null);
-    }
-
     /**
      * @param tolerated when non-null, collects the values that read-mode tolerance removes so an
      *     update can write them back instead of destroying them
      */
-    private ObjectNode readLocked(final ToleratedValues tolerated) {
-        if (!Files.exists(configPath, LinkOption.NOFOLLOW_LINKS)) return defaults();
+    private CachedSnapshot readSnapshotLocked(final ToleratedValues tolerated) {
+        if (!Files.exists(configPath, LinkOption.NOFOLLOW_LINKS)) {
+            CACHE.remove(configPath);
+            return CachedSnapshot.transientDefaults(defaults());
+        }
         try {
             rejectSymlinkChain(configPath);
-            if (!Files.isRegularFile(configPath, LinkOption.NOFOLLOW_LINKS) || Files.size(configPath) > MAX_BYTES) {
+            final BasicFileAttributes attributes =
+                    Files.readAttributes(configPath, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            if (!attributes.isRegularFile() || attributes.size() > MAX_BYTES) {
+                CACHE.remove(configPath);
                 throw failure("RUNTIME_CONFIG_FILE_REJECTED");
             }
+            final FileFingerprint fingerprint = FileFingerprint.from(attributes);
+            final CachedSnapshot cached = CACHE.get(configPath);
+            if (cached != null && cached.fingerprint().equals(fingerprint)) {
+                replayToleranceDiagnostics(cached);
+                if (tolerated != null) {
+                    cached.copyToleratedInto(tolerated);
+                }
+                return cached;
+            }
             final byte[] bytes = Files.readAllBytes(configPath);
-            if (bytes.length > MAX_BYTES) throw failure("RUNTIME_CONFIG_FILE_REJECTED");
+            if (bytes.length > MAX_BYTES) {
+                CACHE.remove(configPath);
+                throw failure("RUNTIME_CONFIG_FILE_REJECTED");
+            }
             final JsonNode parsed = JSON.readTree(bytes);
-            if (!(parsed instanceof ObjectNode object)) throw failure("RUNTIME_CONFIG_INVALID");
+            if (!(parsed instanceof ObjectNode object)) {
+                CACHE.remove(configPath);
+                throw failure("RUNTIME_CONFIG_INVALID");
+            }
             validateForRead(object);
-            // Read-mode locale tolerance: an unsupported persisted locale reads as absent with a
-            // structured diagnostic and stays on disk. An update keeps it unless the change
-            // replaces or removes it; see restoreToleratedValues.
-            if (object.has(RuntimeConfigKeys.LOCALE)
-                    && !RuntimeConfigValidator.isAllowedLocale(
-                            object.path(RuntimeConfigKeys.LOCALE).asText(""))) {
-                report("RUNTIME_CONFIG_BAD_LOCALE");
-                if (tolerated != null) {
-                    tolerated.locale = object.get(RuntimeConfigKeys.LOCALE);
-                }
-                object.remove(RuntimeConfigKeys.LOCALE);
+            final CachedSnapshot snapshot = buildSnapshot(fingerprint, object);
+            replayToleranceDiagnostics(snapshot);
+            if (tolerated != null) {
+                snapshot.copyToleratedInto(tolerated);
             }
-            // Same read-mode tolerance for the launcher GC mode: an unsupported persisted
-            // choice reads as absent (fail-closed to g1) with a structured diagnostic and
-            // stays on disk unless an update replaces or removes it.
-            if (object.path(RuntimeConfigKeys.LAUNCHER) instanceof ObjectNode launcher
-                    && launcher.has(RuntimeConfigKeys.GC)
-                    && !RuntimeConfigValidator.isAllowedGc(
-                            launcher.path(RuntimeConfigKeys.GC).asText(""))) {
-                report("RUNTIME_CONFIG_BAD_GC");
-                if (tolerated != null) {
-                    tolerated.launcherGc = launcher.get(RuntimeConfigKeys.GC);
-                }
-                launcher.remove(RuntimeConfigKeys.GC);
+            if (attributes.size() == bytes.length) {
+                CACHE.put(configPath, snapshot);
+            } else {
+                CACHE.remove(configPath);
             }
-            // Same read-mode tolerance for the launcher memory profile: an unsupported persisted
-            // tier reads as absent (fail-closed to the system default) with a structured
-            // diagnostic and stays on disk unless an update replaces or removes it.
-            if (object.path(RuntimeConfigKeys.LAUNCHER) instanceof ObjectNode launcher
-                    && launcher.has(RuntimeConfigKeys.MEMORY_PROFILE)
-                    && !RuntimeConfigValidator.isAllowedMemoryProfile(
-                            launcher.path(RuntimeConfigKeys.MEMORY_PROFILE).asText(""))) {
-                report("RUNTIME_CONFIG_BAD_MEMORY_PROFILE");
-                if (tolerated != null) {
-                    tolerated.launcherMemoryProfile = launcher.get(RuntimeConfigKeys.MEMORY_PROFILE);
-                }
-                launcher.remove(RuntimeConfigKeys.MEMORY_PROFILE);
-            }
-            return object.deepCopy();
+            return snapshot;
         } catch (IOException failure) {
+            CACHE.remove(configPath);
             throw failure("RUNTIME_CONFIG_UNREADABLE", failure);
+        } catch (IllegalStateException failure) {
+            CACHE.remove(configPath);
+            throw failure;
         }
+    }
+
+    private void replayToleranceDiagnostics(final CachedSnapshot snapshot) {
+        for (final String code : snapshot.toleranceDiagnostics()) {
+            report(code);
+        }
+    }
+
+    private static CachedSnapshot buildSnapshot(final FileFingerprint fingerprint, final ObjectNode object) {
+        final List<String> diagnostics = new ArrayList<>(3);
+        JsonNode toleratedLocale = null;
+        JsonNode toleratedLauncherGc = null;
+        JsonNode toleratedLauncherMemoryProfile = null;
+        // Read-mode locale tolerance: an unsupported persisted locale reads as absent with a
+        // structured diagnostic and stays on disk. An update keeps it unless the change
+        // replaces or removes it; see restoreToleratedValues.
+        if (object.has(RuntimeConfigKeys.LOCALE)
+                && !RuntimeConfigValidator.isAllowedLocale(
+                        object.path(RuntimeConfigKeys.LOCALE).asText(""))) {
+            diagnostics.add("RUNTIME_CONFIG_BAD_LOCALE");
+            toleratedLocale = object.get(RuntimeConfigKeys.LOCALE);
+            object.remove(RuntimeConfigKeys.LOCALE);
+        }
+        // Same read-mode tolerance for the launcher GC mode: an unsupported persisted
+        // choice reads as absent (fail-closed to g1) with a structured diagnostic and
+        // stays on disk unless an update replaces or removes it.
+        if (object.path(RuntimeConfigKeys.LAUNCHER) instanceof ObjectNode launcher
+                && launcher.has(RuntimeConfigKeys.GC)
+                && !RuntimeConfigValidator.isAllowedGc(
+                        launcher.path(RuntimeConfigKeys.GC).asText(""))) {
+            diagnostics.add("RUNTIME_CONFIG_BAD_GC");
+            toleratedLauncherGc = launcher.get(RuntimeConfigKeys.GC);
+            launcher.remove(RuntimeConfigKeys.GC);
+        }
+        // Same read-mode tolerance for the launcher memory profile: an unsupported persisted
+        // tier reads as absent (fail-closed to the system default) with a structured
+        // diagnostic and stays on disk unless an update replaces or removes it.
+        if (object.path(RuntimeConfigKeys.LAUNCHER) instanceof ObjectNode launcher
+                && launcher.has(RuntimeConfigKeys.MEMORY_PROFILE)
+                && !RuntimeConfigValidator.isAllowedMemoryProfile(
+                        launcher.path(RuntimeConfigKeys.MEMORY_PROFILE).asText(""))) {
+            diagnostics.add("RUNTIME_CONFIG_BAD_MEMORY_PROFILE");
+            toleratedLauncherMemoryProfile = launcher.get(RuntimeConfigKeys.MEMORY_PROFILE);
+            launcher.remove(RuntimeConfigKeys.MEMORY_PROFILE);
+        }
+        return new CachedSnapshot(
+                fingerprint,
+                object,
+                extractDisabledPlugins(object),
+                List.copyOf(diagnostics),
+                toleratedLocale,
+                toleratedLauncherGc,
+                toleratedLauncherMemoryProfile);
+    }
+
+    private static Set<String> extractDisabledPlugins(final ObjectNode object) {
+        final JsonNode values = object.path(RuntimeConfigKeys.DISABLED_PLUGINS);
+        final Set<String> result = new HashSet<>();
+        values.forEach(value -> result.add(value.textValue()));
+        return Set.copyOf(result);
     }
 
     private void writeLocked(final ObjectNode root) {
@@ -290,8 +356,55 @@ public final class RuntimeConfigRepository {
                     .withOptions(CONFIG_WRITE)
                     .guardedBy(ConfinedPaths.publishGuard(parentIdentity))
                     .replace(bytes);
+            try {
+                final BasicFileAttributes attributes =
+                        Files.readAttributes(configPath, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+                if (attributes.isRegularFile() && attributes.size() == bytes.length) {
+                    CACHE.put(configPath, buildSnapshot(FileFingerprint.from(attributes), root.deepCopy()));
+                } else {
+                    CACHE.remove(configPath);
+                }
+            } catch (IOException ignored) {
+                CACHE.remove(configPath);
+            }
         } catch (IOException failure) {
+            CACHE.remove(configPath);
             throw failure("RUNTIME_CONFIG_WRITE_FAILED", failure);
+        } catch (IllegalStateException failure) {
+            CACHE.remove(configPath);
+            throw failure;
+        }
+    }
+
+    private record FileFingerprint(FileTime lastModifiedTime, long size, Object fileKey) {
+        private static FileFingerprint from(final BasicFileAttributes attributes) {
+            return new FileFingerprint(attributes.lastModifiedTime(), attributes.size(), attributes.fileKey());
+        }
+    }
+
+    private record CachedSnapshot(
+            FileFingerprint fingerprint,
+            ObjectNode document,
+            Set<String> disabledPlugins,
+            List<String> toleranceDiagnostics,
+            JsonNode toleratedLocale,
+            JsonNode toleratedLauncherGc,
+            JsonNode toleratedLauncherMemoryProfile) {
+
+        private static CachedSnapshot transientDefaults(final ObjectNode defaults) {
+            return new CachedSnapshot(null, defaults, extractDisabledPlugins(defaults), List.of(), null, null, null);
+        }
+
+        private void copyToleratedInto(final ToleratedValues target) {
+            if (toleratedLocale != null) {
+                target.locale = toleratedLocale.deepCopy();
+            }
+            if (toleratedLauncherGc != null) {
+                target.launcherGc = toleratedLauncherGc.deepCopy();
+            }
+            if (toleratedLauncherMemoryProfile != null) {
+                target.launcherMemoryProfile = toleratedLauncherMemoryProfile.deepCopy();
+            }
         }
     }
 
@@ -306,14 +419,12 @@ public final class RuntimeConfigRepository {
     }
 
     private void validate(final JsonNode root, final String code) {
-        if (!new RuntimeConfigValidator().validate(root, configPath.toString()).isEmpty()) throw failure(code);
+        if (!VALIDATOR.validate(root, configPath.toString()).isEmpty()) throw failure(code);
     }
 
     /** Read-mode validation tolerates only the persisted-locale field; everything else fails closed. */
     private void validateForRead(final JsonNode root) {
-        if (!new RuntimeConfigValidator()
-                .validateForRead(root, configPath.toString())
-                .isEmpty()) {
+        if (!VALIDATOR.validateForRead(root, configPath.toString()).isEmpty()) {
             throw failure("RUNTIME_CONFIG_INVALID");
         }
     }

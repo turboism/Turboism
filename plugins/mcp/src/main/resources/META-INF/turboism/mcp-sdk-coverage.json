@@ -1595,6 +1595,28 @@
       "reason": "Exposed as exact provider-version metadata without range inference."
     },
     {
+      "sdkMethod": "dev.turboism.sdk.cubism.model.Glues#remove(Ldev/turboism/sdk/cubism/model/Glue;)V",
+      "classification": "EXCLUDED_WITH_REASON",
+      "endpoint": "",
+      "operation": "",
+      "effect": "UNDOABLE_WRITE",
+      "transactionEligible": false,
+      "undoVerification": "NOT_APPLICABLE",
+      "supportedVersions": [],
+      "reason": "Glue removal is routed through ModelObjectService#delete rather than a separate Glues MCP write operation."
+    },
+    {
+      "sdkMethod": "dev.turboism.sdk.cubism.model.Glues#remove(Ldev/turboism/sdk/cubism/model/GlueId;)V",
+      "classification": "EXCLUDED_WITH_REASON",
+      "endpoint": "",
+      "operation": "",
+      "effect": "UNDOABLE_WRITE",
+      "transactionEligible": false,
+      "undoVerification": "NOT_APPLICABLE",
+      "supportedVersions": [],
+      "reason": "Glue removal by ID is routed through ModelObjectService#delete rather than a separate Glues MCP write operation."
+    },
+    {
       "sdkMethod": "dev.turboism.sdk.cubism.history.CubismHistory#snapshot()Ldev/turboism/sdk/cubism/history/HistorySnapshot;",
       "classification": "MCP_READ",
       "endpoint": "turboism.history.read",

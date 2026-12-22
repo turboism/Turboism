@@ -84,9 +84,14 @@ final class KernelProtectedExportFactory {
                     };
             final dev.turboism.sdk.cubism.core.MocLoader ownedMocLoader =
                     ingress.adapterAccess().coreRuntimeInfo().mocLoader();
+            final VerifiedMemberResolver editorModelResolver = ingress.editorModelResolver();
+            final dev.turboism.adapter.cubism.editor.EditorMocExportAccess mocExportAccess = editorModelResolver == null
+                    ? null
+                    : new dev.turboism.adapter.cubism.editor.EditorMocExportAccess(editorModelResolver);
             final dev.turboism.exportsettings.ProtectedExportOrchestrator orchestrator =
                     new dev.turboism.exportsettings.ProtectedExportOrchestrator(
-                            new dev.turboism.exportsettings.VerifiedProtectedExportHostOperations(resolver),
+                            new dev.turboism.exportsettings.VerifiedProtectedExportHostOperations(
+                                    resolver, mocExportAccess),
                             new dev.turboism.exportsettings.ProtectedExportStaging(
                                     ownedMocLoader::load,
                                     ownedMocLoader

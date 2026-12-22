@@ -42,6 +42,9 @@ final class NativeTemporaryDeformHandlerAdapter {
     private static final String HOST_SELECTED_OBJ = hostSymbol("selectedObj");
     private static final String LOG_COMPONENT = "temporary-deform";
     private static final String WARP_DEFORMER_CLASS = "com.live2d.cubism.doc.model.deformer.warp.CWarpDeformer";
+    private static final String ART_MESH_CLASS = "com.live2d.cubism.doc.model.drawable.artMesh.CArtMesh";
+    private static final String ROTATION_DEFORMER_CLASS =
+            "com.live2d.cubism.doc.model.deformer.rotation.CRotationDeformer";
     private static final String ACTION_CONTEXT_CLASS = hostSymbol("actionContextClass");
     private static final String ACTION_BASE_CLASS = hostSymbol("actionBaseClass");
     private static final String DRAW_HELPER_CLASS = hostSymbol("drawHelperClass");
@@ -99,7 +102,8 @@ final class NativeTemporaryDeformHandlerAdapter {
     private final List<Object> pointEntities = new ArrayList<>();
 
     private TemporaryDeformSession session;
-    private List<NativeWarpDeformerTargetAdapter> targets = List.of();
+    private List<NativeTemporaryDeformTarget> allTargets = List.of();
+    private List<NativeWarpDeformerTargetAdapter> warpTargets = List.of();
     private Object boundModelingView;
     private boolean disposed;
     private boolean dragActive;
@@ -160,7 +164,7 @@ final class NativeTemporaryDeformHandlerAdapter {
         disposed = true;
         dragActive = false;
         detachSceneEntities();
-        for (final NativeWarpDeformerTargetAdapter target : targets) {
+        for (final NativeTemporaryDeformTarget target : allTargets) {
             target.clearStrokeBaseline();
         }
         if (session != null) {
@@ -175,7 +179,8 @@ final class NativeTemporaryDeformHandlerAdapter {
             }
             session = null;
         }
-        targets = List.of();
+        allTargets = List.of();
+        warpTargets = List.of();
         lineEntities.clear();
         pointEntities.clear();
         boundModelingView = null;
@@ -256,26 +261,51 @@ final class NativeTemporaryDeformHandlerAdapter {
             final int editLevel = readEditLevel(modelingView);
             final Object selectedObj =
                     actionContext.getClass().getMethod(HOST_SELECTED_OBJ).invoke(actionContext);
-            final List<NativeWarpDeformerTargetAdapter> captured = new ArrayList<>();
+            final List<NativeTemporaryDeformTarget> capturedAll = new ArrayList<>();
+            final List<NativeWarpDeformerTargetAdapter> capturedWarps = new ArrayList<>();
             if (selectedObj instanceof Iterable<?> iterable) {
-                final Class<?> warpClass = Class.forName(WARP_DEFORMER_CLASS, false, hostLoader);
+                final Class<?> warpClass = tryLoadHostClass(WARP_DEFORMER_CLASS);
+                final Class<?> artMeshClass = tryLoadHostClass(ART_MESH_CLASS);
+                final Class<?> rotationClass = tryLoadHostClass(ROTATION_DEFORMER_CLASS);
                 for (final Object obj : iterable) {
-                    if (warpClass.isInstance(obj)) {
+                    if (warpClass != null && warpClass.isInstance(obj)) {
                         final NativeWarpDeformerTargetAdapter adapter =
                                 new NativeWarpDeformerTargetAdapter(obj, model, editLevel, hostLoader);
                         adapter.setActionContext(actionContext);
-                        captured.add(adapter);
+                        capturedAll.add(adapter);
+                        capturedWarps.add(adapter);
+                    } else if (artMeshClass != null && artMeshClass.isInstance(obj)) {
+                        final NativeArtMeshTargetAdapter adapter =
+                                new NativeArtMeshTargetAdapter(obj, model, editLevel, hostLoader);
+                        adapter.setActionContext(actionContext);
+                        capturedAll.add(adapter);
+                    } else if (rotationClass != null && rotationClass.isInstance(obj)) {
+                        final NativeRotationDeformerTargetAdapter adapter =
+                                new NativeRotationDeformerTargetAdapter(obj, model, editLevel, hostLoader);
+                        adapter.setActionContext(actionContext);
+                        capturedAll.add(adapter);
                     }
                 }
             }
-            this.targets = List.copyOf(captured);
+            this.allTargets = List.copyOf(capturedAll);
+            this.warpTargets = List.copyOf(capturedWarps);
             final TemporaryDeformContext sdkContext = new TemporaryDeformContext() {
                 @Override
                 public List<WarpDeformerTarget> selectedWarpDeformers() {
                     if (disposed) {
                         throw new IllegalStateException("temporary deform session is inactive");
                     }
-                    return List.copyOf(targets);
+                    return List.copyOf(warpTargets);
+                }
+
+                @Override
+                public List<DeformTarget> selectedTargets() {
+                    if (disposed) {
+                        throw new IllegalStateException("temporary deform session is inactive");
+                    }
+                    return allTargets.stream()
+                            .map(NativeTemporaryDeformTarget::asSdkTarget)
+                            .toList();
                 }
 
                 @Override
@@ -340,7 +370,7 @@ final class NativeTemporaryDeformHandlerAdapter {
         }
         try {
             beginNativeUndoStroke(actionContext);
-            for (final NativeWarpDeformerTargetAdapter target : targets) {
+            for (final NativeTemporaryDeformTarget target : allTargets) {
                 target.setActionContext(actionContext);
                 target.snapshotStrokeBaseline();
             }
@@ -358,7 +388,7 @@ final class NativeTemporaryDeformHandlerAdapter {
             return;
         }
         try {
-            for (final NativeWarpDeformerTargetAdapter target : targets) {
+            for (final NativeTemporaryDeformTarget target : allTargets) {
                 target.setActionContext(actionContext);
             }
             session.onPointerDrag(buildPointerEvent(posVec, actionContext));
@@ -375,7 +405,7 @@ final class NativeTemporaryDeformHandlerAdapter {
             return;
         }
         try {
-            for (final NativeWarpDeformerTargetAdapter target : targets) {
+            for (final NativeTemporaryDeformTarget target : allTargets) {
                 target.setActionContext(actionContext);
             }
             if (dragActive) {
@@ -387,9 +417,17 @@ final class NativeTemporaryDeformHandlerAdapter {
             RuntimeDiagnostics.warn(LOG_COMPONENT, "Release callback failed safely: " + formatFailureSummary(failure));
         } finally {
             dragActive = false;
-            for (final NativeWarpDeformerTargetAdapter target : targets) {
+            for (final NativeTemporaryDeformTarget target : allTargets) {
                 target.clearStrokeBaseline();
             }
+        }
+    }
+
+    private Class<?> tryLoadHostClass(final String className) {
+        try {
+            return Class.forName(className, false, hostLoader);
+        } catch (ClassNotFoundException ignored) {
+            return null;
         }
     }
 
@@ -492,7 +530,7 @@ final class NativeTemporaryDeformHandlerAdapter {
                 "createUndo_forKeyformEdit$default", paramHandlerClass, String.class, int.class, Object.class);
         final Class<?> undoableClass = Class.forName(UNDOABLE_CLASS, false, hostLoader);
         final Method plusAssign = groupUndo.getClass().getMethod("plusAssign", undoableClass);
-        for (final NativeWarpDeformerTargetAdapter target : targets) {
+        for (final NativeTemporaryDeformTarget target : allTargets) {
             final Object handler =
                     target.source().getClass().getMethod("getHandler").invoke(target.source());
             final Object undoEdit = createKeyformUndo.invoke(null, handler, null, CREATE_UNDO_DEFAULT_MASK, null);

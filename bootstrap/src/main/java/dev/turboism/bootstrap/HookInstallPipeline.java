@@ -95,8 +95,14 @@ final class HookInstallPipeline {
                 ordered.add(contributor);
             }
         }
-        final Map<HookContributor, BoundHook> bound = bindPhaseHooks(ordered, environment);
-        final List<HookContributor> installed = weavePhaseHooks(ordered, bound, environment);
+        final Map<HookContributor, BoundHook> bound;
+        final List<HookContributor> installed;
+        try {
+            bound = bindPhaseHooks(ordered, environment);
+            installed = weavePhaseHooks(ordered, bound, environment);
+        } finally {
+            environment.endPhase();
+        }
         // Hook installation runs before the runtime exists, so its cost is invisible to the
         // runtime's phase timer even though every launch pays it.
         info.accept("Turboism hook phase " + phase + " completed: installed=" + installed.size() + " of "

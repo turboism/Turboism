@@ -541,6 +541,18 @@
         "template": 1
       }
     ],
+    "cubism.protected-export.model-handler.bake-deformer": [
+      {
+        "versions": "5.1.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.protected-export.model-handler.class": [
+      {
+        "versions": "5.1.00-5.3.05",
+        "template": 0
+      }
+    ],
     "cubism.protected-export.model-source.all-art-meshes": [
       {
         "versions": "5.1.00-5.3.05",
@@ -674,6 +686,12 @@
       }
     ],
     "cubism.protected-export.model-source.guid": [
+      {
+        "versions": "5.1.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.protected-export.model-source.handler": [
       {
         "versions": "5.1.00-5.3.05",
         "template": 1

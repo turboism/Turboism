@@ -1,6 +1,7 @@
 package dev.turboism.bootstrap;
 
 import dev.turboism.adapter.cubism.optimization.animation.AnimationAccelerationBridge;
+import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
 import dev.turboism.adapter.cubism.optimization.clipmask.ClipMaskDeduplicationBridge;
 import dev.turboism.adapter.cubism.optimization.clipmask.ClipMaskScissorBridge;
 import dev.turboism.adapter.cubism.optimization.composite.CanvasCompositeElisionTarget;
@@ -494,6 +495,20 @@ final class DeclarativeHooks {
                     .withPreference(NativeOptimizationPolicy.overridden(
                             AnimationAccelerationBridge.VALIDATION_PROPERTY,
                             NativeOptimizationPolicy::warpDeformEditAccelerationEnabled)),
+            DeclarativeHook.of(OptimizationCatalog.ANIMATION_BAKING, (environment, reporter) -> {
+                        final InstallContext context = InstallContext.of(environment);
+                        if (!VerifiedAnimationBakingInstaller.admitted(context)) {
+                            return Outcome.refused(VerifiedInstall.ADMISSION_REFUSED);
+                        }
+                        final VerifiedAnimationBakingInstaller installer =
+                                new VerifiedAnimationBakingInstaller(context);
+                        installer.install();
+                        reporter.info("animationBaking=ACTIVE");
+                        return Outcome.installed(installer);
+                    })
+                    .withPreference(NativeOptimizationPolicy.overridden(
+                            AnimationBakingBridge.VALIDATION_PROPERTY,
+                            NativeOptimizationPolicy::animationBakingEnabled)),
             DeclarativeHook.of(
                             OptimizationCatalog.WARP_DEFORM_EDIT_ACCELERATION,
                             OptimizationCatalog.WARP_DEFORM_EDIT_ACCELERATION
