@@ -131,6 +131,7 @@ final class McpHttpServer implements AutoCloseable {
     private volatile McpFileGrantDomain fileGrants;
     private volatile McpAtlasDomain atlas;
     private volatile McpMocExportDomain mocExport;
+    private volatile McpAnimationExportDomain animationExport;
     private volatile McpLabelStyleSupport labelStyles;
     private volatile McpConnectionHistory history;
     private final McpHostWorkLane hostWork;
@@ -225,6 +226,7 @@ final class McpHttpServer implements AutoCloseable {
             final McpFileGrantDomain fileGrants,
             final McpAtlasDomain atlas,
             final McpMocExportDomain mocExport,
+            final McpAnimationExportDomain animationExport,
             final McpLabelStyleSupport labelStyles,
             final McpConnectionHistory history,
             final List<Consumer<String>> sessionCleanups) {
@@ -234,6 +236,7 @@ final class McpHttpServer implements AutoCloseable {
             fileGrants.close();
             atlas.close();
             mocExport.close();
+            animationExport.close();
             labelStyles.close();
             graphReady.countDown();
             return;
@@ -245,6 +248,7 @@ final class McpHttpServer implements AutoCloseable {
         this.fileGrants = fileGrants;
         this.atlas = atlas;
         this.mocExport = mocExport;
+        this.animationExport = animationExport;
         this.labelStyles = labelStyles;
         this.history = history;
         this.sessionCleanups = List.copyOf(sessionCleanups);
@@ -461,6 +465,7 @@ final class McpHttpServer implements AutoCloseable {
                                 parts.fileGrants(),
                                 parts.atlas(),
                                 parts.mocExport(),
+                                parts.animationExport(),
                                 parts.labelStyles(),
                                 parts.history(),
                                 parts.sessionCleanups());
@@ -486,6 +491,7 @@ final class McpHttpServer implements AutoCloseable {
             McpFileGrantDomain fileGrants,
             McpAtlasDomain atlas,
             McpMocExportDomain mocExport,
+            McpAnimationExportDomain animationExport,
             McpLabelStyleSupport labelStyles,
             McpConnectionHistory history,
             List<Consumer<String>> sessionCleanups) {}
@@ -536,6 +542,9 @@ final class McpHttpServer implements AutoCloseable {
         final McpAtlasDomain atlas = new McpAtlasDomain(checked.cubism(), execution, storedAuthoring::context);
         final McpMocExportDomain mocExport = new McpMocExportDomain(
                 checked.cubism(), checked.userFiles(), fileGrants, execution, storedAuthoring::context);
+        final McpAnimationDomain animations = new McpAnimationDomain(checked.cubism(), execution);
+        final McpAnimationExportDomain animationExport =
+                new McpAnimationExportDomain(checked.cubism(), checked.userFiles(), fileGrants, execution);
         final McpParameterStructureDomain parameterStructure =
                 new McpParameterStructureDomain(checked.cubism(), execution, storedAuthoring::context);
         final McpArtMeshGeometryDomain meshGeometry = new McpArtMeshGeometryDomain(
@@ -593,6 +602,8 @@ final class McpHttpServer implements AutoCloseable {
                         properties.tools(),
                         atlas.tools(),
                         mocExport.tools(),
+                        animations.tools(),
+                        animationExport.tools(),
                         fileGrants.tools(),
                         head3d.tools(),
                         documentFiles.tools(),
@@ -613,6 +624,8 @@ final class McpHttpServer implements AutoCloseable {
                 head3d::dropSession,
                 atlas::dropSession,
                 mocExport::dropSession,
+                animations::dropSession,
+                animationExport::dropSession,
                 poses::dropSession,
                 authoringSnapshots::dropSession,
                 keyforms::dropSession,
@@ -634,6 +647,7 @@ final class McpHttpServer implements AutoCloseable {
                 fileGrants,
                 atlas,
                 mocExport,
+                animationExport,
                 labelStyles,
                 history,
                 sessionCleanups);
@@ -1225,6 +1239,8 @@ final class McpHttpServer implements AutoCloseable {
         if (currentAtlas != null) currentAtlas.close();
         final McpMocExportDomain currentMoc = mocExport;
         if (currentMoc != null) currentMoc.close();
+        final McpAnimationExportDomain currentAnimationExport = animationExport;
+        if (currentAnimationExport != null) currentAnimationExport.close();
         final McpFileGrantDomain currentGrants = fileGrants;
         if (currentGrants != null) currentGrants.close();
         final McpLabelStyleSupport currentLabelStyles = labelStyles;

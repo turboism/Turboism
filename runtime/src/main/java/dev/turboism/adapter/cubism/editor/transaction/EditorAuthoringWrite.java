@@ -50,6 +50,7 @@ public final class EditorAuthoringWrite {
     private final BooleanSupplier restored;
     private final Set<EditorRefreshRequirement> refreshRequirements;
     private final HistoryEntryDetail semanticDetail;
+    private final Runnable afterCommit;
 
     private EditorAuthoringWrite(final Builder builder) {
         this.operationId = builder.operationId;
@@ -64,6 +65,7 @@ public final class EditorAuthoringWrite {
         this.restored = builder.restored;
         this.refreshRequirements = builder.refreshRequirements;
         this.semanticDetail = builder.semanticDetail;
+        this.afterCommit = builder.afterCommit;
     }
 
     /**
@@ -100,29 +102,29 @@ public final class EditorAuthoringWrite {
      */
     public EditorUndoContribution contribution(final BooleanSupplier groupUndoApplied) {
         final BooleanSupplier checkedGroupUndo = Objects.requireNonNull(groupUndoApplied, "groupUndoApplied");
-        if (semanticDetail == null) {
-            return new EditorUndoContribution(
-                    operationId,
-                    targetIdentity,
-                    label,
-                    undoAdmission,
-                    mutation,
-                    applied,
-                    compensation,
-                    restored != null ? restored : checkedGroupUndo,
-                    refreshRequirements);
-        }
-        return new EditorUndoContribution(
-                operationId,
-                targetIdentity,
-                label,
-                undoAdmission,
-                mutation,
-                applied,
-                compensation,
-                restored != null ? restored : checkedGroupUndo,
-                refreshRequirements,
-                semanticDetail);
+        final EditorUndoContribution contribution = semanticDetail == null
+                ? new EditorUndoContribution(
+                        operationId,
+                        targetIdentity,
+                        label,
+                        undoAdmission,
+                        mutation,
+                        applied,
+                        compensation,
+                        restored != null ? restored : checkedGroupUndo,
+                        refreshRequirements)
+                : new EditorUndoContribution(
+                        operationId,
+                        targetIdentity,
+                        label,
+                        undoAdmission,
+                        mutation,
+                        applied,
+                        compensation,
+                        restored != null ? restored : checkedGroupUndo,
+                        refreshRequirements,
+                        semanticDetail);
+        return afterCommit == null ? contribution : contribution.withAfterCommit(afterCommit);
     }
 
     /**
@@ -184,6 +186,7 @@ public final class EditorAuthoringWrite {
         private BooleanSupplier restored;
         private Set<EditorRefreshRequirement> refreshRequirements = Set.of();
         private HistoryEntryDetail semanticDetail;
+        private Runnable afterCommit;
 
         private Builder(final String operationId, final String label) {
             this.operationId = operationId;
@@ -306,6 +309,17 @@ public final class EditorAuthoringWrite {
          */
         public Builder detail(final HistoryEntryDetail semanticDetail) {
             this.semanticDetail = Objects.requireNonNull(semanticDetail, "semanticDetail");
+            return this;
+        }
+
+        /**
+         * Registers a callback invoked only after the owning root transaction commits.
+         *
+         * @param callback post-commit notification callback
+         * @return this builder
+         */
+        public Builder afterCommit(final Runnable callback) {
+            this.afterCommit = Objects.requireNonNull(callback, "callback");
             return this;
         }
 

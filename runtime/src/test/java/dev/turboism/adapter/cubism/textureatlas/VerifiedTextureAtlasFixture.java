@@ -44,9 +44,20 @@ final class VerifiedTextureAtlasFixture {
             final Fixture fixture,
             final VerifiedTextureAtlasSelectorContract.Profile profile,
             final java.util.function.BooleanSupplier ambientScopeActive) {
+        return provider(resolver, sessionIdentity, fixture, profile, ambientScopeActive, null);
+    }
+
+    static VerifiedTextureAtlasLayoutProvider provider(
+            final VerifiedMemberResolver resolver,
+            final String sessionIdentity,
+            final Fixture fixture,
+            final VerifiedTextureAtlasSelectorContract.Profile profile,
+            final java.util.function.BooleanSupplier ambientScopeActive,
+            final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter authoringWriter) {
         final TextureAtlasDataModelCapture capture = new TextureAtlasDataModelCapture();
         capture.capture(fixture.data);
-        return new VerifiedTextureAtlasLayoutProvider(resolver, sessionIdentity, capture, profile, ambientScopeActive);
+        return new VerifiedTextureAtlasLayoutProvider(
+                resolver, sessionIdentity, capture, profile, ambientScopeActive, authoringWriter);
     }
 
     static TextureAtlasDataModelCapture captured(final Fixture fixture) {
@@ -56,6 +67,11 @@ final class VerifiedTextureAtlasFixture {
     }
 
     static VerifiedMemberResolver resolver(final String version, final boolean includeAtlas) {
+        return resolver(version, includeAtlas, false);
+    }
+
+    static VerifiedMemberResolver resolver(
+            final String version, final boolean includeAtlas, final boolean includeGroupUndo) {
         final List<StaticSelector> selectors = new ArrayList<>();
         selectors.add(
                 StaticSelector.classSelector("cubism.editor-model.modeling-document.class", internal(Document.class)));
@@ -219,12 +235,19 @@ final class VerifiedTextureAtlasFixture {
             selectors.add(
                     method("cubism.editor-model.modeling-document.mark-dirty", Document.class, "markDirty", "()V"));
         }
+        final java.util.Set<String> capabilities = new java.util.HashSet<>();
+        capabilities.add(
+                includeAtlas ? VerifiedTextureAtlasSelectorContract.CAPABILITY_ID : "cubism.editor-model.read");
+        if (includeGroupUndo) {
+            selectors.add(method("cubism.editor-model.undo.group-undo", GroupUndo.class, "undo", "()V"));
+            capabilities.add(
+                    dev.turboism.mapping.verification.selector.EditorEditSessionSelectorContract
+                            .EDIT_BEGIN_CAPABILITY_ID);
+        }
         return TestVerifiedResolvers.create(
                 version,
                 VerifiedTextureAtlasSelectorContract.ADAPTER_SLICE_ID,
-                includeAtlas
-                        ? Set.of(VerifiedTextureAtlasSelectorContract.CAPABILITY_ID)
-                        : Set.of("cubism.editor-model.read"),
+                Set.copyOf(capabilities),
                 selectors,
                 Host.class.getClassLoader());
     }
@@ -341,6 +364,12 @@ final class VerifiedTextureAtlasFixture {
 
         public void plusAssign(final AtlasUndo undo) {
             undos.add(undo);
+        }
+
+        public void undo() {
+            for (int index = undos.size() - 1; index >= 0; index--) {
+                undos.get(index).undo();
+            }
         }
     }
 

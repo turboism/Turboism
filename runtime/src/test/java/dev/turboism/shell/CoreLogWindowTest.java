@@ -9,10 +9,20 @@ import dev.turboism.sdk.runtime.RuntimeLogReader;
 import dev.turboism.test.plugin.FakePluginContext;
 import java.awt.Color;
 import java.awt.GraphicsEnvironment;
+import java.awt.HeadlessException;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import javax.swing.JButton;
+import javax.swing.JComboBox;
+import javax.swing.JDialog;
+import javax.swing.JLabel;
+import javax.swing.JTextField;
 import javax.swing.JTextPane;
 import javax.swing.SwingUtilities;
 import javax.swing.text.StyleConstants;
@@ -36,6 +46,15 @@ class CoreLogWindowTest {
         assertEquals(
                 "2026-01-01T00:00:00Z [INFO] [runtime] startup\n" + "java.lang.IllegalStateException: disk fixture",
                 CoreLogWindow.filter(LINES, "fixture", "INFO"));
+
+        final CoreLogWindow.FilterResult filtered = CoreLogWindow.filterEntries(LINES, "disk", "WARN");
+        assertEquals(1, filtered.matchingEntries());
+        assertEquals(3, filtered.totalEntries());
+
+        final CoreLogWindow.FilterResult none = CoreLogWindow.filterEntries(LINES, "missing", "TRACE");
+        assertEquals("", none.text());
+        assertEquals(0, none.matchingEntries());
+        assertEquals(3, none.totalEntries());
     }
 
     @Test
@@ -114,6 +133,135 @@ class CoreLogWindowTest {
             release.countDown();
             window.close();
             SwingUtilities.invokeAndWait(() -> {});
+        }
+    }
+
+    @Test
+    void zeroMatchFilterShowsEmptyStateUpdatesCountDisablesCopyAndClearsFilters() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "log dialog requires a display");
+        final RuntimeLogReader reader = () -> new RuntimeLogReader.Snapshot(Optional.empty(), Optional.empty(), LINES);
+        final List<String> copied = new ArrayList<>();
+        final CoreLogWindow window = new CoreLogWindow(I18N, reader, copied::add);
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                final JDialog dialog = (JDialog) invoke(window, "createDialog");
+                try {
+                    invoke(window, "refresh", boolean.class, true);
+                    final JLabel matchCount = (JLabel) get(window, "matchCountLabel");
+                    final JButton copyButton = (JButton) get(window, "copyButton");
+                    final TableEmptyState emptyState = (TableEmptyState) get(window, "logEmptyState");
+                    final JTextField keyword = (JTextField) get(window, "keyword");
+                    final JComboBox<?> minimumLevel = (JComboBox<?>) get(window, "minimumLevel");
+
+                    assertEquals("logs.count [3]", matchCount.getText());
+                    assertTrue(copyButton.isEnabled());
+                    assertFalse(emptyState.isShowingEmpty());
+
+                    keyword.setText("no-such-entry");
+                    minimumLevel.setSelectedItem("ERROR");
+                    assertEquals("logs.count.filtered [0, 3]", matchCount.getText());
+                    assertFalse(copyButton.isEnabled(), "Copy must be disabled when filtered logs are empty");
+                    assertTrue(emptyState.isShowingEmpty());
+                    assertEquals("logs.empty.filtered", emptyState.currentMessage());
+                    assertTrue(emptyState.actionButton().isVisible());
+
+                    emptyState.actionButton().doClick();
+                    assertEquals("", keyword.getText());
+                    assertEquals("TRACE", minimumLevel.getSelectedItem());
+                    assertEquals("logs.count [3]", matchCount.getText());
+                    assertTrue(copyButton.isEnabled());
+                    assertFalse(emptyState.isShowingEmpty());
+                } finally {
+                    dialog.dispose();
+                }
+            });
+        } finally {
+            window.close();
+            SwingUtilities.invokeAndWait(() -> {});
+        }
+    }
+
+    @Test
+    void copyShowsConfirmationStartsTimerAndHandlesClipboardExceptionsSafely() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "log dialog requires a display");
+        final RuntimeLogReader reader = () -> new RuntimeLogReader.Snapshot(Optional.empty(), Optional.empty(), LINES);
+        final List<String> copied = new ArrayList<>();
+        final CoreLogWindow successWindow = new CoreLogWindow(I18N, reader, copied::add);
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                final JDialog dialog = (JDialog) invoke(successWindow, "createDialog");
+                try {
+                    invoke(successWindow, "refresh", boolean.class, true);
+                    final JButton copyButton = (JButton) get(successWindow, "copyButton");
+                    final JLabel copyStatus = (JLabel) get(successWindow, "copyStatusLabel");
+
+                    copyButton.doClick();
+                    assertEquals(1, copied.size());
+                    assertTrue(copied.get(0).contains("disk nearly full"));
+                    assertEquals("logs.copy.success", copyStatus.getText());
+                    assertTrue(successWindow.copyFeedbackTimerRunning());
+                } finally {
+                    dialog.dispose();
+                }
+            });
+            successWindow.close();
+            assertFalse(
+                    successWindow.copyFeedbackTimerRunning(), "close() must stop the copy-feedback timer immediately");
+        } finally {
+            successWindow.close();
+            SwingUtilities.invokeAndWait(() -> {});
+        }
+
+        for (final RuntimeException failure : List.of(
+                new IllegalStateException("clipboard busy"),
+                new HeadlessException("headless"),
+                new SecurityException("denied"))) {
+            final CoreLogWindow failingWindow = new CoreLogWindow(I18N, reader, ignored -> {
+                throw failure;
+            });
+            try {
+                SwingUtilities.invokeAndWait(() -> {
+                    final JDialog dialog = (JDialog) invoke(failingWindow, "createDialog");
+                    try {
+                        invoke(failingWindow, "refresh", boolean.class, true);
+                        final JButton copyButton = (JButton) get(failingWindow, "copyButton");
+                        final JLabel copyStatus = (JLabel) get(failingWindow, "copyStatusLabel");
+                        copyButton.doClick();
+                        assertEquals("logs.copy.failed", copyStatus.getText());
+                    } finally {
+                        dialog.dispose();
+                    }
+                });
+            } finally {
+                failingWindow.close();
+                SwingUtilities.invokeAndWait(() -> {});
+            }
+        }
+    }
+
+    private static Object get(final Object target, final String name) {
+        try {
+            final Field field = target.getClass().getDeclaredField(name);
+            field.setAccessible(true);
+            return field.get(target);
+        } catch (ReflectiveOperationException failure) {
+            throw new AssertionError(failure);
+        }
+    }
+
+    private static Object invoke(final Object target, final String name) {
+        return invoke(target, name, null, null);
+    }
+
+    private static Object invoke(final Object target, final String name, final Class<?> type, final Object arg) {
+        try {
+            final Method method = type == null
+                    ? target.getClass().getDeclaredMethod(name)
+                    : target.getClass().getDeclaredMethod(name, type);
+            method.setAccessible(true);
+            return type == null ? method.invoke(target) : method.invoke(target, arg);
+        } catch (ReflectiveOperationException failure) {
+            throw new AssertionError(failure);
         }
     }
 

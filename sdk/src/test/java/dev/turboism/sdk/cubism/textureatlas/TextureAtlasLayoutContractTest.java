@@ -109,15 +109,26 @@ class TextureAtlasLayoutContractTest {
     }
 
     @Test
-    void constraintsFailClosedForUnsupportedRotationScalingAndInvalidGeometry() {
+    void constraintsAcceptCompleteAtlasRotationAndScalingAndFailClosedForInvalidGeometry() {
+        final var rotatedOnly = new TextureAtlasLayoutConstraints(10, 10, 0, 0, 1, true, false);
+        assertEquals(true, rotatedOnly.allowRotation());
+        assertEquals(false, rotatedOnly.allowScaling());
+        assertEquals(null, rotatedOnly.singlePageOptions());
+
+        final var scaledOnly = new TextureAtlasLayoutConstraints(10, 10, 0, 0, 1, false, true);
+        assertEquals(false, scaledOnly.allowRotation());
+        assertEquals(true, scaledOnly.allowScaling());
+        assertEquals(null, scaledOnly.singlePageOptions());
+
+        final var both = new TextureAtlasLayoutConstraints(10, 10, 0, 0, 2, true, true);
+        assertEquals(true, both.allowRotation());
+        assertEquals(true, both.allowScaling());
+        assertEquals(null, both.singlePageOptions());
+
         assertThrows(
                 IllegalArgumentException.class, () -> new TextureAtlasLayoutConstraints(0, 10, 0, 0, 1, false, false));
         assertThrows(
                 IllegalArgumentException.class, () -> new TextureAtlasLayoutConstraints(10, 10, 5, 0, 1, false, false));
-        assertThrows(
-                IllegalArgumentException.class, () -> new TextureAtlasLayoutConstraints(10, 10, 0, 0, 1, true, false));
-        assertThrows(
-                IllegalArgumentException.class, () -> new TextureAtlasLayoutConstraints(10, 10, 0, 0, 1, false, true));
         assertThrows(
                 IllegalArgumentException.class,
                 () -> new TextureAtlasLayoutConstraints(10, 10, -1, 0, 1, false, false));

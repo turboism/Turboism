@@ -392,6 +392,46 @@ final class OptimizationCatalogTest {
                 "a relation cannot target a diagnostic-only probe");
     }
 
+    @Test
+    void legacyHooksDeclareConflictsAfterPremainAccelerators() {
+        final List<Optimization> all = OptimizationCatalog.all();
+        final int modelOpenIndex = all.indexOf(OptimizationCatalog.MODEL_OPEN_ACCELERATION);
+        final int runtimeExportIndex = all.indexOf(OptimizationCatalog.RUNTIME_EXPORT_ACCELERATION);
+        assertTrue(modelOpenIndex >= 0 && runtimeExportIndex >= 0);
+
+        for (final Optimization legacy : List.of(
+                OptimizationCatalog.IMAGE_ARCHIVE_REUSE,
+                OptimizationCatalog.FLOAT_ARRAY_PARSE_CACHE,
+                OptimizationCatalog.TEXTURE_UPLOAD_PREPARATION)) {
+            final int legacyIndex = all.indexOf(legacy);
+            assertTrue(
+                    legacyIndex > modelOpenIndex && legacyIndex > runtimeExportIndex,
+                    legacy.key() + " must be declared after premain accelerators");
+        }
+
+        assertTrue(OptimizationCatalog.conflicts(
+                OptimizationCatalog.TEXTURE_UPLOAD_PREPARATION, OptimizationCatalog.MODEL_OPEN_ACCELERATION));
+        assertTrue(OptimizationCatalog.conflicts(
+                OptimizationCatalog.MODEL_OPEN_ACCELERATION, OptimizationCatalog.TEXTURE_UPLOAD_PREPARATION));
+        assertFalse(OptimizationCatalog.conflicts(
+                OptimizationCatalog.TEXTURE_UPLOAD_PREPARATION, OptimizationCatalog.RUNTIME_EXPORT_ACCELERATION));
+
+        for (final Optimization legacy :
+                List.of(OptimizationCatalog.IMAGE_ARCHIVE_REUSE, OptimizationCatalog.FLOAT_ARRAY_PARSE_CACHE)) {
+            assertTrue(OptimizationCatalog.conflicts(legacy, OptimizationCatalog.MODEL_OPEN_ACCELERATION));
+            assertTrue(OptimizationCatalog.conflicts(OptimizationCatalog.MODEL_OPEN_ACCELERATION, legacy));
+            assertTrue(OptimizationCatalog.conflicts(legacy, OptimizationCatalog.RUNTIME_EXPORT_ACCELERATION));
+            assertTrue(OptimizationCatalog.conflicts(OptimizationCatalog.RUNTIME_EXPORT_ACCELERATION, legacy));
+        }
+
+        assertTrue(OptimizationCatalog.conflicts(
+                OptimizationCatalog.UPLOAD_ELISION, OptimizationCatalog.UNIFORM_LOCATION_CACHE));
+        assertTrue(OptimizationCatalog.conflicts(
+                OptimizationCatalog.UNIFORM_LOCATION_CACHE, OptimizationCatalog.UPLOAD_ELISION));
+        assertFalse(
+                OptimizationCatalog.conflicts(OptimizationCatalog.UPLOAD_ELISION, OptimizationCatalog.UPLOAD_ELISION));
+    }
+
     private static void assertRefused(final String expectedMessage, final Optimization... entries) {
         final IllegalArgumentException refused =
                 assertThrows(IllegalArgumentException.class, () -> OptimizationCatalog.validate(List.of(entries)));
