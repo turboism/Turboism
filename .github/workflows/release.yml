@@ -197,8 +197,8 @@ jobs:
       - name: Install the pinned scripts lint tool
         run: python3 -m pip install 'ruff==0.16.9' 'PyYAML==6.0.3'
 
-      - name: Install the AST architecture tool
-        run: npm install --global '@ast-grep/cli'
+      - name: Install the pinned AST architecture tool
+        run: npm install --global '@ast-grep/cli@0.51.4'
 
       - name: Prepare framework self-update activation resources
         # Public material only: the activation policy and the framework signing *public* keyring. The repository
@@ -715,6 +715,8 @@ jobs:
     permissions:
       contents: write
       actions: read
+      attestations: write
+      id-token: write
     concurrency:
       group: turboism-production-release
       cancel-in-progress: false
@@ -735,6 +737,14 @@ jobs:
         run: |
           cp -a build/nightly-candidate/windows-installer/dist build/nightly-candidate/release-orchestrator/dist
           python3 scripts/release/product-build.py publish-nightly --source "$GITHUB_SHA" --channel nightly --attempt "$CANDIDATE_ATTEMPT" --bundle build/nightly-candidate/release-orchestrator
+      - name: Attest published Nightly release assets
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
+        with:
+          subject-path: |
+            build/nightly-candidate/windows-installer/dist/TurboismInstaller-*.exe
+            build/nightly-candidate/windows-installer/dist/turboism-*.zip
+            build/nightly-candidate/windows-installer/dist/turboism-sdk-*.jar
+            build/nightly-candidate/windows-installer/dist/turboism-event-processor-*.jar
 
   windows-release-verification:
     needs: preflight

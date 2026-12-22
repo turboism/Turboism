@@ -883,7 +883,12 @@ class WorkflowContractTest(unittest.TestCase):
         self.assertEqual(job["environment"], "production-release")
         self.assertEqual(
             job["permissions"],
-            {"contents": "write", "actions": "read", "id-token": "write"},
+            {
+                "contents": "write",
+                "actions": "read",
+                "attestations": "write",
+                "id-token": "write",
+            },
         )
         steps = [step.get("name", "") for step in job["steps"]]
         plugin = steps.index("Verify public signed catalog and planned plugin bytes")
@@ -939,6 +944,76 @@ class WorkflowContractTest(unittest.TestCase):
                 "Stage immutable framework objects and request feed admission",
             ],
         )
+
+    def test_publish_jobs_attest_all_four_binary_release_assets_and_pin_ast_grep(self):
+        yaml = __import__("yaml")
+        expected_patterns = (
+            "TurboismInstaller-*.exe",
+            "turboism-*.zip",
+            "turboism-sdk-*.jar",
+            "turboism-event-processor-*.jar",
+        )
+        sha_action_re = r"^actions/attest-build-provenance@[0-9a-f]{40}$"
+
+        release_doc = yaml.safe_load(self.text("release.yml"))
+        nightly = release_doc["jobs"]["publish-nightly"]
+        self.assertEqual(
+            nightly["permissions"],
+            {
+                "contents": "write",
+                "actions": "read",
+                "attestations": "write",
+                "id-token": "write",
+            },
+        )
+        nightly_steps = nightly["steps"]
+        publish_idx = next(
+            i
+            for i, step in enumerate(nightly_steps)
+            if "publish-nightly" in str(step.get("run", ""))
+        )
+        attest_idx = next(
+            i
+            for i, step in enumerate(nightly_steps)
+            if str(step.get("uses", "")).startswith("actions/attest-build-provenance@")
+        )
+        self.assertLess(publish_idx, attest_idx)
+        self.assertRegex(nightly_steps[attest_idx]["uses"], sha_action_re)
+        nightly_subjects = nightly_steps[attest_idx]["with"]["subject-path"]
+        for pattern in expected_patterns:
+            self.assertIn(pattern, nightly_subjects)
+
+        promo_doc = yaml.safe_load(self.text("release-github-only.yml"))
+        publish = promo_doc["jobs"]["publish"]
+        promo_steps = publish["steps"]
+        promote_idx = next(
+            i
+            for i, step in enumerate(promo_steps)
+            if step.get("id") == "promote"
+        )
+        promo_attest_idx = next(
+            i
+            for i, step in enumerate(promo_steps)
+            if str(step.get("uses", "")).startswith("actions/attest-build-provenance@")
+        )
+        self.assertLess(promote_idx, promo_attest_idx)
+        self.assertEqual(
+            promo_steps[promo_attest_idx].get("if"),
+            "startsWith(steps.source.outputs.artifact_name, 'turboism-release-candidate-')",
+        )
+        self.assertRegex(promo_steps[promo_attest_idx]["uses"], sha_action_re)
+        promo_subjects = promo_steps[promo_attest_idx]["with"]["subject-path"]
+        for pattern in expected_patterns:
+            self.assertIn(pattern, promo_subjects)
+
+        for wf in ("ci.yml", "release.yml"):
+            text = self.text(wf)
+            self.assertRegex(
+                text,
+                r"npm install --global '@ast-grep/cli@\d+\.\d+\.\d+'",
+                f"{wf} must pin @ast-grep/cli to an exact semver version",
+            )
+            self.assertNotIn("npm install --global '@ast-grep/cli'", text)
 
 
 if __name__ == "__main__":
