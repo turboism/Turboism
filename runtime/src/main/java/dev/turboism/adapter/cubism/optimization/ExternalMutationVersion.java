@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.optimization;
 
+import java.util.IdentityHashMap;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Properties;
 import java.util.concurrent.atomic.AtomicLong;
@@ -23,10 +25,9 @@ public final class ExternalMutationVersion {
      */
     public static final String PROPERTY = "turboism.model-update-skip.mutation-version";
 
-    private static Properties activeProperties;
-    private static AtomicLong activeCounter;
-    private static boolean owned;
-    private static int refCount;
+    private static final long ABSENT_VERSION = 0L;
+    private static final Map<Properties, SlotState> SLOTS = new IdentityHashMap<>();
+    private static volatile AtomicLong cachedSystemCounter;
 
     private ExternalMutationVersion() {}
 
@@ -38,10 +39,7 @@ public final class ExternalMutationVersion {
      * @throws IllegalStateException if the slot is occupied by a non-{@link AtomicLong} value
      */
     public static AtomicLong acquire() {
-        final Properties properties = System.getProperties();
-        synchronized (properties) {
-            return acquire(properties);
-        }
+        return acquire(System.getProperties());
     }
 
     /**
@@ -64,10 +62,7 @@ public final class ExternalMutationVersion {
      * removing the slot when the reference count reaches zero and the slot was created by this helper.
      */
     public static void release() {
-        final Properties properties = System.getProperties();
-        synchronized (properties) {
-            release(properties);
-        }
+        release(System.getProperties());
     }
 
     /**
@@ -79,18 +74,27 @@ public final class ExternalMutationVersion {
     public static void release(final Properties properties) {
         Objects.requireNonNull(properties, "properties");
         synchronized (properties) {
-            releaseLocked();
+            releaseLocked(properties);
         }
     }
 
     /** Returns the current external mutation version, or {@code 0L} when no counter is published. */
     public static long read() {
+        final AtomicLong cached = cachedSystemCounter;
+        if (cached != null) {
+            return cached.get();
+        }
         final Object slot = System.getProperties().get(PROPERTY);
-        return slot instanceof AtomicLong counter ? counter.get() : 0L;
+        return slot instanceof AtomicLong counter ? counter.get() : ABSENT_VERSION;
     }
 
     /** Increments the published external mutation version counter if one is present. */
     public static void bump() {
+        final AtomicLong cached = cachedSystemCounter;
+        if (cached != null) {
+            cached.incrementAndGet();
+            return;
+        }
         final Object slot = System.getProperties().get(PROPERTY);
         if (slot instanceof AtomicLong counter) {
             counter.incrementAndGet();
@@ -98,44 +102,64 @@ public final class ExternalMutationVersion {
     }
 
     @SuppressWarnings("ReferenceEquality")
-    private static synchronized AtomicLong acquireLocked(final Properties properties) {
-        final Object existing = properties.get(PROPERTY);
-        if (existing == null) {
-            final AtomicLong created = new AtomicLong();
-            properties.put(PROPERTY, created);
-            activeProperties = properties;
-            activeCounter = created;
-            owned = true;
-            refCount = 1;
-            return created;
-        }
-        if (!(existing instanceof AtomicLong counter)) {
-            throw new IllegalStateException("external mutation version slot occupied by "
-                    + existing.getClass().getName());
-        }
-        if (refCount > 0 && activeProperties == properties && activeCounter == counter) {
-            refCount++;
+    private static AtomicLong acquireLocked(final Properties properties) {
+        synchronized (SLOTS) {
+            final Object existing = properties.get(PROPERTY);
+            final SlotState current = SLOTS.get(properties);
+            if (existing == null) {
+                final AtomicLong created = new AtomicLong();
+                properties.put(PROPERTY, created);
+                SLOTS.put(properties, new SlotState(created, true, 1));
+                if (properties == System.getProperties()) {
+                    cachedSystemCounter = created;
+                }
+                return created;
+            }
+            if (!(existing instanceof AtomicLong counter)) {
+                throw new IllegalStateException("external mutation version slot occupied by "
+                        + existing.getClass().getName());
+            }
+            if (current != null && current.counter == counter) {
+                current.refCount++;
+            } else {
+                SLOTS.put(properties, new SlotState(counter, false, 1));
+            }
+            if (properties == System.getProperties()) {
+                cachedSystemCounter = counter;
+            }
             return counter;
         }
-        activeProperties = properties;
-        activeCounter = counter;
-        owned = false;
-        refCount++;
-        return counter;
     }
 
-    private static synchronized void releaseLocked() {
-        if (refCount <= 0) {
-            return;
-        }
-        refCount--;
-        if (refCount == 0) {
-            if (owned && activeProperties != null && activeCounter != null) {
-                activeProperties.remove(PROPERTY, activeCounter);
+    @SuppressWarnings("ReferenceEquality")
+    private static void releaseLocked(final Properties properties) {
+        synchronized (SLOTS) {
+            final SlotState current = SLOTS.get(properties);
+            if (current == null || current.refCount <= 0) {
+                return;
             }
-            activeProperties = null;
-            activeCounter = null;
-            owned = false;
+            current.refCount--;
+            if (current.refCount == 0) {
+                SLOTS.remove(properties);
+                if (current.owned) {
+                    properties.remove(PROPERTY, current.counter);
+                }
+                if (properties == System.getProperties()) {
+                    cachedSystemCounter = null;
+                }
+            }
+        }
+    }
+
+    private static final class SlotState {
+        final AtomicLong counter;
+        final boolean owned;
+        int refCount;
+
+        SlotState(final AtomicLong counter, final boolean owned, final int refCount) {
+            this.counter = counter;
+            this.owned = owned;
+            this.refCount = refCount;
         }
     }
 }

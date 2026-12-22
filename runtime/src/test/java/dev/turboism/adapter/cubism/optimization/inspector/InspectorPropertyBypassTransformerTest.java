@@ -298,6 +298,18 @@ class InspectorPropertyBypassTransformerTest {
             ExternalMutationVersion.release();
         }
         assertNull(System.getProperties().get(ModelUpdateSkipBridge.MUTATION_VERSION_PROPERTY));
+
+        final java.util.Properties firstProps = new java.util.Properties();
+        final java.util.Properties secondProps = new java.util.Properties();
+        final AtomicLong firstCounter = ExternalMutationVersion.acquire(firstProps);
+        final AtomicLong secondCounter = ExternalMutationVersion.acquire(secondProps);
+        assertSame(firstCounter, firstProps.get(ExternalMutationVersion.PROPERTY));
+        assertSame(secondCounter, secondProps.get(ExternalMutationVersion.PROPERTY));
+        ExternalMutationVersion.release(firstProps);
+        assertNull(firstProps.get(ExternalMutationVersion.PROPERTY));
+        assertSame(secondCounter, secondProps.get(ExternalMutationVersion.PROPERTY));
+        ExternalMutationVersion.release(secondProps);
+        assertNull(secondProps.get(ExternalMutationVersion.PROPERTY));
     }
 
     private static final class FakeHost implements InspectorPropertyBypassBridge.Host {
