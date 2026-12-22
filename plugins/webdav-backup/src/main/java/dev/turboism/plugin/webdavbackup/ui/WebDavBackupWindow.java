@@ -94,7 +94,6 @@ public final class WebDavBackupWindow {
         void retryAllFailed();
     }
 
-    private static final String PASSWORD_MASK_SENTINEL = "************";
     private static final DateTimeFormatter EVENT_TIME =
             DateTimeFormatter.ofPattern("HH:mm").withZone(ZoneId.systemDefault());
 
@@ -130,6 +129,7 @@ public final class WebDavBackupWindow {
     private final JTextField serverUrlField = new JTextField();
     private final JTextField usernameField = new JTextField();
     private final JPasswordField passwordField = new JPasswordField();
+    private final JLabel passwordHintLabel = new JLabel();
     private final JButton clearPasswordButton = new JButton();
     private final JTextField remotePathField = new JTextField();
     private final JCheckBox verifyTlsCheck = new JCheckBox();
@@ -225,7 +225,8 @@ public final class WebDavBackupWindow {
             hasStoredPassword = !loadedPassword.isEmpty();
             passwordModified = false;
             passwordCleared = false;
-            passwordField.setText(hasStoredPassword ? PASSWORD_MASK_SENTINEL : "");
+            passwordField.setText("");
+            updatePasswordHint();
             remotePathField.setText(config.remotePath());
             verifyTlsCheck.setSelected(config.verifyTls());
             triggerCombo.setSelectedItem(config.remoteTrigger());
@@ -275,6 +276,11 @@ public final class WebDavBackupWindow {
         clearPasswordButton.setText(localization.text("window.button.clear", "Clear"));
         styleSecondaryButton(clearPasswordButton);
         clearPasswordButton.addActionListener(ignored -> onClearPassword());
+
+        passwordHintLabel.setName("webdav.passwordHint");
+        passwordHintLabel.setForeground(FG_MUTED);
+        passwordHintLabel.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 11));
+        updatePasswordHint();
 
         remotePathField.setName("webdav.remotePath");
         styleTextField(remotePathField);
@@ -433,6 +439,7 @@ public final class WebDavBackupWindow {
         passwordRow.add(passwordField, BorderLayout.CENTER);
         passwordRow.add(clearPasswordButton, BorderLayout.EAST);
         addFormRow(form, row++, localization.text("settings.password", "Password"), passwordRow);
+        addFormRow(form, row++, "", passwordHintLabel);
 
         addFormRow(form, row++, localization.text("settings.remote-path", "Remote path"), remotePathField);
         addFormRow(form, row++, "", verifyTlsCheck);
@@ -579,9 +586,21 @@ public final class WebDavBackupWindow {
             passwordModified = true;
             loadedPassword = "";
             hasStoredPassword = false;
+            updatePasswordHint();
         } finally {
             updatingForm = false;
         }
+    }
+
+    /** Shows a hint when a password is stored so the empty field never reads as "no password". */
+    private void updatePasswordHint() {
+        passwordHintLabel.setText(
+                hasStoredPassword
+                        ? localization.text(
+                                "window.password.stored-hint",
+                                "A password is saved. Leave this field empty to keep it, or type a new password to replace it.")
+                        : "");
+        passwordHintLabel.setVisible(hasStoredPassword);
     }
 
     private void onSaveSettings() {
@@ -634,7 +653,8 @@ public final class WebDavBackupWindow {
             passwordCleared = false;
             updatingForm = true;
             try {
-                passwordField.setText(hasStoredPassword ? PASSWORD_MASK_SENTINEL : "");
+                passwordField.setText("");
+                updatePasswordHint();
             } finally {
                 updatingForm = false;
             }

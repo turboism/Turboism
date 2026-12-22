@@ -53,6 +53,7 @@ window.button.retry
 window.button.retry-failed
 window.button.save-settings
 window.button.test-connection
+window.password.stored-hint
 window.section.activity
 window.section.settings
 window.status.probe-rejected

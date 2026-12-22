@@ -32,6 +32,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import javax.imageio.ImageIO;
 import javax.swing.JButton;
+import javax.swing.JLabel;
 import javax.swing.JPasswordField;
 import javax.swing.JProgressBar;
 import javax.swing.JTextField;
@@ -157,6 +158,13 @@ final class WebDavBackupWindowTest {
             final JTextField usernameField = find(window.dialogForTests(), "webdav.username", JTextField.class);
 
             assertNotEquals(0, passwordField.getEchoChar(), "password field must be masked");
+            assertEquals(
+                    0,
+                    passwordField.getPassword().length,
+                    "stored password must not be prefilled into the password field");
+            final JLabel passwordHint = find(window.dialogForTests(), "webdav.passwordHint", JLabel.class);
+            assertTrue(passwordHint.isVisible(), "a visible hint must explain that a password is stored");
+            assertFalse(passwordHint.getText().isBlank(), "stored password hint must not be empty");
 
             // 1. Save without touching password -> preserves stored password
             usernameField.setText("updated_artist");
@@ -170,6 +178,7 @@ final class WebDavBackupWindowTest {
             clearButton.doClick();
             saveButton.doClick();
             assertEquals("", registry.get(WebDavConfigSchema.PASSWORD).orElseThrow());
+            assertFalse(passwordHint.isVisible(), "clearing the password must hide the stored hint");
 
             // 3. Type new password + Save -> writes new password
             passwordField.setText("brand-new-secret");
