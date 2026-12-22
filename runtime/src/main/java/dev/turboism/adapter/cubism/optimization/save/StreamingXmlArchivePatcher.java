@@ -3,6 +3,8 @@ package dev.turboism.adapter.cubism.optimization.save;
 import static org.objectweb.asm.Opcodes.ALOAD;
 import static org.objectweb.asm.Opcodes.ARETURN;
 import static org.objectweb.asm.Opcodes.ASM9;
+import static org.objectweb.asm.Opcodes.ATHROW;
+import static org.objectweb.asm.Opcodes.F_NEW;
 import static org.objectweb.asm.Opcodes.INVOKESTATIC;
 import static org.objectweb.asm.Opcodes.INVOKEVIRTUAL;
 
@@ -11,6 +13,7 @@ import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 
 /**
@@ -51,6 +54,7 @@ public final class StreamingXmlArchivePatcher {
                     + "Ljava/lang/String;";
     private static final String CLEAR_PENDING_NAME = "clearPendingDocument";
     private static final String VOID_DESC = "()V";
+    private static final String THROWABLE_INTERNAL = "java/lang/Throwable";
     private static final int EXPECTED_XML_TO_STRING_CALLS = 2;
     private static final int TARGET_XML_CALL_ORDINAL = 2;
     private static final int SOURCE_OBJECT_SLOT = 1;
@@ -167,6 +171,10 @@ public final class StreamingXmlArchivePatcher {
     private static final class SerializeMethodVisitor extends MethodVisitor {
 
         private final boolean[] modified;
+        private final Label tryStart = new Label();
+        private final Label tryEnd = new Label();
+        private final Label catchHandler = new Label();
+        private boolean codeVisited;
         private int seenXmlToStringCalls;
 
         private SerializeMethodVisitor(final MethodVisitor delegate, final boolean[] modified) {
@@ -177,8 +185,10 @@ public final class StreamingXmlArchivePatcher {
         @Override
         public void visitCode() {
             super.visitCode();
+            this.codeVisited = true;
             super.visitVarInsn(ALOAD, SOURCE_OBJECT_SLOT);
             super.visitMethodInsn(INVOKESTATIC, PRE_ENCODER_OWNER, PRE_ENCODE_NAME, PRE_ENCODE_DESC, false);
+            super.visitLabel(this.tryStart);
             this.modified[0] = true;
         }
 
@@ -208,6 +218,19 @@ public final class StreamingXmlArchivePatcher {
                 super.visitMethodInsn(INVOKESTATIC, STREAMING_BRIDGE_OWNER, CLEAR_PENDING_NAME, VOID_DESC, false);
             }
             super.visitInsn(opcode);
+        }
+
+        @Override
+        public void visitMaxs(final int maxStack, final int maxLocals) {
+            if (this.codeVisited) {
+                super.visitLabel(this.tryEnd);
+                super.visitLabel(this.catchHandler);
+                super.visitFrame(F_NEW, 0, new Object[0], 1, new Object[] {THROWABLE_INTERNAL});
+                super.visitMethodInsn(INVOKESTATIC, STREAMING_BRIDGE_OWNER, CLEAR_PENDING_NAME, VOID_DESC, false);
+                super.visitInsn(ATHROW);
+                super.visitTryCatchBlock(this.tryStart, this.tryEnd, this.catchHandler, null);
+            }
+            super.visitMaxs(maxStack, maxLocals);
         }
     }
 }

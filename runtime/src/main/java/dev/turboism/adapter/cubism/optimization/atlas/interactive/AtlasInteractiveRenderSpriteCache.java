@@ -53,6 +53,23 @@ final class AtlasInteractiveRenderSpriteCache {
     private static final double MIN_VISIBLE_SPAN_PX = 2.0d;
     private static final double MATRIX_DETERMINANT_EPSILON = 1.0e-10d;
     private static final long EDGE_HASH_PRIME = 0x9E3779B97F4A7C15L;
+    private static final long FINGERPRINT_SEED_LO = 0x9E3779B97F4A7C15L;
+    private static final long FINGERPRINT_SEED_HI = 0xBF58476D1CE4E5B9L;
+    private static final long FINGERPRINT_MUL_LO = 0xBF58476D1CE4E5B9L;
+    private static final long FINGERPRINT_MUL_HI = 0x94D049BB133111EBL;
+    private static final long FINGERPRINT_FINAL_MUL_1 = 0xFF51AFD7ED558CCDL;
+    private static final long FINGERPRINT_FINAL_MUL_2 = 0xC4CEB9FE1A85EC53L;
+    private static final int FINGERPRINT_SHIFT_LO = 31;
+    private static final int FINGERPRINT_SHIFT_HI = 29;
+    private static final int FINGERPRINT_FINAL_SHIFT = 33;
+    private static final int FINGERPRINT_NON_SHAPE_TAG = 0x517CC1B7;
+    private static final int FINGERPRINT_SHAPE_START_TAG = 0x27D4EB2D;
+    private static final int FINGERPRINT_SHAPE_END_TAG = 0x165667B1;
+    private static final int MOVE_OR_LINE_COORD_COUNT = 2;
+    private static final int QUAD_COORD_COUNT = 4;
+    private static final int CUBIC_COORD_COUNT = 6;
+    private static final ThreadLocal<float[]> FINGERPRINT_COORDS =
+            ThreadLocal.withInitial(() -> new float[COORDS_BUFFER_SIZE]);
     private static final float BOUND_INIT_MIN = Float.POSITIVE_INFINITY;
     private static final float BOUND_INIT_MAX = Float.NEGATIVE_INFINITY;
     private static final double SUBPIXEL_EPSILON = 1.0e-4d;
@@ -194,22 +211,92 @@ final class AtlasInteractiveRenderSpriteCache {
         if (size == 0) {
             return null;
         }
-        final Object first = shapes.get(0);
-        final Object last = shapes.get(size - 1);
-        final int firstId = System.identityHashCode(first);
-        final int lastId = System.identityHashCode(last);
-
+        final GeometryFingerprint fingerprint = computeFingerprint(shapes);
         final CompiledEntry existing = compiledByList.get(shapes);
-        if (existing != null && existing.size == size && existing.firstId == firstId && existing.lastId == lastId) {
+        if (existing != null && existing.fingerprint.equals(fingerprint)) {
             return existing.overlay;
+        }
+        if (existing != null) {
+            latestSpriteByOverlay.remove(existing.overlay);
         }
 
         final CompiledOverlay built = compile(shapes);
         if (built == null) {
+            compiledByList.remove(shapes);
             return null;
         }
-        compiledByList.put(shapes, new CompiledEntry(size, firstId, lastId, built));
+        compiledByList.put(shapes, new CompiledEntry(fingerprint, built));
         return built;
+    }
+
+    private static GeometryFingerprint computeFingerprint(final ArrayList<?> shapes) {
+        final float[] coords = FINGERPRINT_COORDS.get();
+        final int size = shapes.size();
+        long lo = mixLo(FINGERPRINT_SEED_LO, size);
+        long hi = mixHi(FINGERPRINT_SEED_HI, size);
+
+        for (int i = 0; i < size; i++) {
+            final Object item = shapes.get(i);
+            if (!(item instanceof Shape shape)) {
+                lo = mixLo(lo, FINGERPRINT_NON_SHAPE_TAG);
+                hi = mixHi(hi, FINGERPRINT_NON_SHAPE_TAG);
+                continue;
+            }
+            final PathIterator it = shape.getPathIterator(null);
+            lo = mixLo(lo, FINGERPRINT_SHAPE_START_TAG);
+            hi = mixHi(hi, FINGERPRINT_SHAPE_START_TAG);
+            final int winding = it.getWindingRule();
+            lo = mixLo(lo, winding);
+            hi = mixHi(hi, winding);
+
+            while (!it.isDone()) {
+                final int seg = it.currentSegment(coords);
+                lo = mixLo(lo, seg);
+                hi = mixHi(hi, seg);
+                final int coordCount = segmentCoordCount(seg);
+                for (int c = 0; c < coordCount; c++) {
+                    final float value = coords[c];
+                    final int bits = Float.floatToIntBits(value == 0.0f ? 0.0f : value);
+                    lo = mixLo(lo, bits);
+                    hi = mixHi(hi, bits);
+                }
+                it.next();
+            }
+
+            lo = mixLo(lo, FINGERPRINT_SHAPE_END_TAG);
+            hi = mixHi(hi, FINGERPRINT_SHAPE_END_TAG);
+        }
+
+        lo = finalize64(lo ^ hi);
+        hi = finalize64(hi ^ lo);
+        return new GeometryFingerprint(lo, hi);
+    }
+
+    private static int segmentCoordCount(final int segmentType) {
+        return switch (segmentType) {
+            case PathIterator.SEG_MOVETO, PathIterator.SEG_LINETO -> MOVE_OR_LINE_COORD_COUNT;
+            case PathIterator.SEG_QUADTO -> QUAD_COORD_COUNT;
+            case PathIterator.SEG_CUBICTO -> CUBIC_COORD_COUNT;
+            default -> 0;
+        };
+    }
+
+    private static long mixLo(final long state, final int value) {
+        long z = (state ^ value) * FINGERPRINT_MUL_LO;
+        z ^= z >>> FINGERPRINT_SHIFT_LO;
+        return z;
+    }
+
+    private static long mixHi(final long state, final int value) {
+        long z = (state + value) * FINGERPRINT_MUL_HI;
+        z ^= z >>> FINGERPRINT_SHIFT_HI;
+        return z;
+    }
+
+    private static long finalize64(final long value) {
+        long z = (value ^ (value >>> FINGERPRINT_FINAL_SHIFT)) * FINGERPRINT_FINAL_MUL_1;
+        z = (z ^ (z >>> FINGERPRINT_FINAL_SHIFT)) * FINGERPRINT_FINAL_MUL_2;
+        return z ^ (z >>> FINGERPRINT_FINAL_SHIFT);
     }
 
     private static CompiledOverlay compile(final ArrayList<?> shapes) {
@@ -794,7 +881,9 @@ final class AtlasInteractiveRenderSpriteCache {
         long frustumCulled;
     }
 
-    private record CompiledEntry(int size, int firstId, int lastId, CompiledOverlay overlay) {}
+    private record GeometryFingerprint(long low, long high) {}
+
+    private record CompiledEntry(GeometryFingerprint fingerprint, CompiledOverlay overlay) {}
 
     private record ShapeEntry(Shape shape, Rectangle2D bounds) {}
 

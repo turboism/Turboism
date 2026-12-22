@@ -147,6 +147,12 @@ abstract class NativeOptimizationHookContributor implements ReportedHookContribu
         }
     }
 
+    /** Records a deferred weave refusal after concurrent bind so diagnostics and bind state stay consistent. */
+    final void markDeferredRefusal(final String reason) {
+        complete = false;
+        dev.turboism.config.NativeOptimizationDiagnostics.installed(protocolId, "not-installed", reason);
+    }
+
     /** Refuses installation with a diagnostic reason, without reporting completion. */
     final AutoCloseable refused(final String reason) {
         refusalReason = reason;
