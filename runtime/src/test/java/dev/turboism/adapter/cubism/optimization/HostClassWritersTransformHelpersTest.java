@@ -8,10 +8,15 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.security.ProtectionDomain;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.objectweb.asm.ClassReader;
@@ -166,6 +171,127 @@ final class HostClassWritersTransformHelpersTest {
                 getClass().getClassLoader(), "com/example/Forward", null, (ProtectionDomain) null, expected);
         assertNull(seenModule.get());
         assertArrayEquals(expected, result);
+    }
+
+    @Test
+    void resourceFrameWriterCachesPerLoaderSupernamesMissingResourcesAndIsolatesLoaders() {
+        final byte[] base = buildClassWithSuper("com/example/Base", "java/lang/Object");
+        final byte[] left = buildClassWithSuper("com/example/Left", "com/example/Base");
+        final byte[] right = buildClassWithSuper("com/example/Right", "com/example/Base");
+        final byte[] otherLeft = buildClassWithSuper("com/example/Left", "java/lang/Object");
+
+        final CountingResourceLoader loaderA = new CountingResourceLoader(Map.of(
+                "com/example/Base.class", base,
+                "com/example/Left.class", left,
+                "com/example/Right.class", right));
+        final CountingResourceLoader loaderB = new CountingResourceLoader(Map.of(
+                "com/example/Left.class", otherLeft,
+                "com/example/Right.class", right));
+
+        final String mergedA1 = computeMergedType(loaderA, left, "com/example/Left", "com/example/Right");
+        final String mergedA2 = computeMergedType(loaderA, left, "com/example/Left", "com/example/Right");
+        final String mergedA3 = computeMergedType(loaderA, left, "com/example/Right", "com/example/Left");
+        assertEquals("com/example/Base", mergedA1);
+        assertEquals("com/example/Base", mergedA2);
+        assertEquals("com/example/Base", mergedA3);
+        assertEquals(1, loaderA.readsOf("com/example/Left.class"));
+        assertEquals(1, loaderA.readsOf("com/example/Right.class"));
+        assertEquals(1, loaderA.readsOf("com/example/Base.class"));
+
+        // Missing resources are cached and degrade cleanly to java/lang/Object without re-reading.
+        assertEquals("java/lang/Object", computeMergedType(loaderA, left, "com/example/MissingA", "com/example/Left"));
+        assertEquals("java/lang/Object", computeMergedType(loaderA, left, "com/example/MissingA", "com/example/Left"));
+        assertEquals(1, loaderA.readsOf("com/example/MissingA.class"));
+
+        // Distinct ClassLoaders do not collide even for identical internal class names.
+        assertEquals(
+                "java/lang/Object", computeMergedType(loaderB, otherLeft, "com/example/Left", "com/example/Right"));
+        assertEquals(1, loaderB.readsOf("com/example/Left.class"));
+    }
+
+    private static String computeMergedType(
+            final ClassLoader loader, final byte[] seedClass, final String typeA, final String typeB) {
+        final ClassWriter writer =
+                HostClassWriters.newResourceFrameWriter(HostClassWriters.newClassReader(seedClass), loader);
+        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "com/example/MergeHost", null, "java/lang/Object", null);
+        final MethodVisitor mv = writer.visitMethod(
+                Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC,
+                "merge",
+                "(ZL" + typeA + ";L" + typeB + ";)Ljava/lang/Object;",
+                null,
+                null);
+        final org.objectweb.asm.Label elseLabel = new org.objectweb.asm.Label();
+        final org.objectweb.asm.Label joinLabel = new org.objectweb.asm.Label();
+        mv.visitCode();
+        mv.visitVarInsn(Opcodes.ILOAD, 0);
+        mv.visitJumpInsn(Opcodes.IFEQ, elseLabel);
+        mv.visitVarInsn(Opcodes.ALOAD, 1);
+        mv.visitJumpInsn(Opcodes.GOTO, joinLabel);
+        mv.visitLabel(elseLabel);
+        mv.visitVarInsn(Opcodes.ALOAD, 2);
+        mv.visitLabel(joinLabel);
+        mv.visitInsn(Opcodes.ARETURN);
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
+        writer.visitEnd();
+
+        final AtomicReference<String> merged = new AtomicReference<>();
+        new ClassReader(writer.toByteArray())
+                .accept(
+                        new ClassVisitor(Opcodes.ASM9) {
+                            @Override
+                            public MethodVisitor visitMethod(
+                                    final int access,
+                                    final String name,
+                                    final String descriptor,
+                                    final String signature,
+                                    final String[] exceptions) {
+                                return new MethodVisitor(Opcodes.ASM9) {
+                                    @Override
+                                    public void visitFrame(
+                                            final int type,
+                                            final int numLocal,
+                                            final Object[] local,
+                                            final int numStack,
+                                            final Object[] stack) {
+                                        if (numStack == 1 && stack[0] instanceof String s) {
+                                            merged.set(s);
+                                        }
+                                    }
+                                };
+                            }
+                        },
+                        0);
+        return merged.get();
+    }
+
+    private static byte[] buildClassWithSuper(final String internalName, final String superName) {
+        final ClassWriter writer = new ClassWriter(0);
+        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, superName, null);
+        writer.visitEnd();
+        return writer.toByteArray();
+    }
+
+    private static final class CountingResourceLoader extends ClassLoader {
+        private final Map<String, byte[]> resources;
+        private final Map<String, AtomicInteger> reads = new ConcurrentHashMap<>();
+
+        private CountingResourceLoader(final Map<String, byte[]> resources) {
+            super(null);
+            this.resources = resources;
+        }
+
+        @Override
+        public InputStream getResourceAsStream(final String name) {
+            reads.computeIfAbsent(name, ignored -> new AtomicInteger()).incrementAndGet();
+            final byte[] bytes = resources.get(name);
+            return bytes == null ? null : new ByteArrayInputStream(bytes);
+        }
+
+        int readsOf(final String resourceName) {
+            final AtomicInteger count = reads.get(resourceName);
+            return count == null ? 0 : count.get();
+        }
     }
 
     private static byte[] buildSampleClass(final String internalName) {

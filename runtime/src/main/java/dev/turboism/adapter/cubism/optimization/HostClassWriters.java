@@ -5,8 +5,12 @@ import static org.objectweb.asm.Opcodes.ASM9;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.Collections;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
+import java.util.WeakHashMap;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BooleanSupplier;
 import java.util.function.UnaryOperator;
 import org.objectweb.asm.ClassReader;
@@ -49,6 +53,16 @@ public final class HostClassWriters {
     private static final int SHIFT_24 = 24;
     private static final int JDK_25_MAJOR_VERSION = 69;
     private static final int ASM_READER_MAX_MAJOR_VERSION = 68;
+
+    /** Sentinel stored in {@link #SUPER_NAME_CACHE} when a resource is missing or has no superclass. */
+    private static final String NO_SUPER_NAME = "";
+
+    /**
+     * Weak-keyed per-loader cache of declared supertype internal names so unloaded host and plugin
+     * class loaders can be garbage collected while repeated frame merges avoid re-reading resources.
+     */
+    private static final Map<ClassLoader, ConcurrentHashMap<String, String>> SUPER_NAME_CACHE =
+            Collections.synchronizedMap(new WeakHashMap<>());
 
     private HostClassWriters() {}
 
@@ -523,7 +537,9 @@ public final class HostClassWriters {
     }
 
     /**
-     * Reads the declared superclass of one type from its classfile resource.
+     * Reads the declared superclass of one type from its classfile resource, caching the result per
+     * {@link ClassLoader} so each {@code (loader, internalName)} resource is read at most once per
+     * loader lifetime.
      *
      * @param loader loader that supplies the classfile resources
      * @param internalName JVM internal name to read
@@ -531,16 +547,29 @@ public final class HostClassWriters {
      *     resource is absent
      */
     private static String readSuperName(final ClassLoader loader, final String internalName) {
-        if (JAVA_OBJECT_INTERNAL_NAME.equals(internalName) || loader == null) {
+        if (loader == null || internalName == null || JAVA_OBJECT_INTERNAL_NAME.equals(internalName)) {
             return null;
         }
+        final ConcurrentHashMap<String, String> byType;
+        synchronized (SUPER_NAME_CACHE) {
+            byType = SUPER_NAME_CACHE.computeIfAbsent(loader, ignored -> new ConcurrentHashMap<>());
+        }
+        final String cached = byType.computeIfAbsent(internalName, name -> loadSuperNameOrSentinel(loader, name));
+        return NO_SUPER_NAME.equals(cached) ? null : cached;
+    }
+
+    private static String loadSuperNameOrSentinel(final ClassLoader loader, final String internalName) {
         try (InputStream stream = loader.getResourceAsStream(internalName + CLASS_RESOURCE_SUFFIX)) {
             if (stream == null) {
-                return null;
+                return NO_SUPER_NAME;
             }
-            return new ClassReader(stream).getSuperName();
+            final String superName = newClassReader(stream.readAllBytes()).getSuperName();
+            return superName != null ? superName : NO_SUPER_NAME;
         } catch (final IOException missing) {
-            return null;
+            return NO_SUPER_NAME;
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            return NO_SUPER_NAME;
         }
     }
 }
