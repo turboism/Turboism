@@ -19,15 +19,14 @@ import dev.turboism.ui.panel.WrapFlowLayout;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
-import java.awt.Desktop;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
-import java.net.URI;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -38,6 +37,7 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import javax.swing.BorderFactory;
 import javax.swing.BoxLayout;
@@ -51,6 +51,7 @@ import javax.swing.JEditorPane;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
+import javax.swing.JProgressBar;
 import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
 import javax.swing.JTable;
@@ -58,8 +59,11 @@ import javax.swing.JTextField;
 import javax.swing.JToggleButton;
 import javax.swing.ListSelectionModel;
 import javax.swing.RowFilter;
+import javax.swing.SwingConstants;
+import javax.swing.UIManager;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
+import javax.swing.event.HyperlinkEvent;
 import javax.swing.table.AbstractTableModel;
 import javax.swing.table.TableRowSorter;
 
@@ -76,9 +80,29 @@ final class PluginMarketWindow {
     private static final int DETAIL_META_VGAP = 2;
     private static final int DETAIL_ACTIONS_HGAP = 6;
     private static final int DETAIL_ACTIONS_VGAP = 4;
+    private static final String CATEGORY_KEY_PREFIX = "plugin.category.";
     private static final Color LIKE_ACTIVE_FOREGROUND = new Color(190, 18, 60);
     private static final Color LIKE_ACTIVE_BACKGROUND = new Color(255, 241, 242);
+    private static final Color LIKE_ACTIVE_DARK_FOREGROUND = new Color(255, 218, 226);
+    private static final Color LIKE_ACTIVE_DARK_BACKGROUND = new Color(130, 24, 52);
     private static final Color METRIC_MUTED_FOREGROUND = new Color(90, 96, 110);
+    private static final Color METRIC_MUTED_DARK_FOREGROUND = new Color(180, 184, 196);
+    private static final Color TRUST_OFFICIAL_LIGHT_BG = new Color(220, 245, 230);
+    private static final Color TRUST_OFFICIAL_LIGHT_FG = new Color(16, 92, 44);
+    private static final Color TRUST_THIRD_PARTY_LIGHT_BG = new Color(245, 235, 220);
+    private static final Color TRUST_THIRD_PARTY_LIGHT_FG = new Color(138, 62, 16);
+    private static final Color TRUST_OFFICIAL_DARK_BG = new Color(8, 79, 33);
+    private static final Color TRUST_OFFICIAL_DARK_FG = new Color(174, 243, 180);
+    private static final Color TRUST_THIRD_PARTY_DARK_BG = new Color(147, 0, 10);
+    private static final Color TRUST_THIRD_PARTY_DARK_FG = new Color(255, 218, 214);
+    private static final Color HOT_RELOAD_SUPPORTED_LIGHT_BG = new Color(220, 245, 230);
+    private static final Color HOT_RELOAD_SUPPORTED_LIGHT_FG = new Color(16, 92, 44);
+    private static final Color HOT_RELOAD_RESTART_LIGHT_BG = new Color(252, 232, 216);
+    private static final Color HOT_RELOAD_RESTART_LIGHT_FG = new Color(140, 58, 18);
+    private static final Color HOT_RELOAD_SUPPORTED_DARK_BG = new Color(8, 79, 33);
+    private static final Color HOT_RELOAD_SUPPORTED_DARK_FG = new Color(147, 214, 154);
+    private static final Color HOT_RELOAD_RESTART_DARK_BG = new Color(92, 52, 18);
+    private static final Color HOT_RELOAD_RESTART_DARK_FG = new Color(255, 220, 178);
 
     private enum QuickStatusFilter {
         ALL,
@@ -95,16 +119,22 @@ final class PluginMarketWindow {
     private TableRowSorter<MarketTableModel> sorter;
 
     private QuickStatusFilter quickFilter = QuickStatusFilter.ALL;
+    private JToggleButton quickAllBtn;
+    private JToggleButton quickInstalledBtn;
+    private JToggleButton quickNotInstalledBtn;
+    private boolean syncingStatusFilters;
     private JLabel pluginStatsLabel;
 
     private JTextField searchField;
-    private JComboBox<String> categoryCombo;
+    private JComboBox<CategoryFilter> categoryCombo;
     private JComboBox<String> tagCombo;
     private JComboBox<String> authorCombo;
     private JComboBox<StatusTypeFilter> statusCombo;
     private JComboBox<String> runtimeCombo;
 
     private JLabel statusLabel;
+    private JProgressBar progressBar;
+    private JButton retryButton;
     private JPanel detailContainer;
     private JEditorPane readmePane;
     private CatalogPlugin selectedPlugin;
@@ -119,6 +149,9 @@ final class PluginMarketWindow {
     private final Map<String, MetricCounts> metricsById = new HashMap<>();
     private final Set<String> likedPluginIds = new HashSet<>();
     private final Set<String> togglingLikes = new HashSet<>();
+    Predicate<String> linkOpener = ShellWindowHost::openHttpLink;
+    Runnable openFailureNotifier;
+    Predicate<String> uninstallConfirmer;
 
     PluginMarketWindow(
             final PluginLocalization i18n,
@@ -129,6 +162,12 @@ final class PluginMarketWindow {
         this.marketService = Objects.requireNonNull(marketService, "marketService");
         Objects.requireNonNull(plugins, "plugins");
         this.currentLocale = currentLocale != null ? currentLocale : Locale.getDefault();
+        this.openFailureNotifier = () -> CoreDialogs.message(
+                dialog, this.i18n.text("common.turboism"), this.i18n.text("plugins.details.open-failed"));
+        this.uninstallConfirmer = pluginName -> CoreDialogs.confirm(
+                dialog,
+                this.i18n.text("market.action.uninstall"),
+                this.i18n.format("plugins.uninstall.confirm", pluginName));
     }
 
     void show() {
@@ -170,31 +209,22 @@ final class PluginMarketWindow {
         tableModel.addTableModelListener(ignored -> updateStatsLabel());
 
         final JPanel quickFilterPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
-        final JToggleButton allBtn = new JToggleButton(i18n.text("market.filter.quick.all"), true);
-        final JToggleButton installedBtn = new JToggleButton(i18n.text("market.filter.quick.installed"), false);
-        final JToggleButton notInstalledBtn = new JToggleButton(i18n.text("market.filter.quick.not-installed"), false);
+        quickAllBtn = new JToggleButton(i18n.text("market.filter.quick.all"), true);
+        quickInstalledBtn = new JToggleButton(i18n.text("market.filter.quick.installed"), false);
+        quickNotInstalledBtn = new JToggleButton(i18n.text("market.filter.quick.not-installed"), false);
 
         final ButtonGroup quickGroup = new ButtonGroup();
-        quickGroup.add(allBtn);
-        quickGroup.add(installedBtn);
-        quickGroup.add(notInstalledBtn);
+        quickGroup.add(quickAllBtn);
+        quickGroup.add(quickInstalledBtn);
+        quickGroup.add(quickNotInstalledBtn);
 
-        allBtn.addActionListener(e -> {
-            quickFilter = QuickStatusFilter.ALL;
-            applyFilters();
-        });
-        installedBtn.addActionListener(e -> {
-            quickFilter = QuickStatusFilter.INSTALLED;
-            applyFilters();
-        });
-        notInstalledBtn.addActionListener(e -> {
-            quickFilter = QuickStatusFilter.NOT_INSTALLED;
-            applyFilters();
-        });
+        quickAllBtn.addActionListener(e -> onQuickFilterSelected(QuickStatusFilter.ALL));
+        quickInstalledBtn.addActionListener(e -> onQuickFilterSelected(QuickStatusFilter.INSTALLED));
+        quickNotInstalledBtn.addActionListener(e -> onQuickFilterSelected(QuickStatusFilter.NOT_INSTALLED));
 
-        quickFilterPanel.add(allBtn);
-        quickFilterPanel.add(installedBtn);
-        quickFilterPanel.add(notInstalledBtn);
+        quickFilterPanel.add(quickAllBtn);
+        quickFilterPanel.add(quickInstalledBtn);
+        quickFilterPanel.add(quickNotInstalledBtn);
 
         table = new JTable(tableModel);
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
@@ -207,10 +237,11 @@ final class PluginMarketWindow {
 
         table.getColumnModel().getColumn(0).setPreferredWidth(180);
         table.getColumnModel().getColumn(1).setPreferredWidth(70);
-        table.getColumnModel().getColumn(2).setPreferredWidth(100);
-        table.getColumnModel().getColumn(3).setPreferredWidth(120);
-        table.getColumnModel().getColumn(4).setPreferredWidth(80);
-        table.getColumnModel().getColumn(5).setPreferredWidth(130);
+        table.getColumnModel().getColumn(2).setPreferredWidth(80);
+        table.getColumnModel().getColumn(3).setPreferredWidth(100);
+        table.getColumnModel().getColumn(4).setPreferredWidth(110);
+        table.getColumnModel().getColumn(5).setPreferredWidth(90);
+        table.getColumnModel().getColumn(6).setPreferredWidth(140);
 
         table.getSelectionModel().addListSelectionListener(e -> {
             if (!e.getValueIsAdjusting()) {
@@ -248,7 +279,7 @@ final class PluginMarketWindow {
             }
         });
 
-        categoryCombo = new JComboBox<>(new String[] {i18n.text("market.state.all")});
+        categoryCombo = new JComboBox<>(new CategoryFilter[] {new CategoryFilter(null, i18n.text("market.state.all"))});
         categoryCombo.addActionListener(e -> applyFilters());
 
         tagCombo = new JComboBox<>(new String[] {i18n.text("market.state.all")});
@@ -265,7 +296,7 @@ final class PluginMarketWindow {
             new StatusTypeFilter(StatusType.INCOMPATIBLE, i18n.text("market.state.incompatible")),
             new StatusTypeFilter(StatusType.LOAD_FAILED, i18n.text("market.state.load-failed")),
         });
-        statusCombo.addActionListener(e -> applyFilters());
+        statusCombo.addActionListener(e -> onStatusComboChanged());
 
         runtimeCombo = new JComboBox<>(new String[] {
             i18n.text("plugins.runtime.all"), i18n.text("plugins.runtime.java"), i18n.text("plugins.runtime.python")
@@ -299,7 +330,16 @@ final class PluginMarketWindow {
 
         readmePane = new JEditorPane("text/html", "");
         readmePane.setEditable(false);
+        readmePane.putClientProperty(JEditorPane.HONOR_DISPLAY_PROPERTIES, true);
         readmePane.setCaretPosition(0);
+        readmePane.addHyperlinkListener(event -> {
+            if (event.getEventType() == HyperlinkEvent.EventType.ACTIVATED) {
+                final String target = event.getURL() != null ? event.getURL().toExternalForm() : event.getDescription();
+                if (target != null && !target.isBlank()) {
+                    openExternal(target);
+                }
+            }
+        });
 
         final JPanel catalogHeader = new JPanel(new BorderLayout(8, 0));
         catalogHeader.add(pluginStatsLabel, BorderLayout.WEST);
@@ -315,7 +355,19 @@ final class PluginMarketWindow {
         // Bottom Status Bar
         final JPanel bottomBar = new JPanel(new BorderLayout(8, 0));
         bottomBar.setBorder(BorderFactory.createEmptyBorder(6, 12, 6, 12));
+        progressBar = new JProgressBar();
+        progressBar.setIndeterminate(true);
+        progressBar.setPreferredSize(new Dimension(140, 14));
+        progressBar.setVisible(false);
         statusLabel = new JLabel(" ");
+        final JPanel statusPanel = new JPanel(new BorderLayout(8, 0));
+        statusPanel.add(progressBar, BorderLayout.WEST);
+        statusPanel.add(statusLabel, BorderLayout.CENTER);
+
+        retryButton = new JButton(i18n.text("updates.install.retry"));
+        retryButton.setVisible(false);
+        retryButton.addActionListener(e -> refreshCatalog(true));
+
         // No footer close button: the window's own close control already ends the session, and the
         // footer is reserved for the actions that only exist here.
         cancelDownload = new JButton(i18n.text("common.cancel"));
@@ -327,8 +379,9 @@ final class PluginMarketWindow {
             statusLabel.setText(i18n.text(cancelled ? "market.status.cancelling" : "market.status.applying"));
         });
         final JPanel bottomActions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
+        bottomActions.add(retryButton);
         bottomActions.add(cancelDownload);
-        bottomBar.add(statusLabel, BorderLayout.WEST);
+        bottomBar.add(statusPanel, BorderLayout.CENTER);
         bottomBar.add(bottomActions, BorderLayout.EAST);
 
         win.add(topFilter, BorderLayout.NORTH);
@@ -337,8 +390,70 @@ final class PluginMarketWindow {
         return win;
     }
 
+    private void onQuickFilterSelected(final QuickStatusFilter chosen) {
+        if (syncingStatusFilters) {
+            return;
+        }
+        quickFilter = chosen;
+        syncingStatusFilters = true;
+        try {
+            if (statusCombo != null && statusCombo.getItemCount() > 0) {
+                statusCombo.setSelectedIndex(0);
+            }
+        } finally {
+            syncingStatusFilters = false;
+        }
+        applyFilters();
+    }
+
+    private void onStatusComboChanged() {
+        if (syncingStatusFilters) {
+            return;
+        }
+        final StatusTypeFilter selected = statusCombo == null ? null : (StatusTypeFilter) statusCombo.getSelectedItem();
+        final StatusType type = selected == null ? null : selected.type;
+        final QuickStatusFilter targetQuick;
+        if (type == null) {
+            targetQuick = QuickStatusFilter.ALL;
+        } else {
+            targetQuick = switch (type) {
+                case INSTALLED, UPDATE_AVAILABLE, LOAD_FAILED -> QuickStatusFilter.INSTALLED;
+                case NOT_INSTALLED -> QuickStatusFilter.NOT_INSTALLED;
+                case INCOMPATIBLE -> QuickStatusFilter.ALL;
+            };
+        }
+        quickFilter = targetQuick;
+        syncingStatusFilters = true;
+        try {
+            if (targetQuick == QuickStatusFilter.INSTALLED && quickInstalledBtn != null) {
+                quickInstalledBtn.setSelected(true);
+            } else if (targetQuick == QuickStatusFilter.NOT_INSTALLED && quickNotInstalledBtn != null) {
+                quickNotInstalledBtn.setSelected(true);
+            } else if (quickAllBtn != null) {
+                quickAllBtn.setSelected(true);
+            }
+        } finally {
+            syncingStatusFilters = false;
+        }
+        applyFilters();
+    }
+
+    private void setBusy(final boolean busy) {
+        if (progressBar != null) {
+            progressBar.setVisible(busy);
+        }
+    }
+
+    private void setRetryVisible(final boolean visible) {
+        if (retryButton != null) {
+            retryButton.setVisible(visible);
+        }
+    }
+
     private void refreshCatalog(final boolean forceNetwork) {
         final long generation = ++refreshGeneration;
+        setBusy(true);
+        setRetryVisible(false);
         statusLabel.setText(i18n.text("market.status.loading"));
         refreshMetrics(generation);
         marketService
@@ -349,7 +464,10 @@ final class PluginMarketWindow {
                 .exceptionally(err -> {
                     CoreDialogs.onEdt(() -> {
                         if (generation != refreshGeneration) return;
-                        statusLabel.setText(i18n.text("market.status.error") + ": " + err.getMessage());
+                        setBusy(!activeOperations.isEmpty());
+                        setRetryVisible(true);
+                        statusLabel.setText(
+                                i18n.text("market.status.error") + " " + UpdateFailureFormatter.format(i18n, err));
                     });
                     return null;
                 });
@@ -358,6 +476,8 @@ final class PluginMarketWindow {
     private void applySnapshot(final MarketSnapshot value, final String feedback) {
         final String selection = selectedPlugin == null ? null : selectedPlugin.id();
         snapshot = value;
+        setBusy(!activeOperations.isEmpty());
+        setRetryVisible(false);
         tableModel.setSnapshot(value);
         populateFilterDropdowns(value.catalog());
         applyFilters();
@@ -380,6 +500,8 @@ final class PluginMarketWindow {
     private void runOperation(final CatalogPlugin plugin, final Supplier<CompletionStage<OperationResult>> action) {
         if (!activeOperations.isEmpty()) return;
         activeOperations.add(plugin.id());
+        setBusy(true);
+        setRetryVisible(false);
         final long generation = ++refreshGeneration;
         final long window = windowGeneration;
         updateDetailPane(selectedPlugin);
@@ -389,14 +511,20 @@ final class PluginMarketWindow {
                         activeOperations.remove(plugin.id());
                         currentDownload = null;
                         if (cancelDownload != null) cancelDownload.setEnabled(false);
-                        if (window != windowGeneration) return;
+                        if (window != windowGeneration) {
+                            setBusy(false);
+                            return;
+                        }
                         if (generation != refreshGeneration) {
+                            setBusy(!activeOperations.isEmpty());
                             if (selectedPlugin != null && selectedPlugin.id().equals(plugin.id()))
                                 updateDetailPane(selectedPlugin);
                             return;
                         }
                         if (failure != null) {
-                            statusLabel.setText(i18n.format("market.status.install-failed", failure.getMessage()));
+                            setBusy(false);
+                            statusLabel.setText(i18n.format(
+                                    "market.status.install-failed", UpdateFailureFormatter.format(i18n, failure)));
                             updateDetailPane(selectedPlugin);
                             return;
                         }
@@ -408,16 +536,23 @@ final class PluginMarketWindow {
                                     .snapshot(snapshot.catalog())
                                     .whenComplete((value, refreshFailure) -> CoreDialogs.onEdt(() -> {
                                         if (generation != refreshGeneration) return;
+                                        setBusy(!activeOperations.isEmpty());
                                         if (refreshFailure == null) applySnapshot(value, feedback);
-                                        else statusLabel.setText(feedback + " — " + refreshFailure.getMessage());
+                                        else
+                                            statusLabel.setText(feedback + " — "
+                                                    + UpdateFailureFormatter.format(i18n, refreshFailure));
                                     }));
+                        } else {
+                            setBusy(!activeOperations.isEmpty());
                         }
                     }));
         } catch (RuntimeException failure) {
             activeOperations.remove(plugin.id());
             currentDownload = null;
             if (cancelDownload != null) cancelDownload.setEnabled(false);
-            statusLabel.setText(i18n.format("market.status.install-failed", failure.getMessage()));
+            setBusy(false);
+            statusLabel.setText(
+                    i18n.format("market.status.install-failed", UpdateFailureFormatter.format(i18n, failure)));
             updateDetailPane(selectedPlugin);
         }
     }
@@ -436,13 +571,35 @@ final class PluginMarketWindow {
         }
 
         final String allText = i18n.text("market.state.all");
-        updateCombo(categoryCombo, categories, allText);
+        updateCategoryCombo(categoryCombo, categories, allText);
         updateCombo(tagCombo, tags, allText);
         updateCombo(authorCombo, authors, allText);
         if (dialog != null) {
             dialog.getContentPane().revalidate();
             dialog.getContentPane().repaint();
         }
+    }
+
+    private void updateCategoryCombo(
+            final JComboBox<CategoryFilter> combo, final Set<String> slugs, final String allText) {
+        final CategoryFilter selected = (CategoryFilter) combo.getSelectedItem();
+        final String selectedSlug = selected == null ? null : selected.slug;
+        final List<CategoryFilter> options = new ArrayList<>();
+        for (final String slug : slugs) {
+            options.add(new CategoryFilter(slug, localizeCategory(slug)));
+        }
+        options.sort(Comparator.comparing(CategoryFilter::label, String.CASE_INSENSITIVE_ORDER));
+        options.add(0, new CategoryFilter(null, allText));
+        combo.setModel(new DefaultComboBoxModel<>(options.toArray(CategoryFilter[]::new)));
+        if (selectedSlug != null) {
+            for (final CategoryFilter option : options) {
+                if (selectedSlug.equals(option.slug)) {
+                    combo.setSelectedItem(option);
+                    return;
+                }
+            }
+        }
+        combo.setSelectedIndex(0);
     }
 
     private static void updateCombo(final JComboBox<String> combo, final Set<String> items, final String allText) {
@@ -461,7 +618,7 @@ final class PluginMarketWindow {
     private void applyFilters() {
         if (sorter == null) return;
         final String search = searchField.getText().trim().toLowerCase(currentLocale);
-        final String selCategory = (String) categoryCombo.getSelectedItem();
+        final CategoryFilter selCategory = (CategoryFilter) categoryCombo.getSelectedItem();
         final String selTag = (String) tagCombo.getSelectedItem();
         final String selAuthor = (String) authorCombo.getSelectedItem();
         final StatusTypeFilter selStatus = (StatusTypeFilter) statusCombo.getSelectedItem();
@@ -510,9 +667,9 @@ final class PluginMarketWindow {
                         && !plugin.author().equals(selAuthor)) {
                     return false;
                 }
-                if (selCategory != null && !allText.equals(selCategory)) {
+                if (selCategory != null && selCategory.slug != null) {
                     final boolean catMatches = plugin.releases().stream()
-                            .anyMatch(r -> r.category().equals(selCategory));
+                            .anyMatch(r -> r.category().equals(selCategory.slug));
                     if (!catMatches) return false;
                 }
                 if (selTag != null && !allText.equals(selTag)) {
@@ -534,6 +691,10 @@ final class PluginMarketWindow {
             }
         });
         updateStatsLabel();
+        if (table != null && table.getRowCount() == 0 && detailContainer != null) {
+            selectedPlugin = null;
+            updateDetailPane(null);
+        }
     }
 
     private void updateStatsLabel() {
@@ -559,6 +720,10 @@ final class PluginMarketWindow {
         if (pendingReadme != null) pendingReadme.cancel(false);
         detailContainer.removeAll();
         if (plugin == null) {
+            if (table != null && table.getRowCount() == 0) {
+                final JLabel emptyLabel = new JLabel(i18n.text("market.status.empty"), SwingConstants.CENTER);
+                detailContainer.add(emptyLabel, BorderLayout.CENTER);
+            }
             detailContainer.revalidate();
             detailContainer.repaint();
             return;
@@ -566,6 +731,7 @@ final class PluginMarketWindow {
 
         final CatalogPluginLocalized loc = PluginMarketService.localizePlugin(plugin, currentLocale);
         final PluginMarketStatus status = snapshot.statuses().get(plugin.id());
+        final boolean darkTheme = isDarkTheme();
 
         final JPanel header = new JPanel();
         header.setLayout(new BoxLayout(header, BoxLayout.Y_AXIS));
@@ -577,19 +743,33 @@ final class PluginMarketWindow {
         final JLabel trustBadge =
                 new JLabel(plugin.isOfficial() ? i18n.text("market.official") : i18n.text("market.third-party"));
         trustBadge.setOpaque(true);
-        trustBadge.setBackground(plugin.isOfficial() ? new Color(220, 245, 230) : new Color(245, 235, 220));
+        if (plugin.isOfficial()) {
+            trustBadge.setBackground(darkTheme ? TRUST_OFFICIAL_DARK_BG : TRUST_OFFICIAL_LIGHT_BG);
+            trustBadge.setForeground(darkTheme ? TRUST_OFFICIAL_DARK_FG : TRUST_OFFICIAL_LIGHT_FG);
+        } else {
+            trustBadge.setBackground(darkTheme ? TRUST_THIRD_PARTY_DARK_BG : TRUST_THIRD_PARTY_LIGHT_BG);
+            trustBadge.setForeground(darkTheme ? TRUST_THIRD_PARTY_DARK_FG : TRUST_THIRD_PARTY_LIGHT_FG);
+        }
         trustBadge.setBorder(BorderFactory.createEmptyBorder(2, 6, 2, 6));
 
         final CatalogRelease targetRel =
                 status.targetRelease().orElse(plugin.releases().get(0));
         final JLabel versionLabel = new JLabel("v" + targetRel.version());
-        final JLabel categoryLabel = new JLabel("[" + targetRel.category() + "]");
+        final JLabel categoryLabel = new JLabel("[" + localizeCategory(targetRel.category()) + "]");
 
         final JLabel hotReloadBadge = new JLabel(
                 targetRel.hotReload()
                         ? i18n.text("market.hot-reload.supported")
                         : i18n.text("market.hot-reload.restart-required"));
-        hotReloadBadge.setForeground(targetRel.hotReload() ? new Color(30, 130, 60) : new Color(150, 70, 30));
+        hotReloadBadge.setOpaque(true);
+        if (targetRel.hotReload()) {
+            hotReloadBadge.setBackground(darkTheme ? HOT_RELOAD_SUPPORTED_DARK_BG : HOT_RELOAD_SUPPORTED_LIGHT_BG);
+            hotReloadBadge.setForeground(darkTheme ? HOT_RELOAD_SUPPORTED_DARK_FG : HOT_RELOAD_SUPPORTED_LIGHT_FG);
+        } else {
+            hotReloadBadge.setBackground(darkTheme ? HOT_RELOAD_RESTART_DARK_BG : HOT_RELOAD_RESTART_LIGHT_BG);
+            hotReloadBadge.setForeground(darkTheme ? HOT_RELOAD_RESTART_DARK_FG : HOT_RELOAD_RESTART_LIGHT_FG);
+        }
+        hotReloadBadge.setBorder(BorderFactory.createEmptyBorder(2, 6, 2, 6));
 
         metaRow.add(trustBadge);
         metaRow.add(versionLabel);
@@ -599,7 +779,7 @@ final class PluginMarketWindow {
         final MetricCounts counts = metricsById.getOrDefault(plugin.id(), MetricCounts.ZERO);
         final JLabel downloadsMetricLabel =
                 new JLabel("\u2193 " + PluginMetricsClient.formatCompactCount(counts.downloads()));
-        downloadsMetricLabel.setForeground(METRIC_MUTED_FOREGROUND);
+        downloadsMetricLabel.setForeground(darkTheme ? METRIC_MUTED_DARK_FOREGROUND : METRIC_MUTED_FOREGROUND);
         downloadsMetricLabel.setBorder(BorderFactory.createEmptyBorder(2, 6, 2, 4));
         metaRow.add(downloadsMetricLabel);
 
@@ -623,7 +803,7 @@ final class PluginMarketWindow {
         final JButton toggleBtn = new JButton();
         final JButton browserBtn = new JButton(i18n.text("market.action.open-browser"));
 
-        browserBtn.addActionListener(e -> openUrl(MARKET_BASE_URL + plugin.slug()));
+        browserBtn.addActionListener(e -> openExternal(MARKET_BASE_URL + plugin.slug()));
 
         boolean isInstalled = status.type() == StatusType.INSTALLED
                 || status.type() == StatusType.UPDATE_AVAILABLE
@@ -689,7 +869,11 @@ final class PluginMarketWindow {
                     }));
         });
 
-        uninstallBtn.addActionListener(e -> runOperation(plugin, () -> marketService.uninstall(plugin.id())));
+        uninstallBtn.addActionListener(e -> {
+            if (!activeOperations.isEmpty()) return;
+            if (!uninstallConfirmer.test(loc.name())) return;
+            runOperation(plugin, () -> marketService.uninstall(plugin.id()));
+        });
         if (!activeOperations.isEmpty()) {
             installOrUpdateBtn.setEnabled(false);
             uninstallBtn.setEnabled(false);
@@ -700,8 +884,8 @@ final class PluginMarketWindow {
         final JButton likeBtn =
                 new JButton((isLiked ? "\u2665 " : "\u2661 ") + PluginMetricsClient.formatCompactCount(counts.likes()));
         if (isLiked) {
-            likeBtn.setForeground(LIKE_ACTIVE_FOREGROUND);
-            likeBtn.setBackground(LIKE_ACTIVE_BACKGROUND);
+            likeBtn.setForeground(darkTheme ? LIKE_ACTIVE_DARK_FOREGROUND : LIKE_ACTIVE_FOREGROUND);
+            likeBtn.setBackground(darkTheme ? LIKE_ACTIVE_DARK_BACKGROUND : LIKE_ACTIVE_BACKGROUND);
         }
         likeBtn.setEnabled(!togglingLikes.contains(plugin.id()));
         likeBtn.addActionListener(e -> togglePluginLike(plugin));
@@ -727,28 +911,38 @@ final class PluginMarketWindow {
         header.add(infoGrid);
         header.add(actions);
         if (targetRel.hasTruncatedReasons()) {
-            final JEditorPane notice = PluginMarketReasonView.truncationNotice(
-                    i18n, MARKET_BASE_URL + plugin.slug(), PluginMarketWindow::openUrl);
+            final JEditorPane notice =
+                    PluginMarketReasonView.truncationNotice(i18n, MARKET_BASE_URL + plugin.slug(), this::openExternal);
             notice.setAlignmentX(Component.LEFT_ALIGNMENT);
             header.add(notice);
         }
 
         // README / Details
-        final String readmeHtml = PluginReadmeRenderer.render("# " + loc.name() + "\n\n" + loc.summary() + "\n\n" + "["
-                + i18n.text("market.action.open-browser") + "](" + MARKET_BASE_URL + plugin.slug() + ")");
-        readmePane.setText(readmeHtml);
-        readmePane.setCaretPosition(0);
+        final Color readmeFg = readmeForeground();
+        final Color readmeBg = readmeBackground();
+        final String fallbackReadmeHtml = PluginReadmeRenderer.render(
+                "# " + loc.name() + "\n\n" + loc.summary() + "\n\n" + "[" + i18n.text("market.action.open-browser")
+                        + "](" + MARKET_BASE_URL + plugin.slug() + ")",
+                readmeFg,
+                readmeBg);
         if (!activeOperations.contains(plugin.id()) && status.installedVersion().isPresent()) {
+            readmePane.setText(PluginReadmeRenderer.render(i18n.text("market.readme.loading"), readmeFg, readmeBg));
+            readmePane.setCaretPosition(0);
             final var readmeRequest = marketService.loadReadme(plugin.id()).toCompletableFuture();
             pendingReadme = readmeRequest;
             readmeRequest
-                    .thenApply(readme -> readme.map(PluginReadmeRenderer::render))
-                    .thenAccept(html -> CoreDialogs.onEdt(() -> {
-                        if (generation != detailGeneration || html.isEmpty()) return;
-                        readmePane.setText(html.orElseThrow());
+                    .thenApply(readme -> readme.map(md -> PluginReadmeRenderer.render(md, readmeFg, readmeBg)))
+                    .whenComplete((html, failure) -> CoreDialogs.onEdt(() -> {
+                        if (generation != detailGeneration) return;
+                        readmePane.setText(
+                                failure == null && html != null && html.isPresent()
+                                        ? html.orElseThrow()
+                                        : fallbackReadmeHtml);
                         readmePane.setCaretPosition(0);
-                    }))
-                    .exceptionally(ignored -> null);
+                    }));
+        } else {
+            readmePane.setText(fallbackReadmeHtml);
+            readmePane.setCaretPosition(0);
         }
 
         final JScrollPane readmeScroll = new JScrollPane(readmePane);
@@ -761,8 +955,8 @@ final class PluginMarketWindow {
     }
 
     private boolean confirmPermissions(final CatalogPlugin plugin, final CatalogRelease release) {
-        final JEditorPane permissions = PluginMarketReasonView.permissions(
-                i18n, release, MARKET_BASE_URL + plugin.slug(), PluginMarketWindow::openUrl);
+        final JEditorPane permissions =
+                PluginMarketReasonView.permissions(i18n, release, MARKET_BASE_URL + plugin.slug(), this::openExternal);
         final JScrollPane scroll = new JScrollPane(permissions);
         scroll.setPreferredSize(new Dimension(560, 320));
         final int choice = JOptionPane.showConfirmDialog(
@@ -879,12 +1073,67 @@ final class PluginMarketWindow {
                 }));
     }
 
-    private static void openUrl(final String url) {
-        try {
-            if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
-                Desktop.getDesktop().browse(URI.create(url));
-            }
-        } catch (Exception ignored) {
+    private boolean isDarkTheme() {
+        Color bg = UIManager.getColor("Panel.background");
+        if (bg == null && detailContainer != null) {
+            bg = detailContainer.getBackground();
+        }
+        return isDarkBackground(bg);
+    }
+
+    static boolean isDarkBackground(final Color background) {
+        if (background == null) {
+            return false;
+        }
+        final double luminance =
+                0.299 * background.getRed() + 0.587 * background.getGreen() + 0.114 * background.getBlue();
+        return luminance < 128.0;
+    }
+
+    private Color readmeForeground() {
+        Color fg = readmePane != null ? readmePane.getForeground() : null;
+        if (fg == null) {
+            fg = UIManager.getColor("EditorPane.foreground");
+        }
+        if (fg == null) {
+            fg = UIManager.getColor("Panel.foreground");
+        }
+        return fg != null ? fg : (isDarkTheme() ? new Color(227, 226, 230) : new Color(32, 33, 36));
+    }
+
+    private Color readmeBackground() {
+        Color bg = readmePane != null ? readmePane.getBackground() : null;
+        if (bg == null) {
+            bg = UIManager.getColor("EditorPane.background");
+        }
+        if (bg == null) {
+            bg = UIManager.getColor("Panel.background");
+        }
+        return bg != null ? bg : (isDarkTheme() ? new Color(18, 19, 22) : Color.WHITE);
+    }
+
+    private String localizeCategory(final String slug) {
+        if (slug == null || slug.isBlank()) {
+            return "-";
+        }
+        final String key = CATEGORY_KEY_PREFIX + slug;
+        if (!i18n.contains(key)) {
+            return slug;
+        }
+        final String localized = i18n.text(key);
+        return localized == null || localized.isBlank() || key.equals(localized) ? slug : localized;
+    }
+
+    private void openExternal(final String url) {
+        if (!linkOpener.test(url)) {
+            openFailureNotifier.run();
+        }
+    }
+
+    private record CategoryFilter(String slug, String label) {
+        @Override
+        public String toString() {
+            return label;
         }
     }
 
@@ -902,7 +1151,7 @@ final class PluginMarketWindow {
             i18n.text("plugins.details.version"),
             i18n.text("plugins.details.category"),
             i18n.text("plugins.details.author"),
-            i18n.text("market.title"), // Official vs Third party
+            i18n.text("market.column.source"),
             i18n.text("plugins.details.state")
         };
         private List<CatalogPlugin> pluginRows = List.of();
@@ -960,7 +1209,8 @@ final class PluginMarketWindow {
                                     : i18n.text("plugins.runtime.java"))
                             .orElse(i18n.text("plugins.runtime.java"));
                 case 2 -> st.targetRelease().map(CatalogRelease::version).orElse("-");
-                case 3 -> st.targetRelease().map(CatalogRelease::category).orElse("-");
+                case 3 ->
+                    st.targetRelease().map(r -> localizeCategory(r.category())).orElse("-");
                 case 4 -> p.author();
                 case 5 -> p.isOfficial() ? i18n.text("market.official") : i18n.text("market.third-party");
                 case 6 -> formatStatusText(st);
