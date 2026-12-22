@@ -9,7 +9,6 @@ import dev.turboism.sdk.cubism.model.AnimationDocument;
 import dev.turboism.sdk.cubism.model.AnimationKeyframe;
 import dev.turboism.sdk.cubism.model.AnimationScene;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
-import dev.turboism.sdk.cubism.model.AnimationTrackKind;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.permission.CubismPermissionException;
 import java.util.ArrayList;
@@ -21,14 +20,13 @@ import java.util.NoSuchElementException;
 import java.util.Objects;
 
 /**
- * MCP tool domain exposing animation document reads, scene/track/keyframe/Bezier-handle writes,
+ * MCP tool domain exposing animation document reads, implemented scene/keyframe/Bezier-handle writes,
  * playback control, and two-phase evaluated curve baking.
  */
 final class McpAnimationDomain {
 
     static final String READ = "turboism.animation.read";
     static final String SCENE_WRITE = "turboism.animation.scene.write";
-    static final String TRACK_WRITE = "turboism.animation.track.write";
     static final String KEYFRAME_WRITE = "turboism.animation.keyframe.write";
     static final String PLAYBACK = "turboism.animation.playback";
     static final String BAKE = "turboism.animation.bake";
@@ -69,7 +67,7 @@ final class McpAnimationDomain {
                         McpAnimationSchemas.sceneWriteDefinition(),
                         McpOperationEffect.UNDOABLE_WRITE,
                         McpExecutionAffinity.UI_THREAD,
-                        true,
+                        false,
                         McpVersionSupport.exact(
                                 "cubism.editor-model.animation-timeline.write",
                                 versions,
@@ -77,35 +75,17 @@ final class McpAnimationDomain {
                                         McpVersionSupport.OperationSupport.available(
                                                 "animation_scene_write",
                                                 McpOperationEffect.UNDOABLE_WRITE,
-                                                true,
+                                                false,
                                                 McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
                                                 versions,
-                                                "Mutates animation scene metadata/lifecycle; joins ambient authoring transactions when active."))),
+                                                "Mutates animation scene rename, activation, or default curve type inside the scene's native Undo envelope."))),
                         execution,
                         this::sceneWrite),
-                McpRegisteredTool.typed(
-                        McpAnimationSchemas.trackWriteDefinition(),
-                        McpOperationEffect.UNDOABLE_WRITE,
-                        McpExecutionAffinity.UI_THREAD,
-                        true,
-                        McpVersionSupport.exact(
-                                "cubism.editor-model.animation-timeline.write",
-                                versions,
-                                List.of(
-                                        McpVersionSupport.OperationSupport.available(
-                                                "animation_track_write",
-                                                McpOperationEffect.UNDOABLE_WRITE,
-                                                true,
-                                                McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
-                                                versions,
-                                                "Mutates animation track lifecycle/properties; operations without verified host selectors fail closed."))),
-                        execution,
-                        this::trackWrite),
                 McpRegisteredTool.typed(
                         McpAnimationSchemas.keyframeWriteDefinition(),
                         McpOperationEffect.UNDOABLE_WRITE,
                         McpExecutionAffinity.UI_THREAD,
-                        true,
+                        false,
                         McpVersionSupport.exact(
                                 "cubism.editor-model.animation-timeline.write",
                                 versions,
@@ -113,10 +93,10 @@ final class McpAnimationDomain {
                                         McpVersionSupport.OperationSupport.available(
                                                 "animation_keyframe_write",
                                                 McpOperationEffect.UNDOABLE_WRITE,
-                                                true,
+                                                false,
                                                 McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
                                                 versions,
-                                                "Mutates animation keyframes, curve types, and Bezier handles inside a native Undo envelope."))),
+                                                "Mutates animation keyframes, curve types, and Bezier handles inside the scene's native Undo envelope."))),
                         execution,
                         this::keyframeWrite),
                 McpRegisteredTool.typed(
@@ -140,7 +120,7 @@ final class McpAnimationDomain {
                         McpAnimationSchemas.bakeDefinition(),
                         McpOperationEffect.UNDOABLE_WRITE,
                         McpExecutionAffinity.UI_THREAD,
-                        true,
+                        false,
                         McpVersionSupport.exact(
                                 "cubism.editor-model.animation-timeline.write",
                                 versions,
@@ -148,7 +128,7 @@ final class McpAnimationDomain {
                                         McpVersionSupport.OperationSupport.available(
                                                 "animation_curve_bake",
                                                 McpOperationEffect.UNDOABLE_WRITE,
-                                                true,
+                                                false,
                                                 McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
                                                 versions,
                                                 "Two-phase evaluated curve baking: samples across frame range, restores playhead, writes in one Undo step."))),
@@ -195,13 +175,7 @@ final class McpAnimationDomain {
         return idempotentWrite(SCENE_WRITE, args, () -> {
             final AnimationDocument document = requireAnimationDocument();
             final String action = requireText(args.get("action"), "action");
-            String createdGuid = null;
             switch (action) {
-                case "create" -> {
-                    final AnimationScene created = document.createScene(requireText(args.get("name"), "name"));
-                    createdGuid = created.guid();
-                }
-                case "delete" -> document.deleteScene(requireText(args.get("sceneGuid"), "sceneGuid"));
                 case "rename" ->
                     resolveScene(document, optionalText(args.get("sceneGuid")))
                             .rename(requireText(args.get("name"), "name"));
@@ -210,77 +184,9 @@ final class McpAnimationDomain {
                 case "setDefaultCurveType" ->
                     resolveScene(document, optionalText(args.get("sceneGuid")))
                             .setDefaultCurveType(parseCurveType(args.get("curveType")));
-                case "setTag" ->
-                    resolveScene(document, optionalText(args.get("sceneGuid"))).setTag(optionalText(args.get("tag")));
-                case "setMarker" ->
-                    resolveScene(document, optionalText(args.get("sceneGuid")))
-                            .setMarker(requireInt(args.get("frame"), "frame"), requireText(args.get("text"), "text"));
-                case "removeMarker" ->
-                    resolveScene(document, optionalText(args.get("sceneGuid")))
-                            .removeMarker(requireInt(args.get("frame"), "frame"));
-                case "clearMarkers" ->
-                    resolveScene(document, optionalText(args.get("sceneGuid"))).clearMarkers();
-                case "setDurationFrames" ->
-                    resolveScene(document, optionalText(args.get("sceneGuid")))
-                            .setDurationFrames(requireInt(args.get("durationFrames"), "durationFrames"));
-                case "setFramesPerSecond" ->
-                    resolveScene(document, optionalText(args.get("sceneGuid")))
-                            .setFramesPerSecond(requireDouble(args.get("framesPerSecond"), "framesPerSecond"));
-                case "setCanvasSize" ->
-                    resolveScene(document, optionalText(args.get("sceneGuid")))
-                            .setCanvasSize(
-                                    requireInt(args.get("width"), "width"), requireInt(args.get("height"), "height"));
-                case "setLoopMotion" ->
-                    resolveScene(document, optionalText(args.get("sceneGuid")))
-                            .setLoopMotion(requireBool(args.get("loopMotion"), "loopMotion"));
-                case "setWorkspaceRange" ->
-                    resolveScene(document, optionalText(args.get("sceneGuid")))
-                            .setWorkspaceRange(
-                                    requireInt(args.get("startFrame"), "startFrame"),
-                                    requireInt(args.get("endFrame"), "endFrame"));
                 default -> throw new IllegalArgumentException("Unsupported scene action: " + action);
             }
-            return writeResult(requireText(args.get("operationId"), "operationId"), action, null, createdGuid);
-        });
-    }
-
-    private Map<String, Object> trackWrite(final Map<String, Object> args) {
-        return idempotentWrite(TRACK_WRITE, args, () -> {
-            final AnimationDocument document = requireAnimationDocument();
-            final String action = requireText(args.get("action"), "action");
-            final AnimationScene scene = resolveScene(document, optionalText(args.get("sceneGuid")));
-            String createdGuid = null;
-            switch (action) {
-                case "create" -> {
-                    final AnimationTrack created =
-                            scene.createTrack(requireText(args.get("name"), "name"), parseTrackKind(args.get("kind")));
-                    createdGuid = created.guid();
-                }
-                case "remove" -> scene.removeTrack(requireText(args.get("trackGuid"), "trackGuid"));
-                case "rename" ->
-                    resolveTrack(scene, requireText(args.get("trackGuid"), "trackGuid"))
-                            .rename(requireText(args.get("name"), "name"));
-                case "setStartFrame" ->
-                    resolveTrack(scene, requireText(args.get("trackGuid"), "trackGuid"))
-                            .setStartFrame(requireInt(args.get("startFrame"), "startFrame"));
-                case "setDurationFrames" ->
-                    resolveTrack(scene, requireText(args.get("trackGuid"), "trackGuid"))
-                            .setDurationFrames(requireInt(args.get("durationFrames"), "durationFrames"));
-                case "setVisible" ->
-                    resolveTrack(scene, requireText(args.get("trackGuid"), "trackGuid"))
-                            .setVisible(requireBool(args.get("visible"), "visible"));
-                case "setMuted" ->
-                    resolveTrack(scene, requireText(args.get("trackGuid"), "trackGuid"))
-                            .setMuted(requireBool(args.get("muted"), "muted"));
-                case "setRepeat" ->
-                    resolveTrack(scene, requireText(args.get("trackGuid"), "trackGuid"))
-                            .setRepeat(requireBool(args.get("repeat"), "repeat"));
-                case "moveToGroup" ->
-                    resolveTrack(scene, requireText(args.get("trackGuid"), "trackGuid"))
-                            .moveToGroup(optionalText(args.get("groupTrackGuid")));
-                default -> throw new IllegalArgumentException("Unsupported track action: " + action);
-            }
-            return writeResult(requireText(args.get("operationId"), "operationId"), action, null, createdGuid);
+            return writeResult(requireText(args.get("operationId"), "operationId"), action, null, null);
         });
     }
 
@@ -632,15 +538,6 @@ final class McpAnimationDomain {
             return AnimationCurveType.valueOf(name);
         } catch (IllegalArgumentException failure) {
             throw new IllegalArgumentException("Invalid curveType: " + name, failure);
-        }
-    }
-
-    private static AnimationTrackKind parseTrackKind(final Object raw) {
-        final String name = requireText(raw, "kind");
-        try {
-            return AnimationTrackKind.valueOf(name);
-        } catch (IllegalArgumentException failure) {
-            throw new IllegalArgumentException("Invalid track kind: " + name, failure);
         }
     }
 

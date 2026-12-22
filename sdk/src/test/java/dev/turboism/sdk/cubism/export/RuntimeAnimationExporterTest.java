@@ -7,7 +7,6 @@ import dev.turboism.sdk.cubism.model.AnimationAttribute;
 import dev.turboism.sdk.cubism.model.AnimationAttributeKind;
 import dev.turboism.sdk.cubism.model.AnimationBezierHandle;
 import dev.turboism.sdk.cubism.model.AnimationCurveType;
-import dev.turboism.sdk.cubism.model.AnimationDocument;
 import dev.turboism.sdk.cubism.model.AnimationKeyframe;
 import dev.turboism.sdk.cubism.model.AnimationScene;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
@@ -100,11 +99,11 @@ class RuntimeAnimationExporterTest {
         assertEquals(1, params.size());
         assertEquals("ParamAngleX", ((Map<?, ?>) params.get(0)).get("Id"));
         assertEquals(10.0, ((Number) ((Map<?, ?>) params.get(0)).get("Value")).doubleValue(), 1e-6);
+        assertEquals("Overwrite", ((Map<?, ?>) params.get(0)).get("Blend"));
 
         final Map<String, ?> userData3 = Json.parseObject(assets.get(1).jsonContent());
         final List<?> entries = (List<?>) userData3.get("UserData");
-        assertEquals(1, entries.size());
-        assertEquals("Beat", ((Map<?, ?>) entries.get(0)).get("Value"));
+        assertEquals(0, entries.size());
     }
 
     @Test
@@ -133,69 +132,9 @@ class RuntimeAnimationExporterTest {
     }
 
     @Test
-    void defaultAnimationWriteMethodsValidateAndFailClosed() {
-        final AnimationScene scene = sampleScene();
-        final AnimationTrack track = scene.tracks().get(0);
-        final AnimationAttribute attr = track.attributes().get(0);
-        final AnimationDocument doc = new AnimationDocument() {
-            @Override
-            public String animationName() {
-                return "Anim";
-            }
-
-            @Override
-            public int sceneCount() {
-                return 1;
-            }
-
-            @Override
-            public Optional<String> currentSceneName() {
-                return Optional.of(scene.name());
-            }
-
-            @Override
-            public List<String> sceneNames() {
-                return List.of(scene.name());
-            }
-
-            @Override
-            public List<AnimationScene> scenes() {
-                return List.of(scene);
-            }
-        };
-
-        assertThrows(IllegalArgumentException.class, () -> doc.createScene("  "));
-        assertThrows(UnsupportedOperationException.class, () -> doc.createScene("Scene2"));
-        assertThrows(IllegalArgumentException.class, () -> doc.deleteScene(""));
-        assertThrows(UnsupportedOperationException.class, () -> doc.deleteScene("scene-1"));
-
-        assertThrows(IllegalArgumentException.class, () -> scene.setDurationFrames(0));
-        assertThrows(UnsupportedOperationException.class, () -> scene.setDurationFrames(120));
-        assertThrows(IllegalArgumentException.class, () -> scene.setFramesPerSecond(0.0));
-        assertThrows(UnsupportedOperationException.class, () -> scene.setFramesPerSecond(60.0));
-        assertThrows(IllegalArgumentException.class, () -> scene.setCanvasSize(0, 100));
-        assertThrows(UnsupportedOperationException.class, () -> scene.setCanvasSize(1920, 1080));
-        assertThrows(IllegalArgumentException.class, () -> scene.setWorkspaceRange(20, 10));
-        assertThrows(UnsupportedOperationException.class, () -> scene.setWorkspaceRange(0, 60));
-        assertThrows(UnsupportedOperationException.class, () -> scene.setTag("idle"));
-        assertThrows(UnsupportedOperationException.class, () -> scene.setMarker(10, "Hit"));
-        assertThrows(UnsupportedOperationException.class, () -> scene.removeMarker(10));
-        assertThrows(UnsupportedOperationException.class, scene::clearMarkers);
-        assertThrows(UnsupportedOperationException.class, () -> scene.setLoopMotion(false));
-        assertThrows(
-                UnsupportedOperationException.class, () -> scene.createTrack("New", AnimationTrackKind.LIVE2D_MODEL));
-        assertThrows(UnsupportedOperationException.class, () -> scene.removeTrack("track-1"));
-
-        assertThrows(IllegalArgumentException.class, () -> track.rename(" "));
-        assertThrows(UnsupportedOperationException.class, () -> track.rename("Renamed"));
-        assertThrows(IllegalArgumentException.class, () -> track.setDurationFrames(0));
-        assertThrows(UnsupportedOperationException.class, () -> track.setDurationFrames(60));
-        assertThrows(UnsupportedOperationException.class, () -> track.setStartFrame(5));
-        assertThrows(UnsupportedOperationException.class, () -> track.setVisible(false));
-        assertThrows(UnsupportedOperationException.class, () -> track.setMuted(true));
-        assertThrows(UnsupportedOperationException.class, () -> track.setRepeat(true));
-        assertThrows(UnsupportedOperationException.class, () -> track.moveToGroup(null));
-
+    void defaultBezierHandleWriteMethodsValidateAndFailClosed() {
+        final AnimationAttribute attr =
+                sampleScene().tracks().get(0).attributes().get(0);
         assertThrows(IllegalArgumentException.class, () -> attr.setBezierHandles(0, null, null));
         assertThrows(
                 UnsupportedOperationException.class,

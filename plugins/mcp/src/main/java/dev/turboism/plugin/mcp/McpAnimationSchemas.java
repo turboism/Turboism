@@ -10,8 +10,6 @@ import java.util.Map;
 final class McpAnimationSchemas {
 
     private static final List<String> CURVE_TYPES = List.of("LINEAR", "BEZIER", "SMOOTH", "STEP", "INVERSE_STEP");
-    private static final List<String> TRACK_KINDS =
-            List.of("GROUP", "LIVE2D_MODEL", "SCENE", "IMAGE", "GUIDE_IMAGE", "TEXT", "MOC3", "SOUND", "OTHER");
 
     private McpAnimationSchemas() {}
 
@@ -44,87 +42,17 @@ final class McpAnimationSchemas {
     static Map<String, Object> sceneWriteDefinition() {
         var input = new LinkedHashMap<String, Object>();
         input.put("operationId", text(128));
-        input.put(
-                "action",
-                Map.of(
-                        "enum",
-                        List.of(
-                                "create",
-                                "delete",
-                                "rename",
-                                "activate",
-                                "setDefaultCurveType",
-                                "setTag",
-                                "setMarker",
-                                "removeMarker",
-                                "clearMarkers",
-                                "setDurationFrames",
-                                "setFramesPerSecond",
-                                "setCanvasSize",
-                                "setLoopMotion",
-                                "setWorkspaceRange")));
+        input.put("action", Map.of("enum", List.of("rename", "activate", "setDefaultCurveType")));
         input.put("sceneGuid", text(256));
         input.put("name", text(256));
         input.put("curveType", Map.of("enum", CURVE_TYPES));
-        input.put("tag", nullable(text(256)));
-        input.put("frame", integer(Integer.MIN_VALUE, Integer.MAX_VALUE));
-        input.put("text", text(1024));
-        input.put("durationFrames", integer(1, Integer.MAX_VALUE));
-        input.put("framesPerSecond", Map.of("type", "number"));
-        input.put("width", integer(1, 65535));
-        input.put("height", integer(1, 65535));
-        input.put("loopMotion", Map.of("type", "boolean"));
-        input.put("startFrame", integer(Integer.MIN_VALUE, Integer.MAX_VALUE));
-        input.put("endFrame", integer(Integer.MIN_VALUE, Integer.MAX_VALUE));
         return Map.of(
                 "name",
                 McpAnimationDomain.SCENE_WRITE,
                 "title",
-                "Write animation scene metadata or lifecycle",
+                "Write animation scene settings",
                 "description",
-                "Mutates an animation scene (rename, activate, setDefaultCurveType, or scene lifecycle/configuration writes). Operations without verified host evidence fail closed with UNAVAILABLE.",
-                "inputSchema",
-                object(input, List.of("operationId", "action")),
-                "outputSchema",
-                oneOfSuccessOrError(writeSuccessSchema()),
-                "annotations",
-                annotations(false, false, true));
-    }
-
-    static Map<String, Object> trackWriteDefinition() {
-        var input = new LinkedHashMap<String, Object>();
-        input.put("operationId", text(128));
-        input.put(
-                "action",
-                Map.of(
-                        "enum",
-                        List.of(
-                                "create",
-                                "remove",
-                                "rename",
-                                "setStartFrame",
-                                "setDurationFrames",
-                                "setVisible",
-                                "setMuted",
-                                "setRepeat",
-                                "moveToGroup")));
-        input.put("sceneGuid", text(256));
-        input.put("trackGuid", text(256));
-        input.put("name", text(256));
-        input.put("kind", Map.of("enum", TRACK_KINDS));
-        input.put("startFrame", integer(Integer.MIN_VALUE, Integer.MAX_VALUE));
-        input.put("durationFrames", integer(1, Integer.MAX_VALUE));
-        input.put("visible", Map.of("type", "boolean"));
-        input.put("muted", Map.of("type", "boolean"));
-        input.put("repeat", Map.of("type", "boolean"));
-        input.put("groupTrackGuid", nullable(text(256)));
-        return Map.of(
-                "name",
-                McpAnimationDomain.TRACK_WRITE,
-                "title",
-                "Write animation track lifecycle or properties",
-                "description",
-                "Creates, removes, renames, configures, or regroups animation tracks. Operations without verified host evidence fail closed with UNAVAILABLE.",
+                "Mutates an animation scene using verified host operations (rename, activate, or setDefaultCurveType).",
                 "inputSchema",
                 object(input, List.of("operationId", "action")),
                 "outputSchema",

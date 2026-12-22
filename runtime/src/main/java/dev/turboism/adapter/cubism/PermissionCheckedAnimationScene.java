@@ -3,7 +3,6 @@ package dev.turboism.adapter.cubism;
 import dev.turboism.sdk.cubism.model.AnimationCurveType;
 import dev.turboism.sdk.cubism.model.AnimationScene;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
-import dev.turboism.sdk.cubism.model.AnimationTrackKind;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -141,71 +140,5 @@ final class PermissionCheckedAnimationScene implements AnimationScene {
     public void rename(final String name) {
         facade.requireModelWrite("model.animationScene.rename");
         delegate.rename(name);
-    }
-
-    @Override
-    public void setTag(final String tag) {
-        facade.requireModelWrite("model.animationScene.setTag");
-        delegate.setTag(tag);
-    }
-
-    @Override
-    public void setMarker(final int frame, final String text) {
-        facade.requireModelWrite("model.animationScene.setMarker");
-        delegate.setMarker(frame, text);
-    }
-
-    @Override
-    public void removeMarker(final int frame) {
-        facade.requireModelWrite("model.animationScene.removeMarker");
-        delegate.removeMarker(frame);
-    }
-
-    @Override
-    public void clearMarkers() {
-        facade.requireModelWrite("model.animationScene.clearMarkers");
-        delegate.clearMarkers();
-    }
-
-    @Override
-    public void setDurationFrames(final int durationFrames) {
-        facade.requireModelWrite("model.animationScene.setDurationFrames");
-        delegate.setDurationFrames(durationFrames);
-    }
-
-    @Override
-    public void setFramesPerSecond(final double framesPerSecond) {
-        facade.requireModelWrite("model.animationScene.setFramesPerSecond");
-        delegate.setFramesPerSecond(framesPerSecond);
-    }
-
-    @Override
-    public void setCanvasSize(final int width, final int height) {
-        facade.requireModelWrite("model.animationScene.setCanvasSize");
-        delegate.setCanvasSize(width, height);
-    }
-
-    @Override
-    public void setLoopMotion(final boolean loopMotion) {
-        facade.requireModelWrite("model.animationScene.setLoopMotion");
-        delegate.setLoopMotion(loopMotion);
-    }
-
-    @Override
-    public void setWorkspaceRange(final int startFrame, final int endFrame) {
-        facade.requireModelWrite("model.animationScene.setWorkspaceRange");
-        delegate.setWorkspaceRange(startFrame, endFrame);
-    }
-
-    @Override
-    public AnimationTrack createTrack(final String name, final AnimationTrackKind kind) {
-        facade.requireModelWrite("model.animationScene.createTrack");
-        return new PermissionCheckedAnimationTrack(facade, delegate.createTrack(name, kind));
-    }
-
-    @Override
-    public void removeTrack(final String trackGuid) {
-        facade.requireModelWrite("model.animationScene.removeTrack");
-        delegate.removeTrack(trackGuid);
     }
 }

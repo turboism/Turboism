@@ -853,28 +853,18 @@ class EditorDocumentReadAccessTest {
     }
 
     @Test
-    void timelineWriteInsideTransactionRespectsAmbientKillSwitch() {
+    void timelineWriteInsideAmbientTransactionFailsClosed() {
         final Fixture fixture = new Fixture();
         Host.document = fixture.document;
         final var access = new EditorBackedCubismModelAccess(writeResolver("5.3.02"), "session-a");
         final var model = access.active();
         final var service = ((RuntimeAuthoringTransactionProvider) access).authoringTransactions("plugin.test");
         final AnimationAttribute parameter = scene1Parameter(model);
-        final String previous = System.getProperty(CoordinatorAuthoringWriter.ENABLED_PROPERTY);
-        System.setProperty(CoordinatorAuthoringWriter.ENABLED_PROPERTY, "false");
-        try {
-            final var result = service.execute(AuthoringTransactionOptions.of("Kill switch check"), () -> {
-                assertThrows(EditorAmbientTransactionRejection.class, () -> parameter.setKeyframe(45, 0.75));
-                return null;
-            });
-            assertEquals(AuthoringTransactionOutcome.NO_CHANGE, result.outcome());
-        } finally {
-            if (previous == null) {
-                System.clearProperty(CoordinatorAuthoringWriter.ENABLED_PROPERTY);
-            } else {
-                System.setProperty(CoordinatorAuthoringWriter.ENABLED_PROPERTY, previous);
-            }
-        }
+        final var result = service.execute(AuthoringTransactionOptions.of("Ambient check"), () -> {
+            assertThrows(EditorAmbientTransactionRejection.class, () -> parameter.setKeyframe(45, 0.75));
+            return null;
+        });
+        assertEquals(AuthoringTransactionOutcome.NO_CHANGE, result.outcome());
     }
 
     @ParameterizedTest

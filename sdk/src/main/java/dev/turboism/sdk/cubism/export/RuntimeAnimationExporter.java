@@ -30,7 +30,8 @@ public final class RuntimeAnimationExporter {
     private static final int MOTION3_BEZIER = 1;
     private static final int MOTION3_STEP = 2;
     private static final int MOTION3_INVERSE_STEP = 3;
-    private static final Set<String> EXP3_BLENDS = Set.of("Add", "Multiply", "Overwrite");
+    private static final String EXP3_DEFAULT_BLEND = "Overwrite";
+    private static final Set<String> EXP3_BLENDS = Set.of("Add", "Multiply", EXP3_DEFAULT_BLEND);
 
     private RuntimeAnimationExporter() {}
 
@@ -244,7 +245,7 @@ public final class RuntimeAnimationExporter {
                 final Map<String, Object> item = new LinkedHashMap<>();
                 item.put("Id", paramId);
                 item.put("Value", value);
-                item.put("Blend", "Add");
+                item.put("Blend", EXP3_DEFAULT_BLEND);
                 parameters.add(item);
             }
         }
@@ -324,18 +325,6 @@ public final class RuntimeAnimationExporter {
                 item.put("Value", entry.value());
                 entries.add(item);
                 totalSize += entry.value().length();
-            }
-        } else {
-            final List<Map.Entry<Integer, String>> sortedMarkers = scene.markers().entrySet().stream()
-                    .sorted(Map.Entry.comparingByKey())
-                    .toList();
-            for (Map.Entry<Integer, String> marker : sortedMarkers) {
-                final Map<String, Object> item = new LinkedHashMap<>();
-                item.put("Target", "SceneMarker");
-                item.put("Id", "frame:" + marker.getKey());
-                item.put("Value", marker.getValue());
-                entries.add(item);
-                totalSize += marker.getValue().length();
             }
         }
         final Map<String, Object> meta = new LinkedHashMap<>();

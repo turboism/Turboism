@@ -1,17 +1,13 @@
 package dev.turboism.adapter.cubism.editor;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
-import dev.turboism.adapter.cubism.editor.transaction.EditorAmbientTransactionRejection;
-import dev.turboism.adapter.cubism.editor.transaction.EditorUndoContribution;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorAnimationSceneOperationSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorAnimationTimelineEditSelectorContract;
-import dev.turboism.mapping.verification.selector.EditorEditSessionSelectorContract;
 import dev.turboism.sdk.cubism.model.AnimationCurveType;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 
 /**
  * Verified host plumbing shared by the animation timeline projection in
@@ -143,73 +139,43 @@ final class EditorTimelineAccessCore {
                 mutation);
     }
 
-    private static final Set<String> GROUP_UNDO_REQUIRED = Set.of("cubism.editor-model.undo.group-undo");
-
     void write(
             final Object sceneDocument,
             final String label,
             final java.util.function.Supplier<Object> undoFactory,
             final Runnable mutation) {
         EditorHostThread.requireHostThread("Cubism animation timeline write");
-        final Object completePack = resolver.invoke("cubism.editor-model.scene-document.complete-pack", sceneDocument);
-        if (authoringCoordinator != null && authoringCoordinator.ambientScopeActive()) {
-            if ("false".equalsIgnoreCase(System.getProperty(CoordinatorAuthoringWriter.ENABLED_PROPERTY))
-                    || !resolver.authorizesFeature(
-                            EditorEditSessionSelectorContract.ADAPTER_SLICE_ID,
-                            EditorEditSessionSelectorContract.EDIT_BEGIN_CAPABILITY_ID,
-                            GROUP_UNDO_REQUIRED)) {
-                throw new EditorAmbientTransactionRejection("Animation timeline write: " + label);
-            }
-            authoringCoordinator.mutateEnvelope(new EditorUndoContribution(
-                    "cubism.animation.timeline.write",
-                    identity,
-                    label,
-                    (edit, transactionLabel) -> attachUndoEntry(edit, undoFactory, completePack),
-                    () -> {
-                        mutation.run();
-                        refreshScene(completePack, sceneDocument);
-                    },
-                    () -> true,
-                    () -> {},
-                    authoringCoordinator::ambientGroupUndoApplied,
-                    Set.of()));
-            return;
+        if (authoringCoordinator != null) {
+            authoringCoordinator.requireNoAmbientTransaction("Animation timeline write: " + label);
         }
         final Object editMode = resolver.invoke("cubism.editor-model.scene-document.current-edit-mode", sceneDocument);
         if (editMode == null) {
             throw unavailable("Editor animation scene edit mode is unavailable.");
         }
+        final Object completePack = resolver.invoke("cubism.editor-model.scene-document.complete-pack", sceneDocument);
         final Object edit = resolver.invoke("cubism.editor-model.edit-mode-base.begin", editMode, label);
         boolean completed = false;
         try {
-            attachUndoEntry(edit, undoFactory, completePack);
+            final Object undo = undoFactory.get();
+            final Object accepted = resolver.invoke("cubism.editor-model.undo.add", edit, undo, Boolean.TRUE);
+            if (!(accepted instanceof Boolean acceptedValue) || !acceptedValue) {
+                throw new IllegalStateException("Cubism rejected the animation timeline Undo entry.");
+            }
+            final Object listener =
+                    resolver.createFunctionalProxy("cubism.editor-model.undo-listener.class", ignored -> {
+                        resolver.invoke("cubism.editor-model.complete-pack.update-project", completePack);
+                        resolver.invoke("cubism.editor-model.complete-pack.repaint-canvas", completePack, Boolean.TRUE);
+                        return null;
+                    });
+            resolver.invoke("cubism.editor-model.undo.add-listener", undo, listener);
             mutation.run();
-            refreshScene(completePack, sceneDocument);
+            resolver.invoke("cubism.editor-model.complete-pack.update-project", completePack);
+            resolver.invoke("cubism.editor-model.complete-pack.repaint-canvas", completePack, Boolean.TRUE);
+            resolver.invoke("cubism.editor-model.scene-document.update-modified", sceneDocument);
             completed = true;
         } finally {
             resolver.invoke("cubism.editor-model.edit-mode-base.end", editMode, Boolean.valueOf(!completed), null);
         }
-    }
-
-    private void attachUndoEntry(
-            final Object edit, final java.util.function.Supplier<Object> undoFactory, final Object completePack) {
-        final Object undo = undoFactory.get();
-        final Object accepted = resolver.invoke("cubism.editor-model.undo.add", edit, undo, Boolean.TRUE);
-        if (!(accepted instanceof Boolean acceptedValue) || !acceptedValue) {
-            throw new IllegalStateException("Cubism rejected the animation timeline Undo entry.");
-        }
-        final Object listener = resolver.createFunctionalProxy("cubism.editor-model.undo-listener.class", ignored -> {
-            resolver.invoke("cubism.editor-model.complete-pack.update-project", completePack);
-            resolver.invoke("cubism.editor-model.complete-pack.repaint-canvas", completePack, Boolean.TRUE);
-            return null;
-        });
-        resolver.invoke("cubism.editor-model.undo.add-listener", undo, listener);
-    }
-
-    private void refreshScene(final Object completePack, final Object sceneDocument) {
-        resolver.invoke("cubism.editor-model.complete-pack.update-project", completePack);
-        resolver.invoke("cubism.editor-model.complete-pack.repaint-canvas", completePack, Boolean.TRUE);
-        resolver.invoke("cubism.editor-model.scene-document.update-modified", sceneDocument);
     }
 
     // ------------------------------------------------------------------

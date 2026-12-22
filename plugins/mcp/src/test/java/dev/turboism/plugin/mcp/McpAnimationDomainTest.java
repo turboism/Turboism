@@ -109,16 +109,12 @@ class McpAnimationDomainTest {
         assertEquals(true, bake.get("ok"));
         assertEquals(3, bake.get("affectedCount"));
 
-        // Unverified scene/track writes fail closed with UNAVAILABLE
-        final var unavailable = fixture.call(
-                McpAnimationDomain.SCENE_WRITE,
-                Map.of("operationId", "op-scene-create", "action", "create", "name", "Scene2"));
-        assertEquals("UNAVAILABLE", unavailable.get("error"));
-
-        final var unavailableTrack = fixture.call(
-                McpAnimationDomain.TRACK_WRITE,
-                Map.of("operationId", "op-track-rename", "action", "rename", "trackGuid", "track-1", "name", "X"));
-        assertEquals("UNAVAILABLE", unavailableTrack.get("error"));
+        // Unimplemented scene actions are rejected at the MCP input schema boundary.
+        assertThrows(
+                McpToolCatalog.SchemaMismatch.class,
+                () -> fixture.call(
+                        McpAnimationDomain.SCENE_WRITE,
+                        Map.of("operationId", "op-scene-create", "action", "create", "name", "Scene2")));
 
         // dropSession clears idempotency state
         fixture.domain.dropSession("session-1");
