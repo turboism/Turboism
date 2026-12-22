@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.editor.history;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.internal.Requirements;
 import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
@@ -95,19 +96,7 @@ public final class NativeEditBeginTransformer implements ClassFileTransformer {
                             final Label failure = new Label();
                             visitTryCatchBlock(start, end, failure, "java/lang/Throwable");
                             visitLabel(start);
-                            visitMethodInsn(
-                                    Opcodes.INVOKESTATIC,
-                                    "java/lang/System",
-                                    "getProperties",
-                                    "()Ljava/util/Properties;",
-                                    false);
-                            visitLdcInsn(callbackKey);
-                            visitMethodInsn(
-                                    Opcodes.INVOKEVIRTUAL,
-                                    "java/util/Properties",
-                                    "get",
-                                    "(Ljava/lang/Object;)Ljava/lang/Object;",
-                                    false);
+                            SlotBridgeEmitter.emitGetSlot(mv, callbackKey);
                             visitInsn(Opcodes.DUP);
                             visitTypeInsn(Opcodes.INSTANCEOF, "java/util/function/Consumer");
                             visitJumpInsn(Opcodes.IFNE, receiver);
@@ -178,7 +167,7 @@ public final class NativeEditBeginTransformer implements ClassFileTransformer {
 
                             @Override
                             public void visitLdcInsn(final Object value) {
-                                if (callbackKey.equals(value)) alreadyInstrumented[0] = true;
+                                if (SlotBridgeEmitter.matchesSlotLdc(value, callbackKey)) alreadyInstrumented[0] = true;
                             }
                         };
                     }

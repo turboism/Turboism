@@ -318,14 +318,16 @@ public final class VerifiedTextureAtlasAutoLayoutHookInstaller implements AutoCl
         System.getProperties().put(CALLBACK_KEY, ingress);
         System.getProperties().put(DIALOG_INGRESS_KEY, dialogIngress);
         System.getProperties().put(STATISTICS_INGRESS_KEY, statisticsIngress);
+        if (scaleLockTransformer != null) {
+            System.getProperties().put(SCALE_LOCK_PAINT_KEY, scaleLockPaint);
+            System.getProperties().put(TextureAtlasAutoLayoutTransformer.SCALE_LOCK_VETO_KEY, scaleLockVeto);
+        }
         instrumentation.addTransformer(transformer, true);
         instrumentation.addTransformer(dialogTransformer, true);
         if (statisticsTransformer != null) {
             instrumentation.addTransformer(statisticsTransformer, true);
         }
         if (scaleLockTransformer != null) {
-            System.getProperties().put(SCALE_LOCK_PAINT_KEY, scaleLockPaint);
-            System.getProperties().put(TextureAtlasAutoLayoutTransformer.SCALE_LOCK_VETO_KEY, scaleLockVeto);
             instrumentation.addTransformer(scaleLockTransformer, true);
         }
         final Class<?>[] allLoaded = instrumentation.getAllLoadedClasses();

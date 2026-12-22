@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.LongAdder;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -80,6 +81,8 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
     private static final MethodType SINGLETON_GETTER = MethodType.methodType(Object.class);
 
     private static volatile boolean configuredDefault = false;
+    private static volatile boolean enableCached = readEnableFlag(false);
+    private static volatile boolean timingCached = readTimingFlag();
 
     private final ModelUpdateSkipTarget target;
     private final Class<?> modelingViewType, modelingDocumentType, editModeType;
@@ -176,10 +179,13 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
     private final Supplier<Map<String, Long>> statistics = this::snapshot;
     private final HostParamSet currentParams = new HostParamSet();
     private final HostParamSet lastUpdatedParams = new HostParamSet();
-    private Thread observedThread;
+    private final AtomicBoolean evaluating = new AtomicBoolean();
+    private final AtomicLong invalidationEpoch = new AtomicLong();
+    private volatile Thread observedThread;
     private volatile Frame lastFrame;
     private volatile Frame pendingFrame;
-    private Object lastSource, pendingSource, lastParameters, pendingParameters;
+    private volatile long pendingEpoch;
+    private volatile Object lastSource, pendingSource, lastParameters, pendingParameters;
     private volatile byte[] pendingDigest;
     private volatile boolean pendingProbe;
     private final AtomicBoolean skippedFrame = new AtomicBoolean();
@@ -350,6 +356,7 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
                 throw new IllegalStateException("model-update skip slots occupied");
             }
             try {
+                refreshFlags();
                 skippedFrame.set(false);
                 properties.put(CALLBACK_PROPERTY, callback);
                 properties.put(AFTER_PROPERTY, afterUpdate);
@@ -372,21 +379,45 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
     /** Updates the persisted-config fallback used when {@link #ENABLE_PROPERTY} is unset. */
     public static void setConfiguredDefault(final boolean enabled) {
         configuredDefault = enabled;
+        refreshFlags();
     }
 
-    /** Reuse requires an explicit property or persisted opt-in. */
-    public static boolean flagEnabled() {
+    /** Refreshes cached system-property flags ({@link #ENABLE_PROPERTY} and {@link #TIMING_PROPERTY}). */
+    public static void refreshFlags() {
+        enableCached = readEnableFlag(configuredDefault);
+        timingCached = readTimingFlag();
+    }
+
+    private static boolean readEnableFlag(final boolean defaultValue) {
         try {
             final String explicit = System.getProperty(ENABLE_PROPERTY);
-            return explicit == null ? configuredDefault : Boolean.parseBoolean(explicit);
+            return explicit == null ? defaultValue : Boolean.parseBoolean(explicit);
         } catch (SecurityException denied) {
             return false;
         }
     }
 
+    private static boolean readTimingFlag() {
+        try {
+            return Boolean.getBoolean(TIMING_PROPERTY);
+        } catch (SecurityException denied) {
+            return false;
+        }
+    }
+
+    /** Reuse requires an explicit property or persisted opt-in. */
+    public static boolean flagEnabled() {
+        return enableCached;
+    }
+
     /** Invalidates all baseline and pending frame state so subsequent frames re-evaluate natively. */
-    public synchronized void invalidate() {
+    public void invalidate() {
+        invalidationEpoch.incrementAndGet();
         mutationVersion.incrementAndGet();
+        clearBaselineFields();
+    }
+
+    private void clearBaselineFields() {
         lastFrame = null;
         pendingFrame = null;
         lastSource = null;
@@ -397,21 +428,45 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
         pendingProbe = false;
     }
 
-    private synchronized boolean shouldSkip(final Object[] args) {
+    private boolean shouldSkip(final Object[] args) {
+        if (!active.get() || !enableCached) {
+            skippedFrame.set(false);
+            if (lastFrame != null || pendingFrame != null) {
+                invalidationEpoch.incrementAndGet();
+                clearBaselineFields();
+            }
+            return false;
+        }
+        if (!evaluating.compareAndSet(false, true)) {
+            invalidate();
+            passed.increment();
+            skippedFrame.set(false);
+            return false;
+        }
+        try {
+            return evaluateShouldSkip(args);
+        } finally {
+            evaluating.set(false);
+        }
+    }
+
+    private boolean evaluateShouldSkip(final Object[] args) {
+        final long epoch = invalidationEpoch.get();
         skippedFrame.set(false);
         // A missing successful-return callback means native evaluation did not establish a baseline.
         if (pendingFrame != null) lastFrame = null;
         pendingFrame = null;
         pendingDigest = null;
         pendingProbe = false;
-        if (!active.get() || !flagEnabled()) {
+        if (!active.get() || !enableCached) {
             lastFrame = null;
             return false;
         }
         final Thread currentThread = Thread.currentThread();
-        if (observedThread == null) {
+        final Thread previousThread = observedThread;
+        if (previousThread == null) {
             observedThread = currentThread;
-        } else if (observedThread != currentThread) {
+        } else if (previousThread != currentThread) {
             invalidate();
             observedThread = currentThread;
             passed.increment();
@@ -419,9 +474,12 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
             return false;
         }
         calls.increment();
-        final long started = System.nanoTime();
+        final boolean timed = timingCached;
+        final long started = timed ? System.nanoTime() : 0L;
         try {
-            final boolean timed = Boolean.getBoolean(TIMING_PROPERTY);
+            final Frame baseline = lastFrame;
+            final Object baselineSource = lastSource;
+            final Object baselineParameters = lastParameters;
             final long readStarted = timed ? System.nanoTime() : 0L;
             final Frame current = readFrame(args);
             if (timed) {
@@ -431,12 +489,18 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
                 readFrameMaxNanos.accumulateAndGet(nanos, Math::max);
             }
             parameterCount = current == null ? -1L : currentParams.size();
+            if (invalidationEpoch.get() != epoch) {
+                lastFrame = null;
+                pendingFrame = null;
+                return false;
+            }
             pendingFrame = current;
+            pendingEpoch = epoch;
             pendingProbe = false;
             final long decisionStarted = timed ? System.nanoTime() : 0L;
             final Decision decision = UnchangedFramePredicate.check(
                     current,
-                    pendingSource == lastSource && pendingParameters == lastParameters ? lastFrame : null,
+                    pendingSource == baselineSource && pendingParameters == baselineParameters ? baseline : null,
                     currentParams,
                     lastUpdatedParams);
             if (timed) {
@@ -447,6 +511,11 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
             }
             decisions[decision.ordinal()].increment();
             final boolean skip = decision == Decision.SKIP;
+            if (invalidationEpoch.get() != epoch) {
+                lastFrame = null;
+                pendingFrame = null;
+                return false;
+            }
             if (skip && probeEnabled()) {
                 try {
                     pendingDigest = digest(current.model());
@@ -476,9 +545,11 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
             pendingFrame = null;
             return false;
         } finally {
-            final long nanos = System.nanoTime() - started;
-            predicateNanos.add(nanos);
-            predicateMaxNanos.accumulateAndGet(nanos, Math::max);
+            if (timed) {
+                final long nanos = System.nanoTime() - started;
+                predicateNanos.add(nanos);
+                predicateMaxNanos.accumulateAndGet(nanos, Math::max);
+            }
         }
     }
 
@@ -491,18 +562,26 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
         return enabled;
     }
 
-    private synchronized void updateCompleted(final Object model) {
-        if (observedThread != null && Thread.currentThread() != observedThread) {
+    private void updateCompleted(final Object model) {
+        final Thread expected = observedThread;
+        if (expected != null && Thread.currentThread() != expected) {
             return;
         }
         try {
             full.increment();
             final Frame completed = pendingFrame;
+            final long completedEpoch = pendingEpoch;
             pendingFrame = null;
-            if (active.get() && completed != null && completed.model() == model) {
+            if (active.get()
+                    && completed != null
+                    && completed.model() == model
+                    && invalidationEpoch.get() == completedEpoch) {
                 lastFrame = completed;
                 lastSource = pendingSource;
                 lastParameters = pendingParameters;
+                if (invalidationEpoch.get() != completedEpoch) {
+                    lastFrame = null;
+                }
             }
             if (pendingProbe) {
                 pendingProbe = false;
@@ -791,6 +870,7 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
         observedThread = null;
         skippedFrame.set(false);
         configuredDefault = false;
+        refreshFlags();
         invalidate();
         currentParams.list = null;
         lastUpdatedParams.list = null;

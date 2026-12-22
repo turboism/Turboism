@@ -30,8 +30,34 @@ public final class NativeBoundingBoxOverlayButtonBridge {
     private static final AtomicLong ACTIVE_GENERATION = new AtomicLong();
     private static final Object[] EMPTY_BUTTONS = new Object[0];
     private static final AtomicLong LAST_FAILURE_REPORT = new AtomicLong(Long.MIN_VALUE);
+    private static final BiFunction<Object, Object, Object> STABLE_SETUP = (overlay, scene) -> {
+        final SetupHandler active = HANDLER.get();
+        return active != null && ACTIVE_GENERATION.get() != 0L
+                ? active.customButtonEntities(overlay, scene)
+                : EMPTY_BUTTONS;
+    };
+    private static final Consumer<Object> STABLE_FAILURE = NativeBoundingBoxOverlayButtonBridge::reportSetupFailure;
 
     private NativeBoundingBoxOverlayButtonBridge() {}
+
+    /**
+     * Installs stable hook-scoped dispatcher slots into {@link System#getProperties()} before
+     * host bytecode is woven so {@code ConstantDynamic} never caches a transient {@code null}
+     * before a plugin registers custom buttons.
+     */
+    public static Registration installStableSlots() {
+        final Properties properties = System.getProperties();
+        synchronized (properties) {
+            properties.putIfAbsent(SETUP_PROPERTY, STABLE_SETUP);
+            properties.putIfAbsent(FAILURE_PROPERTY, STABLE_FAILURE);
+        }
+        return () -> {
+            synchronized (properties) {
+                properties.remove(SETUP_PROPERTY, STABLE_SETUP);
+                properties.remove(FAILURE_PROPERTY, STABLE_FAILURE);
+            }
+        };
+    }
 
     /**
      * Installs the JDK-only callback properties and returns a registration whose close
@@ -44,10 +70,24 @@ public final class NativeBoundingBoxOverlayButtonBridge {
         if (!HANDLER.compareAndSet(null, requested)) {
             throw new IllegalStateException("bounding-box overlay bridge is already installed");
         }
+        final Properties properties = System.getProperties();
+        final boolean usingStableSlots;
+        synchronized (properties) {
+            usingStableSlots = properties.get(SETUP_PROPERTY) == STABLE_SETUP
+                    && properties.get(FAILURE_PROPERTY) == STABLE_FAILURE;
+            if (usingStableSlots) {
+                ACTIVE_GENERATION.set(generation);
+            }
+        }
+        if (usingStableSlots) {
+            return () -> {
+                ACTIVE_GENERATION.compareAndSet(generation, 0L);
+                HANDLER.compareAndSet(requested, null);
+            };
+        }
         final BiFunction<Object, Object, Object> setup = (overlay, scene) ->
                 isGenerationActive(generation) ? requested.customButtonEntities(overlay, scene) : EMPTY_BUTTONS;
         final Consumer<Object> failure = NativeBoundingBoxOverlayButtonBridge::reportSetupFailure;
-        final Properties properties = System.getProperties();
         try {
             synchronized (properties) {
                 if (properties.containsKey(SETUP_PROPERTY) || properties.containsKey(FAILURE_PROPERTY)) {

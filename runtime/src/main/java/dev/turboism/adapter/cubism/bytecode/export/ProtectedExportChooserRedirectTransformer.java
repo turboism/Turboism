@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.bytecode.export;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.adapter.cubism.profile.CubismExportHostProfile;
 import dev.turboism.internal.Requirements;
 import java.lang.instrument.ClassFileTransformer;
@@ -144,7 +145,7 @@ public final class ProtectedExportChooserRedirectTransformer implements ClassFil
         public void visitLdcInsn(final Object value) {
             // Only an LDC already present in the original bytes (a previous transform)
             // marks the class as redirected; our own emission is guarded.
-            if (!emitting && CubismExportHostProfile.CHOOSER_REDIRECT_KEY.equals(value)) {
+            if (!emitting && SlotBridgeEmitter.matchesSlotLdc(value, CubismExportHostProfile.CHOOSER_REDIRECT_KEY)) {
                 sawMarker = true;
                 markerFound[0] = true;
             }
@@ -204,15 +205,7 @@ public final class ProtectedExportChooserRedirectTransformer implements ClassFil
             try {
                 super.visitTryCatchBlock(tryStart, tryEnd, handler, "java/lang/Throwable");
                 super.visitLabel(tryStart);
-                super.visitMethodInsn(
-                        Opcodes.INVOKESTATIC, "java/lang/System", "getProperties", "()Ljava/util/Properties;", false);
-                super.visitLdcInsn(CubismExportHostProfile.CHOOSER_REDIRECT_KEY);
-                super.visitMethodInsn(
-                        Opcodes.INVOKEVIRTUAL,
-                        "java/util/Properties",
-                        "get",
-                        "(Ljava/lang/Object;)Ljava/lang/Object;",
-                        false);
+                SlotBridgeEmitter.emitGetSlot(mv, CubismExportHostProfile.CHOOSER_REDIRECT_KEY);
                 // stack: [picked, callback]
                 super.visitInsn(Opcodes.DUP);
                 super.visitJumpInsn(Opcodes.IFNONNULL, haveCallback);

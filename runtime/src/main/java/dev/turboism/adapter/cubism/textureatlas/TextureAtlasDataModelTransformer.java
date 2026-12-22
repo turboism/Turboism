@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.textureatlas;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.internal.Requirements;
 import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
@@ -59,12 +60,7 @@ public final class TextureAtlasDataModelTransformer implements ClassFileTransfor
                         @Override
                         public void visitInsn(final int opcode) {
                             if (opcode == Opcodes.RETURN) {
-                                visitMethodInsn(
-                                        Opcodes.INVOKESTATIC,
-                                        "java/lang/System",
-                                        "getProperties",
-                                        "()Ljava/util/Properties;",
-                                        false);
+                                SlotBridgeEmitter.emitGetSystemProperties(mv);
                                 visitLdcInsn(captureKey);
                                 visitVarInsn(Opcodes.ALOAD, 0);
                                 visitMethodInsn(

@@ -67,6 +67,24 @@ public final class SlotBridgeEmitter {
     private SlotBridgeEmitter() {}
 
     /**
+     * Pushes {@code System.getProperties()}: the JVM system {@link java.util.Properties} instance.
+     *
+     * <p>On Java 11+ classfiles this resolves once through {@code ConstantDynamic} and
+     * {@link java.lang.invoke.ConstantBootstraps#invoke}; on older classfiles it emits
+     * {@code INVOKESTATIC java/lang/System.getProperties()}.</p>
+     *
+     * @param visitor method visitor receiving the emitted instructions
+     */
+    public static void emitGetSystemProperties(final MethodVisitor visitor) {
+        if (supportsConstantDynamic(visitor)) {
+            visitor.visitLdcInsn(SYSTEM_PROPERTIES_CONDY);
+            return;
+        }
+        visitor.visitMethodInsn(
+                Opcodes.INVOKESTATIC, SYSTEM_OWNER, GET_PROPERTIES_METHOD, GET_PROPERTIES_DESCRIPTOR, false);
+    }
+
+    /**
      * Pushes {@code System.getProperties().get(key)}: the raw slot value, or {@code null}.
      *
      * @param visitor method visitor receiving the emitted instructions
@@ -87,6 +105,24 @@ public final class SlotBridgeEmitter {
                 Opcodes.INVOKESTATIC, SYSTEM_OWNER, GET_PROPERTIES_METHOD, GET_PROPERTIES_DESCRIPTOR, false);
         visitor.visitLdcInsn(key);
         visitor.visitMethodInsn(Opcodes.INVOKEVIRTUAL, PROPERTIES_OWNER, GET_METHOD, GET_DESCRIPTOR, false);
+    }
+
+    /**
+     * Returns whether an {@code LDC} operand represents a slot lookup for {@code key}, matching
+     * both the pre-Java 11 string literal and the Java 11+ {@link ConstantDynamic} slot entry.
+     *
+     * @param value operand passed to {@link MethodVisitor#visitLdcInsn(Object)}
+     * @param key exact property key to match
+     * @return {@code true} when {@code value} references {@code key}
+     */
+    public static boolean matchesSlotLdc(final Object value, final String key) {
+        if (key.equals(value)) {
+            return true;
+        }
+        if (value instanceof ConstantDynamic condy && condy.getBootstrapMethodArgumentCount() >= 3) {
+            return key.equals(condy.getBootstrapMethodArgument(2));
+        }
+        return false;
     }
 
     private static boolean supportsConstantDynamic(final MethodVisitor visitor) {
@@ -241,7 +277,7 @@ public final class SlotBridgeEmitter {
      * @param type internal name of the expected callback type
      * @param fallback label reached when the slot cannot serve the consult
      */
-    private static void emitTypedConsult(
+    public static void emitTypedConsult(
             final MethodVisitor visitor, final String key, final String type, final Label fallback) {
         emitGetSlot(visitor, key);
         visitor.visitInsn(Opcodes.DUP);

@@ -126,8 +126,8 @@ public final class VerifiedEditToggleHookInstaller implements AutoCloseable {
             throw new IllegalStateException("Class retransformation is unavailable.");
         }
         try {
-            instrumentation.addTransformer(transformer, true);
             System.getProperties().put(INGRESS_KEY, ingress);
+            instrumentation.addTransformer(transformer, true);
             retransform(BUILD_OWNER.replace('/', '.'));
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);

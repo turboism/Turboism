@@ -582,6 +582,7 @@ public class ModelUpdateSkipBridgeTest {
         for (int i = 0; i < pairs.length; i += 2) {
             System.setProperty(pairs[i], pairs[i + 1]);
         }
+        ModelUpdateSkipBridge.refreshFlags();
     }
 
     private static final class PropertiesBackup {
@@ -604,6 +605,7 @@ public class ModelUpdateSkipBridgeTest {
                 if (entry.getValue() == null) System.getProperties().remove(entry.getKey());
                 else System.getProperties().put(entry.getKey(), entry.getValue());
             }
+            ModelUpdateSkipBridge.refreshFlags();
         }
     }
 
@@ -674,9 +676,11 @@ public class ModelUpdateSkipBridgeTest {
                 after().accept(world.model);
                 assertTrue(predicate().test(world.args()));
                 System.setProperty(ModelUpdateSkipBridge.ENABLE_PROPERTY, "false");
+                ModelUpdateSkipBridge.refreshFlags();
                 assertFalse(predicate().test(world.args()));
                 after().accept(world.model);
                 System.setProperty(ModelUpdateSkipBridge.ENABLE_PROPERTY, "true");
+                ModelUpdateSkipBridge.refreshFlags();
                 assertFalse(predicate().test(world.args()), "reenabling cannot reuse a baseline from before disable");
             } finally {
                 PropertiesBackup.revert();
@@ -945,8 +949,8 @@ public class ModelUpdateSkipBridgeTest {
                 assertEquals(3L, (long) stats.get("calls"));
                 assertEquals(2L, (long) stats.get("skipped"));
                 assertEquals(1L, (long) stats.get("full"));
-                assertTrue(stats.get("predicateNanos") > 0);
-                assertTrue(stats.containsKey("predicateMaxNanos"));
+                assertEquals(0L, (long) stats.get("predicateNanos"));
+                assertEquals(0L, (long) stats.get("predicateMaxNanos"));
                 assertEquals(2L, (long) stats.get("decidedSkip"));
                 assertEquals(0L, (long) stats.get("readFrameSamples"));
                 assertEquals(0L, (long) stats.get("decisionSamples"));
@@ -971,6 +975,7 @@ public class ModelUpdateSkipBridgeTest {
                 assertFalse(predicate().test(world.args()));
                 Map<String, Long> stats = bridge.snapshot();
                 assertEquals(1L, (long) stats.get("reject.PARAMETERS_CHANGED"));
+                assertTrue(stats.get("predicateNanos") > 0L);
                 assertTrue(stats.get("readFrameNanos") > 0L);
                 assertTrue(stats.get("decisionNanos") > 0L);
                 assertTrue(stats.containsKey("readFrameMaxNanos"));
@@ -981,6 +986,7 @@ public class ModelUpdateSkipBridgeTest {
                 assertEquals(1L, (long) stats.get("reject.NO_BASELINE"));
                 assertEquals(0L, (long) stats.get("decidedSkip"));
                 System.setProperty(ModelUpdateSkipBridge.TIMING_PROPERTY, "false");
+                ModelUpdateSkipBridge.refreshFlags();
                 assertFalse(predicate().test(world.args()));
                 Map<String, Long> untimed = bridge.snapshot();
                 assertEquals(1L, (long) untimed.get("reject.PARAMETERS_CHANGED"));
@@ -1092,5 +1098,83 @@ public class ModelUpdateSkipBridgeTest {
         assertNull(
                 System.getProperties().get(ModelUpdateSkipBridge.MUTATION_VERSION_PROPERTY),
                 "close must clear mutation version slot");
+    }
+
+    @Test
+    void disabledFastPathIsLockFreeAndCachedFlagsRequireRefresh() throws Exception {
+        Loader loader = host();
+        World world = new World(loader);
+        try (ModelUpdateSkipBridge bridge = new ModelUpdateSkipBridge(T5303, loader)) {
+            bridge.install();
+            withProperties(ModelUpdateSkipBridge.ENABLE_PROPERTY, "false");
+            try {
+                // Disabled fast path returns false without incrementing active calls.
+                assertFalse(predicate().test(world.args()));
+                assertEquals(0L, (long) bridge.snapshot().get("calls"));
+
+                // Mutating ENABLE_PROPERTY without refreshFlags keeps cached disabled state.
+                System.setProperty(ModelUpdateSkipBridge.ENABLE_PROPERTY, "true");
+                assertFalse(predicate().test(world.args()));
+                assertEquals(0L, (long) bridge.snapshot().get("calls"));
+
+                // Refreshing flags activates evaluation.
+                ModelUpdateSkipBridge.refreshFlags();
+                assertFalse(predicate().test(world.args()));
+                after().accept(world.model);
+                assertTrue(predicate().test(world.args()));
+                assertEquals(2L, (long) bridge.snapshot().get("calls"));
+            } finally {
+                PropertiesBackup.revert();
+            }
+        }
+    }
+
+    @Test
+    void concurrentInvalidatePreventsStaleBaselinePromotion() throws Exception {
+        Loader loader = host();
+        World world = new World(loader);
+        try (ModelUpdateSkipBridge bridge = new ModelUpdateSkipBridge(T5303, loader)) {
+            bridge.install();
+            withProperties(ModelUpdateSkipBridge.ENABLE_PROPERTY, "true");
+            try {
+                // Establish a baseline, then invalidate between shouldSkip and updateCompleted.
+                assertFalse(predicate().test(world.args()));
+                bridge.invalidate();
+                after().accept(world.model);
+                assertFalse(
+                        predicate().test(world.args()),
+                        "updateCompleted after concurrent invalidate must not promote stale baseline");
+
+                // Concurrent invalidation stress loop must never throw or corrupt state.
+                final java.util.concurrent.atomic.AtomicBoolean running =
+                        new java.util.concurrent.atomic.AtomicBoolean(true);
+                final java.util.concurrent.atomic.AtomicReference<Throwable> workerError =
+                        new java.util.concurrent.atomic.AtomicReference<>();
+                final Thread invalidator = new Thread(() -> {
+                    try {
+                        while (running.get()) {
+                            bridge.invalidate();
+                        }
+                    } catch (Throwable failure) {
+                        workerError.set(failure);
+                    }
+                });
+                invalidator.start();
+                try {
+                    for (int i = 0; i < 500; i++) {
+                        if (!predicate().test(world.args())) {
+                            after().accept(world.model);
+                        }
+                    }
+                } finally {
+                    running.set(false);
+                    invalidator.join(5_000L);
+                }
+                assertNull(workerError.get());
+                assertEquals(0L, (long) bridge.snapshot().get("failures"));
+            } finally {
+                PropertiesBackup.revert();
+            }
+        }
     }
 }

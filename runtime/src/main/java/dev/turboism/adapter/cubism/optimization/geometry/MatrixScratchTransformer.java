@@ -4,6 +4,7 @@ import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
+import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.nio.file.Path;
@@ -42,15 +43,6 @@ public final class MatrixScratchTransformer implements ClassFileTransformer {
     private static final String PRODUCT_METHOD = OptimizationHostNames.PRODUCT_METHOD2;
     private static final String PRODUCT_DESCRIPTOR = "(L" + MATRIX + ";L" + MATRIX + ";)L" + MATRIX + ";";
     private static final String THROWABLE = "java/lang/Throwable";
-    private static final String BOOLEAN = "java/lang/Boolean";
-    private static final String GET_BOOLEAN = "getBoolean";
-    private static final String GET_BOOLEAN_DESC = "(Ljava/lang/String;)Z";
-    private static final String SYSTEM = "java/lang/System";
-    private static final String GET_PROPERTIES = "getProperties";
-    private static final String GET_PROPERTIES_DESC = "()Ljava/util/Properties;";
-    private static final String PROPERTIES = "java/util/Properties";
-    private static final String PROPERTIES_GET = "get";
-    private static final String PROPERTIES_GET_DESC = "(Ljava/lang/Object;)Ljava/lang/Object;";
     private static final String ATOMIC_BOOLEAN = "java/util/concurrent/atomic/AtomicBoolean";
     private static final String ATOMIC_GET = "get";
     private static final String ATOMIC_GET_DESC = "()Z";
@@ -193,8 +185,7 @@ public final class MatrixScratchTransformer implements ClassFileTransformer {
             super.visitInsn(Opcodes.ICONST_0);
             super.visitVarInsn(Opcodes.ISTORE, enabled);
             Label start = new Label(),
-                    popTwoAndEnd = new Label(),
-                    popOneAndEnd = new Label(),
+                    popAndEnd = new Label(),
                     end = new Label(),
                     failed = new Label(),
                     done = new Label(),
@@ -202,29 +193,20 @@ public final class MatrixScratchTransformer implements ClassFileTransformer {
                     nativeTraversal = new Label();
             super.visitTryCatchBlock(start, end, failed, THROWABLE);
             super.visitLabel(start);
-            super.visitLdcInsn(ENABLE_PROPERTY);
-            super.visitMethodInsn(Opcodes.INVOKESTATIC, BOOLEAN, GET_BOOLEAN, GET_BOOLEAN_DESC, false);
-            super.visitJumpInsn(Opcodes.IFEQ, end);
-            super.visitMethodInsn(Opcodes.INVOKESTATIC, SYSTEM, GET_PROPERTIES, GET_PROPERTIES_DESC, false);
-            super.visitInsn(Opcodes.DUP);
-            super.visitLdcInsn(ADMISSION_PROPERTY);
-            super.visitMethodInsn(Opcodes.INVOKEVIRTUAL, PROPERTIES, PROPERTIES_GET, PROPERTIES_GET_DESC, false);
+            SlotBridgeEmitter.emitGetSlot(mv, ADMISSION_PROPERTY);
             super.visitInsn(Opcodes.DUP);
             super.visitTypeInsn(Opcodes.INSTANCEOF, ATOMIC_BOOLEAN);
-            super.visitJumpInsn(Opcodes.IFEQ, popTwoAndEnd);
+            super.visitJumpInsn(Opcodes.IFEQ, popAndEnd);
             super.visitTypeInsn(Opcodes.CHECKCAST, ATOMIC_BOOLEAN);
             super.visitMethodInsn(Opcodes.INVOKEVIRTUAL, ATOMIC_BOOLEAN, ATOMIC_GET, ATOMIC_GET_DESC, false);
             super.visitInsn(Opcodes.DUP);
             super.visitVarInsn(Opcodes.ISTORE, enabled);
-            super.visitJumpInsn(Opcodes.IFEQ, popOneAndEnd);
-            // Lookup callback slot inside the same Properties handle when admitted.
-            super.visitLdcInsn(CALLBACK_PROPERTY);
-            super.visitMethodInsn(Opcodes.INVOKEVIRTUAL, PROPERTIES, PROPERTIES_GET, PROPERTIES_GET_DESC, false);
+            super.visitJumpInsn(Opcodes.IFEQ, end);
+            // Lookup callback slot via cached ConstantDynamic when admitted.
+            SlotBridgeEmitter.emitGetSlot(mv, CALLBACK_PROPERTY);
             super.visitVarInsn(Opcodes.ASTORE, bridge);
             super.visitJumpInsn(Opcodes.GOTO, end);
-            super.visitLabel(popTwoAndEnd);
-            super.visitInsn(Opcodes.POP);
-            super.visitLabel(popOneAndEnd);
+            super.visitLabel(popAndEnd);
             super.visitInsn(Opcodes.POP);
             super.visitLabel(end);
             super.visitJumpInsn(Opcodes.GOTO, done);
