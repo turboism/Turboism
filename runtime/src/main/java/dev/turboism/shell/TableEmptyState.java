@@ -1,0 +1,175 @@
+package dev.turboism.shell;
+
+import java.awt.CardLayout;
+import java.awt.Component;
+import java.awt.Font;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
+import java.awt.Insets;
+import java.util.Objects;
+import javax.swing.BorderFactory;
+import javax.swing.Box;
+import javax.swing.BoxLayout;
+import javax.swing.JButton;
+import javax.swing.JComponent;
+import javax.swing.JLabel;
+import javax.swing.JPanel;
+import javax.swing.SwingConstants;
+
+/**
+ * Reusable {@link CardLayout} container that switches between a primary data scroll pane and a
+ * centered empty or error state panel with an optional recovery action button.
+ */
+final class TableEmptyState extends JPanel {
+
+    private static final String CARD_CONTENT = "content";
+    private static final String CARD_EMPTY = "empty";
+    private static final int MESSAGE_WRAP_WIDTH_PX = 360;
+
+    private final CardLayout cards;
+    private final JLabel messageLabel;
+    private final JLabel detailLabel;
+    private final JButton actionButton;
+    private Runnable currentAction;
+    private boolean showingEmpty;
+    private boolean errorState;
+    private String rawMessage = "";
+
+    TableEmptyState(final JComponent content) {
+        super(new CardLayout());
+        Objects.requireNonNull(content, "content");
+        this.cards = (CardLayout) getLayout();
+
+        this.messageLabel = new JLabel("", SwingConstants.CENTER);
+        this.messageLabel.setAlignmentX(Component.CENTER_ALIGNMENT);
+        this.messageLabel.setFont(this.messageLabel.getFont().deriveFont(Font.BOLD, 13f));
+
+        this.detailLabel = new JLabel("", SwingConstants.CENTER);
+        this.detailLabel.setAlignmentX(Component.CENTER_ALIGNMENT);
+        this.detailLabel.setVisible(false);
+
+        this.actionButton = new JButton();
+        this.actionButton.setAlignmentX(Component.CENTER_ALIGNMENT);
+        this.actionButton.setVisible(false);
+        this.actionButton.addActionListener(ignored -> {
+            final Runnable action = currentAction;
+            if (action != null) {
+                action.run();
+            }
+        });
+
+        final JPanel stack = new JPanel();
+        stack.setOpaque(false);
+        stack.setLayout(new BoxLayout(stack, BoxLayout.Y_AXIS));
+        stack.setBorder(BorderFactory.createEmptyBorder(24, 24, 24, 24));
+        stack.add(this.messageLabel);
+        stack.add(Box.createVerticalStrut(6));
+        stack.add(this.detailLabel);
+        stack.add(Box.createVerticalStrut(12));
+        stack.add(this.actionButton);
+
+        final JPanel emptyCard = new JPanel(new GridBagLayout());
+        final GridBagConstraints gbc = new GridBagConstraints();
+        gbc.gridx = 0;
+        gbc.gridy = 0;
+        gbc.anchor = GridBagConstraints.CENTER;
+        gbc.insets = new Insets(12, 12, 12, 12);
+        emptyCard.add(stack, gbc);
+
+        add(content, CARD_CONTENT);
+        add(emptyCard, CARD_EMPTY);
+        cards.show(this, CARD_CONTENT);
+        applyThemeColors();
+    }
+
+    /** Displays the wrapped data scroll pane. */
+    void showContent() {
+        showingEmpty = false;
+        errorState = false;
+        currentAction = null;
+        actionButton.setVisible(false);
+        cards.show(this, CARD_CONTENT);
+    }
+
+    /** Displays a centered empty state message without an action button. */
+    void showEmpty(final String message) {
+        showEmpty(message, null, null);
+    }
+
+    /** Displays a centered empty state message with an optional recovery button. */
+    void showEmpty(final String message, final String actionLabel, final Runnable action) {
+        showState(message, null, actionLabel, action, false);
+    }
+
+    /** Displays a centered error state with an optional detail line and retry button. */
+    void showError(final String message, final String detail, final String actionLabel, final Runnable action) {
+        showState(message, detail, actionLabel, action, true);
+    }
+
+    boolean isShowingEmpty() {
+        return showingEmpty;
+    }
+
+    boolean isShowingError() {
+        return showingEmpty && errorState;
+    }
+
+    String currentMessage() {
+        return rawMessage;
+    }
+
+    JButton actionButton() {
+        return actionButton;
+    }
+
+    @Override
+    public void updateUI() {
+        super.updateUI();
+        if (messageLabel != null) {
+            applyThemeColors();
+        }
+    }
+
+    private void showState(
+            final String message,
+            final String detail,
+            final String actionLabel,
+            final Runnable action,
+            final boolean isError) {
+        showingEmpty = true;
+        errorState = isError;
+        rawMessage = message == null ? "" : message;
+        messageLabel.setText(wrapCentered(rawMessage));
+        if (detail != null && !detail.isBlank()) {
+            detailLabel.setText(wrapCentered(detail));
+            detailLabel.setVisible(true);
+        } else {
+            detailLabel.setText("");
+            detailLabel.setVisible(false);
+        }
+        currentAction = action;
+        if (actionLabel != null && !actionLabel.isBlank() && action != null) {
+            actionButton.setText(actionLabel);
+            actionButton.setVisible(true);
+        } else {
+            actionButton.setVisible(false);
+        }
+        applyThemeColors();
+        cards.show(this, CARD_EMPTY);
+        revalidate();
+        repaint();
+    }
+
+    private void applyThemeColors() {
+        final boolean dark = ShellThemeTokens.isDark(this);
+        messageLabel.setForeground(
+                errorState ? ShellThemeTokens.errorForeground(dark) : ShellThemeTokens.mutedForeground(dark));
+        detailLabel.setForeground(ShellThemeTokens.mutedForeground(dark));
+    }
+
+    private static String wrapCentered(final String text) {
+        return "<html><div style='text-align:center;width:" + MESSAGE_WRAP_WIDTH_PX + "px;'>"
+                + ShellHtml.escape(text)
+                + "</div></html>";
+    }
+}

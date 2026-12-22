@@ -53,22 +53,6 @@ final class CoreLogWindow implements AutoCloseable {
     private static final int REFRESH_INTERVAL_MS = 1_000;
     private static final int BOTTOM_SCROLL_TOLERANCE_PX = 8;
     private static final int LEVEL_COUNT = 6;
-    private static final int DARK_LUMA_THRESHOLD = 128;
-
-    private static final int TRACE_LIGHT_RGB = 0x5F6368;
-    private static final int TRACE_DARK_RGB = 0xA0A7B4;
-    private static final int DEBUG_LIGHT_RGB = 0x0057B8;
-    private static final int DEBUG_DARK_RGB = 0x6CB6FF;
-    private static final int INFO_BADGE_LIGHT_RGB = 0x1A7F37;
-    private static final int INFO_BADGE_DARK_RGB = 0x3FB950;
-    private static final int WARN_LIGHT_RGB = 0x8A5A00;
-    private static final int WARN_DARK_RGB = 0xFFD166;
-    private static final int ERROR_LIGHT_RGB = 0xB00020;
-    private static final int ERROR_DARK_RGB = 0xFF6B6B;
-    private static final int TIMESTAMP_LIGHT_RGB = 0x6E7781;
-    private static final int TIMESTAMP_DARK_RGB = 0x8B949E;
-    private static final int SOURCE_LIGHT_RGB = 0x0969DA;
-    private static final int SOURCE_DARK_RGB = 0x79C0FF;
 
     private static final String[] LEVEL_OPTIONS = {"TRACE", "DEBUG", "INFO", "WARN", "ERROR", "FATAL"};
 
@@ -77,6 +61,7 @@ final class CoreLogWindow implements AutoCloseable {
     private JDialog dialog;
     private JTextPane output;
     private JScrollPane scrollPane;
+    private TableEmptyState logEmptyState;
     private JTextField keyword;
     private JComboBox<String> minimumLevel;
     private String lastRenderedText;
@@ -110,6 +95,7 @@ final class CoreLogWindow implements AutoCloseable {
             dialog = null;
             output = null;
             scrollPane = null;
+            logEmptyState = null;
             keyword = null;
             minimumLevel = null;
             lastRenderedText = null;
@@ -137,6 +123,7 @@ final class CoreLogWindow implements AutoCloseable {
             caret.setUpdatePolicy(DefaultCaret.NEVER_UPDATE);
         }
         scrollPane = new JScrollPane(output);
+        logEmptyState = new TableEmptyState(scrollPane);
 
         final JPanel filters = new JPanel(new FlowLayout(FlowLayout.LEFT, TOOLBAR_GAP, TOOLBAR_GAP));
         filters.add(new JLabel(i18n.text("logs.filter")));
@@ -189,7 +176,7 @@ final class CoreLogWindow implements AutoCloseable {
         });
 
         value.add(filters, BorderLayout.NORTH);
-        value.add(scrollPane, BorderLayout.CENTER);
+        value.add(logEmptyState, BorderLayout.CENTER);
         value.add(buttons, BorderLayout.SOUTH);
         return value;
     }
@@ -204,6 +191,7 @@ final class CoreLogWindow implements AutoCloseable {
                 scrollPane != null ? scrollPane.getViewport().getViewPosition() : null;
         render(output, filtered);
         lastRenderedText = filtered;
+        updateEmptyState(filtered);
         if (scrollPane == null) return;
         SwingUtilities.invokeLater(() -> {
             if (output == null || scrollPane == null) return;
@@ -276,26 +264,40 @@ final class CoreLogWindow implements AutoCloseable {
         }
     }
 
+    private void updateEmptyState(final String filtered) {
+        if (logEmptyState == null) return;
+        if (!filtered.isEmpty()) {
+            logEmptyState.showContent();
+            return;
+        }
+        final boolean hasFilter = (keyword != null && !keyword.getText().isBlank())
+                || (minimumLevel != null && minimumLevel.getSelectedIndex() > 0);
+        if (hasFilter) {
+            logEmptyState.showEmpty(i18n.text("logs.empty.filtered"), i18n.text("common.clear-filters"), () -> {
+                if (keyword != null) keyword.setText("");
+                if (minimumLevel != null) minimumLevel.setSelectedIndex(0);
+                refresh(true);
+            });
+        } else {
+            logEmptyState.showEmpty(i18n.text("logs.empty"), i18n.text("common.refresh"), () -> refresh(true));
+        }
+    }
+
     private static Color levelColor(final int level, final boolean dark, final Color foreground) {
         return switch (level) {
-            case 0 -> new Color(dark ? TRACE_DARK_RGB : TRACE_LIGHT_RGB);
-            case 1 -> new Color(dark ? DEBUG_DARK_RGB : DEBUG_LIGHT_RGB);
-            case 3 -> new Color(dark ? WARN_DARK_RGB : WARN_LIGHT_RGB);
-            case 4, 5 -> new Color(dark ? ERROR_DARK_RGB : ERROR_LIGHT_RGB);
+            case 0 -> ShellThemeTokens.logTrace(dark);
+            case 1 -> ShellThemeTokens.logDebug(dark);
+            case 3 -> ShellThemeTokens.logWarn(dark);
+            case 4, 5 -> ShellThemeTokens.logError(dark);
             default -> foreground;
         };
     }
 
     private static Color badgeColor(final int level, final boolean dark, final Color foreground) {
         if (level == 2) {
-            return new Color(dark ? INFO_BADGE_DARK_RGB : INFO_BADGE_LIGHT_RGB);
+            return ShellThemeTokens.logInfoBadge(dark);
         }
         return levelColor(level, dark, foreground);
-    }
-
-    private static boolean isDark(final Color color) {
-        if (color == null) return false;
-        return (color.getRed() * 299 + color.getGreen() * 587 + color.getBlue() * 114) / 1_000 < DARK_LUMA_THRESHOLD;
     }
 
     private static final class LogPalette {
@@ -316,13 +318,13 @@ final class CoreLogWindow implements AutoCloseable {
         }
 
         static LogPalette forPane(final JTextPane output) {
-            final boolean dark = isDark(output.getBackground());
+            final boolean dark = ShellThemeTokens.isDark(output.getBackground());
             final Color foreground =
                     Objects.requireNonNullElse(output.getForeground(), dark ? Color.WHITE : Color.BLACK);
             final SimpleAttributeSet timestampStyle = new SimpleAttributeSet();
-            StyleConstants.setForeground(timestampStyle, new Color(dark ? TIMESTAMP_DARK_RGB : TIMESTAMP_LIGHT_RGB));
+            StyleConstants.setForeground(timestampStyle, ShellThemeTokens.logTimestamp(dark));
             final SimpleAttributeSet sourceStyle = new SimpleAttributeSet();
-            StyleConstants.setForeground(sourceStyle, new Color(dark ? SOURCE_DARK_RGB : SOURCE_LIGHT_RGB));
+            StyleConstants.setForeground(sourceStyle, ShellThemeTokens.logSource(dark));
             final SimpleAttributeSet[] badgeStyles = new SimpleAttributeSet[LEVEL_COUNT];
             final SimpleAttributeSet[] bodyStyles = new SimpleAttributeSet[LEVEL_COUNT];
             for (int level = 0; level < LEVEL_COUNT; level++) {

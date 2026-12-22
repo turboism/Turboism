@@ -35,7 +35,6 @@ import javax.swing.JDialog;
 import javax.swing.JEditorPane;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
-import javax.swing.JProgressBar;
 import javax.swing.JScrollPane;
 import javax.swing.JTabbedPane;
 import javax.swing.JTable;
@@ -109,6 +108,10 @@ final class PluginManagementWindows {
     private static final String PLUGINS_UPDATES_READY_KEY = "plugins.updates.hint.ready";
     private static final String PLUGINS_UPDATES_UP_TO_DATE_KEY = "plugins.updates.up-to-date";
     private static final String PLUGINS_OPERATION_FAILED_KEY = "plugins.operation-failed";
+    private static final String PLUGINS_EMPTY_KEY = "plugins.empty";
+    private static final String PLUGINS_EMPTY_FILTERED_KEY = "plugins.empty.filtered";
+    private static final String COMMON_CLEAR_FILTERS_KEY = "common.clear-filters";
+    private static final String UPDATES_RETRY_KEY = "updates.install.retry";
 
     private static volatile Consumer<String> testUpdateUrlObserver;
 
@@ -124,8 +127,10 @@ final class PluginManagementWindows {
     private PluginTableModel pluginTableModel;
     private JTable pluginTable;
     private TableRowSorter<PluginTableModel> pluginSorter;
-    private JLabel pluginStatus;
-    private JProgressBar pluginProgress;
+    private TableEmptyState pluginTableEmptyState;
+    private ActionFeedback pluginFeedback;
+    private JTextField pluginFilterField;
+    private JComboBox<String> pluginRuntimeFilter;
     private JButton installButton;
     private JButton enableButton;
     private JButton disableButton;
@@ -270,18 +275,22 @@ final class PluginManagementWindows {
                 showSelectedPluginDetails();
             }
         });
-        pluginStatus = new JLabel(text(PLUGINS_RESTART_HINT_KEY));
+        pluginFeedback = new ActionFeedback(i18n);
+        pluginFeedback.showIdle(text(PLUGINS_RESTART_HINT_KEY));
 
         final JTextField filter = new JTextField(FILTER_COLUMNS);
+        pluginFilterField = filter;
         filter.setToolTipText(text(PLUGINS_FILTER_TOOLTIP_KEY));
         final JComboBox<String> runtimeFilter = new JComboBox<>(
                 new String[] {text("plugins.runtime.all"), text("plugins.runtime.java"), text("plugins.runtime.python")
                 });
+        pluginRuntimeFilter = runtimeFilter;
         final Runnable applyPluginFilter = () -> {
             final String value = filter.getText().trim().toLowerCase(Locale.ROOT);
             final int runtimeIdx = runtimeFilter.getSelectedIndex();
             if (value.isEmpty() && runtimeIdx <= 0) {
                 pluginSorter.setRowFilter(null);
+                updatePluginTableEmptyState();
                 return;
             }
             pluginSorter.setRowFilter(new RowFilter<>() {
@@ -306,6 +315,7 @@ final class PluginManagementWindows {
                     return false;
                 }
             });
+            updatePluginTableEmptyState();
         };
         runtimeFilter.addActionListener(ignored -> applyPluginFilter.run());
         filter.getDocument().addDocumentListener(new DocumentListener() {
@@ -374,18 +384,12 @@ final class PluginManagementWindows {
         actions.add(acquire, BorderLayout.NORTH);
         actions.add(selection, BorderLayout.SOUTH);
 
-        pluginProgress = new JProgressBar();
-        pluginProgress.setIndeterminate(true);
-        pluginProgress.setVisible(false);
-        final JPanel statusRow = new JPanel(new BorderLayout(LAYOUT_GAP, 0));
-        statusRow.add(pluginStatus, BorderLayout.CENTER);
-        statusRow.add(pluginProgress, BorderLayout.EAST);
-
         final JPanel bottom = new JPanel(new BorderLayout(LAYOUT_GAP, BUTTON_GAP));
         bottom.setBorder(BorderFactory.createEmptyBorder(BORDER_SMALL, BORDER_MEDIUM, BORDER_MEDIUM, BORDER_MEDIUM));
-        bottom.add(statusRow, BorderLayout.NORTH);
+        bottom.add(pluginFeedback, BorderLayout.NORTH);
         bottom.add(actions, BorderLayout.SOUTH);
-        dialog.add(new JScrollPane(pluginTable), BorderLayout.CENTER);
+        pluginTableEmptyState = new TableEmptyState(new JScrollPane(pluginTable));
+        dialog.add(pluginTableEmptyState, BorderLayout.CENTER);
         dialog.add(bottom, BorderLayout.SOUTH);
         return dialog;
     }
@@ -530,7 +534,9 @@ final class PluginManagementWindows {
             return;
         }
         final long request = ++pluginDetailsRequest;
-        pluginStatus.setText(text(PLUGINS_DETAILS_LOADING_KEY));
+        if (pluginFeedback != null) {
+            pluginFeedback.showBusy(text(PLUGINS_DETAILS_LOADING_KEY));
+        }
         try {
             pluginDetailsExecutor.execute(() -> {
                 final CorePluginManagement.PluginDetails details;
@@ -552,13 +558,15 @@ final class PluginManagementWindows {
         if (windowHost.isClosed() || request != pluginDetailsRequest) {
             return;
         }
-        pluginStatus.setText(text(PLUGINS_RESTART_HINT_KEY));
+        if (pluginFeedback != null) {
+            pluginFeedback.showIdle(text(PLUGINS_RESTART_HINT_KEY));
+        }
         pluginDetailsSlot.replaceNow(createPluginDetailsDialog(details));
     }
 
     private void pluginDetailsFailed(final long request) {
-        if (!windowHost.isClosed() && request == pluginDetailsRequest) {
-            pluginStatus.setText(text(PLUGINS_DETAILS_LOAD_FAILED_KEY));
+        if (!windowHost.isClosed() && request == pluginDetailsRequest && pluginFeedback != null) {
+            pluginFeedback.showError(text(PLUGINS_DETAILS_LOAD_FAILED_KEY), this::showSelectedPluginDetails);
         }
     }
 
@@ -655,29 +663,34 @@ final class PluginManagementWindows {
     private void checkPluginUpdatesFromDialog() {
         final PluginAutoUpdateControl control = pluginAutoUpdate();
         if (!control.autoUpdateAvailable()) {
-            if (pluginStatus != null) {
-                pluginStatus.setText(text(PLUGINS_UPDATES_UNAVAILABLE_KEY));
+            if (pluginFeedback != null) {
+                pluginFeedback.showError(text(PLUGINS_UPDATES_UNAVAILABLE_KEY), this::checkPluginUpdatesFromDialog);
             }
             return;
         }
-        if (pluginStatus != null) {
-            pluginStatus.setText(text(PLUGINS_UPDATES_CHECKING_KEY));
+        if (pluginFeedback != null) {
+            pluginFeedback.showBusy(text(PLUGINS_UPDATES_CHECKING_KEY));
         }
         control.checkForPluginUpdates()
                 .whenComplete((snapshot, failure) -> CoreDialogs.onEdt(() -> {
                     if (windowHost.isClosed()) {
                         return;
                     }
-                    if (pluginStatus != null) {
-                        if (failure != null || snapshot == null) {
-                            pluginStatus.setText(text(PLUGINS_UPDATES_UNAVAILABLE_KEY));
+                    if (pluginFeedback != null) {
+                        if (failure != null) {
+                            pluginFeedback.showFailure(
+                                    PLUGINS_UPDATES_UNAVAILABLE_KEY, failure, this::checkPluginUpdatesFromDialog);
+                        } else if (snapshot == null) {
+                            pluginFeedback.showError(
+                                    text(PLUGINS_UPDATES_UNAVAILABLE_KEY), this::checkPluginUpdatesFromDialog);
                         } else {
-                            pluginStatus.setText(
-                                    switch (snapshot.status()) {
-                                        case UPDATES_STAGED -> text(PLUGINS_UPDATES_READY_KEY);
-                                        case UP_TO_DATE -> text(PLUGINS_UPDATES_UP_TO_DATE_KEY);
-                                        default -> text(PLUGINS_UPDATES_UNAVAILABLE_KEY);
-                                    });
+                            switch (snapshot.status()) {
+                                case UPDATES_STAGED -> pluginFeedback.showSuccess(text(PLUGINS_UPDATES_READY_KEY));
+                                case UP_TO_DATE -> pluginFeedback.showSuccess(text(PLUGINS_UPDATES_UP_TO_DATE_KEY));
+                                default ->
+                                    pluginFeedback.showError(
+                                            text(PLUGINS_UPDATES_UNAVAILABLE_KEY), this::checkPluginUpdatesFromDialog);
+                            }
                         }
                     }
                     refreshPlugins();
@@ -740,11 +753,12 @@ final class PluginManagementWindows {
         if (windowHost.isClosed()) {
             return;
         }
-        if (pluginStatus != null && statusText != null) {
-            pluginStatus.setText(statusText);
-        }
-        if (pluginProgress != null) {
-            pluginProgress.setVisible(busy);
+        if (pluginFeedback != null && statusText != null) {
+            if (busy) {
+                pluginFeedback.showBusy(statusText);
+            } else {
+                pluginFeedback.showIdle(statusText);
+            }
         }
         if (installButton != null) installButton.setEnabled(!busy);
         if (enableButton != null) enableButton.setEnabled(!busy);
@@ -758,7 +772,14 @@ final class PluginManagementWindows {
     }
 
     private void operationCompleted(final CorePluginManagement.OperationResult result) {
-        setOperationBusy(false, result.message());
+        setOperationBusy(false, null);
+        if (pluginFeedback != null) {
+            if (result.accepted()) {
+                pluginFeedback.showSuccess(result.message());
+            } else {
+                pluginFeedback.showFailureMessage(PLUGINS_OPERATION_FAILED_KEY, result.message(), null);
+            }
+        }
         refreshPlugins();
     }
 
@@ -771,7 +792,7 @@ final class PluginManagementWindows {
                 try {
                     installed = plugins.plugins();
                 } catch (RuntimeException failure) {
-                    CoreDialogs.onEdt(() -> pluginRefreshFailed(request));
+                    CoreDialogs.onEdt(() -> pluginRefreshFailed(request, failure));
                     return;
                 }
                 CoreDialogs.onEdt(() -> {
@@ -779,6 +800,7 @@ final class PluginManagementWindows {
                         return;
                     }
                     pluginTableModel.setPlugins(installed);
+                    updatePluginTableEmptyState();
                 });
             });
         } catch (RejectedExecutionException rejected) {
@@ -786,9 +808,39 @@ final class PluginManagementWindows {
         }
     }
 
-    private void pluginRefreshFailed(final long request) {
-        if (!windowHost.isClosed() && request == pluginRefreshRequest && pluginStatus != null) {
-            pluginStatus.setText(text(PLUGINS_OPERATION_FAILED_KEY));
+    private void pluginRefreshFailed(final long request, final Throwable failure) {
+        if (!windowHost.isClosed() && request == pluginRefreshRequest) {
+            if (pluginFeedback != null) {
+                pluginFeedback.showFailure(PLUGINS_OPERATION_FAILED_KEY, failure, this::refreshPlugins);
+            }
+            if (pluginTableEmptyState != null && (pluginTableModel == null || pluginTableModel.getRowCount() == 0)) {
+                pluginTableEmptyState.showError(
+                        text(PLUGINS_OPERATION_FAILED_KEY),
+                        UpdateFailureFormatter.format(i18n, failure),
+                        text(UPDATES_RETRY_KEY),
+                        this::refreshPlugins);
+            }
+        }
+    }
+
+    private void updatePluginTableEmptyState() {
+        if (pluginTableEmptyState == null || pluginTable == null || pluginTableModel == null) {
+            return;
+        }
+        if (pluginTable.getRowCount() > 0) {
+            pluginTableEmptyState.showContent();
+            return;
+        }
+        final boolean hasFilter =
+                (pluginFilterField != null && !pluginFilterField.getText().isBlank())
+                        || (pluginRuntimeFilter != null && pluginRuntimeFilter.getSelectedIndex() > 0);
+        if (hasFilter) {
+            pluginTableEmptyState.showEmpty(text(PLUGINS_EMPTY_FILTERED_KEY), text(COMMON_CLEAR_FILTERS_KEY), () -> {
+                if (pluginFilterField != null) pluginFilterField.setText("");
+                if (pluginRuntimeFilter != null) pluginRuntimeFilter.setSelectedIndex(0);
+            });
+        } else {
+            pluginTableEmptyState.showEmpty(text(PLUGINS_EMPTY_KEY));
         }
     }
 
