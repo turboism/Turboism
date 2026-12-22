@@ -181,7 +181,7 @@ final class PythonPluginWorkerIsolationTest {
 
         final Path pluginDirB = Files.createDirectories(home.resolve("py-crash-b"));
         final Path entryB = pluginDirB.resolve("main.py");
-        final Path pingFileB = home.resolve("sibling-b-ping.txt");
+        final Path pingFileB = pluginDirB.resolve("sibling-b-ping.txt");
         Files.writeString(
                 entryB,
                 """

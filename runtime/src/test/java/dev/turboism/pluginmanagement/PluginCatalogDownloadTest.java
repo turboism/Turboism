@@ -444,6 +444,50 @@ class PluginCatalogDownloadTest {
     }
 
     @Test
+    void zipCatalogArtifactAcceptsZipFilenameAndRejectsMismatchedExtension() throws Exception {
+        final URI zipArtifact = URI.create("https://github.com/example/plugin/releases/download/v1.0.0/test.zip");
+        final List<URI> requests = new ArrayList<>();
+        final CatalogArtifact validZip = new CatalogArtifact(
+                CatalogArtifact.MEDIA_TYPE_ZIP,
+                "signed-python.zip",
+                zipArtifact.toString(),
+                hash(),
+                "0".repeat(64),
+                BYTES.length);
+        final Path target = home.resolve("python-plugin.zip");
+        client(uri -> {
+                    requests.add(uri);
+                    return uri.getHost().equals("api.turboism.dev") ? response(404) : new Response();
+                })
+                .downloadArtifact(validZip, target);
+        assertEquals(
+                List.of(
+                        URI.create("https://api.turboism.dev/v1/plugins/artifacts/" + hash() + "/signed-python.zip"),
+                        zipArtifact),
+                requests);
+        assertArrayEquals(BYTES, Files.readAllBytes(target));
+
+        final AtomicInteger rejectedRequests = new AtomicInteger();
+        for (String fileName : List.of("../test.zip", "test.zip?x=1", "test.jar")) {
+            final CatalogArtifact invalidZip = new CatalogArtifact(
+                    CatalogArtifact.MEDIA_TYPE_ZIP,
+                    fileName,
+                    zipArtifact.toString(),
+                    hash(),
+                    "0".repeat(64),
+                    BYTES.length);
+            assertThrows(
+                    IOException.class,
+                    () -> client(uri -> {
+                                rejectedRequests.incrementAndGet();
+                                return new Response();
+                            })
+                            .downloadArtifact(invalidZip, home.resolve("unsafe.zip")));
+        }
+        assertEquals(0, rejectedRequests.get());
+    }
+
+    @Test
     void cdnTlsFailureFallsBackToSignedGithubUrl() throws Exception {
         final List<URI> requests = new ArrayList<>();
         final Path target = home.resolve("tls-fallback.jar");

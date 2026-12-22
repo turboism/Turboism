@@ -3,6 +3,7 @@ package dev.turboism.pluginmanagement;
 import dev.turboism.core.FrameworkBuildInfo;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.core.version.PluginVersion;
+import dev.turboism.core.version.VersionRange;
 import dev.turboism.distribution.LocalPluginJarPreparer;
 import dev.turboism.distribution.PreparedPluginJar;
 import dev.turboism.internal.core.CorePluginManagement.OperationResult;
@@ -743,7 +744,8 @@ public final class PluginMarketService implements AutoCloseable {
         final Path tempDownload;
         try {
             Files.createDirectories(stagingPackages);
-            tempDownload = Files.createTempFile(stagingPackages, "market-download-", JAR_SUFFIX);
+            final String suffix = release.artifact().isZip() ? ".zip" : JAR_SUFFIX;
+            tempDownload = Files.createTempFile(stagingPackages, "market-download-", suffix);
         } catch (IOException e) {
             logSink.accept("PLUGIN_DOWNLOAD_IO_FAILED: " + e.getMessage());
             return OperationResult.rejected(
@@ -764,36 +766,34 @@ public final class PluginMarketService implements AutoCloseable {
             return OperationResult.rejected(code, "Failed to download plugin package: " + downloadError.getMessage());
         }
 
+        final PreparedPluginJar prepared;
         if (release.artifact().isZip()) {
+            final PythonPluginZipInstaller.PreparationResult pyPrep =
+                    PythonPluginZipInstaller.prepareZip(tempDownload, stagingPackages);
             try {
-                if (Thread.currentThread().isInterrupted() || !control.beginCommit()) {
-                    return cancelledInstall();
-                }
-                synchronized (PluginUpdateGate.rootLock(home)) {
-                    return managementService.installPythonZip(tempDownload);
-                }
-            } finally {
-                try {
-                    Files.deleteIfExists(tempDownload);
-                } catch (IOException ignored) {
-                    // Best-effort cleanup
-                }
+                Files.deleteIfExists(tempDownload);
+            } catch (IOException ignored) {
+                // Best-effort cleanup
             }
+            if (!pyPrep.accepted() || pyPrep.prepared() == null) {
+                return OperationResult.rejected(pyPrep.code(), pyPrep.message());
+            }
+            prepared = pyPrep.prepared();
+        } else {
+            // Inspect and prepare staged JAR
+            final LocalPluginJarPreparer preparer = new LocalPluginJarPreparer();
+            final LocalPluginJarPreparer.Preparation prep = preparer.prepare(tempDownload, stagingPackages);
+            try {
+                Files.deleteIfExists(tempDownload);
+            } catch (IOException ignored) {
+            }
+
+            if (prep instanceof LocalPluginJarPreparer.PreparationRejected rejected) {
+                return OperationResult.rejected(rejected.code(), "Staged package rejected by security preflight");
+            }
+            prepared = ((LocalPluginJarPreparer.Prepared) prep).value();
         }
 
-        // Inspect and prepare staged JAR
-        final LocalPluginJarPreparer preparer = new LocalPluginJarPreparer();
-        final LocalPluginJarPreparer.Preparation prep = preparer.prepare(tempDownload, stagingPackages);
-        try {
-            Files.deleteIfExists(tempDownload);
-        } catch (IOException ignored) {
-        }
-
-        if (prep instanceof LocalPluginJarPreparer.PreparationRejected rejected) {
-            return OperationResult.rejected(rejected.code(), "Staged package rejected by security preflight");
-        }
-
-        final PreparedPluginJar prepared = ((LocalPluginJarPreparer.Prepared) prep).value();
         if (control.isCancelled()) {
             pending.discardIfUnreferenced(prepared.stagedJar());
             return cancelledInstall();
@@ -802,6 +802,23 @@ public final class PluginMarketService implements AutoCloseable {
             pending.discardIfUnreferenced(prepared.stagedJar());
             return OperationResult.rejected(
                     "DESCRIPTOR_SHA256_MISMATCH", "Embedded descriptor SHA-256 does not match catalog pin");
+        }
+        if (!prepared.descriptor().id().equals(plugin.id())) {
+            pending.discardIfUnreferenced(prepared.stagedJar());
+            return OperationResult.rejected("PLUGIN_ID_MISMATCH", "Embedded plugin ID does not match catalog plugin");
+        }
+        if (!prepared.descriptor().version().equals(release.version())) {
+            pending.discardIfUnreferenced(prepared.stagedJar());
+            return OperationResult.rejected(
+                    "PLUGIN_VERSION_MISMATCH", "Embedded plugin version does not match catalog release");
+        }
+        if (prepared.isPythonZip()
+                && !VersionRange.parse(prepared.descriptor().turboismApi())
+                        .contains(FrameworkBuildInfo.current().apiVersion())) {
+            pending.discardIfUnreferenced(prepared.stagedJar());
+            return OperationResult.rejected(
+                    "TURBOISM_API_INCOMPATIBLE",
+                    "Plugin requires Turboism API " + prepared.descriptor().turboismApi());
         }
 
         // Commit gate: begins commit on DownloadControl
@@ -840,6 +857,9 @@ public final class PluginMarketService implements AutoCloseable {
                 pendingForPlugin = true;
             }
         } catch (RuntimeException invalid) {
+            return stageForRestart(prepared);
+        }
+        if (prepared.isPythonZip()) {
             return stageForRestart(prepared);
         }
         final Path targetJar = pluginsDirectory.resolve(pluginId + JAR_SUFFIX);

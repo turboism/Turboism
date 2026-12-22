@@ -29,12 +29,23 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import javax.imageio.ImageIO;
 import javax.swing.JDialog;
+import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 class PluginMarketScreenshotTest {
+
+    private static final int MARKET_WIDTH = 1050;
+    private static final int MARKET_NARROW_WIDTH = 760;
+    private static final int MARKET_HEIGHT = 680;
+    private static final int SETTINGS_WIDTH = 840;
+    private static final int SETTINGS_HEIGHT = 560;
+    private static final long SNAPSHOT_TIMEOUT_SECONDS = 5L;
+    private static final int SAMPLE_PIXEL_COORD = 30;
 
     @TempDir
     Path home;
@@ -104,147 +115,205 @@ class PluginMarketScreenshotTest {
             final PluginLocalization i18n = stubLocalization();
             final PluginMarketWindow marketWindow =
                     new PluginMarketWindow(i18n, marketService, mgmt, Locale.SIMPLIFIED_CHINESE);
+            final PluginMarketService.MarketSnapshot marketSnapshot = marketService
+                    .snapshot(catalog)
+                    .toCompletableFuture()
+                    .get(SNAPSHOT_TIMEOUT_SECONDS, TimeUnit.SECONDS);
 
-            final JDialog marketDialog = (JDialog) invokeMethod(marketWindow, "createDialog");
-            if (marketDialog == null) {
-                return;
+            final AtomicReference<JDialog> marketDialogRef = new AtomicReference<>();
+            final AtomicReference<JDialog> settingsDialogRef = new AtomicReference<>();
+            try {
+                final BufferedImage marketImage =
+                        new BufferedImage(MARKET_WIDTH, MARKET_HEIGHT, BufferedImage.TYPE_INT_ARGB);
+                // Keep all Swing dialog creation, mutation, layout, and painting on the EDT to avoid X11/TreeLock
+                // deadlocks.
+                final boolean marketCreated = runOnEdt(() -> {
+                    final JDialog marketDialog = (JDialog) invokeMethod(marketWindow, "createDialog");
+                    if (marketDialog == null) {
+                        return false;
+                    }
+                    marketDialogRef.set(marketDialog);
+                    marketDialog.pack();
+                    marketDialog.setSize(MARKET_WIDTH, MARKET_HEIGHT);
+
+                    final Object tableModel = getField(marketWindow, "tableModel");
+                    tableModel
+                            .getClass()
+                            .getDeclaredMethod("setSnapshot", PluginMarketService.MarketSnapshot.class)
+                            .invoke(tableModel, marketSnapshot);
+                    invokeMethod(marketWindow, "populateFilterDropdowns", catalog);
+                    invokeMethod(marketWindow, "applyFilters");
+                    invokeMethod(marketWindow, "updateDetailPane", mcpPlugin);
+
+                    final javax.swing.JTable table = (javax.swing.JTable) getField(marketWindow, "table");
+                    final javax.swing.JLabel statsLabel =
+                            (javax.swing.JLabel) getField(marketWindow, "pluginStatsLabel");
+                    org.junit.jupiter.api.Assertions.assertEquals(3, table.getRowCount());
+                    org.junit.jupiter.api.Assertions.assertEquals("市场插件总数：3 | 当前本地安装：2", statsLabel.getText());
+
+                    marketWindow.setStatusFilter(PluginMarketWindow.StatusFilter.INSTALLED);
+                    org.junit.jupiter.api.Assertions.assertEquals(2, table.getRowCount());
+                    org.junit.jupiter.api.Assertions.assertEquals("市场插件总数：3（显示 2）| 当前本地安装：2", statsLabel.getText());
+
+                    marketWindow.setStatusFilter(PluginMarketWindow.StatusFilter.NOT_INSTALLED);
+                    org.junit.jupiter.api.Assertions.assertEquals(1, table.getRowCount());
+                    org.junit.jupiter.api.Assertions.assertEquals("市场插件总数：3（显示 1）| 当前本地安装：2", statsLabel.getText());
+
+                    marketWindow.setStatusFilter(PluginMarketWindow.StatusFilter.ALL);
+                    org.junit.jupiter.api.Assertions.assertEquals(3, table.getRowCount());
+                    org.junit.jupiter.api.Assertions.assertEquals("市场插件总数：3 | 当前本地安装：2", statsLabel.getText());
+
+                    marketDialog.validate();
+                    marketDialog.repaint();
+                    assertTopFilterUnclippedOnEdt(marketDialog, MARKET_NARROW_WIDTH, MARKET_HEIGHT);
+                    assertTopFilterUnclippedOnEdt(marketDialog, MARKET_WIDTH, MARKET_HEIGHT);
+
+                    final Graphics2D g2m = marketImage.createGraphics();
+                    try {
+                        marketDialog.getRootPane().printAll(g2m);
+                    } finally {
+                        g2m.dispose();
+                    }
+                    return true;
+                });
+                if (!marketCreated) {
+                    return;
+                }
+
+                final File buildDir = new File("build");
+                buildDir.mkdirs();
+                org.junit.jupiter.api.Assertions.assertNotEquals(
+                        0,
+                        marketImage.getRGB(SAMPLE_PIXEL_COORD, SAMPLE_PIXEL_COORD) >>> 24,
+                        "The hidden dialog capture must contain rendered pixels");
+                ImageIO.write(marketImage, "PNG", new File(buildDir, "plugin-market.png"));
+                final File rootBuildDir = new File("../build");
+                if (rootBuildDir.exists()) {
+                    ImageIO.write(marketImage, "PNG", new File(rootBuildDir, "plugin-market.png"));
+                }
+
+                final SettingsContributionStore settingsStore = new SettingsContributionStore();
+                settingsStore.register(
+                        "dev.turboism.plugin.mcp",
+                        new SettingsContribution(
+                                "mcp.port",
+                                new SettingsTab("mcp", "MCP Configuration"),
+                                new SettingsControl.Toggle(
+                                        "mcp.enabled", "Enable MCP Server", SettingsBinding.of(() -> true, v -> {}))));
+                settingsStore.register(
+                        "dev.turboism.plugin.acp",
+                        new SettingsContribution(
+                                "acp.endpoint",
+                                new SettingsTab("acp", "ACP Agent Setup"),
+                                new SettingsControl.Text(
+                                        "acp.host",
+                                        "Agent Command / URL",
+                                        30,
+                                        SettingsBinding.of(() -> "http://127.0.0.1:8000", v -> {}))));
+
+                final PluginSettingsWindow settingsWindow =
+                        new PluginSettingsWindow(i18n, settingsStore, mgmt, (dlg, panel, row, control) -> () -> true);
+
+                final BufferedImage settingsImage =
+                        new BufferedImage(SETTINGS_WIDTH, SETTINGS_HEIGHT, BufferedImage.TYPE_INT_ARGB);
+                final boolean settingsCreated = runOnEdt(() -> {
+                    final JDialog settingsDialog = (JDialog)
+                            invokeMethod(settingsWindow, "createDialog", Optional.of("dev.turboism.plugin.mcp"));
+                    if (settingsDialog == null) {
+                        return false;
+                    }
+                    settingsDialogRef.set(settingsDialog);
+                    settingsDialog.pack();
+                    settingsDialog.setSize(SETTINGS_WIDTH, SETTINGS_HEIGHT);
+                    settingsDialog.validate();
+                    settingsDialog.repaint();
+
+                    final Graphics2D g2s = settingsImage.createGraphics();
+                    try {
+                        settingsDialog.getRootPane().printAll(g2s);
+                    } finally {
+                        g2s.dispose();
+                    }
+                    return true;
+                });
+                if (!settingsCreated) {
+                    return;
+                }
+
+                ImageIO.write(settingsImage, "PNG", new File(buildDir, "plugin-settings.png"));
+                if (rootBuildDir.exists()) {
+                    ImageIO.write(settingsImage, "PNG", new File(rootBuildDir, "plugin-settings.png"));
+                }
+            } finally {
+                marketWindow.close();
+                SwingUtilities.invokeAndWait(() -> {
+                    final JDialog marketDialog = marketDialogRef.getAndSet(null);
+                    if (marketDialog != null) {
+                        marketDialog.dispose();
+                    }
+                    final JDialog settingsDialog = settingsDialogRef.getAndSet(null);
+                    if (settingsDialog != null) {
+                        settingsDialog.dispose();
+                    }
+                });
+                marketService.close();
+                mgmt.close();
             }
-            marketDialog.pack();
-            marketDialog.setSize(1050, 680);
-
-            final Object tableModel = getField(marketWindow, "tableModel");
-            tableModel
-                    .getClass()
-                    .getDeclaredMethod("setSnapshot", PluginMarketService.MarketSnapshot.class)
-                    .invoke(
-                            tableModel,
-                            marketService
-                                    .snapshot(catalog)
-                                    .toCompletableFuture()
-                                    .get(5, java.util.concurrent.TimeUnit.SECONDS));
-            invokeMethod(marketWindow, "populateFilterDropdowns", catalog);
-            invokeMethod(marketWindow, "applyFilters");
-            invokeMethod(marketWindow, "updateDetailPane", mcpPlugin);
-
-            final javax.swing.JTable table = (javax.swing.JTable) getField(marketWindow, "table");
-            final javax.swing.JLabel statsLabel = (javax.swing.JLabel) getField(marketWindow, "pluginStatsLabel");
-            org.junit.jupiter.api.Assertions.assertEquals(3, table.getRowCount());
-            org.junit.jupiter.api.Assertions.assertEquals("市场插件总数：3 | 当前本地安装：2", statsLabel.getText());
-
-            // Test unified StatusFilter: INSTALLED
-            marketWindow.setStatusFilter(PluginMarketWindow.StatusFilter.INSTALLED);
-            org.junit.jupiter.api.Assertions.assertEquals(2, table.getRowCount());
-            org.junit.jupiter.api.Assertions.assertEquals("市场插件总数：3（显示 2）| 当前本地安装：2", statsLabel.getText());
-
-            // Test unified StatusFilter: NOT_INSTALLED
-            marketWindow.setStatusFilter(PluginMarketWindow.StatusFilter.NOT_INSTALLED);
-            org.junit.jupiter.api.Assertions.assertEquals(1, table.getRowCount());
-            org.junit.jupiter.api.Assertions.assertEquals("市场插件总数：3（显示 1）| 当前本地安装：2", statsLabel.getText());
-
-            // Reset back to ALL
-            marketWindow.setStatusFilter(PluginMarketWindow.StatusFilter.ALL);
-            org.junit.jupiter.api.Assertions.assertEquals(3, table.getRowCount());
-            org.junit.jupiter.api.Assertions.assertEquals("市场插件总数：3 | 当前本地安装：2", statsLabel.getText());
-
-            marketDialog.validate();
-            marketDialog.repaint();
-            assertTopFilterUnclipped(marketDialog, 760, 680);
-            assertTopFilterUnclipped(marketDialog, 1050, 680);
-
-            final File buildDir = new File("build");
-            buildDir.mkdirs();
-
-            final BufferedImage marketImage = new BufferedImage(1050, 680, BufferedImage.TYPE_INT_ARGB);
-            final Graphics2D g2m = marketImage.createGraphics();
-            javax.swing.SwingUtilities.invokeAndWait(
-                    () -> marketDialog.getRootPane().printAll(g2m));
-            g2m.dispose();
-            org.junit.jupiter.api.Assertions.assertNotEquals(
-                    0, marketImage.getRGB(30, 30) >>> 24, "The hidden dialog capture must contain rendered pixels");
-            ImageIO.write(marketImage, "PNG", new File(buildDir, "plugin-market.png"));
-            final File rootBuildDir = new File("../build");
-            if (rootBuildDir.exists()) {
-                ImageIO.write(marketImage, "PNG", new File(rootBuildDir, "plugin-market.png"));
-            }
-
-            // Capture Plugin Settings Window screenshot
-            final SettingsContributionStore settingsStore = new SettingsContributionStore();
-            settingsStore.register(
-                    "dev.turboism.plugin.mcp",
-                    new SettingsContribution(
-                            "mcp.port",
-                            new SettingsTab("mcp", "MCP Configuration"),
-                            new SettingsControl.Toggle(
-                                    "mcp.enabled", "Enable MCP Server", SettingsBinding.of(() -> true, v -> {}))));
-            settingsStore.register(
-                    "dev.turboism.plugin.acp",
-                    new SettingsContribution(
-                            "acp.endpoint",
-                            new SettingsTab("acp", "ACP Agent Setup"),
-                            new SettingsControl.Text(
-                                    "acp.host",
-                                    "Agent Command / URL",
-                                    30,
-                                    SettingsBinding.of(() -> "http://127.0.0.1:8000", v -> {}))));
-
-            final PluginSettingsWindow settingsWindow =
-                    new PluginSettingsWindow(i18n, settingsStore, mgmt, (dlg, panel, row, control) -> () -> true);
-
-            final JDialog settingsDialog =
-                    (JDialog) invokeMethod(settingsWindow, "createDialog", Optional.of("dev.turboism.plugin.mcp"));
-            if (settingsDialog == null) {
-                return;
-            }
-            settingsDialog.pack();
-            settingsDialog.setSize(840, 560);
-            settingsDialog.validate();
-            settingsDialog.repaint();
-
-            final BufferedImage settingsImage = new BufferedImage(840, 560, BufferedImage.TYPE_INT_ARGB);
-            final Graphics2D g2s = settingsImage.createGraphics();
-            javax.swing.SwingUtilities.invokeAndWait(
-                    () -> settingsDialog.getRootPane().printAll(g2s));
-            g2s.dispose();
-            ImageIO.write(settingsImage, "PNG", new File(buildDir, "plugin-settings.png"));
-            if (rootBuildDir.exists()) {
-                ImageIO.write(settingsImage, "PNG", new File(rootBuildDir, "plugin-settings.png"));
-            }
-            javax.swing.SwingUtilities.invokeAndWait(() -> {
-                marketDialog.dispose();
-                settingsDialog.dispose();
-            });
-            marketService.close();
-            mgmt.close();
 
         } catch (HeadlessException e) {
             // In pure headless environments without display, screenshot capture is safely skipped.
         }
     }
 
-    private static void assertTopFilterUnclipped(final JDialog dialog, final int width, final int height)
-            throws Exception {
-        javax.swing.SwingUtilities.invokeAndWait(() -> {
-            dialog.setSize(width, height);
-            dialog.validate();
-            dialog.doLayout();
-            dialog.getContentPane().doLayout();
-            final java.awt.BorderLayout layout =
-                    (java.awt.BorderLayout) dialog.getContentPane().getLayout();
-            final java.awt.Component north = layout.getLayoutComponent(java.awt.BorderLayout.NORTH);
-            org.junit.jupiter.api.Assertions.assertInstanceOf(javax.swing.JPanel.class, north);
-            final javax.swing.JPanel topFilter = (javax.swing.JPanel) north;
-            topFilter.doLayout();
-            for (final java.awt.Component child : topFilter.getComponents()) {
-                if (!child.isVisible()) {
-                    continue;
-                }
-                final int bottom = child.getY() + child.getHeight();
-                org.junit.jupiter.api.Assertions.assertTrue(
-                        bottom <= topFilter.getHeight(),
-                        "Top filter control clipped at width " + width + ": bottom=" + bottom + " > containerHeight="
-                                + topFilter.getHeight());
+    @FunctionalInterface
+    private interface EdtSupplier<T> {
+        T get() throws Exception;
+    }
+
+    private static <T> T runOnEdt(final EdtSupplier<T> action) throws Exception {
+        final AtomicReference<T> result = new AtomicReference<>();
+        final AtomicReference<Throwable> failure = new AtomicReference<>();
+        SwingUtilities.invokeAndWait(() -> {
+            try {
+                result.set(action.get());
+            } catch (Throwable throwable) {
+                failure.set(throwable);
             }
         });
+        final Throwable error = failure.get();
+        if (error instanceof Exception exception) {
+            throw exception;
+        }
+        if (error instanceof Error err) {
+            throw err;
+        }
+        if (error != null) {
+            throw new RuntimeException(error);
+        }
+        return result.get();
+    }
+
+    private static void assertTopFilterUnclippedOnEdt(final JDialog dialog, final int width, final int height) {
+        dialog.setSize(width, height);
+        dialog.validate();
+        dialog.doLayout();
+        dialog.getContentPane().doLayout();
+        final java.awt.BorderLayout layout =
+                (java.awt.BorderLayout) dialog.getContentPane().getLayout();
+        final java.awt.Component north = layout.getLayoutComponent(java.awt.BorderLayout.NORTH);
+        org.junit.jupiter.api.Assertions.assertInstanceOf(javax.swing.JPanel.class, north);
+        final javax.swing.JPanel topFilter = (javax.swing.JPanel) north;
+        topFilter.doLayout();
+        for (final java.awt.Component child : topFilter.getComponents()) {
+            if (!child.isVisible()) {
+                continue;
+            }
+            final int bottom = child.getY() + child.getHeight();
+            org.junit.jupiter.api.Assertions.assertTrue(
+                    bottom <= topFilter.getHeight(),
+                    "Top filter control clipped at width " + width + ": bottom=" + bottom + " > containerHeight="
+                            + topFilter.getHeight());
+        }
     }
 
     private static Object invokeMethod(Object target, String name, Object... args) throws Exception {

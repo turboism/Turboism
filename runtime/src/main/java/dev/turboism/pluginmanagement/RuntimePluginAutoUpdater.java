@@ -12,6 +12,7 @@ import dev.turboism.core.runtime.RuntimeTimerHandle;
 import dev.turboism.core.runtime.RuntimeTimerSubmission;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.core.version.PluginVersion;
+import dev.turboism.core.version.VersionRange;
 import dev.turboism.internal.core.CoreUpdateService;
 import dev.turboism.pluginmanagement.PluginAutoUpdatePlanner.PlannedUpdate;
 import dev.turboism.pluginmanagement.PluginCatalog.CatalogArtifact;
@@ -39,6 +40,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -551,17 +553,20 @@ public final class RuntimePluginAutoUpdater implements PluginAutoUpdateControl {
 
     private StageAttempt downloadVerifyAndStage(final PlannedUpdate update, final Optional<String> activeCubism) {
         final CatalogArtifact artifact = update.release().artifact();
-        Path tempJar = null;
+        final boolean isZip = artifact.isZip();
+        Path tempFile = null;
         try {
-            tempJar = createPrivateTempJar();
-            client.downloadArtifact(artifact, tempJar);
-            final JarCheckResult check = inspectDownloadedJar(update, tempJar, activeCubism);
+            tempFile = createPrivateTempFile(isZip ? ".zip" : JAR_SUFFIX);
+            client.downloadArtifact(artifact, tempFile);
+            final JarCheckResult check = isZip
+                    ? inspectDownloadedZip(update, tempFile)
+                    : inspectDownloadedJar(update, tempFile, activeCubism);
             if (check == JarCheckResult.CUBISM_SIDECAR_INCOMPATIBLE) {
                 report("PLUGIN_UPDATE_CUBISM_SIDECAR_INCOMPATIBLE");
                 return StageAttempt.FALLBACK_RELEASE;
             }
             if (check != JarCheckResult.VALID) {
-                report("PLUGIN_UPDATE_JAR_REJECTED");
+                report(isZip ? "PLUGIN_UPDATE_ZIP_REJECTED" : "PLUGIN_UPDATE_JAR_REJECTED");
                 return StageAttempt.FAILED;
             }
             final Runnable hook = testBeforeStageHook;
@@ -584,7 +589,19 @@ public final class RuntimePluginAutoUpdater implements PluginAutoUpdateControl {
                     report("PLUGIN_UPDATE_TARGET_CHANGED");
                     return StageAttempt.FAILED;
                 }
-                final PendingPluginOperations.StagedInstall staged = pending.stage(tempJar);
+                final PendingPluginOperations.StagedInstall staged;
+                if (isZip) {
+                    final Path packagesDir = home.resolve("state/runtime/plugin-management/packages");
+                    final PythonPluginZipInstaller.PreparationResult pyPrep =
+                            PythonPluginZipInstaller.prepareZip(tempFile, packagesDir);
+                    if (!pyPrep.accepted() || pyPrep.prepared() == null) {
+                        report(pyPrep.code());
+                        return StageAttempt.FAILED;
+                    }
+                    staged = pending.stage(pyPrep.prepared());
+                } else {
+                    staged = pending.stage(tempFile);
+                }
                 if (!staged.accepted() || staged.prepared() == null) {
                     report(staged.code());
                     return StageAttempt.FAILED;
@@ -600,7 +617,8 @@ public final class RuntimePluginAutoUpdater implements PluginAutoUpdateControl {
                 if (betweenHook != null) {
                     betweenHook.run();
                 }
-                if (update.release().hotReload()
+                if (!isZip
+                        && update.release().hotReload()
                         && hotReloadCoordinator != null
                         && pending.canHotApply(update.pluginId())) {
                     final Path target = pluginsDirectory.resolve(update.pluginId() + JAR_SUFFIX);
@@ -633,13 +651,44 @@ public final class RuntimePluginAutoUpdater implements PluginAutoUpdateControl {
             report("PLUGIN_UPDATE_DOWNLOAD_FAILED");
             return StageAttempt.FAILED;
         } finally {
-            if (tempJar != null) {
+            if (tempFile != null) {
                 try {
-                    Files.deleteIfExists(tempJar);
+                    Files.deleteIfExists(tempFile);
                 } catch (IOException ignored) {
                     // Best-effort cleanup of temp artifact.
                 }
             }
+        }
+    }
+
+    static JarCheckResult inspectDownloadedZip(final PlannedUpdate update, final Path tempZip) {
+        final CatalogRelease release = update.release();
+        final CatalogArtifact artifact = release.artifact();
+        try {
+            if (Files.size(tempZip) != artifact.size()) {
+                return JarCheckResult.INVALID;
+            }
+            final PythonPluginZipInstaller.InspectionResult inspected = PythonPluginZipInstaller.inspectZip(tempZip);
+            if (!inspected.valid() || inspected.value() == null) {
+                return JarCheckResult.INVALID;
+            }
+            final PythonPluginZipInstaller.ValidatedPythonZip validated = inspected.value();
+            final byte[] actualDescHash = java.util.HexFormat.of().parseHex(validated.descriptorSha256());
+            final byte[] expectedDescHash = java.util.HexFormat.of().parseHex(artifact.descriptorSha256());
+            if (!MessageDigest.isEqual(expectedDescHash, actualDescHash)) {
+                return JarCheckResult.INVALID;
+            }
+            final PluginDescriptor descriptor = validated.descriptor();
+            if (!descriptor.id().equals(update.pluginId())
+                    || !descriptor.version().equals(release.version())
+                    || !descriptor.turboismApi().equals(release.turboismApi())
+                    || !VersionRange.parse(descriptor.turboismApi())
+                            .contains(FrameworkBuildInfo.current().apiVersion())) {
+                return JarCheckResult.INVALID;
+            }
+            return JarCheckResult.VALID;
+        } catch (IOException | RuntimeException failure) {
+            return JarCheckResult.INVALID;
         }
     }
 
@@ -719,11 +768,16 @@ public final class RuntimePluginAutoUpdater implements PluginAutoUpdateControl {
             if (Files.isDirectory(pluginsDirectory, LinkOption.NOFOLLOW_LINKS)) {
                 confinedFiles.rejectLinks(pluginsDirectory);
                 try (var entries = Files.list(pluginsDirectory)) {
-                    for (Path jar : entries.filter(path -> Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS))
-                            .filter(path -> path.getFileName().toString().endsWith(JAR_SUFFIX))
-                            .sorted()
-                            .toList()) {
-                        final Optional<PluginArchiveMetadata> metadata = PluginArchiveMetadata.read(jar);
+                    for (Path entry : entries.sorted().toList()) {
+                        final Optional<PluginArchiveMetadata> metadata;
+                        if (Files.isRegularFile(entry, LinkOption.NOFOLLOW_LINKS)
+                                && entry.getFileName().toString().endsWith(JAR_SUFFIX)) {
+                            metadata = PluginArchiveMetadata.read(entry);
+                        } else if (PythonPluginZipInstaller.isPythonPluginDirectory(entry)) {
+                            metadata = PythonPluginZipInstaller.readMetadata(entry, Locale.ROOT, false);
+                        } else {
+                            continue;
+                        }
                         if (metadata.isEmpty()) continue;
                         final PluginArchiveMetadata value = metadata.orElseThrow();
                         try {
@@ -873,14 +927,14 @@ public final class RuntimePluginAutoUpdater implements PluginAutoUpdateControl {
                 .compatible();
     }
 
-    private static Path createPrivateTempJar() throws IOException {
+    private static Path createPrivateTempFile(final String suffix) throws IOException {
         try {
             return Files.createTempFile(
                     "turboism-plugin-update-",
-                    ".jar",
+                    suffix,
                     PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
         } catch (UnsupportedOperationException ignored) {
-            return Files.createTempFile("turboism-plugin-update-", ".jar");
+            return Files.createTempFile("turboism-plugin-update-", suffix);
         }
     }
 
