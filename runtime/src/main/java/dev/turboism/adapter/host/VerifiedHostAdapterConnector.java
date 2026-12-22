@@ -625,7 +625,11 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
             wiringMark = wiringStep(wiringTimeline, "editorAccess", wiringMark);
             final TextureAtlasDataModelCapture textureAtlasCapture = new TextureAtlasDataModelCapture();
             final TextureAtlasLayoutProvider textureAtlasProvider = textureAtlasProvider(
-                    resolver, descriptor.sessionId(), textureAtlasCapture, ambientAuthoringScopeAccess(modelAccess));
+                    resolver,
+                    descriptor.sessionId(),
+                    textureAtlasCapture,
+                    ambientAuthoringScopeAccess(modelAccess),
+                    authoringWriterAccess(modelAccess));
             wiringMark = wiringStep(wiringTimeline, "textureAtlas", wiringMark);
             final ToolbarMaterial toolbar = toolbarMaterial(evidence);
             wiringMark = wiringStep(wiringTimeline, "toolbar", wiringMark);
@@ -693,6 +697,15 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
             final String sessionId,
             final TextureAtlasDataModelCapture capture,
             final java.util.function.BooleanSupplier ambientScopeActive) {
+        return textureAtlasProvider(resolver, sessionId, capture, ambientScopeActive, null);
+    }
+
+    static TextureAtlasLayoutProvider textureAtlasProvider(
+            final VerifiedMemberResolver resolver,
+            final String sessionId,
+            final TextureAtlasDataModelCapture capture,
+            final java.util.function.BooleanSupplier ambientScopeActive,
+            final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter authoringWriter) {
         final VerifiedTextureAtlasSelectorContract.Profile profile = VerifiedTextureAtlasSelectorContract.profileFor(
                         resolver.admittedCubismVersion())
                 .orElse(null);
@@ -703,19 +716,27 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                         VerifiedTextureAtlasSelectorContract.ADAPTER_SLICE_ID,
                         VerifiedTextureAtlasSelectorContract.CAPABILITY_ID,
                         profile.requiredAliases())
-                ? new VerifiedTextureAtlasLayoutProvider(resolver, sessionId, capture, profile, ambientScopeActive)
+                ? new VerifiedTextureAtlasLayoutProvider(
+                        resolver, sessionId, capture, profile, ambientScopeActive, authoringWriter)
                 : null;
     }
 
     /**
-     * Ambient authoring-transaction observation for the texture-atlas layout apply, which cannot
-     * join the ambient scope and must refuse while it is open. Only the verified editor access
-     * owns the transaction coordinator; any other access implementation can never carry one.
+     * Ambient authoring-transaction observation for the texture-atlas layout apply. Only the
+     * verified editor access owns the transaction coordinator; any other access implementation
+     * can never carry one.
      */
     private static java.util.function.BooleanSupplier ambientAuthoringScopeAccess(final CubismModelAccess modelAccess) {
         return modelAccess instanceof EditorBackedCubismModelAccess editorAccess
                 ? editorAccess::ambientAuthoringScopeActive
                 : () -> false;
+    }
+
+    private static dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter authoringWriterAccess(
+            final CubismModelAccess modelAccess) {
+        return modelAccess instanceof EditorBackedCubismModelAccess editorAccess
+                ? editorAccess.authoringWriter()
+                : null;
     }
 
     /**

@@ -75,7 +75,8 @@ class EditorWritePostconditionAllowlistTest {
             "EditorNativeControlAppearanceAccess#cubism.model.set-native-label-color",
             "EditorPartOpacityAccess#cubism.part.set-opacity",
             "EditorTextureAtlasAppendAccess#cubism.texture.write",
-            "NativeBlendShapeBridge#cubism.object.blend-shapes");
+            "NativeBlendShapeBridge#cubism.object.blend-shapes",
+            "VerifiedTextureAtlasLayoutProviderEngine#cubism.texture-atlas.layout");
 
     /**
      * Sites whose operation id is computed per target family (one write shape for several
