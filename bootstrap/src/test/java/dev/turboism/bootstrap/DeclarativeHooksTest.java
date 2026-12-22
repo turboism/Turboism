@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.optimization.animation.AnimationAccelerationBridge;
+import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
 import dev.turboism.adapter.cubism.optimization.clipmask.ClipMaskDeduplicationBridge;
 import dev.turboism.adapter.cubism.optimization.composite.CanvasCompositeElisionTransformer;
 import dev.turboism.adapter.cubism.optimization.drag.EditDragResponsivenessBridge;
@@ -94,6 +95,8 @@ final class DeclarativeHooksTest {
                     true,
                     "false",
                     false),
+            new GateCase("verified-animation-baking", AnimationBakingBridge.VALIDATION_PROPERTY, false, "true", true),
+            new GateCase("verified-animation-baking", AnimationBakingBridge.VALIDATION_PROPERTY, true, "false", false),
             new GateCase(
                     "verified-edit-drag-responsiveness",
                     EditDragResponsivenessBridge.VALIDATION_PROPERTY,

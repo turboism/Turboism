@@ -4,6 +4,10 @@ import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
+import dev.turboism.adapter.cubism.optimization.animation.AnimationAccelerationTarget;
+import dev.turboism.adapter.cubism.optimization.animation.AnimationAccelerationTransformer;
+import dev.turboism.adapter.cubism.optimization.drag.EditDragResponsivenessTarget;
+import dev.turboism.adapter.cubism.optimization.drag.EditDragResponsivenessTransformer;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.instrument.ClassFileTransformer;
 import java.nio.file.Path;
@@ -72,9 +76,13 @@ public final class AnimationBakingTransformer implements ClassFileTransformer {
     private final Set<String> bakeMotionSyncMethods;
     private final String sceneBakeMethod;
     private final String viewportDisplayMethod;
+    private final Map<MethodKey, List<String>> composedShapes;
+    private final int expectedTotalSites;
 
     private final AtomicReference<Outcome> outcome = new AtomicReference<>(Outcome.NONE);
     private final AtomicReference<String> diagnostic = new AtomicReference<>("");
+    private final AtomicReference<String> failure = new AtomicReference<>(null);
+    private final Map<String, Integer> ownerMatches = new LinkedHashMap<>();
     private final AtomicInteger transformedClasses = new AtomicInteger(0);
     private final AtomicInteger transformedSites = new AtomicInteger(0);
 
@@ -89,6 +97,8 @@ public final class AnimationBakingTransformer implements ClassFileTransformer {
         this.bakeMotionSyncMethods = AnimationBakingTarget.allReviewedBakeMotionSyncMethods();
         this.sceneBakeMethod = "updateSceneForBake";
         this.viewportDisplayMethod = "display";
+        this.composedShapes = Map.of();
+        this.expectedTotalSites = 0;
     }
 
     /**
@@ -109,11 +119,21 @@ public final class AnimationBakingTransformer implements ClassFileTransformer {
                 Objects.requireNonNull(artifact, "artifact").toAbsolutePath().normalize();
         this.references = Map.copyOf(Objects.requireNonNull(references, "references"));
         this.target = Objects.requireNonNull(target, "target");
-        this.targetOwners = target.targetOwners();
+        this.targetOwners = Set.copyOf(target.rewrittenOwners());
         this.bakePhysicsMethods = Set.of(target.bakePhysicsMethod());
         this.bakeMotionSyncMethods = Set.of(target.bakeMotionSyncMethod());
         this.sceneBakeMethod = target.sceneBakeMethod();
         this.viewportDisplayMethod = target.viewportDisplayMethod();
+        this.composedShapes = buildComposedShapes(this.references, target);
+        int expectedSites = 0;
+        for (final String owner : target.rewrittenOwners()) {
+            ownerMatches.put(owner, 0);
+            final byte[] referenceBytes = this.references.get(owner);
+            if (referenceBytes != null) {
+                expectedSites += expectedMethodsFor(owner, referenceBytes).size();
+            }
+        }
+        this.expectedTotalSites = expectedSites;
     }
 
     /** Latest observed transformation outcome. */
@@ -124,6 +144,28 @@ public final class AnimationBakingTransformer implements ClassFileTransformer {
     /** Diagnostic detail from the latest transformation event, or empty string. */
     public String diagnostic() {
         return diagnostic.get();
+    }
+
+    /** Returns the first failure reason recorded by this transformer, or {@code null}. */
+    public String failure() {
+        return failure.get();
+    }
+
+    /**
+     * Returns verified rewrite matches for one target class internal name.
+     *
+     * @param owner internal class name
+     * @return match count recorded for {@code owner}
+     */
+    public int matchesFor(final String owner) {
+        synchronized (ownerMatches) {
+            return ownerMatches.getOrDefault(owner, 0);
+        }
+    }
+
+    /** Returns expected total rewritten method sites derived from attested reference bytes. */
+    public int expectedTotalSites() {
+        return expectedTotalSites;
     }
 
     /** Number of classes successfully transformed. */
@@ -184,6 +226,9 @@ public final class AnimationBakingTransformer implements ClassFileTransformer {
                 record(Outcome.SHAPE_REJECTED, className + " no eligible target methods");
                 return null;
             }
+            synchronized (ownerMatches) {
+                ownerMatches.merge(className, 1, Integer::sum);
+            }
             transformedClasses.incrementAndGet();
             transformedSites.addAndGet(rewritten.sites());
             record(Outcome.PATCHED, className + " sites=" + rewritten.sites());
@@ -197,7 +242,67 @@ public final class AnimationBakingTransformer implements ClassFileTransformer {
 
     private void record(final Outcome nextOutcome, final String detail) {
         outcome.set(nextOutcome);
-        diagnostic.set(detail == null ? "" : detail);
+        final String message = detail == null ? "" : detail;
+        diagnostic.set(message);
+        if (nextOutcome == Outcome.SHAPE_REJECTED || nextOutcome == Outcome.SOURCE_REJECTED) {
+            failure.compareAndSet(null, message.isEmpty() ? nextOutcome.name() : message);
+        }
+    }
+
+    private static Map<MethodKey, List<String>> buildComposedShapes(
+            final Map<String, byte[]> references, final AnimationBakingTarget target) {
+        final Map<MethodKey, List<String>> composed = new LinkedHashMap<>();
+
+        final byte[] displayRef = references.get(AnimationBakingTarget.VIEWPORT_DISPLAY_OWNER);
+        final List<String> composedDisplay = EditDragResponsivenessTransformer.composedCanvasDisplayShape(displayRef);
+        if (composedDisplay != null) {
+            composed.put(
+                    new MethodKey(
+                            AnimationBakingTarget.VIEWPORT_DISPLAY_OWNER,
+                            EditDragResponsivenessTarget.DISPLAY_METHOD,
+                            EditDragResponsivenessTarget.DISPLAY_DESCRIPTOR),
+                    composedDisplay);
+        }
+
+        final byte[] headerRef = references.get(AnimationBakingTarget.HEADER_ROW_EDIT_PANEL_OWNER);
+        final List<String> composedHeader = AnimationAccelerationTransformer.composedHeaderPaintShape(headerRef);
+        if (composedHeader != null) {
+            composed.put(
+                    new MethodKey(
+                            AnimationBakingTarget.HEADER_ROW_EDIT_PANEL_OWNER,
+                            AnimationAccelerationTarget.paintExeMethod(),
+                            AnimationAccelerationTarget.paintExeDescriptor()),
+                    composedHeader);
+        }
+
+        final byte[] graphRef = references.get(AnimationBakingTarget.GRAPH_EDITOR_OWNER);
+        final List<String> composedGraph = AnimationAccelerationTransformer.composedGraphPaintShape(graphRef);
+        if (composedGraph != null) {
+            composed.put(
+                    new MethodKey(
+                            AnimationBakingTarget.GRAPH_EDITOR_OWNER,
+                            AnimationAccelerationTarget.paintExeMethod(),
+                            AnimationAccelerationTarget.paintExeDescriptor()),
+                    composedGraph);
+        }
+
+        final byte[] groupRef = references.get(AnimationBakingTarget.TRACK_GROUP_INSTANCE_OWNER);
+        final AnimationAccelerationTarget animTarget =
+                AnimationAccelerationTarget.forReviewedVersion(target.version()).orElse(null);
+        if (animTarget != null) {
+            final List<String> composedGroupForFa =
+                    AnimationAccelerationTransformer.composedGroupForFaShape(groupRef, animTarget);
+            if (composedGroupForFa != null) {
+                composed.put(
+                        new MethodKey(
+                                AnimationBakingTarget.TRACK_GROUP_INSTANCE_OWNER,
+                                AnimationAccelerationTarget.updateTrackInstanceForFaMethod(),
+                                animTarget.updateTrackInstanceForFaDescriptor()),
+                        composedGroupForFa);
+            }
+        }
+
+        return Map.copyOf(composed);
     }
 
     private boolean matchesReviewedContract(final String owner, final byte[] candidateBytes) {
@@ -221,7 +326,15 @@ public final class AnimationBakingTransformer implements ClassFileTransformer {
                     ReviewedMethodShape.read(referenceBytes, owner, entry.getKey(), entry.getValue());
             final List<String> actualShape =
                     ReviewedMethodShape.read(candidateBytes, owner, entry.getKey(), entry.getValue());
-            if (expectedShape == null || !expectedShape.equals(actualShape)) {
+            if (expectedShape == null || actualShape == null) {
+                return false;
+            }
+            if (expectedShape.equals(actualShape)) {
+                continue;
+            }
+            final List<String> composedShape =
+                    composedShapes.get(new MethodKey(owner, entry.getKey(), entry.getValue()));
+            if (composedShape == null || !composedShape.equals(actualShape)) {
                 return false;
             }
         }
@@ -456,6 +569,8 @@ public final class AnimationBakingTransformer implements ClassFileTransformer {
                 ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
         return maxLocal[0];
     }
+
+    private record MethodKey(String owner, String name, String descriptor) {}
 
     private record RewriteResult(byte[] bytes, int sites) {}
 

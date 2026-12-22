@@ -485,4 +485,8 @@ final class NativeOptimizationPolicy {
         dev.turboism.adapter.cubism.optimization.physicsviewer.PhysicsViewerBridge.setConfiguredDefault(enabled);
         return enabled;
     }
+
+    static boolean animationBakingEnabled(final HookEnvironment environment) {
+        return requested(environment, OptimizationCatalog.ANIMATION_BAKING);
+    }
 }

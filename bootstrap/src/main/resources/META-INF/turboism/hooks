@@ -31,7 +31,6 @@ dev.turboism.bootstrap.TriangulationSpatialIndexHookContributor
 dev.turboism.bootstrap.MeshEditAccelerationHookContributor
 dev.turboism.bootstrap.AtlasTileBboxHookContributor
 dev.turboism.bootstrap.AtlasCacheReuseHookContributor
-dev.turboism.bootstrap.AnimationBakingHookContributor
 dev.turboism.bootstrap.ModelOpenAccelerationHookContributor
 dev.turboism.bootstrap.RuntimeExportAccelerationHookContributor
 # Mesh interpolation and shader uniform installed in the hand-wired agent's
@@ -153,6 +152,11 @@ dev.turboism.bootstrap.ControlAppearanceHookContributor
 @verified-edit-drag-responsiveness
 # Animation evaluation context pooling, indexed child traversal, formatting caches, and Graph Editor viewport culling.
 @verified-animation-acceleration
+# Must register after @verified-edit-drag-responsiveness and @verified-animation-acceleration:
+# shares GLJPanelWrapper$c.display, HeaderRowEditPanel.paint_exe, GraphEditor.paint_exe, and
+# CMvTrack_Group_Instance.updateTrackInstance_testImpl_forFA. Upstream transforms validate official
+# host shapes first, and animation baking admits either official or composed upstream shapes.
+@verified-animation-baking
 # Zero-allocation physics pendulum evaluation preserving exact IEEE-754 float order.
 @verified-physics-acceleration
 # Physics Settings window: OpenGL render-rate cap and attribute-panel repaint gate.

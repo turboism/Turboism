@@ -193,6 +193,23 @@ public record AnimationBakingTarget(
         return Set.copyOf(targetClasses);
     }
 
+    /**
+     * Returns the immutable ordered list of internal class names rewritten by
+     * {@link AnimationBakingTransformer}.
+     *
+     * @return rewritten host owners for this Cubism version
+     */
+    public List<String> rewrittenOwners() {
+        return List.of(
+                APP_CTRL_COMMANDS_OWNER,
+                SCENE_INSTANCE_OWNER,
+                TRACK_GROUP_INSTANCE_OWNER,
+                TRACK_MODEL_INSTANCE_OWNER,
+                HEADER_ROW_EDIT_PANEL_OWNER,
+                GRAPH_EDITOR_OWNER,
+                VIEWPORT_DISPLAY_OWNER);
+    }
+
     private static Optional<AnimationBakingTarget> resolveForVersion(
             final HostArtifactDigest artifact, final String version) {
         final List<String> classes = TARGET_CLASSES.get(version);
