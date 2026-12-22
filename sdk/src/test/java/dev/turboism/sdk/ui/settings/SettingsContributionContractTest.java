@@ -88,4 +88,54 @@ class SettingsContributionContractTest {
                 IllegalArgumentException.class,
                 () -> new SettingsLink("Run", URI.create("file:///tmp/runtime"), "Unavailable"));
     }
+
+    @Test
+    void passwordControlValidatesInputsAndSupportsOptionalClearLabel() {
+        final String[] stored = {"********"};
+        final SettingsBinding<String> binding = SettingsBinding.of(() -> stored[0], value -> stored[0] = value);
+        final SettingsControl.Password withClear =
+                new SettingsControl.Password("webdav.password", "Password", 28, binding, "Clear");
+        final SettingsControl.Password withoutClear =
+                new SettingsControl.Password("webdav.password", "Password", 28, binding);
+
+        assertEquals("Clear", withClear.clearLabel().orElseThrow());
+        assertTrue(withoutClear.clearLabel().isEmpty());
+        withClear.binding().write("");
+        assertEquals("", stored[0]);
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new SettingsControl.Password("webdav.password", "Password", 0, binding));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new SettingsControl.Password("webdav.password", "Password", 28, binding, "   "));
+    }
+
+    @Test
+    void actionControlValidatesInputsAndStartsAsyncAction() {
+        final SettingsControl.Action action = new SettingsControl.Action(
+                "webdav.test-connection", "Test WebDAV connection", () -> new SettingsActionHandle() {
+                    @Override
+                    public SettingsActionProgress progress() {
+                        return SettingsActionProgress.indeterminate("Testing...");
+                    }
+
+                    @Override
+                    public java.util.concurrent.CompletionStage<SettingsActionResult> completion() {
+                        return java.util.concurrent.CompletableFuture.completedFuture(
+                                SettingsActionResult.succeeded("Test WebDAV connection", "Connected."));
+                    }
+
+                    @Override
+                    public boolean cancel() {
+                        return false;
+                    }
+                });
+
+        assertEquals("webdav.test-connection", action.id());
+        assertEquals("Test WebDAV connection", action.label());
+        assertEquals("Testing...", action.action().start().progress().message());
+        assertThrows(
+                IllegalArgumentException.class, () -> new SettingsControl.Action("bad id!", "Test", action.action()));
+        assertThrows(NullPointerException.class, () -> new SettingsControl.Action("webdav.test", "Test", null));
+    }
 }

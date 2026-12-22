@@ -3,13 +3,16 @@ package dev.turboism.sdk.ui.settings;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 /** Toolkit-neutral controls supported by the shared Turboism settings window. */
 public sealed interface SettingsControl
         permits SettingsControl.Choice,
                 SettingsControl.Toggle,
                 SettingsControl.Text,
+                SettingsControl.Password,
                 SettingsControl.FilePath,
+                SettingsControl.Action,
                 SettingsControl.Note {
 
     /** Returns the control's stable identifier within its tab. */
@@ -105,6 +108,52 @@ public sealed interface SettingsControl
         }
     }
 
+    /**
+     * Masked secret input control bound to a {@code String} value; {@code columns} sizes the field
+     * and an optional {@code clearLabel} renders an inline clear button that writes an empty value
+     * on Apply/OK.
+     */
+    record Password(
+            String id,
+            String label,
+            int columns,
+            SettingsBinding<String> binding,
+            SettingsChangeValidator<String> validator,
+            Optional<String> clearLabel)
+            implements SettingsControl {
+        public Password {
+            id = SettingsContracts.requireId(id);
+            label = SettingsContracts.requireText(label, "label", SettingsContracts.MAX_LABEL_LENGTH);
+            if (columns < 1 || columns > SettingsContracts.MAX_COLUMNS) {
+                throw new IllegalArgumentException("columns must be between 1 and " + SettingsContracts.MAX_COLUMNS);
+            }
+            binding = Objects.requireNonNull(binding, "binding");
+            validator = Objects.requireNonNull(validator, "validator");
+            clearLabel = Objects.requireNonNull(clearLabel, "clearLabel")
+                    .map(text -> SettingsContracts.requireText(text, "clearLabel", SettingsContracts.MAX_LABEL_LENGTH));
+        }
+
+        public Password(final String id, final String label, final int columns, final SettingsBinding<String> binding) {
+            this(id, label, columns, binding, SettingsChangeValidator.acceptAll(), Optional.empty());
+        }
+
+        public Password(
+                final String id,
+                final String label,
+                final int columns,
+                final SettingsBinding<String> binding,
+                final String clearLabel) {
+            this(
+                    id,
+                    label,
+                    columns,
+                    binding,
+                    SettingsChangeValidator.acceptAll(),
+                    Optional.of(SettingsContracts.requireText(
+                            clearLabel, "clearLabel", SettingsContracts.MAX_LABEL_LENGTH)));
+        }
+    }
+
     /** Editable path with an explicit browse action; the renderer saves only on Apply/OK. */
     record FilePath(
             String id,
@@ -123,6 +172,15 @@ public sealed interface SettingsControl
             binding = Objects.requireNonNull(binding, "binding");
             browseLabel = SettingsContracts.requireText(browseLabel, "browseLabel", SettingsContracts.MAX_LABEL_LENGTH);
             browse = Objects.requireNonNull(browse, "browse");
+        }
+    }
+
+    /** Inline button control that starts an explicit asynchronous {@link SettingsAction}. */
+    record Action(String id, String label, SettingsAction action) implements SettingsControl {
+        public Action {
+            id = SettingsContracts.requireId(id);
+            label = SettingsContracts.requireText(label, "label", SettingsContracts.MAX_LABEL_LENGTH);
+            action = Objects.requireNonNull(action, "action");
         }
     }
 
