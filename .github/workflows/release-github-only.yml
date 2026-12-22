@@ -57,7 +57,8 @@ jobs:
     permissions:
       contents: write
       actions: read
-      # Only the framework feed admission step uses OIDC; the value never leaves this job.
+      attestations: write
+      # Used by framework feed admission and GitHub Artifact Attestations.
       id-token: write
     steps:
       - name: Check out trusted publisher tooling
@@ -378,3 +379,13 @@ jobs:
             const result = await withdrawCandidate({id: process.env.ADMITTED_ID, token: token.value});
             console.log("feed withdrawal", JSON.stringify(result));
           '
+
+      - name: Attest published release assets
+        if: startsWith(steps.source.outputs.artifact_name, 'turboism-release-candidate-')
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
+        with:
+          subject-path: |
+            build/github-release-fallback/candidate/windows-installer/dist/TurboismInstaller-*.exe
+            build/github-release-fallback/candidate/windows-installer/dist/turboism-*.zip
+            build/github-release-fallback/candidate/windows-installer/dist/turboism-sdk-*.jar
+            build/github-release-fallback/candidate/windows-installer/dist/turboism-event-processor-*.jar

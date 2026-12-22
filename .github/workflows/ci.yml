@@ -65,7 +65,7 @@ jobs:
       - name: Install pinned lint and architecture tools
         run: |
           python3 -m pip install 'PyYAML==6.0.3' 'ruff==0.16.9'
-          npm install --global '@ast-grep/cli'
+          npm install --global '@ast-grep/cli@0.51.4'
 
       - name: Verify the CI coverage contract
         run: python3 scripts/test/test_ci_coverage.py
