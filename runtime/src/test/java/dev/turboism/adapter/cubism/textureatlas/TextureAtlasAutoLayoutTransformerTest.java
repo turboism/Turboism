@@ -194,7 +194,7 @@ class TextureAtlasAutoLayoutTransformerTest {
     }
 
     @Test
-    void explicitDalsooNeverFallsBackWhenIngressIsMissingDeclinesOrThrows() throws Exception {
+    void anyExplicitPluginAlgorithmNeverFallsBackWhenIngressIsMissingDeclinesOrThrows() throws Exception {
         final String key = "test.texture-atlas.no-native-fallback";
         final String selectionKey = TextureAtlasAutoLayoutDialogContributor.ALGORITHM_KEY;
         final String previous = System.getProperty(selectionKey);
@@ -207,23 +207,25 @@ class TextureAtlasAutoLayoutTransformerTest {
         final var instance = type.getConstructor().newInstance();
         final AtomicReference<Predicate<Object>> callback = new AtomicReference<>();
         try {
-            System.setProperty(selectionKey, "dalsoo");
-            assertFalse((Boolean) missingType.getMethod("a", Object.class).invoke(missingInstance, new Object()));
-            assertEquals(0, missingType.getField("nativeCalls").getInt(null));
-            System.getProperties().put(key, (Predicate<Object>) receiver -> {
-                final Predicate<Object> delegate = callback.get();
-                return delegate != null && delegate.test(receiver);
-            });
-            callback.set(receiver -> false);
-            assertFalse((Boolean) type.getMethod("a", Object.class).invoke(instance, new Object()));
-            callback.set(receiver -> {
-                throw new IllegalStateException("failed");
-            });
-            assertFalse((Boolean) type.getMethod("a", Object.class).invoke(instance, new Object()));
-            assertEquals(0, type.getField("nativeCalls").getInt(null));
-            callback.set(receiver -> true);
-            assertTrue((Boolean) type.getMethod("a", Object.class).invoke(instance, new Object()));
-            assertEquals(0, type.getField("nativeCalls").getInt(null));
+            for (final String algorithm : java.util.List.of("dalsoo", "bitmask-nesting", "maxrects")) {
+                System.setProperty(selectionKey, algorithm);
+                assertFalse((Boolean) missingType.getMethod("a", Object.class).invoke(missingInstance, new Object()));
+                assertEquals(0, missingType.getField("nativeCalls").getInt(null));
+                System.getProperties().put(key, (Predicate<Object>) receiver -> {
+                    final Predicate<Object> delegate = callback.get();
+                    return delegate != null && delegate.test(receiver);
+                });
+                callback.set(receiver -> false);
+                assertFalse((Boolean) type.getMethod("a", Object.class).invoke(instance, new Object()));
+                callback.set(receiver -> {
+                    throw new IllegalStateException("failed");
+                });
+                assertFalse((Boolean) type.getMethod("a", Object.class).invoke(instance, new Object()));
+                assertEquals(0, type.getField("nativeCalls").getInt(null));
+                callback.set(receiver -> true);
+                assertTrue((Boolean) type.getMethod("a", Object.class).invoke(instance, new Object()));
+                assertEquals(0, type.getField("nativeCalls").getInt(null));
+            }
             System.setProperty(selectionKey, "native");
             callback.set(null);
             assertFalse((Boolean) type.getMethod("a", Object.class).invoke(instance, new Object()));

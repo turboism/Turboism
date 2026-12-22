@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.textureatlas;
 
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasOutline;
+import java.awt.Shape;
 import java.awt.geom.Path2D;
 import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
@@ -35,6 +36,37 @@ final class TextureAtlasModelImageOutline {
         } catch (ReflectiveOperationException | RuntimeException unavailable) {
             return null;
         }
+    }
+
+    /** Converts extracted outline rings into closed AWT shapes for geometric union. */
+    static List<Shape> toShapes(TextureAtlasOutline outline) {
+        var shapes = new ArrayList<Shape>(outline.rings().size());
+        for (double[][] ring : outline.rings()) {
+            var path = new Path2D.Double();
+            path.moveTo(ring[0][0], ring[0][1]);
+            for (int i = 1; i < ring.length; i++) path.lineTo(ring[i][0], ring[i][1]);
+            path.closePath();
+            shapes.add(path);
+        }
+        return shapes;
+    }
+
+    /** Computes the tight axis-aligned bounding box of all outline rings. */
+    static Rectangle2D boundsOf(TextureAtlasOutline outline) {
+        double minX = Double.POSITIVE_INFINITY;
+        double minY = Double.POSITIVE_INFINITY;
+        double maxX = Double.NEGATIVE_INFINITY;
+        double maxY = Double.NEGATIVE_INFINITY;
+        for (double[][] ring : outline.rings()) {
+            for (double[] point : ring) {
+                minX = Math.min(minX, point[0]);
+                minY = Math.min(minY, point[1]);
+                maxX = Math.max(maxX, point[0]);
+                maxY = Math.max(maxY, point[1]);
+            }
+        }
+        if (!Double.isFinite(minX) || maxX <= minX || maxY <= minY) return null;
+        return new Rectangle2D.Double(minX, minY, maxX - minX, maxY - minY);
     }
 
     /** Whole occupied cells bound contour complexity without discarding faint edges or isolated pixels. */

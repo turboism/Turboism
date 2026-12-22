@@ -179,6 +179,9 @@ public final class TextureAtlasAutoLayoutDialogContributor {
         }
         algorithmCombo.setSelectedIndex(initialIndex);
         algorithmCombo.setToolTipText(bundle.getString("dialog.algorithm.tooltip"));
+        if (current.algorithmId() != null) {
+            System.getProperties().put(ALGORITHM_KEY, current.algorithmId());
+        }
 
         final TextureAtlasRotationMode[] rotations = TextureAtlasRotationMode.values();
         final String[] rotationLabels = new String[rotations.length];

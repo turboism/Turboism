@@ -125,11 +125,11 @@ public final class TextureAtlasAutoLayoutTransformer implements ClassFileTransfo
                             visitInsn(Opcodes.POP);
                             visitLabel(nativePath);
                             emitScaleLockVeto();
-                            // An explicit Dalsoo choice must never silently run native packing,
-                            // including missing/failed ingress. The coordinator has restored any
-                            // failed plugin session; report failure without claiming it was applied.
+                            // Any explicit non-native algorithm choice must never silently run native
+                            // packing, including missing/failed ingress or rejected plans. The coordinator
+                            // has restored any failed plugin session; report failure without claiming apply.
                             final Label nativeAllowed = new Label();
-                            visitLdcInsn("dalsoo");
+                            final Label nativeAllowedPop = new Label();
                             visitLdcInsn(TextureAtlasAutoLayoutDialogContributor.ALGORITHM_KEY);
                             visitMethodInsn(
                                     Opcodes.INVOKESTATIC,
@@ -137,15 +137,23 @@ public final class TextureAtlasAutoLayoutTransformer implements ClassFileTransfo
                                     "getProperty",
                                     "(Ljava/lang/String;)Ljava/lang/String;",
                                     false);
+                            visitInsn(Opcodes.DUP);
+                            visitJumpInsn(Opcodes.IFNULL, nativeAllowedPop);
+                            visitInsn(Opcodes.DUP);
+                            visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/String", "isEmpty", "()Z", false);
+                            visitJumpInsn(Opcodes.IFNE, nativeAllowedPop);
+                            visitLdcInsn(TextureAtlasAutoLayoutDialogContributor.ALGO_NATIVE);
                             visitMethodInsn(
                                     Opcodes.INVOKEVIRTUAL,
                                     "java/lang/String",
                                     "equals",
                                     "(Ljava/lang/Object;)Z",
                                     false);
-                            visitJumpInsn(Opcodes.IFEQ, nativeAllowed);
+                            visitJumpInsn(Opcodes.IFNE, nativeAllowed);
                             visitInsn(Opcodes.ICONST_0);
                             super.visitInsn(Opcodes.IRETURN);
+                            visitLabel(nativeAllowedPop);
+                            visitInsn(Opcodes.POP);
                             visitLabel(nativeAllowed);
                             if (!nativeBodyEntryKey.isEmpty()) {
                                 emitObserver(nativeBodyEntryKey);

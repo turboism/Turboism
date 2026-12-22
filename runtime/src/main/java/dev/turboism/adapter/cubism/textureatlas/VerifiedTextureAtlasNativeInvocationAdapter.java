@@ -115,6 +115,9 @@ final class VerifiedTextureAtlasNativeInvocationAdapter {
         final LinkedHashMap<String, Object> byId = new LinkedHashMap<>();
         final IdentityHashMap<Object, Object> originalTransforms = new IdentityHashMap<>();
         final LinkedHashMap<String, SourceRect> sourceRects = new LinkedHashMap<>();
+        final IdentityHashMap<Object, int[]> imageSizes = new IdentityHashMap<>();
+        final IdentityHashMap<Object, Optional<TextureAtlasOutlineExtractor.Extraction>> imageOutlines =
+                new IdentityHashMap<>();
         int index = 0;
         for (Object item : nativeItems) {
             // Native wrapper.c() is per-item packing scale q, not the old atlas/LayerRef scale.
@@ -131,7 +134,14 @@ final class VerifiedTextureAtlasNativeInvocationAdapter {
             if (!Double.isFinite(itemScale) || itemScale != 1D) {
                 throw new IllegalArgumentException("Unsupported native per-item packing scale (q): " + itemScale);
             }
-            final SourceRect rect = sourceRect(resolver, item, modelImage);
+            final int fullWidth = roundedUp(resolver.invoke(ITEM_WIDTH, item));
+            final int fullHeight = roundedUp(resolver.invoke(ITEM_HEIGHT, item));
+            imageSizes.put(item, new int[] {fullWidth, fullHeight});
+            final Object editLayer = resolver.invoke(ITEM_EDIT_LAYER, item);
+            final Optional<TextureAtlasOutlineExtractor.Extraction> imageOutline =
+                    Optional.ofNullable(TextureAtlasModelImageOutline.read(resolver, editLayer, fullWidth, fullHeight));
+            imageOutlines.put(item, imageOutline);
+            final SourceRect rect = sourceRect(resolver, item, modelImage, fullWidth, fullHeight, imageOutline);
             final String id = ITEM_ID_PREFIX + index++;
             byId.put(id, item);
             originalTransforms.put(item, copyTransform(resolver.readField(ITEM_CURRENT_TRANSFORM, item)));
@@ -160,6 +170,8 @@ final class VerifiedTextureAtlasNativeInvocationAdapter {
                 allowRotation,
                 byId,
                 sourceRects,
+                imageSizes,
+                imageOutlines,
                 overflow,
                 List.copyOf(overflow),
                 originalTransforms,
@@ -174,6 +186,7 @@ final class VerifiedTextureAtlasNativeInvocationAdapter {
     static final class Session {
         private final VerifiedMemberResolver resolver;
         private final Object data;
+        private final boolean modelImage;
         private final int width;
         private final int height;
         private final int margin;
@@ -194,9 +207,14 @@ final class VerifiedTextureAtlasNativeInvocationAdapter {
         private final IdentityHashMap<Object, java.util.List<java.awt.Shape>> drawShapesByItem =
                 new IdentityHashMap<>();
         private final IdentityHashMap<Object, Object> imageLayers = new IdentityHashMap<>();
-        private final IdentityHashMap<Object, Optional<TextureAtlasOutlineExtractor.Extraction>> imageOutlines =
-                new IdentityHashMap<>();
-        private static final String IMAGE_ALPHA = "imageAlpha";
+        private final IdentityHashMap<Object, int[]> imageSizes;
+        private final IdentityHashMap<Object, Optional<TextureAtlasOutlineExtractor.Extraction>> imageOutlines;
+        private final IdentityHashMap<Object, Optional<CombinedOutline>> combinedOutlines = new IdentityHashMap<>();
+        private static final String DRAW_DATA_SHAPES_DIAG = "drawDataShapes";
+        private static final String IMAGE_ALPHA_DIAG = "imageAlpha";
+        private static final String MESH_AND_IMAGE_ALPHA_DIAG = "meshAndImageAlpha";
+        private static final String BOUNDS_FALLBACK_DIAG = "boundsFallback";
+        private static final String MIXED_DIAG = "mixed";
         private boolean mutated;
 
         Session(
@@ -210,6 +228,8 @@ final class VerifiedTextureAtlasNativeInvocationAdapter {
                 final boolean allowRotation,
                 final LinkedHashMap<String, Object> byId,
                 final Map<String, SourceRect> sourceRects,
+                final IdentityHashMap<Object, int[]> imageSizes,
+                final IdentityHashMap<Object, Optional<TextureAtlasOutlineExtractor.Extraction>> imageOutlines,
                 final List<Object> overflow,
                 final List<Object> originalOverflow,
                 final IdentityHashMap<Object, Object> originalTransforms,
@@ -219,6 +239,7 @@ final class VerifiedTextureAtlasNativeInvocationAdapter {
                 final Map<String, Double> lockedScales) {
             this.resolver = resolver;
             this.data = data;
+            this.modelImage = modelImage;
             this.width = width;
             this.height = height;
             this.margin = margin;
@@ -226,6 +247,8 @@ final class VerifiedTextureAtlasNativeInvocationAdapter {
             this.allowRotation = allowRotation;
             this.byId = byId;
             this.sourceRects = Map.copyOf(sourceRects);
+            this.imageSizes = imageSizes;
+            this.imageOutlines = imageOutlines;
             this.overflow = overflow;
             this.originalOverflow = originalOverflow;
             this.originalTransforms = originalTransforms;
@@ -242,16 +265,13 @@ final class VerifiedTextureAtlasNativeInvocationAdapter {
                 final Object ref = refsByLayer.get(editLayer);
                 if (ref == null) throw new IllegalArgumentException("Native item has no visual layer reference.");
                 layerByItem.put(item, ref);
-                if (modelImage) {
-                    imageLayers.put(item, editLayer);
-                } else {
-                    extractDrawShapes(editLayer, item);
-                }
+                imageLayers.put(item, editLayer);
+                extractDrawShapes(editLayer, item);
             }
             this.originalLayerTransforms = originalLayerTransforms;
         }
 
-        /** Mesh layouts can omit image pixels outside the drawable contours. */
+        /** Captures material-local mesh shapes so stretched meshes never escape the atlas outline. */
         private void extractDrawShapes(final Object editLayer, final Object item) {
             try {
                 final Object shapes = resolver.invoke(EDIT_LAYER_DRAW_DATA_SHAPES, editLayer);
@@ -290,33 +310,33 @@ final class VerifiedTextureAtlasNativeInvocationAdapter {
                     new TextureAtlasLayoutPlan(width, height, 1, List.of()));
         }
 
-        /** Planning and validation must use the same image contours within one invocation. */
+        /** Planning and validation must use the same combined mesh and image contours within one invocation. */
         PolygonSessionState polygonState() {
             final List<dev.turboism.sdk.cubism.textureatlas.TextureAtlasPolygonItem> items = new ArrayList<>();
             final List<dev.turboism.sdk.cubism.textureatlas.TextureAtlasPolygonPlacement> current = new ArrayList<>();
             boolean anyHolesFilled = false;
+            int meshOnlyCount = 0;
+            int imageOnlyCount = 0;
+            int bothCount = 0;
             for (Map.Entry<String, Object> entry : byId.entrySet()) {
                 final Object item = entry.getValue();
                 final SourceRect rect = sourceRects.get(entry.getKey());
                 final int itemWidth = roundedUp(rect.width());
                 final int itemHeight = roundedUp(rect.height());
-                final Object layer = imageLayers.get(item);
-                final TextureAtlasOutlineExtractor.Extraction extraction = layer == null
-                        ? TextureAtlasOutlineExtractor.extract(drawShapesByItem.get(item))
-                        : imageOutlines
-                                .computeIfAbsent(
-                                        item,
-                                        ignored -> Optional.ofNullable(TextureAtlasModelImageOutline.read(
-                                                resolver, layer, itemWidth, itemHeight)))
-                                .orElse(null);
+                final CombinedOutline combined = combinedOutlines
+                        .computeIfAbsent(item, this::extractCombinedOutline)
+                        .orElse(null);
                 final dev.turboism.sdk.cubism.textureatlas.TextureAtlasOutline outline;
                 final TextureAtlasOutlineSource source;
-                if (extraction != null) {
-                    outline = extraction.outline();
-                    source = layer == null
-                            ? TextureAtlasOutlineSource.DRAW_DATA_SHAPES
-                            : TextureAtlasOutlineSource.EXPLICIT;
-                    anyHolesFilled |= extraction.holesFilled();
+                if (combined != null) {
+                    outline = combined.extraction().outline();
+                    source = modelImage || !combined.hasMesh()
+                            ? TextureAtlasOutlineSource.EXPLICIT
+                            : TextureAtlasOutlineSource.DRAW_DATA_SHAPES;
+                    anyHolesFilled |= combined.extraction().holesFilled();
+                    if (combined.hasMesh() && combined.hasImage()) bothCount++;
+                    else if (combined.hasMesh()) meshOnlyCount++;
+                    else imageOnlyCount++;
                 } else {
                     outline = dev.turboism.sdk.cubism.textureatlas.TextureAtlasOutline.rect(itemWidth, itemHeight);
                     source = TextureAtlasOutlineSource.BOUNDS_FALLBACK;
@@ -344,14 +364,14 @@ final class VerifiedTextureAtlasNativeInvocationAdapter {
                 }
             }
             final java.util.Map<String, String> diagnostics = new java.util.LinkedHashMap<>();
-            final long shapeCount = items.stream()
-                    .filter(i -> i.outlineSource() != TextureAtlasOutlineSource.BOUNDS_FALLBACK)
-                    .count();
-            diagnostics.put(
-                    "outlineSource",
-                    shapeCount == items.size()
-                            ? (imageLayers.isEmpty() ? "drawDataShapes" : IMAGE_ALPHA)
-                            : (shapeCount == 0 ? "boundsFallback" : "mixed"));
+            final int total = items.size();
+            final String outlineDiag;
+            if (bothCount == total) outlineDiag = MESH_AND_IMAGE_ALPHA_DIAG;
+            else if (meshOnlyCount == total) outlineDiag = DRAW_DATA_SHAPES_DIAG;
+            else if (imageOnlyCount == total) outlineDiag = IMAGE_ALPHA_DIAG;
+            else if (bothCount + meshOnlyCount + imageOnlyCount == 0) outlineDiag = BOUNDS_FALLBACK_DIAG;
+            else outlineDiag = MIXED_DIAG;
+            diagnostics.put("outlineSource", outlineDiag);
             if (anyHolesFilled) {
                 diagnostics.put("holesFilled", "true");
             }
@@ -381,6 +401,36 @@ final class VerifiedTextureAtlasNativeInvocationAdapter {
                             dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutQuality.BALANCED),
                     items,
                     currentPlan);
+        }
+
+        private Optional<CombinedOutline> extractCombinedOutline(final Object item) {
+            final List<java.awt.Shape> meshShapes = drawShapesByItem.get(item);
+            final boolean hasMeshShapes = meshShapes != null && !meshShapes.isEmpty();
+            final TextureAtlasOutlineExtractor.Extraction imageExtraction = imageOutlines
+                    .computeIfAbsent(item, ignored -> {
+                        final Object layer = imageLayers.get(item);
+                        final int[] size = imageSizes.get(item);
+                        if (layer == null || size == null) return Optional.empty();
+                        return Optional.ofNullable(
+                                TextureAtlasModelImageOutline.read(resolver, layer, size[0], size[1]));
+                    })
+                    .orElse(null);
+            if (!hasMeshShapes && imageExtraction == null) return Optional.empty();
+            if (!hasMeshShapes) return Optional.of(new CombinedOutline(imageExtraction, false, true));
+            if (imageExtraction == null) {
+                final var meshOnly = TextureAtlasOutlineExtractor.extract(meshShapes);
+                return meshOnly == null ? Optional.empty() : Optional.of(new CombinedOutline(meshOnly, true, false));
+            }
+            final var combined = new ArrayList<java.awt.Shape>(
+                    meshShapes.size() + imageExtraction.outline().rings().size());
+            combined.addAll(meshShapes);
+            combined.addAll(TextureAtlasModelImageOutline.toShapes(imageExtraction.outline()));
+            final var merged = TextureAtlasOutlineExtractor.extract(combined);
+            if (merged == null) return Optional.of(new CombinedOutline(imageExtraction, false, true));
+            final var result = merged.holesFilled() == (merged.holesFilled() || imageExtraction.holesFilled())
+                    ? merged
+                    : new TextureAtlasOutlineExtractor.Extraction(merged.outline(), true, merged.ringCount());
+            return Optional.of(new CombinedOutline(result, true, true));
         }
 
         private double planningScale() {
@@ -617,22 +667,62 @@ final class VerifiedTextureAtlasNativeInvocationAdapter {
         return true;
     }
 
-    private static SourceRect sourceRect(VerifiedMemberResolver resolver, Object item, boolean modelImage) {
+    private static SourceRect sourceRect(
+            VerifiedMemberResolver resolver,
+            Object item,
+            boolean modelImage,
+            int fullWidth,
+            int fullHeight,
+            Optional<TextureAtlasOutlineExtractor.Extraction> imageOutline) {
         if (modelImage) {
-            // ITEM_MODEL_RECT returns CRect, not GRectF. Do not invoke GRectF getters on it.
-            return new SourceRect(
-                    0,
-                    0,
-                    number(resolver.invoke(ITEM_WIDTH, item)).doubleValue(),
-                    number(resolver.invoke(ITEM_HEIGHT, item)).doubleValue());
+            // ITEM_MODEL_RECT returns CRect, not GRectF. Union readable mesh bounds so
+            // meshes overhanging the image never clip or overlap neighbors.
+            final SourceRect imageRect = new SourceRect(0, 0, fullWidth, fullHeight);
+            final SourceRect meshRect = readMeshRectSafely(resolver, item);
+            return meshRect == null ? imageRect : unionRect(imageRect, meshRect);
         }
         final Object rect = resolver.invoke(ITEM_RECT, item);
-        return new SourceRect(
+        final SourceRect meshRect = new SourceRect(
                 number(resolver.invoke(RECT_X, rect)).doubleValue(),
                 number(resolver.invoke(RECT_Y, rect)).doubleValue(),
                 number(resolver.invoke(RECT_WIDTH, rect)).doubleValue(),
                 number(resolver.invoke(RECT_HEIGHT, rect)).doubleValue());
+        final java.awt.geom.Rectangle2D pixelBounds = imageOutline
+                .map(extraction -> TextureAtlasModelImageOutline.boundsOf(extraction.outline()))
+                .orElse(null);
+        if (pixelBounds == null) return meshRect;
+        return unionRect(
+                meshRect,
+                new SourceRect(
+                        pixelBounds.getX(), pixelBounds.getY(), pixelBounds.getWidth(), pixelBounds.getHeight()));
     }
+
+    private static SourceRect readMeshRectSafely(VerifiedMemberResolver resolver, Object item) {
+        try {
+            final Object rect = resolver.invoke(ITEM_RECT, item);
+            if (rect == null) return null;
+            final double x = number(resolver.invoke(RECT_X, rect)).doubleValue();
+            final double y = number(resolver.invoke(RECT_Y, rect)).doubleValue();
+            final double w = number(resolver.invoke(RECT_WIDTH, rect)).doubleValue();
+            final double h = number(resolver.invoke(RECT_HEIGHT, rect)).doubleValue();
+            if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(w) || !Double.isFinite(h)) return null;
+            if (w <= 0 || h <= 0) return null;
+            return new SourceRect(x, y, w, h);
+        } catch (RuntimeException unavailable) {
+            return null;
+        }
+    }
+
+    private static SourceRect unionRect(SourceRect left, SourceRect right) {
+        final double minX = Math.min(left.x(), right.x());
+        final double minY = Math.min(left.y(), right.y());
+        final double maxX = Math.max(left.x() + left.width(), right.x() + right.width());
+        final double maxY = Math.max(left.y() + left.height(), right.y() + right.height());
+        return new SourceRect(minX, minY, maxX - minX, maxY - minY);
+    }
+
+    private record CombinedOutline(
+            TextureAtlasOutlineExtractor.Extraction extraction, boolean hasMesh, boolean hasImage) {}
 
     private record SourceRect(double x, double y, double width, double height) {
         SourceRect {
