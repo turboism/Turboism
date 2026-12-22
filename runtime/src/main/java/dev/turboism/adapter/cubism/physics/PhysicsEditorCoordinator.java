@@ -203,23 +203,6 @@ public final class PhysicsEditorCoordinator implements PhysicsEditorService, Aut
         }
     }
 
-    /**
-     * Accepted for compatibility and ignored.
-     *
-     * <p>The recording state machine belongs to the plugin that drives it; the runtime no longer
-     * keeps a recorder per preview. See {@link PhysicsEditorService#gifCommand} for the
-     * replacement.</p>
-     *
-     * @param command the ignored command
-     * @deprecated the plugin records through
-     *     {@link dev.turboism.sdk.cubism.preview.PreviewFrameService}
-     */
-    @Override
-    @Deprecated(forRemoval = true)
-    public void gifCommand(final GifCommand command) {
-        Objects.requireNonNull(command, "command");
-    }
-
     @Override
     public void close() {
         final List<Controller> stale;

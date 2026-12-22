@@ -66,9 +66,6 @@ import java.util.concurrent.atomic.AtomicLong;
  * independent.</p>
  */
 public final class ParameterLockPlugin implements CubismPlugin {
-    @Deprecated(forRemoval = true)
-    public static final String TOOLBAR_TOGGLE_ID = "parameter-lock.toolbar.toggle";
-
     private static final long POLL_INTERVAL_MS = 250L;
     private static final long PRELOAD_BOUNDED_WAIT_MS = 50L;
     private static final int WORKER_CORE_POOL_SIZE = 1;
