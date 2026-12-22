@@ -47,14 +47,36 @@ public final class MocExportIndexAccelerator {
     private static final ThreadLocal<WeakIdentityMap<List<?>, IndexedGuidList>> GUID_INDEX_CACHE =
             ThreadLocal.withInitial(WeakIdentityMap::new);
     private static final ThreadLocal<Integer> BUFFER_CAPACITY_DEPTH = ThreadLocal.withInitial(() -> 0);
+    private static final ThreadLocal<Integer> CACHE_SCOPE_DEPTH = ThreadLocal.withInitial(() -> 0);
 
     private MocExportIndexAccelerator() {}
+
+    /**
+     * Marks entry into a scoped export or cloner lookup section so per-thread caches clear on exit.
+     */
+    public static void enterExportCacheScope() {
+        CACHE_SCOPE_DEPTH.set(CACHE_SCOPE_DEPTH.get() + 1);
+    }
+
+    /**
+     * Releases the active export cache scope and clears per-thread lookup caches when depth reaches zero.
+     */
+    public static void exitExportCacheScope() {
+        final int next = Math.max(0, CACHE_SCOPE_DEPTH.get() - 1);
+        if (next == 0) {
+            CACHE_SCOPE_DEPTH.remove();
+            clearLookupCaches();
+        } else {
+            CACHE_SCOPE_DEPTH.set(next);
+        }
+    }
 
     /**
      * Marks entry into a MOC3 serialization section so {@code util.c.b} pre-sizes its stream.
      */
     public static void enterMocBufferScope() {
         BUFFER_CAPACITY_DEPTH.set(BUFFER_CAPACITY_DEPTH.get() + 1);
+        enterExportCacheScope();
     }
 
     /**
@@ -64,13 +86,17 @@ public final class MocExportIndexAccelerator {
         final int next = Math.max(0, BUFFER_CAPACITY_DEPTH.get() - 1);
         if (next == 0) {
             BUFFER_CAPACITY_DEPTH.remove();
-            LIST_INDEX_CACHE.remove();
-            INTERN_CACHE.remove();
-            ART_MESH_CACHE.remove();
-            GUID_INDEX_CACHE.remove();
         } else {
             BUFFER_CAPACITY_DEPTH.set(next);
         }
+        exitExportCacheScope();
+    }
+
+    private static void clearLookupCaches() {
+        LIST_INDEX_CACHE.remove();
+        INTERN_CACHE.remove();
+        ART_MESH_CACHE.remove();
+        GUID_INDEX_CACHE.remove();
     }
 
     /**
@@ -169,14 +195,31 @@ public final class MocExportIndexAccelerator {
         final WeakIdentityMap<List<?>, IndexedGuidList> cache = GUID_INDEX_CACHE.get();
         IndexedGuidList indexed = cache.get(list);
         if (indexed == null || indexed.size != size || indexed.first != first || indexed.last != last) {
-            indexed = new IndexedGuidList(size, first, last);
-            for (int i = 0; i < size; i++) {
-                indexed.map.putIfAbsent(invokeGetGuid(list.get(i)), i);
-            }
-            cache.put(list, indexed);
+            indexed = rebuildIndexedGuidList(list, size, first, last, cache);
         }
-        final Integer found = indexed.map.get(targetGuid);
+        Integer found = indexed.map.get(targetGuid);
+        if (found != null) {
+            if (found < size && Objects.equals(invokeGetGuid(list.get(found)), targetGuid)) {
+                return found;
+            }
+            indexed = rebuildIndexedGuidList(list, size, first, last, cache);
+            found = indexed.map.get(targetGuid);
+        }
         return found != null ? found : NOT_FOUND;
+    }
+
+    private static IndexedGuidList rebuildIndexedGuidList(
+            final List<?> list,
+            final int size,
+            final Object first,
+            final Object last,
+            final WeakIdentityMap<List<?>, IndexedGuidList> cache) {
+        final IndexedGuidList indexed = new IndexedGuidList(size, first, last);
+        for (int i = 0; i < size; i++) {
+            indexed.map.putIfAbsent(invokeGetGuid(list.get(i)), i);
+        }
+        cache.put(list, indexed);
+        return indexed;
     }
 
     private static List<?> readDrawableSources(final Object modelSource) {
@@ -259,18 +302,43 @@ public final class MocExportIndexAccelerator {
         if (size < MIN_INDEXED_SIZE) {
             return list.indexOf(target);
         }
+        final Object first = list.get(0);
         final WeakIdentityMap<List<?>, IndexedList> cache = LIST_INDEX_CACHE.get();
         IndexedList indexed = cache.get(list);
-        if (indexed == null || indexed.indexedCount > size) {
-            indexed = new IndexedList(Math.max(INITIAL_INDEX_CAPACITY, size));
-            cache.put(list, indexed);
+        if (indexed == null
+                || indexed.indexedCount > size
+                || indexed.first != first
+                || indexed.last != list.get(indexed.indexedCount - 1)) {
+            indexed = rebuildIndexedList(list, size, first, cache);
+        } else if (indexed.indexedCount < size) {
+            for (int i = indexed.indexedCount; i < size; i++) {
+                indexed.map.putIfAbsent(list.get(i), i);
+            }
+            indexed.indexedCount = size;
+            indexed.last = list.get(size - 1);
         }
-        for (int i = indexed.indexedCount; i < size; i++) {
+        Integer found = indexed.map.get(target);
+        if (found != null) {
+            if (found < size && Objects.equals(list.get(found), target)) {
+                return found;
+            }
+            indexed = rebuildIndexedList(list, size, first, cache);
+            found = indexed.map.get(target);
+        }
+        return found != null ? found : -1;
+    }
+
+    private static IndexedList rebuildIndexedList(
+            final List<?> list, final int size, final Object first, final WeakIdentityMap<List<?>, IndexedList> cache) {
+        final IndexedList indexed = new IndexedList(Math.max(INITIAL_INDEX_CAPACITY, size));
+        for (int i = 0; i < size; i++) {
             indexed.map.putIfAbsent(list.get(i), i);
         }
         indexed.indexedCount = size;
-        final Integer found = indexed.map.get(target);
-        return found != null ? found : -1;
+        indexed.first = first;
+        indexed.last = list.get(size - 1);
+        cache.put(list, indexed);
+        return indexed;
     }
 
     /**
@@ -307,23 +375,53 @@ public final class MocExportIndexAccelerator {
         }
         final WeakIdentityMap<Collection<?>, InternedCollection> cache = INTERN_CACHE.get();
         InternedCollection interned = cache.get(collection);
-        if (interned == null || interned.indexedCount != size) {
-            if (interned == null || interned.indexedCount > size) {
-                interned = new InternedCollection(Math.max(INITIAL_INDEX_CAPACITY, size));
-                cache.put(collection, interned);
-                for (final Object existing : collection) {
-                    interned.map.putIfAbsent(existing, existing);
-                }
-            } else if (collection instanceof List<?> asList) {
+        if (collection instanceof List<?> asList) {
+            final Object first = asList.get(0);
+            if (interned == null
+                    || interned.indices == null
+                    || interned.indexedCount > size
+                    || interned.first != first
+                    || interned.last != asList.get(interned.indexedCount - 1)) {
+                interned = rebuildInternedList(asList, size, first, cache);
+            } else if (interned.indexedCount < size) {
                 for (int i = interned.indexedCount; i < size; i++) {
-                    final Object existing = asList.get(i);
-                    interned.map.putIfAbsent(existing, existing);
+                    interned.indices.putIfAbsent(asList.get(i), i);
                 }
+                interned.indexedCount = size;
+                interned.last = asList.get(size - 1);
+            }
+            Integer found = interned.indices.get(candidate);
+            if (found != null) {
+                if (found < size) {
+                    final Object actual = asList.get(found);
+                    if (Objects.equals(actual, candidate)) {
+                        return (T) actual;
+                    }
+                }
+                interned = rebuildInternedList(asList, size, first, cache);
+                found = interned.indices.get(candidate);
+                if (found != null) {
+                    return (T) asList.get(found);
+                }
+            }
+            collection.add(candidate);
+            final int newSize = asList.size();
+            if (newSize > size) {
+                interned.indices.putIfAbsent(candidate, newSize - 1);
+                interned.indexedCount = newSize;
+                interned.last = asList.get(newSize - 1);
+            }
+            return candidate;
+        }
+        if (interned == null || interned.map == null || interned.indexedCount != size) {
+            if (interned == null || interned.map == null || interned.indexedCount > size) {
+                interned = InternedCollection.forCollection(Math.max(INITIAL_INDEX_CAPACITY, size));
+                cache.put(collection, interned);
             } else {
                 interned.map.clear();
-                for (final Object existing : collection) {
-                    interned.map.putIfAbsent(existing, existing);
-                }
+            }
+            for (final Object existing : collection) {
+                interned.map.putIfAbsent(existing, existing);
             }
             interned.indexedCount = size;
         }
@@ -337,9 +435,27 @@ public final class MocExportIndexAccelerator {
         return candidate;
     }
 
+    private static InternedCollection rebuildInternedList(
+            final List<?> list,
+            final int size,
+            final Object first,
+            final WeakIdentityMap<Collection<?>, InternedCollection> cache) {
+        final InternedCollection interned = InternedCollection.forList(Math.max(INITIAL_INDEX_CAPACITY, size));
+        for (int i = 0; i < size; i++) {
+            interned.indices.putIfAbsent(list.get(i), i);
+        }
+        interned.indexedCount = size;
+        interned.first = first;
+        interned.last = list.get(size - 1);
+        cache.put(list, interned);
+        return interned;
+    }
+
     private static final class IndexedList {
         private final Map<Object, Integer> map;
         private int indexedCount;
+        private Object first;
+        private Object last;
 
         IndexedList(final int expectedSize) {
             this.map = new HashMap<>(expectedSize * 4 / 3 + 1);
@@ -348,10 +464,22 @@ public final class MocExportIndexAccelerator {
 
     private static final class InternedCollection {
         private final Map<Object, Object> map;
+        private final Map<Object, Integer> indices;
         private int indexedCount;
+        private Object first;
+        private Object last;
 
-        InternedCollection(final int expectedSize) {
-            this.map = new HashMap<>(expectedSize * 4 / 3 + 1);
+        private InternedCollection(final Map<Object, Object> map, final Map<Object, Integer> indices) {
+            this.map = map;
+            this.indices = indices;
+        }
+
+        static InternedCollection forCollection(final int expectedSize) {
+            return new InternedCollection(new HashMap<>(expectedSize * 4 / 3 + 1), null);
+        }
+
+        static InternedCollection forList(final int expectedSize) {
+            return new InternedCollection(null, new HashMap<>(expectedSize * 4 / 3 + 1));
         }
     }
 

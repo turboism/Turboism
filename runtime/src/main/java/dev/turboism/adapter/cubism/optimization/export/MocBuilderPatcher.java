@@ -3,6 +3,8 @@ package dev.turboism.adapter.cubism.optimization.export;
 import static org.objectweb.asm.Opcodes.*;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import java.util.HashSet;
+import java.util.Set;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -60,6 +62,11 @@ final class MocBuilderPatcher {
     private static final String DESC_WRITE_LIST_FAST = "(Ljava/io/ByteArrayOutputStream;ZLjava/util/List;)I";
     private static final String DESC_TO_BYTE_LIST = "(Ljava/io/ByteArrayOutputStream;)Ljava/util/List;";
     private static final String DESC_NEW_OUTPUT_STREAM = "()Ljava/io/ByteArrayOutputStream;";
+    private static final String DESC_VOID = "()V";
+    private static final String METHOD_ENTER_MOC_BUFFER_SCOPE = "enterMocBufferScope";
+    private static final String METHOD_EXIT_MOC_BUFFER_SCOPE = "exitMocBufferScope";
+    private static final String METHOD_ENTER_EXPORT_CACHE_SCOPE = "enterExportCacheScope";
+    private static final String METHOD_EXIT_EXPORT_CACHE_SCOPE = "exitExportCacheScope";
     private static final int MAX_EXPORTER_SIMPLE_NAME_LENGTH = 4;
     private static final int MAP_FOREACH_PROBE_WINDOW = 12;
 
@@ -522,8 +529,9 @@ final class MocBuilderPatcher {
         private boolean hasExportFormatMethod;
         private boolean usesUtilByteStreamInListMethod;
         private String mocTopMethodDesc;
-        private String mocTopArgInternal;
         private boolean alreadyScopedMoc;
+        private boolean alreadyScopedCloner;
+        private final Set<String> clonerRewrittenMethods = new HashSet<>();
         private boolean hasKeyformBinding;
         private boolean hasKeyformMorph;
         private boolean hasBlendConstraint;
@@ -573,6 +581,10 @@ final class MocBuilderPatcher {
                     && hasAnchorString;
         }
 
+        boolean isClonerRewrittenMethod(final String name, final String desc) {
+            return clonerRewrittenMethods.contains(name + desc);
+        }
+
         TableKind tableKind() {
             if (className.contains("$") || !hasArrayListField) {
                 return TableKind.NONE;
@@ -611,6 +623,8 @@ final class MocBuilderPatcher {
                     && Type.getArgumentTypes(desc)[0].getSort() == Type.OBJECT;
             final boolean isAssertMethod = OptimizationHostNames.IS_ASSERT_METHOD.equals(name) && "()V".equals(desc);
             final boolean scanLinear = !"<clinit>".equals(name) && !isAssertMethod;
+            final boolean isNonConstructorMethod =
+                    !"<clinit>".equals(name) && !"<init>".equals(name) && (access & (ACC_ABSTRACT | ACC_NATIVE)) == 0;
             if (isAssertMethod) {
                 hasAssertDMethod = true;
             }
@@ -627,6 +641,7 @@ final class MocBuilderPatcher {
                 private int verifiedStepsRemaining;
                 private boolean callsByteStream;
                 private boolean callsHelper;
+                private boolean methodHasClonerRewrite;
 
                 private void stepProbe() {
                     if (verifiedMapAloadOrdinal >= 0) {
@@ -719,6 +734,9 @@ final class MocBuilderPatcher {
                     }
                     if (HELPER_INTERNAL.equals(owner)) {
                         callsHelper = true;
+                        if (METHOD_ENTER_EXPORT_CACHE_SCOPE.equals(mName) && DESC_VOID.equals(mDesc)) {
+                            alreadyScopedCloner = true;
+                        }
                     }
                     if (owner.endsWith("/KeyformBindingSource") || mDesc.contains("/KeyformBindingSource;")) {
                         hasKeyformBinding = true;
@@ -732,12 +750,14 @@ final class MocBuilderPatcher {
                     }
                     if (scanLinear && isLinearScanCall(opcode, owner, mName, mDesc)) {
                         hasLinearScanCall = true;
+                        methodHasClonerRewrite = true;
                     }
                     if (isToByteArrayCall(opcode, owner, mName, mDesc)) {
                         hasToByteArrayCall = true;
                     }
                     if (!"<clinit>".equals(name) && isGetAllArtMeshesCall(opcode, owner, mName, mDesc)) {
                         hasGetAllArtMeshesCall = true;
+                        methodHasClonerRewrite = true;
                     }
                     super.visitMethodInsn(opcode, owner, mName, mDesc, itf);
                 }
@@ -783,11 +803,14 @@ final class MocBuilderPatcher {
                     super.visitEnd();
                     if (inlineProbe != null && inlineProbe.matchCount() > 0) {
                         hasInlineIndexOfLoop = true;
+                        methodHasClonerRewrite = true;
+                    }
+                    if (isNonConstructorMethod && methodHasClonerRewrite) {
+                        clonerRewrittenMethods.add(name + desc);
                     }
                     if (isCandidateMocMethod && callsByteStream) {
                         usesUtilByteStreamInListMethod = true;
                         mocTopMethodDesc = desc;
-                        mocTopArgInternal = Type.getArgumentTypes(desc)[0].getInternalName();
                         alreadyScopedMoc = callsHelper;
                     }
                 }
@@ -816,7 +839,14 @@ final class MocBuilderPatcher {
                     && !scan.alreadyScopedMoc
                     && OptimizationHostNames.MOC_TOP_SERIALIZER_METHOD_A.equals(name)
                     && scan.mocTopMethodDesc.equals(desc)) {
-                mv = new MocBufferScopeVisitor(mv, className, scan.mocTopArgInternal);
+                mv = new MocBufferScopeVisitor(mv, METHOD_ENTER_MOC_BUFFER_SCOPE, METHOD_EXIT_MOC_BUFFER_SCOPE);
+            }
+            final boolean isNonConstructorClonerMethod = scan.isClonerWithLinearScans()
+                    && !"<clinit>".equals(name)
+                    && !"<init>".equals(name)
+                    && (access & (ACC_ABSTRACT | ACC_NATIVE)) == 0;
+            if (isNonConstructorClonerMethod && !scan.alreadyScopedCloner && scan.isClonerRewrittenMethod(name, desc)) {
+                mv = new MocBufferScopeVisitor(mv, METHOD_ENTER_EXPORT_CACHE_SCOPE, METHOD_EXIT_EXPORT_CACHE_SCOPE);
             }
             final TableKind kind = scan.tableKind();
             final boolean isAssertMethod = OptimizationHostNames.IS_ASSERT_METHOD.equals(name) && "()V".equals(desc);
@@ -882,31 +912,31 @@ final class MocBuilderPatcher {
     }
 
     private static final class MocBufferScopeVisitor extends MethodVisitor {
-        private final String ownerInternal;
-        private final String argInternal;
+        private final String enterMethod;
+        private final String exitMethod;
         private final Label tryStart = new Label();
         private final Label tryEnd = new Label();
         private final Label catchHandler = new Label();
         private boolean codeVisited;
 
-        MocBufferScopeVisitor(final MethodVisitor delegate, final String ownerInternal, final String argInternal) {
+        MocBufferScopeVisitor(final MethodVisitor delegate, final String enterMethod, final String exitMethod) {
             super(ASM9, delegate);
-            this.ownerInternal = ownerInternal;
-            this.argInternal = argInternal;
+            this.enterMethod = enterMethod;
+            this.exitMethod = exitMethod;
         }
 
         @Override
         public void visitCode() {
             super.visitCode();
             codeVisited = true;
-            super.visitMethodInsn(INVOKESTATIC, HELPER_INTERNAL, "enterMocBufferScope", "()V", false);
+            super.visitMethodInsn(INVOKESTATIC, HELPER_INTERNAL, enterMethod, DESC_VOID, false);
             super.visitLabel(tryStart);
         }
 
         @Override
         public void visitInsn(final int opcode) {
-            if (opcode == ARETURN) {
-                super.visitMethodInsn(INVOKESTATIC, HELPER_INTERNAL, "exitMocBufferScope", "()V", false);
+            if (isReturnOpcode(opcode)) {
+                super.visitMethodInsn(INVOKESTATIC, HELPER_INTERNAL, exitMethod, DESC_VOID, false);
             }
             super.visitInsn(opcode);
         }
@@ -917,11 +947,20 @@ final class MocBuilderPatcher {
                 super.visitLabel(tryEnd);
                 super.visitLabel(catchHandler);
                 super.visitFrame(F_NEW, 0, new Object[0], 1, new Object[] {THROWABLE_INTERNAL});
-                super.visitMethodInsn(INVOKESTATIC, HELPER_INTERNAL, "exitMocBufferScope", "()V", false);
+                super.visitMethodInsn(INVOKESTATIC, HELPER_INTERNAL, exitMethod, DESC_VOID, false);
                 super.visitInsn(ATHROW);
                 super.visitTryCatchBlock(tryStart, tryEnd, catchHandler, null);
             }
             super.visitMaxs(maxStack, maxLocals);
+        }
+
+        private static boolean isReturnOpcode(final int opcode) {
+            return opcode == RETURN
+                    || opcode == IRETURN
+                    || opcode == LRETURN
+                    || opcode == FRETURN
+                    || opcode == DRETURN
+                    || opcode == ARETURN;
         }
     }
 
