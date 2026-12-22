@@ -353,10 +353,12 @@ class TextureAtlasNativeInvocationCoordinatorTest {
     }
 
     @Test
-    void polygonLayoutSeparatesImageAlphaFromMeshContoursAndFallsBackForEmptyImages() {
+    void polygonLayoutUnionsMeshContoursAndImageAlphaAndFallsBackWhenBothEmpty() {
         final Fixture fixture = new Fixture();
         final int contourInset = 1;
         final int contourExtent = 3;
+        final int overhangTop = -6;
+        final int overhangHeight = 22;
         fixture.first
                 .layer
                 .shapes()
@@ -365,14 +367,17 @@ class TextureAtlasNativeInvocationCoordinatorTest {
         coordinator.connect(resolver());
         final var service = service(new TextureAtlasLayoutCoordinator(), coordinator);
         final List<TextureAtlasPolygonItem> items = new ArrayList<>();
+        final List<dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutItem> rectItems = new ArrayList<>();
         final var capture = coordinator.ingress(() -> {
             items.add(service.currentPolygon().orElseThrow().items().get(0));
+            rectItems.add(service.current().orElseThrow().items().get(0));
             return false;
         });
 
+        // Mesh-only with transparent image uses drawDataShapes.
         capture.test(fixture.receiver);
-        fixture.receiver.b.modelImage = true;
-        capture.test(fixture.receiver);
+
+        // Symmetrical/extra visible pixels outside the mesh are included even in mesh mode.
         final BufferedImage pixels = fixture.first.layer.pixels();
         final int faintPixel = 0x01000000;
         final int edge = pixels.getWidth() - 1;
@@ -382,29 +387,60 @@ class TextureAtlasNativeInvocationCoordinatorTest {
         pixels.setRGB(edge, bottom - 1, faintPixel);
         capture.test(fixture.receiver);
 
+        // Stretched mesh overhanging the image is included even in modelImage mode.
+        fixture.receiver.b.modelImage = true;
+        fixture.first.layer.shapes().clear();
+        fixture.first
+                .layer
+                .shapes()
+                .add(new Rectangle2D.Double(contourInset, overhangTop, contourExtent, overhangHeight));
+        fixture.first.rect = new Rect(contourInset, overhangTop, contourExtent, overhangHeight);
+        capture.test(fixture.receiver);
+
+        // Empty mesh and transparent image fall back to full image bounds.
+        fixture.first.layer.shapes().clear();
+        fixture.first.rect = new Rect(0, 0, fixture.first.fullWidth, fixture.first.fullHeight);
+        pixels.setRGB(edge, bottom, 0);
+        pixels.setRGB(edge - 1, bottom, 0);
+        pixels.setRGB(edge, bottom - 1, 0);
+        capture.test(fixture.receiver);
+
         assertEquals(TextureAtlasOutlineSource.DRAW_DATA_SHAPES, items.get(0).outlineSource());
+
+        final var meshAndPixels = items.get(1);
+        assertEquals(TextureAtlasOutlineSource.DRAW_DATA_SHAPES, meshAndPixels.outlineSource());
+        assertEquals(2, meshAndPixels.outline().rings().size());
         assertEquals(
-                TextureAtlasOutline.rect(fixture.first.fullWidth, fixture.first.fullHeight),
-                items.get(1).outline());
-        final var image = items.get(2);
-        assertEquals(TextureAtlasOutlineSource.EXPLICIT, image.outlineSource());
-        assertEquals(pixels.getWidth(), image.width());
-        assertEquals(pixels.getHeight(), image.height());
-        final var ring = image.outline().rings().get(0);
-        final int cornersOfL = 6;
-        assertEquals(cornersOfL, ring.length);
-        assertEquals(
-                edge - 1,
-                java.util.Arrays.stream(ring)
+                edge + 1,
+                meshAndPixels.outline().rings().stream()
+                        .flatMap(java.util.Arrays::stream)
                         .mapToDouble(point -> point[0])
-                        .min()
+                        .max()
                         .orElseThrow());
         assertEquals(
                 bottom + 1,
-                java.util.Arrays.stream(ring)
+                meshAndPixels.outline().rings().stream()
+                        .flatMap(java.util.Arrays::stream)
                         .mapToDouble(point -> point[1])
                         .max()
                         .orElseThrow());
+        assertTrue(rectItems.get(1).width() >= edge + 1 - fixture.first.rect.x);
+
+        final var overhangingMesh = items.get(2);
+        assertEquals(TextureAtlasOutlineSource.EXPLICIT, overhangingMesh.outlineSource());
+        assertEquals(
+                overhangTop,
+                overhangingMesh.outline().rings().stream()
+                        .flatMap(java.util.Arrays::stream)
+                        .mapToDouble(point -> point[1])
+                        .min()
+                        .orElseThrow());
+        assertEquals(overhangHeight, rectItems.get(2).height());
+
+        final var emptyFallback = items.get(3);
+        assertEquals(TextureAtlasOutlineSource.BOUNDS_FALLBACK, emptyFallback.outlineSource());
+        assertEquals(
+                TextureAtlasOutline.rect(fixture.first.fullWidth, fixture.first.fullHeight), emptyFallback.outline());
     }
 
     @Test

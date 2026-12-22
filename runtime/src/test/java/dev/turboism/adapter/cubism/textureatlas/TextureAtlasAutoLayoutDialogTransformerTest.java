@@ -182,6 +182,9 @@ class TextureAtlasAutoLayoutDialogTransformerTest {
             assertEquals(1, combo.getSelectedIndex());
             assertEquals("MaxRects-BSSF", combo.getItemAt(combo.getSelectedIndex()));
             assertEquals(3, combo.getItemCount());
+            assertEquals(
+                    TextureAtlasAutoLayoutDialogContributor.ALGO_MAXRECTS,
+                    System.getProperty(TextureAtlasAutoLayoutDialogContributor.ALGORITHM_KEY));
 
             combo.setSelectedIndex(0);
             // The synthetic native entry selects the "native" id through the runtime
