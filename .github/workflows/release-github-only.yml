@@ -98,7 +98,10 @@ jobs:
         uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809
         with:
           path: ${{ runner.temp }}/remote-hygiene-boundary.json
-          key: remote-hygiene-boundary-v1-${{ hashFiles('release-tools/scripts/check_remote_hygiene.py') }}
+          key: remote-hygiene-boundary-v1-${{ hashFiles('release-tools/scripts/check_remote_hygiene.py') }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            remote-hygiene-boundary-v1-${{ hashFiles('release-tools/scripts/check_remote_hygiene.py') }}-${{ github.sha }}-
+            remote-hygiene-boundary-v1-${{ hashFiles('release-tools/scripts/check_remote_hygiene.py') }}-
 
       - name: Check complete public history hygiene
         run: python3 release-tools/scripts/check_remote_hygiene.py -C release-source --all --boundary-file "$RUNNER_TEMP/remote-hygiene-boundary.json"

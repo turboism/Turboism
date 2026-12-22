@@ -1,11 +1,13 @@
 # Minimum ordinary CI gate. Expensive host and release integration checks remain
 # in their dedicated workflows and completed-commit verification paths.
 #
-# Pull requests run `:buildSrc:test` plus the fast `devCheck` gate in one single-use
-# Gradle invocation under an isolated Xvfb display. Pushes to `main` execute the
-# full `devCheck` + `checkCompletedCommit` closure (all module tests, packaged
-# integration, Javadoc, formatting and tooling selftests). This workflow never
-# publishes, never allocates a product build number and never launches a real host.
+# Pull requests run `:buildSrc:test` plus the fast `devCheck` gate (including
+# `@all-module-spotless`) and the `:test` tasks for every affected subproject
+# (falling back to `@all-module-tests` on shared build/SDK/core changes) under
+# an isolated Xvfb display. Pushes to `main` execute the full `devCheck` +
+# `checkCompletedCommit` closure (all module tests, packaged integration,
+# Javadoc, formatting and tooling selftests). This workflow never publishes,
+# never allocates a product build number and never launches a real host.
 
 name: CI
 
@@ -19,12 +21,13 @@ permissions:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   dev-check:
     name: devCheck
     runs-on: ubuntu-22.04
+    timeout-minutes: 60
     env:
       ORG_GRADLE_PROJECT_runtimeTestForks: '2'
     steps:
@@ -32,6 +35,7 @@ jobs:
         uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a
         with:
           ref: ${{ github.sha }}
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Set up Java 17
@@ -73,6 +77,21 @@ jobs:
       - name: Run fast development gate on pull requests
         if: github.event_name == 'pull_request'
         run: xvfb-run -a -s '-screen 0 1920x1080x24' ./gradlew --no-daemon :buildSrc:test devCheck --console=plain
+
+      - name: Run affected module tests on pull requests
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          SELECTED="$(python3 scripts/select_affected_tests.py --base "$BASE_SHA")"
+          if [ -z "$SELECTED" ]; then
+            echo "No affected module test tasks to run."
+            exit 0
+          fi
+          mapfile -t TASKS <<< "$SELECTED"
+          echo "Running affected module tests (${#TASKS[@]}): ${TASKS[*]}"
+          xvfb-run -a -s '-screen 0 1920x1080x24' ./gradlew --no-daemon "${TASKS[@]}" --console=plain
 
       - name: Install image optimizer for completed-commit verification
         if: github.event_name == 'push'

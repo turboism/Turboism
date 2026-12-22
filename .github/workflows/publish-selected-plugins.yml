@@ -39,6 +39,7 @@ permissions:
 jobs:
   build-plugin-candidate:
     runs-on: ubuntu-22.04
+    timeout-minutes: 45
     env:
       PLUGIN_PROJECT: ${{ inputs.project }}
     steps:
@@ -53,7 +54,10 @@ jobs:
         uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809
         with:
           path: ${{ runner.temp }}/remote-hygiene-boundary.json
-          key: remote-hygiene-boundary-v1-${{ hashFiles('scripts/check_remote_hygiene.py') }}
+          key: remote-hygiene-boundary-v1-${{ hashFiles('scripts/check_remote_hygiene.py') }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            remote-hygiene-boundary-v1-${{ hashFiles('scripts/check_remote_hygiene.py') }}-${{ github.sha }}-
+            remote-hygiene-boundary-v1-${{ hashFiles('scripts/check_remote_hygiene.py') }}-
 
       - name: Check complete public history hygiene
         run: python3 scripts/check_remote_hygiene.py --all --boundary-file "$RUNNER_TEMP/remote-hygiene-boundary.json"

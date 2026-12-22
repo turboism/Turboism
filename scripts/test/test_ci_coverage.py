@@ -268,6 +268,19 @@ BUILDSRC_TEST_TASK = ':buildSrc:test'
 PR_EVENT_CONDITION = "github.event_name == 'pull_request'"
 MAIN_PUSH_EVENT_CONDITION = "github.event_name == 'push'"
 NON_PR_EVENT_CONDITION = "github.event_name != 'pull_request'"
+PR_CONCURRENCY_CANCEL = "${{ github.event_name == 'pull_request' }}"
+AFFECTED_TEST_SELECTOR = 'scripts/select_affected_tests.py'
+MAIN_SAFE_CONCURRENCY_WORKFLOWS = (
+    'ci.yml',
+    'remote-hygiene.yml',
+    'unified-channel-checks.yml',
+)
+HISTORY_BOUNDARY_WORKFLOWS = (
+    ('remote-hygiene.yml', "hashFiles('scripts/check_remote_hygiene.py')"),
+    ('release.yml', "hashFiles('scripts/check_remote_hygiene.py')"),
+    ('publish-selected-plugins.yml', "hashFiles('scripts/check_remote_hygiene.py')"),
+    ('release-github-only.yml', "hashFiles('release-tools/scripts/check_remote_hygiene.py')"),
+)
 CI_EVENT_PARTITIONS = frozenset({PR_EVENT_CONDITION, MAIN_PUSH_EVENT_CONDITION})
 FORBIDDEN_BROAD_CHANNEL_PATHS = frozenset({'release-notes/**', 'runtime/**', 'scripts/test/**'})
 PACKAGING_GATE = 'checkReleasePackaging'
@@ -401,9 +414,24 @@ def check_workflow(root: Path, gates: dict[str, set[str]]) -> None:
                 if step.get('if') == PR_EVENT_CONDITION and './gradlew' in step.get('run', '')]
     main_steps = [step for job in workflow['jobs'].values() for step in job.get('steps', [])
                   if step.get('if') == MAIN_PUSH_EVENT_CONDITION and './gradlew' in step.get('run', '')]
-    assert len(pr_steps) == 1 and PR_FAST_GATE in pr_steps[0]['run'] and BUILDSRC_TEST_TASK in pr_steps[0]['run'] \
-        and 'checkCompletedCommit' not in pr_steps[0]['run'], \
-        'PR CI must run only :buildSrc:test and devCheck in one invocation'
+    pr_fast_steps = [step for step in pr_steps
+                     if PR_FAST_GATE in step['run'] and BUILDSRC_TEST_TASK in step['run']]
+    pr_affected_steps = [step for step in pr_steps if AFFECTED_TEST_SELECTOR in step['run']]
+    assert len(pr_fast_steps) == 1 and 'checkCompletedCommit' not in pr_fast_steps[0]['run'], \
+        'PR CI must run :buildSrc:test and devCheck in one invocation'
+    assert len(pr_affected_steps) == 1 and 'checkCompletedCommit' not in pr_affected_steps[0]['run'], \
+        'PR CI must run affected-module tests via scripts/select_affected_tests.py'
+    assert len(pr_steps) == 2, 'PR CI must have exactly the fast devCheck and affected-module Gradle steps'
+    affected_step = pr_affected_steps[0]
+    assert 'github.event.pull_request.base.sha' in str(affected_step.get('env', {})) \
+        or 'github.event.pull_request.base.sha' in affected_step['run'], \
+        'PR affected-module step must diff against github.event.pull_request.base.sha'
+    assert any(
+        step.get('uses', '').startswith('actions/checkout@')
+        and (step.get('with') or {}).get('fetch-depth') == 0
+        for job in workflow['jobs'].values()
+        for step in job.get('steps', [])
+    ), 'CI checkout must set fetch-depth: 0 so PR base commits are reachable for affected-module diffing'
     assert len(main_steps) == 1 and all(t in main_steps[0]['run'] for t in (*ORDINARY_GATES, BUILDSRC_TEST_TASK)), \
         'main push CI must run :buildSrc:test, devCheck and checkCompletedCommit in one invocation'
     guard_runs = [step for job in workflow['jobs'].values() for step in job.get('steps', [])
@@ -437,6 +465,8 @@ def check_workflow(root: Path, gates: dict[str, set[str]]) -> None:
         forbidden = sorted(event_paths & FORBIDDEN_BROAD_CHANNEL_PATHS)
         assert not forbidden, f'unified {event} paths must stay scoped to channel/release inputs: {forbidden}'
     check_channel_topology(unified)
+    check_main_concurrency(root)
+    check_job_timeouts(root)
     check_history_gate(root)
     release_workflow = workflow_document(root, 'release.yml')
     check_windows_release_gate(release_workflow)
@@ -536,6 +566,30 @@ def check_channel_topology(document: dict) -> None:
         assert marker in package_runs, f'channel packaging lost real artifact verification: {marker}'
 
 
+def check_main_concurrency(root: Path) -> None:
+    """PR-and-main workflows must cancel superseded PR runs only, never main pushes."""
+    for name in MAIN_SAFE_CONCURRENCY_WORKFLOWS:
+        document = workflow_document(root, name)
+        concurrency = document.get('concurrency') or {}
+        assert concurrency.get('cancel-in-progress') == PR_CONCURRENCY_CANCEL, (
+            f'{name} must set concurrency.cancel-in-progress to {PR_CONCURRENCY_CANCEL!r} '
+            f'so main push builds queue instead of cancelling; got {concurrency.get("cancel-in-progress")!r}')
+
+
+def check_job_timeouts(root: Path) -> None:
+    """Every runner job across .github/workflows/ must declare an explicit timeout-minutes."""
+    missing: list[str] = []
+    for path in sorted((root / '.github/workflows').glob('*.yml')):
+        document = yaml.safe_load(path.read_text(encoding='utf-8'))
+        for job_name, job in (document.get('jobs') or {}).items():
+            if 'runs-on' not in job:
+                continue
+            timeout = job.get('timeout-minutes')
+            if isinstance(timeout, bool) or not isinstance(timeout, int) or timeout <= 0:
+                missing.append(f'{path.name}:{job_name} (timeout-minutes={timeout!r})')
+    assert not missing, 'runner jobs missing explicit positive timeout-minutes: ' + ', '.join(missing)
+
+
 def check_history_gate(root: Path) -> None:
     """The required history gate scans reachable history and rotates its boundary cache."""
     document = workflow_document(root, 'remote-hygiene.yml')
@@ -546,8 +600,7 @@ def check_history_gate(root: Path) -> None:
     job = next(iter(document['jobs'].values()))
     assert job.get('name') == 'scan reachable history', 'the required history check name must stay'
     assert 'scripts/check_remote_hygiene.py --all' in job_runs(job), 'the history gate must scan reachable history'
-    fingerprint = "hashFiles('scripts/check_remote_hygiene.py')"
-    for name in ('remote-hygiene.yml', 'release.yml'):
+    for name, fingerprint in HISTORY_BOUNDARY_WORKFLOWS:
         steps = [step for job in workflow_document(root, name)['jobs'].values()
                  for step in job.get('steps', [])]
         assert any('--boundary-file' in step.get('run', '') for step in steps), \
@@ -555,8 +608,9 @@ def check_history_gate(root: Path) -> None:
         cache = next(step for step in steps
                      if 'remote-hygiene-boundary.json' in str((step.get('with') or {}).get('path', '')))
         key, restore = str(cache['with']['key']), str(cache['with'].get('restore-keys', ''))
-        assert fingerprint in key and 'github.run_id' in key, \
-            f'{name} boundary cache key must rotate per run (immutable cache keys)'
+        for token in (fingerprint, 'github.sha', 'github.run_id', 'github.run_attempt'):
+            assert token in key, (
+                f'{name} boundary cache key must include {token} to rotate per commit and run')
         assert fingerprint in restore, f'{name} boundary cache must restore by the rules fingerprint'
 
 
@@ -682,6 +736,8 @@ def check_gates(bodies: dict[str, list[str]], manifest: Manifest,
     assert 'checkHostToolingSelfTest' not in reachable(graph, {'devCheck'}), \
         'host tooling belongs to completed commits'
     assert '@all-module-tests' in covered, 'all module tests must run on completed commits'
+    assert '@all-module-spotless' in reachable(graph, {'devCheck'}), \
+        'spotless formatting must run in devCheck on every pull request'
     assert ':runtime:updateUiRegressionTest' in reachable(graph, {'devCheck'}), \
         'update and UI regressions must run before merge'
     assert 'checkLocalizedChangelogs' in covered, \
@@ -1063,6 +1119,40 @@ def self_test() -> None:
             ('./gradlew --no-daemon checkReleasePackaging -PinstallerVersion=${VERSION}',
              'release gate must set -PturboismRelease=true')):
         rejected([{'run': broken}], expected, PACKAGING_GATE, release_flags=True)
+
+    self_test_affected_selector()
+
+
+def self_test_affected_selector() -> None:
+    """Verify deterministic PR affected-module test selection and shared-input fallbacks."""
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
+    from scripts import select_affected_tests
+
+    settings_text = (ROOT / 'settings.gradle.kts').read_text(encoding='utf-8')
+    dir_to_project = select_affected_tests.parse_subprojects(settings_text)
+    all_tasks = select_affected_tests.all_module_test_tasks(dir_to_project)
+    assert ':plugins:demo:test' in all_tasks and ':runtime:test' in all_tasks and ':core-contract:test' in all_tasks
+    assert select_affected_tests.select_test_tasks(
+        ['plugins/demo/src/main/java/Demo.java'], dir_to_project) == [':plugins:demo:test']
+    assert select_affected_tests.select_test_tasks(
+        ['plugins/demo/README.md', 'runtime/src/main/java/App.java'], dir_to_project,
+    ) == [':plugins:demo:test', ':runtime:test']
+    assert select_affected_tests.select_test_tasks(['docs/README.md'], dir_to_project) == []
+    for fallback_path in (
+        'build.gradle.kts',
+        'settings.gradle.kts',
+        'gradle.properties',
+        'gradlew',
+        'gradle/gates.txt',
+        'buildSrc/src/main/java/dev/turboism/gradle/internal/GateManifest.java',
+        'sdk/src/main/java/dev/turboism/sdk/Plugin.java',
+        'core/contract/src/main/java/dev/turboism/core/Contract.java',
+        'core/persistence/src/main/java/dev/turboism/core/Persistence.java',
+    ):
+        assert select_affected_tests.select_test_tasks([fallback_path], dir_to_project) == all_tasks, \
+            f'{fallback_path} must fall back to all module tests'
+    assert select_affected_tests.git_changed_paths(ROOT, '', 'HEAD') is None
 
 
 def contract(root: Path) -> None:
