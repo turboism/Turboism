@@ -3,7 +3,7 @@
   "schemaVersion": 3,
   "id": "dev.turboism.plugin.webdav",
   "name": "WebDAV Auto-Backup Sync Plugin",
-  "version": "0.68.6",
+  "version": "0.68.7",
   "description": "Uploads Cubism auto-backup artifacts to a WebDAV server.",
   "entrypoints": [
     "dev.turboism.plugin.webdavbackup.BackupPlugin"

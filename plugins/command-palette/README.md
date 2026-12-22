@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.command-palette
-version: 0.68.5
+version: 0.68.6
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Opens a Ctrl+K launcher over the Editor's supported menu commands and other plug
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.5` |
+| Version | `0.68.6` |
 | Plugin ID | `dev.turboism.plugin.command-palette` |
 | Category | `workflow` |
 | Tags | launcher, commands, shortcut |
@@ -32,6 +32,8 @@ Opens a Ctrl+K launcher over the Editor's supported menu commands and other plug
 
 - Opens a command palette with **Ctrl+K** (also available from **Turboism → Command Palette**).
 - Lists every Editor command the host currently admits plus every action other plugins register, ordered by display name. Action rows show the label the owning plugin supplied and dispatch back to that plugin.
+- Opens with a Recent section of up to eight previously run commands above the full catalog, persisted in plugin storage.
+- Shows a Clear Query action, a metadata footer, and a dismissible inline banner when a command or action fails.
 - Filters by subsequence as you type: the query matches both the display name and the stable identifier (for example `new.model` or `perf-stats.window.show`).
 - Highlights the matched characters in green inside each result row; all other text stays in the normal foreground.
 - Shows a gray inline completion hint for the top match; **Tab** accepts it.
@@ -78,7 +80,8 @@ Bundled with the official Turboism distribution. Select it in the installer or e
 | `turboism.ui.menu.contribute` | `application` | Adds the Command Palette entry to the Turboism top-level menu. |
 | `turboism.cubism.model.read` | `application` | Executes read-tier Editor commands chosen in the palette. |
 | `turboism.cubism.model.write` | `application` | Executes write-tier Editor commands chosen in the palette. |
-| `turboism.file.write` | `application` | Allows the SAVE Editor command to be launched from the palette. |
+| `turboism.file.read` | `application` | Loads recently executed commands from plugin storage. |
+| `turboism.file.write` | `application` | Allows the SAVE Editor command and persists recently executed commands in plugin storage. |
 | `turboism.network.fetch` | `application` | Allows the palette to launch Editor commands that open Live2D web pages. |
 | `turboism.process.run` | `application` | Allows the palette to launch Editor commands that open local folders. |
 
@@ -90,7 +93,7 @@ Makes no network connections. Commands that open Live2D web pages hand the addre
 
 ### Local data
 
-Does not persist data. The query and selection state live only while the palette window is open.
+Stores up to eight recently executed command identifiers in plugin storage (`recent-commands.txt`) under the plugin state directory. Clear the file or uninstall the plugin to remove this history.
 
 ### Telemetry
 
@@ -116,6 +119,11 @@ Plugin lifecycle and failure records can appear in Turboism's session log and Cu
 | A command or action does not run on Enter | Check the host log; the result status is logged when execution is denied or fails, and action invocations are audited with this plugin's identity. |
 
 ## Changelog
+
+### 0.68.6
+
+- Add categorized Recent and All Commands sections backed by persisted recent history.
+- Add the Clear Query action, metadata footer, and dismissible inline failure banner with theme-aware contrast.
 
 ### 0.68.5
 

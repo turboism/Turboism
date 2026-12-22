@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.webdav
-version: 0.68.6
+version: 0.68.7
 kind: feature
 status: preview
 delivery: store-candidate
@@ -9,7 +9,7 @@ category: workflow
 tags: backup, webdav, automation
 turboismApi: "[0.70.4,)"
 requiresCubism: true
-interface: none
+interface: swing
 ---
 
 # WebDAV Auto-Backup Sync Plugin
@@ -20,25 +20,26 @@ Uploads Cubism backup artifacts to a WebDAV endpoint configured by the user.
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.6` |
+| Version | `0.68.7` |
 | Plugin ID | `dev.turboism.plugin.webdav` |
 | Category | `workflow` |
 | Tags | backup, webdav, automation |
 | Requires Cubism | Yes |
-| Interface | `none` |
+| Interface | `swing` |
 | License | Project License |
 
 ## What it does
 
-- Contributes its endpoint controls to the shared **Plugin Settings** window; it adds no Turboism menu entry.
-- Can upload save-triggered or host auto-backup `.cmo3` artifacts with bounded retries.
-- Uses JDK `HttpClient`; credentials are never displayed in the settings window and stay out of diagnostics.
+- Opens a plugin-owned **WebDAV Backup** window from the Command Palette action for connection settings, masked credentials, inline connection tests, and recent sync activity.
+- Contributes a password-free settings note to the shared **Plugin Settings** window; the password is entered or cleared only in the WebDAV Backup window.
+- Can upload save-triggered or host auto-backup `.cmo3` artifacts with bounded retries and reports failures in the host status bar.
+- Uses JDK `HttpClient`; the stored password stays out of logs and diagnostics.
 
 ## Requirements and compatibility
 
 - **SDK API range:** `[0.70.4,)`.
 - **Cubism:** Requires Cubism. Turboism currently admits exact reviewed Editor artifacts `5.0.00` through `5.3.04`; this plugin exposes each host-facing feature only when its declared services and capabilities are available.
-- **Interface mode:** `none` (controls are rendered by the shared Plugin Settings window).
+- **Interface mode:** `swing` (plugin-owned WebDAV Backup window).
 - **Plugin dependencies:** None declared.
 
 <!-- compatibility:begin -->
@@ -56,10 +57,10 @@ This official plugin is bundled with Turboism and is available through **Plugin 
 
 ## How to use
 
-1. Open **Plugin Settings** and select the **WebDAV Backup** tab (the same page is reachable from the plugin's entry in **Plugin Management**).
-2. Enter the HTTP(S) endpoint, remote path, optional username and password, trigger mode, timeout, TLS, and retry settings. A stored password stays hidden behind a placeholder; type a new value to replace it.
-3. Enable synchronization and confirm with **OK**. Saving rebuilds the sync target immediately.
-4. Run the **Test WebDAV connection** command (for example from the command palette) to probe the saved endpoint; the result appears in a runtime dialog.
+1. Open the **WebDAV Backup** window from the Command Palette (`WebDAV Backup` action).
+2. Enter the HTTP(S) endpoint, remote path, optional username and password, trigger mode, timeout, TLS, and retry settings. The password field starts empty; leave it empty to keep the saved password, type a new value to replace it, or press **Clear** and save to remove it.
+3. Select **Test connection** to probe the entered settings inline; the result appears in the window.
+4. Select **Save Settings** to persist the changes; use the Recent Sync Activity list to retry failed uploads.
 
 ## Capabilities
 
@@ -73,9 +74,10 @@ No capabilities are declared in the plugin manifest.
 | `turboism.event.subscribe` | `application` | Subscribes to BackupCompletedEvent to upload new backup artifacts. |
 | `turboism.cubism.backup.observe` | `application` | Observes backup completion facts and reads runtime-issued artifact bytes through the permission-gated `BackupArtifactHandle` surface; temporary artifacts are discarded through the same handle. |
 | `turboism.config.plugin.write` | `application` | Persists the WebDAV endpoint settings edited in Plugin Settings through the backup/webdav.cfg typed keys. |
-| `turboism.action.register` | `application` | Registers the backup.webdav.test-connection command that probes the saved endpoint. |
+| `turboism.action.register` | `application` | Registers the backup.webdav.open-window and backup.webdav.test-connection commands. |
 | `turboism.ui.settings.contribute` | `application` | Contributes the WebDAV endpoint controls to the shared Plugin Settings window. |
 | `turboism.ui.dialog.contribute` | `application` | Reports the connection-test outcome through a runtime-rendered dialog. |
+| `turboism.ui.status.notify` | `application` | Alerts the user in the host status bar when a WebDAV backup or upload fails. |
 | `turboism.cubism.model.observe` | `application` | Observes model and animation save lifecycle to trigger save-triggered backups. |
 | `turboism.network.fetch` | `application` | Uploads backup artifacts to the user-configured WebDAV endpoint through the JDK HttpClient (MKCOL/PROPFIND/PUT/DELETE); redirects are never followed. |
 
@@ -87,7 +89,7 @@ Connects to the user-configured WebDAV HTTP(S) endpoint and uses `MKCOL`, `PROPF
 
 ### Local data
 
-Stores endpoint settings and credentials in plugin configuration at `backup/webdav.cfg`. The password is stored as plaintext — the config store has no credential vault — and relies on owner-only file permissions; Plugin Settings never render it (a placeholder stands in for the stored value) and it is redacted from logs and object rendering. The plugin reads eligible backup files in order to upload them.
+Stores endpoint settings and credentials in plugin configuration at `backup/webdav.cfg`. The password is stored as plaintext — the config store has no credential vault — and relies on owner-only file permissions; the shared Plugin Settings window does not expose a password control, the dedicated WebDAV Backup window masks the password field, and logs and object rendering redact it. The plugin reads eligible backup files in order to upload them.
 
 ### Telemetry
 
@@ -111,6 +113,12 @@ Plugin lifecycle and failure records can appear in Turboism's session log and Cu
 | Two WebDAV entries after an upgrade | The plugin was renamed to `plugins/webdav-backup.jar`; a managed upgrade deletes the stale pre-rename `backup.jar` by its embedded plugin id, and the old id `dev.turboism.plugin.backup` is refused by the runtime. Delete a leftover `backup.jar` manually only if the installer could not remove a locked file. |
 
 ## Changelog
+
+### 0.68.7
+
+- Add the plugin-owned WebDAV Backup window for connection settings, masked password entry, inline connection tests, recent sync activity, and retry of failed uploads.
+- Replace the placeholder password control in shared Plugin Settings with a password-free guidance note.
+- Report backup and upload failures in the host status bar.
 
 ### 0.68.6
 
