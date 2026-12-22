@@ -11,6 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferInt;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -117,6 +118,89 @@ final class ArchiveAndMocRuntimeParityTest {
         assertTrue(MocExportIndexAccelerator.currentBufferInitialCapacity() >= 1024 * 1024);
         MocExportIndexAccelerator.exitMocBufferScope();
         assertEquals(0, MocExportIndexAccelerator.currentBufferInitialCapacity());
+
+        // Export cache scope stays isolated from buffer pre-sizing and nests safely with buffer scope.
+        MocExportIndexAccelerator.enterExportCacheScope();
+        assertEquals(0, MocExportIndexAccelerator.currentBufferInitialCapacity());
+        MocExportIndexAccelerator.enterMocBufferScope();
+        assertTrue(MocExportIndexAccelerator.currentBufferInitialCapacity() >= 1024 * 1024);
+        MocExportIndexAccelerator.exitMocBufferScope();
+        assertEquals(0, MocExportIndexAccelerator.currentBufferInitialCapacity());
+        MocExportIndexAccelerator.exitExportCacheScope();
+        assertEquals(0, MocExportIndexAccelerator.currentBufferInitialCapacity());
+    }
+
+    @Test
+    void indexOfAndInternVerifyHitsAcrossInPlaceMutationsAtConstantSize() {
+        MocExportIndexAccelerator.enterExportCacheScope();
+        try {
+            final List<String> list = new ArrayList<>();
+            for (int i = 0; i < 24; i++) {
+                list.add("item-" + i);
+            }
+            assertEquals(5, MocExportIndexAccelerator.indexOf(list, "item-5"));
+
+            // In-place middle replacement at constant size.
+            list.set(5, "replaced-5");
+            assertEquals(-1, MocExportIndexAccelerator.indexOf(list, "item-5"));
+            assertEquals(5, MocExportIndexAccelerator.indexOf(list, "replaced-5"));
+
+            // In-place swap at constant size.
+            Collections.swap(list, 3, 12);
+            assertEquals(12, MocExportIndexAccelerator.indexOf(list, "item-3"));
+            assertEquals(3, MocExportIndexAccelerator.indexOf(list, "item-12"));
+
+            // Endpoint replacement at index 0.
+            list.set(0, "new-first");
+            assertEquals(-1, MocExportIndexAccelerator.indexOf(list, "item-0"));
+            assertEquals(0, MocExportIndexAccelerator.indexOf(list, "new-first"));
+
+            // Constant-size remove + add shifts elements and changes tail.
+            list.remove(8);
+            list.add("appended-tail");
+            assertEquals(-1, MocExportIndexAccelerator.indexOf(list, "item-8"));
+            assertEquals(8, MocExportIndexAccelerator.indexOf(list, "item-9"));
+            assertEquals(23, MocExportIndexAccelerator.indexOf(list, "appended-tail"));
+
+            // Duplicate element whose earlier occurrence is overwritten must resolve to the remaining occurrence.
+            final List<String> dupList = new ArrayList<>();
+            for (int i = 0; i < 24; i++) {
+                dupList.add(i == 2 || i == 15 ? "dup" : "u-" + i);
+            }
+            assertEquals(2, MocExportIndexAccelerator.indexOf(dupList, "dup"));
+            dupList.set(2, "not-dup");
+            assertEquals(15, MocExportIndexAccelerator.indexOf(dupList, "dup"));
+
+            // Intern verification under in-place set, swap, and remove+add at constant size.
+            final List<String> internList = new ArrayList<>();
+            for (int i = 0; i < 24; i++) {
+                internList.add("val-" + i);
+            }
+            assertSame(internList.get(5), MocExportIndexAccelerator.intern(internList, new String("val-5")));
+
+            final String replacedCanonical = new String("val-5");
+            internList.set(5, replacedCanonical);
+            assertSame(replacedCanonical, MocExportIndexAccelerator.intern(internList, new String("val-5")));
+
+            internList.set(6, "replaced-6");
+            final String freshVal6 = new String("val-6");
+            assertSame(freshVal6, MocExportIndexAccelerator.intern(internList, freshVal6));
+            assertEquals(25, internList.size());
+
+            Collections.swap(internList, 4, 14);
+            assertSame(internList.get(14), MocExportIndexAccelerator.intern(internList, new String("val-4")));
+            assertEquals(25, internList.size());
+
+            internList.remove(10);
+            final String tailAdded = new String("tail-added");
+            internList.add(tailAdded);
+            assertSame(tailAdded, MocExportIndexAccelerator.intern(internList, new String("tail-added")));
+            final String readdedVal10 = new String("val-10");
+            assertSame(readdedVal10, MocExportIndexAccelerator.intern(internList, readdedVal10));
+            assertEquals(26, internList.size());
+        } finally {
+            MocExportIndexAccelerator.exitExportCacheScope();
+        }
     }
 
     private static String stockGetFreeFilePath(final HashSet<String> set, final String rawPath) {
