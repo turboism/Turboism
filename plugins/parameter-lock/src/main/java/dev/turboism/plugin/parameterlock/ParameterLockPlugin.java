@@ -60,15 +60,17 @@ import java.util.concurrent.atomic.AtomicLong;
  * activation checks detect model tab switches and document generation changes cleanly using stable
  * document and model identities, without redundant per-tick override rebuilds.</p>
  *
- * <p>Locks are persisted across editor sessions in {@code PluginStorage} under {@code StorageRoot.STATE},
- * keyed by the native model GUID ({@code CModelSource.guid}). Copies created via "Save As" retain
- * the native GUID by host design and thus share the lock configuration.</p>
+ * <p>Locks are workspace-local and persisted across editor sessions in {@code PluginStorage} under
+ * {@code StorageRoot.STATE}, scoped by normalized document file identity with fallback to the
+ * native model GUID ({@code CModelSource.guid}) for unsaved documents so "Save As" copies remain
+ * independent.</p>
  */
 public final class ParameterLockPlugin implements CubismPlugin {
     @Deprecated(forRemoval = true)
     public static final String TOOLBAR_TOGGLE_ID = "parameter-lock.toolbar.toggle";
 
     private static final long POLL_INTERVAL_MS = 250L;
+    private static final long PRELOAD_BOUNDED_WAIT_MS = 50L;
     private static final int WORKER_CORE_POOL_SIZE = 1;
     private static final int WORKER_MAX_POOL_SIZE = 1;
     private static final long WORKER_KEEP_ALIVE_SECONDS = 0L;
@@ -110,15 +112,16 @@ public final class ParameterLockPlugin implements CubismPlugin {
     }
 
     /**
-     * Stable activation identity based on document and model IDs rather than host wrappers.
-     * Host accessors like DynamicCubismModelAccess.active() instantiate a new SessionModel wrapper
-     * on every read, so wrapper object identity must not participate in activation checks.
+     * Stable activation identity based on document, model, and storage scope IDs rather than host
+     * wrappers. Host accessors like DynamicCubismModelAccess.active() instantiate a new SessionModel
+     * wrapper on every read, so wrapper object identity must not participate in activation checks.
      */
-    record ActivationKey(String documentId, String contentId, String modelGuid) {
+    record ActivationKey(String documentId, String contentId, String modelGuid, String scopeKey) {
         ActivationKey {
             documentId = documentId == null ? "" : documentId;
             contentId = contentId == null ? "" : contentId;
             modelGuid = modelGuid == null ? "" : modelGuid;
+            scopeKey = scopeKey == null ? "" : scopeKey;
         }
     }
 
@@ -218,16 +221,15 @@ public final class ParameterLockPlugin implements CubismPlugin {
         if (!enabled.get() || parameter == null) {
             return value;
         }
-        final String currentModelGuid = resolveCurrentActiveModelGuid();
-        if (currentModelGuid == null) {
+        final String scopeKey = resolveCurrentActiveScopeKey();
+        if (scopeKey == null) {
             return value;
         }
-        if (!lockState.hasLoaded(currentModelGuid)) {
-            triggerAsyncPreload(currentModelGuid);
-            return parameter.getValue();
+        if (!lockState.hasLoaded(scopeKey)) {
+            triggerAsyncPreload(scopeKey, activeModelGuidOrNull());
         }
         final String paramId = parameter.id().value();
-        if (lockState.isLocked(currentModelGuid, paramId)) {
+        if (lockState.isLocked(scopeKey, paramId)) {
             return parameter.getValue();
         }
         return value;
@@ -388,36 +390,64 @@ public final class ParameterLockPlugin implements CubismPlugin {
             return;
         }
         final String modelGuid = model.id().value();
-        lockState.setActiveModel(modelGuid);
+        final String scopeKey = key.scopeKey().isBlank() ? modelGuid : key.scopeKey();
+        lockState.setActiveModel(scopeKey);
 
-        if (lockState.hasLoaded(modelGuid)) {
-            refreshDecorations(model);
-        } else {
+        if (lockState.hasLoaded(scopeKey)) {
+            refreshDecorations(model, scopeKey);
+            return;
+        }
+
+        final CompletableFuture<ParameterLockData> loadFuture = ensureLoaded(scopeKey, modelGuid);
+        if (!javax.swing.SwingUtilities.isEventDispatchThread()) {
             try {
-                ensureLoaded(modelGuid)
-                        .thenAcceptAsync(
-                                data -> {
-                                    dispatchToUi(() -> {
-                                        if (!enabled.get() || epoch.get() != currentEpoch) {
-                                            return;
-                                        }
-                                        final Optional<CubismModel> active = activeModelOrNull();
-                                        if (active.isPresent()) {
-                                            final ActivationKey currentKey = captureActivationKey(active.get());
-                                            if (Objects.equals(currentKey, key)) {
-                                                refreshDecorations(active.get());
-                                            }
-                                        }
-                                    });
-                                },
-                                asyncExecutor)
-                        .exceptionally(failure -> {
-                            logger.warn("Could not decorate model after lock load: " + failure.getMessage());
-                            return null;
-                        });
-            } catch (RejectedExecutionException rejected) {
-                logger.warn("Could not schedule post-load decoration: " + rejected.getMessage());
+                loadFuture.get(PRELOAD_BOUNDED_WAIT_MS, TimeUnit.MILLISECONDS);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException ignored) {
+                // Bounded wait expired or failed; post-load callback will reconcile when ready.
             }
+            if (lockState.hasLoaded(scopeKey)) {
+                dispatchToUi(() -> {
+                    if (!enabled.get() || epoch.get() != currentEpoch) {
+                        return;
+                    }
+                    final Optional<CubismModel> active = activeModelOrNull();
+                    if (active.isPresent()) {
+                        final ActivationKey currentKey = captureActivationKey(active.get());
+                        if (Objects.equals(currentKey, key)) {
+                            refreshDecorations(active.get(), scopeKey);
+                        }
+                    }
+                });
+                return;
+            }
+        }
+
+        try {
+            loadFuture
+                    .thenAcceptAsync(
+                            data -> {
+                                dispatchToUi(() -> {
+                                    if (!enabled.get() || epoch.get() != currentEpoch) {
+                                        return;
+                                    }
+                                    final Optional<CubismModel> active = activeModelOrNull();
+                                    if (active.isPresent()) {
+                                        final ActivationKey currentKey = captureActivationKey(active.get());
+                                        if (Objects.equals(currentKey, key)) {
+                                            refreshDecorations(active.get(), scopeKey);
+                                        }
+                                    }
+                                });
+                            },
+                            asyncExecutor)
+                    .exceptionally(failure -> {
+                        logger.warn("Could not decorate model after lock load: " + failure.getMessage());
+                        return null;
+                    });
+        } catch (RejectedExecutionException rejected) {
+            logger.warn("Could not schedule post-load decoration: " + rejected.getMessage());
         }
     }
 
@@ -431,13 +461,14 @@ public final class ParameterLockPlugin implements CubismPlugin {
         }
         String docId = "";
         String contentId = "";
+        DocumentSnapshot activeDoc = null;
         if (context != null) {
             try {
                 final Optional<DocumentSnapshot> docOpt = context.cubism().activeDocument();
                 if (docOpt.isPresent()) {
-                    final DocumentSnapshot doc = docOpt.get();
-                    docId = doc.documentId();
-                    contentId = doc.contentId().orElse("");
+                    activeDoc = docOpt.get();
+                    docId = activeDoc.documentId();
+                    contentId = activeDoc.contentId().orElse("");
                 } else {
                     // Document is not ready yet; defer activation to avoid decorating against stale scope
                     return null;
@@ -446,20 +477,27 @@ public final class ParameterLockPlugin implements CubismPlugin {
                 return null;
             }
         }
-        return new ActivationKey(docId, contentId, modelGuid);
+        final String scopeKey = ParameterLockStorage.scopeKeyFor(activeDoc, modelGuid);
+        return new ActivationKey(docId, contentId, modelGuid, scopeKey == null ? modelGuid : scopeKey);
     }
 
     // ── Row Leading Action Decoration & Group Hierarchy ──
 
     void refreshDecorations(final CubismModel model) {
-        if (!enabled.get() || model == null) {
+        if (model == null) {
+            return;
+        }
+        refreshDecorations(model, resolveScopeKeyFor(model));
+    }
+
+    private void refreshDecorations(final CubismModel model, final String scopeKey) {
+        if (!enabled.get() || model == null || scopeKey == null || scopeKey.isBlank()) {
             return;
         }
         final Optional<CubismModel> active = activeModelOrNull();
         if (active.isEmpty() || !active.get().id().value().equals(model.id().value())) {
             return;
         }
-        final String modelGuid = model.id().value();
         final Set<String> activeKeys = new HashSet<>();
         boolean allSucceeded = true;
         int rowsAttempted = 0;
@@ -488,7 +526,7 @@ public final class ParameterLockPlugin implements CubismPlugin {
                         continue;
                     }
                     final PaletteEntry entry = entryOpt.get();
-                    final boolean locked = lockState.isLocked(modelGuid, paramId);
+                    final boolean locked = lockState.isLocked(scopeKey, paramId);
                     final PaletteRowAction.State state =
                             locked ? PaletteRowAction.State.LOCKED : PaletteRowAction.State.UNLOCKED;
                     final String tooltip = locked ? i18n.text(I18N_UNLOCK_PARAMETER) : i18n.text(I18N_LOCK_PARAMETER);
@@ -560,7 +598,7 @@ public final class ParameterLockPlugin implements CubismPlugin {
                     } else {
                         long lockedCount = 0;
                         for (final String descId : descendantIds) {
-                            if (lockState.isLocked(modelGuid, descId)) {
+                            if (lockState.isLocked(scopeKey, descId)) {
                                 lockedCount++;
                             }
                         }
@@ -642,10 +680,11 @@ public final class ParameterLockPlugin implements CubismPlugin {
             return;
         }
         final String modelGuid = model.id().value();
-        final boolean newlyLocked = lockState.toggleLock(modelGuid, paramId);
-        saveLocksAsync(modelGuid);
-        logger.info("Toggled parameter lock for " + paramId + " on model " + modelGuid + ": locked=" + newlyLocked);
-        dispatchToUi(() -> refreshDecorations(model));
+        final String scopeKey = resolveScopeKeyFor(model);
+        final boolean newlyLocked = lockState.toggleLock(scopeKey, paramId);
+        saveLocksAsync(scopeKey, modelGuid);
+        logger.info("Toggled parameter lock for " + paramId + " on scope " + scopeKey + ": locked=" + newlyLocked);
+        dispatchToUi(() -> refreshDecorations(model, scopeKey));
     }
 
     private void handleGroupClick(final CubismModel model, final ParameterGroupId groupId, final boolean lock) {
@@ -653,21 +692,22 @@ public final class ParameterLockPlugin implements CubismPlugin {
             return;
         }
         final String modelGuid = model.id().value();
+        final String scopeKey = resolveScopeKeyFor(model);
         final Set<String> descendantIds = collectDescendantParameterIds(model, groupId);
         if (descendantIds.isEmpty()) {
             return;
         }
         if (lock) {
-            lockState.lockAll(modelGuid, descendantIds);
-            logger.info("Locked all descendant parameters for group " + groupId.value() + " on model " + modelGuid
-                    + ": " + descendantIds);
+            lockState.lockAll(scopeKey, descendantIds);
+            logger.info("Locked all descendant parameters for group " + groupId.value() + " on scope " + scopeKey + ": "
+                    + descendantIds);
         } else {
-            lockState.unlockAll(modelGuid, descendantIds);
-            logger.info("Unlocked all descendant parameters for group " + groupId.value() + " on model " + modelGuid
+            lockState.unlockAll(scopeKey, descendantIds);
+            logger.info("Unlocked all descendant parameters for group " + groupId.value() + " on scope " + scopeKey
                     + ": " + descendantIds);
         }
-        saveLocksAsync(modelGuid);
-        dispatchToUi(() -> refreshDecorations(model));
+        saveLocksAsync(scopeKey, modelGuid);
+        dispatchToUi(() -> refreshDecorations(model, scopeKey));
     }
 
     static Set<String> collectDescendantParameterIds(final CubismModel model, final ParameterGroupId groupId) {
@@ -735,31 +775,32 @@ public final class ParameterLockPlugin implements CubismPlugin {
 
     // ── Internal Helpers ──
 
-    private void triggerAsyncPreload(final String modelGuid) {
-        ensureLoaded(modelGuid);
+    private void triggerAsyncPreload(final String scopeKey, final String modelGuid) {
+        ensureLoaded(scopeKey, modelGuid);
     }
 
-    private CompletableFuture<ParameterLockData> ensureLoaded(final String modelGuid) {
-        return ensureLoaded(modelGuid, lockState, activeLoads);
+    private CompletableFuture<ParameterLockData> ensureLoaded(final String scopeKey, final String modelGuid) {
+        return ensureLoaded(scopeKey, modelGuid, lockState, activeLoads);
     }
 
     private CompletableFuture<ParameterLockData> ensureLoaded(
+            final String scopeKey,
             final String modelGuid,
             final ParameterLockState state,
             final Map<String, CompletableFuture<ParameterLockData>> loads) {
-        if (state.hasLoaded(modelGuid)) {
+        if (state.hasLoaded(scopeKey)) {
             return CompletableFuture.completedFuture(
-                    ParameterLockData.of(modelGuid, state.getLockedParameters(modelGuid)));
+                    ParameterLockData.of(scopeKey, state.getLockedParameters(scopeKey)));
         }
         // Capture known parameter IDs from current active model in memory if active matches modelGuid
         final Set<String> knownParamIds = captureModelParameterIds(modelGuid);
 
-        return loads.computeIfAbsent(modelGuid, guid -> {
+        return loads.computeIfAbsent(scopeKey, key -> {
             final CompletableFuture<ParameterLockData> outcome = new CompletableFuture<>();
             final CompletableFuture<Void> ready = activationReady;
             // Execute disk IO off the EDT so parameter writes never block UI threads.
             try {
-                ready.thenComposeAsync(ignored -> storage.load(guid), asyncExecutor)
+                ready.thenComposeAsync(ignored -> storage.load(key), asyncExecutor)
                         .thenAcceptAsync(
                                 data -> {
                                     final Set<String> candidateIds =
@@ -767,24 +808,24 @@ public final class ParameterLockPlugin implements CubismPlugin {
                                     final Set<String> validIds = !knownParamIds.isEmpty()
                                             ? filterCandidateIds(knownParamIds, candidateIds)
                                             : candidateIds;
-                                    state.mergeLoadedLocks(guid, validIds);
+                                    state.mergeLoadedLocks(key, validIds);
                                     outcome.complete(data);
-                                    loads.remove(guid, outcome);
+                                    loads.remove(key, outcome);
                                 },
                                 asyncExecutor)
                         .exceptionally(failure -> {
                             logger.warn("Could not load parameter lock state: " + failure.getMessage());
-                            // Mark model loaded with empty defaults so unexpected read errors do not freeze edits.
-                            state.mergeLoadedLocks(guid, Set.of());
+                            // Mark scope loaded with empty defaults so unexpected read errors do not stall state.
+                            state.mergeLoadedLocks(key, Set.of());
                             outcome.completeExceptionally(failure);
-                            loads.remove(guid, outcome);
+                            loads.remove(key, outcome);
                             return null;
                         });
             } catch (RejectedExecutionException rejected) {
                 logger.warn("Could not schedule parameter lock load: " + rejected.getMessage());
-                state.mergeLoadedLocks(guid, Set.of());
+                state.mergeLoadedLocks(key, Set.of());
                 outcome.completeExceptionally(rejected);
-                loads.remove(guid, outcome);
+                loads.remove(key, outcome);
             }
             return outcome;
         });
@@ -821,44 +862,65 @@ public final class ParameterLockPlugin implements CubismPlugin {
         return Collections.unmodifiableSet(filtered);
     }
 
-    private void saveLocksAsync(final String modelGuid) {
+    private void saveLocksAsync(final String scopeKey, final String modelGuid) {
         final ParameterLockState state = lockState;
         final Map<String, CompletableFuture<ParameterLockData>> loads = activeLoads;
         try {
-            final CompletableFuture<Boolean> save = ensureLoaded(modelGuid, state, loads)
+            final CompletableFuture<Boolean> save = ensureLoaded(scopeKey, modelGuid, state, loads)
                     .thenComposeAsync(
-                            loaded ->
-                                    storage.save(ParameterLockData.of(modelGuid, state.getLockedParameters(modelGuid))),
+                            loaded -> storage.save(ParameterLockData.of(scopeKey, state.getLockedParameters(scopeKey))),
                             asyncExecutor)
                     .toCompletableFuture();
-            trackSave(save, modelGuid);
+            trackSave(save, scopeKey);
         } catch (RejectedExecutionException rejected) {
-            logger.warn("Could not schedule parameter lock save for model " + modelGuid + ": " + rejected.getMessage());
+            logger.warn("Could not schedule parameter lock save for scope " + scopeKey + ": " + rejected.getMessage());
         }
     }
 
-    private void trackSave(final CompletableFuture<Boolean> save, final String modelGuid) {
+    private void trackSave(final CompletableFuture<Boolean> save, final String scopeKey) {
         pendingSaves.add(save);
         save.whenComplete((success, failure) -> {
             pendingSaves.remove(save);
             if (failure != null || !Boolean.TRUE.equals(success)) {
-                logger.warn("Could not save parameter lock state for model " + modelGuid);
+                logger.warn("Could not save parameter lock state for scope " + scopeKey);
             }
         });
     }
 
-    private String resolveCurrentActiveModelGuid() {
+    private String resolveScopeKeyFor(final CubismModel model) {
+        final String modelGuid = model.id().value();
+        final String scopeKey = ParameterLockStorage.scopeKeyFor(activeDocumentOrNull(), modelGuid);
+        return scopeKey == null ? modelGuid : scopeKey;
+    }
+
+    private String resolveCurrentActiveScopeKey() {
         final Optional<CubismModel> model = activeModelOrNull();
         if (model.isPresent()) {
             final String guid = model.get().id().value();
             if (guid != null && !guid.isBlank()) {
-                if (!guid.equals(lockState.activeModel())) {
-                    lockState.setActiveModel(guid);
+                final String scopeKey = ParameterLockStorage.scopeKeyFor(activeDocumentOrNull(), guid);
+                if (scopeKey != null && !scopeKey.equals(lockState.activeModel())) {
+                    lockState.setActiveModel(scopeKey);
                 }
-                return guid;
+                return scopeKey;
             }
         }
         return null;
+    }
+
+    private String activeModelGuidOrNull() {
+        return activeModelOrNull().map(m -> m.id().value()).orElse(null);
+    }
+
+    private DocumentSnapshot activeDocumentOrNull() {
+        if (context == null) {
+            return null;
+        }
+        try {
+            return context.cubism().activeDocument().orElse(null);
+        } catch (RuntimeException ignored) {
+            return null;
+        }
     }
 
     private Optional<CubismModel> activeModelOrNull() {

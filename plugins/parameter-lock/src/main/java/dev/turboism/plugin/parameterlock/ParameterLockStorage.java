@@ -1,5 +1,6 @@
 package dev.turboism.plugin.parameterlock;
 
+import dev.turboism.sdk.cubism.DocumentSnapshot;
 import dev.turboism.sdk.json.Json;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.storage.PluginStorage;
@@ -149,8 +150,29 @@ final class ParameterLockStorage {
         }
     }
 
-    static StoragePath storagePathFor(final String modelGuid) {
-        final String sha256 = sha256Hex(modelGuid);
+    /**
+     * Resolves the storage scope key for a model document.
+     *
+     * <p>When the document has a backing file path on disk, locks are scoped to the normalized
+     * absolute file path so "Save As" copies do not silently overwrite each other's lock sets.
+     * Unsaved documents without a file path fall back to the native model GUID.</p>
+     */
+    static String scopeKeyFor(final DocumentSnapshot document, final String modelGuid) {
+        if (document != null && document.filePath().isPresent()) {
+            final String normalized =
+                    document.filePath().get().normalize().toString().replace('\\', '/');
+            if (!normalized.isBlank()) {
+                return "file:" + normalized;
+            }
+        }
+        if (modelGuid == null || modelGuid.isBlank()) {
+            return null;
+        }
+        return modelGuid.strip();
+    }
+
+    static StoragePath storagePathFor(final String scopeKey) {
+        final String sha256 = sha256Hex(scopeKey);
         return new StoragePath(StorageRoot.STATE, "locks/" + sha256 + ".json");
     }
 
