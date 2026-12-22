@@ -27,6 +27,8 @@ import org.objectweb.asm.Opcodes;
  */
 public final class EditDragResponsivenessTransformer implements ClassFileTransformer {
 
+    private static final String CONTRACT_ID = "edit-drag-responsiveness";
+
     private static final String THROWABLE_OWNER = "java/lang/Throwable";
     private static final String INTEGER_OWNER = "java/lang/Integer";
     private static final String INTEGER_VALUE_OF_METHOD = "valueOf";
@@ -200,7 +202,9 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
             return null;
         }
         try {
-            final List<String> displayShape = ReviewedMethodShape.read(
+            final List<String> displayShape = ReviewedMethodShape.resolveExpected(
+                    CONTRACT_ID,
+                    "default",
                     reference,
                     EditDragResponsivenessTarget.CANVAS_DISPLAY_OWNER,
                     EditDragResponsivenessTarget.DISPLAY_METHOD,
@@ -233,7 +237,9 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
             if (!applied[0]) {
                 return null;
             }
-            return ReviewedMethodShape.read(
+            return ReviewedMethodShape.readObserved(
+                    CONTRACT_ID,
+                    "default",
                     writer.toByteArray(),
                     EditDragResponsivenessTarget.CANVAS_DISPLAY_OWNER,
                     EditDragResponsivenessTarget.DISPLAY_METHOD,
@@ -372,7 +378,9 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
 
     private byte[] transformWidget(final byte[] bytes) {
         final String owner = EditDragResponsivenessTarget.WIDGET_OWNER;
-        final List<String> observed = ReviewedMethodShape.read(
+        final List<String> observed = ReviewedMethodShape.readObserved(
+                CONTRACT_ID,
+                "default",
                 bytes,
                 owner,
                 EditDragResponsivenessTarget.SET_CURSOR_METHOD,
@@ -609,7 +617,8 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
 
     private static List<String> requireShape(
             final byte[] reference, final String owner, final String method, final String descriptor) {
-        final List<String> shape = ReviewedMethodShape.read(reference, owner, method, descriptor);
+        final List<String> shape =
+                ReviewedMethodShape.resolveExpected(CONTRACT_ID, "default", reference, owner, method, descriptor);
         if (shape == null) {
             throw new IllegalArgumentException("reviewed method absent: " + owner + '.' + method + descriptor);
         }
@@ -622,7 +631,8 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
             final String method,
             final String descriptor,
             final List<String> expected) {
-        return expected.equals(ReviewedMethodShape.read(bytes, owner, method, descriptor));
+        return expected.equals(
+                ReviewedMethodShape.readObserved(CONTRACT_ID, "default", bytes, owner, method, descriptor));
     }
 
     private static void emitPredicateConsult(

@@ -1,0 +1,341 @@
+package dev.turboism.mapping.schema;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import dev.turboism.core.schema.AbstractJsonValidator;
+import dev.turboism.core.schema.SchemaValidationError;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
+
+/**
+ * Validator for {@code turboism.bytecode.contract} v1.
+ *
+ * <p>Validates versioned bytecode method-shape contracts, host local-variable slot bindings,
+ * scratch local-variable budgets, and per-version overrides.</p>
+ */
+public final class BytecodeContractValidator extends AbstractJsonValidator {
+
+    private static final Set<String> ALLOWED_FIELDS =
+            Set.of("contractId", "status", "cubismVersion", "methods", "metadata");
+    private static final Set<String> ALLOWED_STATUSES = Set.of("VERIFIED", "DRAFT", "QUARANTINE");
+    private static final Set<String> ALLOWED_METHOD_FIELDS =
+            Set.of("owner", "method", "descriptor", "hostSlots", "scratchSlots", "expectedShape", "overrides");
+    private static final Set<String> ALLOWED_OVERRIDE_FIELDS =
+            Set.of("owner", "method", "descriptor", "hostSlots", "scratchSlots", "expectedShape");
+    private static final Set<String> ALLOWED_SCRATCH_FIELDS = Set.of("budget", "safetyMargin", "names", "slotGroups");
+    private static final Pattern CONTRACT_ID_PATTERN = Pattern.compile("[a-z0-9][a-z0-9._-]*");
+
+    public BytecodeContractValidator() {
+        super("turboism.bytecode.contract", "BYTECODE_CONTRACT", 1, ALLOWED_FIELDS);
+    }
+
+    @Override
+    public List<SchemaValidationError> validate(final JsonNode node) {
+        return validate(node, "");
+    }
+
+    @Override
+    public List<SchemaValidationError> validate(final JsonNode node, final String source) {
+        final List<SchemaValidationError> errors = new ArrayList<>(validateRoot(node, source));
+        if (node == null || !node.isObject()) {
+            return errors;
+        }
+        requireStringField(node, "contractId", "BYTECODE_CONTRACT_MISSING", errors, source);
+        requireStringField(node, "status", "BYTECODE_CONTRACT_MISSING", errors, source);
+        requireStringField(node, "cubismVersion", "BYTECODE_CONTRACT_MISSING", errors, source);
+        requireObjectField(node, "methods", "BYTECODE_CONTRACT_MISSING", errors, source);
+
+        optionalText(node, "contractId").ifPresent(contractId -> {
+            if (!CONTRACT_ID_PATTERN.matcher(contractId).matches()) {
+                errors.add(error(
+                        "BYTECODE_CONTRACT_BAD_ID",
+                        "contractId must match [a-z0-9][a-z0-9._-]*: " + contractId,
+                        "contractId",
+                        source));
+            }
+        });
+
+        if (node.has("status") && !node.get("status").isNull()) {
+            final String status = node.get("status").asText("");
+            if (!ALLOWED_STATUSES.contains(status)) {
+                errors.add(error(
+                        "BYTECODE_CONTRACT_BAD_STATUS",
+                        "status must be VERIFIED, DRAFT, or QUARANTINE: " + status,
+                        "status",
+                        source));
+            }
+        }
+
+        if (node.has("metadata")
+                && !node.get("metadata").isNull()
+                && !node.get("metadata").isObject()) {
+            errors.add(error("BYTECODE_CONTRACT_BAD_METADATA", "metadata must be a JSON object", "metadata", source));
+        }
+
+        if (node.has("methods") && node.get("methods").isObject()) {
+            final JsonNode methods = node.get("methods");
+            if (methods.isEmpty()) {
+                errors.add(error(
+                        "BYTECODE_CONTRACT_EMPTY_METHODS",
+                        "methods must declare at least one method entry",
+                        "methods",
+                        source));
+            }
+            final Iterator<Map.Entry<String, JsonNode>> entries = methods.fields();
+            while (entries.hasNext()) {
+                final Map.Entry<String, JsonNode> entry = entries.next();
+                validateMethod(entry.getKey(), entry.getValue(), "methods." + entry.getKey(), false, errors, source);
+            }
+        }
+
+        return errors;
+    }
+
+    private void validateMethod(
+            final String methodKey,
+            final JsonNode node,
+            final String path,
+            final boolean isOverride,
+            final List<SchemaValidationError> errors,
+            final String source) {
+        if (methodKey == null || methodKey.isBlank()) {
+            errors.add(error("BYTECODE_CONTRACT_BAD_METHOD", "Method key must not be blank", path, source));
+        }
+        if (node == null || !node.isObject()) {
+            errors.add(error("BYTECODE_CONTRACT_BAD_METHOD", "Method entry must be a JSON object", path, source));
+            return;
+        }
+        final Set<String> allowed = isOverride ? ALLOWED_OVERRIDE_FIELDS : ALLOWED_METHOD_FIELDS;
+        final Iterator<Map.Entry<String, JsonNode>> fields = node.fields();
+        while (fields.hasNext()) {
+            final Map.Entry<String, JsonNode> field = fields.next();
+            if (!allowed.contains(field.getKey())) {
+                errors.add(error(
+                        "BYTECODE_CONTRACT_UNKNOWN_FIELD",
+                        "Unknown method field: " + field.getKey(),
+                        path + "." + field.getKey(),
+                        source));
+            }
+        }
+
+        if (!isOverride) {
+            requireNonBlankMethodString(node, "method", path, errors, source);
+            requireNonBlankMethodString(node, "descriptor", path, errors, source);
+        } else {
+            validateOptionalNonBlankString(node, "method", path, errors, source);
+            validateOptionalNonBlankString(node, "descriptor", path, errors, source);
+        }
+        validateOptionalNonBlankString(node, "owner", path, errors, source);
+
+        if (node.has("hostSlots") && !node.get("hostSlots").isNull()) {
+            validateHostSlots(node.get("hostSlots"), path + ".hostSlots", errors, source);
+        }
+        if (node.has("scratchSlots") && !node.get("scratchSlots").isNull()) {
+            validateScratchSlots(node.get("scratchSlots"), path + ".scratchSlots", errors, source);
+        }
+        if (node.has("expectedShape") && !node.get("expectedShape").isNull()) {
+            validateExpectedShape(node.get("expectedShape"), path + ".expectedShape", errors, source);
+        }
+        if (!isOverride && node.has("overrides") && !node.get("overrides").isNull()) {
+            final JsonNode overrides = node.get("overrides");
+            if (!overrides.isObject()) {
+                errors.add(error(
+                        "BYTECODE_CONTRACT_BAD_OVERRIDES",
+                        "overrides must be a JSON object",
+                        path + ".overrides",
+                        source));
+            } else {
+                final Iterator<Map.Entry<String, JsonNode>> versionEntries = overrides.fields();
+                while (versionEntries.hasNext()) {
+                    final Map.Entry<String, JsonNode> entry = versionEntries.next();
+                    validateMethod(
+                            entry.getKey(),
+                            entry.getValue(),
+                            path + ".overrides." + entry.getKey(),
+                            true,
+                            errors,
+                            source);
+                }
+            }
+        }
+    }
+
+    private void requireNonBlankMethodString(
+            final JsonNode node,
+            final String field,
+            final String path,
+            final List<SchemaValidationError> errors,
+            final String source) {
+        if (!node.has(field)
+                || node.get(field).isNull()
+                || !node.get(field).isTextual()
+                || node.get(field).asText().isBlank()) {
+            errors.add(error(
+                    "BYTECODE_CONTRACT_MISSING",
+                    "Missing required string field: " + field,
+                    path + "." + field,
+                    source));
+        }
+    }
+
+    private void validateOptionalNonBlankString(
+            final JsonNode node,
+            final String field,
+            final String path,
+            final List<SchemaValidationError> errors,
+            final String source) {
+        if (!node.has(field) || node.get(field).isNull()) {
+            return;
+        }
+        if (!node.get(field).isTextual() || node.get(field).asText().isBlank()) {
+            errors.add(error(
+                    "BYTECODE_CONTRACT_BAD_METHOD", field + " must be a non-blank string", path + "." + field, source));
+        }
+    }
+
+    private void validateHostSlots(
+            final JsonNode node, final String path, final List<SchemaValidationError> errors, final String source) {
+        if (!node.isObject()) {
+            errors.add(error("BYTECODE_CONTRACT_BAD_HOST_SLOTS", "hostSlots must be a JSON object", path, source));
+            return;
+        }
+        final Iterator<Map.Entry<String, JsonNode>> entries = node.fields();
+        while (entries.hasNext()) {
+            final Map.Entry<String, JsonNode> entry = entries.next();
+            final String slotPath = path + "." + entry.getKey();
+            if (entry.getKey().isBlank()) {
+                errors.add(error(
+                        "BYTECODE_CONTRACT_BAD_HOST_SLOTS", "host slot name must not be blank", slotPath, source));
+            }
+            final JsonNode val = entry.getValue();
+            if (val == null || !val.isIntegralNumber() || val.asInt(-1) < 0) {
+                errors.add(error(
+                        "BYTECODE_CONTRACT_BAD_HOST_SLOTS",
+                        "host slot index must be a non-negative integer",
+                        slotPath,
+                        source));
+            }
+        }
+    }
+
+    private void validateScratchSlots(
+            final JsonNode node, final String path, final List<SchemaValidationError> errors, final String source) {
+        if (!node.isObject()) {
+            errors.add(
+                    error("BYTECODE_CONTRACT_BAD_SCRATCH_SLOTS", "scratchSlots must be a JSON object", path, source));
+            return;
+        }
+        final Iterator<Map.Entry<String, JsonNode>> fields = node.fields();
+        while (fields.hasNext()) {
+            final Map.Entry<String, JsonNode> field = fields.next();
+            if (!ALLOWED_SCRATCH_FIELDS.contains(field.getKey())) {
+                errors.add(error(
+                        "BYTECODE_CONTRACT_UNKNOWN_FIELD",
+                        "Unknown scratchSlots field: " + field.getKey(),
+                        path + "." + field.getKey(),
+                        source));
+            }
+        }
+        if (!node.has("budget")
+                || !node.get("budget").isIntegralNumber()
+                || node.get("budget").asInt(-1) < 0) {
+            errors.add(error(
+                    "BYTECODE_CONTRACT_BAD_SCRATCH_SLOTS",
+                    "scratchSlots.budget must be a non-negative integer",
+                    path + ".budget",
+                    source));
+        }
+        if (node.has("safetyMargin") && !node.get("safetyMargin").isNull()) {
+            final JsonNode margin = node.get("safetyMargin");
+            if (!margin.isIntegralNumber() || margin.asInt(-1) < 0) {
+                errors.add(error(
+                        "BYTECODE_CONTRACT_BAD_SCRATCH_SLOTS",
+                        "scratchSlots.safetyMargin must be a non-negative integer",
+                        path + ".safetyMargin",
+                        source));
+            }
+        }
+        if (node.has("names") && !node.get("names").isNull()) {
+            final JsonNode names = node.get("names");
+            if (!names.isArray()) {
+                errors.add(error(
+                        "BYTECODE_CONTRACT_BAD_SCRATCH_SLOTS",
+                        "scratchSlots.names must be a JSON array",
+                        path + ".names",
+                        source));
+            } else {
+                final Set<String> seen = new HashSet<>();
+                for (int i = 0; i < names.size(); i++) {
+                    final JsonNode item = names.get(i);
+                    if (!item.isTextual() || item.asText().isBlank() || !seen.add(item.asText())) {
+                        errors.add(error(
+                                "BYTECODE_CONTRACT_BAD_SCRATCH_SLOTS",
+                                "scratchSlots.names entries must be distinct non-blank strings",
+                                path + ".names[" + i + "]",
+                                source));
+                    }
+                }
+            }
+        }
+        if (node.has("slotGroups") && !node.get("slotGroups").isNull()) {
+            final JsonNode groups = node.get("slotGroups");
+            if (!groups.isObject()) {
+                errors.add(error(
+                        "BYTECODE_CONTRACT_BAD_SCRATCH_SLOTS",
+                        "scratchSlots.slotGroups must be a JSON object",
+                        path + ".slotGroups",
+                        source));
+            } else {
+                final Iterator<Map.Entry<String, JsonNode>> groupEntries = groups.fields();
+                while (groupEntries.hasNext()) {
+                    final Map.Entry<String, JsonNode> entry = groupEntries.next();
+                    final String groupPath = path + ".slotGroups." + entry.getKey();
+                    if (!entry.getValue().isArray() || entry.getValue().isEmpty()) {
+                        errors.add(error(
+                                "BYTECODE_CONTRACT_BAD_SCRATCH_SLOTS",
+                                "scratchSlots.slotGroups entry must be a non-empty integer array",
+                                groupPath,
+                                source));
+                        continue;
+                    }
+                    for (int i = 0; i < entry.getValue().size(); i++) {
+                        final JsonNode item = entry.getValue().get(i);
+                        if (!item.isIntegralNumber() || item.asInt(-1) < 0) {
+                            errors.add(error(
+                                    "BYTECODE_CONTRACT_BAD_SCRATCH_SLOTS",
+                                    "scratch slot group index must be a non-negative integer",
+                                    groupPath + "[" + i + "]",
+                                    source));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private void validateExpectedShape(
+            final JsonNode node, final String path, final List<SchemaValidationError> errors, final String source) {
+        if (!node.isArray() || node.isEmpty()) {
+            errors.add(error(
+                    "BYTECODE_CONTRACT_BAD_SHAPE",
+                    "expectedShape must be a non-empty array of instruction tokens",
+                    path,
+                    source));
+            return;
+        }
+        for (int i = 0; i < node.size(); i++) {
+            final JsonNode token = node.get(i);
+            if (!token.isTextual() || token.asText().isBlank()) {
+                errors.add(error(
+                        "BYTECODE_CONTRACT_BAD_SHAPE",
+                        "expectedShape tokens must be non-blank strings",
+                        path + "[" + i + "]",
+                        source));
+            }
+        }
+    }
+}

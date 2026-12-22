@@ -21,6 +21,8 @@ import org.objectweb.asm.Opcodes;
  */
 public final class MeshHitTestTransformer implements ClassFileTransformer {
 
+    private static final String CONTRACT_ID = "mesh-hit-test";
+
     /** Number of rewritten injection sites expected on {@code com.live2d.graphics3d.mesh.a}. */
     public static final int EXPECTED_SITES = 1;
 
@@ -95,7 +97,9 @@ public final class MeshHitTestTransformer implements ClassFileTransformer {
         Objects.requireNonNull(helperReference, "helperReference");
         Objects.requireNonNull(target, "target");
 
-        containsShape = ReviewedMethodShape.read(
+        containsShape = ReviewedMethodShape.resolveExpected(
+                CONTRACT_ID,
+                "default",
                 meshBaseReference,
                 MeshHitTestTarget.OWNER,
                 MeshHitTestTarget.CONTAINS_METHOD,
@@ -187,7 +191,9 @@ public final class MeshHitTestTransformer implements ClassFileTransformer {
             failure = ERROR_LOADER_OR_SOURCE + name;
             return null;
         }
-        if (!containsShape.equals(ReviewedMethodShape.read(
+        if (!containsShape.equals(ReviewedMethodShape.readObserved(
+                CONTRACT_ID,
+                "default",
                 bytes,
                 MeshHitTestTarget.OWNER,
                 MeshHitTestTarget.CONTAINS_METHOD,
