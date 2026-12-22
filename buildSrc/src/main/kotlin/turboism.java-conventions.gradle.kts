@@ -42,6 +42,7 @@ extensions.configure<com.diffplug.gradle.spotless.SpotlessExtension> {
         target("src/**/*.json")
         targetExclude(
             "src/**/fixtures/schema/**/invalid/*.json",
+            "src/**/fixtures/update/test-key-reproducible/*.json",
             "src/**/target-classes/test-duplicate-version.json",
             "src/**/META-INF/turboism/cubism-versions.json",
         )
