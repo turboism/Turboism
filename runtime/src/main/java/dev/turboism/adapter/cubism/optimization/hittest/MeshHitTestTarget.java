@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.hittest;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
-import dev.turboism.internal.ReviewedVersions;
+import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.util.List;
@@ -23,7 +23,7 @@ public record MeshHitTestTarget(HostArtifactDigest digest, String version) {
     public static final String ENABLE_PROPERTY = "turboism.optimization.meshHitTest";
 
     /** Reviewed Cubism versions sharing the mesh hit-test bytecode shape. */
-    public static final Set<String> SUPPORTED_VERSIONS = ReviewedVersions.since("5.0.00");
+    public static final Set<String> SUPPORTED_VERSIONS = TargetClassTable.supportedVersions("optimization-host-names");
 
     /** Internal name of the abstract mesh base class. */
     public static final String OWNER = OptimizationHostNames.MESH_HIT_TEST_OWNER;

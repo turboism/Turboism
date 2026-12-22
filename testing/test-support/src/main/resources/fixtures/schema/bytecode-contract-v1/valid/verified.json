@@ -1,0 +1,39 @@
+{
+  "format": "turboism.bytecode.contract",
+  "schemaVersion": 1,
+  "contractId": "sample-render-pass",
+  "status": "VERIFIED",
+  "cubismVersion": "5.3.02",
+  "methods": {
+    "renderPass": {
+      "owner": "com/live2d/cubism/appCtrl/view/a",
+      "method": "a",
+      "descriptor": "(Lcom/live2d/graphics/b;)V",
+      "hostSlots": {
+        "self": 0,
+        "context": 1
+      },
+      "scratchSlots": {
+        "budget": 4,
+        "safetyMargin": 2,
+        "names": ["passCache", "activeFlag"]
+      },
+      "expectedShape": [
+        "access:1",
+        "var:25:0",
+        "op:177"
+      ],
+      "overrides": {
+        "5.3.04": {
+          "hostSlots": {
+            "self": 0,
+            "context": 2
+          }
+        }
+      }
+    }
+  },
+  "metadata": {
+    "description": "Valid v1 bytecode contract fixture."
+  }
+}

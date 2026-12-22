@@ -26,6 +26,8 @@ import org.objectweb.asm.Opcodes;
  */
 public final class AsyncReadbackTransformer implements ClassFileTransformer {
 
+    private static final String CONTRACT_ID = "async-readback";
+
     private final ClassLoader loader;
     private final Path artifact;
     private final List<String> referenceShape;
@@ -46,8 +48,13 @@ public final class AsyncReadbackTransformer implements ClassFileTransformer {
         this.artifact =
                 Objects.requireNonNull(artifact, "artifact").toAbsolutePath().normalize();
         final byte[] official = Objects.requireNonNull(reference, "reference").clone();
-        referenceShape = ReviewedMethodShape.read(
-                official, AsyncReadbackTarget.OWNER, AsyncReadbackTarget.METHOD, AsyncReadbackTarget.DESCRIPTOR);
+        referenceShape = ReviewedMethodShape.resolveExpected(
+                CONTRACT_ID,
+                "default",
+                official,
+                AsyncReadbackTarget.OWNER,
+                AsyncReadbackTarget.METHOD,
+                AsyncReadbackTarget.DESCRIPTOR);
         if (referenceShape == null) {
             throw new IllegalArgumentException("reviewed readback method absent: " + AsyncReadbackTarget.OWNER);
         }
@@ -72,8 +79,13 @@ public final class AsyncReadbackTransformer implements ClassFileTransformer {
             if (definingLoader != loader || !HostCodeSource.matchesArtifact(domain, artifact)) {
                 throw new IllegalArgumentException("readback artifact mismatch");
             }
-            final List<String> shape = ReviewedMethodShape.read(
-                    bytes, AsyncReadbackTarget.OWNER, AsyncReadbackTarget.METHOD, AsyncReadbackTarget.DESCRIPTOR);
+            final List<String> shape = ReviewedMethodShape.readObserved(
+                    CONTRACT_ID,
+                    "default",
+                    bytes,
+                    AsyncReadbackTarget.OWNER,
+                    AsyncReadbackTarget.METHOD,
+                    AsyncReadbackTarget.DESCRIPTOR);
             if (!referenceShape.equals(shape)) {
                 throw new IllegalArgumentException("readback method shape drift");
             }

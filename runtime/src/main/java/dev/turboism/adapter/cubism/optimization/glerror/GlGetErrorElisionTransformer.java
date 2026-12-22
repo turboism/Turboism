@@ -27,6 +27,8 @@ import org.objectweb.asm.Opcodes;
  */
 public final class GlGetErrorElisionTransformer implements ClassFileTransformer {
 
+    private static final String CONTRACT_ID = "gl-get-error-elision";
+
     /** Opt-in system property; the experiment is off by default. */
     public static final String ENABLE_PROPERTY = "turboism.validation.glGetErrorElision";
 
@@ -68,7 +70,8 @@ public final class GlGetErrorElisionTransformer implements ClassFileTransformer 
         this.artifact =
                 Objects.requireNonNull(artifact, "artifact").toAbsolutePath().normalize();
         this.target = Objects.requireNonNull(target, "target");
-        shape = ReviewedMethodShape.read(reference, target.owner(), target.method(), target.descriptor());
+        shape = ReviewedMethodShape.resolveExpected(
+                CONTRACT_ID, "default", reference, target.owner(), target.method(), target.descriptor());
         if (shape == null) {
             throw new IllegalArgumentException("reviewed error-check method absent");
         }
@@ -116,7 +119,8 @@ public final class GlGetErrorElisionTransformer implements ClassFileTransformer 
             if (rewritten == null) {
                 return null;
             }
-            return ReviewedMethodShape.read(rewritten, target.owner(), target.method(), target.descriptor());
+            return ReviewedMethodShape.resolveExpected(
+                    CONTRACT_ID, "default", rewritten, target.owner(), target.method(), target.descriptor());
         } catch (Exception | LinkageError failure) {
             return null;
         }
@@ -149,7 +153,8 @@ public final class GlGetErrorElisionTransformer implements ClassFileTransformer 
                 failure = "glGetError elision source mismatch";
                 return null;
             }
-            if (!shape.equals(ReviewedMethodShape.read(bytes, target.owner(), target.method(), target.descriptor()))) {
+            if (!shape.equals(ReviewedMethodShape.readObserved(
+                    CONTRACT_ID, "default", bytes, target.owner(), target.method(), target.descriptor()))) {
                 failure = "glGetError check method changed";
                 return null;
             }

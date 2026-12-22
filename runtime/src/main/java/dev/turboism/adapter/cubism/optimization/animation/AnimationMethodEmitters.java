@@ -1,7 +1,9 @@
 package dev.turboism.adapter.cubism.optimization.animation;
 
+import dev.turboism.adapter.cubism.optimization.DynamicLocalAllocator;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
@@ -219,20 +221,23 @@ final class AnimationMethodEmitters {
 
     /** Emits fast path for timeline status bar timecode + zero-padded frame formatting. */
     static void emitTimelineStatusTimecodeFastPath(
-            final MethodVisitor mv, final UtilsTimecodeShape shape, final Label fallback) {
+            final MethodVisitor mv,
+            final UtilsTimecodeShape shape,
+            final DynamicLocalAllocator locals,
+            final Label fallback) {
         final Label popTc = new Label();
         final Label popPad = new Label();
         final Label nullScene = new Label();
-        final int locScene = 1;
-        final int locMovie = 2;
-        final int locFrame = 3;
-        final int locSec = 4;
-        final int locSub = 5;
-        final int locIsNeg = 6;
-        final int locTcHandle = 7;
-        final int locPadHandle = 8;
-        final int locTimeStr = 9;
-        final int locFrameStr = 10;
+        final int locScene = locals.allocateRef();
+        final int locMovie = locals.allocateRef();
+        final int locFrame = locals.allocateInt();
+        final int locSec = locals.allocateInt();
+        final int locSub = locals.allocateRef();
+        final int locIsNeg = locals.allocateInt();
+        final int locTcHandle = locals.allocateRef();
+        final int locPadHandle = locals.allocateRef();
+        final int locTimeStr = locals.allocateRef();
+        final int locFrameStr = locals.allocateRef();
 
         emitActiveGate(mv, fallback);
         SlotBridgeEmitter.emitMethodHandleConsult(mv, AnimationAccelerationBridge.TIMECODE_PREFIX_PROPERTY, popTc);
@@ -355,12 +360,12 @@ final class AnimationMethodEmitters {
             final MethodVisitor mv,
             final AnimationAccelerationTarget target,
             final boolean forFa,
-            final int baseLocal,
+            final DynamicLocalAllocator locals,
             final Label exitLabel) {
-        final int locList = baseLocal;
-        final int locIdx = baseLocal + 1;
-        final int locSize = baseLocal + 2;
-        final int locChild = baseLocal + 3;
+        final int locList = locals.allocateRef();
+        final int locIdx = locals.allocateInt();
+        final int locSize = locals.allocateInt();
+        final int locChild = locals.allocateRef();
         final Label fallback = new Label();
         final Label loopHead = new Label();
         final Label nextItem = new Label();
@@ -504,57 +509,59 @@ final class AnimationMethodEmitters {
             final MethodVisitor mv,
             final AnimationAccelerationTarget target,
             final GraphDrawCurveShape shape,
-            final int baseLocal,
+            final BytecodeContractTable.MethodContract drawCurveContract,
+            final DynamicLocalAllocator locals,
             final Label dotExitBridge) {
-        final int locN = baseLocal;
-        final int locFirst = baseLocal + 1;
-        final int locLast = baseLocal + 2;
-        final int locSegStart = baseLocal + 3;
-        final int locSegEnd = baseLocal + 4;
-        final int locLo = baseLocal + 5;
-        final int locHi = baseLocal + 6;
-        final int locMid = baseLocal + 7;
-        final int locPts8 = baseLocal + 8;
-        final int locH0 = baseLocal + 9;
-        final int locH1 = baseLocal + 10;
-        final int locH2 = baseLocal + 11;
-        final int locH3 = baseLocal + 12;
-        final int locIdx = baseLocal + 13;
-        final int locP0 = baseLocal + 14;
-        final int locP1 = baseLocal + 15;
-        final int locX0 = baseLocal + 16;
-        final int locY0 = baseLocal + 17;
-        final int locX1 = baseLocal + 18;
-        final int locY1 = baseLocal + 19;
-        final int locInView = baseLocal + 20;
-        final int locC1X = baseLocal + 21;
-        final int locC1Y = baseLocal + 22;
-        final int locC2X = baseLocal + 23;
-        final int locC2Y = baseLocal + 24;
-        final int locDx = baseLocal + 25;
-        final int locPx = baseLocal + 26;
-        final int locPy = baseLocal + 27;
-        final int locTextY = baseLocal + 28;
-        final int locVal = baseLocal + 29; // double uses +29, +30
-        final int locDispVal = baseLocal + 31; // double uses +31, +32
-        final int locFmtStr = baseLocal + 33;
-        final int locLblStr = baseLocal + 34;
-        final int locTx = baseLocal + 35;
-        final int locTy = baseLocal + 36;
-        final int locSel = baseLocal + 37;
-        final int locDfTmp = baseLocal + 38;
-        final int locDfValTmp = baseLocal + 39; // double uses +39, +40
-        final int locMonotonic = baseLocal + 41;
+        final DrawCurveHostSlots host = DrawCurveHostSlots.from(drawCurveContract);
+        final int locN = locals.allocateInt();
+        final int locFirst = locals.allocateInt();
+        final int locLast = locals.allocateInt();
+        final int locSegStart = locals.allocateInt();
+        final int locSegEnd = locals.allocateInt();
+        final int locLo = locals.allocateInt();
+        final int locHi = locals.allocateInt();
+        final int locMid = locals.allocateInt();
+        final int locPts8 = locals.allocateRef();
+        final int locH0 = locals.allocateRef();
+        final int locH1 = locals.allocateRef();
+        final int locH2 = locals.allocateRef();
+        final int locH3 = locals.allocateRef();
+        final int locIdx = locals.allocateInt();
+        final int locP0 = locals.allocateRef();
+        final int locP1 = locals.allocateRef();
+        final int locX0 = locals.allocateFloat();
+        final int locY0 = locals.allocateFloat();
+        final int locX1 = locals.allocateFloat();
+        final int locY1 = locals.allocateFloat();
+        final int locInView = locals.allocateInt();
+        final int locC1X = locals.allocateFloat();
+        final int locC1Y = locals.allocateFloat();
+        final int locC2X = locals.allocateFloat();
+        final int locC2Y = locals.allocateFloat();
+        final int locDx = locals.allocateFloat();
+        final int locPx = locals.allocateInt();
+        final int locPy = locals.allocateInt();
+        final int locTextY = locals.allocateFloat();
+        final int locVal = locals.allocateDouble();
+        final int locDispVal = locals.allocateDouble();
+        final int locFmtStr = locals.allocateRef();
+        final int locLblStr = locals.allocateRef();
+        final int locTx = locals.allocateInt();
+        final int locTy = locals.allocateInt();
+        final int locSel = locals.allocateInt();
+        final int locDfTmp = locals.allocateRef();
+        final int locDfValTmp = locals.allocateDouble();
+        final int locMonotonic = locals.allocateInt();
 
         final Label finishAndJump = new Label();
-        mv.visitVarInsn(Opcodes.ALOAD, 6);
+        mv.visitVarInsn(Opcodes.ALOAD, host.points());
         mv.visitInsn(Opcodes.ARRAYLENGTH);
         mv.visitVarInsn(Opcodes.ISTORE, locN);
 
-        mv.visitVarInsn(Opcodes.ALOAD, 7);
+        mv.visitVarInsn(Opcodes.ALOAD, host.visibleRange());
         mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, INT_RANGE_OWNER, INT_RANGE_GET_FIRST, INT_VOID_DESC, false);
         mv.visitVarInsn(Opcodes.ISTORE, locFirst);
-        mv.visitVarInsn(Opcodes.ALOAD, 7);
+        mv.visitVarInsn(Opcodes.ALOAD, host.visibleRange());
         mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, INT_RANGE_OWNER, INT_RANGE_GET_LAST, INT_VOID_DESC, false);
         mv.visitVarInsn(Opcodes.ISTORE, locLast);
 
@@ -567,15 +574,15 @@ final class AnimationMethodEmitters {
         mv.visitVarInsn(Opcodes.ILOAD, locN);
         mv.visitInsn(Opcodes.ICONST_2);
         mv.visitJumpInsn(Opcodes.IF_ICMPLT, nonMonotonic);
-        emitTimelineXOfPoint(mv, 0);
-        emitTimelineXOfLastPoint(mv, locN);
+        emitTimelineXOfPoint(mv, host, 0);
+        emitTimelineXOfLastPoint(mv, host, locN);
         mv.visitInsn(Opcodes.FCMPL);
         mv.visitJumpInsn(Opcodes.IFGT, nonMonotonic);
 
         mv.visitInsn(Opcodes.ICONST_1);
         mv.visitVarInsn(Opcodes.ISTORE, locMonotonic);
-        emitBinarySearchSegStart(mv, locN, locFirst, locLo, locHi, locMid, locSegStart);
-        emitBinarySearchSegEnd(mv, locN, locLast, locLo, locHi, locMid, locSegEnd);
+        emitBinarySearchSegStart(mv, host, locN, locFirst, locLo, locHi, locMid, locSegStart);
+        emitBinarySearchSegEnd(mv, host, locN, locLast, locLo, locHi, locMid, locSegEnd);
         mv.visitJumpInsn(Opcodes.GOTO, segBoundsReady);
 
         mv.visitLabel(nonMonotonic);
@@ -611,8 +618,8 @@ final class AnimationMethodEmitters {
         mv.visitJumpInsn(Opcodes.IF_ICMPGT, segDone);
 
         emitProcessSegment(
-                mv, true, locIdx, locPts8, locP0, locP1, locX0, locY0, locX1, locY1, locInView, locC1X, locC1Y, locC2X,
-                locC2Y, locDx, locH0, locH1, locH2, locH3);
+                mv, host, true, locIdx, locPts8, locP0, locP1, locX0, locY0, locX1, locY1, locInView, locC1X, locC1Y,
+                locC2X, locC2Y, locDx, locH0, locH1, locH2, locH3);
         mv.visitIincInsn(locIdx, 1);
         mv.visitJumpInsn(Opcodes.GOTO, segLoop);
 
@@ -620,13 +627,13 @@ final class AnimationMethodEmitters {
         // Preserve Bezier control handles when selected keyframe lies offscreen outside [segStart, segEnd].
         final Label skipOffscreenSel = new Label();
         final Label checkK2 = new Label();
-        mv.visitVarInsn(Opcodes.ILOAD, 8);
+        mv.visitVarInsn(Opcodes.ILOAD, host.editable());
         mv.visitJumpInsn(Opcodes.IFEQ, skipOffscreenSel);
-        mv.visitVarInsn(Opcodes.ILOAD, 22);
+        mv.visitVarInsn(Opcodes.ILOAD, host.selectedIndex());
         mv.visitInsn(Opcodes.ICONST_M1);
         mv.visitJumpInsn(Opcodes.IF_ICMPEQ, skipOffscreenSel);
 
-        mv.visitVarInsn(Opcodes.ILOAD, 22);
+        mv.visitVarInsn(Opcodes.ILOAD, host.selectedIndex());
         mv.visitInsn(Opcodes.ICONST_1);
         mv.visitInsn(Opcodes.ISUB);
         mv.visitVarInsn(Opcodes.ISTORE, locIdx);
@@ -646,11 +653,11 @@ final class AnimationMethodEmitters {
         mv.visitJumpInsn(Opcodes.IF_ICMPLE, checkK2);
         mv.visitLabel(evalK1);
         emitProcessSegment(
-                mv, false, locIdx, locPts8, locP0, locP1, locX0, locY0, locX1, locY1, locInView, locC1X, locC1Y, locC2X,
-                locC2Y, locDx, locH0, locH1, locH2, locH3);
+                mv, host, false, locIdx, locPts8, locP0, locP1, locX0, locY0, locX1, locY1, locInView, locC1X, locC1Y,
+                locC2X, locC2Y, locDx, locH0, locH1, locH2, locH3);
 
         mv.visitLabel(checkK2);
-        mv.visitVarInsn(Opcodes.ILOAD, 22);
+        mv.visitVarInsn(Opcodes.ILOAD, host.selectedIndex());
         mv.visitVarInsn(Opcodes.ISTORE, locIdx);
         mv.visitVarInsn(Opcodes.ILOAD, locIdx);
         mv.visitJumpInsn(Opcodes.IFLT, skipOffscreenSel);
@@ -668,21 +675,21 @@ final class AnimationMethodEmitters {
         mv.visitJumpInsn(Opcodes.IF_ICMPLE, skipOffscreenSel);
         mv.visitLabel(evalK2);
         emitProcessSegment(
-                mv, false, locIdx, locPts8, locP0, locP1, locX0, locY0, locX1, locY1, locInView, locC1X, locC1Y, locC2X,
-                locC2Y, locDx, locH0, locH1, locH2, locH3);
+                mv, host, false, locIdx, locPts8, locP0, locP1, locX0, locY0, locX1, locY1, locInView, locC1X, locC1Y,
+                locC2X, locC2Y, locDx, locH0, locH1, locH2, locH3);
         mv.visitLabel(skipOffscreenSel);
 
         // Draw accumulated curve path and infinite last-keyframe horizontal tail.
-        mv.visitVarInsn(Opcodes.ALOAD, 1);
-        mv.visitVarInsn(Opcodes.ALOAD, 12);
+        mv.visitVarInsn(Opcodes.ALOAD, host.graphicsWrapper());
+        mv.visitVarInsn(Opcodes.ALOAD, host.curveColor());
         mv.visitMethodInsn(
                 Opcodes.INVOKEVIRTUAL,
                 GRAPHICS_WRAPPER_OWNER,
                 OptimizationHostNames.GRAPHICS_WRAPPER_COLOR_METHOD_B,
                 "(L" + CCOLOR_OWNER + ";)V",
                 false);
-        mv.visitVarInsn(Opcodes.ALOAD, 1);
-        mv.visitVarInsn(Opcodes.ALOAD, 5);
+        mv.visitVarInsn(Opcodes.ALOAD, host.graphicsWrapper());
+        mv.visitVarInsn(Opcodes.ALOAD, host.path());
         mv.visitTypeInsn(Opcodes.CHECKCAST, SHAPE_OWNER);
         mv.visitMethodInsn(
                 Opcodes.INVOKEVIRTUAL,
@@ -691,14 +698,14 @@ final class AnimationMethodEmitters {
                 "(L" + SHAPE_OWNER + ";)V",
                 false);
 
-        emitLastPointTail(mv, locP0, locIdx, locX0, locY0);
+        emitLastPointTail(mv, host, locP0, locIdx, locX0, locY0);
 
         // Draw Bezier handles and keyframe dots only when editable.
         final Label notEditable = new Label();
-        mv.visitVarInsn(Opcodes.ILOAD, 8);
+        mv.visitVarInsn(Opcodes.ILOAD, host.editable());
         mv.visitJumpInsn(Opcodes.IFEQ, notEditable);
 
-        mv.visitVarInsn(Opcodes.ALOAD, 1);
+        mv.visitVarInsn(Opcodes.ALOAD, host.graphicsWrapper());
         mv.visitFieldInsn(
                 Opcodes.GETSTATIC,
                 AnimationAccelerationTarget.GRAPH_EDITOR_OWNER,
@@ -710,7 +717,7 @@ final class AnimationMethodEmitters {
                 OptimizationHostNames.GRAPHICS_WRAPPER_COLOR_METHOD_B,
                 "(L" + CCOLOR_OWNER + ";)V",
                 false);
-        mv.visitVarInsn(Opcodes.ALOAD, 1);
+        mv.visitVarInsn(Opcodes.ALOAD, host.graphicsWrapper());
         mv.visitTypeInsn(Opcodes.NEW, BASIC_STROKE_OWNER);
         mv.visitInsn(Opcodes.DUP);
         mv.visitLdcInsn(CURVE_STROKE_WIDTH);
@@ -723,12 +730,12 @@ final class AnimationMethodEmitters {
                 "(L" + STROKE_OWNER + ";)V",
                 false);
 
-        emitDrawSingleHandle(mv, locH0, locPx, locPy, locTx, locTy);
-        emitDrawSingleHandle(mv, locH1, locPx, locPy, locTx, locTy);
-        emitDrawSingleHandle(mv, locH2, locPx, locPy, locTx, locTy);
-        emitDrawSingleHandle(mv, locH3, locPx, locPy, locTx, locTy);
+        emitDrawSingleHandle(mv, host, locH0, locPx, locPy, locTx, locTy);
+        emitDrawSingleHandle(mv, host, locH1, locPx, locPy, locTx, locTy);
+        emitDrawSingleHandle(mv, host, locH2, locPx, locPy, locTx, locTy);
+        emitDrawSingleHandle(mv, host, locH3, locPx, locPy, locTx, locTy);
 
-        mv.visitVarInsn(Opcodes.ALOAD, 1);
+        mv.visitVarInsn(Opcodes.ALOAD, host.graphicsWrapper());
         mv.visitTypeInsn(Opcodes.NEW, BASIC_STROKE_OWNER);
         mv.visitInsn(Opcodes.DUP);
         mv.visitMethodInsn(Opcodes.INVOKESPECIAL, BASIC_STROKE_OWNER, "<init>", "()V", false);
@@ -742,18 +749,18 @@ final class AnimationMethodEmitters {
 
         // Initialize selected dot/label slots cleanly before visible keyframe loop.
         mv.visitInsn(Opcodes.ACONST_NULL);
-        mv.visitVarInsn(Opcodes.ASTORE, 26);
+        mv.visitVarInsn(Opcodes.ASTORE, host.selectedLabelPoint());
         mv.visitInsn(Opcodes.ACONST_NULL);
-        mv.visitVarInsn(Opcodes.ASTORE, 27);
+        mv.visitVarInsn(Opcodes.ASTORE, host.selectedLabelText());
         mv.visitInsn(Opcodes.ACONST_NULL);
-        mv.visitVarInsn(Opcodes.ASTORE, 28);
+        mv.visitVarInsn(Opcodes.ASTORE, host.selectedDotPoint());
 
         final Label dotsAllRange = new Label();
         final Label dotBoundsReady = new Label();
         mv.visitVarInsn(Opcodes.ILOAD, locMonotonic);
         mv.visitJumpInsn(Opcodes.IFEQ, dotsAllRange);
-        emitBinarySearchDotStart(mv, locN, locFirst, locLo, locHi, locMid, locSegStart);
-        emitBinarySearchDotEnd(mv, locN, locLast, locLo, locHi, locMid, locSegEnd);
+        emitBinarySearchDotStart(mv, host, locN, locFirst, locLo, locHi, locMid, locSegStart);
+        emitBinarySearchDotEnd(mv, host, locN, locLast, locLo, locHi, locMid, locSegEnd);
         mv.visitJumpInsn(Opcodes.GOTO, dotBoundsReady);
 
         mv.visitLabel(dotsAllRange);
@@ -776,6 +783,7 @@ final class AnimationMethodEmitters {
 
         emitDrawVisibleDot(
                 mv,
+                host,
                 shape,
                 locIdx,
                 locFirst,
@@ -800,18 +808,19 @@ final class AnimationMethodEmitters {
 
         mv.visitLabel(notEditable);
         mv.visitInsn(Opcodes.ACONST_NULL);
-        mv.visitVarInsn(Opcodes.ASTORE, 26);
+        mv.visitVarInsn(Opcodes.ASTORE, host.selectedLabelPoint());
         mv.visitInsn(Opcodes.ACONST_NULL);
-        mv.visitVarInsn(Opcodes.ASTORE, 27);
+        mv.visitVarInsn(Opcodes.ASTORE, host.selectedLabelText());
         mv.visitInsn(Opcodes.ACONST_NULL);
-        mv.visitVarInsn(Opcodes.ASTORE, 28);
+        mv.visitVarInsn(Opcodes.ASTORE, host.selectedDotPoint());
         mv.visitLabel(finishAndJump);
         mv.visitJumpInsn(Opcodes.GOTO, dotExitBridge);
     }
 
-    private static void emitTimelineXOfPoint(final MethodVisitor mv, final int constIndex) {
+    private static void emitTimelineXOfPoint(
+            final MethodVisitor mv, final DrawCurveHostSlots host, final int constIndex) {
         mv.visitVarInsn(Opcodes.ALOAD, 0);
-        mv.visitVarInsn(Opcodes.ALOAD, 6);
+        mv.visitVarInsn(Opcodes.ALOAD, host.points());
         mv.visitIntInsn(Opcodes.BIPUSH, constIndex);
         mv.visitInsn(Opcodes.AALOAD);
         mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, AnimationAccelerationTarget.BEZIER_PT_OWNER, "getPos", "()I", false);
@@ -819,9 +828,10 @@ final class AnimationMethodEmitters {
                 Opcodes.INVOKEVIRTUAL, AnimationAccelerationTarget.GRAPH_EDITOR_OWNER, "getTimelineX", "(I)F", false);
     }
 
-    private static void emitTimelineXOfLastPoint(final MethodVisitor mv, final int locN) {
+    private static void emitTimelineXOfLastPoint(
+            final MethodVisitor mv, final DrawCurveHostSlots host, final int locN) {
         mv.visitVarInsn(Opcodes.ALOAD, 0);
-        mv.visitVarInsn(Opcodes.ALOAD, 6);
+        mv.visitVarInsn(Opcodes.ALOAD, host.points());
         mv.visitVarInsn(Opcodes.ILOAD, locN);
         mv.visitInsn(Opcodes.ICONST_1);
         mv.visitInsn(Opcodes.ISUB);
@@ -833,6 +843,7 @@ final class AnimationMethodEmitters {
 
     private static void emitBinarySearchSegStart(
             final MethodVisitor mv,
+            final DrawCurveHostSlots host,
             final int locN,
             final int locFirst,
             final int locLo,
@@ -861,7 +872,7 @@ final class AnimationMethodEmitters {
         mv.visitVarInsn(Opcodes.ISTORE, locMid);
 
         mv.visitVarInsn(Opcodes.ALOAD, 0);
-        mv.visitVarInsn(Opcodes.ALOAD, 6);
+        mv.visitVarInsn(Opcodes.ALOAD, host.points());
         mv.visitVarInsn(Opcodes.ILOAD, locMid);
         mv.visitInsn(Opcodes.ICONST_1);
         mv.visitInsn(Opcodes.IADD);
@@ -890,6 +901,7 @@ final class AnimationMethodEmitters {
 
     private static void emitBinarySearchSegEnd(
             final MethodVisitor mv,
+            final DrawCurveHostSlots host,
             final int locN,
             final int locLast,
             final int locLo,
@@ -920,7 +932,7 @@ final class AnimationMethodEmitters {
         mv.visitVarInsn(Opcodes.ISTORE, locMid);
 
         mv.visitVarInsn(Opcodes.ALOAD, 0);
-        mv.visitVarInsn(Opcodes.ALOAD, 6);
+        mv.visitVarInsn(Opcodes.ALOAD, host.points());
         mv.visitVarInsn(Opcodes.ILOAD, locMid);
         mv.visitInsn(Opcodes.AALOAD);
         mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, AnimationAccelerationTarget.BEZIER_PT_OWNER, "getPos", "()I", false);
@@ -947,6 +959,7 @@ final class AnimationMethodEmitters {
 
     private static void emitBinarySearchDotStart(
             final MethodVisitor mv,
+            final DrawCurveHostSlots host,
             final int locN,
             final int locFirst,
             final int locLo,
@@ -973,7 +986,7 @@ final class AnimationMethodEmitters {
         mv.visitVarInsn(Opcodes.ISTORE, locMid);
 
         mv.visitVarInsn(Opcodes.ALOAD, 0);
-        mv.visitVarInsn(Opcodes.ALOAD, 6);
+        mv.visitVarInsn(Opcodes.ALOAD, host.points());
         mv.visitVarInsn(Opcodes.ILOAD, locMid);
         mv.visitInsn(Opcodes.AALOAD);
         mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, AnimationAccelerationTarget.BEZIER_PT_OWNER, "getPos", "()I", false);
@@ -1000,6 +1013,7 @@ final class AnimationMethodEmitters {
 
     private static void emitBinarySearchDotEnd(
             final MethodVisitor mv,
+            final DrawCurveHostSlots host,
             final int locN,
             final int locLast,
             final int locLo,
@@ -1030,7 +1044,7 @@ final class AnimationMethodEmitters {
         mv.visitVarInsn(Opcodes.ISTORE, locMid);
 
         mv.visitVarInsn(Opcodes.ALOAD, 0);
-        mv.visitVarInsn(Opcodes.ALOAD, 6);
+        mv.visitVarInsn(Opcodes.ALOAD, host.points());
         mv.visitVarInsn(Opcodes.ILOAD, locMid);
         mv.visitInsn(Opcodes.AALOAD);
         mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, AnimationAccelerationTarget.BEZIER_PT_OWNER, "getPos", "()I", false);
@@ -1057,6 +1071,7 @@ final class AnimationMethodEmitters {
 
     private static void emitProcessSegment(
             final MethodVisitor mv,
+            final DrawCurveHostSlots host,
             final boolean drawPath,
             final int locIdx,
             final int locPts8,
@@ -1076,11 +1091,11 @@ final class AnimationMethodEmitters {
             final int locH1,
             final int locH2,
             final int locH3) {
-        mv.visitVarInsn(Opcodes.ALOAD, 6);
+        mv.visitVarInsn(Opcodes.ALOAD, host.points());
         mv.visitVarInsn(Opcodes.ILOAD, locIdx);
         mv.visitInsn(Opcodes.AALOAD);
         mv.visitVarInsn(Opcodes.ASTORE, locP0);
-        mv.visitVarInsn(Opcodes.ALOAD, 6);
+        mv.visitVarInsn(Opcodes.ALOAD, host.points());
         mv.visitVarInsn(Opcodes.ILOAD, locIdx);
         mv.visitInsn(Opcodes.ICONST_1);
         mv.visitInsn(Opcodes.IADD);
@@ -1111,12 +1126,12 @@ final class AnimationMethodEmitters {
             final Label inViewReady = new Label();
             final Label afterMoveTo = new Label();
 
-            mv.visitVarInsn(Opcodes.ALOAD, 7);
+            mv.visitVarInsn(Opcodes.ALOAD, host.visibleRange());
             mv.visitVarInsn(Opcodes.FLOAD, locX0);
             mv.visitInsn(Opcodes.F2I);
             mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, INT_RANGE_OWNER, INT_RANGE_CONTAINS, "(I)Z", false);
             mv.visitJumpInsn(Opcodes.IFNE, inViewTrue);
-            mv.visitVarInsn(Opcodes.ALOAD, 7);
+            mv.visitVarInsn(Opcodes.ALOAD, host.visibleRange());
             mv.visitVarInsn(Opcodes.FLOAD, locX1);
             mv.visitInsn(Opcodes.F2I);
             mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, INT_RANGE_OWNER, INT_RANGE_CONTAINS, "(I)Z", false);
@@ -1124,14 +1139,14 @@ final class AnimationMethodEmitters {
 
             mv.visitVarInsn(Opcodes.FLOAD, locX0);
             mv.visitInsn(Opcodes.F2I);
-            mv.visitVarInsn(Opcodes.ALOAD, 7);
+            mv.visitVarInsn(Opcodes.ALOAD, host.visibleRange());
             mv.visitMethodInsn(
                     Opcodes.INVOKEVIRTUAL, INT_RANGE_OWNER, INT_RANGE_GET_START, "()Ljava/lang/Integer;", false);
             mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, INTEGER_OWNER, INT_VALUE_METHOD, "()I", false);
             mv.visitJumpInsn(Opcodes.IF_ICMPGE, checkStraddle);
             mv.visitVarInsn(Opcodes.FLOAD, locX1);
             mv.visitInsn(Opcodes.F2I);
-            mv.visitVarInsn(Opcodes.ALOAD, 7);
+            mv.visitVarInsn(Opcodes.ALOAD, host.visibleRange());
             mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, INT_RANGE_OWNER, INT_RANGE_GET_LAST, "()I", false);
             mv.visitJumpInsn(Opcodes.IF_ICMPGT, inViewTrue);
 
@@ -1145,7 +1160,7 @@ final class AnimationMethodEmitters {
 
             mv.visitVarInsn(Opcodes.ILOAD, locInView);
             mv.visitJumpInsn(Opcodes.IFEQ, afterMoveTo);
-            mv.visitVarInsn(Opcodes.ALOAD, 5);
+            mv.visitVarInsn(Opcodes.ALOAD, host.path());
             mv.visitVarInsn(Opcodes.FLOAD, locX0);
             mv.visitVarInsn(Opcodes.FLOAD, locY0);
             mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, PATH2D_FLOAT_OWNER, "moveTo", "(FF)V", false);
@@ -1156,7 +1171,7 @@ final class AnimationMethodEmitters {
         }
 
         // Switch on curveType via GraphEditor$m.a[curveType.ordinal()].
-        mv.visitVarInsn(Opcodes.ALOAD, 2);
+        mv.visitVarInsn(Opcodes.ALOAD, host.sequence());
         mv.visitMethodInsn(
                 Opcodes.INVOKEVIRTUAL,
                 AnimationAccelerationTarget.MUTABLE_SEQUENCE_OWNER,
@@ -1197,7 +1212,7 @@ final class AnimationMethodEmitters {
             final Label skipCurveTo = new Label();
             mv.visitVarInsn(Opcodes.ILOAD, locInView);
             mv.visitJumpInsn(Opcodes.IFEQ, skipCurveTo);
-            mv.visitVarInsn(Opcodes.ALOAD, 5);
+            mv.visitVarInsn(Opcodes.ALOAD, host.path());
             mv.visitVarInsn(Opcodes.FLOAD, locC1X);
             mv.visitVarInsn(Opcodes.FLOAD, locC1Y);
             mv.visitVarInsn(Opcodes.FLOAD, locC2X);
@@ -1208,15 +1223,15 @@ final class AnimationMethodEmitters {
             mv.visitLabel(skipCurveTo);
         }
         // Record Bezier handles when editable and segment touches selected index (d == -1 or d == 0).
-        mv.visitVarInsn(Opcodes.ILOAD, 8);
+        mv.visitVarInsn(Opcodes.ILOAD, host.editable());
         mv.visitJumpInsn(Opcodes.IFEQ, segDone);
-        mv.visitVarInsn(Opcodes.ILOAD, 22);
+        mv.visitVarInsn(Opcodes.ILOAD, host.selectedIndex());
         mv.visitInsn(Opcodes.ICONST_M1);
         mv.visitJumpInsn(Opcodes.IF_ICMPEQ, segDone);
         final Label tryZero = new Label();
         final Label storePair = new Label();
         mv.visitVarInsn(Opcodes.ILOAD, locIdx);
-        mv.visitVarInsn(Opcodes.ILOAD, 22);
+        mv.visitVarInsn(Opcodes.ILOAD, host.selectedIndex());
         mv.visitInsn(Opcodes.ISUB);
         mv.visitInsn(Opcodes.DUP);
         mv.visitInsn(Opcodes.ICONST_M1);
@@ -1254,7 +1269,7 @@ final class AnimationMethodEmitters {
             loadFloatAt(mv, locPts8, 5, locC2Y);
             mv.visitVarInsn(Opcodes.ILOAD, locInView);
             mv.visitJumpInsn(Opcodes.IFEQ, segDone);
-            mv.visitVarInsn(Opcodes.ALOAD, 5);
+            mv.visitVarInsn(Opcodes.ALOAD, host.path());
             mv.visitVarInsn(Opcodes.FLOAD, locC1X);
             mv.visitVarInsn(Opcodes.FLOAD, locC1Y);
             mv.visitVarInsn(Opcodes.FLOAD, locC2X);
@@ -1270,7 +1285,7 @@ final class AnimationMethodEmitters {
         if (drawPath) {
             mv.visitVarInsn(Opcodes.ILOAD, locInView);
             mv.visitJumpInsn(Opcodes.IFEQ, segDone);
-            mv.visitVarInsn(Opcodes.ALOAD, 5);
+            mv.visitVarInsn(Opcodes.ALOAD, host.path());
             mv.visitVarInsn(Opcodes.FLOAD, locX1);
             mv.visitVarInsn(Opcodes.FLOAD, locY1);
             mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, PATH2D_FLOAT_OWNER, "lineTo", "(FF)V", false);
@@ -1282,11 +1297,11 @@ final class AnimationMethodEmitters {
         if (drawPath) {
             mv.visitVarInsn(Opcodes.ILOAD, locInView);
             mv.visitJumpInsn(Opcodes.IFEQ, segDone);
-            mv.visitVarInsn(Opcodes.ALOAD, 5);
+            mv.visitVarInsn(Opcodes.ALOAD, host.path());
             mv.visitVarInsn(Opcodes.FLOAD, locX1);
             mv.visitVarInsn(Opcodes.FLOAD, locY0);
             mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, PATH2D_FLOAT_OWNER, "lineTo", "(FF)V", false);
-            mv.visitVarInsn(Opcodes.ALOAD, 5);
+            mv.visitVarInsn(Opcodes.ALOAD, host.path());
             mv.visitVarInsn(Opcodes.FLOAD, locX1);
             mv.visitVarInsn(Opcodes.FLOAD, locY1);
             mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, PATH2D_FLOAT_OWNER, "lineTo", "(FF)V", false);
@@ -1298,11 +1313,11 @@ final class AnimationMethodEmitters {
         if (drawPath) {
             mv.visitVarInsn(Opcodes.ILOAD, locInView);
             mv.visitJumpInsn(Opcodes.IFEQ, segDone);
-            mv.visitVarInsn(Opcodes.ALOAD, 5);
+            mv.visitVarInsn(Opcodes.ALOAD, host.path());
             mv.visitVarInsn(Opcodes.FLOAD, locX0);
             mv.visitVarInsn(Opcodes.FLOAD, locY1);
             mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, PATH2D_FLOAT_OWNER, "lineTo", "(FF)V", false);
-            mv.visitVarInsn(Opcodes.ALOAD, 5);
+            mv.visitVarInsn(Opcodes.ALOAD, host.path());
             mv.visitVarInsn(Opcodes.FLOAD, locX1);
             mv.visitVarInsn(Opcodes.FLOAD, locY1);
             mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, PATH2D_FLOAT_OWNER, "lineTo", "(FF)V", false);
@@ -1347,9 +1362,14 @@ final class AnimationMethodEmitters {
     }
 
     private static void emitLastPointTail(
-            final MethodVisitor mv, final int locLastPt, final int locWidth, final int locX, final int locY) {
+            final MethodVisitor mv,
+            final DrawCurveHostSlots host,
+            final int locLastPt,
+            final int locWidth,
+            final int locX,
+            final int locY) {
         final Label done = new Label();
-        mv.visitVarInsn(Opcodes.ALOAD, 6);
+        mv.visitVarInsn(Opcodes.ALOAD, host.points());
         mv.visitMethodInsn(Opcodes.INVOKESTATIC, ARRAYS_KT_OWNER, LAST_OR_NULL_METHOD, LAST_OR_NULL_DESC, false);
         mv.visitTypeInsn(Opcodes.CHECKCAST, AnimationAccelerationTarget.BEZIER_PT_OWNER);
         mv.visitInsn(Opcodes.DUP);
@@ -1393,7 +1413,7 @@ final class AnimationMethodEmitters {
         mv.visitInsn(Opcodes.FCMPL);
         final Label skipDraw = new Label();
         mv.visitJumpInsn(Opcodes.IFGE, skipDraw);
-        mv.visitVarInsn(Opcodes.ALOAD, 1);
+        mv.visitVarInsn(Opcodes.ALOAD, host.graphicsWrapper());
         mv.visitVarInsn(Opcodes.FLOAD, locX);
         mv.visitInsn(Opcodes.F2I);
         mv.visitVarInsn(Opcodes.FLOAD, locY);
@@ -1417,6 +1437,7 @@ final class AnimationMethodEmitters {
 
     private static void emitDrawSingleHandle(
             final MethodVisitor mv,
+            final DrawCurveHostSlots host,
             final int locHandle,
             final int locAx,
             final int locAy,
@@ -1470,7 +1491,7 @@ final class AnimationMethodEmitters {
         mv.visitInsn(Opcodes.F2I);
         mv.visitVarInsn(Opcodes.ISTORE, locHy);
 
-        mv.visitVarInsn(Opcodes.ALOAD, 1);
+        mv.visitVarInsn(Opcodes.ALOAD, host.graphicsWrapper());
         mv.visitVarInsn(Opcodes.ILOAD, locAx);
         mv.visitVarInsn(Opcodes.ILOAD, locAy);
         mv.visitVarInsn(Opcodes.ILOAD, locHx);
@@ -1482,7 +1503,7 @@ final class AnimationMethodEmitters {
                 "(IIII)V",
                 false);
 
-        mv.visitVarInsn(Opcodes.ALOAD, 1);
+        mv.visitVarInsn(Opcodes.ALOAD, host.graphicsWrapper());
         mv.visitVarInsn(Opcodes.ILOAD, locHx);
         mv.visitInsn(Opcodes.ICONST_3);
         mv.visitInsn(Opcodes.ISUB);
@@ -1502,6 +1523,7 @@ final class AnimationMethodEmitters {
 
     private static void emitDrawVisibleDot(
             final MethodVisitor mv,
+            final DrawCurveHostSlots host,
             final GraphDrawCurveShape shape,
             final int locIdx,
             final int locFirst,
@@ -1520,7 +1542,7 @@ final class AnimationMethodEmitters {
             final int locDfTmp,
             final int locDfValTmp,
             final Label dotNext) {
-        mv.visitVarInsn(Opcodes.ALOAD, 6);
+        mv.visitVarInsn(Opcodes.ALOAD, host.points());
         mv.visitVarInsn(Opcodes.ILOAD, locIdx);
         mv.visitInsn(Opcodes.AALOAD);
         mv.visitVarInsn(Opcodes.ASTORE, locPt);
@@ -1560,7 +1582,7 @@ final class AnimationMethodEmitters {
 
         final Label notSel = new Label();
         final Label selReady = new Label();
-        mv.visitVarInsn(Opcodes.ILOAD, 22);
+        mv.visitVarInsn(Opcodes.ILOAD, host.selectedIndex());
         mv.visitVarInsn(Opcodes.ILOAD, locIdx);
         mv.visitJumpInsn(Opcodes.IF_ICMPNE, notSel);
         mv.visitInsn(Opcodes.ICONST_1);
@@ -1575,7 +1597,7 @@ final class AnimationMethodEmitters {
         mv.visitVarInsn(Opcodes.ILOAD, locSel);
         mv.visitJumpInsn(Opcodes.IFEQ, dotUnselected);
 
-        mv.visitVarInsn(Opcodes.ALOAD, 1);
+        mv.visitVarInsn(Opcodes.ALOAD, host.graphicsWrapper());
         mv.visitFieldInsn(
                 Opcodes.GETSTATIC,
                 AnimationAccelerationTarget.GRAPH_EDITOR_OWNER,
@@ -1587,7 +1609,7 @@ final class AnimationMethodEmitters {
                 OptimizationHostNames.GRAPHICS_WRAPPER_COLOR_METHOD_B,
                 "(L" + CCOLOR_OWNER + ";)V",
                 false);
-        mv.visitVarInsn(Opcodes.ALOAD, 1);
+        mv.visitVarInsn(Opcodes.ALOAD, host.graphicsWrapper());
         mv.visitVarInsn(Opcodes.ILOAD, locPx);
         mv.visitInsn(Opcodes.ICONST_3);
         mv.visitInsn(Opcodes.ISUB);
@@ -1608,15 +1630,15 @@ final class AnimationMethodEmitters {
         mv.visitVarInsn(Opcodes.ILOAD, locPx);
         mv.visitVarInsn(Opcodes.ILOAD, locPy);
         mv.visitMethodInsn(Opcodes.INVOKESPECIAL, AWT_POINT_OWNER, "<init>", "(II)V", false);
-        mv.visitVarInsn(Opcodes.ASTORE, 28);
+        mv.visitVarInsn(Opcodes.ASTORE, host.selectedDotPoint());
         mv.visitJumpInsn(Opcodes.GOTO, afterDot);
 
         mv.visitLabel(dotUnselected);
-        mv.visitVarInsn(Opcodes.ALOAD, 1);
-        mv.visitVarInsn(Opcodes.ALOAD, 19);
-        mv.visitVarInsn(Opcodes.ALOAD, 13);
+        mv.visitVarInsn(Opcodes.ALOAD, host.graphicsWrapper());
+        mv.visitVarInsn(Opcodes.ALOAD, host.pointColorReceiver());
+        mv.visitVarInsn(Opcodes.ALOAD, host.pointColorArg());
         mv.visitVarInsn(Opcodes.ALOAD, 0);
-        mv.visitVarInsn(Opcodes.ALOAD, 18);
+        mv.visitVarInsn(Opcodes.ALOAD, host.pointHelperArg());
         mv.visitVarInsn(Opcodes.ILOAD, locPx);
         mv.visitVarInsn(Opcodes.ILOAD, locPy);
         mv.visitVarInsn(Opcodes.ALOAD, locPt);
@@ -1634,7 +1656,7 @@ final class AnimationMethodEmitters {
                 "(L" + CCOLOR_OWNER + ";)V",
                 false);
 
-        mv.visitVarInsn(Opcodes.ALOAD, 1);
+        mv.visitVarInsn(Opcodes.ALOAD, host.graphicsWrapper());
         mv.visitVarInsn(Opcodes.ILOAD, locPx);
         mv.visitInsn(Opcodes.ICONST_3);
         mv.visitInsn(Opcodes.ISUB);
@@ -1660,10 +1682,10 @@ final class AnimationMethodEmitters {
         mv.visitJumpInsn(Opcodes.IFEQ, dotNext);
 
         mv.visitLabel(drawText);
-        mv.visitVarInsn(Opcodes.ALOAD, 1);
-        mv.visitVarInsn(Opcodes.ALOAD, 14);
+        mv.visitVarInsn(Opcodes.ALOAD, host.graphicsWrapper());
+        mv.visitVarInsn(Opcodes.ALOAD, host.textColorArg());
         mv.visitVarInsn(Opcodes.ALOAD, 0);
-        mv.visitVarInsn(Opcodes.ALOAD, 18);
+        mv.visitVarInsn(Opcodes.ALOAD, host.pointHelperArg());
         mv.visitVarInsn(Opcodes.ILOAD, locPx);
         mv.visitVarInsn(Opcodes.ILOAD, locPy);
         mv.visitVarInsn(Opcodes.ALOAD, locPt);
@@ -1684,7 +1706,7 @@ final class AnimationMethodEmitters {
 
         final Label aboveText = new Label();
         final Label textYReady = new Label();
-        mv.visitVarInsn(Opcodes.ALOAD, 2);
+        mv.visitVarInsn(Opcodes.ALOAD, host.sequence());
         mv.visitVarInsn(Opcodes.ILOAD, locIdx);
         mv.visitMethodInsn(
                 Opcodes.INVOKESTATIC,
@@ -1693,7 +1715,7 @@ final class AnimationMethodEmitters {
                 "(L" + AnimationAccelerationTarget.MUTABLE_SEQUENCE_OWNER + ";I)I",
                 false);
         mv.visitJumpInsn(Opcodes.IFGE, aboveText);
-        mv.visitVarInsn(Opcodes.ALOAD, 1);
+        mv.visitVarInsn(Opcodes.ALOAD, host.graphicsWrapper());
         mv.visitMethodInsn(
                 Opcodes.INVOKEVIRTUAL,
                 GRAPHICS_WRAPPER_OWNER,
@@ -1715,9 +1737,9 @@ final class AnimationMethodEmitters {
                 "Companion",
                 "L" + AnimationAccelerationTarget.GRAPH_EDITOR_OWNER
                         + OptimizationHostNames.GRAPH_EDITOR_CLASS_DESCRIPTOR_SUFFIX);
-        mv.visitVarInsn(Opcodes.ALOAD, 17);
+        mv.visitVarInsn(Opcodes.ALOAD, host.movieInfo());
         mv.visitVarInsn(Opcodes.DLOAD, locVal);
-        mv.visitVarInsn(Opcodes.FLOAD, 10);
+        mv.visitVarInsn(Opcodes.FLOAD, host.scaleFactor());
         mv.visitInsn(Opcodes.F2D);
         mv.visitInsn(Opcodes.DMUL);
         mv.visitMethodInsn(
@@ -1748,7 +1770,7 @@ final class AnimationMethodEmitters {
                 Opcodes.GETSTATIC, AnimationAccelerationTarget.GRAPH_EDITOR_OWNER, FIELD_SHOW_ATTR_NAME, BOOL_DESC);
         mv.visitJumpInsn(Opcodes.IFEQ, skipAttrName);
         mv.visitVarInsn(Opcodes.ALOAD, locLblStr);
-        mv.visitVarInsn(Opcodes.ALOAD, 15);
+        mv.visitVarInsn(Opcodes.ALOAD, host.attrName());
         mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, STRING_OWNER, METHOD_CONCAT, STRING_STRING_DESC, false);
         mv.visitVarInsn(Opcodes.ASTORE, locLblStr);
         mv.visitLabel(skipAttrName);
@@ -1783,7 +1805,7 @@ final class AnimationMethodEmitters {
         mv.visitInsn(Opcodes.F2I);
         mv.visitVarInsn(Opcodes.ISTORE, locTy);
 
-        mv.visitVarInsn(Opcodes.ALOAD, 1);
+        mv.visitVarInsn(Opcodes.ALOAD, host.graphicsWrapper());
         mv.visitVarInsn(Opcodes.ALOAD, locLblStr);
         mv.visitVarInsn(Opcodes.ILOAD, locTx);
         mv.visitInsn(Opcodes.I2F);
@@ -1794,13 +1816,13 @@ final class AnimationMethodEmitters {
         mv.visitVarInsn(Opcodes.ILOAD, locSel);
         mv.visitJumpInsn(Opcodes.IFEQ, dotNext);
         mv.visitVarInsn(Opcodes.ALOAD, locLblStr);
-        mv.visitVarInsn(Opcodes.ASTORE, 27);
+        mv.visitVarInsn(Opcodes.ASTORE, host.selectedLabelText());
         mv.visitTypeInsn(Opcodes.NEW, AWT_POINT_OWNER);
         mv.visitInsn(Opcodes.DUP);
         mv.visitVarInsn(Opcodes.ILOAD, locTx);
         mv.visitVarInsn(Opcodes.ILOAD, locTy);
         mv.visitMethodInsn(Opcodes.INVOKESPECIAL, AWT_POINT_OWNER, CONSTRUCTOR_NAME, VOID_II_DESC, false);
-        mv.visitVarInsn(Opcodes.ASTORE, 26);
+        mv.visitVarInsn(Opcodes.ASTORE, host.selectedLabelPoint());
     }
 
     /**
@@ -1900,4 +1922,47 @@ final class AnimationMethodEmitters {
 
     /** Metadata describing {@code GraphEditor.drawCurve} helper descriptors resolved from bytecode. */
     record GraphDrawCurveShape(String getPointColorDescriptor, String getPointTextColorDescriptor) {}
+
+    private record DrawCurveHostSlots(
+            int graphicsWrapper,
+            int sequence,
+            int path,
+            int points,
+            int visibleRange,
+            int editable,
+            int scaleFactor,
+            int curveColor,
+            int pointColorArg,
+            int textColorArg,
+            int attrName,
+            int movieInfo,
+            int pointHelperArg,
+            int pointColorReceiver,
+            int selectedIndex,
+            int selectedLabelPoint,
+            int selectedLabelText,
+            int selectedDotPoint) {
+
+        static DrawCurveHostSlots from(final BytecodeContractTable.MethodContract contract) {
+            return new DrawCurveHostSlots(
+                    contract.hostSlot("graphicsWrapper"),
+                    contract.hostSlot("sequence"),
+                    contract.hostSlot("path"),
+                    contract.hostSlot("points"),
+                    contract.hostSlot("visibleRange"),
+                    contract.hostSlot("editable"),
+                    contract.hostSlot("scaleFactor"),
+                    contract.hostSlot("curveColor"),
+                    contract.hostSlot("pointColorArg"),
+                    contract.hostSlot("textColorArg"),
+                    contract.hostSlot("attrName"),
+                    contract.hostSlot("movieInfo"),
+                    contract.hostSlot("pointHelperArg"),
+                    contract.hostSlot("pointColorReceiver"),
+                    contract.hostSlot("selectedIndex"),
+                    contract.hostSlot("selectedLabelPoint"),
+                    contract.hostSlot("selectedLabelText"),
+                    contract.hostSlot("selectedDotPoint"));
+        }
+    }
 }

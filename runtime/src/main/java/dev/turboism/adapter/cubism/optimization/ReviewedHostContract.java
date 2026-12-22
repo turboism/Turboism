@@ -51,6 +51,8 @@ import java.util.jar.JarFile;
  */
 public final class ReviewedHostContract {
 
+    private static final String CONTRACT_ID = "reviewed-host-contract";
+
     /** Bindings retained for one process; a launch resolves a fixed set of hook contracts. */
     private static final int MAX_CACHED_RESOLUTIONS = 128;
 
@@ -114,6 +116,18 @@ public final class ReviewedHostContract {
                 throw new IllegalArgumentException("expectedShape must not be empty");
             }
         }
+    }
+
+    /**
+     * Loads {@link MethodShapeSpec} entries from a versioned {@code turboism.bytecode.contract} v1
+     * JSON resource in {@code dev.turboism.mapping.verification}.
+     *
+     * @param contractId bytecode contract resource id
+     * @param version reviewed Cubism version (or {@code null} for the base contract)
+     * @return immutable list of method shape specs declared with explicit expected shapes
+     */
+    public static List<MethodShapeSpec> methodShapesFromContract(final String contractId, final String version) {
+        return ReviewedMethodShape.methodShapeSpecs(contractId, version);
     }
 
     /**
@@ -622,7 +636,8 @@ public final class ReviewedHostContract {
             }
             final List<String> observed;
             try {
-                observed = ReviewedMethodShape.read(bytes, shape.owner(), shape.method(), shape.descriptor());
+                observed = ReviewedMethodShape.readObserved(
+                        CONTRACT_ID, "default", bytes, shape.owner(), shape.method(), shape.descriptor());
             } catch (RuntimeException failure) {
                 return shape.owner() + " method shape unreadable";
             }

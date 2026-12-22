@@ -26,6 +26,8 @@ import org.objectweb.asm.Opcodes;
  */
 public final class ParameterRowRepaintTransformer implements ClassFileTransformer {
 
+    private static final String CONTRACT_ID = "parameter-row-repaint";
+
     /** Total number of controller instrumentation sites required in a valid rewrite. */
     public static final int EXPECTED_SITES = 3;
 
@@ -113,7 +115,9 @@ public final class ParameterRowRepaintTransformer implements ClassFileTransforme
         this.target = Objects.requireNonNull(target, "target");
         this.allowedOwners = Set.copyOf(target.rewrittenOwners());
         this.morphRowInfoOwner = target.morphRowInfoOwner();
-        updateShape = ReviewedMethodShape.read(
+        updateShape = ReviewedMethodShape.resolveExpected(
+                CONTRACT_ID,
+                "default",
                 reference,
                 target.controllerOwner(),
                 ParameterRowRepaintTarget.UPDATE_METHOD,
@@ -166,7 +170,9 @@ public final class ParameterRowRepaintTransformer implements ClassFileTransforme
         }
         final int expectedSites = expectedSitesForOwner(name);
         if (target.controllerOwner().equals(name)
-                && !updateShape.equals(ReviewedMethodShape.read(
+                && !updateShape.equals(ReviewedMethodShape.readObserved(
+                        CONTRACT_ID,
+                        "default",
                         bytes,
                         target.controllerOwner(),
                         ParameterRowRepaintTarget.UPDATE_METHOD,

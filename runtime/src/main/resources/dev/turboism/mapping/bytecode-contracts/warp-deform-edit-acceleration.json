@@ -1,0 +1,77 @@
+{
+  "format": "turboism.bytecode.contract",
+  "schemaVersion": 1,
+  "contractId": "warp-deform-edit-acceleration",
+  "status": "VERIFIED",
+  "cubismVersion": "5.0-5.3",
+  "methods": {
+    "default": {
+      "owner": "*",
+      "method": "*",
+      "descriptor": "*",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 4,
+        "slotGroups": {
+          "rotTransform": [0, 1, 2, 2, 3, 4],
+          "rotHelper": [5, 6, 7]
+        }
+      }
+    },
+    "reinit": {
+      "owner": "com/live2d/cubism/doc/model/deformer/CWarpDeformerForm",
+      "method": "reinit",
+      "descriptor": "*",
+      "scratchSlots": {
+        "budget": 3,
+        "safetyMargin": 0,
+        "names": ["src", "len", "dst"]
+      }
+    },
+    "drawSelectedPoint": {
+      "owner": "com/live2d/cubism/view/canvas/draw/WarpDeformer_Draw",
+      "method": "drawSelectedPoint",
+      "descriptor": "*",
+      "scratchSlots": {
+        "budget": 2,
+        "safetyMargin": 0,
+        "names": ["renderer", "buffer"]
+      }
+    },
+    "actionListToFloats": {
+      "owner": "*",
+      "method": "*",
+      "descriptor": "*",
+      "scratchSlots": {
+        "budget": 4,
+        "safetyMargin": 0,
+        "names": ["size", "out", "index", "pt"]
+      }
+    },
+    "actionLegacyTransform": {
+      "owner": "*",
+      "method": "*",
+      "descriptor": "*",
+      "scratchSlots": {
+        "budget": 4,
+        "safetyMargin": 0,
+        "names": ["src", "out", "len", "index"]
+      }
+    },
+    "actionOffsetFloats": {
+      "owner": "*",
+      "method": "*",
+      "descriptor": "*",
+      "scratchSlots": {
+        "budget": 6,
+        "safetyMargin": 0,
+        "names": ["src", "len", "out", "dx", "dy", "index"]
+      }
+    }
+  },
+  "metadata": {
+    "transformer": "dev.turboism.adapter.cubism.optimization.warpdeform.WarpDeformEditTransformer",
+    "verifiedBy": "turboism-maintainer",
+    "verifiedAt": "2026-04-01T00:00:00Z"
+  }
+}
