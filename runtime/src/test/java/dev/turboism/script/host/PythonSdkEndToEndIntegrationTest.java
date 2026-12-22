@@ -727,6 +727,25 @@ final class PythonSdkEndToEndIntegrationTest {
                 }
             };
 
+            final CompletableFuture<Object> pushedResult = new CompletableFuture<>();
+            final PythonSdkGatewaySession.CallbackSender futureSender = new PythonSdkGatewaySession.CallbackSender() {
+                @Override
+                public void sendAsyncCallback(
+                        final int callbackId, final long rootContextHandleId, final List<Object> wireArgs) {}
+
+                @Override
+                public void sendFutureCompleted(
+                        final long futureHandleId,
+                        final boolean ok,
+                        final Object wireValue,
+                        final Map<String, Object> wireError) {
+                    if (ok) {
+                        pushedResult.complete(wireValue);
+                    } else {
+                        pushedResult.completeExceptionally(new RuntimeException(String.valueOf(wireError)));
+                    }
+                }
+            };
             final PythonSdkGatewaySession session = new PythonSdkGatewaySession(
                     "owner-async",
                     context,
@@ -734,10 +753,15 @@ final class PythonSdkEndToEndIntegrationTest {
                     registry,
                     asyncDispatcher,
                     null,
-                    (cb, ctx, args) -> {},
+                    futureSender,
                     Duration.ofSeconds(3));
             final Object result = session.handleInvoke(1, null, List.of());
-            assertEquals("edt-async-ok", result);
+            assertTrue(result instanceof Map<?, ?>, "CompletionStage must return a non-blocking $fut envelope");
+            final Map<?, ?> futMap = (Map<?, ?>) result;
+            assertTrue(futMap.containsKey("$fut"), "Expected $fut handle in envelope: " + futMap);
+            final Object resolvedValue =
+                    Boolean.TRUE.equals(futMap.get("done")) ? futMap.get("v") : pushedResult.get(3, TimeUnit.SECONDS);
+            assertEquals("edt-async-ok", resolvedValue);
 
             final AutoCloseable unauthorizedCubism = (AutoCloseable) java.lang.reflect.Proxy.newProxyInstance(
                     CubismFacade.class.getClassLoader(),
