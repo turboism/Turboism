@@ -369,9 +369,6 @@ private val runtimeSubPackageWaivers: Map<String, Set<String>> = mapOf(
     "adapter/cubism/optimization/geometry/WarpPositionProjectionTransformer.java" to setOf(
         "adapter/cubism/optimization/interpolation/"
     ),
-    "adapter/cubism/optimization/inspector/InspectorPropertyBypassBridge.java" to setOf(
-        "adapter/cubism/optimization/modelupdate/"
-    ),
     "adapter/cubism/optimization/memory/PartsPaletteHelper.java" to setOf(
         "adapter/cubism/optimization/readback/"
     ),
