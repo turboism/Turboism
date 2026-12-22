@@ -36,19 +36,21 @@ public final class PendingPluginOperations {
     static final String TYPE_INSTALL = "INSTALL";
     /** Journal operation type for a pending uninstall. */
     static final String TYPE_UNINSTALL = "UNINSTALL";
+    /** Artifact type for a standard JVM plugin JAR. */
+    static final String ARTIFACT_TYPE_JAR = "JAR";
+    /** Artifact type for a full-lifecycle Python plugin ZIP. */
+    static final String ARTIFACT_TYPE_PYTHON_ZIP = "PYTHON_ZIP";
 
     private static final ObjectMapper JSON = RuntimeJson.strict();
     private static final int MAX_JOURNAL_BYTES = 64 * 1024;
     private static final java.util.Set<String> JOURNAL_FIELDS =
             java.util.Set.of("format", "schemaVersion", "revision", "operations");
-    /** Fields this build writes for one operation. */
+    /** Mandatory fields present on every journal operation. */
     private static final java.util.Set<String> OPERATION_FIELDS =
             java.util.Set.of("type", "pluginId", "stagedJar", "version", "descriptorSha256", "jarSha256", "jarSize");
-    /**
-     * Retired field still present in journals that released builds wrote. It always repeated
-     * {@code jarSha256}, so it is accepted and ignored instead of being stored again.
-     */
-    private static final String LEGACY_RAW_SHA256_FIELD = "rawSha256";
+    /** Optional forward-compatible fields accepted on journal operations. */
+    private static final java.util.Set<String> OPTIONAL_OPERATION_FIELDS =
+            java.util.Set.of("artifactType", "rawSha256");
 
     private static final String CORE_ID = dev.turboism.internal.core.CorePluginManagement.CORE_PLUGIN_ID;
     /**
@@ -139,8 +141,9 @@ public final class PendingPluginOperations {
             discardIfUnreferenced(stagedJar);
             return new StagedInstall(false, "PLUGIN_RESERVED_ID", null);
         }
-        if (!PluginJarPreflight.matches(
+        if (!matchesStagedArtifact(
                 stagedJar,
+                prepared.isPythonZip(),
                 prepared.descriptor().id(),
                 prepared.descriptor().version(),
                 prepared.descriptorSha256(),
@@ -252,8 +255,9 @@ public final class PendingPluginOperations {
             if (CORE_ID.equals(prepared.descriptor().id())) {
                 return new StagedBatchResult(false, "PLUGIN_RESERVED_ID", List.of());
             }
-            if (!PluginJarPreflight.matches(
+            if (!matchesStagedArtifact(
                     stagedJar,
+                    prepared.isPythonZip(),
                     prepared.descriptor().id(),
                     prepared.descriptor().version(),
                     prepared.descriptorSha256(),
@@ -415,7 +419,10 @@ public final class PendingPluginOperations {
             for (Operation op : current) {
                 try {
                     if (!op.type.equals("INSTALL") || !Sha256.isHex(op.jarSha256)) continue;
-                    final Path owned = packages.resolve(op.pluginId + "-" + op.jarSha256 + ".jar")
+                    final String suffix = op.isPythonZip() ? ".zip" : ".jar";
+                    final String prefix =
+                            op.isPythonZip() ? PythonPluginZipInstaller.sanitizeDirName(op.pluginId) : op.pluginId;
+                    final Path owned = packages.resolve(prefix + "-" + op.jarSha256 + suffix)
                             .normalize();
                     if (owned.getParent().equals(packages)
                             && owned.equals(
@@ -629,17 +636,21 @@ public final class PendingPluginOperations {
         final List<Path> existing = installed(operation.pluginId);
         final ConfinedPluginFiles.ParentIdentity pluginParent = files.parent(plugins.resolve("identity"));
         if (operation.type.equals("UNINSTALL")) {
-            for (Path path : existing) files.delete(path, pluginParent);
+            for (Path path : existing) deleteInstalledPluginPath(path, pluginParent);
             return;
         }
-        final Path stagedJar = files.confined(Path.of(operation.stagedJar));
-        if (!stagedJar.startsWith(packages) || Files.isSymbolicLink(stagedJar))
+        final Path stagedArtifact = files.confined(Path.of(operation.stagedJar));
+        if (!stagedArtifact.startsWith(packages) || Files.isSymbolicLink(stagedArtifact))
             throw new IOException("staged path rejected");
-        files.rejectLinks(stagedJar);
+        files.rejectLinks(stagedArtifact);
+        if (operation.isPythonZip()) {
+            applyPythonZipInstall(operation, stagedArtifact, existing, pluginParent);
+            return;
+        }
         final Path target = plugins.resolve(operation.pluginId + ".jar");
         final Path temporary = plugins.resolve("." + operation.pluginId + "-" + UUID.randomUUID() + ".tmp");
         try {
-            snapshotCopier.copy(stagedJar, temporary, pluginParent);
+            snapshotCopier.copy(stagedArtifact, temporary, pluginParent);
             if (!PluginJarPreflight.matches(
                     temporary,
                     operation.pluginId,
@@ -654,9 +665,76 @@ public final class PendingPluginOperations {
                 snapshot.force(true);
             }
             files.publish(temporary, target, pluginParent, true);
-            for (Path path : existing) if (!path.equals(target)) files.delete(path, pluginParent);
+            for (Path path : existing) if (!path.equals(target)) deleteInstalledPluginPath(path, pluginParent);
         } finally {
             files.delete(temporary, pluginParent);
+        }
+    }
+
+    private void applyPythonZipInstall(
+            final Operation operation,
+            final Path stagedZip,
+            final List<Path> existing,
+            final ConfinedPluginFiles.ParentIdentity pluginParent)
+            throws Exception {
+        final String sanitized = PythonPluginZipInstaller.sanitizeDirName(operation.pluginId);
+        final Path targetDir = plugins.resolve(sanitized);
+        final Path tempZip = plugins.resolve("." + sanitized + "-" + UUID.randomUUID() + ".zip.tmp");
+        final Path extractDir = plugins.resolve("." + sanitized + "-" + UUID.randomUUID() + ".extract");
+        Path swappedOut = null;
+        try {
+            snapshotCopier.copy(stagedZip, tempZip, pluginParent);
+            if (!PythonPluginZipInstaller.matches(
+                    tempZip,
+                    operation.pluginId,
+                    operation.version,
+                    operation.descriptorSha256,
+                    operation.jarSha256,
+                    operation.jarSize)) {
+                throw new IOException("staged Python plugin ZIP identity mismatch");
+            }
+            final Path candidateRoot = PythonPluginZipInstaller.extractToDirectory(tempZip, extractDir);
+            verifyNoLinksInTree(candidateRoot);
+            pluginParent.verify();
+            if (Files.exists(targetDir, LinkOption.NOFOLLOW_LINKS)) {
+                files.rejectLinks(targetDir);
+                swappedOut = plugins.resolve("." + sanitized + "-" + UUID.randomUUID() + ".old");
+                Files.move(targetDir, swappedOut);
+            }
+            try {
+                Files.move(candidateRoot, targetDir);
+            } catch (IOException | RuntimeException swapFailure) {
+                if (swappedOut != null && Files.exists(swappedOut, LinkOption.NOFOLLOW_LINKS)) {
+                    try {
+                        Files.move(swappedOut, targetDir);
+                        swappedOut = null;
+                    } catch (IOException ignored) {
+                        // Outer rollbackAndSuspend will restore the full backup.
+                    }
+                }
+                throw swapFailure;
+            }
+            for (Path path : existing) {
+                if (!path.toAbsolutePath()
+                        .normalize()
+                        .equals(targetDir.toAbsolutePath().normalize())) {
+                    deleteInstalledPluginPath(path, pluginParent);
+                }
+            }
+        } finally {
+            deleteTreeQuietly(swappedOut);
+            deleteTreeQuietly(extractDir);
+            files.delete(tempZip, pluginParent);
+        }
+    }
+
+    private void deleteInstalledPluginPath(final Path path, final ConfinedPluginFiles.ParentIdentity pluginParent)
+            throws IOException {
+        if (Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)) {
+            files.rejectLinks(path);
+            deleteTree(path);
+        } else {
+            files.delete(path, pluginParent);
         }
     }
 
@@ -665,13 +743,19 @@ public final class PendingPluginOperations {
         files.rejectLinks(plugins);
         final List<Path> matches = new ArrayList<>();
         try (var entries = Files.list(plugins)) {
-            for (Path path : entries.filter(candidate -> Files.isRegularFile(candidate, LinkOption.NOFOLLOW_LINKS))
-                    .filter(candidate -> candidate.getFileName().toString().endsWith(".jar"))
-                    .toList()) {
-                if (PluginArchiveMetadata.read(path)
-                        .map(PluginArchiveMetadata::id)
-                        .orElse("")
-                        .equals(pluginId)) matches.add(path);
+            for (Path path : entries.toList()) {
+                if (Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)
+                        && path.getFileName().toString().endsWith(".jar")) {
+                    if (PluginArchiveMetadata.read(path)
+                            .map(PluginArchiveMetadata::id)
+                            .orElse("")
+                            .equals(pluginId)) matches.add(path);
+                } else if (PythonPluginZipInstaller.isPythonPluginDirectory(path)) {
+                    if (PythonPluginZipInstaller.readMetadata(path, java.util.Locale.ROOT, false)
+                            .map(PluginArchiveMetadata::id)
+                            .orElse("")
+                            .equals(pluginId)) matches.add(path);
+                }
             }
         }
         return matches.stream().sorted().toList();
@@ -682,11 +766,15 @@ public final class PendingPluginOperations {
         files.rejectLinks(plugins);
         final ConfinedPluginFiles.ParentIdentity parent = files.parent(backup.resolve("identity"));
         try (var entries = Files.list(plugins)) {
-            for (Path path : entries.filter(candidate -> Files.isRegularFile(candidate, LinkOption.NOFOLLOW_LINKS))
-                    .filter(candidate -> candidate.getFileName().toString().endsWith(".jar"))
-                    .toList()) {
-                final Path target = backup.resolve(path.getFileName());
-                backupCopier.copy(path, target, parent);
+            for (Path path : entries.toList()) {
+                if (Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)
+                        && path.getFileName().toString().endsWith(".jar")) {
+                    final Path target = backup.resolve(path.getFileName());
+                    backupCopier.copy(path, target, parent);
+                } else if (PythonPluginZipInstaller.isPythonPluginDirectory(path)) {
+                    final Path targetDir = backup.resolve(path.getFileName());
+                    copyDirectoryTree(path, targetDir);
+                }
             }
         }
     }
@@ -695,26 +783,85 @@ public final class PendingPluginOperations {
         if (!Files.isDirectory(backup, LinkOption.NOFOLLOW_LINKS)) throw new IOException("backup missing");
         final ConfinedPluginFiles.ParentIdentity pluginParent = files.parent(plugins.resolve("identity"));
         try (var entries = Files.list(plugins)) {
-            for (Path path : entries.filter(
-                            candidate -> candidate.getFileName().toString().endsWith(".jar"))
-                    .toList()) {
-                files.delete(path, pluginParent);
+            for (Path path : entries.toList()) {
+                if (path.getFileName().toString().endsWith(".jar")) {
+                    files.delete(path, pluginParent);
+                } else if (PythonPluginZipInstaller.isPythonPluginDirectory(path)) {
+                    deleteTree(path);
+                }
             }
         }
         try (var entries = Files.list(backup)) {
-            for (Path path : entries.filter(candidate -> Files.isRegularFile(candidate, LinkOption.NOFOLLOW_LINKS))
-                    .toList()) {
-                final Path target = plugins.resolve(path.getFileName());
-                final Path temporary = plugins.resolve(".restore-" + UUID.randomUUID() + ".tmp");
-                try {
-                    copySnapshot(path, temporary, pluginParent);
-                    files.publish(temporary, target, pluginParent, false);
-                } finally {
-                    files.delete(temporary, pluginParent);
+            for (Path path : entries.toList()) {
+                if (Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
+                    final Path target = plugins.resolve(path.getFileName());
+                    final Path temporary = plugins.resolve(".restore-" + UUID.randomUUID() + ".tmp");
+                    try {
+                        copySnapshot(path, temporary, pluginParent);
+                        files.publish(temporary, target, pluginParent, false);
+                    } finally {
+                        files.delete(temporary, pluginParent);
+                    }
+                } else if (Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)) {
+                    final Path target = plugins.resolve(path.getFileName());
+                    final Path temporary = plugins.resolve(".restore-" + UUID.randomUUID() + ".dir");
+                    try {
+                        copyDirectoryTree(path, temporary);
+                        Files.move(temporary, target);
+                    } finally {
+                        deleteTreeQuietly(temporary);
+                    }
                 }
             }
         }
         deleteTree(backup);
+    }
+
+    private void copyDirectoryTree(final Path sourceDir, final Path targetDir) throws IOException {
+        verifyNoLinksInTree(sourceDir);
+        Files.createDirectories(targetDir);
+        try (var walk = Files.walk(sourceDir)) {
+            for (Path entry : walk.toList()) {
+                if (Files.isSymbolicLink(entry)) throw new IOException("symbolic link rejected: " + entry);
+                final Path relative = sourceDir.relativize(entry);
+                final Path dest = targetDir.resolve(relative).normalize();
+                if (!dest.startsWith(targetDir)) throw new IOException("directory copy escaped target");
+                if (Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS)) {
+                    Files.createDirectories(dest);
+                } else if (Files.isRegularFile(entry, LinkOption.NOFOLLOW_LINKS)) {
+                    if (dest.getParent() != null) Files.createDirectories(dest.getParent());
+                    final ConfinedPluginFiles.ParentIdentity destParent = files.parent(dest);
+                    backupCopier.copy(entry, dest, destParent);
+                } else {
+                    throw new IOException("unsupported file type in plugin directory: " + entry);
+                }
+            }
+        }
+    }
+
+    private static void verifyNoLinksInTree(final Path root) throws IOException {
+        if (Files.isSymbolicLink(root)) throw new IOException("symbolic link rejected: " + root);
+        try (var walk = Files.walk(root)) {
+            for (Path path : walk.toList()) {
+                if (Files.isSymbolicLink(path)) throw new IOException("symbolic link rejected: " + path);
+            }
+        }
+    }
+
+    private static boolean matchesStagedArtifact(
+            final Path stagedPath,
+            final boolean pythonZip,
+            final String pluginId,
+            final String version,
+            final String descriptorSha256,
+            final String artifactSha256,
+            final long artifactSize) {
+        if (pythonZip) {
+            return PythonPluginZipInstaller.matches(
+                    stagedPath, pluginId, version, descriptorSha256, artifactSha256, artifactSize);
+        }
+        return PluginJarPreflight.matches(
+                stagedPath, pluginId, version, descriptorSha256, artifactSha256, artifactSize);
     }
 
     private List<Operation> readOperations() {
@@ -790,15 +937,15 @@ public final class PendingPluginOperations {
 
     /** A transaction journal is authoritative: unknown fields must not be applied by an older reader. */
     private static boolean hasOnlyFields(final ObjectNode node, final java.util.Set<String> allowed) {
-        return hasOnlyFields(node, allowed, null);
+        return hasOnlyFields(node, allowed, java.util.Set.of());
     }
 
     private static boolean hasOnlyFields(
-            final ObjectNode node, final java.util.Set<String> allowed, final String retired) {
+            final ObjectNode node, final java.util.Set<String> allowed, final java.util.Set<String> optional) {
         final var names = node.fieldNames();
         while (names.hasNext()) {
             final String name = names.next();
-            if (!allowed.contains(name) && !name.equals(retired)) return false;
+            if (!allowed.contains(name) && !optional.contains(name)) return false;
         }
         return true;
     }
@@ -1001,7 +1148,23 @@ public final class PendingPluginOperations {
             String version,
             String descriptorSha256,
             String jarSha256,
-            long jarSize) {
+            long jarSize,
+            String artifactType) {
+        Operation(
+                final String type,
+                final String pluginId,
+                final String stagedJar,
+                final String version,
+                final String descriptorSha256,
+                final String jarSha256,
+                final long jarSize) {
+            this(type, pluginId, stagedJar, version, descriptorSha256, jarSha256, jarSize, ARTIFACT_TYPE_JAR);
+        }
+
+        boolean isPythonZip() {
+            return ARTIFACT_TYPE_PYTHON_ZIP.equals(artifactType);
+        }
+
         static Operation install(final PreparedPluginJar prepared) {
             return new Operation(
                     TYPE_INSTALL,
@@ -1010,11 +1173,12 @@ public final class PendingPluginOperations {
                     prepared.descriptor().version(),
                     prepared.descriptorSha256(),
                     prepared.jarSha256(),
-                    prepared.jarSize());
+                    prepared.jarSize(),
+                    prepared.isPythonZip() ? ARTIFACT_TYPE_PYTHON_ZIP : ARTIFACT_TYPE_JAR);
         }
 
         static Operation uninstall(final String id) {
-            return new Operation(TYPE_UNINSTALL, id, "", "", "", "", 0);
+            return new Operation(TYPE_UNINSTALL, id, "", "", "", "", 0, ARTIFACT_TYPE_JAR);
         }
 
         ObjectNode json() {
@@ -1026,23 +1190,29 @@ public final class PendingPluginOperations {
             node.put("descriptorSha256", descriptorSha256);
             node.put("jarSha256", jarSha256);
             node.put("jarSize", jarSize);
+            node.put("artifactType", artifactType);
             return node;
         }
 
         /**
-         * Reads one operation, accepting the retired {@code rawSha256} field that released
-         * journals carry. Every other unknown field still fails closed: a journal is execution
-         * authority, so an older reader must never act on a semantic field it cannot interpret.
+         * Reads one operation, accepting the optional {@code artifactType} field (defaulting to
+         * {@code JAR} for legacy journals) and the retired {@code rawSha256} field. Every other
+         * unknown field still fails closed: a journal is execution authority, so an older reader
+         * must never act on a semantic field it cannot interpret.
          */
         static Operation from(final JsonNode node) {
             if (!(node instanceof ObjectNode operation)
-                    || !hasOnlyFields(operation, OPERATION_FIELDS, LEGACY_RAW_SHA256_FIELD)
-                    || !hasAllFields(operation, OPERATION_FIELDS)
-                    || operation.size() > OPERATION_FIELDS.size() + 1) throw new IllegalArgumentException();
+                    || !hasOnlyFields(operation, OPERATION_FIELDS, OPTIONAL_OPERATION_FIELDS)
+                    || !hasAllFields(operation, OPERATION_FIELDS)) throw new IllegalArgumentException();
             final String type = node.path("type").asText();
             final String pluginId = node.path("pluginId").asText();
             if (!(type.equals(TYPE_INSTALL) || type.equals(TYPE_UNINSTALL)) || pluginId.isBlank())
                 throw new IllegalArgumentException();
+            final String artifactType =
+                    operation.has("artifactType") ? node.path("artifactType").asText() : ARTIFACT_TYPE_JAR;
+            if (!(ARTIFACT_TYPE_JAR.equals(artifactType) || ARTIFACT_TYPE_PYTHON_ZIP.equals(artifactType))) {
+                throw new IllegalArgumentException();
+            }
             return new Operation(
                     type,
                     pluginId,
@@ -1050,7 +1220,8 @@ public final class PendingPluginOperations {
                     node.path("version").asText(),
                     node.path("descriptorSha256").asText(),
                     node.path("jarSha256").asText(),
-                    node.path("jarSize").asLong());
+                    node.path("jarSize").asLong(),
+                    artifactType);
         }
     }
 }

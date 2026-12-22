@@ -14,14 +14,168 @@ import sys
 import threading
 import traceback
 import weakref
+from collections.abc import Callable, Iterator
 from dataclasses import fields, is_dataclass
 from pathlib import Path
-from collections.abc import Callable, Iterator
 from typing import Any
 
 PROTOCOL_VERSION = 1
 MAX_FRAME_BYTES = 16 * 1024 * 1024
 ENV_AUTH_TOKEN = "TURBOISM_PYTHON_AUTH_TOKEN"
+ENV_SANDBOX_MODE = "TURBOISM_PYTHON_SANDBOX_MODE"
+ENV_ALLOWED_WRITE_ROOTS = "TURBOISM_PYTHON_ALLOWED_WRITE_ROOTS"
+ENV_OS_SANDBOX_BACKEND = "TURBOISM_PYTHON_OS_SANDBOX"
+ENV_SANDBOX_FAIL_CLOSED = "TURBOISM_PYTHON_SANDBOX_FAIL_CLOSED"
+
+_PERM_FILE_WRITE = "turboism.file.write"
+_PERM_NETWORK_FETCH = "turboism.network.fetch"
+_PERM_PROCESS_RUN = "turboism.process.run"
+
+_SUBPROCESS_AUDIT_EVENTS = frozenset(
+    {
+        "subprocess.Popen",
+        "os.system",
+        "os.posix_spawn",
+        "os.spawn",
+        "os.exec",
+        "os.fork",
+        "os.forkpty",
+    }
+)
+_NETWORK_AUDIT_EVENTS = frozenset(
+    {
+        "socket.connect",
+        "socket.bind",
+        "socket.sendto",
+        "socket.sendmsg",
+        "socket.getaddrinfo",
+        "http.client.connect",
+        "urllib.Request",
+    }
+)
+_FS_MUTATION_AUDIT_EVENTS = frozenset(
+    {
+        "os.remove",
+        "os.rmdir",
+        "os.rename",
+        "os.mkdir",
+        "os.chmod",
+        "os.chown",
+        "os.symlink",
+        "os.link",
+        "os.truncate",
+        "shutil.rmtree",
+        "shutil.copyfile",
+        "shutil.move",
+    }
+)
+_WRITE_OPEN_FLAGS = (
+    getattr(os, "O_WRONLY", 1)
+    | getattr(os, "O_RDWR", 2)
+    | getattr(os, "O_CREAT", 64)
+    | getattr(os, "O_TRUNC", 512)
+    | getattr(os, "O_APPEND", 1024)
+)
+_SANDBOX_INSTALLED = False
+
+
+def _resolve_audit_path(raw: Any) -> Path | None:
+    if isinstance(raw, int):
+        return None
+    if isinstance(raw, bytes):
+        try:
+            raw = os.fsdecode(raw)
+        except (TypeError, ValueError, UnicodeDecodeError):
+            return None
+    if isinstance(raw, (str, os.PathLike)):
+        try:
+            return Path(os.path.abspath(os.fspath(raw)))
+        except (TypeError, ValueError, OSError):
+            return None
+    return None
+
+
+def _is_within_roots(candidate: Path, roots: tuple[Path, ...]) -> bool:
+    for root in roots:
+        try:
+            candidate.relative_to(root)
+            return True
+        except ValueError:
+            continue
+    return False
+
+
+def _install_runtime_sandbox(
+    sandbox_mode: str,
+    allowed_write_roots: tuple[Path, ...],
+    os_backend: str,
+) -> None:
+    global _SANDBOX_INSTALLED
+    if _SANDBOX_INSTALLED or sandbox_mode != "enforced":
+        return
+    _SANDBOX_INSTALLED = True
+
+    if sys.platform.startswith("linux") and os_backend == "linux-landlock":
+        _apply_linux_no_new_privs()
+
+    def _turboism_audit_hook(event: str, args: tuple[Any, ...]) -> None:
+        perms: frozenset[str] = getattr(_THREAD_STATE, "permissions", frozenset())
+
+        if event in _SUBPROCESS_AUDIT_EVENTS:
+            if _PERM_PROCESS_RUN not in perms:
+                raise PermissionError(
+                    f"Turboism sandbox blocked subprocess execution ({event}): "
+                    f"missing declared permission '{_PERM_PROCESS_RUN}'"
+                )
+            return
+
+        if event in _NETWORK_AUDIT_EVENTS:
+            if _PERM_NETWORK_FETCH not in perms:
+                raise PermissionError(
+                    f"Turboism sandbox blocked network access ({event}): "
+                    f"missing declared permission '{_PERM_NETWORK_FETCH}'"
+                )
+            return
+
+        if event == "open" and len(args) >= 2:
+            raw_path, mode = args[0], args[1]
+            flags = args[2] if len(args) >= 3 and isinstance(args[2], int) else 0
+            is_write = (isinstance(mode, str) and any(c in mode for c in ("w", "a", "x", "+"))) or bool(
+                flags & _WRITE_OPEN_FLAGS
+            )
+            if is_write and _PERM_FILE_WRITE not in perms:
+                target = _resolve_audit_path(raw_path)
+                if target is not None:
+                    extra_root = getattr(_THREAD_STATE, "plugin_write_root", None)
+                    roots = allowed_write_roots + ((extra_root,) if extra_root is not None else ())
+                    if not _is_within_roots(target, roots):
+                        raise PermissionError(
+                            f"Turboism sandbox blocked filesystem write outside workspace ({target}): "
+                            f"missing declared permission '{_PERM_FILE_WRITE}'"
+                        )
+            return
+
+        if event in _FS_MUTATION_AUDIT_EVENTS and _PERM_FILE_WRITE not in perms:
+            extra_root = getattr(_THREAD_STATE, "plugin_write_root", None)
+            roots = allowed_write_roots + ((extra_root,) if extra_root is not None else ())
+            for arg in args:
+                target = _resolve_audit_path(arg)
+                if target is not None and not _is_within_roots(target, roots):
+                    raise PermissionError(
+                        f"Turboism sandbox blocked filesystem mutation ({event}: {target}): "
+                        f"missing declared permission '{_PERM_FILE_WRITE}'"
+                    )
+
+    sys.addaudithook(_turboism_audit_hook)
+
+
+def _apply_linux_no_new_privs() -> None:
+    try:
+        libc = ctypes.CDLL(None, use_errno=True)
+        # PR_SET_NO_NEW_PRIVS = 38
+        libc.prctl(38, 1, 0, 0, 0)
+    except (OSError, AttributeError) as exc:
+        sys.stderr.write(f"[turboism-python] PR_SET_NO_NEW_PRIVS skipped: {exc}\n")
 
 try:
     import numpy as _np  # type: ignore[import-not-found]
@@ -978,6 +1132,15 @@ class _ThreadIsolatedStream(io.TextIOBase):
 
 
 def run_worker_main(endpoint: str, auth_token: str) -> int:
+    # Pop sandbox policy environment variables before any user code runs.
+    sandbox_mode = os.environ.pop(ENV_SANDBOX_MODE, "enforced").strip().lower()
+    raw_write_roots = os.environ.pop(ENV_ALLOWED_WRITE_ROOTS, "")
+    os_backend = os.environ.pop(ENV_OS_SANDBOX_BACKEND, "audit-hook-only").strip().lower()
+    os.environ.pop(ENV_SANDBOX_FAIL_CLOSED, None)
+    allowed_write_roots = tuple(
+        Path(os.path.abspath(p)) for p in raw_write_roots.split(os.pathsep) if p.strip()
+    )
+
     # Eagerly import top-level turboism package so generated classes register themselves
     import turboism  # noqa: F401
 
@@ -995,6 +1158,9 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                 "np": _np is not None,
             }
         )
+
+        # Install PEP 578 audit hook and OS confinement after IPC handshake completes.
+        _install_runtime_sandbox(sandbox_mode, allowed_write_roots, os_backend)
 
         active_exec_threads: dict[str, int] = {}
         active_exec_lock = threading.Lock()
@@ -1019,12 +1185,15 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
             script_path = str(frame.get("path") or f"<turboism:{frame.get('scriptId', 'script')}>")
             ctx_handle = int(frame["ctx"])
             args_map = dict(frame.get("args") or {})
+            perms = frozenset(str(p) for p in (frame.get("perms") or ()))
             out_buf = io.StringIO()
             err_buf = io.StringIO()
             _THREAD_STATE.connection = conn
             _THREAD_STATE.exec_id = exec_id
             _THREAD_STATE.owner_id = owner_id or None
             _THREAD_STATE.script_args = args_map
+            _THREAD_STATE.permissions = perms
+            _THREAD_STATE.plugin_write_root = None
             _THREAD_STATE.stdout_buf = out_buf
             _THREAD_STATE.stderr_buf = err_buf
             tid = threading.get_ident()
@@ -1095,10 +1264,12 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                     active_exec_threads.pop(exec_id, None)
                 _THREAD_STATE.exec_id = None
                 _THREAD_STATE.owner_id = None
+                _THREAD_STATE.permissions = frozenset()
+                _THREAD_STATE.plugin_write_root = None
                 _THREAD_STATE.stdout_buf = None
                 _THREAD_STATE.stderr_buf = None
 
-        plugins: dict[str, tuple[Any, Any, str | None]] = {}
+        plugins: dict[str, tuple[Any, Any, str | None, frozenset[str], Path | None]] = {}
         plugins_lock = threading.Lock()
         plugin_gen = [0]
 
@@ -1132,10 +1303,14 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                     entry_path = Path(str(frame["path"]))
                     entry_symbol = str(frame.get("symbol") or "").strip()
                     owner_id = str(frame.get("owner") or "") or None
+                    perms = frozenset(str(p) for p in (frame.get("perms") or ()))
+                    plugin_root = Path(os.path.abspath(str(entry_path.parent)))
                     ctx_handle = int(frame["ctx"])
                     ctx_obj = conn.from_wire({"$h": ctx_handle, "$t": "dev.turboism.sdk.plugin.PluginContext"})
                     _THREAD_STATE.context = ctx_obj
                     _THREAD_STATE.owner_id = owner_id
+                    _THREAD_STATE.permissions = perms
+                    _THREAD_STATE.plugin_write_root = plugin_root
                     plugin_dir = str(entry_path.parent)
                     if plugin_dir and plugin_dir not in sys.path:
                         sys.path.insert(0, plugin_dir)
@@ -1150,7 +1325,7 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                     spec.loader.exec_module(mod)
                     target = resolve_plugin_target(mod, entry_symbol)
                     with plugins_lock:
-                        plugins[plugin_key] = (target, ctx_obj, owner_id)
+                        plugins[plugin_key] = (target, ctx_obj, owner_id, perms, plugin_root)
                     init_fn = getattr(target, "init", None)
                     if callable(init_fn):
                         init_fn(ctx_obj)
@@ -1160,9 +1335,11 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                         entry = plugins.get(plugin_key)
                     if entry is None:
                         raise RuntimeError(f"Python plugin is not initialized: {plugin_key}")
-                    target, ctx_obj, owner_id = entry
+                    target, ctx_obj, owner_id, perms, plugin_root = entry
                     _THREAD_STATE.context = ctx_obj
                     _THREAD_STATE.owner_id = owner_id
+                    _THREAD_STATE.permissions = perms
+                    _THREAD_STATE.plugin_write_root = plugin_root
                     enable_fn = getattr(target, "enable", None)
                     if callable(enable_fn):
                         enable_fn()
@@ -1171,9 +1348,11 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                     with plugins_lock:
                         entry = plugins.get(plugin_key)
                     if entry is not None:
-                        target, ctx_obj, owner_id = entry
+                        target, ctx_obj, owner_id, perms, plugin_root = entry
                         _THREAD_STATE.context = ctx_obj
                         _THREAD_STATE.owner_id = owner_id
+                        _THREAD_STATE.permissions = perms
+                        _THREAD_STATE.plugin_write_root = plugin_root
                         disable_fn = getattr(target, "disable", None)
                         if callable(disable_fn):
                             disable_fn()
@@ -1182,9 +1361,11 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                     with plugins_lock:
                         entry = plugins.pop(plugin_key, None)
                     if entry is not None:
-                        target, ctx_obj, owner_id = entry
+                        target, ctx_obj, owner_id, perms, plugin_root = entry
                         _THREAD_STATE.context = ctx_obj
                         _THREAD_STATE.owner_id = owner_id
+                        _THREAD_STATE.permissions = perms
+                        _THREAD_STATE.plugin_write_root = plugin_root
                         shutdown_fn = getattr(target, "shutdown", None)
                         if callable(shutdown_fn):
                             shutdown_fn()
@@ -1212,6 +1393,8 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                 )
             finally:
                 _THREAD_STATE.owner_id = None
+                _THREAD_STATE.permissions = frozenset()
+                _THREAD_STATE.plugin_write_root = None
 
         conn.dispatch_loop(execute_run, execute_plugin_lifecycle, cancel_run)
     finally:

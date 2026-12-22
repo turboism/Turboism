@@ -274,6 +274,7 @@ public final class PythonHostManager implements AutoCloseable {
         runFrame.put("path", sourcePath != null ? sourcePath.toString() : "");
         runFrame.put("ctx", ctxHandle);
         runFrame.put("args", Map.copyOf(arguments));
+        runFrame.put("perms", List.copyOf(scriptDescriptor.permissions()));
 
         try {
             worker.sendFrame(runFrame);
@@ -343,6 +344,7 @@ public final class PythonHostManager implements AutoCloseable {
         frame.put("path", entryPath.toAbsolutePath().normalize().toString());
         frame.put("symbol", entrySymbol != null ? entrySymbol : "");
         frame.put("ctx", ctxHandle);
+        frame.put("perms", List.copyOf(permissions));
         sendLifecycleCall(worker, frame);
         return session;
     }
@@ -519,10 +521,18 @@ public final class PythonHostManager implements AutoCloseable {
         SocketChannel channel = null;
         try {
             final Path pythonBin = configuration.pythonExecutable().orElseThrow();
-            final ProcessBuilder pb =
-                    new ProcessBuilder(pythonBin.toString(), "-u", "-m", "turboism._runtime", listener.endpointUri);
+            final PythonWorkerSandbox.PreparedLaunch launch = PythonWorkerSandbox.prepare(
+                    pythonBin,
+                    workspace,
+                    sdkDir,
+                    listener.unixSocketDir,
+                    listener.endpointUri,
+                    configuration.sandboxFailClosed(),
+                    diagnostics);
+            final ProcessBuilder pb = new ProcessBuilder(launch.command());
             pb.environment().remove("PYTHONHOME");
             pb.environment().put(ENV_AUTH_TOKEN, authToken);
+            pb.environment().putAll(launch.environment());
             final String existingPyPath = pb.environment().get("PYTHONPATH");
             pb.environment()
                     .put(

@@ -65,9 +65,9 @@ public final class PluginCatalogClient {
     private static final int MAX_REDIRECTS = 5;
     private static final Set<Integer> REDIRECT_STATUSES = Set.of(301, 302, 303, 307, 308);
     private static final Pattern GITHUB_RELEASE_PATH = Pattern.compile(
-            "/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/releases/download/[^/?#]+/[A-Za-z0-9][A-Za-z0-9._-]*\\.jar");
+            "/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/releases/download/[^/?#]+/[A-Za-z0-9][A-Za-z0-9._-]*\\.(jar|zip)");
     private static final Pattern SHA256_PATTERN = Pattern.compile("[0-9a-f]{64}");
-    private static final Pattern ARTIFACT_FILE_NAME_PATTERN = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]*\\.jar");
+    private static final Pattern ARTIFACT_FILE_NAME_PATTERN = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]*\\.(jar|zip)");
     private static final int RESPONSE_READ_BUFFER_BYTES = 8192;
     private static final int ARTIFACT_READ_BUFFER_BYTES = 16 * 1024;
     private static final int ARTIFACT_WRITE_BUFFER_BYTES = 64 * 1024;
