@@ -376,19 +376,34 @@ final class NativeOptimizationPolicy {
 
     static boolean imageArchiveReuseEnabled(final HookEnvironment environment) {
         final boolean enabled = requested(environment, OptimizationCatalog.IMAGE_ARCHIVE_REUSE);
-        dev.turboism.adapter.cubism.optimization.image.ImageArchiveReuseBridge.setConfiguredDefault(enabled);
+        final boolean admitted = enabled
+                && environment
+                        .plan()
+                        .relationRefusal(OptimizationCatalog.IMAGE_ARCHIVE_REUSE)
+                        .isEmpty();
+        dev.turboism.adapter.cubism.optimization.image.ImageArchiveReuseBridge.setConfiguredDefault(admitted);
         return enabled;
     }
 
     static boolean floatArrayParseCacheEnabled(final HookEnvironment environment) {
         final boolean enabled = requested(environment, OptimizationCatalog.FLOAT_ARRAY_PARSE_CACHE);
-        dev.turboism.adapter.cubism.optimization.serialization.FloatArrayParseBridge.setConfiguredDefault(enabled);
+        final boolean admitted = enabled
+                && environment
+                        .plan()
+                        .relationRefusal(OptimizationCatalog.FLOAT_ARRAY_PARSE_CACHE)
+                        .isEmpty();
+        dev.turboism.adapter.cubism.optimization.serialization.FloatArrayParseBridge.setConfiguredDefault(admitted);
         return enabled;
     }
 
     static boolean textureUploadPreparationEnabled(final HookEnvironment environment) {
         final boolean enabled = requested(environment, OptimizationCatalog.TEXTURE_UPLOAD_PREPARATION);
-        dev.turboism.adapter.cubism.optimization.image.TextureUploadPreparationBridge.setConfiguredDefault(enabled);
+        final boolean admitted = enabled
+                && environment
+                        .plan()
+                        .relationRefusal(OptimizationCatalog.TEXTURE_UPLOAD_PREPARATION)
+                        .isEmpty();
+        dev.turboism.adapter.cubism.optimization.image.TextureUploadPreparationBridge.setConfiguredDefault(admitted);
         return enabled;
     }
 
