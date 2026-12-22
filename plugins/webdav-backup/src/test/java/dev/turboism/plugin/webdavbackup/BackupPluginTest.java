@@ -32,6 +32,7 @@ final class BackupPluginTest {
     private HttpServer server;
     private int serverPort;
     private volatile java.util.concurrent.CountDownLatch putGate;
+    private volatile int mockPutStatus = 201;
 
     @BeforeEach
     void startMockWebDavServer() throws IOException {
@@ -103,7 +104,7 @@ final class BackupPluginTest {
                         Thread.currentThread().interrupt();
                     }
                 }
-                exchange.sendResponseHeaders(201, -1);
+                exchange.sendResponseHeaders(mockPutStatus, -1);
             }
             default -> exchange.sendResponseHeaders(501, -1);
         }
@@ -443,7 +444,7 @@ final class BackupPluginTest {
 
         org.junit.jupiter.api.Assertions.assertThrows(UnsupportedOperationException.class, plugin::enable);
         assertFalse(plugin.isEnabled(), "plugin must not remain enabled on failure");
-        assertEquals(1, actionsRevoked.get(), "action must be revoked on partial enable failure");
+        assertEquals(2, actionsRevoked.get(), "registered actions must be revoked on partial enable failure");
     }
 
     @Test
@@ -456,7 +457,7 @@ final class BackupPluginTest {
         plugin.init(context);
         plugin.enable();
         applyConfig(context, plugin, savedConfig());
-        assertEquals(15, ui.settings.size(), "the plugin must contribute its Plugin Settings controls");
+        assertEquals(14, ui.settings.size(), "the plugin must contribute its Plugin Settings controls");
 
         plugin.testConnection(ui);
 
@@ -482,6 +483,133 @@ final class BackupPluginTest {
 
         assertTrue(awaitDialog(ui), "the unavailable result must still reach the dialog");
         assertEquals("settings.test-result.unavailable", ui.dialogs.get(0).body());
+    }
+
+    @Test
+    void saveBackupFailureNotifiesStatusBarAndRecordsSyncHistory() throws Exception {
+        final SettingsHost ui = new SettingsHost();
+        final FakeContext context = new FakeContext(null, ui);
+        context.backupAfterSave = CompletableFuture.failedFuture(new IllegalStateException("disk full"));
+        final BackupPlugin plugin =
+                new BackupPlugin(new BackupPlugin.RetryPolicy(List.of(Duration.ofMillis(50), Duration.ofHours(1))));
+        plugins.add(plugin);
+        plugin.init(context);
+        plugin.enable();
+        applyConfig(context, plugin, savedConfig());
+
+        plugin.onModelSaved(new dev.turboism.sdk.cubism.ProjectContentSnapshot(
+                "model:test",
+                "haru_v4.cmo3",
+                dev.turboism.sdk.cubism.ProjectContentKind.MODEL,
+                java.util.Optional.empty(),
+                List.of()));
+
+        assertTrue(context.awaitLog("SAVE_BACKUP_FAILED", Duration.ofSeconds(2)));
+        assertFalse(ui.notifications.isEmpty(), "save backup failure must notify the status bar");
+        assertEquals("ERROR", ui.notifications.get(0).severity());
+        assertEquals(
+                BackupPlugin.STATUS_NOTIFICATION_ID, ui.notifications.get(0).id());
+        assertEquals(1, plugin.syncHistory().snapshot().size());
+        assertEquals(
+                dev.turboism.plugin.webdavbackup.application.WebDavSyncEvent.Status.FAILED,
+                plugin.syncHistory().snapshot().get(0).status());
+        assertEquals("haru_v4.cmo3", plugin.syncHistory().snapshot().get(0).fileName());
+    }
+
+    @Test
+    void rejectedUploadTaskNotifiesStatusBarAndRecordsSyncHistory() throws Exception {
+        final SettingsHost ui = new SettingsHost();
+        final FakeContext context = new FakeContext(null, ui);
+        context.rejectTasks = true;
+        final BackupPlugin plugin =
+                new BackupPlugin(new BackupPlugin.RetryPolicy(List.of(Duration.ofMillis(50), Duration.ofHours(1))));
+        plugins.add(plugin);
+        plugin.init(context);
+        plugin.enable();
+        applyConfig(context, plugin, savedConfig());
+        assertTrue(context.awaitLog("WEBDAV_TARGET_READY", Duration.ofSeconds(2)));
+
+        final java.nio.file.Path artifact = java.nio.file.Files.createTempFile("turboism-rejected-status-", ".cmo3");
+        java.nio.file.Files.writeString(artifact, "backup");
+        context.backupArtifacts = List.of(TestBackupArtifactHandle.of(artifact));
+        plugin.onModelSaved(new dev.turboism.sdk.cubism.ProjectContentSnapshot(
+                "model:test",
+                "model.cmo3",
+                dev.turboism.sdk.cubism.ProjectContentKind.MODEL,
+                java.util.Optional.empty(),
+                List.of()));
+
+        assertTrue(context.awaitLog("WEBDAV_SYNC_REJECTED", Duration.ofSeconds(2)));
+        assertFalse(ui.notifications.isEmpty(), "rejected upload must notify the status bar");
+        assertEquals("ERROR", ui.notifications.get(0).severity());
+        assertFalse(plugin.syncHistory().snapshot().isEmpty());
+        assertEquals(
+                dev.turboism.plugin.webdavbackup.application.WebDavSyncEvent.Status.FAILED,
+                plugin.syncHistory().snapshot().get(0).status());
+    }
+
+    @Test
+    void failedUploadNotifiesStatusBarRecordsHistoryAndRetrySucceeds() throws Exception {
+        final SettingsHost ui = new SettingsHost();
+        final FakeContext context = new FakeContext(null, ui);
+        final BackupPlugin plugin =
+                new BackupPlugin(new BackupPlugin.RetryPolicy(List.of(Duration.ofMillis(50), Duration.ofHours(1))));
+        plugins.add(plugin);
+        plugin.init(context);
+        plugin.enable();
+        final java.nio.file.Path backupDir = java.nio.file.Files.createTempDirectory("host-backup-retry-");
+        context.hostBackupDir = backupDir;
+        java.nio.file.Files.writeString(backupDir.resolve("haru_backup2026_08_08_120000.cmo3"), "host-artifact");
+        applyConfig(context, plugin, autoConfig());
+        assertTrue(context.awaitLog("WEBDAV_TARGET_READY", Duration.ofSeconds(2)));
+
+        mockPutStatus = 401;
+        plugin.scanOnce();
+
+        assertTrue(context.awaitLog("WEBDAV_SYNC_FAILED", Duration.ofSeconds(2)));
+        assertFalse(ui.notifications.isEmpty(), "failed remote sync must notify the status bar");
+        assertEquals("ERROR", ui.notifications.get(0).severity());
+        assertFalse(
+                ui.notifications.get(0).message().contains("pw"), "status notification must never contain password");
+
+        final var failedEvents = plugin.syncHistory().failedEvents();
+        assertEquals(1, failedEvents.size());
+        assertTrue(failedEvents.get(0).retryable());
+
+        // Fix server status and retry the failed event.
+        mockPutStatus = 201;
+        plugin.retrySyncEvent(failedEvents.get(0).id());
+
+        assertTrue(context.awaitLog("WEBDAV_SYNC_COMPLETED files=1", Duration.ofSeconds(2)));
+        assertEquals(
+                dev.turboism.plugin.webdavbackup.application.WebDavSyncEvent.Status.SUCCESS,
+                plugin.syncHistory().snapshot().get(0).status());
+    }
+
+    @Test
+    void openBackupWindowCreatesAndDisposesCleanlyOnDisable() throws Exception {
+        if (java.awt.GraphicsEnvironment.isHeadless()) {
+            return;
+        }
+        final SettingsHost ui = new SettingsHost();
+        final FakeContext context = new FakeContext(null, ui);
+        final BackupPlugin plugin =
+                new BackupPlugin(new BackupPlugin.RetryPolicy(List.of(Duration.ofMillis(50), Duration.ofHours(1))));
+        plugins.add(plugin);
+        plugin.init(context);
+        plugin.enable();
+        applyConfig(context, plugin, savedConfig());
+
+        plugin.openBackupWindow();
+        javax.swing.SwingUtilities.invokeAndWait(() -> {});
+
+        final var window = plugin.backupWindowForTests();
+        assertTrue(window != null, "openBackupWindow must create WebDavBackupWindow when not headless");
+        assertTrue(window.dialogForTests().isDisplayable());
+
+        plugin.disable();
+        javax.swing.SwingUtilities.invokeAndWait(() -> {});
+        assertFalse(window.dialogForTests().isDisplayable(), "disable must dispose WebDavBackupWindow");
     }
 
     /** Live threads owned by plugin worker executors. */

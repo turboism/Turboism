@@ -3,8 +3,8 @@
   "schemaVersion": 3,
   "id": "dev.turboism.plugin.webdav",
   "name": "WebDAV Auto-Backup Sync Plugin",
-  "version": "0.68.6",
-  "description": "Uploads Cubism auto-backup artifacts to a WebDAV endpoint (JDK HttpClient only).",
+  "version": "0.68.7",
+  "description": "Uploads Cubism auto-backup artifacts to a WebDAV server.",
   "entrypoints": [
     "dev.turboism.plugin.webdavbackup.BackupPlugin"
   ],
@@ -44,7 +44,7 @@
     {
       "id": "turboism.action.register",
       "scope": "application",
-      "reason": "Registers the backup.webdav.test-connection command that probes the saved endpoint."
+      "reason": "Registers the backup.webdav.open-window and backup.webdav.test-connection commands."
     },
     {
       "id": "turboism.ui.settings.contribute",
@@ -55,6 +55,11 @@
       "id": "turboism.ui.dialog.contribute",
       "scope": "application",
       "reason": "Reports the connection-test outcome through a runtime-rendered dialog."
+    },
+    {
+      "id": "turboism.ui.status.notify",
+      "scope": "application",
+      "reason": "Alerts the user in the host status bar when a WebDAV backup or upload fails."
     },
     {
       "id": "turboism.cubism.model.observe",
@@ -70,7 +75,7 @@
   "capabilities": [],
   "environment": {
     "requiresCubism": true,
-    "ui": "none"
+    "ui": "swing"
   },
   "lifecycle": {
     "hotReload": true

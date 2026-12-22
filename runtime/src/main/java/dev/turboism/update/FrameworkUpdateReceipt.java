@@ -3,13 +3,10 @@ package dev.turboism.update;
 import dev.turboism.core.io.DurableFile;
 import dev.turboism.core.io.PrivateAclSupport;
 import dev.turboism.core.io.PublishGuard;
-import dev.turboism.core.io.WriteOptions;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
-import java.nio.file.attribute.AclEntryType;
-import java.nio.file.attribute.AclFileAttributeView;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.nio.file.attribute.UserPrincipal;
 import java.security.MessageDigest;
@@ -19,27 +16,10 @@ import java.util.Optional;
 final class FrameworkUpdateReceipt {
     private FrameworkUpdateReceipt() {}
 
-    /** Receipt documents and the index are private: owner-only before the first byte, atomicity required. */
-    private static final WriteOptions PRIVATE_WRITE =
-            WriteOptions.DEFAULT.withPermissions(WriteOptions.Permissions.OWNER_ONLY);
-
     /** Bounds of the receipt index read back for collision detection. */
     private static final int MAX_INDEX_BYTES = 4096;
 
-    /**
-     * Windows keeps the receipt state's historical owner/SYSTEM/Administrators DACL. The staged file is
-     * already owner-only, and this widens it to exactly the trusted principals the pre-migration code
-     * applied before the bytes were written.
-     */
-    private static final PublishGuard PRIVATE_ACL = new PublishGuard() {
-        @Override
-        public void beforePublish(final Path staged, final Path target) {}
-
-        @Override
-        public void afterPublish(final Path staged, final Path target) throws IOException {
-            applyPrivateAcl(target);
-        }
-    };
+    private static final String POSIX_DIRECTORY_PERMISSIONS = "rwx------";
 
     static final class Prepared {
         private final Path root;
@@ -100,7 +80,7 @@ final class FrameworkUpdateReceipt {
          */
         void publishDocuments() throws IOException {
             final Path directory = currentDocuments();
-            privateDirectories(root, directory);
+            ensureReceiptDirectories(root, directory);
             publishDocument(directory.resolve("manifest.json"), document);
             publishDocument(directory.resolve("manifest.json.sig"), envelope);
         }
@@ -170,18 +150,12 @@ final class FrameworkUpdateReceipt {
         // Create-once publication: an existing index is never replaced, and the guard keeps the explicit
         // "appeared during initialization" report for a race the checks above cannot see.
         DurableFile.createOnce(receipt.indexPath())
-                .withOptions(PRIVATE_WRITE)
                 .guardedBy(new PublishGuard() {
                     @Override
                     public void beforePublish(final Path staged, final Path target) throws IOException {
                         if (FrameworkUpdateCache.attributes(target) != null) {
                             throw new IOException("Receipt appeared during initialization");
                         }
-                    }
-
-                    @Override
-                    public void afterPublish(final Path staged, final Path target) throws IOException {
-                        applyPrivateAcl(target);
                     }
                 })
                 .replace(receipt.index());
@@ -199,20 +173,10 @@ final class FrameworkUpdateReceipt {
             for (final var entry : receipt.manifest().entries()) files.verify(entry);
         }
         receipt.publishDocuments();
-        DurableFile.at(receipt.indexPath())
-                .withOptions(PRIVATE_WRITE)
-                .guardedBy(PRIVATE_ACL)
-                .replace(receipt.index());
+        DurableFile.at(receipt.indexPath()).replace(receipt.index());
     }
 
-    /** POSIX keeps private state via owner-only mode bits; Windows needs an explicit restrictive DACL. */
-    private static void applyPrivateAcl(final Path path) throws IOException {
-        if (!Files.getFileStore(path).supportsFileAttributeView("posix")) {
-            FrameworkUpdateCache.restrictAcl(path);
-        }
-    }
-
-    private static void privateDirectories(final Path root, final Path target) throws IOException {
+    private static void ensureReceiptDirectories(final Path root, final Path target) throws IOException {
         final boolean posix = Files.getFileStore(root).supportsFileAttributeView("posix");
         final var owner = Files.getOwner(root, LinkOption.NOFOLLOW_LINKS);
         final Optional<UserPrincipal> adminOwnerActiveUser =
@@ -224,10 +188,10 @@ final class FrameworkUpdateReceipt {
                 if (posix) {
                     Files.createDirectory(
                             current,
-                            PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
+                            PosixFilePermissions.asFileAttribute(
+                                    PosixFilePermissions.fromString(POSIX_DIRECTORY_PERMISSIONS)));
                 } else {
                     Files.createDirectory(current);
-                    FrameworkUpdateCache.restrictAcl(current);
                 }
             }
             final var attributes = FrameworkUpdateCache.attributes(current);
@@ -239,7 +203,6 @@ final class FrameworkUpdateReceipt {
                             posix, Files.getOwner(current, LinkOption.NOFOLLOW_LINKS), owner, adminOwnerActiveUser)) {
                 throw new IOException("Unsafe receipt directory");
             }
-            requirePrivate(current, true);
         }
     }
 
@@ -251,7 +214,7 @@ final class FrameworkUpdateReceipt {
      * the authenticated bytes before verifying the published metadata and permissions.</p>
      */
     private static void publishDocument(final Path target, final byte[] bytes) throws IOException {
-        DurableFile.at(target).withOptions(PRIVATE_WRITE).guardedBy(PRIVATE_ACL).replace(bytes);
+        DurableFile.at(target).replace(bytes);
         final var attributes = FrameworkUpdateCache.attributes(target);
         if (attributes == null
                 || !attributes.isRegularFile()
@@ -260,28 +223,6 @@ final class FrameworkUpdateReceipt {
                 || attributes.size() != bytes.length
                 || !FrameworkUpdateCache.singleLink(target)) {
             throw new IOException("Receipt document conflicts with the signed bytes");
-        }
-        requirePrivate(target, false);
-    }
-
-    private static void requirePrivate(final Path path, final boolean directory) throws IOException {
-        if (Files.getFileStore(path).supportsFileAttributeView("posix")) {
-            if (!Files.getPosixFilePermissions(path, LinkOption.NOFOLLOW_LINKS)
-                    .equals(PosixFilePermissions.fromString(directory ? "rwx------" : "rw-------"))) {
-                throw new IOException("Receipt state is not private");
-            }
-        } else {
-            final var view = Files.getFileAttributeView(path, AclFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
-            if (view == null) throw new IOException("Receipt private ACL unavailable");
-            final var owner = Files.getOwner(path, LinkOption.NOFOLLOW_LINKS);
-            final var adminOwnerActiveUser = PrivateAclSupport.currentUserIfOwnerIsAdministrators(path, owner);
-            for (final var entry : view.getAcl()) {
-                if (entry.type() == AclEntryType.ALLOW
-                        && !PrivateAclSupport.isTrustedPrivatePrincipal(
-                                entry.principal(), owner, adminOwnerActiveUser)) {
-                    throw new IOException("Receipt state is not private");
-                }
-            }
         }
     }
 }

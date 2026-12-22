@@ -1,5 +1,6 @@
 package dev.turboism.plugin.uitheme.service;
 
+import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.theme.ThemeStatusSnapshot;
 import dev.turboism.sdk.ui.DialogRequest;
 import dev.turboism.sdk.ui.FileChooserRequest;
@@ -25,11 +26,15 @@ public final class ThemePackageStatusService {
 
     private final ThemeStatusReadCapability statusReadCapability;
     private final UiHostCapabilityService uiHost;
+    private final PluginLocalization localization;
 
     public ThemePackageStatusService(
-            final ThemeStatusReadCapability statusReadCapability, final UiHostCapabilityService uiHost) {
+            final ThemeStatusReadCapability statusReadCapability,
+            final UiHostCapabilityService uiHost,
+            final PluginLocalization localization) {
         this.statusReadCapability = Objects.requireNonNull(statusReadCapability, "statusReadCapability");
         this.uiHost = Objects.requireNonNull(uiHost, "uiHost");
+        this.localization = Objects.requireNonNull(localization, "localization");
     }
 
     /**
@@ -45,11 +50,13 @@ public final class ThemePackageStatusService {
             uiHost.notifyStatus(new StatusNotification(
                     "ui-theme.package.status.available",
                     "INFO",
-                    "Theme package available: " + snapshot.displayName() + " (" + snapshot.themeId() + ")"));
+                    localization.format("theme.package.status.available", snapshot.displayName(), snapshot.themeId())));
             return;
         }
         uiHost.notifyStatus(new StatusNotification(
-                "ui-theme.package.status.unavailable", "WARNING", "Theme package is not available"));
+                "ui-theme.package.status.unavailable",
+                "WARNING",
+                localization.text("theme.package.status.unavailable")));
     }
 
     /**
@@ -60,18 +67,22 @@ public final class ThemePackageStatusService {
      * the file chooser or the confirmation leaves no notification and no effect.
      */
     public void handleThemePackageImport() {
-        uiHost.requestFile(
-                        new FileChooserRequest("ui-theme.package.import.file", "Import theme package", List.of("zip")))
+        uiHost.requestFile(new FileChooserRequest(
+                        "ui-theme.package.import.file",
+                        localization.text("theme.package.import.fileTitle"),
+                        List.of("zip")))
                 .filter(this::confirmImport)
                 .ifPresent(packagePath -> uiHost.notifyStatus(new StatusNotification(
-                        "ui-theme.package.import.started", "INFO", "Theme package import started: " + packagePath)));
+                        "ui-theme.package.import.started",
+                        "INFO",
+                        localization.format("theme.package.import.started", packagePath))));
     }
 
     private boolean confirmImport(final String packagePath) {
         return uiHost.confirmDialog(new DialogRequest(
                 "ui-theme.package.import.confirm",
-                "Import theme package?",
-                "Import theme package " + packagePath + "?"));
+                localization.text("theme.package.import.confirmTitle"),
+                localization.format("theme.package.import.confirmBody", packagePath)));
     }
 
     /**

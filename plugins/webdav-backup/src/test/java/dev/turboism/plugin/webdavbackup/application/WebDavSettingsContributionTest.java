@@ -31,7 +31,6 @@ final class WebDavSettingsContributionTest {
                         "webdav-backup.enabled",
                         "webdav-backup.url",
                         "webdav-backup.username",
-                        "webdav-backup.password",
                         "webdav-backup.password-hint",
                         "webdav-backup.remote.path",
                         "webdav-backup.verify.tls",
@@ -133,29 +132,20 @@ final class WebDavSettingsContributionTest {
     }
 
     @Test
-    void passwordControlHidesTheStoredCredentialAndKeepsItWhenUnchanged() {
+    void noPlaintextPasswordControlIsContributedAndNoteDirectsToBackupWindow() {
         final InMemoryConfigRegistry registry =
                 new InMemoryConfigRegistry().set(WebDavConfigSchema.PASSWORD, "s3cret!");
-        final SettingsControl.Text password = text(registry, "webdav-backup.password");
+        final List<SettingsContribution> contributions = WebDavSettingsContribution.build(I18N, registry);
 
-        assertEquals(
-                WebDavSettingsContribution.PASSWORD_PLACEHOLDER,
-                password.binding().read());
-
-        password.binding().write(WebDavSettingsContribution.PASSWORD_PLACEHOLDER);
-        password.binding().write("");
-
+        assertFalse(
+                contributions.stream().anyMatch(c -> "webdav-backup.password".equals(c.id())),
+                "shared Plugin Settings must not expose a plaintext password text control");
+        final SettingsControl hint = control(registry, "webdav-backup.password-hint");
+        assertTrue(hint instanceof SettingsControl.Note, "password guidance must be rendered as a Note");
         assertEquals(
                 "s3cret!",
                 registry.get(WebDavConfigSchema.PASSWORD).orElseThrow(),
-                "an unchanged placeholder must never overwrite the stored password");
-
-        password.binding().write("n3w-secret");
-        assertEquals("n3w-secret", registry.get(WebDavConfigSchema.PASSWORD).orElseThrow());
-        assertEquals(
-                WebDavSettingsContribution.PASSWORD_PLACEHOLDER,
-                password.binding().read(),
-                "the new password is shown as a placeholder, never in plain text");
+                "building settings must never alter or reveal the stored password");
     }
 
     @Test

@@ -29,16 +29,12 @@ import java.util.function.Function;
  * <p>Each control binds one typed key of {@link WebDavConfigSchema}; the write
  * path is revision-chained and the runtime publishes a config-changed event, so
  * the plugin rebuilds its sync target without a dialog-owned save callback.
- * The stored password is never displayed: the control shows
- * {@link #PASSWORD_PLACEHOLDER} once a password is saved, and an empty or
- * placeholder value keeps it.</p>
+ * Passwords are never rendered or typed in plaintext here; a note directs users
+ * to the dedicated WebDAV Backup window for masked credential entry.</p>
  */
 public final class WebDavSettingsContribution {
 
     public static final String TAB_ID = "webdav-backup";
-
-    /** Placeholder shown while a password is already stored. */
-    static final String PASSWORD_PLACEHOLDER = "********";
 
     private static final String CONTROL_ID_PREFIX = "webdav-backup.";
     private static final int ORDER_STEP = 10;
@@ -48,7 +44,6 @@ public final class WebDavSettingsContribution {
     private static final long IO_TIMEOUT_MILLIS = 1_500L;
     private static final int MAX_URL_LENGTH = 512;
     private static final int MAX_USERNAME_LENGTH = 256;
-    private static final int MAX_PASSWORD_LENGTH = 512;
     private static final String INVALID_TITLE_KEY = "settings.invalid.title";
 
     private WebDavSettingsContribution() {}
@@ -95,7 +90,6 @@ public final class WebDavSettingsContribution {
                 MAX_USERNAME_LENGTH,
                 bridge,
                 SettingsChangeValidator.acceptAll()));
-        out.add(password(tab, order += ORDER_STEP, localization, bridge));
         out.add(note(
                 tab, order += ORDER_STEP, "webdav-backup.password-hint", localization.text("settings.password.hint")));
         out.add(text(
@@ -237,24 +231,6 @@ public final class WebDavSettingsContribution {
 
     private static String clampString(final String raw, final int maxLength) {
         return raw.length() > maxLength ? raw.substring(0, maxLength) : raw;
-    }
-
-    /**
-     * The password control: it shows the stored password only as a placeholder and
-     * writes a new value, so a reopened settings page never reveals the credential.
-     */
-    private static SettingsContribution password(
-            final SettingsTab tab,
-            final int order,
-            final PluginLocalization localization,
-            final RevisionBridge bridge) {
-        final String id = controlId(WebDavConfigSchema.PASSWORD);
-        return new SettingsContribution(
-                id,
-                tab,
-                OptionalInt.of(order),
-                new SettingsControl.Text(
-                        id, localization.text("settings.password"), TEXT_COLUMNS_MEDIUM, new PasswordBinding(bridge)));
     }
 
     private static SettingsContribution boundedIntText(
@@ -420,40 +396,6 @@ public final class WebDavSettingsContribution {
             }
             bridge.write(key, parse.apply(value));
             initial = value;
-        }
-    }
-
-    /** Shows a placeholder instead of the stored password and keeps it when left unchanged. */
-    private static final class PasswordBinding implements SettingsBinding<String> {
-        private final RevisionBridge bridge;
-        private String stored = "";
-        private String initial = "";
-        private boolean initialized;
-
-        private PasswordBinding(final RevisionBridge bridge) {
-            this.bridge = bridge;
-        }
-
-        @Override
-        public synchronized String read() {
-            stored = Objects.toString(bridge.read(WebDavConfigSchema.PASSWORD), "");
-            initial = stored.isEmpty() ? "" : PASSWORD_PLACEHOLDER;
-            initialized = true;
-            return initial;
-        }
-
-        @Override
-        public synchronized void write(final String value) {
-            if (!initialized) {
-                read();
-            }
-            if (value == null || value.isBlank() || PASSWORD_PLACEHOLDER.equals(value)) {
-                return; // keep the stored credential
-            }
-            final String next = clampString(value.strip(), MAX_PASSWORD_LENGTH);
-            bridge.write(WebDavConfigSchema.PASSWORD, next);
-            stored = next;
-            initial = stored.isEmpty() ? "" : PASSWORD_PLACEHOLDER;
         }
     }
 

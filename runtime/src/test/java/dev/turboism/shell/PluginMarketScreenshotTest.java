@@ -131,26 +131,18 @@ class PluginMarketScreenshotTest {
             org.junit.jupiter.api.Assertions.assertEquals(3, table.getRowCount());
             org.junit.jupiter.api.Assertions.assertEquals("市场插件总数：3 | 当前本地安装：2", statsLabel.getText());
 
-            // Test QuickStatusFilter: INSTALLED
-            final Class<?> filterEnum = Class.forName("dev.turboism.shell.PluginMarketWindow$QuickStatusFilter");
-            final Object filterInstalled = Enum.valueOf((Class<Enum>) filterEnum, "INSTALLED");
-            final Object filterNotInstalled = Enum.valueOf((Class<Enum>) filterEnum, "NOT_INSTALLED");
-            final Object filterAll = Enum.valueOf((Class<Enum>) filterEnum, "ALL");
-
-            setField(marketWindow, "quickFilter", filterInstalled);
-            invokeMethod(marketWindow, "applyFilters");
+            // Test unified StatusFilter: INSTALLED
+            marketWindow.setStatusFilter(PluginMarketWindow.StatusFilter.INSTALLED);
             org.junit.jupiter.api.Assertions.assertEquals(2, table.getRowCount());
             org.junit.jupiter.api.Assertions.assertEquals("市场插件总数：3（显示 2）| 当前本地安装：2", statsLabel.getText());
 
-            // Test QuickStatusFilter: NOT_INSTALLED
-            setField(marketWindow, "quickFilter", filterNotInstalled);
-            invokeMethod(marketWindow, "applyFilters");
+            // Test unified StatusFilter: NOT_INSTALLED
+            marketWindow.setStatusFilter(PluginMarketWindow.StatusFilter.NOT_INSTALLED);
             org.junit.jupiter.api.Assertions.assertEquals(1, table.getRowCount());
             org.junit.jupiter.api.Assertions.assertEquals("市场插件总数：3（显示 1）| 当前本地安装：2", statsLabel.getText());
 
             // Reset back to ALL
-            setField(marketWindow, "quickFilter", filterAll);
-            invokeMethod(marketWindow, "applyFilters");
+            marketWindow.setStatusFilter(PluginMarketWindow.StatusFilter.ALL);
             org.junit.jupiter.api.Assertions.assertEquals(3, table.getRowCount());
             org.junit.jupiter.api.Assertions.assertEquals("市场插件总数：3 | 当前本地安装：2", statsLabel.getText());
 
@@ -346,6 +338,10 @@ class PluginMarketScreenshotTest {
                     case "market.action.enable" -> "启用";
                     case "market.action.disable" -> "禁用";
                     case "market.action.open-browser" -> "在浏览器中打开";
+                    case "plugins.details.name" -> "名称";
+                    case "plugins.details.version" -> "版本";
+                    case "plugins.details.category" -> "分类";
+                    case "plugins.details.readme" -> "README";
                     case "plugins.details.author" -> "作者";
                     case "plugins.details.license" -> "许可证";
                     case "plugins.details.tags" -> "标签";
@@ -356,6 +352,15 @@ class PluginMarketScreenshotTest {
                     case "market.filter.quick.all" -> "全部";
                     case "market.filter.quick.installed" -> "已安装";
                     case "market.filter.quick.not-installed" -> "未安装";
+                    case "market.column.source" -> "来源";
+                    case "market.filter.runtime" -> "运行环境:";
+                    case "plugins.column.runtime" -> "运行环境";
+                    case "plugins.runtime.all" -> "全部";
+                    case "plugins.runtime.java" -> "Java";
+                    case "plugins.runtime.python" -> "Python";
+                    case "plugin.category.integration" -> "集成";
+                    case "common.clear-filters" -> "清除筛选";
+                    case "updates.install.retry" -> "重试";
                     case "common.close" -> "关闭";
                     case "common.ok" -> "确定";
                     case "common.cancel" -> "取消";

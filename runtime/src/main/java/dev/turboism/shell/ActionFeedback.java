@@ -1,0 +1,239 @@
+package dev.turboism.shell;
+
+import dev.turboism.sdk.i18n.PluginLocalization;
+import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.Dimension;
+import java.awt.FlowLayout;
+import java.util.Objects;
+import javax.swing.BorderFactory;
+import javax.swing.JButton;
+import javax.swing.JLabel;
+import javax.swing.JPanel;
+import javax.swing.JProgressBar;
+import javax.swing.UIManager;
+
+/**
+ * Reusable footer feedback bar combining a localized status label, a determinate or indeterminate
+ * {@link JProgressBar}, contextual Cancel and Retry controls, and {@link UpdateFailureFormatter}
+ * error formatting.
+ */
+final class ActionFeedback extends JPanel {
+
+    private enum Tone {
+        IDLE,
+        BUSY,
+        SUCCESS,
+        ERROR
+    }
+
+    private final PluginLocalization i18n;
+    private final JLabel statusLabel;
+    private final JProgressBar progressBar;
+    private final JButton retryButton;
+    private final JButton cancelButton;
+    private Tone tone = Tone.IDLE;
+    private Runnable cancelAction;
+    private Runnable retryAction;
+
+    ActionFeedback(final PluginLocalization i18n) {
+        super(new BorderLayout(8, 0));
+        this.i18n = Objects.requireNonNull(i18n, "i18n");
+        setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(1, 0, 0, 0, ShellThemeTokens.borderColor()),
+                BorderFactory.createEmptyBorder(6, 12, 6, 12)));
+
+        this.statusLabel = new JLabel(" ");
+
+        this.progressBar = new JProgressBar(0, 100);
+        this.progressBar.setIndeterminate(true);
+        this.progressBar.setPreferredSize(new Dimension(140, 14));
+        this.progressBar.setVisible(false);
+
+        this.retryButton = new JButton(i18n.text("updates.install.retry"));
+        this.retryButton.setVisible(false);
+        this.retryButton.addActionListener(ignored -> {
+            final Runnable action = retryAction;
+            if (action != null) {
+                action.run();
+            }
+        });
+
+        this.cancelButton = new JButton(i18n.text("common.cancel"));
+        this.cancelButton.setVisible(false);
+        this.cancelButton.setEnabled(false);
+        this.cancelButton.addActionListener(ignored -> {
+            final Runnable action = cancelAction;
+            if (action != null) {
+                action.run();
+            }
+        });
+
+        final JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
+        right.setOpaque(false);
+        right.add(this.progressBar);
+        right.add(this.retryButton);
+        right.add(this.cancelButton);
+
+        add(this.statusLabel, BorderLayout.CENTER);
+        add(right, BorderLayout.EAST);
+        applyThemeColors();
+    }
+
+    /** Displays a neutral idle status and hides progress and recovery controls. */
+    void showIdle(final String text) {
+        tone = Tone.IDLE;
+        statusLabel.setText(nonEmpty(text));
+        progressBar.setVisible(false);
+        progressBar.setIndeterminate(false);
+        clearActions();
+        applyThemeColors();
+    }
+
+    /** Displays a success status and hides progress and recovery controls. */
+    void showSuccess(final String text) {
+        tone = Tone.SUCCESS;
+        statusLabel.setText(nonEmpty(text));
+        progressBar.setVisible(false);
+        progressBar.setIndeterminate(false);
+        clearActions();
+        applyThemeColors();
+    }
+
+    /** Displays an indeterminate busy state without a cancel action. */
+    void showBusy(final String text) {
+        showBusy(text, null);
+    }
+
+    /** Displays an indeterminate busy state with an optional cancel action. */
+    void showBusy(final String text, final Runnable onCancel) {
+        tone = Tone.BUSY;
+        statusLabel.setText(nonEmpty(text));
+        progressBar.setIndeterminate(true);
+        progressBar.setVisible(true);
+        setCancelAction(onCancel);
+        setRetryAction(null);
+        applyThemeColors();
+    }
+
+    /** Displays determinate progress (0..100) with an optional cancel action. */
+    void showProgress(final String text, final int percent, final Runnable onCancel) {
+        tone = Tone.BUSY;
+        statusLabel.setText(nonEmpty(text));
+        if (percent < 0) {
+            progressBar.setIndeterminate(true);
+        } else {
+            progressBar.setIndeterminate(false);
+            progressBar.setValue(Math.max(0, Math.min(100, percent)));
+        }
+        progressBar.setVisible(true);
+        setCancelAction(onCancel);
+        setRetryAction(null);
+        applyThemeColors();
+    }
+
+    /** Displays an already-formatted error message with an optional retry action. */
+    void showError(final String message, final Runnable onRetry) {
+        tone = Tone.ERROR;
+        statusLabel.setText(nonEmpty(message));
+        progressBar.setVisible(false);
+        progressBar.setIndeterminate(false);
+        setCancelAction(null);
+        setRetryAction(onRetry);
+        applyThemeColors();
+    }
+
+    /** Formats a thrown exception via {@link UpdateFailureFormatter} and displays an error state. */
+    void showFailure(final String formatKey, final Throwable failure, final Runnable onRetry) {
+        final String reason = UpdateFailureFormatter.format(i18n, failure);
+        showError(formatError(formatKey, reason), onRetry);
+    }
+
+    /** Formats a raw diagnostic message via {@link UpdateFailureFormatter} and displays an error state. */
+    void showFailureMessage(final String formatKey, final String rawMessage, final Runnable onRetry) {
+        final String reason = UpdateFailureFormatter.formatMessage(i18n, rawMessage);
+        showError(formatError(formatKey, reason), onRetry);
+    }
+
+    void setCancelEnabled(final boolean enabled) {
+        cancelButton.setEnabled(enabled);
+    }
+
+    String statusText() {
+        return statusLabel.getText();
+    }
+
+    JLabel statusLabel() {
+        return statusLabel;
+    }
+
+    JProgressBar progressBar() {
+        return progressBar;
+    }
+
+    JButton cancelButton() {
+        return cancelButton;
+    }
+
+    JButton retryButton() {
+        return retryButton;
+    }
+
+    @Override
+    public void updateUI() {
+        super.updateUI();
+        if (statusLabel != null) {
+            setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createMatteBorder(1, 0, 0, 0, ShellThemeTokens.borderColor()),
+                    BorderFactory.createEmptyBorder(6, 12, 6, 12)));
+            applyThemeColors();
+        }
+    }
+
+    private String formatError(final String formatKey, final String reason) {
+        if (formatKey == null || formatKey.isBlank()) {
+            return reason;
+        }
+        final String template = i18n.text(formatKey);
+        if (template.contains("{0}")) {
+            return i18n.format(formatKey, reason);
+        }
+        return template + " " + reason;
+    }
+
+    private void clearActions() {
+        setCancelAction(null);
+        setRetryAction(null);
+    }
+
+    private void setCancelAction(final Runnable onCancel) {
+        this.cancelAction = onCancel;
+        final boolean active = onCancel != null;
+        cancelButton.setVisible(active);
+        cancelButton.setEnabled(active);
+    }
+
+    private void setRetryAction(final Runnable onRetry) {
+        this.retryAction = onRetry;
+        final boolean active = onRetry != null;
+        retryButton.setVisible(active);
+        retryButton.setEnabled(active);
+    }
+
+    private void applyThemeColors() {
+        final boolean dark = ShellThemeTokens.isDark(this);
+        final Color defaultFg = UIManager.getColor("Label.foreground");
+        final Color color =
+                switch (tone) {
+                    case IDLE -> ShellThemeTokens.mutedForeground(dark);
+                    case BUSY -> defaultFg != null ? defaultFg : (dark ? Color.WHITE : Color.BLACK);
+                    case SUCCESS -> ShellThemeTokens.successForeground(dark);
+                    case ERROR -> ShellThemeTokens.errorForeground(dark);
+                };
+        statusLabel.setForeground(color);
+    }
+
+    private static String nonEmpty(final String text) {
+        return text == null || text.isBlank() ? " " : text;
+    }
+}
