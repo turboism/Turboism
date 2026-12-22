@@ -3,7 +3,6 @@
 /.cortexkit/
 /.omo/
 /.docs/
-/AGENTS.md
 /docs_internal/
 /docs-internal/
 /cubism-ref/
@@ -85,7 +84,6 @@ local.properties
 *.local.*
 
 # AI instruction / tool state files
-AGENTS.md
 CLAUDE.md
 GEMINI.md
 COPILOT.md

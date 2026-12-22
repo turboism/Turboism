@@ -1,0 +1,26 @@
+repos:
+  - repo: local
+    hooks:
+      - id: remote-hygiene
+        name: Remote hygiene check (staged)
+        entry: python3 scripts/check_remote_hygiene.py --staged
+        language: system
+        pass_filenames: false
+        always_run: true
+      - id: ruff
+        name: Ruff Python lint (pinned 0.16.9)
+        entry: ruff check --config tooling/ruff.toml
+        language: python
+        additional_dependencies: ["ruff==0.16.9"]
+        files: ^(scripts|validation)/.*\.py$
+      - id: shellcheck
+        name: ShellCheck (error severity)
+        entry: shellcheck -S error
+        language: system
+        types: [shell]
+      - id: spotless-check
+        name: Gradle Spotless check
+        entry: ./gradlew --no-daemon spotlessCheck :buildSrc:spotlessCheck --console=plain
+        language: system
+        pass_filenames: false
+        files: (\.(java|kt|json)|\.gradle\.kts)$

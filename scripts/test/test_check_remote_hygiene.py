@@ -72,7 +72,8 @@ class PathRuleTest(unittest.TestCase):
                   "validation/mcp-host-probe/src/META-INF/turboism/plugin.json",
                   "gradle/wrapper/gradle-wrapper.jar",
                   "docs/notes/Live2D_Cubism.jar.md",
-                  ".github/workflows/remote-hygiene.yml"]:
+                  ".github/workflows/remote-hygiene.yml",
+                  "AGENTS.md"]:
             self.assertIsNone(crh.classify_path(p), p)
 
     def test_ordinary_words_allowed(self):
@@ -109,7 +110,6 @@ class PathRuleTest(unittest.TestCase):
             "validation/mcp-host-probe/probe.jar": "validation-output:*.jar",
             "validation/mcp-host-probe/host.log": "validation-output:*.log",
             "prompts/foo.md": "segment:prompts",
-            "AGENTS.md": "basename:agents.md",
             "nested/CLAUDE.md": "basename:claude.md",
             "GEMINI.md": "basename:gemini.md",
             "deep/COPILOT.md": "basename:copilot.md",
@@ -154,7 +154,7 @@ class PathRuleTest(unittest.TestCase):
             self.assertEqual(crh.classify_path(p), rule, p)
 
     def test_case_variant_paths_forbidden(self):
-        for p in [".ENV", "nested/AGENTS.MD", "GEMINI.MD", "Prompts/x.md",
+        for p in [".ENV", "GEMINI.MD", "Prompts/x.md",
                   "CUBISM-REF/host.json", "DOCS-INTERNAL/migration/x.md",
                   "EVIDENCE/host-session/result.tsv", "GENERATED-REFERENCES/report.md",
                   "HOST-EVIDENCE/result.json",

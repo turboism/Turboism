@@ -79,7 +79,7 @@ FORBIDDEN_PATHS = frozenset({
 })
 
 FORBIDDEN_BASENAMES = frozenset({
-    "agents.md", "claude.md", "gemini.md", "copilot.md",
+    "claude.md", "gemini.md", "copilot.md",
     ".agents.md.swp", ".env", ".envrc", "local.properties",
 })
 FORBIDDEN_CUBISM_JAR_LIST = (
@@ -816,6 +816,7 @@ def run(argv, repo=None):
         if args.install_hooks:
             for path in install_hooks(args.repo):
                 print("installed hook:", path)
+            print("note: prefer `pre-commit install` to run all hooks defined in .pre-commit-config.yaml")
             return 0
 
         if args.staged:
