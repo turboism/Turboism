@@ -10,6 +10,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.security.ProtectionDomain;
@@ -18,10 +20,12 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
@@ -209,6 +213,70 @@ final class HostClassWritersTransformHelpersTest {
         assertEquals(1, loaderB.readsOf("com/example/Left.class"));
     }
 
+    @Test
+    void newDefinitionFrameWriterResolvesCommonSuperclassAndInterfaceMerges() {
+        final Map<String, byte[]> definitions = Map.of(
+                "com/example/Iface",
+                buildType(
+                        "com/example/Iface",
+                        "java/lang/Object",
+                        Opcodes.ACC_PUBLIC | Opcodes.ACC_INTERFACE | Opcodes.ACC_ABSTRACT),
+                "com/example/OtherIface",
+                buildType(
+                        "com/example/OtherIface",
+                        "java/lang/Object",
+                        Opcodes.ACC_PUBLIC | Opcodes.ACC_INTERFACE | Opcodes.ACC_ABSTRACT),
+                "com/example/Base",
+                buildType("com/example/Base", "java/lang/Object", Opcodes.ACC_PUBLIC, "com/example/Iface"),
+                "com/example/SubA",
+                buildType("com/example/SubA", "com/example/Base", Opcodes.ACC_PUBLIC),
+                "com/example/SubB",
+                buildType("com/example/SubB", "com/example/Base", Opcodes.ACC_PUBLIC),
+                "com/example/Unrelated",
+                buildType("com/example/Unrelated", "java/lang/Object", Opcodes.ACC_PUBLIC));
+
+        assertEquals(
+                "com/example/Base", computeMergedFrameType("com/example/SubA", "com/example/SubB", definitions::get));
+        assertEquals(
+                "com/example/Base", computeMergedFrameType("com/example/Base", "com/example/SubA", definitions::get));
+        assertEquals(
+                "com/example/Iface", computeMergedFrameType("com/example/Iface", "com/example/SubA", definitions::get));
+        assertEquals(
+                "java/lang/Object",
+                computeMergedFrameType("com/example/Iface", "com/example/OtherIface", definitions::get));
+        assertEquals(
+                "java/lang/Object",
+                computeMergedFrameType("com/example/SubA", "com/example/Unrelated", definitions::get));
+    }
+
+    @Test
+    void newDefinitionFrameWriterFailsClosedOnArraysMissingDefinitionsAndNameMismatches() throws Exception {
+        assertThrows(NullPointerException.class, () -> HostClassWriters.newDefinitionFrameWriter(null, null));
+
+        final ClassWriter writer = HostClassWriters.newDefinitionFrameWriter(null, name -> null);
+        final Method commonSuper =
+                ClassWriter.class.getDeclaredMethod("getCommonSuperClass", String.class, String.class);
+        commonSuper.setAccessible(true);
+        final InvocationTargetException arrayInvocation = assertThrows(
+                InvocationTargetException.class,
+                () -> commonSuper.invoke(writer, "[Ljava/lang/String;", "java/lang/String"));
+        assertTrue(arrayInvocation.getCause() instanceof IllegalArgumentException);
+        assertTrue(
+                arrayInvocation.getCause().getMessage().contains("unreviewed array merge"),
+                arrayInvocation.getCause().getMessage());
+
+        final IllegalArgumentException missingFailure = assertThrows(
+                IllegalArgumentException.class,
+                () -> computeMergedFrameType("com/example/MissingA", "com/example/MissingB", name -> null));
+        assertTrue(missingFailure.getMessage().contains("unresolved hierarchy bytes"), missingFailure.getMessage());
+
+        final byte[] wrongNameBytes = buildType("com/example/Actual", "java/lang/Object", Opcodes.ACC_PUBLIC);
+        final IllegalArgumentException mismatchFailure = assertThrows(
+                IllegalArgumentException.class,
+                () -> computeMergedFrameType("com/example/ExpectedA", "com/example/ExpectedB", name -> wrongNameBytes));
+        assertTrue(mismatchFailure.getMessage().contains("hierarchy name mismatch"), mismatchFailure.getMessage());
+    }
+
     private static String computeMergedType(
             final ClassLoader loader, final byte[] seedClass, final String typeA, final String typeB) {
         final ClassWriter writer =
@@ -220,8 +288,8 @@ final class HostClassWritersTransformHelpersTest {
                 "(ZL" + typeA + ";L" + typeB + ";)Ljava/lang/Object;",
                 null,
                 null);
-        final org.objectweb.asm.Label elseLabel = new org.objectweb.asm.Label();
-        final org.objectweb.asm.Label joinLabel = new org.objectweb.asm.Label();
+        final Label elseLabel = new Label();
+        final Label joinLabel = new Label();
         mv.visitCode();
         mv.visitVarInsn(Opcodes.ILOAD, 0);
         mv.visitJumpInsn(Opcodes.IFEQ, elseLabel);
@@ -265,9 +333,75 @@ final class HostClassWritersTransformHelpersTest {
         return merged.get();
     }
 
+    private static String computeMergedFrameType(
+            final String firstInternalName,
+            final String secondInternalName,
+            final Function<String, byte[]> definitions) {
+        final String firstDesc = firstInternalName.startsWith("[") ? firstInternalName : "L" + firstInternalName + ";";
+        final String secondDesc =
+                secondInternalName.startsWith("[") ? secondInternalName : "L" + secondInternalName + ";";
+        final ClassWriter writer = HostClassWriters.newDefinitionFrameWriter(null, definitions);
+        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "com/example/MergeHost", null, "java/lang/Object", null);
+        final MethodVisitor mv = writer.visitMethod(
+                Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC,
+                "merge",
+                "(Z" + firstDesc + secondDesc + ")Ljava/lang/Object;",
+                null,
+                null);
+        final Label elseBranch = new Label();
+        final Label mergeLabel = new Label();
+        mv.visitCode();
+        mv.visitVarInsn(Opcodes.ILOAD, 0);
+        mv.visitJumpInsn(Opcodes.IFEQ, elseBranch);
+        mv.visitVarInsn(Opcodes.ALOAD, 1);
+        mv.visitJumpInsn(Opcodes.GOTO, mergeLabel);
+        mv.visitLabel(elseBranch);
+        mv.visitVarInsn(Opcodes.ALOAD, 2);
+        mv.visitLabel(mergeLabel);
+        mv.visitInsn(Opcodes.ARETURN);
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
+        writer.visitEnd();
+
+        final AtomicReference<String> mergedType = new AtomicReference<>();
+        new ClassReader(writer.toByteArray())
+                .accept(
+                        new ClassVisitor(Opcodes.ASM9) {
+                            @Override
+                            public MethodVisitor visitMethod(
+                                    final int access,
+                                    final String name,
+                                    final String descriptor,
+                                    final String signature,
+                                    final String[] exceptions) {
+                                return new MethodVisitor(Opcodes.ASM9) {
+                                    @Override
+                                    public void visitFrame(
+                                            final int type,
+                                            final int numLocal,
+                                            final Object[] local,
+                                            final int numStack,
+                                            final Object[] stack) {
+                                        if (numStack == 1 && stack[0] instanceof String stackType) {
+                                            mergedType.set(stackType);
+                                        }
+                                    }
+                                };
+                            }
+                        },
+                        ClassReader.EXPAND_FRAMES);
+        assertNotNull(mergedType.get());
+        return mergedType.get();
+    }
+
     private static byte[] buildClassWithSuper(final String internalName, final String superName) {
+        return buildType(internalName, superName, Opcodes.ACC_PUBLIC);
+    }
+
+    private static byte[] buildType(
+            final String internalName, final String superName, final int access, final String... interfaces) {
         final ClassWriter writer = new ClassWriter(0);
-        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, superName, null);
+        writer.visit(Opcodes.V17, access, internalName, null, superName, interfaces);
         writer.visitEnd();
         return writer.toByteArray();
     }

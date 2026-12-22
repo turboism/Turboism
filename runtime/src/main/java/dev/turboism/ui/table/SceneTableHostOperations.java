@@ -1,6 +1,7 @@
 package dev.turboism.ui.table;
 
 import dev.turboism.core.io.Sha256;
+import dev.turboism.mapping.profile.CubismSceneTableProfile;
 import dev.turboism.sdk.ui.table.SceneTableService;
 import dev.turboism.ui.host.EdtDispatch;
 import java.awt.AWTEvent;
@@ -44,11 +45,15 @@ public final class SceneTableHostOperations
     private static final java.util.regex.Pattern UUID_PATTERN =
             java.util.regex.Pattern.compile("(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
     private static final String PALETTE_PROPERTY = "dev.turboism.scenePalette";
+    static final String VIEW_ONLY_MODE_PROPERTY = "dev.turboism.sceneTable.viewOnlyMode";
+    static final String VIEW_ONLY_REASON_PROPERTY = "dev.turboism.sceneTable.viewOnlyReason";
+    private static final String UNDO_LABEL_REORDER_SCENES = "Reorder Scenes";
 
     private final RuntimeSceneTableService service;
     private final ProfileLoader profileLoader;
     private final PaletteLocator paletteLocator;
     private final RetryScheduler retryScheduler;
+    private final AuthoritativeReorderCommitter reorderCommitter;
     private final AtomicLong connectionToken = new AtomicLong();
     private volatile State state = State.DISCONNECTED;
     private volatile String filterText = "";
@@ -61,6 +66,10 @@ public final class SceneTableHostOperations
     private MouseInputAdapter headerClickListener;
     private MouseInputAdapter rowDragListener;
     private SceneTableDragSupport.DragOverlay dragOverlay;
+    private ViewOnlyOverlay viewOnlyOverlay;
+    private String originalTableToolTip;
+    private String originalHeaderToolTip;
+    private boolean toolTipsCaptured;
     private final List<MouseListener> nativeMouseListeners = new ArrayList<>();
     private final List<MouseMotionListener> nativeMotionListeners = new ArrayList<>();
     private final Map<Integer, Object> originalHeaders = new LinkedHashMap<>();
@@ -70,20 +79,33 @@ public final class SceneTableHostOperations
     private boolean pendingDiscoveryCheck;
 
     public SceneTableHostOperations() {
-        this(SceneTableHostProfile::bindArtifact, SceneTableHostOperations::resolvePalette, (delay, operation) -> {
-            final javax.swing.Timer retry = new javax.swing.Timer(delay, ignored -> operation.run());
-            retry.setRepeats(false);
-            retry.start();
-        });
+        this(
+                SceneTableHostProfile::bindArtifact,
+                SceneTableHostOperations::resolvePalette,
+                (delay, operation) -> {
+                    final javax.swing.Timer retry = new javax.swing.Timer(delay, ignored -> operation.run());
+                    retry.setRepeats(false);
+                    retry.start();
+                },
+                NativeSceneReorderCommitter.INSTANCE);
     }
 
     SceneTableHostOperations(
             final ProfileLoader profileLoader,
             final PaletteLocator paletteLocator,
             final RetryScheduler retryScheduler) {
+        this(profileLoader, paletteLocator, retryScheduler, NativeSceneReorderCommitter.INSTANCE);
+    }
+
+    SceneTableHostOperations(
+            final ProfileLoader profileLoader,
+            final PaletteLocator paletteLocator,
+            final RetryScheduler retryScheduler,
+            final AuthoritativeReorderCommitter reorderCommitter) {
         this.profileLoader = Objects.requireNonNull(profileLoader, "profileLoader");
         this.paletteLocator = Objects.requireNonNull(paletteLocator, "paletteLocator");
         this.retryScheduler = Objects.requireNonNull(retryScheduler, "retryScheduler");
+        this.reorderCommitter = Objects.requireNonNull(reorderCommitter, "reorderCommitter");
         service = new RuntimeSceneTableService(this);
     }
     /** Returns the runtime Scene-table service this host operations object backs. */
@@ -271,6 +293,7 @@ public final class SceneTableHostOperations
             if (normalized.equals(filterText)) return;
             filterText = normalized;
             reconcileRowListeners();
+            updateViewOnlyIndicator();
             applyViewState();
         });
     }
@@ -342,6 +365,7 @@ public final class SceneTableHostOperations
         table.putClientProperty(PALETTE_PROPERTY, new java.lang.ref.WeakReference<>(nativePalette));
         ensureHeaderClickHandler();
         reconcileRowListeners();
+        updateViewOnlyIndicator();
         applyViewState();
         service.publishSnapshot(snapshot(effectiveDocuments()));
         return true;
@@ -394,12 +418,18 @@ public final class SceneTableHostOperations
             manualReordering = enabled;
             if (!enabled) clearViewOrder();
             reconcileRowListeners();
+            updateViewOnlyIndicator();
             if (!enabled) applyViewState();
         });
     }
 
     private void applyOrder(final List<String> itemIds) {
         if (palette == null || table == null || bindings == null) return;
+        if (itemIds.isEmpty()) {
+            clearViewOrder();
+            applyViewState();
+            return;
+        }
         final List<Object> authoritative = authoritativeDocuments();
         final Map<String, Object> documents = new LinkedHashMap<>();
         for (Object document : authoritative) documents.put(id(document), document);
@@ -456,7 +486,7 @@ public final class SceneTableHostOperations
 
             @Override
             public void mouseDragged(final MouseEvent event) {
-                if (pressedRow < 0 || !manualReordering) return;
+                if (pressedRow < 0 || !canDragReorder()) return;
                 if (!dragging && pressedPoint != null && pressedPoint.distance(event.getPoint()) >= DRAG_THRESHOLD_PX) {
                     dragging = true;
                     dragOverlay.startDrag(pressedRow, pressedPoint);
@@ -471,7 +501,7 @@ public final class SceneTableHostOperations
                 final int releasedRow = dragging ? dragOverlay.targetRow() : table.rowAtPoint(event.getPoint());
                 if (dragging) dragOverlay.finish();
                 if (SwingUtilities.isLeftMouseButton(event) && releasedRow >= 0) {
-                    if (dragging && manualReordering) moveScene(pressedRow, releasedRow);
+                    if (dragging && canDragReorder()) moveScene(pressedRow, releasedRow);
                     else openSceneAtRow(releasedRow);
                     event.consume();
                 }
@@ -531,8 +561,29 @@ public final class SceneTableHostOperations
         dragOverlay = null;
     }
 
+    private boolean canDragReorder() {
+        return manualReordering && currentOrder == null;
+    }
+
+    boolean isViewOnlyMode() {
+        return currentOrder != null || !filterText.isEmpty();
+    }
+
+    String viewOnlyReason() {
+        final boolean sorted = currentOrder != null;
+        final boolean filtered = !filterText.isEmpty();
+        if (sorted && filtered) return "sort+filter";
+        if (sorted) return "sort";
+        if (filtered) return "filter";
+        return "";
+    }
+
     boolean moveScene(final int sourceRow, final int targetRow) {
-        final List<Object> fullOrder = effectiveDocuments();
+        if (!canDragReorder()) return false;
+        final List<Object> liveSceneDocs = liveAuthoritativeDocuments();
+        if (liveSceneDocs == null) return false;
+        final List<Object> beforeOrder = List.copyOf(liveSceneDocs);
+        final List<Object> fullOrder = new ArrayList<>(beforeOrder);
         final List<Object> visible = filterVisible(fullOrder);
         if (sourceRow < 0
                 || targetRow < 0
@@ -547,16 +598,41 @@ public final class SceneTableHostOperations
         if (insertion < 0) return false;
         if (sourceRow < targetRow) insertion++;
         fullOrder.add(insertion, moving);
-        setViewOrder(fullOrder);
+        final List<Object> afterOrder = List.copyOf(fullOrder);
+
+        final Object currentPalette = palette;
+        final Object content = currentContent();
+        final SceneTableHostProfile.Bound currentBindings = bindings;
+        if (currentPalette == null || content == null || currentBindings == null) return false;
+
+        final boolean committed = reorderCommitter.commit(
+                currentPalette,
+                content,
+                liveSceneDocs,
+                beforeOrder,
+                afterOrder,
+                currentBindings,
+                this::onAuthoritativeOrderMutated);
+        if (!committed) return false;
+
+        clearViewOrder();
         applyViewState();
 
-        final List<String> orderedIds = fullOrder.stream().map(this::id).toList();
-        final SceneTableService.TableSnapshot changed = snapshot(fullOrder);
+        final List<String> orderedIds = afterOrder.stream().map(this::id).toList();
+        final SceneTableService.TableSnapshot changed = snapshot(afterOrder);
         service.publishItemOrderChanged(
                 new SceneTableService.ItemOrderChanged(changed.tableId(), changed.scopeId(), orderedIds));
         service.publishSnapshot(changed);
         syncSelectedRow(targetRow);
         return true;
+    }
+
+    private void onAuthoritativeOrderMutated() {
+        onEdt(() -> {
+            if (detaching || palette == null || table == null || bindings == null) return;
+            applyViewState();
+            service.publishSnapshot(snapshot(effectiveDocuments()));
+        });
     }
 
     private void syncSelectedRow(final int viewRow) {
@@ -697,11 +773,17 @@ public final class SceneTableHostOperations
     }
 
     private List<Object> authoritativeDocuments() {
-        if (palette == null || bindings == null) return new ArrayList<>();
+        final List<Object> live = liveAuthoritativeDocuments();
+        return live == null ? new ArrayList<>() : new ArrayList<>(live);
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<Object> liveAuthoritativeDocuments() {
+        if (palette == null || bindings == null) return null;
         final Object content = bindings.controllerContent(palette);
-        if (content == null) return new ArrayList<>();
+        if (content == null) return null;
         final Object value = bindings.contentSceneDocs(content);
-        return value instanceof List<?> list ? new ArrayList<>(list) : new ArrayList<>();
+        return value instanceof List<?> list ? (List<Object>) list : null;
     }
 
     @SuppressWarnings("unchecked")
@@ -716,6 +798,7 @@ public final class SceneTableHostOperations
         currentOrderContent = currentContent();
         currentOrderFile = currentFileKey();
         reconcileRowListeners();
+        updateViewOnlyIndicator();
     }
 
     private void clearViewOrder() {
@@ -723,6 +806,63 @@ public final class SceneTableHostOperations
         currentOrderContent = null;
         currentOrderFile = null;
         reconcileRowListeners();
+        updateViewOnlyIndicator();
+    }
+
+    private static final String VIEW_ONLY_BADGE_SORT_KEY = "view_only.badge.sort";
+    private static final String VIEW_ONLY_BADGE_FILTER_KEY = "view_only.badge.filter";
+    private static final String VIEW_ONLY_BADGE_SORT_FILTER_KEY = "view_only.badge.sort_filter";
+    private static final String VIEW_ONLY_TOOLTIP_KEY = "view_only.tooltip";
+    private static final String VIEW_ONLY_REASON_SORT_FILTER = "sort+filter";
+    private static final String VIEW_ONLY_REASON_SORT = "sort";
+
+    private void updateViewOnlyIndicator() {
+        final JTable currentTable = table;
+        if (detaching || currentTable == null) return;
+        final boolean viewOnly = isViewOnlyMode();
+        final String reason = viewOnlyReason();
+        currentTable.putClientProperty(VIEW_ONLY_MODE_PROPERTY, viewOnly ? Boolean.TRUE : null);
+        currentTable.putClientProperty(VIEW_ONLY_REASON_PROPERTY, viewOnly ? reason : null);
+        final JTableHeader header = currentTable.getTableHeader();
+        if (!toolTipsCaptured) {
+            originalTableToolTip = currentTable.getToolTipText();
+            originalHeaderToolTip = header == null ? null : header.getToolTipText();
+            toolTipsCaptured = true;
+        }
+        if (viewOnly) {
+            final Locale locale = Locale.getDefault();
+            final String badgeKey =
+                    switch (reason) {
+                        case VIEW_ONLY_REASON_SORT_FILTER -> VIEW_ONLY_BADGE_SORT_FILTER_KEY;
+                        case VIEW_ONLY_REASON_SORT -> VIEW_ONLY_BADGE_SORT_KEY;
+                        default -> VIEW_ONLY_BADGE_FILTER_KEY;
+                    };
+            final String badgeText = SceneTableText.text(locale, badgeKey);
+            final String tip = SceneTableText.format(locale, VIEW_ONLY_TOOLTIP_KEY, badgeText);
+            currentTable.setToolTipText(tip);
+            if (header != null) header.setToolTipText(tip);
+            if (viewOnlyOverlay == null) {
+                viewOnlyOverlay = new ViewOnlyOverlay(currentTable);
+            }
+            viewOnlyOverlay.showBadge(badgeText);
+        } else {
+            restoreViewOnlyIndicator(currentTable);
+        }
+    }
+
+    private void restoreViewOnlyIndicator(final JTable currentTable) {
+        if (currentTable == null) return;
+        currentTable.putClientProperty(VIEW_ONLY_MODE_PROPERTY, null);
+        currentTable.putClientProperty(VIEW_ONLY_REASON_PROPERTY, null);
+        if (toolTipsCaptured) {
+            currentTable.setToolTipText(originalTableToolTip);
+            final JTableHeader header = currentTable.getTableHeader();
+            if (header != null) header.setToolTipText(originalHeaderToolTip);
+        }
+        if (viewOnlyOverlay != null) {
+            viewOnlyOverlay.detach();
+            viewOnlyOverlay = null;
+        }
     }
 
     private boolean orderScopeMatches() {
@@ -797,6 +937,7 @@ public final class SceneTableHostOperations
                 try {
                     removeDragListener();
                     restoreNativeRowListeners();
+                    restoreViewOnlyIndicator(currentTable);
                     restoreHeaders();
                     restoreAuthoritativeRows();
                     if (currentTable.getTableHeader() != null && headerClickListener != null) {
@@ -810,6 +951,9 @@ public final class SceneTableHostOperations
             }
             headerClickListener = null;
             originalHeaders.clear();
+            toolTipsCaptured = false;
+            originalTableToolTip = null;
+            originalHeaderToolTip = null;
             nativeMouseListeners.clear();
             nativeMotionListeners.clear();
             clearViewOrder();
@@ -899,6 +1043,427 @@ public final class SceneTableHostOperations
     @FunctionalInterface
     interface RetryScheduler {
         void schedule(int delayMillis, Runnable operation);
+    }
+
+    @FunctionalInterface
+    interface AuthoritativeReorderCommitter {
+        boolean commit(
+                Object palette,
+                Object content,
+                List<Object> liveSceneDocs,
+                List<Object> beforeOrder,
+                List<Object> afterOrder,
+                SceneTableHostProfile.Bound bindings,
+                Runnable onUndoRedo);
+    }
+
+    /**
+     * Commits an authoritative scene reorder to both {@code CAnimation._scenes} (persisted in
+     * {@code .can3}) and {@code contentSceneDocs} inside Cubism's native Undo envelope, marks the
+     * animation document modified, and refreshes the project.
+     */
+    private enum NativeSceneReorderCommitter implements AuthoritativeReorderCommitter {
+        INSTANCE;
+
+        private static final String METHOD_GET_CURRENT_EDIT_MODE = "getCurrentEditMode";
+        private static final String METHOD_BEGIN_EDIT = "beginEdit";
+        private static final String METHOD_END_EDIT = "endEdit";
+        private static final String METHOD_ADD_EDIT = "addEdit";
+        private static final String METHOD_ADD_UNDO_REDO_LISTENER = "addUndoRedoListener";
+        private static final String METHOD_GET_ANIMATION = "getAnimation";
+        private static final String METHOD_GET_SCENES = "get_scenes";
+        private static final String METHOD_UPDATE_PROJECT = "updateProject";
+        private static final String METHOD_UPDATE_ALL_DOCS_MODIFIED = "updateLastModifiedTimeOfAllDocs";
+        private static final String METHOD_UPDATE_LAST_MODIFIED = "updateLastModifiedTime";
+        private static final String METHOD_UPDATE_MODIFIED_FALLBACK = "updateModified";
+        private static final String METHOD_SET_MODIFIED_FALLBACK = "setModified";
+
+        @Override
+        public boolean commit(
+                final Object palette,
+                final Object content,
+                final List<Object> liveSceneDocs,
+                final List<Object> beforeOrder,
+                final List<Object> afterOrder,
+                final SceneTableHostProfile.Bound bindings,
+                final Runnable onUndoRedo) {
+            final Object completePack = bindings.controllerCompletePack(palette);
+            final Object sceneDoc = resolveSceneDocument(completePack, liveSceneDocs, bindings);
+            final List<Object> animationScenes = resolveAnimationScenes(content);
+            final List<Object> afterSources =
+                    animationScenes == null ? null : projectSceneSources(afterOrder, animationScenes, bindings);
+            final Object editMode = sceneDoc == null ? null : invokeNoArg(sceneDoc, METHOD_GET_CURRENT_EDIT_MODE);
+            Object editGroup = null;
+            if (editMode != null) {
+                editGroup = invokeMethod(
+                        editMode, METHOD_BEGIN_EDIT, new Class<?>[] {String.class}, UNDO_LABEL_REORDER_SCENES);
+            }
+            boolean completed = false;
+            try {
+                if (editGroup != null) {
+                    final boolean undoRegistered = registerUndoEntry(
+                            editGroup,
+                            content,
+                            liveSceneDocs,
+                            animationScenes,
+                            completePack,
+                            sceneDoc,
+                            bindings,
+                            onUndoRedo);
+                    if (!undoRegistered) {
+                        return false;
+                    }
+                }
+                if (animationScenes != null && afterSources != null) {
+                    animationScenes.clear();
+                    animationScenes.addAll(afterSources);
+                }
+                liveSceneDocs.clear();
+                liveSceneDocs.addAll(afterOrder);
+                markDirtyAndRefresh(completePack, content, sceneDoc);
+                completed = true;
+                return true;
+            } finally {
+                if (editMode != null && editGroup != null) {
+                    endEdit(editMode, !completed);
+                }
+            }
+        }
+
+        private static Object resolveSceneDocument(
+                final Object completePack,
+                final List<Object> liveSceneDocs,
+                final SceneTableHostProfile.Bound bindings) {
+            if (completePack != null) {
+                final Object viewContext = bindings.completePackViewContext(completePack);
+                final Object currentDoc = viewContext == null ? null : bindings.viewContextDoc(viewContext);
+                if (bindings.isSceneDocument(currentDoc)) return currentDoc;
+            }
+            for (Object doc : liveSceneDocs) {
+                if (bindings.isSceneDocument(doc)) return doc;
+            }
+            return null;
+        }
+
+        @SuppressWarnings("unchecked")
+        private static List<Object> resolveAnimationScenes(final Object content) {
+            final Object animation = invokeNoArg(content, METHOD_GET_ANIMATION);
+            final Object scenes = animation == null ? null : invokeNoArg(animation, METHOD_GET_SCENES);
+            return scenes instanceof List<?> list ? (List<Object>) list : null;
+        }
+
+        private static List<Object> projectSceneSources(
+                final List<Object> orderedDocs,
+                final List<Object> liveSources,
+                final SceneTableHostProfile.Bound bindings) {
+            final List<Object> sources = new ArrayList<>(orderedDocs.size());
+            for (final Object doc : orderedDocs) {
+                final Object source = bindings.documentSceneSource(doc);
+                if (source == null || !liveSources.contains(source)) {
+                    return null;
+                }
+                sources.add(source);
+            }
+            return sources.size() == liveSources.size() ? sources : null;
+        }
+
+        private static void syncSceneDocsToSources(
+                final List<Object> liveSceneDocs,
+                final List<Object> liveSources,
+                final SceneTableHostProfile.Bound bindings) {
+            final Map<Object, Object> docBySource = new java.util.IdentityHashMap<>(liveSceneDocs.size());
+            for (final Object doc : liveSceneDocs) {
+                final Object source = bindings.documentSceneSource(doc);
+                if (source != null) {
+                    docBySource.put(source, doc);
+                }
+            }
+            final List<Object> reorderedDocs = new ArrayList<>(liveSceneDocs.size());
+            for (final Object source : liveSources) {
+                final Object doc = docBySource.remove(source);
+                if (doc != null) {
+                    reorderedDocs.add(doc);
+                }
+            }
+            for (final Object doc : liveSceneDocs) {
+                if (!reorderedDocs.contains(doc)) {
+                    reorderedDocs.add(doc);
+                }
+            }
+            liveSceneDocs.clear();
+            liveSceneDocs.addAll(reorderedDocs);
+        }
+
+        private static boolean registerUndoEntry(
+                final Object editGroup,
+                final Object content,
+                final List<Object> liveSceneDocs,
+                final List<Object> animationScenes,
+                final Object completePack,
+                final Object sceneDoc,
+                final SceneTableHostProfile.Bound bindings,
+                final Runnable onUndoRedo) {
+            try {
+                final ClassLoader loader = editGroup.getClass().getClassLoader();
+                final Class<?> undoBase = Class.forName(CubismSceneTableProfile.UNDOABLE_CLASS, false, loader);
+                final Object undoable = createReversibleUndo(
+                        loader, content, liveSceneDocs, animationScenes, completePack, sceneDoc, bindings, onUndoRedo);
+                if (undoable == null) {
+                    return false;
+                }
+                final java.lang.reflect.Method addEdit =
+                        editGroup.getClass().getMethod(METHOD_ADD_EDIT, undoBase, boolean.class);
+                final Object result = addEdit.invoke(editGroup, undoable, Boolean.TRUE);
+                return !Boolean.FALSE.equals(result);
+            } catch (Exception | LinkageError failure) {
+                return false;
+            }
+        }
+
+        private static Object createReversibleUndo(
+                final ClassLoader loader,
+                final Object content,
+                final List<Object> liveSceneDocs,
+                final List<Object> animationScenes,
+                final Object completePack,
+                final Object sceneDoc,
+                final SceneTableHostProfile.Bound bindings,
+                final Runnable onUndoRedo) {
+            // Prefer ListUndo on CAnimation._scenes because CSceneSource implements ICopyable and
+            // ListUndo preserves live element references without triggering SimpleUndo's CArrayList warning.
+            if (animationScenes instanceof ArrayList<?>) {
+                try {
+                    final Class<?> listUndo = Class.forName(CubismSceneTableProfile.LIST_UNDO_CLASS, false, loader);
+                    final java.lang.reflect.Constructor<?> ctor =
+                            listUndo.getConstructor(String.class, ArrayList.class);
+                    final Object undo = ctor.newInstance(UNDO_LABEL_REORDER_SCENES, animationScenes);
+                    attachUndoListener(undo, () -> {
+                        syncSceneDocsToSources(liveSceneDocs, animationScenes, bindings);
+                        markDirtyAndRefresh(completePack, content, sceneDoc);
+                        onUndoRedo.run();
+                    });
+                    return undo;
+                } catch (Exception | LinkageError ignored) {
+                    // Fall through to SimpleUndo only for non-CArrayList copyable targets.
+                }
+            }
+            try {
+                final Class<?> simpleUndo = Class.forName(CubismSceneTableProfile.SIMPLE_UNDO_CLASS, false, loader);
+                final Class<?> copyable = Class.forName(CubismSceneTableProfile.COPYABLE_CLASS, false, loader);
+                final boolean isCArrayList = CubismSceneTableProfile.C_ARRAY_LIST_CLASS.equals(
+                        liveSceneDocs.getClass().getName());
+                if (!isCArrayList && copyable.isInstance(liveSceneDocs)) {
+                    for (java.lang.reflect.Constructor<?> ctor : simpleUndo.getConstructors()) {
+                        final Class<?>[] params = ctor.getParameterTypes();
+                        if (params.length == 3 && params[0] == String.class && params[1].isAssignableFrom(copyable)) {
+                            final Object undo = ctor.newInstance(UNDO_LABEL_REORDER_SCENES, liveSceneDocs, null);
+                            attachUndoListener(undo, () -> {
+                                markDirtyAndRefresh(completePack, content, sceneDoc);
+                                onUndoRedo.run();
+                            });
+                            return undo;
+                        }
+                    }
+                }
+            } catch (Exception | LinkageError ignored) {
+                // Fail closed when neither ListUndo nor safe SimpleUndo applies.
+            }
+            return null;
+        }
+
+        private static void attachUndoListener(final Object undo, final Runnable callback) {
+            try {
+                for (java.lang.reflect.Method method : undo.getClass().getMethods()) {
+                    if (!method.getName().equals(METHOD_ADD_UNDO_REDO_LISTENER) || method.getParameterCount() != 1) {
+                        continue;
+                    }
+                    final Class<?> listenerType = method.getParameterTypes()[0];
+                    if (!listenerType.isInterface()) continue;
+                    final Object proxy = java.lang.reflect.Proxy.newProxyInstance(
+                            listenerType.getClassLoader(),
+                            new Class<?>[] {listenerType},
+                            (ignoredProxy, ignoredMethod, ignoredArgs) -> {
+                                callback.run();
+                                return null;
+                            });
+                    method.invoke(undo, proxy);
+                    return;
+                }
+            } catch (Exception | LinkageError ignored) {
+                // Listener attachment is best-effort.
+            }
+        }
+
+        private static void markDirtyAndRefresh(
+                final Object completePack, final Object content, final Object sceneDoc) {
+            if (completePack != null) {
+                invokeNoArg(completePack, METHOD_UPDATE_PROJECT);
+            }
+            if (content != null) {
+                if (invokeNoArg(content, METHOD_UPDATE_ALL_DOCS_MODIFIED) == null) {
+                    invokeMethod(content, METHOD_SET_MODIFIED_FALLBACK, new Class<?>[] {boolean.class}, Boolean.TRUE);
+                }
+            }
+            if (sceneDoc != null) {
+                invokeNoArg(sceneDoc, METHOD_UPDATE_LAST_MODIFIED);
+                invokeNoArg(sceneDoc, METHOD_UPDATE_MODIFIED_FALLBACK);
+            }
+        }
+
+        private static void endEdit(final Object editMode, final boolean cancel) {
+            for (java.lang.reflect.Method method : editMode.getClass().getMethods()) {
+                if (!method.getName().equals(METHOD_END_EDIT)) continue;
+                final Class<?>[] params = method.getParameterTypes();
+                try {
+                    if (params.length == 2 && (params[0] == boolean.class || params[0] == Boolean.class)) {
+                        method.invoke(editMode, Boolean.valueOf(cancel), null);
+                        return;
+                    }
+                    if (params.length == 1 && (params[0] == boolean.class || params[0] == Boolean.class)) {
+                        method.invoke(editMode, Boolean.valueOf(cancel));
+                        return;
+                    }
+                } catch (Exception | LinkageError ignored) {
+                    return;
+                }
+            }
+        }
+
+        private static Object invokeNoArg(final Object target, final String methodName) {
+            return invokeMethod(target, methodName, new Class<?>[0]);
+        }
+
+        private static Object invokeMethod(
+                final Object target, final String methodName, final Class<?>[] types, final Object... args) {
+            if (target == null) return null;
+            try {
+                final java.lang.reflect.Method method = target.getClass().getMethod(methodName, types);
+                return method.invoke(target, args);
+            } catch (Exception | LinkageError ignored) {
+                return null;
+            }
+        }
+    }
+
+    /** Non-intercepting Swing badge indicating temporary view-only sort or filter mode. */
+    static final class ViewOnlyOverlay extends javax.swing.JPanel {
+        private static final int PAD_X = 8;
+        private static final int PAD_Y = 2;
+        private static final int MARGIN = 4;
+        private static final int ARC = 10;
+        private static final java.awt.Color BADGE_BG = new java.awt.Color(245, 185, 65, 225);
+        private static final java.awt.Color BADGE_BORDER = new java.awt.Color(176, 118, 16, 240);
+        private static final java.awt.Color BADGE_FG = new java.awt.Color(42, 28, 4);
+
+        private final JTable table;
+        private final java.awt.event.ComponentAdapter resizeListener = new java.awt.event.ComponentAdapter() {
+            @Override
+            public void componentResized(final java.awt.event.ComponentEvent event) {
+                syncBounds();
+            }
+
+            @Override
+            public void componentMoved(final java.awt.event.ComponentEvent event) {
+                syncBounds();
+            }
+        };
+        private javax.swing.JLayeredPane attachedLayered;
+        private boolean tableListenerAttached;
+        private String badgeText = "";
+
+        ViewOnlyOverlay(final JTable table) {
+            this.table = table;
+            setOpaque(false);
+            setFocusable(false);
+            setVisible(false);
+        }
+
+        @Override
+        public boolean contains(final int x, final int y) {
+            return false;
+        }
+
+        void showBadge(final String text) {
+            badgeText = text == null ? "" : text;
+            attach();
+            setVisible(!badgeText.isEmpty());
+            repaint();
+        }
+
+        void detach() {
+            badgeText = "";
+            setVisible(false);
+            if (tableListenerAttached) {
+                table.removeComponentListener(resizeListener);
+                tableListenerAttached = false;
+            }
+            if (attachedLayered != null) {
+                attachedLayered.removeComponentListener(resizeListener);
+                attachedLayered = null;
+            }
+            if (getParent() != null) {
+                getParent().remove(this);
+            }
+        }
+
+        private void attach() {
+            final javax.swing.JRootPane root = SwingUtilities.getRootPane(table);
+            final javax.swing.JLayeredPane layered = root == null ? null : root.getLayeredPane();
+            if (layered == null) return;
+            if (!tableListenerAttached) {
+                table.addComponentListener(resizeListener);
+                tableListenerAttached = true;
+            }
+            if (attachedLayered != layered) {
+                if (attachedLayered != null) {
+                    attachedLayered.removeComponentListener(resizeListener);
+                }
+                if (getParent() != null) getParent().remove(this);
+                layered.add(this, javax.swing.JLayeredPane.PALETTE_LAYER);
+                layered.addComponentListener(resizeListener);
+                attachedLayered = layered;
+            }
+            syncBounds();
+        }
+
+        private void syncBounds() {
+            final javax.swing.JLayeredPane layered = attachedLayered;
+            if (layered == null) return;
+            setBounds(0, 0, layered.getWidth(), layered.getHeight());
+            repaint();
+        }
+
+        @Override
+        protected void paintComponent(final java.awt.Graphics graphics) {
+            super.paintComponent(graphics);
+            if (badgeText.isEmpty() || getParent() == null) return;
+            final java.awt.Graphics2D g = (java.awt.Graphics2D) graphics.create();
+            try {
+                g.setRenderingHint(
+                        java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+                g.setFont(table.getFont()
+                        .deriveFont(
+                                java.awt.Font.BOLD,
+                                Math.max(10f, table.getFont().getSize2D() - 1f)));
+                final java.awt.FontMetrics fm = g.getFontMetrics();
+                final int textW = fm.stringWidth(badgeText);
+                final int textH = fm.getHeight();
+                final int pillW = textW + PAD_X * 2;
+                final int pillH = textH + PAD_Y * 2;
+                final java.awt.Rectangle tableRect = SwingUtilities.convertRectangle(
+                        table, new java.awt.Rectangle(0, 0, table.getWidth(), table.getHeight()), this);
+                final int x = Math.max(MARGIN, tableRect.x + tableRect.width - pillW - MARGIN);
+                final int y = Math.max(MARGIN, tableRect.y + MARGIN);
+                g.setColor(BADGE_BG);
+                g.fillRoundRect(x, y, pillW, pillH, ARC, ARC);
+                g.setColor(BADGE_BORDER);
+                g.drawRoundRect(x, y, pillW - 1, pillH - 1, ARC, ARC);
+                g.setColor(BADGE_FG);
+                g.drawString(badgeText, x + PAD_X, y + PAD_Y + fm.getAscent());
+            } finally {
+                g.dispose();
+            }
+        }
     }
 
     /** Connection state of the scene-table host binding. */

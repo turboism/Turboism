@@ -65,7 +65,7 @@ final class McpMocExportDomain implements AutoCloseable {
                         McpMocExportSchemas.definition(PLAN),
                         McpOperationEffect.READ,
                         McpExecutionAffinity.UI_THREAD,
-                        false,
+                        true,
                         McpVersionSupport.exact(
                                 "cubism.editor-model.moc-export.read",
                                 versions,
@@ -101,7 +101,7 @@ final class McpMocExportDomain implements AutoCloseable {
                         McpMocExportSchemas.definition(RESULT),
                         McpOperationEffect.READ,
                         McpExecutionAffinity.DIRECT,
-                        false,
+                        true,
                         execution,
                         this::result),
                 McpRegisteredTool.typed(

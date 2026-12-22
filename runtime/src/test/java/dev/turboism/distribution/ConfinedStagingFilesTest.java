@@ -60,6 +60,42 @@ class ConfinedStagingFilesTest {
         assertEquals(0, Files.list(directory).count());
     }
 
+    @Test
+    void acceptsVerifiedWineMountBoundaryAndRejectsSymlinkStagingDirectory() throws Exception {
+        final Path canonicalBase = tempDir.toRealPath();
+        final Path directory = Files.createDirectory(canonicalBase.resolve("staging-wine"));
+        final Path elsewhere = Files.createDirectory(canonicalBase.resolve("elsewhere"));
+
+        final dev.turboism.core.io.ConfinedPaths.AncestorProbe wineProbe =
+                new dev.turboism.core.io.ConfinedPaths.AncestorProbe() {
+                    @Override
+                    public BasicFileAttributes readNoFollow(final Path path) throws IOException {
+                        if (path.equals(directory)) {
+                            throw new java.nio.file.FileSystemException(
+                                    path.toString(), null, dev.turboism.core.io.ConfinedPaths.WINE_MOUNT_POINT_REASON);
+                        }
+                        return dev.turboism.core.io.ConfinedPaths.SYSTEM_PROBE.readNoFollow(path);
+                    }
+
+                    @Override
+                    public BasicFileAttributes readFollowing(final Path path) throws IOException {
+                        return dev.turboism.core.io.ConfinedPaths.SYSTEM_PROBE.readFollowing(path);
+                    }
+
+                    @Override
+                    public Path toRealPath(final Path path) throws IOException {
+                        return dev.turboism.core.io.ConfinedPaths.SYSTEM_PROBE.toRealPath(path);
+                    }
+                };
+        final var target = ConfinedStagingFiles.create(directory, "plugin.jar", wineProbe);
+        target.output().write(new byte[] {1});
+        target.publish();
+        assertTrue(Files.isRegularFile(directory.resolve("plugin.jar")));
+
+        final Path linkedDir = Files.createSymbolicLink(canonicalBase.resolve("linked-staging"), elsewhere);
+        assertThrows(IOException.class, () -> ConfinedStagingFiles.create(linkedDir, "plugin.jar"));
+    }
+
     private static BasicFileAttributes attributes(Path path, Object key, FileTime creation) throws IOException {
         final BasicFileAttributes actual = Files.readAttributes(path, BasicFileAttributes.class);
         return new BasicFileAttributes() {

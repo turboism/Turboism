@@ -164,35 +164,58 @@ fabricated one.
 
 `TURBOISM_API` producers describe runtime-owned API operations. The native
 history ingress also publishes confirmed host edits with `HOST_UI`, `UNDO`
-and `REDO` origins. Committed native entries are decoded structurally;
-unclassified entries fall back to `EXECUTE_EDITOR_COMMAND`. Turboism-authored
+and `REDO` origins. Committed native entries are decoded structurally across
+all admitted `SemanticHistoryOperationCatalog` target/property pairs —
+splitting `ART_MESH` `opacity` (`SET_DRAWABLE_OPACITY`), `drawOrder`
+(`SET_DRAWABLE_KEYFORM_DRAW_ORDER`), and `multiplyColor`/`screenColor`
+(`SET_DRAWABLE_COLOR`), as well as visibility, lock, name, parameter value,
+parameter-group label colour, mesh geometry/vertex positions, warp grid,
+rotation deformer angle/form, whole-object moves, hierarchy parent changes, and
+document selection — for both single-target leaves and uniform groups, with
+`subjectId` populated whenever a single subject is proven. Unclassified or
+mixed-operation entries fall back to `EXECUTE_EDITOR_COMMAND`. Turboism-authored
 entries are suppressed by object provenance, avoiding duplicate publication.
 These observations publish `On` and `After`, since the host already performed
-the edit. The separately verified native edit-begin hook can publish a generic
-`Before` with `HOST_UI`; it is not proof of a completed edit and is not paired
-with a later completion by assuming the native presentation label is identity.
-`HOST_INTERNAL` still has no producer.
+the edit. The separately verified native edit-begin hook publishes pre-commit
+`HistoryLifecycleEvent.Before` (`RECORD`) and generic `CubismOperationLifecycleEvent.Before`
+with `HOST_UI`; `NativeEditIngress.observeRecordedEntry()` only publishes
+post-commit `HistoryLifecycleEvent.On`/`After`. `HOST_INTERNAL` still has no
+producer.
 
-This native history coverage does not establish synchronous interception or
-per-object before/on/after ingress for every part, drawable or deformer
-mutation. Native parameter and project-file bridges have their own event
-families. Exact host admission and available native evidence determine what
-can be observed; a catalog enum by itself does not enable a producer.
+Decoded native history entries also publish post-commit `On` (when before and
+after differ) and `After` object-state observation events for supported
+drawable (`opacity`, `visible`, `locked`), deformer (`opacity`, `visible`,
+`locked`, `baseAngle`), and part (`opacity`, `name`) mutations using detached
+read-only snapshots. **Synchronous `Before` transforms (`*Before` interceptor
+hooks and mutable `Before` event callbacks) remain strictly scoped to SDK
+calls**: native UI edits are never intercepted synchronously and no new
+bytecode hooks are installed for object mutation methods. Exact host admission
+and available native evidence determine what can be observed; a catalog enum by
+itself does not enable a producer.
 
-The project/document operation values `OPEN_DOCUMENT`, `SAVE_DOCUMENT`,
-`CLOSE_DOCUMENT` and `SWITCH_DOCUMENT` now have producers: the project-file
-coordinator publishes the first three when it settles a model or animation file
-operation, and the selection observer publishes the switch when the active
-document identity changes.
+The project/document and UI operation values `OPEN_DOCUMENT`, `SAVE_DOCUMENT`,
+`CLOSE_DOCUMENT`, `SWITCH_DOCUMENT`, `OPEN_PROJECT`, `CLOSE_PROJECT`,
+`CHANGE_SELECTION`, `OPEN_CONTEXT_MENU`, and `SET_PARAMETER_GROUP_LABEL_COLOR`
+now have runtime producers:
 
-`OPEN_PROJECT`, `CLOSE_PROJECT`, `IMPORT_PROJECT`, `EXPORT_PROJECT`,
-`SAVE_DOCUMENT_AS`, `RELOAD_DOCUMENT`, `CHANGE_SELECTION`, and
-`SET_PARAMETER_GROUP_LABEL_COLOR` still have no semantic-operation producer.
+- `OPEN_DOCUMENT`, `SAVE_DOCUMENT`, `CLOSE_DOCUMENT`: published by the
+  project-file coordinator when it settles a model or animation file operation.
+- `SWITCH_DOCUMENT` and `CHANGE_SELECTION`: published by the selection observer
+  (`SelectionObservationPublisher`) on active-document and selection
+  transitions (and `CHANGE_SELECTION` is also classified from native selection
+  undo entries).
+- `OPEN_PROJECT` and `CLOSE_PROJECT`: published by `RuntimeProjectWorkTimeService`
+  when observed active-project identity transitions between projects or none.
+- `OPEN_CONTEXT_MENU`: published when the verified native object context-menu
+  bridge opens a menu (`HOST_UI`, subject = menu location).
+- `SET_PARAMETER_GROUP_LABEL_COLOR`: classified structurally from decoded
+  native `PropertyUndo` entries targeting a parameter group's `labelColor`.
 
-The model-maintenance and context-menu values (`REINITIALIZE_MODEL`,
-`REINITIALIZE_TEXTURE_ATLAS`, `IMPORT_PARAMETER_VALUES`,
-`EXPORT_PARAMETER_VALUES`, `OPEN_CONTEXT_MENU`) also have no
-semantic-operation producer yet.
+The remaining project/document/model-maintenance values without a verified
+non-bytecode native listener surface (`IMPORT_PROJECT`, `EXPORT_PROJECT`,
+`SAVE_DOCUMENT_AS`, `RELOAD_DOCUMENT`, `REINITIALIZE_MODEL`,
+`REINITIALIZE_TEXTURE_ATLAS`, `IMPORT_PARAMETER_VALUES`, and
+`EXPORT_PARAMETER_VALUES`) still have no semantic-operation producer.
 
 ## Trusted compatibility paths
 

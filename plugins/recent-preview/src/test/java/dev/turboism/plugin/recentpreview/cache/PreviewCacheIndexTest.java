@@ -171,6 +171,133 @@ final class PreviewCacheIndexTest {
         assertEquals(PreviewCacheIndex.key("recent-1"), PreviewCacheIndex.key(new RecentFileId("recent-1").value()));
     }
 
+    @Test
+    void validatesPngBoundsCrcFramingAndDimensionsWithoutPixelDecoding() throws Exception {
+        final byte[] png1x1 = png();
+        final byte[] png300x300 = encodePng(300, 300);
+        final byte[] png301x100 = encodePng(301, 100);
+        final RecentFileSummary file = new RecentFileSummary(new RecentFileId("recent-1"), "model.cmo3");
+
+        // Valid bounds: 1x1 and 300x300.
+        assertTrue(PreviewCacheIndex.isReadablePng(png1x1, 1, 1));
+        assertTrue(PreviewCacheIndex.isReadablePng(png300x300, 300, 300));
+        assertTrue(PreviewCacheIndex.isReadablePng(png300x300, -1, -1));
+
+        final RecordingStorage boundedStorage = new RecordingStorage();
+        boundedStorage.readBytes = png300x300;
+        final Map<RecentFileId, byte[]> loadedBounded = new PreviewCacheIndex(boundedStorage)
+                .loadPng(List.of(file))
+                .toCompletableFuture()
+                .join();
+        assertArrayEquals(png300x300, loadedBounded.get(file.id()));
+
+        // Out-of-bounds: 301x100 rejected by both loadPng and store.
+        assertFalse(PreviewCacheIndex.isReadablePng(png301x100, -1, -1));
+        final RecordingStorage oversizedStorage = new RecordingStorage();
+        oversizedStorage.readBytes = png301x100;
+        assertTrue(new PreviewCacheIndex(oversizedStorage)
+                .loadPng(List.of(file))
+                .toCompletableFuture()
+                .join()
+                .isEmpty());
+        assertEquals(
+                PreviewCacheWriteResult.IMAGE_WRITE_FAILED,
+                new PreviewCacheIndex(oversizedStorage)
+                        .store(file, new ScreenshotImage(301, 100, png301x100))
+                        .toCompletableFuture()
+                        .join());
+
+        // Dimension mismatches.
+        assertFalse(PreviewCacheIndex.isReadablePng(png300x300, 299, 300));
+        assertFalse(PreviewCacheIndex.isReadablePng(png300x300, 300, 299));
+
+        // Bad IHDR CRC-32.
+        final byte[] badCrc = png300x300.clone();
+        badCrc[32] ^= 0x01;
+        assertFalse(PreviewCacheIndex.isReadablePng(badCrc, -1, -1));
+        final RecordingStorage badCrcStorage = new RecordingStorage();
+        badCrcStorage.readBytes = badCrc;
+        assertTrue(new PreviewCacheIndex(badCrcStorage)
+                .loadPng(List.of(file))
+                .toCompletableFuture()
+                .join()
+                .isEmpty());
+
+        // Truncated PNG without IEND.
+        final byte[] truncated = java.util.Arrays.copyOf(png300x300, png300x300.length - 12);
+        assertFalse(PreviewCacheIndex.isReadablePng(truncated, -1, -1));
+        final RecordingStorage truncatedStorage = new RecordingStorage();
+        truncatedStorage.readBytes = truncated;
+        assertTrue(new PreviewCacheIndex(truncatedStorage)
+                .loadPng(List.of(file))
+                .toCompletableFuture()
+                .join()
+                .isEmpty());
+
+        // Short input (< 33 bytes).
+        assertFalse(PreviewCacheIndex.isReadablePng(java.util.Arrays.copyOf(png1x1, 32), -1, -1));
+    }
+
+    @Test
+    void loadPngOverOneHundredCachedThumbnailsDoesNotAllocatePixelDecodeBuffers() throws Exception {
+        final byte[] png300x300 = encodePng(300, 300);
+        final List<RecentFileSummary> files = new ArrayList<>(100);
+        for (int i = 0; i < 100; i++) {
+            files.add(new RecentFileSummary(new RecentFileId("recent-" + i), "model-" + i + ".cmo3"));
+        }
+        final RecordingStorage storage = new RecordingStorage();
+        storage.readBytes = png300x300;
+        final PreviewCacheIndex index = new PreviewCacheIndex(storage);
+
+        // Warm up JIT and class loading.
+        assertEquals(100, index.loadPng(files).toCompletableFuture().join().size());
+
+        final com.sun.management.ThreadMXBean threadBean =
+                (com.sun.management.ThreadMXBean) java.lang.management.ManagementFactory.getThreadMXBean();
+        assertTrue(threadBean.isThreadAllocatedMemorySupported(), "HotSpot thread allocation tracking required");
+        final long threadId = Thread.currentThread().getId();
+        final long before = threadBean.getThreadAllocatedBytes(threadId);
+        final Map<RecentFileId, byte[]> loaded =
+                index.loadPng(files).toCompletableFuture().join();
+        final long allocated = threadBean.getThreadAllocatedBytes(threadId) - before;
+
+        assertEquals(100, loaded.size());
+        // StorageReadResult defensively clones byte[] once on construction and once on value().
+        // Full ImageIO.read decoding of 100 300x300 PNGs would add >70 MiB of pixel decode buffers on top.
+        final long loadOverhead = allocated - (200L * png300x300.length);
+        assertTrue(
+                loadOverhead < 2L * 1024L * 1024L,
+                "Expected <2 MiB allocation overhead beyond StorageReadResult clones for 100 cached 300x300 PNGs, got "
+                        + loadOverhead
+                        + " bytes");
+
+        final long beforeDirect = threadBean.getThreadAllocatedBytes(threadId);
+        int validCount = 0;
+        for (int i = 0; i < 100; i++) {
+            if (PreviewCacheIndex.isReadablePng(png300x300, -1, -1)) {
+                validCount++;
+            }
+        }
+        final long directAllocated = threadBean.getThreadAllocatedBytes(threadId) - beforeDirect;
+        assertEquals(100, validCount);
+        assertTrue(
+                directAllocated < 64L * 1024L,
+                "Expected <64 KiB thread allocation for 100 IHDR validations, got " + directAllocated + " bytes");
+    }
+
+    private static byte[] encodePng(final int width, final int height) throws Exception {
+        final java.awt.image.BufferedImage image =
+                new java.awt.image.BufferedImage(width, height, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                image.setRGB(x, y, 0xFF000000 | ((x * 7) & 0xFF) << 16 | ((y * 5) & 0xFF) << 8 | ((x ^ y) & 0xFF));
+            }
+        }
+        final java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        assertTrue(javax.imageio.ImageIO.write(image, "png", out));
+        return out.toByteArray();
+    }
+
     private static PreviewCacheWriteResult store(final PreviewCacheIndex index) {
         return index.store(
                         new RecentFileSummary(new RecentFileId("recent-1"), "model.cmo3"),

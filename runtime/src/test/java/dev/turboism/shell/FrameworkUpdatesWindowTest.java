@@ -17,20 +17,26 @@ import dev.turboism.pluginmanagement.PluginUpdateGate;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.test.plugin.FakePluginContext;
+import java.io.InputStreamReader;
+import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.Properties;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.*;
 import java.util.function.*;
 import java.util.jar.*;
+import javax.swing.JEditorPane;
 import javax.swing.JLabel;
 import javax.swing.JScrollPane;
 import javax.swing.SwingUtilities;
+import javax.swing.event.HyperlinkEvent;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -115,9 +121,29 @@ class FrameworkUpdatesWindowTest {
                 FrameworkUpdatesWindow.FrameworkNotesLoader frameworkNotes,
                 List<CoreUpdateService.VersionOption> versions)
                 throws Exception {
+            this(planner, notes, frameworkNotes, versions, null, null);
+        }
+
+        Fixture(
+                Function<String, List<PluginUpdateRow>> planner,
+                Function<PluginUpdateRow, String> notes,
+                FrameworkUpdatesWindow.FrameworkNotesLoader frameworkNotes,
+                List<CoreUpdateService.VersionOption> versions,
+                Predicate<String> linkOpener,
+                BiConsumer<String, String> messageDialog)
+                throws Exception {
             if (versions != null) discovery.versions = versions;
             window = edt(() -> new FrameworkUpdatesWindow(
-                    I18N, discovery, new EmptyPlugins(), service, planner, nanos::get, notes, frameworkNotes));
+                    I18N,
+                    discovery,
+                    new EmptyPlugins(),
+                    service,
+                    planner,
+                    nanos::get,
+                    notes,
+                    frameworkNotes,
+                    linkOpener,
+                    messageDialog));
             edt(() -> {
                 window.show();
                 return null;
@@ -1228,8 +1254,279 @@ class FrameworkUpdatesWindowTest {
                 f.window.render();
                 return null;
             });
-            await(() -> f.window.releaseNotesPane().getText().contains("notes.failed"));
-            assertFalse(edt(() -> f.window.releaseNotesPane().getText()).contains("Single version"));
+            await(() -> f.window.releaseNotesPane().getText().contains("updates.install.notes.fallback"));
+            final String html = edt(() -> f.window.releaseNotesPane().getText());
+            assertTrue(html.contains("updates.install.notes.fallback"));
+            assertTrue(html.contains("Single version"));
+            assertTrue(html.indexOf("updates.install.notes.fallback") < html.indexOf("Single version"));
+        }
+    }
+
+    @Test
+    void failedFrameworkRangeNotesFallsBackToManifestNotesWithNoticeAndCanRetry() throws Exception {
+        final AtomicInteger attempts = new AtomicInteger();
+        try (Fixture f = new Fixture(target -> List.of(), row -> "", (from, to, locale) -> {
+            if (attempts.incrementAndGet() == 1) throw new IllegalStateException("offline");
+            return Optional.of("### Added\n\n- Full range notes after retry");
+        })) {
+            f.discovery.notes = java.util.Map.of("en", "Cached manifest summary");
+            edt(() -> {
+                f.window.render();
+                return null;
+            });
+            await(() -> f.window.releaseNotesPane().getText().contains("Cached manifest summary"));
+            final String fallbackHtml = edt(() -> f.window.releaseNotesPane().getText());
+            assertTrue(fallbackHtml.contains("updates.install.notes.fallback"));
+            assertTrue(fallbackHtml.contains("Cached manifest summary"));
+            edt(() -> {
+                f.window.checkButton().doClick();
+                return null;
+            });
+            await(() -> f.window.releaseNotesPane().getText().contains("Full range notes after retry"));
+            assertFalse(edt(() -> f.window.releaseNotesPane().getText()).contains("updates.install.notes.fallback"));
+        }
+        try (Fixture f = new Fixture(target -> List.of(), row -> "", (from, to, locale) -> {
+            throw new IllegalStateException("offline");
+        })) {
+            await(() -> f.window.releaseNotesPane().getText().contains("updates.install.notes.failed"));
+            assertFalse(edt(() -> f.window.releaseNotesPane().getText()).contains("updates.install.notes.fallback"));
+        }
+    }
+
+    @Test
+    void hyperlinkActivationDelegatesToLinkOpenerAndShowsLocalizedErrorOnFailure() throws Exception {
+        final List<String> opened = new ArrayList<>();
+        final List<String> dialogs = new ArrayList<>();
+        final AtomicBoolean allowOpen = new AtomicBoolean(true);
+        try (Fixture f = new Fixture(
+                target -> List.of(),
+                row -> "",
+                (from, to, locale) -> Optional.of("See [guide](https://example.com/guide)."),
+                null,
+                url -> {
+                    opened.add(url);
+                    return allowOpen.get();
+                },
+                (title, message) -> dialogs.add(title + "|" + message))) {
+            await(() -> f.window.releaseNotesPane().getText().contains("https://example.com/guide"));
+            final JEditorPane pane = edt(f.window::releaseNotesPane);
+            assertTrue(edt(() -> pane.getHyperlinkListeners().length > 0));
+            final URL httpsUrl = new URL("https://example.com/guide");
+            edt(() -> {
+                for (var listener : pane.getHyperlinkListeners()) {
+                    listener.hyperlinkUpdate(new HyperlinkEvent(pane, HyperlinkEvent.EventType.ENTERED, httpsUrl));
+                    listener.hyperlinkUpdate(new HyperlinkEvent(pane, HyperlinkEvent.EventType.ACTIVATED, httpsUrl));
+                    listener.hyperlinkUpdate(new HyperlinkEvent(
+                            pane, HyperlinkEvent.EventType.ACTIVATED, null, "https://example.com/fallback"));
+                    listener.hyperlinkUpdate(new HyperlinkEvent(pane, HyperlinkEvent.EventType.ACTIVATED, null, "   "));
+                }
+                return null;
+            });
+            assertEquals(List.of("https://example.com/guide", "https://example.com/fallback"), opened);
+            assertTrue(dialogs.isEmpty());
+
+            allowOpen.set(false);
+            edt(() -> {
+                for (var listener : pane.getHyperlinkListeners()) {
+                    listener.hyperlinkUpdate(new HyperlinkEvent(pane, HyperlinkEvent.EventType.ACTIVATED, httpsUrl));
+                }
+                return null;
+            });
+            assertEquals(List.of("common.turboism|plugins.details.open-failed"), dialogs);
+        }
+
+        final List<String> disallowedDialogs = new ArrayList<>();
+        try (Fixture f = new Fixture(
+                target -> List.of(),
+                row -> "",
+                (from, to, locale) -> Optional.of("Notes"),
+                null,
+                null,
+                (title, message) -> disallowedDialogs.add(title + "|" + message))) {
+            final JEditorPane pane = edt(f.window::releaseNotesPane);
+            edt(() -> {
+                for (var listener : pane.getHyperlinkListeners()) {
+                    listener.hyperlinkUpdate(
+                            new HyperlinkEvent(pane, HyperlinkEvent.EventType.ACTIVATED, null, "file:///etc/passwd"));
+                }
+                return null;
+            });
+            assertEquals(List.of("common.turboism|plugins.details.open-failed"), disallowedDialogs);
+        }
+    }
+
+    @Test
+    void compatibilityWarningRowsAppearAfterSelectableUpdatesWithDisabledCheckboxesAndExplanations() throws Exception {
+        final PluginUpdateRow upToDate = new PluginUpdateRow(
+                "up.to.date",
+                "Current Plugin",
+                "1.0.0",
+                "",
+                true,
+                false,
+                CoordinatedPluginUpdateService.CompatibilityStatus.UP_TO_DATE,
+                "",
+                List.of(),
+                Optional.empty());
+        final PluginUpdateRow thirdParty = new PluginUpdateRow(
+                "third.party",
+                "Custom Plugin",
+                "2.0.0",
+                "",
+                true,
+                false,
+                CoordinatedPluginUpdateService.CompatibilityStatus.NOT_OFFICIAL,
+                "Third-party plugin (catalog unmanaged)",
+                List.of(),
+                Optional.empty());
+        final PluginUpdateRow incompatible = new PluginUpdateRow(
+                "incompatible.plugin",
+                "Legacy Plugin",
+                "0.9.0",
+                "",
+                true,
+                false,
+                CoordinatedPluginUpdateService.CompatibilityStatus.TARGET_INCOMPATIBLE,
+                "Current version does not support target framework API (0.44.0)",
+                List.of(),
+                Optional.empty());
+        final PluginUpdateRow futureOnly = new PluginUpdateRow(
+                "future.plugin",
+                "Future Plugin",
+                "1.2.0",
+                "2.0.0",
+                true,
+                false,
+                CoordinatedPluginUpdateService.CompatibilityStatus.FUTURE_ONLY,
+                "Newer version requires target API only (rollback unsafe)",
+                List.of(),
+                Optional.empty());
+        final AtomicInteger remoteNotesCalls = new AtomicInteger();
+        try (Fixture f = new Fixture(
+                target -> List.of(upToDate, thirdParty, incompatible, ROW, futureOnly),
+                row -> {
+                    remoteNotesCalls.incrementAndGet();
+                    return "Remote plugin notes for " + row.pluginName();
+                },
+                (from, to, locale) -> Optional.of("Framework changes"))) {
+            f.planned();
+            assertEquals(5, edt(() -> f.window.pluginTable().getRowCount()));
+            assertEquals(
+                    "updates.list.framework", edt(() -> f.window.pluginTable().getValueAt(0, 1)));
+            assertEquals("Demo", edt(() -> f.window.pluginTable().getValueAt(1, 1)));
+            assertEquals("Custom Plugin", edt(() -> f.window.pluginTable().getValueAt(2, 1)));
+            assertEquals("Legacy Plugin", edt(() -> f.window.pluginTable().getValueAt(3, 1)));
+            assertEquals("Future Plugin", edt(() -> f.window.pluginTable().getValueAt(4, 1)));
+
+            assertEquals(
+                    "updates.plugins.status.dual_compatible",
+                    edt(() -> f.window.pluginTable().getValueAt(1, 4)));
+            assertEquals(
+                    "updates.plugins.status.not_official",
+                    edt(() -> f.window.pluginTable().getValueAt(2, 4)));
+            assertEquals(
+                    "updates.plugins.status.target_incompatible",
+                    edt(() -> f.window.pluginTable().getValueAt(3, 4)));
+            assertEquals(
+                    "updates.plugins.status.future_only",
+                    edt(() -> f.window.pluginTable().getValueAt(4, 4)));
+
+            assertTrue(edt(() -> f.window.tableModel().isCellEditable(1, 0)));
+            for (int row = 2; row <= 4; row++) {
+                final int index = row;
+                assertFalse(edt(() -> f.window.tableModel().isCellEditable(index, 0)));
+                assertEquals(false, edt(() -> f.window.tableModel().getValueAt(index, 0)));
+                final var renderer = edt(() -> f.window
+                        .pluginTable()
+                        .getCellRenderer(index, 0)
+                        .getTableCellRendererComponent(f.window.pluginTable(), false, false, false, index, 0));
+                assertFalse(renderer.isEnabled());
+            }
+            assertEquals(1, edt(() -> f.window.tableModel().selectedCount()));
+
+            edt(() -> {
+                f.window.pluginTable().setRowSelectionInterval(2, 2);
+                return null;
+            });
+            await(() -> f.window.releaseNotesPane().getText().contains("Third-party plugin (catalog unmanaged)"));
+            assertTrue(
+                    edt(() -> f.window.releaseNotesPane().getText()).contains("updates.plugins.status.not_official"));
+
+            edt(() -> {
+                f.window.pluginTable().setRowSelectionInterval(3, 3);
+                return null;
+            });
+            await(() -> f.window.releaseNotesPane().getText().contains("does not support target framework API"));
+            assertTrue(edt(() -> f.window.releaseNotesPane().getText())
+                    .contains("updates.plugins.status.target_incompatible"));
+
+            edt(() -> {
+                f.window.pluginTable().setRowSelectionInterval(4, 4);
+                return null;
+            });
+            await(() -> f.window.releaseNotesPane().getText().contains("requires target API only"));
+            assertTrue(edt(() -> f.window.releaseNotesPane().getText()).contains("updates.plugins.status.future_only"));
+            assertEquals(0, remoteNotesCalls.get());
+        }
+    }
+
+    @Test
+    void compatibilityWarningRowsOnlyHideEmptyListPlaceholderAndKeepInstallDisabled() throws Exception {
+        final PluginUpdateRow incompatible = new PluginUpdateRow(
+                "incompatible.plugin",
+                "Legacy Plugin",
+                "0.9.0",
+                "",
+                true,
+                false,
+                CoordinatedPluginUpdateService.CompatibilityStatus.TARGET_INCOMPATIBLE,
+                "Current version does not support target framework API",
+                List.of(),
+                Optional.empty());
+        final PluginUpdateRow thirdParty = new PluginUpdateRow(
+                "third.party",
+                "Custom Plugin",
+                "2.0.0",
+                "",
+                true,
+                false,
+                CoordinatedPluginUpdateService.CompatibilityStatus.NOT_OFFICIAL,
+                "Third-party plugin",
+                List.of(),
+                Optional.empty());
+        try (Fixture f = new Fixture(target -> List.of(incompatible, thirdParty))) {
+            f.planned();
+            f.discovery.target = null;
+            edt(() -> {
+                f.window.render();
+                return null;
+            });
+            f.planned();
+            assertEquals(2, edt(() -> f.window.pluginTable().getRowCount()));
+            assertEquals("", edt(() -> f.window.emptyListLabel().getText()));
+            assertEquals(0, edt(() -> f.window.tableModel().selectedCount()));
+            assertFalse(edt(() -> f.window.installButton().isEnabled()));
+        }
+    }
+
+    @Test
+    void allSixLocaleBundlesDefineFallbackNotesNotice() throws Exception {
+        final List<String> bundles = List.of(
+                "META-INF/turboism/i18n/messages.properties",
+                "META-INF/turboism/i18n/messages_en.properties",
+                "META-INF/turboism/i18n/messages_ja.properties",
+                "META-INF/turboism/i18n/messages_ko.properties",
+                "META-INF/turboism/i18n/messages_zh_Hans.properties",
+                "META-INF/turboism/i18n/messages_zh_Hant.properties");
+        for (String bundle : bundles) {
+            final Properties props = new Properties();
+            try (var stream = FrameworkUpdatesWindow.class.getClassLoader().getResourceAsStream(bundle)) {
+                assertNotNull(stream, "Missing bundle: " + bundle);
+                props.load(new InputStreamReader(stream, StandardCharsets.UTF_8));
+            }
+            final String value = props.getProperty("updates.install.notes.fallback");
+            assertNotNull(value, "Missing updates.install.notes.fallback in " + bundle);
+            assertFalse(value.isBlank(), "Blank updates.install.notes.fallback in " + bundle);
         }
     }
 

@@ -1,10 +1,9 @@
 package dev.turboism.core.archive;
 
+import dev.turboism.core.io.StrictUtf8;
 import java.nio.ByteBuffer;
 import java.nio.channels.SeekableByteChannel;
 import java.nio.charset.CharacterCodingException;
-import java.nio.charset.CodingErrorAction;
-import java.nio.charset.StandardCharsets;
 
 final class StrictZipSupport {
     static final long EOCD = 0x06054b50L;
@@ -30,12 +29,7 @@ final class StrictZipSupport {
 
     static String decode(byte[] bytes, int offset, int length) throws Exception {
         try {
-            return StandardCharsets.UTF_8
-                    .newDecoder()
-                    .onMalformedInput(CodingErrorAction.REPORT)
-                    .onUnmappableCharacter(CodingErrorAction.REPORT)
-                    .decode(ByteBuffer.wrap(bytes, offset, length))
-                    .toString();
+            return StrictUtf8.decodeStrict(bytes, offset, length);
         } catch (CharacterCodingException exception) {
             invalid("ARCHIVE_PATH_UTF8_INVALID", "archive");
             return "";

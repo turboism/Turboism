@@ -83,13 +83,21 @@ public interface WarpDeformer extends Deformer {
         throw new UnsupportedOperationException("canvas-space Warp control writes are unavailable");
     }
 
-    /** Compare-and-set controls in existing non-default ordinary forms, in one authoring operation.
-     * Complete GUID coordinates and independent stored form identities are required.
-     * Grid dimensions, default form, bindings and other forms are preserved. */
+    /** Compare-and-set controls in existing ordinary forms, in one authoring operation.
+     * Complete GUID coordinates and matching stored form identities are required.
+     * Grid dimensions, bindings and other forms are preserved. */
     @dev.turboism.sdk.CubismEditor(from = "5.0.00")
     default void setOrdinaryKeyformPositions(
             WarpAuthoringSnapshot expected, java.util.List<WarpKeyformPositions> edits) {
         throw new UnsupportedOperationException("stored Warp keyform editing is unavailable");
+    }
+
+    /** Compare-and-set sparse control points and/or opacity in existing ordinary forms, in one authoring operation.
+     * Complete GUID coordinates and matching stored form identities are required.
+     * Grid dimensions, bindings and untouched stored fields are preserved. */
+    @dev.turboism.sdk.CubismEditor(from = "5.0.00")
+    default void setOrdinaryKeyformValues(WarpAuthoringSnapshot expected, java.util.List<WarpKeyformValues> edits) {
+        throw new UnsupportedOperationException("stored Warp keyform value editing is unavailable");
     }
     /** Detached neutral Warp geometry and opacity blend shapes. Ordinary axes and extended interpolation are excluded. */
     @CubismEditor(from = "5.0.00")

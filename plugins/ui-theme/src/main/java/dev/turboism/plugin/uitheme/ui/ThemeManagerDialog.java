@@ -6,20 +6,31 @@ import dev.turboism.sdk.ui.window.TurboismWindowFactory;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
+import java.awt.Cursor;
+import java.awt.Desktop;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
+import java.awt.Toolkit;
 import java.awt.Window;
+import java.awt.datatransfer.StringSelection;
 import java.awt.event.KeyEvent;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
+import java.awt.font.TextAttribute;
+import java.io.IOException;
+import java.net.URI;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Predicate;
 import javax.swing.BorderFactory;
 import javax.swing.DefaultListModel;
 import javax.swing.JButton;
@@ -33,6 +44,7 @@ import javax.swing.JTextArea;
 import javax.swing.KeyStroke;
 import javax.swing.ListCellRenderer;
 import javax.swing.ListSelectionModel;
+import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.border.Border;
 
@@ -68,7 +80,8 @@ public final class ThemeManagerDialog {
             String baseLabel,
             String description,
             String author,
-            String url) {
+            String url,
+            boolean active) {
         public ThemeItem {
             id = Objects.requireNonNull(id, "id");
             name = Objects.requireNonNull(name, "name");
@@ -78,6 +91,19 @@ public final class ThemeManagerDialog {
             description = description == null || description.isBlank() ? "-" : description;
             author = author == null || author.isBlank() ? "-" : author;
             url = url == null ? "" : url.trim();
+        }
+
+        /** Convenience constructor defaulting {@code active} to {@code false}. */
+        public ThemeItem(
+                final String id,
+                final String name,
+                final ThemeKind kind,
+                final String version,
+                final String baseLabel,
+                final String description,
+                final String author,
+                final String url) {
+            this(id, name, kind, version, baseLabel, description, author, url, false);
         }
 
         /** Returns {@code true} if this theme can be exported as a package. */
@@ -128,15 +154,29 @@ public final class ThemeManagerDialog {
         JDialog create(Window owner, String title, boolean modal);
     }
 
+    /** Opener seam for launching HTTP/HTTPS theme URLs, defaulting to {@link Desktop#browse(URI)}. */
+    @FunctionalInterface
+    public interface UrlOpener {
+        /**
+         * Attempts to open {@code uri} in an external browser.
+         *
+         * @return {@code true} if launching succeeded; {@code false} to trigger the clipboard fallback
+         */
+        boolean open(URI uri);
+    }
+
     private final JDialog dialog;
     private final PluginLocalization localization;
     private final Palette palette;
+    private final UrlOpener urlOpener;
+    private final Predicate<String> clipboardCopier;
     private final DefaultListModel<ThemeItem> listModel = new DefaultListModel<>();
     private final JList<ThemeItem> themeList;
     private final JPanel statusBanner;
     private final JLabel statusIconLabel;
-    private final JLabel statusMessageLabel;
+    private final JTextArea statusMessageArea;
     private final JButton dismissBannerButton;
+    private final JLabel detailActiveBadgeLabel;
     private final JLabel detailBadgeLabel;
     private final JLabel nameValueLabel;
     private final JLabel idValueLabel;
@@ -145,6 +185,8 @@ public final class ThemeManagerDialog {
     private final JTextArea descriptionValueArea;
     private final JLabel authorValueLabel;
     private final JLabel urlValueLabel;
+    private final Font urlPlainFont;
+    private final Font urlLinkFont;
     private final JButton reloadButton;
     private final JButton newThemeButton;
     private final JButton editThemeButton;
@@ -152,17 +194,24 @@ public final class ThemeManagerDialog {
     private final JButton exportButton;
     private final JButton deleteButton;
     private final JButton openDirButton;
+    private final JLabel busyStatusLabel;
     private final JButton closeButton;
     private final JButton applyButton;
+    private URI activeUrl;
+    private boolean busy;
 
     private ThemeManagerDialog(
             final JDialog dialog,
             final PluginLocalization localization,
             final UiHostColorMode colorMode,
-            final Actions actions) {
+            final Actions actions,
+            final UrlOpener urlOpener,
+            final Predicate<String> clipboardCopier) {
         this.dialog = Objects.requireNonNull(dialog, "dialog");
         this.localization = Objects.requireNonNull(localization, "localization");
         this.palette = Palette.forMode(colorMode == null ? UiHostColorMode.DARK : colorMode);
+        this.urlOpener = Objects.requireNonNull(urlOpener, "urlOpener");
+        this.clipboardCopier = Objects.requireNonNull(clipboardCopier, "clipboardCopier");
 
         final JPanel root = new JPanel(new BorderLayout());
         root.setBackground(palette.surfaceContainer);
@@ -182,7 +231,7 @@ public final class ThemeManagerDialog {
         topStack.add(buildNoticePanel(), topGbc);
 
         this.statusIconLabel = plainLabel("");
-        this.statusMessageLabel = plainLabel("");
+        this.statusMessageArea = readOnlyTextArea("", palette.onSurface);
         this.dismissBannerButton = createIconButton("×", localization.text("theme.banner.dismiss"));
         this.statusBanner = buildStatusBanner();
         this.statusBanner.setVisible(false);
@@ -205,6 +254,8 @@ public final class ThemeManagerDialog {
         final JPanel leftPane = buildLeftPane();
 
         // Right pane: metadata detail table + inline package action toolbar
+        this.detailActiveBadgeLabel = plainLabel(localization.text("theme.badge.active"));
+        this.detailActiveBadgeLabel.setVisible(false);
         this.detailBadgeLabel = plainLabel("");
         this.nameValueLabel = plainLabel("-");
         this.idValueLabel = plainLabel("-");
@@ -214,6 +265,8 @@ public final class ThemeManagerDialog {
         this.descriptionValueArea = readOnlyTextArea("-", palette.onSurface);
         this.authorValueLabel = plainLabel("-");
         this.urlValueLabel = plainLabel("-");
+        this.urlPlainFont = urlValueLabel.getFont().deriveFont(Font.PLAIN, 12f);
+        this.urlLinkFont = urlPlainFont.deriveFont(Map.of(TextAttribute.UNDERLINE, TextAttribute.UNDERLINE_ON));
 
         this.newThemeButton = createSecondaryButton(localization.text("theme.button.newTheme"));
         this.editThemeButton = createSecondaryButton(localization.text("theme.button.editTheme"));
@@ -231,6 +284,11 @@ public final class ThemeManagerDialog {
 
         // Footer bar
         this.openDirButton = createSecondaryButton(localization.text("theme.button.openDir"));
+        this.busyStatusLabel = plainLabel("");
+        this.busyStatusLabel.setForeground(palette.primaryText);
+        this.busyStatusLabel.setFont(this.busyStatusLabel.getFont().deriveFont(Font.PLAIN, 11.5f));
+        this.busyStatusLabel.setBorder(BorderFactory.createEmptyBorder(0, 12, 0, 8));
+        this.busyStatusLabel.setVisible(false);
         this.closeButton = createSecondaryButton(localization.text("theme.button.close"));
         this.applyButton = createPrimaryButton(localization.text("theme.button.apply"));
         root.add(buildFooterBar(), BorderLayout.SOUTH);
@@ -254,7 +312,13 @@ public final class ThemeManagerDialog {
             final PluginLocalization localization,
             final UiHostColorMode colorMode,
             final Actions actions) {
-        return create(TurboismWindowFactory::dialog, owner, localization, colorMode, actions);
+        return create(
+                TurboismWindowFactory::dialog,
+                owner,
+                localization,
+                colorMode,
+                actions,
+                ThemeManagerDialog::defaultOpenUrl);
     }
 
     /**
@@ -266,14 +330,48 @@ public final class ThemeManagerDialog {
             final PluginLocalization localization,
             final UiHostColorMode colorMode,
             final Actions actions) {
+        return create(dialogFactory, owner, localization, colorMode, actions, ThemeManagerDialog::defaultOpenUrl);
+    }
+
+    /**
+     * Package/test seam allowing injection of a custom {@link DialogFactory} and {@link UrlOpener}.
+     */
+    public static Optional<ThemeManagerDialog> create(
+            final DialogFactory dialogFactory,
+            final Window owner,
+            final PluginLocalization localization,
+            final UiHostColorMode colorMode,
+            final Actions actions,
+            final UrlOpener urlOpener) {
+        return create(
+                dialogFactory,
+                owner,
+                localization,
+                colorMode,
+                actions,
+                urlOpener,
+                ThemeManagerDialog::defaultCopyToClipboard);
+    }
+
+    static Optional<ThemeManagerDialog> create(
+            final DialogFactory dialogFactory,
+            final Window owner,
+            final PluginLocalization localization,
+            final UiHostColorMode colorMode,
+            final Actions actions,
+            final UrlOpener urlOpener,
+            final Predicate<String> clipboardCopier) {
         Objects.requireNonNull(dialogFactory, "dialogFactory");
         Objects.requireNonNull(localization, "localization");
         Objects.requireNonNull(actions, "actions");
+        Objects.requireNonNull(urlOpener, "urlOpener");
+        Objects.requireNonNull(clipboardCopier, "clipboardCopier");
         final JDialog created = dialogFactory.create(owner, localization.text("theme.manager.title"), false);
         if (created == null) {
             return Optional.empty();
         }
-        return Optional.of(new ThemeManagerDialog(created, localization, colorMode, actions));
+        return Optional.of(
+                new ThemeManagerDialog(created, localization, colorMode, actions, urlOpener, clipboardCopier));
     }
 
     /** Shows the dialog and brings it to front. Must be called on the EDT. */
@@ -351,10 +449,11 @@ public final class ThemeManagerDialog {
                 BorderFactory.createLineBorder(border, 1), BorderFactory.createEmptyBorder(6, 10, 6, 8)));
         statusIconLabel.setText(iconText);
         statusIconLabel.setForeground(accent);
-        statusMessageLabel.setText(message == null ? "" : message);
-        statusMessageLabel.setForeground(palette.onSurface);
+        statusMessageArea.setText(message == null ? "" : message);
+        statusMessageArea.setForeground(palette.onSurface);
         statusBanner.setVisible(true);
         statusBanner.revalidate();
+        dialog.getContentPane().revalidate();
         statusBanner.repaint();
     }
 
@@ -362,7 +461,47 @@ public final class ThemeManagerDialog {
     public void dismissStatus() {
         statusBanner.setVisible(false);
         statusBanner.revalidate();
+        dialog.getContentPane().revalidate();
         statusBanner.repaint();
+    }
+
+    /**
+     * Toggles the busy state while a background theme action is running, disabling conflicting
+     * controls and showing a localized progress message in the footer bar.
+     */
+    public void setBusy(final boolean busy, final String busyMessage) {
+        this.busy = busy;
+        themeList.setEnabled(!busy);
+        reloadButton.setEnabled(!busy);
+        newThemeButton.setEnabled(!busy);
+        importButton.setEnabled(!busy);
+        openDirButton.setEnabled(!busy);
+        if (busy) {
+            editThemeButton.setEnabled(false);
+            exportButton.setEnabled(false);
+            deleteButton.setEnabled(false);
+            applyButton.setEnabled(false);
+            updateDangerButtonStyle(false);
+            final String text = busyMessage == null ? "" : busyMessage.trim();
+            busyStatusLabel.setText(text);
+            busyStatusLabel.setVisible(!text.isEmpty());
+        } else {
+            busyStatusLabel.setText("");
+            busyStatusLabel.setVisible(false);
+            updateSelectionDetails();
+        }
+        busyStatusLabel.revalidate();
+        busyStatusLabel.repaint();
+    }
+
+    /** Returns {@code true} while a background theme action is in progress. */
+    public boolean isBusy() {
+        return busy;
+    }
+
+    /** Returns the localized busy progress message currently shown in the footer bar. */
+    public String busyMessage() {
+        return busyStatusLabel.isVisible() ? busyStatusLabel.getText() : "";
     }
 
     /** Returns the currently selected theme item, if any. */
@@ -394,7 +533,11 @@ public final class ThemeManagerDialog {
 
     /** Returns the current message text displayed in the inline status banner. */
     public String statusBannerMessage() {
-        return statusMessageLabel.getText();
+        return statusMessageArea.getText();
+    }
+
+    JTextArea statusMessageArea() {
+        return statusMessageArea;
     }
 
     /** Returns {@code true} when the Delete Selected Theme button is enabled. */
@@ -430,6 +573,31 @@ public final class ThemeManagerDialog {
     /** Returns the category badge text displayed in the detail header. */
     public String detailBadgeText() {
         return detailBadgeLabel.getText();
+    }
+
+    /** Returns {@code true} when the active-theme badge is visible in the detail header. */
+    public boolean isDetailActiveBadgeVisible() {
+        return detailActiveBadgeLabel.isVisible();
+    }
+
+    /** Returns the active-theme badge text displayed in the detail header. */
+    public String detailActiveBadgeText() {
+        return detailActiveBadgeLabel.getText();
+    }
+
+    /** Returns the URL value label in the detail metadata table. */
+    public JLabel urlValueLabel() {
+        return urlValueLabel;
+    }
+
+    /** Returns the Open Theme Directory button. */
+    public JButton openDirButton() {
+        return openDirButton;
+    }
+
+    /** Returns the New Theme button. */
+    public JButton newThemeButton() {
+        return newThemeButton;
     }
 
     /** Returns the theme list component. */
@@ -484,14 +652,19 @@ public final class ThemeManagerDialog {
     private JPanel buildStatusBanner() {
         final JPanel banner = new JPanel(new BorderLayout(8, 0));
         banner.setOpaque(true);
-        final JPanel left = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
-        left.setOpaque(false);
+
         statusIconLabel.setFont(statusIconLabel.getFont().deriveFont(Font.BOLD, 12f));
-        statusMessageLabel.setFont(statusMessageLabel.getFont().deriveFont(Font.PLAIN, 12f));
-        left.add(statusIconLabel);
-        left.add(statusMessageLabel);
-        banner.add(left, BorderLayout.CENTER);
-        banner.add(dismissBannerButton, BorderLayout.EAST);
+        statusIconLabel.setVerticalAlignment(SwingConstants.TOP);
+
+        statusMessageArea.setFont(statusMessageArea.getFont().deriveFont(Font.PLAIN, 12f));
+
+        final JPanel dismissWrapper = new JPanel(new BorderLayout());
+        dismissWrapper.setOpaque(false);
+        dismissWrapper.add(dismissBannerButton, BorderLayout.NORTH);
+
+        banner.add(statusIconLabel, BorderLayout.WEST);
+        banner.add(statusMessageArea, BorderLayout.CENTER);
+        banner.add(dismissWrapper, BorderLayout.EAST);
         return banner;
     }
 
@@ -537,6 +710,14 @@ public final class ThemeManagerDialog {
         detailsTitle.setFont(detailsTitle.getFont().deriveFont(Font.BOLD, 12.5f));
         header.add(detailsTitle, BorderLayout.WEST);
 
+        detailActiveBadgeLabel.setOpaque(true);
+        detailActiveBadgeLabel.setBackground(palette.infoBannerBg);
+        detailActiveBadgeLabel.setForeground(palette.primaryText);
+        detailActiveBadgeLabel.setFont(detailActiveBadgeLabel.getFont().deriveFont(Font.BOLD, 11f));
+        detailActiveBadgeLabel.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(palette.infoBannerBorder, 1),
+                BorderFactory.createEmptyBorder(2, 7, 2, 7)));
+
         detailBadgeLabel.setOpaque(true);
         detailBadgeLabel.setBackground(palette.surfaceContainerHigh);
         detailBadgeLabel.setForeground(palette.primaryText);
@@ -544,7 +725,12 @@ public final class ThemeManagerDialog {
         detailBadgeLabel.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(palette.outlineVariant, 1),
                 BorderFactory.createEmptyBorder(2, 7, 2, 7)));
-        header.add(detailBadgeLabel, BorderLayout.EAST);
+
+        final JPanel badgePanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
+        badgePanel.setOpaque(false);
+        badgePanel.add(detailActiveBadgeLabel);
+        badgePanel.add(detailBadgeLabel);
+        header.add(badgePanel, BorderLayout.EAST);
 
         // Two-column metadata table
         final JPanel metaTable = new JPanel(new GridBagLayout());
@@ -644,6 +830,7 @@ public final class ThemeManagerDialog {
                 BorderFactory.createEmptyBorder(8, 12, 8, 12)));
 
         footer.add(openDirButton, BorderLayout.WEST);
+        footer.add(busyStatusLabel, BorderLayout.CENTER);
 
         final JPanel rightButtons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
         rightButtons.setOpaque(false);
@@ -669,6 +856,14 @@ public final class ThemeManagerDialog {
         openDirButton.addActionListener(ignored -> actions.onOpenDirectory());
         applyButton.addActionListener(ignored -> selectedItem().ifPresent(item -> actions.onApply(item.id())));
         closeButton.addActionListener(ignored -> dialog.dispose());
+        urlValueLabel.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(final MouseEvent event) {
+                if (SwingUtilities.isLeftMouseButton(event)) {
+                    activateUrl();
+                }
+            }
+        });
 
         dialog.getRootPane()
                 .registerKeyboardAction(
@@ -686,6 +881,7 @@ public final class ThemeManagerDialog {
     private void updateSelectionDetails() {
         final Optional<ThemeItem> selected = selectedItem();
         if (selected.isEmpty()) {
+            detailActiveBadgeLabel.setVisible(false);
             detailBadgeLabel.setText("-");
             nameValueLabel.setText("-");
             idValueLabel.setText("-");
@@ -693,8 +889,7 @@ public final class ThemeManagerDialog {
             baseValueLabel.setText("-");
             descriptionValueArea.setText("-");
             authorValueLabel.setText("-");
-            urlValueLabel.setText("-");
-            urlValueLabel.setForeground(palette.onSurfaceVariant);
+            resetUrlLabel("-");
             applyButton.setEnabled(false);
             editThemeButton.setEnabled(false);
             exportButton.setEnabled(false);
@@ -703,6 +898,7 @@ public final class ThemeManagerDialog {
             return;
         }
         final ThemeItem item = selected.orElseThrow();
+        detailActiveBadgeLabel.setVisible(item.active());
         detailBadgeLabel.setText(badgeText(item.kind()));
         detailBadgeLabel.setForeground(
                 item.kind() == ThemeKind.CUSTOM ? palette.primaryText : palette.onSurfaceVariant);
@@ -713,27 +909,107 @@ public final class ThemeManagerDialog {
         descriptionValueArea.setText(item.description());
         authorValueLabel.setText(item.author());
 
-        if (isHttpUrl(item.url())) {
+        final Optional<URI> parsedUrl = parseHttpUri(item.url());
+        if (parsedUrl.isPresent()) {
+            activeUrl = parsedUrl.orElseThrow();
+            final String tooltip = localization.format("theme.url.openTooltip", item.url());
             urlValueLabel.setText(item.url());
             urlValueLabel.setForeground(palette.primaryText);
+            urlValueLabel.setFont(urlLinkFont);
+            urlValueLabel.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            urlValueLabel.setToolTipText(tooltip);
+            urlValueLabel.getAccessibleContext().setAccessibleDescription(tooltip);
         } else {
-            urlValueLabel.setText(item.url().isEmpty() ? "-" : item.url());
-            urlValueLabel.setForeground(palette.onSurfaceVariant);
+            resetUrlLabel(item.url().isEmpty() ? "-" : item.url());
         }
 
-        applyButton.setEnabled(true);
-        editThemeButton.setEnabled(true);
-        exportButton.setEnabled(item.canExport());
-        deleteButton.setEnabled(item.canDelete());
-        updateDangerButtonStyle(item.canDelete());
+        final boolean interactive = !busy;
+        applyButton.setEnabled(interactive);
+        editThemeButton.setEnabled(interactive);
+        exportButton.setEnabled(interactive && item.canExport());
+        final boolean deleteEnabled = interactive && item.canDelete();
+        deleteButton.setEnabled(deleteEnabled);
+        updateDangerButtonStyle(deleteEnabled);
     }
 
-    private static boolean isHttpUrl(final String value) {
+    private void resetUrlLabel(final String displayText) {
+        activeUrl = null;
+        urlValueLabel.setText(displayText);
+        urlValueLabel.setForeground(palette.onSurfaceVariant);
+        urlValueLabel.setFont(urlPlainFont);
+        urlValueLabel.setCursor(Cursor.getDefaultCursor());
+        urlValueLabel.setToolTipText(null);
+        urlValueLabel.getAccessibleContext().setAccessibleDescription(null);
+    }
+
+    private void activateUrl() {
+        final URI target = activeUrl;
+        if (target == null) {
+            return;
+        }
+        boolean opened = false;
+        try {
+            opened = urlOpener.open(target);
+        } catch (RuntimeException ignored) {
+            opened = false;
+        }
+        if (opened) {
+            return;
+        }
+        final String raw = target.toString();
+        if (clipboardCopier.test(raw)) {
+            showStatus("INFO", localization.format("theme.url.copied", raw));
+        } else {
+            showStatus("WARNING", localization.format("theme.url.openFailed", raw));
+        }
+    }
+
+    private static Optional<URI> parseHttpUri(final String value) {
         if (value == null || value.isBlank()) {
-            return false;
+            return Optional.empty();
         }
         final String lower = value.toLowerCase(Locale.ROOT);
-        return lower.startsWith("https://") || lower.startsWith("http://");
+        if (!lower.startsWith("https://") && !lower.startsWith("http://")) {
+            return Optional.empty();
+        }
+        try {
+            final URI uri = URI.create(value);
+            final String scheme = uri.getScheme();
+            if (scheme == null
+                    || (!scheme.equalsIgnoreCase("http") && !scheme.equalsIgnoreCase("https"))
+                    || uri.getHost() == null
+                    || uri.getHost().isBlank()) {
+                return Optional.empty();
+            }
+            return Optional.of(uri);
+        } catch (IllegalArgumentException invalid) {
+            return Optional.empty();
+        }
+    }
+
+    private static boolean defaultOpenUrl(final URI uri) {
+        if (!Desktop.isDesktopSupported()) {
+            return false;
+        }
+        final Desktop desktop = Desktop.getDesktop();
+        if (!desktop.isSupported(Desktop.Action.BROWSE)) {
+            return false;
+        }
+        try {
+            desktop.browse(uri);
+            return true;
+        } catch (IOException | RuntimeException failure) {
+            return false;
+        }
+    }
+
+    private static boolean defaultCopyToClipboard(final String text) {
+        try {
+            Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(text), null);
+            return true;
+        } catch (RuntimeException failure) {
+            return false;
+        }
     }
 
     private String badgeText(final ThemeKind kind) {
@@ -818,6 +1094,7 @@ public final class ThemeManagerDialog {
 
     private static JTextArea readOnlyTextArea(final String text, final Color foreground) {
         final JTextArea area = new JTextArea(text);
+        area.putClientProperty(HTML_DISABLE, Boolean.TRUE);
         area.setEditable(false);
         area.setLineWrap(true);
         area.setWrapStyleWord(true);
@@ -841,6 +1118,8 @@ public final class ThemeManagerDialog {
     private final class ThemeCellRenderer implements ListCellRenderer<ThemeItem> {
         private final JPanel panel = new JPanel(new BorderLayout(8, 0));
         private final JLabel nameLabel = plainLabel("");
+        private final JPanel rightBadges = new JPanel(new FlowLayout(FlowLayout.RIGHT, 5, 0));
+        private final JLabel activeLabel = plainLabel(localization.text("theme.badge.active"));
         private final JLabel kindLabel = plainLabel("");
         private final Border selectedBorder = BorderFactory.createCompoundBorder(
                 BorderFactory.createMatteBorder(0, 3, 0, 0, palette.primaryContainer),
@@ -849,9 +1128,20 @@ public final class ThemeManagerDialog {
 
         ThemeCellRenderer() {
             panel.setOpaque(true);
+            rightBadges.setOpaque(false);
+            activeLabel.setOpaque(true);
+            activeLabel.setBackground(palette.infoBannerBg);
+            activeLabel.setForeground(palette.primaryText);
+            activeLabel.setFont(activeLabel.getFont().deriveFont(Font.BOLD, 10f));
+            activeLabel.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createLineBorder(palette.infoBannerBorder, 1),
+                    BorderFactory.createEmptyBorder(1, 5, 1, 5)));
+            activeLabel.setVisible(false);
             kindLabel.setFont(kindLabel.getFont().deriveFont(Font.PLAIN, 10.5f));
+            rightBadges.add(activeLabel);
+            rightBadges.add(kindLabel);
             panel.add(nameLabel, BorderLayout.CENTER);
-            panel.add(kindLabel, BorderLayout.EAST);
+            panel.add(rightBadges, BorderLayout.EAST);
         }
 
         @Override
@@ -864,11 +1154,13 @@ public final class ThemeManagerDialog {
             if (value == null) {
                 nameLabel.setText("");
                 kindLabel.setText("");
+                activeLabel.setVisible(false);
                 panel.setBackground(palette.surfaceContainerLow);
                 panel.setBorder(normalBorder);
                 return panel;
             }
             nameLabel.setText(value.name());
+            activeLabel.setVisible(value.active());
             kindLabel.setText(badgeText(value.kind()));
             if (isSelected) {
                 panel.setBackground(palette.selectionBg);

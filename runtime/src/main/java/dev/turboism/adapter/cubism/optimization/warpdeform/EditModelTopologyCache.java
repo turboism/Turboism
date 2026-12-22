@@ -57,6 +57,7 @@ final class EditModelTopologyCache {
     long lastGridMutationEpoch;
     long lastLocalMeshEpoch;
     long lastDirectLocalMeshEpoch;
+    long lastExternalMutationVersion;
     int emptyOrNullGMeshCount;
     int lastAliasesCount;
     boolean hasAnyConflictPolygon;

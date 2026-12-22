@@ -357,6 +357,19 @@ final class PermissionCheckedDrawable implements dev.turboism.sdk.cubism.model.D
                         target::snapshot,
                         () -> target.setDrawOrder(drawOrder));
             }
+
+            @Override
+            public void setOpacity(final float opacity) {
+                facade.requireModelWrite("artMesh.keyform.setOpacity");
+                if (!Float.isFinite(opacity) || opacity < 0f || opacity > 1f) {
+                    throw new IllegalArgumentException("ordinary opacity outside 0..1");
+                }
+                facade.runSemantic(
+                        CubismOperation.SET_DRAWABLE_KEYFORMS_BATCH,
+                        delegate.id().value() + ":" + target.snapshot().formGuid(),
+                        target::snapshot,
+                        () -> target.setOpacity(opacity));
+            }
         };
     }
 

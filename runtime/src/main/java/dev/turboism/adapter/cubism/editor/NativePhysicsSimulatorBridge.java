@@ -120,12 +120,32 @@ public final class NativePhysicsSimulatorBridge {
     private static final Object MISSING = new Object();
 
     private static volatile WeakReference<ClassLoader> hostLoader = new WeakReference<>(null);
+    private static volatile PhysicsAuthoringRuntime authoringRuntime;
 
     private NativePhysicsSimulatorBridge() {}
 
     /** Connects the verified host class loader so native physics classes can be resolved. */
     public static void connect(final ClassLoader loader) {
         hostLoader = new WeakReference<>(Objects.requireNonNull(loader));
+    }
+
+    /** Connects the verified authoring transaction runtime for document-mutating simulator writes. */
+    public static void connectAuthoringRuntime(final PhysicsAuthoringRuntime runtime) {
+        authoringRuntime = runtime;
+    }
+
+    /** Disconnects the active authoring transaction runtime when a host connection releases. */
+    public static void disconnectAuthoringRuntime() {
+        authoringRuntime = null;
+    }
+
+    static PhysicsAuthoringRuntime requireAuthoringRuntime() {
+        final PhysicsAuthoringRuntime runtime = authoringRuntime;
+        if (runtime == null) {
+            throw new UnsupportedOperationException(
+                    "Physics authoring requires a verified authoring transaction runtime.");
+        }
+        return runtime;
     }
 
     /** Reports whether a host class loader is connected; every operation fails closed without one. */

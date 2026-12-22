@@ -1,6 +1,7 @@
 package dev.turboism.plugin.commandpalette;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.sdk.cubism.command.EditorCommand;
@@ -64,6 +65,18 @@ class PaletteColorsTest {
         assertTrue(
                 PaletteColors.contrastRatio(bannerFg, bannerBg) >= PaletteColors.MIN_CONTRAST_RATIO,
                 "error banner text contrast must be >= 4.5");
+
+        final Color badgeBg = PaletteColors.badgeBackground(listBg, listFg, false);
+        final Color badgeFg = PaletteColors.badgeForeground(badgeBg, listFg, false);
+        assertTrue(
+                PaletteColors.contrastRatio(badgeFg, badgeBg) >= PaletteColors.MIN_CONTRAST_RATIO,
+                "unselected shortcut badge contrast must be >= 4.5");
+
+        final Color selBadgeBg = PaletteColors.badgeBackground(selBg, selFg, true);
+        final Color selBadgeFg = PaletteColors.badgeForeground(selBadgeBg, selFg, true);
+        assertTrue(
+                PaletteColors.contrastRatio(selBadgeFg, selBadgeBg) >= PaletteColors.MIN_CONTRAST_RATIO,
+                "selected shortcut badge contrast must be >= 4.5");
     }
 
     @Test
@@ -106,6 +119,28 @@ class PaletteColorsTest {
                 assertTrue(
                         renderer.renderedNameText().contains(expectedUnselHex),
                         "unselected row should use contrast-verified highlight hex " + expectedUnselHex);
+                assertFalse(renderer.isShortcutBadgeVisible());
+                assertFalse(renderer.isPinIndicatorVisible());
+
+                // Action with shortcut and pinned state
+                final CommandMatcher.Entry shellEntry = CommandMatcher.Entry.action(
+                        "turboism.core", "turboism.core.settings.open", "Settings", "Ctrl+Alt+S");
+                final CommandMatcher.Match shellMatch = new CommandMatcher.Match(shellEntry, 0, new int[0], new int[0]);
+                renderer.applyMatch(shellMatch, false, true);
+                assertTrue(renderer.isPinIndicatorVisible());
+                assertTrue(renderer.isShortcutBadgeVisible());
+                assertEquals("Ctrl+Alt+S", renderer.renderedShortcutText());
+                assertTrue(
+                        PaletteColors.contrastRatio(
+                                        renderer.renderedShortcutForeground(), renderer.renderedShortcutBackground())
+                                >= PaletteColors.MIN_CONTRAST_RATIO,
+                        "rendered shortcut badge must meet WCAG AA contrast");
+
+                // Unpinned row without shortcut hides both indicators
+                renderer.applyMatch(match, false, false);
+                assertFalse(renderer.isPinIndicatorVisible());
+                assertFalse(renderer.isShortcutBadgeVisible());
+                assertEquals("", renderer.renderedShortcutText());
             });
         } finally {
             UIManager.put("List.background", prevBg);

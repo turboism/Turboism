@@ -6,12 +6,15 @@ import dev.turboism.core.runtime.work.FatalErrors;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BooleanSupplier;
+import java.util.function.Function;
 import java.util.function.UnaryOperator;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -203,6 +206,24 @@ public final class HostClassWriters {
                 return JAVA_OBJECT_INTERNAL_NAME;
             }
         };
+    }
+
+    /**
+     * Returns a writer that recomputes frames and maximums, resolving supertypes strictly from
+     * caller-supplied classfile byte definitions.
+     *
+     * <p>Unlike {@link #newFrameWriter(ClassReader, ClassLoader)}, this writer fails closed with
+     * {@link IllegalArgumentException} when a required hierarchy definition is missing, has a
+     * mismatched internal class name, or triggers an unreviewed array type merge.</p>
+     *
+     * @param reader reader whose constant pool the writer reuses, or {@code null} for a fresh pool
+     * @param definitions resolver mapping JVM internal class names to raw classfile bytes
+     * @return a fail-closed frame-computing writer backed by {@code definitions}
+     */
+    public static ClassWriter newDefinitionFrameWriter(
+            final ClassReader reader, final Function<String, byte[]> definitions) {
+        Objects.requireNonNull(definitions, "definitions");
+        return new DefinitionFrameWriter(reader, definitions);
     }
 
     /**
@@ -570,6 +591,71 @@ public final class HostClassWriters {
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             return NO_SUPER_NAME;
+        }
+    }
+
+    private static final class DefinitionFrameWriter extends ClassWriter {
+        private final Function<String, byte[]> definitions;
+        private final Map<String, ClassReader> metadata = new HashMap<>();
+
+        private DefinitionFrameWriter(final ClassReader reader, final Function<String, byte[]> definitions) {
+            super(reader, FRAME_COMPUTING_FLAGS);
+            this.definitions = definitions;
+        }
+
+        private ClassReader type(final String name) {
+            return metadata.computeIfAbsent(name, internalName -> {
+                final byte[] bytes = definitions.apply(internalName);
+                if (bytes == null) {
+                    throw new IllegalArgumentException("unresolved hierarchy bytes " + internalName);
+                }
+                final ClassReader classReader = newClassReader(bytes);
+                if (!internalName.equals(classReader.getClassName())) {
+                    throw new IllegalArgumentException("hierarchy name mismatch " + internalName);
+                }
+                return classReader;
+            });
+        }
+
+        private boolean ancestor(final String ancestor, final String child) {
+            if (ancestor.equals(child) || JAVA_OBJECT_INTERNAL_NAME.equals(ancestor)) {
+                return true;
+            }
+            if (JAVA_OBJECT_INTERNAL_NAME.equals(child)) {
+                return false;
+            }
+            final ClassReader childReader = type(child);
+            if (childReader.getSuperName() != null && ancestor(ancestor, childReader.getSuperName())) {
+                return true;
+            }
+            for (final String iface : childReader.getInterfaces()) {
+                if (ancestor(ancestor, iface)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        @Override
+        protected String getCommonSuperClass(final String first, final String second) {
+            if (first.startsWith("[") || second.startsWith("[")) {
+                throw new IllegalArgumentException("unreviewed array merge");
+            }
+            if (ancestor(first, second)) {
+                return first;
+            }
+            if (ancestor(second, first)) {
+                return second;
+            }
+            if ((type(first).getAccess() & Opcodes.ACC_INTERFACE) != 0
+                    || (type(second).getAccess() & Opcodes.ACC_INTERFACE) != 0) {
+                return JAVA_OBJECT_INTERNAL_NAME;
+            }
+            String cursor = first;
+            do {
+                cursor = type(cursor).getSuperName();
+            } while (cursor != null && !ancestor(cursor, second));
+            return cursor != null ? cursor : JAVA_OBJECT_INTERNAL_NAME;
         }
     }
 }
