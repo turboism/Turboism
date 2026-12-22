@@ -19,6 +19,7 @@ import static dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.ty
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.i18n.CubismHostLocale;
+import dev.turboism.mapping.verification.ReviewedResourceTable;
 import java.awt.Color;
 import java.awt.Font;
 import java.lang.reflect.Constructor;
@@ -49,9 +50,9 @@ import javax.swing.UIManager;
 public final class NativePhysicsParameterOverview implements AutoCloseable {
 
     private static final String PARAMETER_PANEL_CLASS =
-            "com.live2d.cubism.view.palette.timeline.insidePanel.attribute.a.c";
+            ReviewedResourceTable.hostSymbol("nativePhysicsParameterOverview.parameterPanelClass");
     private static final String SIMULATOR_ATTRIBUTE_OWNER_CLASS =
-            "com.live2d.cubism.doc.modeling.ui.viewer.ViewerUI_Panel$d";
+            ReviewedResourceTable.hostSymbol("nativePhysicsParameterOverview.simulatorAttributeOwnerClass");
     private static final String BORDER_PANE_CLASS = "com.live2d.ui.container.CBorderPane";
     private static final String MODEL_CLASS = "com.live2d.cubism.doc.model.CModel";
     private static final String C_VBOX_CLASS = "com.live2d.ui.container.CVBox";

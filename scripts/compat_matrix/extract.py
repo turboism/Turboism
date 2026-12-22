@@ -96,6 +96,47 @@ def load_verified_selector_versions(root: Path) -> dict[str, set[str]]:
     return aliases
 
 
+def _resolve_table_supported_versions(root: Path, text: str, body: str, reviewed: list[str]) -> set[str]:
+    match = re.search(
+        r"(?:TargetClassTable|ReviewedResourceTable|HostTableVersions)\.supportedVersions\(\s*"
+        r'(?:"([\w.-]+)"|(\w+))'
+        r'(?:\s*,\s*(?:"([\w.-]+)"|(\w+)))?\s*\)',
+        body,
+    )
+    if not match:
+        return set()
+    consts = dict(STRING_CONST_RE.findall(text))
+    table_name = match.group(1) or consts.get(match.group(2))
+    if not table_name:
+        return set()
+    since_id = match.group(3) or (consts.get(match.group(4)) if match.group(4) else None)
+    if table_name == "host-symbols":
+        table_path = root / "runtime/src/main/resources/dev/turboism/mapping/host-symbols.json"
+    else:
+        table_path = root / "runtime/src/main/resources/dev/turboism/adapter/cubism/target-classes" / f"{table_name}.json"
+    if not table_path.is_file():
+        return set()
+    doc = json.loads(table_path.read_text(encoding="utf-8"))
+    if since_id:
+        since = doc.get("values", {}).get("default", {}).get(since_id)
+    else:
+        since = doc.get("supportedSince")
+    if not since:
+        return set(reviewed)
+    ordered = sorted(reviewed, key=version_key)
+    return {v for v in ordered if version_key(v) >= version_key(since)}
+
+
+def _extract_supported_versions(root: Path, text: str, body: str, reviewed: list[str]) -> list[str]:
+    if "supportedVersions(" in body:
+        versions = _resolve_table_supported_versions(root, text, body, reviewed)
+    elif "ReviewedVersions." in body:
+        versions = reviewed_range_versions(body, set(reviewed))
+    else:
+        versions = set(QUOTED_VERSIONS_RE.findall(body))
+    return sorted(versions, key=version_key)
+
+
 def load_contract_gates(root: Path) -> dict[str, list[dict]]:
     """capability id -> narrowing version sets from selector contracts.
 
@@ -105,6 +146,7 @@ def load_contract_gates(root: Path) -> dict[str, list[dict]]:
     inspector contract) and never narrow the base capability.
     """
     gates: dict[str, list[dict]] = {}
+    reviewed = load_reviewed_versions(root)
     for base in (TEMPLATES_DIR, RUNTIME_MAIN):
         base_dir = root / base
         if not base_dir.is_dir():
@@ -116,10 +158,7 @@ def load_contract_gates(root: Path) -> dict[str, list[dict]]:
                 continue
             rel = path.relative_to(root).as_posix()
             for symbol, body in SUPPORTED_SET_RE.findall(text):
-                versions = sorted(
-                    (reviewed_range_versions(body, set(load_reviewed_versions(root)))
-                     if "ReviewedVersions." in body else set(QUOTED_VERSIONS_RE.findall(body))), key=version_key
-                )
+                versions = _extract_supported_versions(root, text, body, reviewed)
                 if not versions:
                     continue
                 for cap in cap_ids:
@@ -320,7 +359,7 @@ STRING_CONST_RE = re.compile(
     r'\bstatic\s+final\s+String\s+(\w+)\s*=\s*"([\w.-]+)"\s*;'
 )
 TARGET_CLASS_CALL_RE = re.compile(
-    r"(?:TargetClassTable|ReviewedResourceTable)\.(?:load|baselineValue|value|values|flag|classes)\(\s*"
+    r"(?:TargetClassTable|ReviewedResourceTable|HostTableVersions)\.(?:load|baselineValue|value|values|flag|classes|supportedVersions)\(\s*"
     r'(?:"([\w.-]+)"|(\w+))\s*[,)]'
     r"|CubismVersionAdapter\.(?:ofTable|ofFullRuntimeTable)\(\s*"
     r'(?:"([\w.-]+)"|(\w+))\s*,'
@@ -370,6 +409,7 @@ def load_runtime_gates(root: Path) -> list[dict]:
     """SUPPORTED_* sets that do not share a file with a capability-id literal
     (feature-level pins rather than capability contracts)."""
     gates: list[dict] = []
+    reviewed = load_reviewed_versions(root)
     dirs = [root / RUNTIME_MAIN, root / "plugins"]
     for base in dirs:
         if not base.is_dir():
@@ -381,10 +421,7 @@ def load_runtime_gates(root: Path) -> list[dict]:
             if CAPABILITY_CONSTANT_RE.search(text):
                 continue
             for symbol, body in SUPPORTED_SET_RE.findall(text):
-                versions = sorted(
-                    (reviewed_range_versions(body, set(load_reviewed_versions(root)))
-                     if "ReviewedVersions." in body else set(QUOTED_VERSIONS_RE.findall(body))), key=version_key
-                )
+                versions = _extract_supported_versions(root, text, body, reviewed)
                 if versions:
                     gates.append(
                         {

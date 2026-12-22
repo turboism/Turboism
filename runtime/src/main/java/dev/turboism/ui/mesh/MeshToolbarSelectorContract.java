@@ -1,6 +1,6 @@
 package dev.turboism.ui.mesh;
 
-import dev.turboism.internal.ReviewedVersions;
+import dev.turboism.mapping.verification.ReviewedResourceTable;
 import java.util.Set;
 
 /** Exact-version selector admission contract for ui.mesh-toolbar.contribute. */
@@ -9,7 +9,7 @@ public final class MeshToolbarSelectorContract {
     public static final String CAPABILITY_ID = "ui.mesh-toolbar.contribute";
     static final String LABEL_CREATE = "cubism.ui-main-toolbar.label.create";
     /** Reviewed generations carrying the complete mesh-toolbar contract. */
-    public static final Set<String> SUPPORTED_VERSIONS = ReviewedVersions.since("5.0.00");
+    public static final Set<String> SUPPORTED_VERSIONS = ReviewedResourceTable.supportedVersions("host-symbols");
 
     public static final Set<String> REQUIRED_ALIASES = Set.of(
             "cubism.ui-main-toolbar.mesh-tool-mode.instance",

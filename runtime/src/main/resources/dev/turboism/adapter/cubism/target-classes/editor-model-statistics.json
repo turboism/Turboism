@@ -1,4 +1,6 @@
 {
+  "format": "turboism.host-table/v2",
+  "schemaVersion": 2,
   "default": [
     "com/live2d/cubism/doc/model/parts/CPartSource"
   ],
@@ -7,22 +9,7 @@
       "supportsOffscreenStatistics": "false"
     },
     "overrides": {
-      "5.3.00": {
-        "supportsOffscreenStatistics": "true"
-      },
-      "5.3.01": {
-        "supportsOffscreenStatistics": "true"
-      },
-      "5.3.02": {
-        "supportsOffscreenStatistics": "true"
-      },
-      "5.3.03": {
-        "supportsOffscreenStatistics": "true"
-      },
-      "5.3.04": {
-        "supportsOffscreenStatistics": "true"
-      },
-      "5.3.05": {
+      "5.3.00..5.3.05": {
         "supportsOffscreenStatistics": "true"
       }
     }

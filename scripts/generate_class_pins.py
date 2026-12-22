@@ -108,8 +108,15 @@ def _folded_table(path: Path, table: dict[str, list[str]]) -> dict:
     folded = class_pins.fold(table)
     if path.is_file():
         document = read_json(path)
-        if isinstance(document, dict) and class_pins.VALUES_KEY in document:
-            folded[class_pins.VALUES_KEY] = document[class_pins.VALUES_KEY]
+        if isinstance(document, dict):
+            for key in (
+                class_pins.FORMAT_KEY,
+                class_pins.SCHEMA_VERSION_KEY,
+                class_pins.SUPPORTED_SINCE_KEY,
+                class_pins.VALUES_KEY,
+            ):
+                if key in document:
+                    folded[key] = document[key]
     return folded
 
 

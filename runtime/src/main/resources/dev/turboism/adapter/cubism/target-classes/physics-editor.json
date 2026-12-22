@@ -1,4 +1,6 @@
 {
+  "format": "turboism.host-table/v2",
+  "schemaVersion": 2,
   "default": [
     "com/live2d/cubism/doc/modeling/ui/viewer/physics/ViewerPhysics_GroupList$GroupListPanel"
   ],
@@ -14,7 +16,8 @@
       "identityGetter": "getGuid",
       "checkpointMethod": "b",
       "commitMethod": "n",
-      "rollbackMethod": "d"
+      "rollbackMethod": "d",
+      "parameterPanelOwner": "com/live2d/cubism/view/palette/timeline/insidePanel/attribute/a/c"
     }
   }
 }

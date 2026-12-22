@@ -23,9 +23,10 @@ import org.objectweb.asm.Opcodes;
 /** Substitutes only the image argument of one reviewed native texture-creation call. */
 public final class TextureUploadPreparationTransformer implements ClassFileTransformer {
     /** Exact 5.3.x native texture factory. */
-    public static final String TARGET = OptimizationHostNames.TEXTURE_UPLOAD_PREPARATION_TARGET;
+    public static final String TARGET = OptimizationHostNames.textureUploadPreparationTargetDefault();
     /** Same factory owner on Cubism 5.2.x, where the class kept its earlier name. */
-    public static final String TARGET_52 = OptimizationHostNames.TARGET52;
+    public static final String TARGET_52 =
+            TargetClassTable.baselineValue("optimization-host-names", "textureUploadPreparationTarget");
     /** The profiled factory overload; the other overload remains untouched. */
     public static final String METHOD_DESCRIPTOR = OptimizationHostNames.METHOD_DESCRIPTOR;
 

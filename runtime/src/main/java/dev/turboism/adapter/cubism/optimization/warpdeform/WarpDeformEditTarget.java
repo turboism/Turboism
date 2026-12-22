@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Defines reviewed host classes, members, and descriptors for edit-mode warp and brush acceleration.
@@ -475,11 +476,8 @@ public record WarpDeformEditTarget(HostArtifactDigest digest, String version, Li
             Map.entry("addKeyformBinding", "(L" + KEYFORM_BINDING_SOURCE_OWNER + ";)V"),
             Map.entry("deserialize", "(Lorg/jdom/Element;Lcom/live2d/serialize/XmlReader;)V"));
 
-    /** Reviewed overlay method name on {@code J} in 5.0.00–5.0.05 builds. */
-    public static final String LEGACY_OVERLAY_METHOD_V500 = OptimizationHostNames.LEGACY_OVERLAY_METHOD_V500;
-
-    /** Reviewed overlay method name on {@code J} in 5.0.06 builds. */
-    public static final String LEGACY_OVERLAY_METHOD_V506 = "F";
+    /** Reviewed overlay method names on {@code J} across 5.0.x builds. */
+    public static final Set<String> LEGACY_OVERLAY_METHODS = OptimizationHostNames.legacyOverlayMethodValues();
 
     /** Reviewed overlay descriptor on {@code J} in 5.0.x builds. */
     public static final String LEGACY_OVERLAY_DESCRIPTOR = "()V";

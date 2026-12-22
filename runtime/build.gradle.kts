@@ -207,10 +207,44 @@ val generatePythonSdkBindings by tasks.registering(Exec::class) {
     }
 }
 
+val generatedHostTableBindingsRoot = layout.buildDirectory.dir(
+    "generated/sources/host-table-bindings/java/main"
+)
+
+val generateHostTableBindings by tasks.registering(Exec::class) {
+    group = "build"
+    description = "Validates all 57 host mapping JSON tables against schema v2 and generates OptimizationHostNames.java."
+    inputs.files(
+        rootProject.file("scripts/generate_host_table_bindings.py"),
+        rootProject.file("scripts/turboism_dev/class_pins.py"),
+        rootProject.file("scripts/turboism_dev/json_io.py"),
+        rootProject.file("scripts/preview/reviewed_host_artifacts.py"),
+        rootProject.file("compatibility/cubism/reviewed-releases.json"),
+        rootProject.file("runtime/src/main/resources/dev/turboism/mapping/host-symbols.json"),
+        fileTree(
+            rootProject.file("runtime/src/main/resources/dev/turboism/adapter/cubism/target-classes")
+        ) { include("*.json") }
+    )
+    outputs.dir(generatedHostTableBindingsRoot)
+    outputs.cacheIf { true }
+    doFirst {
+        generatedHostTableBindingsRoot.get().asFile.mkdirs()
+        commandLine(
+            "python3",
+            rootProject.file("scripts/generate_host_table_bindings.py").absolutePath,
+            rootProject.rootDir.absolutePath,
+            "render",
+            "--out",
+            generatedHostTableBindingsRoot.get().asFile.absolutePath
+        )
+    }
+}
+
 sourceSets.named("main") {
     java.srcDir(generatedCoreCatalogRoot)
     java.srcDir(generatedVerificationRoot)
     java.srcDir(generatedPythonSdkJavaRoot)
+    java.srcDir(generatedHostTableBindingsRoot)
     resources.srcDir(generatedPythonSdkResourceRoot)
 }
 
@@ -288,7 +322,8 @@ tasks.named("compileJava") {
         generateCorePublicApiCatalog,
         generateCorePublicApiSelectorContract,
         generateVerificationSources,
-        generatePythonSdkBindings
+        generatePythonSdkBindings,
+        generateHostTableBindings
     )
 }
 

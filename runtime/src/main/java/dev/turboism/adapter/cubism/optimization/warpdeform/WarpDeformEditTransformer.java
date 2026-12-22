@@ -1112,8 +1112,7 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
                                     final String sig,
                                     final String[] ex) {
                                 if (!WarpDeformEditTarget.LEGACY_OVERLAY_DESCRIPTOR.equals(desc)
-                                        || (!WarpDeformEditTarget.LEGACY_OVERLAY_METHOD_V500.equals(name)
-                                                && !WarpDeformEditTarget.LEGACY_OVERLAY_METHOD_V506.equals(name))) {
+                                        || !WarpDeformEditTarget.LEGACY_OVERLAY_METHODS.contains(name)) {
                                     return null;
                                 }
                                 return new MethodVisitor(Opcodes.ASM9) {
