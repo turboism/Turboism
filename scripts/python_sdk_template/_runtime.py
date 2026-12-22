@@ -31,7 +31,7 @@ import weakref
 from collections.abc import Callable, Iterator
 from dataclasses import fields, is_dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 PROTOCOL_VERSION = 2
 MAX_FRAME_BYTES = 16 * 1024 * 1024
@@ -314,7 +314,7 @@ class SdkEnum:
 class SdkRecord:
     """Base marker for generated immutable SDK record dataclasses."""
 
-    __turboism_type__ = ""
+    __turboism_type__: ClassVar[str] = ""
 
 
 class SdkObject:
@@ -803,6 +803,16 @@ def _invoke_overload(
         )
     _assert_no_uncommitted_tx_ref(args)
     return conn.invoke_overload(owner=owner, member=member, handle_id=handle_id, args=args)
+
+
+class _SdkStaticField:
+    """Class-level descriptor that reads a runtime-initialized public static final SDK field."""
+
+    def __init__(self, method_id: int) -> None:
+        self._method_id = method_id
+
+    def __get__(self, obj: Any, owner: Any = None) -> Any:
+        return _current_connection().invoke_method(method_id=self._method_id, handle_id=None, args=())
 
 
 # ---------------------------------------------------------------------------
