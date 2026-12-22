@@ -531,7 +531,7 @@ final class BackupPluginTest {
                 List.of()));
 
         assertTrue(context.awaitLog("SAVE_BACKUP_FAILED", Duration.ofSeconds(2)));
-        assertFalse(ui.notifications.isEmpty(), "save backup failure must notify the status bar");
+        assertTrue(awaitNotification(ui), "save backup failure must notify the status bar");
         assertEquals("ERROR", ui.notifications.get(0).severity());
         assertEquals(
                 BackupPlugin.STATUS_NOTIFICATION_ID, ui.notifications.get(0).id());
@@ -566,7 +566,7 @@ final class BackupPluginTest {
                 List.of()));
 
         assertTrue(context.awaitLog("WEBDAV_SYNC_REJECTED", Duration.ofSeconds(2)));
-        assertFalse(ui.notifications.isEmpty(), "rejected upload must notify the status bar");
+        assertTrue(awaitNotification(ui), "rejected upload must notify the status bar");
         assertEquals("ERROR", ui.notifications.get(0).severity());
         assertFalse(plugin.syncHistory().snapshot().isEmpty());
         assertEquals(
@@ -586,14 +586,15 @@ final class BackupPluginTest {
         final java.nio.file.Path backupDir = java.nio.file.Files.createTempDirectory("host-backup-retry-");
         context.hostBackupDir = backupDir;
         java.nio.file.Files.writeString(backupDir.resolve("haru_backup2026_08_08_120000.cmo3"), "host-artifact");
+        // Set the failure status before starting the auto-backup scanner so its initial scan cannot pass.
+        mockPutStatus = 401;
         applyConfig(context, plugin, autoConfig());
         assertTrue(context.awaitLog("WEBDAV_TARGET_READY", Duration.ofSeconds(2)));
 
-        mockPutStatus = 401;
         plugin.scanOnce();
 
-        assertTrue(context.awaitLog("WEBDAV_SYNC_FAILED", Duration.ofSeconds(2)));
-        assertFalse(ui.notifications.isEmpty(), "failed remote sync must notify the status bar");
+        assertTrue(context.awaitLog("WEBDAV_SYNC_FAILED", ASYNC_LOG_WAIT));
+        assertTrue(awaitNotification(ui), "failed remote sync must notify the status bar");
         assertEquals("ERROR", ui.notifications.get(0).severity());
         assertFalse(
                 ui.notifications.get(0).message().contains("pw"), "status notification must never contain password");
@@ -697,6 +698,18 @@ final class BackupPluginTest {
             Thread.sleep(HISTORY_POLL_INTERVAL_MS);
         }
         return !ui.dialogs.isEmpty();
+    }
+
+    // Wait for status notifications emitted immediately after the failure log line on worker threads.
+    private static boolean awaitNotification(final SettingsHost ui) throws InterruptedException {
+        final long deadline = System.nanoTime() + ASYNC_LOG_WAIT.toNanos();
+        while (System.nanoTime() < deadline) {
+            if (!ui.notifications.isEmpty()) {
+                return true;
+            }
+            Thread.sleep(HISTORY_POLL_INTERVAL_MS);
+        }
+        return !ui.notifications.isEmpty();
     }
 
     /** UI host that accepts settings contributions and records runtime dialogs. */
