@@ -25,6 +25,7 @@ public final class RecoveryBackups {
     /** Predicate deciding whether the existing bytes on disk are already readable by this build. */
     @FunctionalInterface
     public interface ByteValidator {
+        /** Returns {@code true} if {@code bytes} represent a valid readable document. */
         boolean isReadable(byte[] bytes) throws Exception;
     }
 

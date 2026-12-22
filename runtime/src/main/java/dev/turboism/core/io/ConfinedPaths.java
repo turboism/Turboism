@@ -27,16 +27,20 @@ public final class ConfinedPaths {
 
     /** Filesystem probe abstraction allowing unit tests to simulate Wine {@code 0x1126} errors. */
     public interface AncestorProbe {
+        /** Reads basic attributes of {@code path} without following symbolic links. */
         BasicFileAttributes readNoFollow(Path path) throws IOException;
 
+        /** Reads basic attributes of {@code path}, following symbolic links. */
         BasicFileAttributes readFollowing(Path path) throws IOException;
 
+        /** Resolves {@code path} to its canonical real path on the filesystem. */
         Path toRealPath(Path path) throws IOException;
     }
 
     /** Attribute reader abstraction allowing callers and tests to supply custom directory probes. */
     @FunctionalInterface
     public interface AttributeReader {
+        /** Reads basic attributes for {@code path}. */
         BasicFileAttributes read(Path path) throws IOException;
     }
 
