@@ -140,7 +140,7 @@ final class McpModelTemplateDomain {
                         applyDefinition(),
                         McpOperationEffect.UNDOABLE_WRITE,
                         McpExecutionAffinity.UI_THREAD,
-                        true,
+                        false,
                         execution,
                         this::applyTemplate)));
     }

@@ -117,8 +117,7 @@ final class PythonSyncCallbackAndLiveTransactionTest {
                 null,
                 sender,
                 Duration.ofSeconds(3),
-                Duration.ofMillis(250),
-                Duration.ofSeconds(5));
+                Duration.ofMillis(250));
 
         try {
             @SuppressWarnings("unchecked")
@@ -295,7 +294,7 @@ final class PythonSyncCallbackAndLiveTransactionTest {
     }
 
     @Test
-    void liveAuthoringTransactionSupportsReadModifyWriteRollbackAndFailsClosedWhenUnavailable() throws Exception {
+    void deferredAuthoringTransactionCommitsAtomicallyDiscardsOnErrorAndFailsClosedWhenUnavailable() throws Exception {
         final PythonHostConfiguration config = PythonHostConfiguration.resolve(home);
         assertTrue(config.enabled(), "Python 3.10+ interpreter is required for E2E verification");
 
@@ -319,82 +318,75 @@ final class PythonSyncCallbackAndLiveTransactionTest {
                         .toList())
                 .build();
 
-        writeScript("live-rmw", "tx.live_rmw", permissions, """
-                from turboism import active_context, authoring_transaction
-
-                model = active_context().cubism().model().active()
-                params = model.parameters()
-                with authoring_transaction("Live Read Modify Write") as tx:
-                    p_angle = params.find_by_id("ParamAngleX")
-                    assert p_angle is not None, "Read inside authoring_transaction must return live handle"
-                    before = p_angle.get_value()
-                    assert abs(before - 4.0) < 1e-4, f"Unexpected before value: {before}"
-                    p_angle.set_value(before * 3.0)
-                    mid = p_angle.get_value()
-                    assert abs(mid - 12.0) < 1e-4, f"Live read after write must reflect 12.0, got {mid}"
-                    p_eye = params.find_by_id("ParamEyeLOpen")
-                    assert p_eye is not None
-                    p_eye.set_value(0.5)
-                assert tx.result is not None
-                assert tx.result.outcome == "COMMITTED"
-                print(f"RMW_OK:{p_angle.get_value():.1f}:{p_eye.get_value():.1f}")
-                """);
-
-        writeScript("live-rollback", "tx.live_rollback", permissions, """
+        writeScript("deferred-commit", "tx.deferred_commit", permissions, """
                 from turboism import active_context, authoring_transaction
 
                 model = active_context().cubism().model().active()
                 params = model.parameters()
                 p_angle = params.find_by_id("ParamAngleX")
+                p_eye = params.find_by_id("ParamEyeLOpen")
+                before = p_angle.get_value()
+                assert abs(before - 4.0) < 1e-4, f"Unexpected before value: {before}"
+                with authoring_transaction("Deferred Batch Commit") as tx:
+                    p_angle.set_value(before * 3.0)
+                    p_eye.set_value(0.5)
+                assert tx.result is not None
+                assert tx.result.outcome == "COMMITTED"
+                print(f"BATCH_OK:{p_angle.get_value():.1f}:{p_eye.get_value():.1f}")
+                """);
+
+        writeScript("deferred-abort", "tx.deferred_abort", permissions, """
+                from turboism import active_context, authoring_transaction
+
+                model = active_context().cubism().model().active()
+                p_angle = model.parameters().find_by_id("ParamAngleX")
                 caught = False
                 try:
-                    with authoring_transaction("Failing Edit") as tx:
+                    with authoring_transaction("Failing Batch") as tx:
                         p_angle.set_value(25.0)
-                        assert abs(p_angle.get_value() - 25.0) < 1e-4
                         raise RuntimeError("boom inside transaction")
                 except RuntimeError as err:
                     caught = "boom inside transaction" in str(err)
-                assert caught, "Original Python exception must propagate after TX_ABORT"
-                assert tx.result is not None
-                assert tx.result.outcome == "ROLLED_BACK"
-                print(f"ROLLBACK_OK:{p_angle.get_value():.1f}")
+                assert caught, "Original Python exception must propagate without flushing batch"
+                assert tx.result is None
+                print(f"ABORT_OK:{p_angle.get_value():.1f}")
                 """);
 
         try (PythonHostManager host = new PythonHostManager(config, ignored -> {})) {
             final RuntimeScriptService service = new RuntimeScriptService(home, context, scope, host, ignored -> {});
 
-            final ScriptRunResult rmwResult = service.run(new ScriptRunRequest(new ScriptId("tx.live_rmw"), Map.of()))
+            final ScriptRunResult batchResult = service.run(
+                            new ScriptRunRequest(new ScriptId("tx.deferred_commit"), Map.of()))
                     .completion()
                     .toCompletableFuture()
                     .get(20, TimeUnit.SECONDS);
             assertEquals(
                     ScriptRunStatus.SUCCEEDED,
-                    rmwResult.status(),
-                    () -> "RMW script failed: " + rmwResult.failure() + " / " + rmwResult.output());
-            assertTrue(rmwResult.output().contains("RMW_OK:12.0:0.5"), rmwResult.output());
+                    batchResult.status(),
+                    () -> "Deferred batch script failed: " + batchResult.failure() + " / " + batchResult.output());
+            assertTrue(batchResult.output().contains("BATCH_OK:12.0:0.5"), batchResult.output());
             assertEquals(12.0f, paramAngleX.getValue(), 1e-4f);
             assertEquals(0.5f, paramEyeL.getValue(), 1e-4f);
             assertEquals(1, txService.commitCount.get());
             assertEquals(0, txService.rollbackCount.get());
 
-            final ScriptRunResult rbResult = service.run(
-                            new ScriptRunRequest(new ScriptId("tx.live_rollback"), Map.of()))
+            final ScriptRunResult abortResult = service.run(
+                            new ScriptRunRequest(new ScriptId("tx.deferred_abort"), Map.of()))
                     .completion()
                     .toCompletableFuture()
                     .get(20, TimeUnit.SECONDS);
             assertEquals(
                     ScriptRunStatus.SUCCEEDED,
-                    rbResult.status(),
-                    () -> "Rollback script failed: " + rbResult.failure() + " / " + rbResult.output());
-            assertTrue(rbResult.output().contains("ROLLBACK_OK:12.0"), rbResult.output());
-            assertEquals(12.0f, paramAngleX.getValue(), 1e-4f, "Aborted transaction must roll back mutations");
+                    abortResult.status(),
+                    () -> "Abort script failed: " + abortResult.failure() + " / " + abortResult.output());
+            assertTrue(abortResult.output().contains("ABORT_OK:12.0"), abortResult.output());
+            assertEquals(12.0f, paramAngleX.getValue(), 1e-4f, "Aborted deferred batch must never flush mutations");
             assertEquals(1, txService.commitCount.get());
-            assertEquals(1, txService.rollbackCount.get());
         } finally {
             scope.close();
         }
 
-        // Now verify fail-closed when AuthoringTransactionService is unavailable
+        // Verify fail-closed when AuthoringTransactionService is unavailable
         final DisposableScope unavailScope = new DisposableScope();
         final PluginContext unavailableContext = FakePluginContext.builder()
                 .cubism(new FakeFacade(fakeModel, AuthoringTransactionService.unavailable()))
@@ -438,21 +430,19 @@ final class PythonSyncCallbackAndLiveTransactionTest {
     }
 
     @Test
-    void gatewayFailsClosedOnBatchWhenUnavailableAndRollsBackOnIdleLeaseExpiry() throws Exception {
+    void gatewayFailsClosedOnBatchWhenAuthoringTransactionServiceUnavailable() throws Exception {
         final ObjectHandleRegistry handles = new ObjectHandleRegistry();
         final DisposableScope scope = new DisposableScope();
         handles.openBucket("owner-tx", scope);
 
         final MutableParameter param = new MutableParameter("ParamAngleX", "Angle X", 5.0f, -30.0f, 30.0f, 0.0f);
         final FakeModel model = new FakeModel(List.of(param));
-        final RollbackTransactionService txService = new RollbackTransactionService(List.of(param));
 
         final List<String> perms = List.of(
                 PermissionIds.TURBOISM_CUBISM_MODEL_READ,
                 PermissionIds.TURBOISM_CUBISM_MODEL_WRITE,
                 PermissionIds.TURBOISM_CUBISM_PARAMETER_READ);
 
-        // 1. Batch fails closed when AuthoringTransactionService is unavailable
         final PluginContext unavailableCtx = FakePluginContext.builder()
                 .cubism(new FakeFacade(model, AuthoringTransactionService.unavailable()))
                 .disposableScope(scope)
@@ -469,47 +459,11 @@ final class PythonSyncCallbackAndLiveTransactionTest {
                 null,
                 (cb, ctx, args) -> {},
                 Duration.ofSeconds(3));
-        assertThrows(
-                IllegalStateException.class,
-                () -> unavailSession.handleTransactionBatch("Unavailable Batch", List.of()));
-        assertThrows(IllegalStateException.class, () -> unavailSession.handleTransactionBegin("Unavailable Live"));
-
-        // 2. Live transaction with short idle lease (150ms) automatically rolls back
-        final PluginContext liveCtx = FakePluginContext.builder()
-                .cubism(new FakeFacade(model, txService))
-                .disposableScope(scope)
-                .service(AuthoringTransactionService.class, txService)
-                .permissions(perms.stream()
-                        .map(PythonSyncCallbackAndLiveTransactionTest::perm)
-                        .toList())
-                .build();
-        final PythonSdkGatewaySession liveSession = new PythonSdkGatewaySession(
-                "owner-tx",
-                liveCtx,
-                Set.copyOf(perms),
-                handles,
-                GeneratedSdkDispatcher.INSTANCE,
-                null,
-                (cb, ctx, args) -> {},
-                Duration.ofSeconds(3),
-                Duration.ofSeconds(2),
-                Duration.ofMillis(150));
         try {
-            liveSession.handleTransactionBegin("Idle Lease Test");
-            final long paramHandle = handles.register("owner-tx", param, Parameter.class.getName());
-            liveSession.handleOverload(Parameter.class.getName(), "setValue", paramHandle, List.of(22.0));
-            assertEquals(22.0f, param.getValue(), 1e-4f);
-
-            // Wait past the 150ms idle lease so automatic rollback triggers
-            Thread.sleep(350L);
-            assertEquals(1, txService.rollbackCount.get(), "Idle lease expiry must automatically roll back");
-            assertEquals(5.0f, param.getValue(), 1e-4f, "Mutation must be rolled back after idle lease expiry");
             assertThrows(
                     IllegalStateException.class,
-                    () -> liveSession.handleOverload(Parameter.class.getName(), "setValue", paramHandle, List.of(9.0)));
-            assertThrows(IllegalStateException.class, liveSession::handleTransactionCommit);
+                    () -> unavailSession.handleTransactionBatch("Unavailable Batch", List.of()));
         } finally {
-            liveSession.abortActiveTransactionIfPresent("test cleanup");
             scope.close();
         }
     }

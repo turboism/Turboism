@@ -34,12 +34,10 @@ import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.OptionalInt;
 import java.util.Set;
-import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutionException;
-import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -72,9 +70,6 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
     /** Default bounded timeout for a synchronous Java-to-Python callback round-trip. */
     public static final Duration DEFAULT_CALLBACK_TIMEOUT = Duration.ofSeconds(10);
 
-    /** Default bounded idle lease timeout for a live session-scoped authoring transaction. */
-    public static final Duration DEFAULT_TRANSACTION_IDLE_LEASE = Duration.ofSeconds(15);
-
     /** Maximum operations allowed inside a single deferred-commit transaction batch. */
     public static final int MAX_TRANSACTION_BATCH_OPS = 16_384;
 
@@ -92,11 +87,8 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
     private final CallbackSender callbackSender;
     private final Duration uiTimeout;
     private final Duration callbackTimeout;
-    private final Duration transactionIdleLease;
     private final long rootContextHandleId;
     private final ThreadLocal<Boolean> activeUiTurn = ThreadLocal.withInitial(() -> Boolean.FALSE);
-    private final Object transactionLock = new Object();
-    private volatile LiveTransaction activeTransaction;
 
     /** Reverse callback sink used to push asynchronous or synchronous callback frames to the Python worker. */
     @FunctionalInterface
@@ -161,12 +153,11 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                 sharedMemory,
                 callbackSender,
                 uiTimeout,
-                DEFAULT_CALLBACK_TIMEOUT,
-                DEFAULT_TRANSACTION_IDLE_LEASE);
+                DEFAULT_CALLBACK_TIMEOUT);
     }
 
     /**
-     * Creates a gateway session with explicit callback and transaction idle lease timeouts.
+     * Creates a gateway session with an explicit synchronous callback timeout.
      *
      * @param ownerId handle registry bucket owner identifier
      * @param callerContext calling plugin's context
@@ -177,7 +168,6 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
      * @param callbackSender sink for reverse callbacks
      * @param uiTimeout bounded UI-thread wait timeout
      * @param callbackTimeout strict per-call timeout for synchronous non-void Python callbacks
-     * @param transactionIdleLease bounded idle lease timeout for live authoring transactions
      */
     public PythonSdkGatewaySession(
             final String ownerId,
@@ -188,8 +178,7 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             final SharedMemoryArena sharedMemory,
             final CallbackSender callbackSender,
             final Duration uiTimeout,
-            final Duration callbackTimeout,
-            final Duration transactionIdleLease) {
+            final Duration callbackTimeout) {
         this.ownerId = Objects.requireNonNull(ownerId, "ownerId");
         Objects.requireNonNull(callerContext, "callerContext");
         this.handles = Objects.requireNonNull(handles, "handles");
@@ -198,15 +187,11 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         this.callbackSender = Objects.requireNonNull(callbackSender, "callbackSender");
         this.uiTimeout = Objects.requireNonNull(uiTimeout, "uiTimeout");
         this.callbackTimeout = Objects.requireNonNull(callbackTimeout, "callbackTimeout");
-        this.transactionIdleLease = Objects.requireNonNull(transactionIdleLease, "transactionIdleLease");
         if (uiTimeout.isZero() || uiTimeout.isNegative()) {
             throw new IllegalArgumentException("uiTimeout must be positive");
         }
         if (callbackTimeout.isZero() || callbackTimeout.isNegative()) {
             throw new IllegalArgumentException("callbackTimeout must be positive");
-        }
-        if (transactionIdleLease.isZero() || transactionIdleLease.isNegative()) {
-            throw new IllegalArgumentException("transactionIdleLease must be positive");
         }
         final Set<String> callerGranted = new LinkedHashSet<>();
         for (PluginPermission p : callerContext.permissions()) {
@@ -263,10 +248,7 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         final Object[] args = wireArgs == null ? new Object[0] : wireArgs.toArray();
         final Callable<Object> call = () -> dispatcher.invoke(methodId, receiver, args, this);
         final Object raw;
-        final LiveTransaction liveTx = activeTransaction;
-        if (liveTx != null) {
-            raw = liveTx.execute(call, uiTimeout);
-        } else if (dispatcher.requiresUiThread(methodId) && !Boolean.TRUE.equals(activeUiTurn.get())) {
+        if (dispatcher.requiresUiThread(methodId) && !Boolean.TRUE.equals(activeUiTurn.get())) {
             raw = runOnUiThread(receiver, call);
         } else {
             raw = call.call();
@@ -301,10 +283,6 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                 closeable.close();
                 return null;
             };
-            final LiveTransaction liveTx = activeTransaction;
-            if (liveTx != null) {
-                return liveTx.execute(closeCall, uiTimeout);
-            }
             if (requiresUiThreadForClose(receiver) && !Boolean.TRUE.equals(activeUiTurn.get())) {
                 return runOnUiThread(receiver, closeCall);
             }
@@ -326,107 +304,6 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         return sdkType.startsWith(CUBISM_SDK_PACKAGE_PREFIX)
                 || sdkType.startsWith(UI_SDK_PACKAGE_PREFIX)
                 || sdkType.startsWith(MENU_SDK_PACKAGE_PREFIX);
-    }
-
-    /**
-     * Begins a live session-scoped authoring transaction backed by {@link AuthoringTransactionService}.
-     *
-     * @param label non-blank Undo history transaction label
-     * @return acknowledgment map containing the validated transaction label
-     * @throws Exception if permission enforcement fails, a transaction is already active, or
-     *     {@link AuthoringTransactionService} is unavailable
-     */
-    public Object handleTransactionBegin(final String label) throws Exception {
-        Objects.requireNonNull(label, "label");
-        final AuthoringTransactionOptions options = AuthoringTransactionOptions.of(label);
-        requirePermission(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE);
-        final AuthoringTransactionService txService = resolveAuthoringTransactionService();
-        final LiveTransaction tx;
-        synchronized (transactionLock) {
-            if (activeTransaction != null) {
-                throw new IllegalStateException("Nested authoring_transaction blocks are not permitted");
-            }
-            tx = new LiveTransaction(options, txService, transactionIdleLease);
-            activeTransaction = tx;
-        }
-        try {
-            tx.startAndAwait(uiTimeout);
-        } catch (Exception failure) {
-            synchronized (transactionLock) {
-                if (activeTransaction == tx) {
-                    activeTransaction = null;
-                }
-            }
-            throw failure;
-        }
-        return Map.of("label", options.label());
-    }
-
-    /**
-     * Commits the active live session-scoped authoring transaction as one Undo entry.
-     *
-     * @return serialized wire {@link AuthoringTransactionResult}
-     * @throws Exception if no transaction is active, the transaction expired, or commit fails
-     */
-    public Object handleTransactionCommit() throws Exception {
-        final LiveTransaction tx;
-        synchronized (transactionLock) {
-            tx = activeTransaction;
-            if (tx == null) {
-                throw new IllegalStateException("No active authoring transaction to commit");
-            }
-        }
-        try {
-            return toWire(tx.commit(uiTimeout));
-        } finally {
-            synchronized (transactionLock) {
-                if (activeTransaction == tx) {
-                    activeTransaction = null;
-                }
-            }
-        }
-    }
-
-    /**
-     * Aborts and rolls back the active live session-scoped authoring transaction.
-     *
-     * @param reason human-readable abort reason
-     * @return serialized wire {@link AuthoringTransactionResult}, or {@code null} if no transaction was active
-     * @throws Exception if abort coordination fails
-     */
-    public Object handleTransactionAbort(final String reason) throws Exception {
-        final LiveTransaction tx;
-        synchronized (transactionLock) {
-            tx = activeTransaction;
-            if (tx == null) {
-                return null;
-            }
-        }
-        try {
-            return toWire(tx.abort(reason != null ? reason : "Aborted by Python client", uiTimeout));
-        } finally {
-            synchronized (transactionLock) {
-                if (activeTransaction == tx) {
-                    activeTransaction = null;
-                }
-            }
-        }
-    }
-
-    /**
-     * Aborts and rolls back any active live transaction on session teardown or worker disconnect.
-     *
-     * @param reason diagnostic abort reason
-     */
-    public void abortActiveTransactionIfPresent(final String reason) {
-        final LiveTransaction tx;
-        synchronized (transactionLock) {
-            tx = activeTransaction;
-            activeTransaction = null;
-        }
-        if (tx != null) {
-            tx.abortQuietly(reason != null ? reason : "Session closed");
-        }
     }
 
     /**
@@ -1149,196 +1026,6 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                                 "Synchronous Python callback failed: " + failure.getMessage(), failure);
                     }
                 });
-    }
-
-    private final class LiveTransaction {
-        private final AuthoringTransactionOptions options;
-        private final AuthoringTransactionService txService;
-        private final Duration idleLease;
-        private final BlockingQueue<TxCommand> commands = new LinkedBlockingQueue<>();
-        private final CompletableFuture<Void> started = new CompletableFuture<>();
-        private final CompletableFuture<AuthoringTransactionResult<Void>> terminalResult = new CompletableFuture<>();
-        private final AtomicBoolean closed = new AtomicBoolean(false);
-        private volatile String failureReason;
-        private volatile Thread runnerThread;
-
-        private LiveTransaction(
-                final AuthoringTransactionOptions options,
-                final AuthoringTransactionService txService,
-                final Duration idleLease) {
-            this.options = options;
-            this.txService = txService;
-            this.idleLease = idleLease;
-        }
-
-        void startAndAwait(final Duration timeout) throws Exception {
-            final Thread thread = new Thread(this::runLoop, "turboism-python-tx-" + ownerId);
-            thread.setDaemon(true);
-            this.runnerThread = thread;
-            thread.start();
-            try {
-                started.get(timeout.toMillis(), TimeUnit.MILLISECONDS);
-            } catch (ExecutionException exec) {
-                final Throwable cause = exec.getCause();
-                if (cause instanceof Exception ex) {
-                    throw ex;
-                }
-                throw FatalErrors.propagate(cause);
-            } catch (InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
-                abortQuietly("Interrupted while starting authoring transaction");
-                throw interrupted;
-            } catch (TimeoutException timedOut) {
-                abortQuietly("Timed out starting authoring transaction");
-                throw timedOut;
-            }
-        }
-
-        private void runLoop() {
-            try {
-                final AuthoringTransactionResult<Void> result = txService.execute(options, () -> {
-                    activeUiTurn.set(Boolean.TRUE);
-                    try {
-                        started.complete(null);
-                        while (true) {
-                            final TxCommand cmd = commands.poll(idleLease.toMillis(), TimeUnit.MILLISECONDS);
-                            if (cmd == null) {
-                                failureReason = "Authoring transaction idle lease expired after "
-                                        + idleLease.toMillis()
-                                        + "ms and was rolled back";
-                                closed.set(true);
-                                throw new TransactionAbortedException(failureReason);
-                            }
-                            if (cmd instanceof InvokeCommand invoke) {
-                                try {
-                                    invoke.result.complete(invoke.work.call());
-                                } catch (Throwable failure) {
-                                    FatalErrors.rethrowIfFatal(failure);
-                                    invoke.result.completeExceptionally(failure);
-                                }
-                            } else if (cmd instanceof CommitCommand) {
-                                closed.set(true);
-                                return null;
-                            } else if (cmd instanceof AbortCommand abort) {
-                                failureReason = abort.reason;
-                                closed.set(true);
-                                throw new TransactionAbortedException(abort.reason);
-                            }
-                        }
-                    } finally {
-                        activeUiTurn.remove();
-                    }
-                });
-                closed.set(true);
-                if (!started.isDone()) {
-                    final String detail =
-                            result.diagnosticId().orElse(result.outcome().name());
-                    started.completeExceptionally(new IllegalStateException("Authoring transaction could not start ("
-                            + result.outcome().name() + ": " + detail + ")"));
-                }
-                terminalResult.complete(result);
-            } catch (Throwable failure) {
-                FatalErrors.rethrowIfFatal(failure);
-                closed.set(true);
-                failureReason = failure.getMessage() != null
-                        ? failure.getMessage()
-                        : failure.getClass().getSimpleName();
-                started.completeExceptionally(failure);
-                terminalResult.completeExceptionally(failure);
-            } finally {
-                drainPendingInvocations();
-            }
-        }
-
-        Object execute(final Callable<Object> work, final Duration timeout) throws Exception {
-            if (closed.get()) {
-                throw new IllegalStateException(
-                        failureReason != null ? failureReason : "Authoring transaction is no longer active");
-            }
-            final CompletableFuture<Object> result = new CompletableFuture<>();
-            commands.offer(new InvokeCommand(work, result));
-            try {
-                return result.get(timeout.toMillis(), TimeUnit.MILLISECONDS);
-            } catch (ExecutionException exec) {
-                final Throwable cause = exec.getCause();
-                if (cause instanceof Exception ex) {
-                    throw ex;
-                }
-                throw FatalErrors.propagate(cause);
-            } catch (InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
-                throw interrupted;
-            }
-        }
-
-        AuthoringTransactionResult<Void> commit(final Duration timeout) throws Exception {
-            if (closed.get()) {
-                throw new IllegalStateException(
-                        failureReason != null ? failureReason : "Authoring transaction is no longer active");
-            }
-            commands.offer(new CommitCommand());
-            return awaitTerminal(timeout);
-        }
-
-        AuthoringTransactionResult<Void> abort(final String reason, final Duration timeout) throws Exception {
-            if (!closed.get()) {
-                commands.offer(new AbortCommand(reason));
-            }
-            return awaitTerminal(timeout);
-        }
-
-        void abortQuietly(final String reason) {
-            if (!closed.get()) {
-                commands.offer(new AbortCommand(reason));
-            }
-            final Thread t = runnerThread;
-            if (t != null && !terminalResult.isDone()) {
-                try {
-                    terminalResult.get(2, TimeUnit.SECONDS);
-                } catch (Exception ignored) {
-                    t.interrupt();
-                }
-            }
-        }
-
-        private AuthoringTransactionResult<Void> awaitTerminal(final Duration timeout) throws Exception {
-            try {
-                return terminalResult.get(timeout.toMillis(), TimeUnit.MILLISECONDS);
-            } catch (ExecutionException exec) {
-                final Throwable cause = exec.getCause();
-                if (cause instanceof Exception ex) {
-                    throw ex;
-                }
-                throw FatalErrors.propagate(cause);
-            } catch (InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
-                throw interrupted;
-            }
-        }
-
-        private void drainPendingInvocations() {
-            TxCommand cmd;
-            final String msg = failureReason != null ? failureReason : "Authoring transaction closed";
-            while ((cmd = commands.poll()) != null) {
-                if (cmd instanceof InvokeCommand invoke) {
-                    invoke.result.completeExceptionally(new IllegalStateException(msg));
-                }
-            }
-        }
-    }
-
-    private sealed interface TxCommand permits InvokeCommand, CommitCommand, AbortCommand {}
-
-    private record InvokeCommand(Callable<Object> work, CompletableFuture<Object> result) implements TxCommand {}
-
-    private record CommitCommand() implements TxCommand {}
-
-    private record AbortCommand(String reason) implements TxCommand {}
-
-    private static final class TransactionAbortedException extends Exception {
-        private TransactionAbortedException(final String message) {
-            super(message);
-        }
     }
 
     private static List<Class<?>> collectPublicSdkTypes(final Class<?> concreteClass) {

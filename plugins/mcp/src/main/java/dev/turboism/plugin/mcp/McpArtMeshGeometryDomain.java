@@ -217,7 +217,7 @@ final class McpArtMeshGeometryDomain {
                         applyDeclarativeDefinition(),
                         McpOperationEffect.UNDOABLE_WRITE,
                         McpExecutionAffinity.UI_THREAD,
-                        true,
+                        false,
                         McpVersionSupport.exact(
                                 "cubism.editor-model.objects.write",
                                 versions,

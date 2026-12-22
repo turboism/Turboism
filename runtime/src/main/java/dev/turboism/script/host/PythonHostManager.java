@@ -253,7 +253,6 @@ public final class PythonHostManager implements AutoCloseable {
         sessionsByOwner.put(ownerId, gatewaySession);
         sessionsByContextHandle.put(ctxHandle, gatewaySession);
         executionScope.register(() -> {
-            gatewaySession.abortActiveTransactionIfPresent("Python script execution closed");
             sessionsByOwner.remove(ownerId);
             sessionsByContextHandle.remove(ctxHandle);
         });
@@ -331,7 +330,6 @@ public final class PythonHostManager implements AutoCloseable {
         sessionsByOwner.put(ownerId, gatewaySession);
         sessionsByContextHandle.put(ctxHandle, gatewaySession);
         pluginScope.register(() -> {
-            gatewaySession.abortActiveTransactionIfPresent("Python plugin session closed");
             sessionsByOwner.remove(ownerId);
             sessionsByContextHandle.remove(ctxHandle);
         });
@@ -799,12 +797,7 @@ public final class PythonHostManager implements AutoCloseable {
             }
             return;
         }
-        if ("INV".equals(type)
-                || "OVL".equals(type)
-                || "TXB".equals(type)
-                || "TX_BEGIN".equals(type)
-                || "TX_COMMIT".equals(type)
-                || "TX_ABORT".equals(type)) {
+        if ("INV".equals(type) || "OVL".equals(type) || "TXB".equals(type)) {
             final long reqId = ((Number) frame.get("id")).longValue();
             try {
                 callPool.execute(() -> dispatchRpcCall(worker, type, reqId, frame));
@@ -859,14 +852,6 @@ public final class PythonHostManager implements AutoCloseable {
                 final Long handleId = frame.get("h") instanceof Number n ? n.longValue() : null;
                 final List<?> args = frame.get("a") instanceof List<?> l ? l : List.of();
                 wireResult = session.handleOverload(owner, member, handleId, args);
-            } else if ("TX_BEGIN".equals(type)) {
-                final String label = String.valueOf(frame.get("label"));
-                wireResult = session.handleTransactionBegin(label);
-            } else if ("TX_COMMIT".equals(type)) {
-                wireResult = session.handleTransactionCommit();
-            } else if ("TX_ABORT".equals(type)) {
-                final String reason = frame.get("reason") != null ? String.valueOf(frame.get("reason")) : "";
-                wireResult = session.handleTransactionAbort(reason);
             } else {
                 final String label = String.valueOf(frame.get("label"));
                 final List<?> ops = frame.get("ops") instanceof List<?> l ? l : List.of();
@@ -964,9 +949,6 @@ public final class PythonHostManager implements AutoCloseable {
                         .completeExceptionally(
                                 new IOException("Companion Python worker process exited during synchronous callback."));
             }
-        }
-        for (PythonSdkGatewaySession session : sessionsByOwner.values()) {
-            session.abortActiveTransactionIfPresent("Companion Python worker process disconnected");
         }
         for (Map.Entry<Long, CompletableFuture<Void>> entry : pendingLifecycleCalls.entrySet()) {
             if (pendingLifecycleCalls.remove(entry.getKey(), entry.getValue())) {
@@ -1094,9 +1076,6 @@ public final class PythonHostManager implements AutoCloseable {
             pending.future.completeExceptionally(new IOException("Python script host closed."));
         }
         pendingCallbacks.clear();
-        for (PythonSdkGatewaySession session : sessionsByOwner.values()) {
-            session.abortActiveTransactionIfPresent("Python script host closed");
-        }
         SharedMemoryArena.sweepStaleFiles(configuration.pythonWorkspaceRoot());
         callPool.shutdownNow();
         writerLane.shutdownNow();

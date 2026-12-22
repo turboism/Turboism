@@ -82,7 +82,7 @@ final class McpSkinningDomain {
                         definition(true),
                         McpOperationEffect.UNDOABLE_WRITE,
                         McpExecutionAffinity.UI_THREAD,
-                        true,
+                        false,
                         execution,
                         this::apply)));
     }

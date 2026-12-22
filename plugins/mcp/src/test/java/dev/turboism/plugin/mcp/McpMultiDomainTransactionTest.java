@@ -40,6 +40,11 @@ final class McpMultiDomainTransactionTest {
     private static final Set<String> ELIGIBLE_AFFINITIES = Set.of("UI_THREAD", "DIRECT");
     private static final Set<String> INELIGIBLE_EFFECTS =
             Set.of("EXTERNAL_SIDE_EFFECT", "HISTORY_CONTROL", "TRANSACTION_CONTROL");
+    private static final Set<String> NON_JOINING_WRITE_TOOLS = Set.of(
+            McpArtMeshGeometryDomain.APPLY_DECLARATIVE,
+            McpMaskDomain.IMPORT_PSD,
+            McpModelTemplateDomain.APPLY,
+            McpSkinningDomain.APPLY);
 
     @TempDir
     Path temporaryDirectory;
@@ -82,11 +87,18 @@ final class McpMultiDomainTransactionTest {
                 final boolean eligible = Boolean.TRUE.equals(operation.get("transactionEligible"));
                 byName.put(name, operation);
 
-                if (INELIGIBLE_EFFECTS.contains(effect) || "COMPLETION_STAGE".equals(affinity)) {
+                if (INELIGIBLE_EFFECTS.contains(effect)
+                        || "COMPLETION_STAGE".equals(affinity)
+                        || NON_JOINING_WRITE_TOOLS.contains(name)) {
                     assertFalse(
                             eligible,
-                            "Non-transactional tool must remain transactionEligible=false: " + name + " (" + effect
-                                    + "/" + affinity + ")");
+                            "Non-transactional or non-joining tool must remain transactionEligible=false: "
+                                    + name
+                                    + " ("
+                                    + effect
+                                    + "/"
+                                    + affinity
+                                    + ")");
                     ineligibleCount++;
                 } else if (ELIGIBLE_EFFECTS.contains(effect) && "UI_THREAD".equals(affinity)) {
                     assertTrue(eligible, "UI_THREAD " + effect + " tool must be transaction-eligible: " + name);

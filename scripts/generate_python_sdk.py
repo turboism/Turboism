@@ -991,7 +991,6 @@ def render_module_files(
             [
                 "from turboism._runtime import (",
                 "    DeferredAuthoringTransaction,",
-                "    LiveAuthoringTransaction,",
                 "    SharedArrayView,",
                 "    active_context,",
                 "    authoring_transaction,",
@@ -1004,7 +1003,6 @@ def render_module_files(
             [
                 "from turboism._runtime import (",
                 "    DeferredAuthoringTransaction as DeferredAuthoringTransaction,",
-                "    LiveAuthoringTransaction as LiveAuthoringTransaction,",
                 "    SharedArrayView as SharedArrayView,",
                 "    active_context as active_context,",
                 "    authoring_transaction as authoring_transaction,",
