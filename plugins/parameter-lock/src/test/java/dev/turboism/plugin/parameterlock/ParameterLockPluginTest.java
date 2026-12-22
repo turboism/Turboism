@@ -273,15 +273,122 @@ class ParameterLockPluginTest {
     }
 
     @Test
-    void temporaryProtectionBeforeLoadCompletes() {
-        final FakeModel modelC = new FakeModel("guid-model-c", List.of("PARAM_C"));
+    void unlockedParametersAreNotFrozenWhileLoadIsInFlight() throws Exception {
+        final FakeModel modelC = new FakeModel("guid-model-c", List.of("PARAM_C", "PARAM_LOCKED"));
         final FakeParameter paramC = modelC.findParam("PARAM_C");
+        final FakeParameter paramLocked = modelC.findParam("PARAM_LOCKED");
         paramC.setValue(3.14f);
+        paramLocked.setValue(1.25f);
+
+        final StoragePath path = ParameterLockStorage.storagePathFor("guid-model-c");
+        context.storage.seed(
+                path,
+                Json.stringify(ParameterLockData.of("guid-model-c", Set.of("PARAM_LOCKED"))
+                        .toMap()));
+        final CompletableFuture<Void> gate = new CompletableFuture<>();
+        context.storage.setReadGate(gate);
 
         context.activeModel = modelC;
-        // Notice: we do NOT sleep or wait for load here!
-        // While load is not completed, beforeSetParameterValue must temporarily return getValue() (3.14f)
-        assertEquals(3.14f, plugin.beforeSetParameterValue(paramC, 9.99f));
+        // While load is still in flight, unlocked parameters must NOT be frozen.
+        assertEquals(9.99f, plugin.beforeSetParameterValue(paramC, 9.99f));
+
+        // Once the preload finishes, persisted locked parameters are enforced.
+        gate.complete(null);
+        awaitCondition(() -> plugin.lockState().hasLoaded("guid-model-c"));
+        assertEquals(1.25f, plugin.beforeSetParameterValue(paramLocked, 4.5f));
+        assertEquals(9.99f, plugin.beforeSetParameterValue(paramC, 9.99f));
+    }
+
+    @Test
+    void preloadOnModelOpenProtectsLockedParameterBeforeReturning() {
+        final FakeModel modelD = new FakeModel("guid-model-d", List.of("PARAM_LOCKED", "PARAM_FREE"));
+        final FakeParameter locked = modelD.findParam("PARAM_LOCKED");
+        final FakeParameter free = modelD.findParam("PARAM_FREE");
+        locked.setValue(2.0f);
+        free.setValue(0.5f);
+
+        final StoragePath path = ParameterLockStorage.storagePathFor("guid-model-d");
+        context.storage.seed(
+                path,
+                Json.stringify(ParameterLockData.of("guid-model-d", Set.of("PARAM_LOCKED"))
+                        .toMap()));
+
+        context.activeModel = modelD;
+        plugin.onModelOpened(null);
+
+        // Bounded preload runs before onModelOpened returns (off-EDT), so locked parameter is already protected.
+        assertTrue(plugin.lockState().hasLoaded("guid-model-d"));
+        assertEquals(2.0f, plugin.beforeSetParameterValue(locked, 8.0f));
+        assertEquals(8.0f, plugin.beforeSetParameterValue(free, 8.0f));
+        assertEquals(
+                "row.action.unlock_parameter",
+                ((FakePaletteEntry) locked.ui().parameterPaletteEntry().orElseThrow()).currentAction.tooltip());
+        final java.util.Properties bundle = new java.util.Properties();
+        try (var stream =
+                ParameterLockPlugin.class.getResourceAsStream("/META-INF/turboism/i18n/messages.properties")) {
+            assertNotNull(stream);
+            bundle.load(new java.io.InputStreamReader(stream, java.nio.charset.StandardCharsets.UTF_8));
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+        assertTrue(
+                bundle.getProperty("row.action.unlock_parameter", "")
+                        .toLowerCase(java.util.Locale.ROOT)
+                        .contains("workspace-local"),
+                "locked parameter tooltip in messages.properties must clearly indicate workspace-local scope");
+    }
+
+    @Test
+    void saveAsCopiesWithSameModelGuidHaveIndependentLockScopes() throws Exception {
+        final String sharedGuid = "shared-model-guid";
+        final FakeModel model = new FakeModel(sharedGuid, List.of("PARAM_X", "PARAM_Y"));
+        final java.nio.file.Path fileA = java.nio.file.Path.of("models/character_v1.cmo3");
+        final java.nio.file.Path fileB = java.nio.file.Path.of("models/character_v2.cmo3");
+        final DocumentSnapshot docA = new DocumentSnapshot(
+                "doc-shared",
+                "character_v1.cmo3",
+                "character_v1.cmo3",
+                Optional.of(fileA),
+                Optional.empty(),
+                dev.turboism.sdk.cubism.DocumentKind.MODEL,
+                Optional.of("content-shared"),
+                Optional.empty());
+        final DocumentSnapshot docB = new DocumentSnapshot(
+                "doc-shared",
+                "character_v2.cmo3",
+                "character_v2.cmo3",
+                Optional.of(fileB),
+                Optional.empty(),
+                dev.turboism.sdk.cubism.DocumentKind.MODEL,
+                Optional.of("content-shared"),
+                Optional.empty());
+
+        final String scopeA = ParameterLockStorage.scopeKeyFor(docA, sharedGuid);
+        final String scopeB = ParameterLockStorage.scopeKeyFor(docB, sharedGuid);
+        assertNotEquals(scopeA, scopeB);
+
+        // Open v1 and lock PARAM_X.
+        context.activeModel = model;
+        context.activeDocumentSnapshot = docA;
+        plugin.onModelOpened(null);
+        awaitCondition(() -> plugin.lockState().hasLoaded(scopeA));
+        plugin.handleParameterClick(model, "PARAM_X");
+        assertTrue(plugin.isParameterLocked(scopeA, "PARAM_X"));
+
+        // Save As to v2 (same modelGuid, different filePath) -> PARAM_X must NOT be locked in v2.
+        context.activeDocumentSnapshot = docB;
+        plugin.checkActivationOnce();
+        awaitCondition(() -> plugin.lockState().hasLoaded(scopeB));
+        assertFalse(plugin.isParameterLocked(scopeB, "PARAM_X"));
+        assertFalse(((FakePaletteEntry)
+                        model.findParam("PARAM_X").ui().parameterPaletteEntry().orElseThrow())
+                .currentAction.editingDisabled());
+
+        // Lock PARAM_Y in v2 -> v1's lock set remains untouched.
+        plugin.handleParameterClick(model, "PARAM_Y");
+        assertTrue(plugin.isParameterLocked(scopeB, "PARAM_Y"));
+        assertTrue(plugin.isParameterLocked(scopeA, "PARAM_X"));
+        assertFalse(plugin.isParameterLocked(scopeA, "PARAM_Y"));
     }
 
     @Test

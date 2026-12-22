@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.warpdeform;
 
+import dev.turboism.adapter.cubism.optimization.ExternalMutationVersion;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
@@ -137,6 +138,7 @@ public final class EditSubtreeBridge implements AutoCloseable {
     private final AtomicBoolean active = new AtomicBoolean();
     private final Map<String, Object> publishedSlots;
     private Properties installedProperties;
+    private boolean mutationVersionAcquired;
 
     private final LongAdder warpReinitPosReused = new LongAdder();
     private final LongAdder rotScratchReused = new LongAdder();
@@ -238,7 +240,16 @@ public final class EditSubtreeBridge implements AutoCloseable {
             throw new IllegalStateException(ALREADY_INSTALLED_MESSAGE);
         }
         installedProperties = WarpDeformSlotPublication.publish(publishedSlots, SLOT_PREFIX);
-        activate();
+        boolean activated = false;
+        try {
+            activate();
+            activated = true;
+        } finally {
+            if (!activated) {
+                WarpDeformSlotPublication.withdraw(installedProperties, publishedSlots);
+                installedProperties = null;
+            }
+        }
     }
 
     @Override
@@ -305,15 +316,23 @@ public final class EditSubtreeBridge implements AutoCloseable {
         return publishedSlots;
     }
 
-    void activate() {
+    synchronized void activate() {
+        if (!mutationVersionAcquired) {
+            ExternalMutationVersion.acquire();
+            mutationVersionAcquired = true;
+        }
         refreshPreferenceEnabled();
         active.set(true);
         LIVE_BRIDGES.add(this);
     }
 
-    void deactivate() {
+    synchronized void deactivate() {
         LIVE_BRIDGES.remove(this);
         active.set(false);
+        if (mutationVersionAcquired) {
+            mutationVersionAcquired = false;
+            ExternalMutationVersion.release();
+        }
     }
 
     void clearCaches() {

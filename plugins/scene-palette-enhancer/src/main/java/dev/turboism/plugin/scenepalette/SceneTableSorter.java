@@ -4,160 +4,50 @@ import dev.turboism.sdk.ui.table.SceneTableService;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
-import java.util.function.Consumer;
 
-/** Plugin-owned Scene palette sorting policy ported from the legacy enhancer. */
+/**
+ * Plugin-owned Scene palette temporary sorting policy.
+ *
+ * <p>Column sorting is strictly a view-only overlay on the Scene palette table. Clearing the
+ * active sort column restores the authoritative Cubism document order and re-enables manual
+ * drag-and-drop reordering, which commits directly to the document.</p>
+ */
 final class SceneTableSorter implements AutoCloseable {
 
     private final SceneTableService service;
-    private final ManualOrderStore store;
-    private final Consumer<String> debug;
     private final Map<String, String> baseHeaders = new HashMap<>();
     private SceneTableService.TableSnapshot snapshot;
-    private List<String> manualOrder = List.of();
-    private String scopeId = "";
-    private long scopeGeneration;
-    private long manualGeneration;
-    private boolean loadPending;
-    private boolean persistenceBlocked;
     private boolean closed;
     private String sortColumn;
     private boolean ascending;
+    private boolean temporaryOrderActive;
 
     SceneTableSorter(final SceneTableService service) {
-        this(service, ManualOrderStore.unavailable(), ignored -> {});
-    }
-
-    SceneTableSorter(
-            final SceneTableService service,
-            final ManualOrderStore store,
-            final dev.turboism.sdk.plugin.PluginLogger logger) {
-        this(service, store, logger::info);
-    }
-
-    private SceneTableSorter(
-            final SceneTableService service, final ManualOrderStore store, final Consumer<String> debug) {
         this.service = Objects.requireNonNull(service, "service");
-        this.store = Objects.requireNonNull(store, "store");
-        this.debug = Objects.requireNonNull(debug, "debug");
     }
 
     synchronized void onSnapshot(final SceneTableService.TableSnapshot next) {
         if (closed) return;
         snapshot = Objects.requireNonNull(next, "next");
         next.columns().forEach(column -> baseHeaders.put(column.id(), stripMarker(column.label())));
-        final List<String> liveOrder = itemIds(next);
-        if (!Objects.equals(scopeId, next.scopeId())) {
-            scopeId = next.scopeId();
-            manualOrder = liveOrder;
-            final long generation = ++scopeGeneration;
-            final long orderGeneration = manualGeneration;
-            persistenceBlocked = false;
-            loadPending = !scopeId.isBlank();
-            apply();
-            if (loadPending) {
-                load(scopeId, generation, orderGeneration);
-            }
-            return;
-        }
-        final List<String> merged = merge(manualOrder, liveOrder);
-        if (!merged.equals(manualOrder)) {
-            manualOrder = merged;
-            if (sortColumn == null && !loadPending) {
-                persistManualOrder();
-            }
-        }
         apply();
-    }
-
-    private void load(final String requestedScope, final long generation, final long orderGeneration) {
-        try {
-            store.load(requestedScope).handle((loaded, failure) -> {
-                acceptLoad(requestedScope, generation, orderGeneration, loaded, failure);
-                return null;
-            });
-        } catch (RuntimeException failure) {
-            acceptLoad(requestedScope, generation, orderGeneration, null, failure);
-        }
-    }
-
-    private synchronized void acceptLoad(
-            final String requestedScope,
-            final long generation,
-            final long orderGeneration,
-            final ManualOrderStore.LoadResult loaded,
-            final Throwable failure) {
-        if (closed || generation != scopeGeneration || !Objects.equals(requestedScope, scopeId)) return;
-        loadPending = false;
-        if (failure != null || loaded == null) {
-            persistenceBlocked = true;
-            debug.accept("Scene manual order load failed; keeping the current order.");
-            return;
-        }
-        if (loaded.status() == ManualOrderStore.LoadStatus.UNUSABLE) {
-            persistenceBlocked = true;
-            debug.accept("Scene manual order is unusable; keeping the current order.");
-            return;
-        }
-        persistenceBlocked = false;
-        if (orderGeneration != manualGeneration) {
-            persistManualOrder();
-            return;
-        }
-        switch (loaded.status()) {
-            case CURRENT, LEGACY -> {
-                manualOrder = merge(loaded.itemIds(), itemIds(snapshot));
-                if (loaded.status() == ManualOrderStore.LoadStatus.LEGACY) {
-                    persistManualOrder();
-                }
-            }
-            case MISSING -> {}
-        }
-        apply();
-    }
-
-    private static List<String> itemIds(final SceneTableService.TableSnapshot value) {
-        return value == null
-                ? List.of()
-                : value.items().stream().map(SceneTableService.Item::id).toList();
-    }
-
-    private static List<String> merge(final List<String> stored, final List<String> live) {
-        final Set<String> liveIds = new HashSet<>(live);
-        final Set<String> merged = new LinkedHashSet<>();
-        stored.stream().filter(liveIds::contains).forEach(merged::add);
-        merged.addAll(live);
-        return List.copyOf(merged);
-    }
-
-    private void persistManualOrder() {
-        if (scopeId.isBlank() || loadPending || persistenceBlocked) return;
-        try {
-            store.save(scopeId, manualOrder).exceptionally(failure -> {
-                debug.accept("Scene manual order save failed.");
-                return null;
-            });
-        } catch (RuntimeException failure) {
-            debug.accept("Scene manual order save failed.");
-        }
     }
 
     synchronized void onItemOrderChanged(final SceneTableService.ItemOrderChanged changed) {
-        if (closed
-                || !Objects.equals(SceneTableService.SCENE_TABLE_ID, changed.tableId())
-                || !Objects.equals(scopeId, changed.scopeId())) {
+        // Authoritative scene order is owned by the Cubism animation document; no sidecar store is written.
+        if (closed || !Objects.equals(SceneTableService.SCENE_TABLE_ID, changed.tableId())) {
             return;
         }
-        manualOrder = merge(changed.itemIds(), itemIds(snapshot));
-        manualGeneration++;
-        persistManualOrder();
+        if (sortColumn != null || temporaryOrderActive) {
+            sortColumn = null;
+            ascending = false;
+            temporaryOrderActive = false;
+            applyHeadersAndReordering();
+        }
     }
 
     synchronized void onHeaderClick(final SceneTableService.HeaderClick click) {
@@ -172,10 +62,33 @@ final class SceneTableSorter implements AutoCloseable {
             ascending = false;
         }
         apply();
-        if (sortColumn == null && !loadPending) persistManualOrder();
     }
 
     private void apply() {
+        final SceneTableService.TableSnapshot current = snapshot;
+        if (closed || current == null) {
+            return;
+        }
+        applyHeadersAndReordering();
+        if (sortColumn == null) {
+            if (temporaryOrderActive) {
+                temporaryOrderActive = false;
+                service.setItemOrder(current.tableId(), List.of());
+            }
+            return;
+        }
+        final List<SceneTableService.Item> sorted = new ArrayList<>(current.items());
+        final int direction = ascending ? 1 : -1;
+        sorted.sort((left, right) -> direction
+                * compareNatural(
+                        left.cells().getOrDefault(sortColumn, ""), right.cells().getOrDefault(sortColumn, "")));
+        temporaryOrderActive = true;
+        service.setItemOrder(
+                current.tableId(),
+                sorted.stream().map(SceneTableService.Item::id).toList());
+    }
+
+    private void applyHeadersAndReordering() {
         final SceneTableService.TableSnapshot current = snapshot;
         if (closed || current == null) {
             return;
@@ -186,18 +99,6 @@ final class SceneTableSorter implements AutoCloseable {
                         current.tableId(),
                         column.id(),
                         baseHeaders.getOrDefault(column.id(), stripMarker(column.label())) + marker(column.id())));
-        if (sortColumn == null) {
-            service.setItemOrder(current.tableId(), manualOrder);
-            return;
-        }
-        final List<SceneTableService.Item> sorted = new ArrayList<>(current.items());
-        final int direction = ascending ? 1 : -1;
-        sorted.sort((left, right) -> direction
-                * compareNatural(
-                        left.cells().getOrDefault(sortColumn, ""), right.cells().getOrDefault(sortColumn, "")));
-        service.setItemOrder(
-                current.tableId(),
-                sorted.stream().map(SceneTableService.Item::id).toList());
     }
 
     private String marker(final String columnId) {
@@ -252,14 +153,11 @@ final class SceneTableSorter implements AutoCloseable {
     public synchronized void close() {
         if (closed) return;
         closed = true;
-        scopeGeneration++;
-        loadPending = false;
         final String tableId = snapshot == null ? SceneTableService.SCENE_TABLE_ID : snapshot.tableId();
         baseHeaders.forEach((columnId, base) -> service.setHeader(tableId, columnId, stripMarker(base)));
         service.setManualReordering(tableId, false);
+        service.setItemOrder(tableId, List.of());
         snapshot = null;
-        scopeId = "";
-        manualOrder = List.of();
         sortColumn = null;
         ascending = false;
         baseHeaders.clear();

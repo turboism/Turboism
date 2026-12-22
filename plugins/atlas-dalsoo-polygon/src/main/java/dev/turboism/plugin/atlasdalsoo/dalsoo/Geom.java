@@ -94,12 +94,19 @@ final class Geom {
      * Port of upstream {@code insidePolygon}.
      */
     static boolean insidePolygon(final double[] p, final double[][] poly) {
+        return insidePolygon(p, poly, new double[poly.length]);
+    }
+
+    /**
+     * Strict point-in-polygon test using caller-owned {@code crossings} scratch
+     * (length at least {@code poly.length}). Preserves exact IEEE-754 operation order.
+     */
+    static boolean insidePolygon(final double[] p, final double[][] poly, final double[] crossings) {
         final int len = poly.length;
         // Only crossing X coordinates are needed. Avoid allocating a shifted
         // ring and a two-element array for every vertex/crossing during scoring.
         // Preserve the original operation order, including edge and underflow
         // behavior; a conventional ray-cast replacement is not equivalent here.
-        final double[] crossings = new double[len];
         int num = 0;
         for (int i = 0; i < len; i++) {
             final double[] a = poly[i];
@@ -108,6 +115,45 @@ final class Geom {
             final double ay = a[1] - p[1];
             final double bx = b[0] - p[0];
             final double by = b[1] - p[1];
+            if (ax * by - ay * bx == 0 && ax * bx + ay * by <= 0) {
+                return true; // on an edge or vertex
+            }
+            if ((ay < 0 && by >= 0) || (ay >= 0 && by < 0)) {
+                crossings[num++] = ax - ay * (bx - ax) / (by - ay);
+            }
+        }
+        if (num < 2) {
+            return false;
+        }
+        boolean inside = true;
+        for (int i = 0; i < num - 1; i++) {
+            for (int j = i + 1; j < num; j++) {
+                if (crossings[i] * crossings[j] < 0) {
+                    inside = !inside;
+                }
+            }
+        }
+        return inside;
+    }
+
+    /**
+     * Primitive-array overload of {@link #insidePolygon(double[], double[][], double[])}
+     * with identical IEEE-754 operation order.
+     */
+    static boolean insidePolygon(
+            final double px,
+            final double py,
+            final double[] xs,
+            final double[] ys,
+            final int len,
+            final double[] crossings) {
+        int num = 0;
+        for (int i = 0; i < len; i++) {
+            final int next = i + 1 == len ? 0 : i + 1;
+            final double ax = xs[i] - px;
+            final double ay = ys[i] - py;
+            final double bx = xs[next] - px;
+            final double by = ys[next] - py;
             if (ax * by - ay * bx == 0 && ax * bx + ay * by <= 0) {
                 return true; // on an edge or vertex
             }
@@ -299,6 +345,13 @@ final class Geom {
 
     /** Bounding box {@code [minX, minY, maxX, maxY]} of a ring. */
     static double[] boundingBox(final double[][] ring) {
+        final double[] out = new double[4];
+        boundingBoxInto(ring, out);
+        return out;
+    }
+
+    /** Writes bounding box {@code [minX, minY, maxX, maxY]} of a ring into {@code out}. */
+    static void boundingBoxInto(final double[][] ring, final double[] out) {
         double minX = Double.MAX_VALUE, minY = Double.MAX_VALUE;
         double maxX = -Double.MAX_VALUE, maxY = -Double.MAX_VALUE;
         for (final double[] p : ring) {
@@ -307,7 +360,10 @@ final class Geom {
             if (p[1] < minY) minY = p[1];
             if (p[1] > maxY) maxY = p[1];
         }
-        return new double[] {minX, minY, maxX, maxY};
+        out[0] = minX;
+        out[1] = minY;
+        out[2] = maxX;
+        out[3] = maxY;
     }
 
     /**
@@ -387,11 +443,19 @@ final class Geom {
     }
 
     static double[] centroid(final double[][] ring) {
+        final double[] out = new double[2];
+        centroidInto(ring, out);
+        return out;
+    }
+
+    /** Writes centroid {@code [cx, cy]} of a ring into {@code out}. */
+    static void centroidInto(final double[][] ring, final double[] out) {
         double sx = 0, sy = 0;
         for (final double[] p : ring) {
             sx += p[0];
             sy += p[1];
         }
-        return new double[] {sx / ring.length, sy / ring.length};
+        out[0] = sx / ring.length;
+        out[1] = sy / ring.length;
     }
 }
