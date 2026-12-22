@@ -69,6 +69,9 @@ import java.util.function.Consumer;
  */
 public final class PythonHostManager implements AutoCloseable {
 
+    /** Wire protocol version required for host-worker handshake compatibility. */
+    public static final int PROTOCOL_VERSION = 2;
+
     private static final String BUNDLED_SDK_INDEX = "/META-INF/turboism/python/sdk-files.txt";
     private static final String BUNDLED_SDK_PREFIX = "/META-INF/turboism/python/";
     private static final String ENV_AUTH_TOKEN = "TURBOISM_PYTHON_AUTH_TOKEN";
@@ -556,11 +559,7 @@ public final class PythonHostManager implements AutoCloseable {
             final OutputStream out = new BufferedOutputStream(new FullDuplexChannelOutputStream(channel));
 
             final Object helloRaw = readHandshakeWithTimeout(in, configuration.startupTimeout());
-            if (!(helloRaw instanceof Map<?, ?> hello)
-                    || !"HELLO".equals(hello.get("t"))
-                    || !constantTimeTokenEquals(authToken, hello.get("tok"))) {
-                throw new IOException("Python worker failed cryptographic handshake verification");
-            }
+            validateHelloHandshake(helloRaw, authToken);
 
             final WorkerSession session = new WorkerSession(
                     genId,
@@ -618,6 +617,21 @@ public final class PythonHostManager implements AutoCloseable {
             throw new IOException("Interrupted waiting for Python worker HELLO handshake", interrupted);
         } catch (Exception failure) {
             throw new IOException("Timed out waiting for Python worker HELLO handshake", failure);
+        }
+    }
+
+    static void validateHelloHandshake(final Object helloRaw, final String expectedToken) throws IOException {
+        if (!(helloRaw instanceof Map<?, ?> hello)
+                || !"HELLO".equals(hello.get("t"))
+                || !constantTimeTokenEquals(expectedToken, hello.get("tok"))) {
+            throw new IOException("Python worker failed cryptographic handshake verification");
+        }
+        final Object rawVersion = hello.get("v");
+        if (!(rawVersion instanceof Number versionNum) || versionNum.intValue() != PROTOCOL_VERSION) {
+            throw new IOException("Incompatible Python bridge protocol version: expected "
+                    + PROTOCOL_VERSION
+                    + ", got "
+                    + rawVersion);
         }
     }
 
@@ -808,7 +822,7 @@ public final class PythonHostManager implements AutoCloseable {
             }
             return;
         }
-        if ("INV".equals(type) || "OVL".equals(type) || "TXB".equals(type)) {
+        if ("INV".equals(type) || "OVL".equals(type) || "TXB".equals(type) || "FUT_CANCEL".equals(type)) {
             final long reqId = ((Number) frame.get("id")).longValue();
             try {
                 callPool.execute(() -> dispatchRpcCall(worker, type, reqId, frame));
@@ -863,6 +877,9 @@ public final class PythonHostManager implements AutoCloseable {
                 final Long handleId = frame.get("h") instanceof Number n ? n.longValue() : null;
                 final List<?> args = frame.get("a") instanceof List<?> l ? l : List.of();
                 wireResult = session.handleOverload(owner, member, handleId, args);
+            } else if ("FUT_CANCEL".equals(type)) {
+                final long futureHandleId = ((Number) frame.get("h")).longValue();
+                wireResult = session.handleFutureCancel(futureHandleId);
             } else {
                 final String label = String.valueOf(frame.get("label"));
                 final List<?> ops = frame.get("ops") instanceof List<?> l ? l : List.of();
@@ -1177,6 +1194,15 @@ public final class PythonHostManager implements AutoCloseable {
                     throws Exception {
                 return worker.sendSyncCallback(callbackId, ownerId, rootContextHandleId, wireArgs, timeout);
             }
+
+            @Override
+            public void sendFutureCompleted(
+                    final long futureHandleId,
+                    final boolean ok,
+                    final Object wireValue,
+                    final Map<String, Object> wireError) {
+                worker.sendFutureCompleted(futureHandleId, ok, wireValue, wireError);
+            }
         };
     }
 
@@ -1301,6 +1327,42 @@ public final class PythonHostManager implements AutoCloseable {
         void sendFrame(final Map<String, Object> frame) throws IOException {
             synchronized (writeMonitor) {
                 MessagePackCodec.writeFrame(out, frame);
+            }
+        }
+
+        void sendFutureCompleted(
+                final long futureHandleId,
+                final boolean ok,
+                final Object wireValue,
+                final Map<String, Object> wireError) {
+            if (!isAlive()) {
+                return;
+            }
+            try {
+                writerLane.execute(() -> {
+                    final Map<String, Object> frame = new LinkedHashMap<>(6);
+                    frame.put("t", "FUT_DONE");
+                    frame.put("h", futureHandleId);
+                    frame.put("ok", ok);
+                    if (ok) {
+                        frame.put("v", wireValue);
+                    } else {
+                        frame.put("err", wireError != null ? wireError : Map.of());
+                    }
+                    try {
+                        sendFrame(frame);
+                    } catch (IOException sendFailure) {
+                        if (!closed.get() && !closing.get()) {
+                            diagnostics.accept("PYTHON_FUTURE_DONE_SEND_FAILED: handle=" + futureHandleId + " "
+                                    + safeMessage(sendFailure));
+                        }
+                    }
+                });
+            } catch (RejectedExecutionException saturated) {
+                if (!closed.get() && !closing.get()) {
+                    diagnostics.accept(
+                            "PYTHON_FUTURE_DONE_DROPPED: handle=" + futureHandleId + " writer queue saturated");
+                }
             }
         }
 
