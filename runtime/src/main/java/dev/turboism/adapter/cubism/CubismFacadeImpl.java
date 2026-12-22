@@ -111,6 +111,7 @@ public final class CubismFacadeImpl implements CubismFacade {
         return new dev.turboism.sdk.cubism.deformpath.DeformPathService() {
             private static final String INSPECT_OP = "deformPaths.inspect";
             private static final String CREATE_OP = "deformPaths.create";
+            private static final String UPDATE_OP = "deformPaths.updatePoints";
             private static final String REMOVE_OP = "deformPaths.remove";
 
             @Override
@@ -124,12 +125,32 @@ public final class CubismFacadeImpl implements CubismFacade {
             }
 
             @Override
+            public Inspection inspect(
+                    final java.util.Optional<String> artMeshId, final java.util.Optional<String> formGuid) {
+                requireModelRead(INSPECT_OP);
+                if (!source.isHostPresent()) {
+                    return dev.turboism.sdk.cubism.deformpath.DeformPathService.unavailable()
+                            .inspect(artMeshId, formGuid);
+                }
+                return dev.turboism.adapter.cubism.editor.NativeDeformPathBridge.inspect(artMeshId, formGuid);
+            }
+
+            @Override
             public CreatedCurve create(final CreateRequest request) {
                 requireModelRead(CREATE_OP);
                 requireModelWrite(CREATE_OP);
                 permissionGate.require(EDIT_PERMISSION, CREATE_OP);
                 if (!source.isHostPresent()) throw new UnsupportedOperationException(CREATE_OP);
                 return dev.turboism.adapter.cubism.editor.NativeDeformPathBridge.create(request);
+            }
+
+            @Override
+            public UpdatedCurve updatePoints(final UpdatePointsRequest request) {
+                requireModelRead(UPDATE_OP);
+                requireModelWrite(UPDATE_OP);
+                permissionGate.require(EDIT_PERMISSION, UPDATE_OP);
+                if (!source.isHostPresent()) throw new UnsupportedOperationException(UPDATE_OP);
+                return dev.turboism.adapter.cubism.editor.NativeDeformPathBridge.updatePoints(request);
             }
 
             @Override

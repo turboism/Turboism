@@ -99,6 +99,87 @@ final class McpDeformPathDomainTest {
         assertEquals(Optional.of("curve-new"), lastRemovedCurve.get());
     }
 
+    @Test
+    void inspectWithFormGuidAndUpdatePointsDelegateToDeformPathService() {
+        final AtomicReference<Optional<String>> lastInspectForm = new AtomicReference<>();
+        final AtomicReference<DeformPathService.UpdatePointsRequest> lastUpdate = new AtomicReference<>();
+        final DeformPathService service = new DeformPathService() {
+            @Override
+            public Inspection inspect(final Optional<String> artMeshId) {
+                return inspect(artMeshId, Optional.empty());
+            }
+
+            @Override
+            public Inspection inspect(final Optional<String> artMeshId, final Optional<String> formGuid) {
+                lastInspectForm.set(formGuid);
+                final var curve = new Curve(
+                        "curve-warp",
+                        List.of(new ControlPoint("p0", 5, 10, false), new ControlPoint("p1", 25, 110, false)),
+                        true,
+                        50.0f,
+                        50.0f);
+                return new Inspection(
+                        true,
+                        List.of(new PathSet(artMeshId.orElse("Warp1"), 0, 2, "LINE_AND_DIRECTION", List.of(curve))));
+            }
+
+            @Override
+            public CreatedCurve create(final CreateRequest request) {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public UpdatedCurve updatePoints(final UpdatePointsRequest request) {
+                lastUpdate.set(request);
+                return new UpdatedCurve(
+                        request.targetId(),
+                        request.curveId().orElse("curve-warp"),
+                        request.formGuid(),
+                        List.of(new ControlPoint("p0", 5, 10, false), new ControlPoint("p1", 25, 110, false)));
+            }
+
+            @Override
+            public RemoveResult remove(final String artMeshId, final Optional<String> curveId) {
+                throw new UnsupportedOperationException();
+            }
+        };
+        final CubismFacade facade = (CubismFacade) Proxy.newProxyInstance(
+                CubismFacade.class.getClassLoader(),
+                new Class<?>[] {CubismFacade.class},
+                (proxy, method, args) -> "deformPaths".equals(method.getName()) ? service : null);
+        final McpToolCatalog tools = new McpDeformPathDomain(
+                        facade, new McpExecutionBridge(new FakeDirectUiScheduler()), () -> {
+                            throw new IllegalStateException("not needed");
+                        })
+                .tools();
+
+        final Map<?, ?> inspected = structured(
+                tools.call(McpDeformPathDomain.INSPECT, Map.of("artMeshId", "Warp1", "formGuid", "warp-pose")));
+        assertEquals(true, inspected.get("ok"));
+        assertEquals(Optional.of("warp-pose"), lastInspectForm.get());
+
+        final Map<?, ?> updated = structured(tools.call(
+                McpDeformPathDomain.APPLY,
+                Map.of(
+                        "action",
+                        "update_points",
+                        "artMeshId",
+                        "Warp1",
+                        "curveId",
+                        "curve-warp",
+                        "formGuid",
+                        "warp-pose",
+                        "points",
+                        List.of(Map.of("x", 5, "y", 10), Map.of("x", 25, "y", 110)))));
+        assertEquals(true, updated.get("ok"));
+        assertEquals("update_points", updated.get("action"));
+        assertEquals("Warp1", updated.get("artMeshId"));
+        assertEquals("curve-warp", updated.get("curveId"));
+        assertEquals("warp-pose", updated.get("formGuid"));
+        assertEquals(Optional.of("warp-pose"), lastUpdate.get().formGuid());
+        assertEquals(2, lastUpdate.get().points().size());
+    }
+
     private static Map<?, ?> structured(final Map<String, Object> response) {
         return (Map<?, ?>) response.get("structuredContent");
     }
