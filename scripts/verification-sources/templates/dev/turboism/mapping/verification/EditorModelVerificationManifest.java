@@ -3206,6 +3206,7 @@ public final class EditorModelVerificationManifest {
         // The 5.2.03 record admits the PSD export and replace seams reviewed on 5.3.
         values.add(EditorRawImagePsdSelectorContract.CAPABILITY_ID);
         values.add(EditorRawImagePsdReplaceSelectorContract.CAPABILITY_ID);
+        values.add(EditorMocExportSelectorContract.CAPABILITY_ID);
         return Set.copyOf(values);
     }
 
@@ -3323,9 +3324,8 @@ public final class EditorModelVerificationManifest {
      * (owner, member name, descriptor, and access flags). The shared 5.3-family
      * contract sets supply the subset that resolves identically on 5.2.03; this
      * set carries the remainder, including the 5.2.03-specific descriptor for
-     * {@code editable-mesh.gl-indices-default} and the partial official-export
-     * surface whose members exist (full MOC export stays unadmitted because five
-     * exporter members are absent from the exact 5.2.03 artifact).
+     * {@code editable-mesh.gl-indices-default} and the official-export surface
+     * verified on exact 5.2.03 (excluding 5.3.00+ only members).
      */
     private static final Set<String> CUBISM_52_EXPANDED_AUTHORING_ALIASES = union(
         union(
@@ -3359,8 +3359,27 @@ public final class EditorModelVerificationManifest {
                             "cubism.editor-model.morph-target-set.remove",
                             "cubism.editor-model.morph-target.set-parameter",
                             "cubism.editor-model.morph-target.set-parameter-and-key-value",
+                            "cubism.editor-model.official-export.export",
                             "cubism.editor-model.official-export.exporter-create",
                             "cubism.editor-model.official-export.exporter-settings",
+                            "cubism.editor-model.official-export.format-300",
+                            "cubism.editor-model.official-export.format-330",
+                            "cubism.editor-model.official-export.format-400",
+                            "cubism.editor-model.official-export.format-420",
+                            "cubism.editor-model.official-export.format-500",
+                            "cubism.editor-model.official-export.moc-bytes",
+                            "cubism.editor-model.official-export.model-json-create",
+                            "cubism.editor-model.official-export.model-json-format",
+                            "cubism.editor-model.official-export.model-json-format-v3",
+                            "cubism.editor-model.official-export.model-json-set-display-info",
+                            "cubism.editor-model.official-export.model-json-set-format",
+                            "cubism.editor-model.official-export.model-json-set-moc",
+                            "cubism.editor-model.official-export.model-json-set-physics",
+                            "cubism.editor-model.official-export.model-json-textures",
+                            "cubism.editor-model.official-export.physics-json-create",
+                            "cubism.editor-model.official-export.physics-json-format",
+                            "cubism.editor-model.official-export.physics-settings-set",
+                            "cubism.editor-model.official-export.physics-verified-set",
                             "cubism.editor-model.official-export.set-extend-edge",
                             "cubism.editor-model.official-export.set-format",
                             "cubism.editor-model.official-export.set-invisible-mesh",
@@ -3370,6 +3389,7 @@ public final class EditorModelVerificationManifest {
                             "cubism.editor-model.official-export.set-pixels-per-unit",
                             "cubism.editor-model.official-export.set-sketch-part",
                             "cubism.editor-model.official-export.settings-create",
+                            "cubism.editor-model.official-export.texture-images",
                             "cubism.editor-model.parameter-controllable-source.internal-set-parent",
                             "cubism.editor-model.parameter-group.guid",
                             "cubism.editor-model.part-form.class",
