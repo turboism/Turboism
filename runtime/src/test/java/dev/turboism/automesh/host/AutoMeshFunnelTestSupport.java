@@ -26,6 +26,17 @@ final class AutoMeshFunnelTestSupport {
     private static final String USER_HOME_PROPERTY = "user.home";
     private static final String CUBISM_REFERENCE_RELATIVE = ".local/share/cubism-reference";
     private static final int REFERENCE_WALK_DEPTH = 10;
+    private static final int LEGACY_LOOKUP_INSTRUCTION_COUNT = 3;
+    private static final String LDC_PREFIX = "LDC ";
+    private static final String SYSTEM_PROPERTIES_INSN =
+            "INVOKESTATIC java/lang/System.getProperties()Ljava/util/Properties;";
+    private static final String PROPERTIES_GET_INSN =
+            "INVOKEVIRTUAL java/util/Properties.get(Ljava/lang/Object;)Ljava/lang/Object;";
+    private static final String CONDY_BOOTSTRAP_TOKEN = "java/lang/invoke/ConstantBootstraps.invoke";
+    private static final String CONDY_SYSTEM_PROPERTIES_TOKEN =
+            "java/lang/System.getProperties()Ljava/util/Properties;";
+    private static final String CONDY_PROPERTIES_GET_TOKEN =
+            "java/util/Properties.get(Ljava/lang/Object;)Ljava/lang/Object;";
 
     private AutoMeshFunnelTestSupport() {}
 
@@ -124,6 +135,30 @@ final class AutoMeshFunnelTestSupport {
     static List<String> firstInstructions(final byte[] bytes, final String methodName, final int limit) {
         final List<String> captured = capture(bytes, methodName, limit, false);
         return captured.isEmpty() ? List.of() : captured;
+    }
+
+    /**
+     * Checks whether {@code methodName} begins with a loader-neutral {@code System.getProperties().get(slotKey)} lookup.
+     *
+     * @param bytes classfile bytes to inspect
+     * @param methodName target method name
+     * @param slotKey expected system-property slot key
+     * @return {@code true} when offset zero emits either a Java 11+ ConstantDynamic or legacy property lookup
+     */
+    static boolean startsWithSlotLookup(final byte[] bytes, final String methodName, final String slotKey) {
+        final List<String> leading = firstInstructions(bytes, methodName, LEGACY_LOOKUP_INSTRUCTION_COUNT);
+        if (leading.isEmpty()) {
+            return false;
+        }
+        final String first = leading.get(0);
+        if (first.startsWith(LDC_PREFIX)
+                && first.contains(CONDY_BOOTSTRAP_TOKEN)
+                && first.contains(CONDY_SYSTEM_PROPERTIES_TOKEN)
+                && first.contains(CONDY_PROPERTIES_GET_TOKEN)
+                && first.contains(slotKey)) {
+            return true;
+        }
+        return leading.equals(List.of(SYSTEM_PROPERTIES_INSN, LDC_PREFIX + slotKey, PROPERTIES_GET_INSN));
     }
 
     /**
