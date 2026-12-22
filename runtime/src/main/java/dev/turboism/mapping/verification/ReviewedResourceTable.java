@@ -411,8 +411,7 @@ public final class ReviewedResourceTable {
             final List<String> classes = expandedOverrides.get(version);
             resolved.put(version, classes != null ? classes : defaults);
         }
-        return new Table(
-                Collections.unmodifiableMap(resolved), resolveValues(document, reviewed, source), supported);
+        return new Table(Collections.unmodifiableMap(resolved), resolveValues(document, reviewed, source), supported);
     }
 
     /** Expands the {@code values} block across every reviewed version with sparse override merging. */
@@ -481,8 +480,7 @@ public final class ReviewedResourceTable {
         return List.of(selector);
     }
 
-    private static Set<String> versionsSince(
-            final String since, final List<String> reviewed, final String source) {
+    private static Set<String> versionsSince(final String since, final List<String> reviewed, final String source) {
         final int startIndex = reviewed.indexOf(since);
         if (startIndex < 0) {
             throw new IllegalStateException("target class table '" + SUPPORTED_SINCE_KEY

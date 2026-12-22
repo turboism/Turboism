@@ -27,8 +27,7 @@ public record ExtendedInterpolationSiblingTarget(HostArtifactDigest digest, Stri
     public static final String ENABLE_PROPERTY = "turboism.optimization.extendedInterpolationSiblingElision";
 
     /** Reviewed Cubism versions sharing the sibling extended-interpolation bytecode shape. */
-    public static final Set<String> SUPPORTED_VERSIONS =
-            TargetClassTable.supportedVersions("optimization-host-names");
+    public static final Set<String> SUPPORTED_VERSIONS = TargetClassTable.supportedVersions("optimization-host-names");
 
     /** Internal name of the extended-interpolation coordinator class. */
     public static final String OWNER = OptimizationHostNames.EXTENDED_INTERPOLATION_SIBLING_OWNER;

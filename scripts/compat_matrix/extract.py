@@ -98,7 +98,7 @@ def load_verified_selector_versions(root: Path) -> dict[str, set[str]]:
 
 def _resolve_table_supported_versions(root: Path, text: str, body: str, reviewed: list[str]) -> set[str]:
     match = re.search(
-        r"(?:TargetClassTable|ReviewedResourceTable)\.supportedVersions\(\s*"
+        r"(?:TargetClassTable|ReviewedResourceTable|HostTableVersions)\.supportedVersions\(\s*"
         r'(?:"([\w.-]+)"|(\w+))'
         r'(?:\s*,\s*(?:"([\w.-]+)"|(\w+)))?\s*\)',
         body,
@@ -359,7 +359,7 @@ STRING_CONST_RE = re.compile(
     r'\bstatic\s+final\s+String\s+(\w+)\s*=\s*"([\w.-]+)"\s*;'
 )
 TARGET_CLASS_CALL_RE = re.compile(
-    r"(?:TargetClassTable|ReviewedResourceTable)\.(?:load|baselineValue|value|values|flag|classes|supportedVersions)\(\s*"
+    r"(?:TargetClassTable|ReviewedResourceTable|HostTableVersions)\.(?:load|baselineValue|value|values|flag|classes|supportedVersions)\(\s*"
     r'(?:"([\w.-]+)"|(\w+))\s*[,)]'
     r"|CubismVersionAdapter\.(?:ofTable|ofFullRuntimeTable)\(\s*"
     r'(?:"([\w.-]+)"|(\w+))\s*,'

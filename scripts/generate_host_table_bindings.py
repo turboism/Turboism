@@ -28,6 +28,7 @@ TARGET_CLASSES_REL = Path("runtime/src/main/resources/dev/turboism/adapter/cubis
 HOST_SYMBOLS_REL = Path("runtime/src/main/resources/dev/turboism/mapping/host-symbols.json")
 OPTIMIZATION_HOST_NAMES_REL = TARGET_CLASSES_REL / "optimization-host-names.json"
 GENERATED_CLASS_REL = Path("dev/turboism/adapter/cubism/optimization/OptimizationHostNames.java")
+GENERATED_VERSIONS_CLASS_REL = Path("dev/turboism/internal/HostTableVersions.java")
 
 
 class HostTableSchemaError(ValueError):
@@ -190,6 +191,112 @@ def render_optimization_host_names(repo_root: Path) -> str:
     return "\n".join(lines)
 
 
+def _java_string_literal(value: str) -> str:
+    """Escape a Python string as a Java double-quoted string literal."""
+    escaped = value.replace("\\", "\\\\").replace('"', '\\"')
+    return f'"{escaped}"'
+
+
+def render_host_table_versions(repo_root: Path) -> str:
+    """Render ``dev.turboism.internal.HostTableVersions`` from all schema v2 host tables."""
+    paths = collect_table_paths(repo_root)
+    host_symbols_path = repo_root / HOST_SYMBOLS_REL
+    table_entries: list[str] = []
+    value_entries: list[str] = []
+
+    for path in paths:
+        doc = read_json(path, object_pairs_hook=_reject_duplicate_keys)
+        table_name = "host-symbols" if path == host_symbols_path else path.stem
+        supported_since = doc.get(class_pins.SUPPORTED_SINCE_KEY)
+        if isinstance(supported_since, str):
+            table_entries.append(
+                f"            Map.entry({_java_string_literal(table_name)}, "
+                f"ReviewedVersions.since({_java_string_literal(supported_since)}))"
+            )
+        values = doc.get(class_pins.VALUES_KEY)
+        if isinstance(values, dict):
+            defaults = values.get(class_pins.DEFAULT_KEY)
+            if isinstance(defaults, dict):
+                for key, value in sorted(defaults.items()):
+                    if key.endswith(".supportedSince") and isinstance(value, str):
+                        composite = f"{table_name}:{key}"
+                        value_entries.append(
+                            f"            Map.entry({_java_string_literal(composite)}, "
+                            f"ReviewedVersions.since({_java_string_literal(value)}))"
+                        )
+
+    lines: list[str] = [
+        "package dev.turboism.internal;",
+        "",
+        "import java.util.Map;",
+        "import java.util.Objects;",
+        "import java.util.Set;",
+        "",
+        "/**",
+        " * Generated build-time supported-version sets derived from host mapping JSON tables.",
+        " *",
+        " * <p>Lives in {@code dev.turboism.internal} so lower-layer selector contracts can read",
+        " * declarative {@code supportedSince} metadata without introducing a package cycle with",
+        " * {@code dev.turboism.mapping.verification}.</p>",
+        " */",
+        "public final class HostTableVersions {",
+        "",
+        "    private static final Map<String, Set<String>> TABLE_VERSIONS = Map.ofEntries(",
+        ",\n".join(table_entries),
+        "    );",
+        "",
+        "    private static final Map<String, Set<String>> VALUE_VERSIONS = Map.ofEntries(",
+        ",\n".join(value_entries),
+        "    );",
+        "",
+        "    /**",
+        "     * Returns the reviewed Cubism versions supported by a host mapping table.",
+        "     *",
+        "     * @param name the host mapping table name",
+        "     * @return an immutable set of supported Cubism version strings",
+        "     * @throws IllegalStateException if the table does not declare {@code supportedSince}",
+        "     */",
+        "    public static Set<String> supportedVersions(final String name) {",
+        '        Objects.requireNonNull(name, "name");',
+        "        final Set<String> versions = TABLE_VERSIONS.get(name);",
+        "        if (versions == null) {",
+        '            throw new IllegalStateException("host mapping table \'" + name + "\' does not declare supportedSince");',
+        "        }",
+        "        return versions;",
+        "    }",
+        "",
+        "    /**",
+        "     * Returns the reviewed Cubism versions supported by a named feature gate in a host mapping table.",
+        "     *",
+        "     * @param name the host mapping table name",
+        "     * @param sinceValueId the value id whose baseline value names the first supported version",
+        "     * @return an immutable set of supported Cubism version strings",
+        "     * @throws IllegalStateException if the table or value id is not declared",
+        "     */",
+        "    public static Set<String> supportedVersions(final String name, final String sinceValueId) {",
+        '        Objects.requireNonNull(name, "name");',
+        '        Objects.requireNonNull(sinceValueId, "sinceValueId");',
+        '        final Set<String> versions = VALUE_VERSIONS.get(name + ":" + sinceValueId);',
+        "        if (versions == null) {",
+        "            throw new IllegalStateException(",
+        '                    "host mapping table \'" + name + "\' does not declare supportedSince value \'" + sinceValueId + "\'");',
+        "        }",
+        "        return versions;",
+        "    }",
+        "",
+        "    private HostTableVersions() {}",
+        "}",
+        "",
+    ]
+    return "\n".join(lines)
+
+
+def _write_if_changed(target_file: Path, content: str) -> None:
+    target_file.parent.mkdir(parents=True, exist_ok=True)
+    if not target_file.exists() or target_file.read_text(encoding="utf-8") != content:
+        target_file.write_text(content, encoding="utf-8")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("repo_root", type=Path, help="Repository root directory")
@@ -198,7 +305,8 @@ def main(argv: list[str] | None = None) -> int:
     subparsers.add_parser("validate", help="Validate all host mapping JSON tables against schema v2")
 
     render_parser = subparsers.add_parser(
-        "render", help="Validate all host mapping JSON tables and generate OptimizationHostNames.java"
+        "render",
+        help="Validate all host mapping JSON tables and generate OptimizationHostNames.java and HostTableVersions.java",
     )
     render_parser.add_argument("--out", type=Path, required=True, help="Generated Java source root directory")
 
@@ -207,11 +315,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         paths = validate_all_tables(repo_root)
         if args.command == "render":
-            rendered = render_optimization_host_names(repo_root)
-            target_file = args.out / GENERATED_CLASS_REL
-            target_file.parent.mkdir(parents=True, exist_ok=True)
-            if not target_file.exists() or target_file.read_text(encoding="utf-8") != rendered:
-                target_file.write_text(rendered, encoding="utf-8")
+            _write_if_changed(args.out / GENERATED_CLASS_REL, render_optimization_host_names(repo_root))
+            _write_if_changed(args.out / GENERATED_VERSIONS_CLASS_REL, render_host_table_versions(repo_root))
         print(f"Validated {len(paths)} host mapping tables against schema v2.")
         return 0
     except HostTableSchemaError as exc:

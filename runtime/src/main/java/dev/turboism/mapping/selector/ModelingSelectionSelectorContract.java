@@ -1,6 +1,6 @@
 package dev.turboism.mapping.selector;
 
-import dev.turboism.mapping.verification.ReviewedResourceTable;
+import dev.turboism.internal.HostTableVersions;
 import java.util.Set;
 
 /** Independently admitted exact ordinary-modeling point selection and tool lifecycle surface. */
@@ -9,7 +9,7 @@ public final class ModelingSelectionSelectorContract {
     public static final String CAPABILITY_ID = "cubism.modeling-tool.selection-brush";
     /** Reviewed 5.2/5.3 generations carrying the complete selection-brush contract. */
     public static final Set<String> SUPPORTED_VERSIONS =
-            ReviewedResourceTable.supportedVersions("host-symbols", "modelingSelection.supportedSince");
+            HostTableVersions.supportedVersions("host-symbols", "modelingSelection.supportedSince");
 
     public static final String APP = "cubism.editor-model.app-controller.instance";
     public static final String DOCUMENT = "cubism.editor-model.app-controller.current-document";

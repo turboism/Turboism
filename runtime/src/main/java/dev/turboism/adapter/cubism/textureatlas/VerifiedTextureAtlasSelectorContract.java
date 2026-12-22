@@ -60,22 +60,22 @@ public final class VerifiedTextureAtlasSelectorContract {
                 Set.of());
     }
 
-    private static final Map<String, Profile> PROFILES = ReviewedResourceTable.supportedVersions("host-symbols")
-            .stream()
-            .collect(java.util.stream.Collectors.toUnmodifiableMap(
-                    java.util.function.Function.identity(),
-                    version -> ReviewedResourceTable.supportedVersions(
-                                            "host-symbols", "textureAtlasNativeInvocation.supportedSince")
-                                    .contains(version)
-                            ? new Profile(
-                                    version,
-                                    REQUIRED_ALIASES,
-                                    HOOK_ALIASES,
-                                    AUTO_LAYOUT_HOOK_ALIASES,
-                                    NATIVE_INVOCATION_ALIASES,
-                                    DIALOG_INJECTION_ALIASES,
-                                    STATISTICS_ALIASES)
-                            : profile520AndBelow(version)));
+    private static final Map<String, Profile> PROFILES =
+            ReviewedResourceTable.supportedVersions("host-symbols").stream()
+                    .collect(java.util.stream.Collectors.toUnmodifiableMap(
+                            java.util.function.Function.identity(),
+                            version -> ReviewedResourceTable.supportedVersions(
+                                                    "host-symbols", "textureAtlasNativeInvocation.supportedSince")
+                                            .contains(version)
+                                    ? new Profile(
+                                            version,
+                                            REQUIRED_ALIASES,
+                                            HOOK_ALIASES,
+                                            AUTO_LAYOUT_HOOK_ALIASES,
+                                            NATIVE_INVOCATION_ALIASES,
+                                            DIALOG_INJECTION_ALIASES,
+                                            STATISTICS_ALIASES)
+                                    : profile520AndBelow(version)));
 
     /**
      * Returns the reviewed profile for one exact Cubism version.

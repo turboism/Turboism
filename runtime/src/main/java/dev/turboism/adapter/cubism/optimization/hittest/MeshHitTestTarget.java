@@ -23,8 +23,7 @@ public record MeshHitTestTarget(HostArtifactDigest digest, String version) {
     public static final String ENABLE_PROPERTY = "turboism.optimization.meshHitTest";
 
     /** Reviewed Cubism versions sharing the mesh hit-test bytecode shape. */
-    public static final Set<String> SUPPORTED_VERSIONS =
-            TargetClassTable.supportedVersions("optimization-host-names");
+    public static final Set<String> SUPPORTED_VERSIONS = TargetClassTable.supportedVersions("optimization-host-names");
 
     /** Internal name of the abstract mesh base class. */
     public static final String OWNER = OptimizationHostNames.MESH_HIT_TEST_OWNER;

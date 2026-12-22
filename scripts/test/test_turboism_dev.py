@@ -272,6 +272,10 @@ class TestTurboismDevClassPins(unittest.TestCase):
             "legacyOverlayMethod",
         ):
             self.assertIn(f"public static String {method}(final String version)", rendered)
+        versions_java = bindings.render_host_table_versions(REPO_ROOT)
+        self.assertIn("package dev.turboism.internal;", versions_java)
+        self.assertIn('"host-symbols"', versions_java)
+        self.assertIn('"host-symbols:modelingSelection.supportedSince"', versions_java)
 
 
 class TestImportMechanism(unittest.TestCase):

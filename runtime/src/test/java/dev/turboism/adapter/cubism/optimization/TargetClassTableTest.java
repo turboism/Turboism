@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.internal.HostTableVersions;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import dev.turboism.mapping.verification.ReviewedResourceTable;
 import java.util.ArrayList;
@@ -264,5 +265,11 @@ class TargetClassTableTest {
         assertNotEquals(
                 OptimizationHostNames.legacyOverlayMethod("5.0.00"),
                 OptimizationHostNames.legacyOverlayMethod("5.0.06"));
+        assertEquals(
+                ReviewedResourceTable.supportedVersions("host-symbols"),
+                HostTableVersions.supportedVersions("host-symbols"));
+        assertEquals(
+                ReviewedResourceTable.supportedVersions("host-symbols", "modelingSelection.supportedSince"),
+                HostTableVersions.supportedVersions("host-symbols", "modelingSelection.supportedSince"));
     }
 }

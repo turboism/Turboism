@@ -116,7 +116,8 @@ final class LazyTriangulationEdgePreparation {
      * @throws IllegalArgumentException when the label is not a reviewed version
      */
     static String mathSingleton(final String cubismVersion) {
-        if (cubismVersion != null && ReviewedHostArtifacts.reviewedCubismVersions().contains(cubismVersion)) {
+        if (cubismVersion != null
+                && ReviewedHostArtifacts.reviewedCubismVersions().contains(cubismVersion)) {
             return OptimizationHostNames.math(cubismVersion);
         }
         Matcher version = VERSION.matcher(cubismVersion == null ? "" : cubismVersion);
