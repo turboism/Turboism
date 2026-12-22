@@ -67,6 +67,10 @@
     "scope": "application",
     "reason": "Invokes guarded typed NEW_MODEL and checks the newly observed document/model identity. Renames, creates, deletes and edits ordinary stored keyforms of active Cubism model objects requested through MCP, using native Undo transactions. Creates explicit source/default geometry batches with optional existing-model-image binding inside one native authoring transaction. Registers a user-authorized PNG or binds an already registered model image to an unbound ArtMesh with explicit identity checks and a native transaction. Also edits explicit source visibility/lock and ArtMesh culling, conditionally replaces ArtMesh clipping masks/inversion and temporarily sets and restores parameter values for explicit pose render scans. Applies complete rectangle atlas layouts through retained jobs and standalone native atlas Undo, separate from SDK authoring transactions. Applies explicit parameter folder creation/rename/cascading deletion, indexed parameter moves and supported Combined edits in one native authoring transaction."
   }, {
+    "id": "turboism.cubism.edit",
+    "scope": "application",
+    "reason": "Executes native Undo-wrapped Deform Path and Skinning authoring mutations requested through MCP."
+  }, {
     "id": "turboism.file.read",
     "scope": "application",
     "reason": "Verify connection metadata and read authorized files for SHA-256 inspection, PNG registration and PSD clipping relationships. Keep paths and bytes private."

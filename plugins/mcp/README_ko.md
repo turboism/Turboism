@@ -237,6 +237,7 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.cubism.parameter.read` | `application` | ツール面でのパラメーター読み取り意図を宣言します。実際のパラメーター読み取りは実行時に上記のモデル読み取り権限によって強制されます。 |
 | `turboism.cubism.project.read` | `application` | アクティブなプロジェクト、ワークスペース、レイアウト、テーマ状態を読み取ります。 |
 | `turboism.cubism.model.write` | `application` | 型付きのモデル、パラメーター、バインディング、履歴、モデル設定の書き込みを適用します。 |
+| `turboism.cubism.edit` | `application` | MCP를 통해 요청된 네이티브 Undo 기반 변형 경로 및 스키닝 편집을 실행합니다. |
 | `turboism.ui.file-chooser.request` | `application` | 세션 파일 권한을 발급하기 전에 파일 선택기에서 사용자 승인을 요청합니다. |
 | `turboism.file.read` | `application` | loopback エンドポイントを公開する前に MCP 接続ファイルのメタデータ（存在、所有者、シンボリックリンク検査）を検証します。 |
 | `turboism.file.write` | `application` | 直接 Editor `SAVE` コマンドを許可し、MCP 状態ディレクトリに所有者専用の loopback 接続ファイルを書き込みます。 |
