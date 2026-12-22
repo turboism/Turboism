@@ -77,6 +77,7 @@ member devCheck :runtime:updateUiRegressionTest
 member devCheck :persistence-core:test
 member devCheck :compatibility-policy:test
 member devCheck :sdk:test
+member devCheck :sdk:javadoc
 member devCheck :bootstrap:test
 member devCheck :testing:integration-tests:admissionUnitTests
 member devCheck @all-module-spotless
