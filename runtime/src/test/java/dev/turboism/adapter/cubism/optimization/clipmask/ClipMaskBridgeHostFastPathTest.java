@@ -236,6 +236,65 @@ final class ClipMaskBridgeHostFastPathTest {
         assertTrue(field("currentScissorHeight") >= 0);
     }
 
+    @Test
+    void midFrameViewportAndAttachmentSwitchRecomputesScissorRectangles() throws Exception {
+        final Object renderSystem = call("renderSystem");
+        final Object rendererA = call("renderer", 0);
+        final Object rendererC = call("renderer", 2);
+
+        // Frame 1: warm up both pooled attachments so each has a tracked dirty rectangle.
+        call("selectAttachment", 0);
+        call("setViewport", 0, 0, 1920, 1080);
+        pass(renderSystem, rendererA);
+
+        call("selectAttachment", 1);
+        call("setViewport", 0, 0, 640, 360);
+        pass(renderSystem, rendererC);
+        frame().run();
+
+        // Frame 2: same camera, first render into 1920x1080 attachment.
+        call("selectAttachment", 0);
+        call("setViewport", 0, 0, 1920, 1080);
+        pass(renderSystem, rendererA);
+        final int[] rect1920 = scissorRect();
+        assertEquals(1L, scissor.snapshot().get("scissorPasses"));
+
+        // Mid-frame (no frame boundary): switch to 640x360 attachment & viewport with the same camera.
+        // rendererC shares masks.get(0) with rendererA, so stale memoized bounds would be outside 640x360.
+        call("selectAttachment", 1);
+        call("setViewport", 0, 0, 640, 360);
+        pass(renderSystem, rendererC);
+        final int[] rect640 = scissorRect();
+
+        assertEquals(4, field("viewportQueries"), "switching attachment dimensions must re-read GL_VIEWPORT");
+        assertEquals(2L, scissor.snapshot().get("scissorPasses"));
+        assertTrue(rect640[0] >= 0 && rect640[1] >= 0, "fresh scissor origin must be non-negative");
+        assertTrue(rect640[2] <= 640 && rect640[3] <= 360, "fresh scissor bounds must fit within 640x360 viewport");
+        assertTrue(
+                rect640[0] < rect1920[0] && rect640[2] < rect1920[2],
+                "mid-frame viewport shrink must recompute smaller X bounds instead of reusing 1920x1080 memo");
+        assertTrue(
+                rect640[1] < rect1920[1] && rect640[3] < rect1920[3],
+                "mid-frame viewport shrink must recompute smaller Y bounds instead of reusing 1920x1080 memo");
+
+        // Invalid / zero-size GL_VIEWPORT mid-frame must clear cached projected rects and fall back to full clear.
+        frame().run();
+        call("selectAttachment", 0);
+        call("setViewport", 0, 0, 1920, 1080);
+        pass(renderSystem, rendererA);
+        assertEquals(2L, scissor.snapshot().get("cachedRects"));
+
+        final long fullClearsBeforeInvalid = scissor.snapshot().get("fullClearPasses");
+        call("selectAttachment", 2);
+        call("setViewport", 0, 0, 0, 0);
+        pass(renderSystem, rendererC);
+        assertEquals(0L, scissor.snapshot().get("cachedRects"), "invalid viewport must clear rectByMaskEntity");
+        assertEquals(
+                fullClearsBeforeInvalid + 1L,
+                scissor.snapshot().get("fullClearPasses"),
+                "invalid viewport must fall back to a full clear");
+    }
+
     /** Runs one full mask pass the way the host does: entry, bracket, clear, restore, exit. */
     private void pass(final Object renderSystem, final Object renderer) throws Exception {
         assertFalse(entry().test(renderSystem, renderer));
@@ -563,6 +622,10 @@ final class ClipMaskBridgeHostFastPathTest {
                     public int currentScissorY;
                     public int currentScissorWidth;
                     public int currentScissorHeight;
+                    public int viewportX;
+                    public int viewportY;
+                    public int viewportWidth = 1920;
+                    public int viewportHeight = 1080;
                     public boolean scissorEnabled;
                     private int hostScissorX;
                     private int hostScissorY;
@@ -572,17 +635,25 @@ final class ClipMaskBridgeHostFastPathTest {
                     public final com.live2d.graphics3d.rendering.e renderSystem =
                             new com.live2d.graphics3d.rendering.e();
                     public final GRenderTexture texture = new GRenderTexture(7, 1920, 1080);
+                    public final GRenderTexture smallTexture = new GRenderTexture(8, 640, 360);
+                    public final GRenderTexture tinyTexture = new GRenderTexture(9, 320, 180);
                     public final GCamera camera = new GCamera();
                     public final com.live2d.graphics3d.a context = new com.live2d.graphics3d.a();
                     public final List<GEntity> masks = new ArrayList<>();
                     public final AGRenderer[] renderers = new AGRenderer[3];
-                    private final com.live2d.graphics3d.rendering.a lease;
+                    private final com.live2d.graphics3d.rendering.a[] leases;
+                    private com.live2d.graphics3d.rendering.a lease;
 
                     public Host() {
                         final GL3 gl = new FixtureGl(this);
                         context.gl = gl;
                         context.camera = camera;
-                        lease = new com.live2d.graphics3d.rendering.a(gl, texture);
+                        leases = new com.live2d.graphics3d.rendering.a[] {
+                            new com.live2d.graphics3d.rendering.a(gl, texture),
+                            new com.live2d.graphics3d.rendering.a(gl, smallTexture),
+                            new com.live2d.graphics3d.rendering.a(gl, tinyTexture)
+                        };
+                        lease = leases[0];
                         for (int index = 0; index < 2; index++) {
                             final GEntity mask = new GEntity();
                             final GMeshRenderer renderer = new GMeshRenderer();
@@ -626,6 +697,15 @@ final class ClipMaskBridgeHostFastPathTest {
                     public Object leaseField() { return renderSystem.leaseField(); }
 
                     public void bindLease(Object ignored) { renderSystem.leaseField(lease); }
+
+                    public void selectAttachment(int index) { lease = leases[index]; }
+
+                    public void setViewport(int x, int y, int width, int height) {
+                        viewportX = x;
+                        viewportY = y;
+                        viewportWidth = width;
+                        viewportHeight = height;
+                    }
 
                     public float materialScaleX(int index) {
                         return renderers[index].material.clippingMaskScale.getX();
@@ -689,10 +769,10 @@ final class ClipMaskBridgeHostFastPathTest {
                     public void glGetIntegerv(int name, int[] values, int offset) {
                         if (name == 0x0BA2) {
                             host.viewportQueries++;
-                            values[offset] = 0;
-                            values[offset + 1] = 0;
-                            values[offset + 2] = 1920;
-                            values[offset + 3] = 1080;
+                            values[offset] = host.viewportX;
+                            values[offset + 1] = host.viewportY;
+                            values[offset + 2] = host.viewportWidth;
+                            values[offset + 3] = host.viewportHeight;
                             return;
                         }
                         if (name == 0x0C10) {
