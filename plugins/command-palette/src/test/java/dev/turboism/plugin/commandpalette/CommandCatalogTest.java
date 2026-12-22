@@ -76,6 +76,75 @@ class CommandCatalogTest {
     }
 
     @Test
+    void actionsIncludeAllowlistedShellActionsWithShortcutsAndExcludeInternals() {
+        final StubContext context = new StubContext(
+                Set.of(),
+                List.of(
+                        new ActionDescriptor(SELF, "command-palette.open", "Command Palette", Optional.of("Ctrl+K")),
+                        new ActionDescriptor(
+                                "turboism.core", "turboism.core.settings.open", "Settings", Optional.of("Ctrl+Alt+S")),
+                        new ActionDescriptor(
+                                "turboism.core",
+                                "turboism.core.market.open",
+                                "Plugin Market",
+                                Optional.of("Ctrl+Alt+M")),
+                        new ActionDescriptor(
+                                "turboism.core", "turboism.core.plugins.open", "Plugins", Optional.of("Ctrl+Alt+P")),
+                        new ActionDescriptor(
+                                "turboism.core",
+                                "turboism.core.plugin-settings.open",
+                                "Plugin Settings",
+                                Optional.empty()),
+                        new ActionDescriptor(
+                                "turboism.core",
+                                "turboism.core.keybindings.open",
+                                "Keybindings",
+                                Optional.of("Ctrl+Shift+K")),
+                        new ActionDescriptor(
+                                "turboism.core", "turboism.core.logs.open", "Logs", Optional.of("Ctrl+Alt+L")),
+                        new ActionDescriptor("turboism.core", "turboism.core.about.open", "About", Optional.empty()),
+                        new ActionDescriptor(
+                                "turboism.core", "turboism.core.guide.open", "Guide", Optional.of("Ctrl+Alt+G")),
+                        new ActionDescriptor(
+                                "turboism.core", "turboism.core.plugins.install", "Install Plugin", Optional.empty()),
+                        new ActionDescriptor(
+                                "turboism.core",
+                                "turboism.core.plugins.update.check",
+                                "Check for Plugin Updates",
+                                Optional.empty()),
+                        // Excluded internal shell actions
+                        new ActionDescriptor("turboism.core", "turboism.core.open", "Open Turboism", Optional.empty()),
+                        new ActionDescriptor("turboism.core", "settings.safe-mode", "Safe Mode", Optional.empty()),
+                        new ActionDescriptor(
+                                "turboism.core",
+                                "turboism.panel-tab.toggle-floating",
+                                "Toggle Floating",
+                                Optional.empty()),
+                        new ActionDescriptor(
+                                "turboism.core", "turboism.core.plugins.disable.x", "Disable X", Optional.empty())));
+
+        final List<CommandMatcher.Entry> entries = CommandCatalog.actions(context);
+
+        assertEquals(CommandCatalog.SHELL_ACTION_ALLOWLIST.size(), entries.size());
+        final Set<String> returnedIds =
+                entries.stream().map(CommandMatcher.Entry::id).collect(java.util.stream.Collectors.toSet());
+        assertEquals(CommandCatalog.SHELL_ACTION_ALLOWLIST, returnedIds);
+
+        final CommandMatcher.Entry settings = entries.stream()
+                .filter(entry -> entry.id().equals("turboism.core.settings.open"))
+                .findFirst()
+                .orElseThrow();
+        assertEquals("turboism.core", settings.pluginId());
+        assertEquals("Ctrl+Alt+S", settings.shortcut());
+
+        final CommandMatcher.Entry about = entries.stream()
+                .filter(entry -> entry.id().equals("turboism.core.about.open"))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(null, about.shortcut());
+    }
+
+    @Test
     void missingOrDeniedCatalogYieldsNoActionRows() {
         // No catalog installed at all (unavailable sentinel resolves to null).
         assertTrue(CommandCatalog.actions(new StubContext(Set.of(), null)).isEmpty());

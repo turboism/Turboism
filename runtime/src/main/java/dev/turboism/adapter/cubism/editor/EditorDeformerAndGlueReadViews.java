@@ -511,6 +511,32 @@ final class EditorDeformerAndGlueReadViews {
                     resolver,
                     new DeformerId(ref.id()),
                     () -> current().source(),
+                    modelSource,
+                    expected,
+                    edits,
+                    () -> {
+                        if (authoringCoordinator == null
+                                || !resolver.authorizesFeature(
+                                        "adapter.editor-model.readwrite",
+                                        "cubism.editor-history.read",
+                                        EditorHistoryReadSelectorContract.REQUIRED_ALIASES)) {
+                            throw new UnsupportedOperationException(
+                                    "Stored Warp batches require the authoring transaction coordinator");
+                        }
+                    },
+                    (form, property, label, mutation, applied, compensation, restored) -> writes.writeWarpKeyforms(
+                            modelSource, current().source(), label, mutation, applied, compensation, restored));
+        }
+
+        @Override
+        public void setOrdinaryKeyformValues(
+                final dev.turboism.sdk.cubism.model.WarpAuthoringSnapshot expected,
+                final List<dev.turboism.sdk.cubism.model.WarpKeyformValues> edits) {
+            EditorWarpKeyformAccess.writeValues(
+                    resolver,
+                    new DeformerId(ref.id()),
+                    () -> current().source(),
+                    modelSource,
                     expected,
                     edits,
                     () -> {
@@ -669,6 +695,33 @@ final class EditorDeformerAndGlueReadViews {
                     resolver,
                     new DeformerId(ref.id()),
                     () -> current().source(),
+                    modelSource,
+                    expected,
+                    edits,
+                    () -> {
+                        if (authoringCoordinator == null
+                                || !resolver.authorizesFeature(
+                                        "adapter.editor-model.readwrite",
+                                        "cubism.editor-history.read",
+                                        EditorHistoryReadSelectorContract.REQUIRED_ALIASES)) {
+                            throw new UnsupportedOperationException(
+                                    "Stored Rotation batches require the authoring transaction coordinator");
+                        }
+                    },
+                    (form, property, label, mutation, applied, compensation, restored) -> writes.writeRotationKeyforms(
+                            modelSource, current().source(), label, mutation, applied, compensation, restored));
+        }
+
+        @Override
+        public void setOrdinaryKeyformValues(
+                final dev.turboism.sdk.cubism.model.RotationAuthoringSnapshot expected,
+                final List<dev.turboism.sdk.cubism.model.RotationKeyformValues> edits) {
+            writes.requireWriteAuthorized(Kind.ROTATION);
+            EditorRotationKeyformAccess.writeValues(
+                    resolver,
+                    new DeformerId(ref.id()),
+                    () -> current().source(),
+                    modelSource,
                     expected,
                     edits,
                     () -> {
@@ -686,7 +739,7 @@ final class EditorDeformerAndGlueReadViews {
         }
     }
 
-    private final class EditorGlue implements Glue {
+    private final class EditorGlue implements Glue, EditorNativeObjectRef {
         final String identity;
         final Object modelSource;
         final Object model;
@@ -697,6 +750,11 @@ final class EditorDeformerAndGlueReadViews {
             this.modelSource = modelSource;
             this.model = model;
             this.ref = ref;
+        }
+
+        @Override
+        public Object nativeSource() {
+            return ref.source();
         }
 
         GlueRef current() {
@@ -1018,6 +1076,36 @@ final class EditorDeformerAndGlueReadViews {
                     .findFirst()
                     .map(ref -> (Glue) new EditorGlue(identity, source, model, ref))
                     .orElseThrow(() -> new NoSuchElementException("Cubism Glue is absent: " + id.value()));
+        }
+
+        @Override
+        public void remove(final Glue glue) {
+            Objects.requireNonNull(glue, "glue");
+            EditorHostThread.dispatch("Cubism Glue deletion", () -> {
+                final Object nodeSource = EditorNativeSources.nativeSourceOf(glue, "Glue");
+                final boolean present =
+                        core.glueRefs(identity, source, model).stream().anyMatch(ref -> ref.source() == nodeSource);
+                if (!present) {
+                    throw unavailable("Cubism Glue reference is stale for the active Editor model generation.");
+                }
+                requireHierarchyEditAccess();
+                hierarchyEditAccess.remove(identity, source, model, nodeSource, "Glue");
+                return null;
+            });
+        }
+
+        @Override
+        public void remove(final GlueId id) {
+            Objects.requireNonNull(id, "id");
+            EditorHostThread.dispatch("Cubism Glue deletion", () -> {
+                final GlueRef target = core.glueRefs(identity, source, model).stream()
+                        .filter(ref -> ref.id().equals(id.value()))
+                        .findFirst()
+                        .orElseThrow(() -> new NoSuchElementException("Cubism Glue is absent: " + id.value()));
+                requireHierarchyEditAccess();
+                hierarchyEditAccess.remove(identity, source, model, target.source(), "Glue");
+                return null;
+            });
         }
 
         @Override

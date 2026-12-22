@@ -4,10 +4,10 @@ import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
+import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
-import java.lang.instrument.ClassFileTransformer;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
 import java.util.ArrayList;
@@ -37,7 +37,7 @@ import org.objectweb.asm.Opcodes;
  * {@link NativeShaderUniformBridge}. The verified uniform-location cache transforms
  * the uniform-query seam afterwards against {@link #composedShape(byte[])}.</p>
  */
-public final class ShaderUniformTransformer implements ClassFileTransformer {
+public final class ShaderUniformTransformer implements TargetedClassFileTransformer {
     public static final String OWNER = "com/live2d/graphics3d/shader/GShader";
     /** Internal name of the bridge that owns the rewritten uniform-query seam. */
     public static final String BRIDGE_OWNER =
@@ -243,6 +243,11 @@ public final class ShaderUniformTransformer implements ClassFileTransformer {
      */
     public boolean patched() {
         return patched;
+    }
+
+    @Override
+    public Set<String> targetInternalNames() {
+        return Set.of(OWNER);
     }
 
     @Override

@@ -10,6 +10,14 @@ record DetachedValue<T>(String property, T value, Availability availability) {
         UNAVAILABLE
     }
 
+    static <T> DetachedValue<T> available(final String property, final T value) {
+        return new DetachedValue<>(property, value, Availability.AVAILABLE);
+    }
+
+    static <T> DetachedValue<T> unavailable(final String property) {
+        return new DetachedValue<>(property, null, Availability.UNAVAILABLE);
+    }
+
     static <T> DetachedValue<T> capture(final String property, final Supplier<T> read) {
         try {
             return new DetachedValue<>(property, read.get(), Availability.AVAILABLE);

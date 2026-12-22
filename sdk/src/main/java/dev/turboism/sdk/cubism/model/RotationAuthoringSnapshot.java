@@ -7,6 +7,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 /** Detached ordinary Rotation forms and their exact parameter grid coordinates. */
 @CubismEditor(from = "5.0.00")
@@ -86,12 +87,18 @@ public record RotationAuthoringSnapshot(
             coordinates = List.copyOf(coordinates);
         }
     }
-    /** Detached native stored rotation values, independent of live slider values. */
-    public record Form(String formGuid, RotationDeformerForm value) {
-        /** Validates the stored form identity and rotation values. */
+    /** Detached native stored rotation values and optional stored opacity, independent of live slider values. */
+    public record Form(String formGuid, RotationDeformerForm value, Optional<Float> opacity) {
+        /** Compatibility constructor for implementations that do not observe stored opacity. */
+        public Form(String formGuid, RotationDeformerForm value) {
+            this(formGuid, value, Optional.empty());
+        }
+
+        /** Validates the stored form identity, rotation values and optional opacity. */
         public Form {
             formGuid = identity(formGuid);
             Objects.requireNonNull(value, "value");
+            Objects.requireNonNull(opacity, "opacity").ifPresent(RotationAuthoringSnapshot::finite);
         }
     }
 

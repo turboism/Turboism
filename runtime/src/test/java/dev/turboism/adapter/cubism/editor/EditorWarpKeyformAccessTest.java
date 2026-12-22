@@ -13,9 +13,11 @@ import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.cubism.model.WarpAuthoringSnapshot;
 import dev.turboism.sdk.cubism.model.WarpAuthoringSnapshot.Coordinate;
 import dev.turboism.sdk.cubism.model.WarpKeyformPositions;
+import dev.turboism.sdk.cubism.model.WarpKeyformValues;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -65,9 +67,8 @@ class EditorWarpKeyformAccessTest {
     }
 
     @Test
-    void rejectsDefaultSharedWrongGuidIncompleteDuplicateAndOffGridTargetsBeforeWriter() {
+    void rejectsWrongGuidIncompleteDuplicateOffGridAndPartialSharedTargetsBeforeWriter() {
         var invalid = List.of(
-                List.of(edit(0, 0, "f4")),
                 List.of(edit(1, 1, "f7")),
                 List.of(edit(.5f, 1, "f8")),
                 List.of(edit(1, 1, "f8"), edit(1, 1, "f8")),
@@ -89,9 +90,125 @@ class EditorWarpKeyformAccessTest {
                 .add(shared.source.base.grid.rows.remove("f7").get(0));
         assertThrows(IllegalArgumentException.class, () -> shared.write(shared.read(), List.of(edit(1, 1, "f8"))));
         assertEquals(0, shared.writes);
-        var missing = new Fixture();
-        missing.source.base.grid.bindings.get(0).parameter.defaultValue = .25f;
-        assertThrows(IllegalArgumentException.class, () -> missing.write(missing.read(), List.of(edit(1, 1, "f8"))));
+    }
+
+    @Test
+    void defaultKeyformRespectsFailClosedLockAndAllowsUnlockedWrites() {
+        var locked = new Fixture();
+        locked.modelSource.locked = true;
+        var lockedBefore = locked.read();
+        var err =
+                assertThrows(IllegalStateException.class, () -> locked.write(lockedBefore, List.of(edit(0, 0, "f4"))));
+        assertEquals("Default keyform is locked", err.getMessage());
+        assertEquals(0, locked.writes);
+
+        var nullModel = new Fixture();
+        nullModel.currentModelSource = null;
+        var nullBefore = nullModel.read();
+        assertEquals(
+                "Default keyform is locked",
+                assertThrows(IllegalStateException.class, () -> nullModel.write(nullBefore, List.of(edit(0, 0, "f4"))))
+                        .getMessage());
+        assertEquals(0, nullModel.writes);
+
+        var unlocked = new Fixture();
+        unlocked.modelSource.locked = false;
+        var before = unlocked.read();
+        unlocked.write(before, List.of(edit(0, 0, "f4")));
+        assertEquals(1, unlocked.writes);
+        assertEquals(POINTS, unlocked.read().forms().get(4).controlPoints());
+    }
+
+    @Test
+    void allowsNonDefaultAxisOmittingDefaultValueAndSharedFullSiblingEnumeration() {
+        var nonDefault = new Fixture();
+        nonDefault.source.base.grid.bindings.get(0).keys.clear();
+        nonDefault.source.base.grid.bindings.get(0).keys.addAll(List.of(-1F, 1F));
+        nonDefault.source.base.grid.bindings.get(0).parameter.defaultValue = 0F;
+        nonDefault.source.base.grid.rows.remove("f3");
+        nonDefault.source.base.grid.rows.remove("f4");
+        nonDefault.source.base.grid.rows.remove("f5");
+        var beforeNonDefault = nonDefault.read();
+        nonDefault.write(beforeNonDefault, List.of(edit(1, 1, "f8")));
+        assertEquals(1, nonDefault.writes);
+        assertEquals(
+                POINTS,
+                nonDefault.read().forms().stream()
+                        .filter(form -> form.formGuid().equals("f8"))
+                        .findFirst()
+                        .orElseThrow()
+                        .controlPoints());
+
+        var shared = new Fixture();
+        shared.source
+                .base
+                .grid
+                .rows
+                .get("f8")
+                .add(shared.source.base.grid.rows.remove("f7").get(0));
+        var beforeShared = shared.read();
+        var conflicting = new WarpKeyformPositions(
+                List.of(new Coordinate("y", 0), new Coordinate("x", 1)),
+                "f8",
+                List.of(new Point2(1, 1), new Point2(2, 1), new Point2(1, 2), new Point2(2, 2)));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> shared.write(beforeShared, List.of(edit(1, 1, "f8"), conflicting)));
+        assertEquals(0, shared.writes);
+
+        shared.write(beforeShared, List.of(edit(1, 1, "f8"), edit(1, 0, "f8")));
+        assertEquals(1, shared.writes);
+        assertEquals(
+                POINTS,
+                shared.read().forms().stream()
+                        .filter(form -> form.formGuid().equals("f8"))
+                        .findFirst()
+                        .orElseThrow()
+                        .controlPoints());
+    }
+
+    @Test
+    void readsWritesPreservesAndRollsBackWarpOpacity() {
+        var f = new Fixture();
+        f.source.base.forms.get(8).storedOpacity = 0.6F;
+        var before = f.read();
+        assertEquals(Optional.of(0.6F), before.forms().get(8).opacity());
+        // Geometry-only write preserves opacity.
+        f.write(before, List.of(edit(1, 1, "f8")));
+        assertEquals(Optional.of(0.6F), f.read().forms().get(8).opacity());
+        // Opacity-only write succeeds and no-ops on equal value.
+        var mid = f.read();
+        var opacityEdit = new WarpKeyformValues(
+                List.of(new Coordinate("x", 1), new Coordinate("y", 1)), "f8", Optional.empty(), Optional.of(0.25F));
+        f.writeValues(mid, List.of(opacityEdit));
+        assertEquals(Optional.of(0.25F), f.read().forms().get(8).opacity());
+        int writesAfterOpacity = f.writes;
+        f.writeValues(f.read(), List.of(opacityEdit));
+        assertEquals(writesAfterOpacity, f.writes);
+        // Rollback restores opacity on failure.
+        var preFail = f.read();
+        f.source.base.forms.get(8).afterSetOpacity = () -> {
+            throw new IllegalStateException("injected opacity failure");
+        };
+        assertThrows(
+                RuntimeException.class,
+                () -> f.writeValues(
+                        preFail,
+                        List.of(new WarpKeyformValues(
+                                List.of(new Coordinate("x", 1), new Coordinate("y", 1)),
+                                "f8",
+                                Optional.empty(),
+                                Optional.of(0.9F)))));
+        assertEquals(preFail, f.read());
+        // Missing deformer opacity write selector refuses opacity writes while geometry still works.
+        var noOpacity = new Fixture();
+        noOpacity.resolver = resolver("5.3.02", "", "cubism.editor-model.deformer-form.set-opacity", false);
+        var noOpacityBefore = noOpacity.read();
+        assertThrows(
+                UnsupportedOperationException.class,
+                () -> noOpacity.writeValues(noOpacityBefore, List.of(opacityEdit)));
+        noOpacity.write(noOpacityBefore, List.of(edit(1, 1, "f8")));
+        assertEquals(1, noOpacity.writes);
     }
 
     @Test
@@ -227,6 +344,8 @@ class EditorWarpKeyformAccessTest {
     private static VerifiedMemberResolver resolver(
             String version, String missingCapability, String missingAlias, boolean denyWrite) {
         var capabilities = new HashSet<>(EditorWarpAuthoringSelectorContract.CAPABILITY_IDS);
+        capabilities.add(
+                dev.turboism.mapping.verification.selector.EditorDefaultKeyformLockReadSelectorContract.CAPABILITY_ID);
         if (!denyWrite) capabilities.add(EditorWarpAuthoringSelectorContract.WRITE_CAPABILITY_ID);
         capabilities.remove(missingCapability);
         var selectors = new ArrayList<StaticSelector>();
@@ -247,6 +366,13 @@ class EditorWarpKeyformAccessTest {
         selectors.add(method("cubism.editor-model.warp-form.positions", StoredForm.class, "positions"));
         selectors.add(
                 method("cubism.editor-model.warp-form.set-positions", StoredForm.class, "setPositions", float[].class));
+        selectors.add(method("cubism.editor-model.deformer-form.opacity", StoredForm.class, "opacity"));
+        selectors.add(
+                method("cubism.editor-model.deformer-form.set-opacity", StoredForm.class, "setOpacity", float.class));
+        selectors.add(method(
+                "cubism.editor-model.model-source.default-keyform-locked",
+                EditorArtMeshKeyformAccessTest.ModelSource.class,
+                "isDefaultKeyformLocked"));
         for (String alias : EditorWarpAuthoringSelectorContract.WRITE_ALIASES)
             if (selectors.stream().noneMatch(s -> s.alias().equals(alias)))
                 selectors.add(method(alias, WarpSource.class, "guid"));
@@ -260,6 +386,8 @@ class EditorWarpKeyformAccessTest {
 
     private static final class Fixture {
         final WarpSource source = new WarpSource();
+        final EditorArtMeshKeyformAccessTest.ModelSource modelSource = new EditorArtMeshKeyformAccessTest.ModelSource();
+        Object currentModelSource = modelSource;
         VerifiedMemberResolver resolver = resolver("5.3.02", "", "", false);
         int writes;
         Runnable beforeMutation = () -> {}, afterMutation = () -> {}, requireTransaction = () -> {};
@@ -282,6 +410,31 @@ class EditorWarpKeyformAccessTest {
                     resolver,
                     ID,
                     () -> source,
+                    currentModelSource,
+                    before,
+                    edits,
+                    requireTransaction,
+                    (form, property, label, mutation, applied, compensation, restored) -> {
+                        writes++;
+                        beforeMutation.run();
+                        try {
+                            mutation.run();
+                            afterMutation.run();
+                            if (!applied.getAsBoolean()) throw new IllegalStateException("postcondition");
+                        } catch (RuntimeException failure) {
+                            if (!restored.getAsBoolean()) compensation.run();
+                            assertTrue(restored.getAsBoolean());
+                            throw failure;
+                        }
+                    });
+        }
+
+        void writeValues(WarpAuthoringSnapshot before, List<WarpKeyformValues> edits) {
+            EditorWarpKeyformAccess.writeValues(
+                    resolver,
+                    ID,
+                    () -> source,
+                    currentModelSource,
                     before,
                     edits,
                     requireTransaction,

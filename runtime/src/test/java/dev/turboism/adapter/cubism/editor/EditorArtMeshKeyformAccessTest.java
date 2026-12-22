@@ -31,7 +31,7 @@ class EditorArtMeshKeyformAccessTest {
             List.of(new Point2(20, 30), new Point2(40, 30), new Point2(40, 50), new Point2(20, 50));
 
     @Test
-    void locatesByGuidNotSameParameterIdOrInputOrderAndKeepsDefaultReadOnly() {
+    void locatesByGuidNotSameParameterIdOrInputOrderAndEnforcesDefaultKeyformLock() {
         final var fixture = new Fixture();
         final var target = fixture.open(List.of(new Coordinate("y", 1), new Coordinate("x", 1)));
         assertEquals("f8", target.snapshot().formGuid());
@@ -40,11 +40,142 @@ class EditorArtMeshKeyformAccessTest {
         final var base = fixture.open(tuple(0, 0));
         assertTrue(base.defaultKeyform());
         assertEquals("f4", base.snapshot().formGuid());
-        assertThrows(UnsupportedOperationException.class, () -> base.setPositions(POSITIONS));
+        fixture.modelSource.locked = true;
+        final var lockedPos = assertThrows(IllegalStateException.class, () -> base.setPositions(POSITIONS));
+        assertEquals("Default keyform is locked", lockedPos.getMessage());
+        final var lockedOrder = assertThrows(
+                IllegalStateException.class,
+                () -> base.setDrawOrder(base.snapshot().drawOrder()));
+        assertEquals("Default keyform is locked", lockedOrder.getMessage());
+        final var lockedOpacity = assertThrows(IllegalStateException.class, () -> base.setOpacity(0.5F));
+        assertEquals("Default keyform is locked", lockedOpacity.getMessage());
+        assertEquals(0, fixture.writes.get());
+
+        // Unlocked default keyform writes succeed.
+        fixture.modelSource.locked = false;
+        base.setPositions(POSITIONS);
+        assertEquals(POSITIONS, base.snapshot().positions());
+        base.setDrawOrder(650);
+        assertEquals(650, base.snapshot().drawOrder());
+        base.setOpacity(0.4F);
+        assertEquals(java.util.Optional.of(0.4F), base.snapshot().opacity());
+        assertEquals(3, fixture.writes.get());
+    }
+
+    @Test
+    void defaultKeyformLockFailsClosedWhenModelSourceNullOrLockUnreadable() {
+        final var nullSource = new Fixture();
+        nullSource.currentModelSource = null;
+        final var nullBase = nullSource.open(tuple(0, 0));
+        assertEquals(
+                "Default keyform is locked",
+                assertThrows(IllegalStateException.class, () -> nullBase.setPositions(POSITIONS))
+                        .getMessage());
+        assertEquals(0, nullSource.writes.get());
+
+        final var missingSelector = new Fixture();
+        missingSelector.resolver = resolver("5.3.02", M + "model-source.default-keyform-locked", false);
+        final var missingBase = missingSelector.open(tuple(0, 0));
+        assertEquals(
+                "Default keyform is locked",
+                assertThrows(IllegalStateException.class, () -> missingBase.setPositions(POSITIONS))
+                        .getMessage());
+        assertEquals(0, missingSelector.writes.get());
+
+        final var throwingLock = new Fixture();
+        throwingLock.modelSource.throwOnRead = true;
+        final var throwingBase = throwingLock.open(tuple(0, 0));
+        assertEquals(
+                "Default keyform is locked",
+                assertThrows(IllegalStateException.class, () -> throwingBase.setPositions(POSITIONS))
+                        .getMessage());
+        assertEquals(0, throwingLock.writes.get());
+    }
+
+    @Test
+    void allowsNonDefaultAxisOmittingDefaultKeyForSingleHandleAndBatch() {
+        final var fixture = new Fixture();
+        // Change axis x to 2-key [-1, 1] with defaultValue = 0 (omitted from keys).
+        fixture.source.grid.bindings.get(0).keys.clear();
+        fixture.source.grid.bindings.get(0).keys.addAll(List.of(-1F, 1F));
+        fixture.source.grid.bindings.get(0).parameter.defaultValue = 0F;
+        fixture.source.grid.rows.remove("f3");
+        fixture.source.grid.rows.remove("f4");
+        fixture.source.grid.rows.remove("f5");
+        final var handle = fixture.open(tuple(1, 1));
+        assertFalse(handle.defaultKeyform());
+        handle.setPositions(POSITIONS);
+        assertEquals(POSITIONS, handle.snapshot().positions());
+        assertEquals(1, fixture.writes.get());
+        // Morph-domain validation must still strictly require the exact default key and cell.
+        final var nonDefaultSnapshot = fixture.read();
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> EditorArtMeshKeyformAccess.selectMorphDomainBase(nonDefaultSnapshot));
+    }
+
+    @Test
+    void singleHandleSetOpacityValidatesBoundsNoopsAndRollsBack() {
+        final var fixture = new Fixture();
+        final var target = fixture.open(tuple(1, 1));
+        final var before = fixture.read();
+        target.setOpacity(0.25F);
+        assertEquals(java.util.Optional.of(0.25F), target.snapshot().opacity());
+        assertEquals(1, fixture.writes.get());
+        // No-op on equal opacity.
+        target.setOpacity(0.25F);
+        assertEquals(1, fixture.writes.get());
+        for (final float invalid : List.of(-0.01F, 1.01F, Float.NaN, Float.POSITIVE_INFINITY)) {
+            assertThrows(IllegalArgumentException.class, () -> target.setOpacity(invalid));
+        }
+        // Rollback restores previous opacity.
+        fixture.failAfterMutation = true;
+        assertThrows(IllegalStateException.class, () -> target.setOpacity(0.9F));
+        assertEquals(java.util.Optional.of(0.25F), fixture.read().forms().get(8).opacity());
+        // Missing opacity write selector refuses with UnsupportedOperationException.
+        fixture.failAfterMutation = false;
+        fixture.resolver = resolver("5.3.02", M + "drawable-form.set-opacity", false);
         assertThrows(
                 UnsupportedOperationException.class,
-                () -> base.setDrawOrder(base.snapshot().drawOrder()));
-        assertEquals(0, fixture.writes.get());
+                () -> fixture.open(tuple(1, 1)).setOpacity(0.5F));
+        assertNotEquals(before, fixture.read());
+    }
+
+    @Test
+    void sharedOrdinaryFormBatchSucceedsWhenAllSiblingsEnumeratedWithIdenticalPayloads() {
+        final var fixture = new Fixture();
+        // Share f8 across cells (1, 0) and (1, 1) by moving f7's cell row into f8.
+        fixture.source
+                .grid
+                .rows
+                .get("f8")
+                .add(fixture.source.grid.rows.remove("f7").get(0));
+        final var before = fixture.read();
+        final var c1 = new dev.turboism.sdk.cubism.model.ArtMeshKeyformPositions(tuple(1, 1), "f8", POSITIONS);
+        final var c2 = new dev.turboism.sdk.cubism.model.ArtMeshKeyformPositions(tuple(1, 0), "f8", POSITIONS);
+        // Partial sibling subset is rejected.
+        assertThrows(IllegalArgumentException.class, () -> fixture.writeBatch(before, List.of(c1)));
+        // Conflicting sibling payloads are rejected.
+        final var conflicting = new dev.turboism.sdk.cubism.model.ArtMeshKeyformPositions(
+                tuple(1, 0), "f8", List.of(new Point2(1, 2), new Point2(3, 4), new Point2(5, 6), new Point2(7, 8)));
+        assertThrows(IllegalArgumentException.class, () -> fixture.writeBatch(before, List.of(c1, conflicting)));
+        // Full sibling enumeration with identical payloads succeeds.
+        fixture.writeBatch(before, List.of(c1, c2));
+        assertEquals(POSITIONS, fixture.read().forms().get(8).positions());
+        assertEquals(1, fixture.writes.get());
+
+        // Rollback on admitted shared form restores cleanly.
+        final var afterSuccess = fixture.read();
+        final var other = List.of(new Point2(9, 8), new Point2(7, 6), new Point2(5, 4), new Point2(3, 2));
+        fixture.failAfterMutation = true;
+        assertThrows(
+                IllegalStateException.class,
+                () -> fixture.writeBatch(
+                        afterSuccess,
+                        List.of(
+                                new dev.turboism.sdk.cubism.model.ArtMeshKeyformPositions(tuple(1, 1), "f8", other),
+                                new dev.turboism.sdk.cubism.model.ArtMeshKeyformPositions(tuple(1, 0), "f8", other))));
+        assertEquals(afterSuccess, fixture.read());
     }
 
     @ParameterizedTest
@@ -141,16 +272,13 @@ class EditorArtMeshKeyformAccessTest {
     }
 
     @Test
-    void refusesMissingDefaultKeysCellsDuplicateCellsAndAliasIncludingNullMorph() {
+    void refusesDuplicateKeysDuplicateCellsSharedSingleHandleAndMorphAlias() {
         final List<Consumer<Source>> invalid = List.of(
-                s -> s.grid.bindings.get(0).parameter.defaultValue = .25F,
                 s -> s.grid.bindings.get(0).keys.add(1F),
-                s -> s.grid.rows.remove("f4"),
                 s -> s.grid.rows.get("f8").add(s.grid.rows.get("f8").get(0)),
                 s -> s.grid.rows.get("f8").add(s.grid.rows.remove("f7").get(0)),
                 s -> s.targets.targets.add(new Target(new Guid("f8"), null)),
-                s -> s.targets.targets.add(new Target(new Guid("f8"), 0F)),
-                s -> s.targets.targets.add(new Target(new Guid("f4"), null)));
+                s -> s.targets.targets.add(new Target(new Guid("f8"), 0F)));
         for (final var corrupt : invalid) {
             final var fixture = new Fixture();
             corrupt.accept(fixture.source);
@@ -351,14 +479,28 @@ class EditorArtMeshKeyformAccessTest {
         return List.of(new Coordinate("x", x), new Coordinate("y", y));
     }
 
+    public static final class ModelSource {
+        boolean locked;
+        boolean throwOnRead;
+
+        public boolean isDefaultKeyformLocked() {
+            if (throwOnRead) throw new IllegalStateException("lock read failed");
+            return locked;
+        }
+    }
+
     private static VerifiedMemberResolver resolver(
             final String version, final String missing, final boolean denyWrite) {
         final var capabilities = new HashSet<>(EditorArtMeshAuthoringReadSelectorContract.CAPABILITY_IDS);
+        capabilities.add(
+                dev.turboism.mapping.verification.selector.EditorDefaultKeyformLockReadSelectorContract.CAPABILITY_ID);
         if (!denyWrite) capabilities.add(EditorArtMeshKeyformSelectorContract.CAPABILITY_ID);
         final var selectors = new ArrayList<>(EditorArtMeshAuthoringReadAccessTest.selectors());
         selectors.add(method(M + "art-mesh-form.set-positions", StoredForm.class, "setPositions", float[].class));
         selectors.add(method(M + "drawable-form.set-draw-order", StoredForm.class, "setDrawOrder", int.class));
         selectors.add(method(M + "drawable-form.opacity", StoredForm.class, "opacity"));
+        selectors.add(method(M + "drawable-form.set-opacity", StoredForm.class, "setOpacity", float.class));
+        selectors.add(method(M + "model-source.default-keyform-locked", ModelSource.class, "isDefaultKeyformLocked"));
         // These unused aliases grant only this fake resolver, not production transaction-wiring evidence.
         for (final String alias : EditorArtMeshKeyformSelectorContract.REQUIRED_ALIASES) {
             if (selectors.stream().noneMatch(s -> s.alias().equals(alias))) {
@@ -376,6 +518,8 @@ class EditorArtMeshKeyformAccessTest {
     private static final class Fixture {
         final Source source = new Source();
         Source currentSource = source;
+        final ModelSource modelSource = new ModelSource();
+        Object currentModelSource = modelSource;
         VerifiedMemberResolver resolver = resolver("5.3.02", "", false);
         final AtomicInteger writes = new AtomicInteger();
         final List<String> properties = new ArrayList<>();
@@ -404,7 +548,39 @@ class EditorArtMeshKeyformAccessTest {
                         assertTrue(SwingUtilities.isEventDispatchThread());
                         return currentSource;
                     },
+                    currentModelSource,
                     coordinates,
+                    requireTransaction,
+                    (form, property, label, mutation, applied, compensation, restored) -> {
+                        assertTrue(SwingUtilities.isEventDispatchThread());
+                        writes.incrementAndGet();
+                        properties.add(property);
+                        try {
+                            mutation.run();
+                            afterMutation.run();
+                            if (failAfterMutation || !applied.getAsBoolean())
+                                throw new IllegalStateException("mutation failed");
+                        } catch (RuntimeException error) {
+                            if (!restored.getAsBoolean()) compensation.run();
+                            if (!restored.getAsBoolean()) throw new IllegalStateException("recovery failed", error);
+                            throw error;
+                        }
+                    });
+        }
+
+        void writeBatch(
+                final ArtMeshAuthoringSnapshot before,
+                final List<dev.turboism.sdk.cubism.model.ArtMeshKeyformPositions> edits) {
+            EditorArtMeshKeyformAccess.writeBatch(
+                    resolver,
+                    ID,
+                    () -> {
+                        assertTrue(SwingUtilities.isEventDispatchThread());
+                        return currentSource;
+                    },
+                    currentModelSource,
+                    before,
+                    edits,
                     requireTransaction,
                     (form, property, label, mutation, applied, compensation, restored) -> {
                         assertTrue(SwingUtilities.isEventDispatchThread());

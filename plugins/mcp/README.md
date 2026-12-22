@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.25
+version: 0.68.26
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.25` |
+| Version | `0.68.26` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
 | Public catalog | 83 tools · 23 resources · 2 templates · 11 prompts |
 | Requires Cubism | Yes |
@@ -457,7 +457,7 @@ The diagnostic expansion adds no `host.unsafe`, performance, file-read, config, 
 
 ### Network
 
-The server listens only on `127.0.0.1`. Requests require a loopback `Host` header (`127.0.0.1`, `localhost`, or `[::1]`, with an optional `:port`), an accepted loopback origin, a body no larger than 1 MiB, the negotiated MCP session/protocol headers, and the configured rate limit. Mutating tool calls and session close additionally require `Authorization: Bearer <token>` (contents of `mcp.token`); read-only methods need no credential. Set the system property `turboism.mcp.requireAuthForRead=true` to extend the bearer requirement to every `tools/call`, including read-effect tools. It is not designed for remote access.
+The server listens only on `127.0.0.1`. Requests require a loopback `Host` header (`127.0.0.1`, `localhost`, or `[::1]`, with an optional `:port`), an accepted loopback origin, a body no larger than 1 MiB, the negotiated MCP session/protocol headers, and the configured rate limit. Mutating tool calls and session close additionally require `Authorization: Bearer <token>` (contents of `mcp.token`); read-only methods need no credential. Set the system property `turboism.mcp.requireAuthForRead=true` (or enable the Plugin Settings toggle) to extend the bearer requirement to every `tools/call`, `resources/read`, and post-initialization discovery method (`resources/list`, `resources/templates/list`, `tools/list`, `prompts/list`, and `prompts/get`). It is not designed for remote access.
 
 ### Local data
 
@@ -472,7 +472,7 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 ## Status and limitations
 
 - **Status:** Preview.
-- The stable default port is `43123`. Set `turboism.mcp.port=0` explicitly for an ephemeral port. `turboism.mcp.requestsPerMinute` is the advanced rate-limit system-property override. `turboism.mcp.requireAuthForRead` (`true`/`false`, default `false`) gates read-effect `tools/call` methods behind the bearer token as well.
+- The stable default port is `43123`. Set `turboism.mcp.port=0` explicitly for an ephemeral port. `turboism.mcp.requestsPerMinute` is the advanced rate-limit system-property override. `turboism.mcp.requireAuthForRead` (`true`/`false`, default `false`) gates read-effect `tools/call`, `resources/read`, and discovery methods (`resources/list`, `resources/templates/list`, `tools/list`, `prompts/list`, and `prompts/get`) behind the bearer token as well.
 - GET SSE, resource subscriptions, list-changed notifications, progress notifications, and MCP Tasks are not implemented.
 - Workspace switching and default-layout mutation are intentionally unavailable because the runtime currently gates them with `turboism.host.unsafe`.
 - `EditorFileCommandRequest`, import/export, save-as, backup, and other handle-based file workflows remain unavailable until an MCP session can receive a real `UserFileHandle` authorization without accepting raw paths.
@@ -490,6 +490,12 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 | Resource returns permission denied | Check the plugin descriptor grant and the specific runtime permission named above. |
 
 ## Changelog
+
+### 0.68.26
+
+- Enforce Bearer authentication on read and discovery methods when `requireAuthForRead` is enabled.
+- Add inline feedback, empty states, and refresh status to `McpConnectionWindow`.
+- Unlock default, non-default-axis, shared-form, and opacity keyform writes across ArtMesh, Warp, and Rotation deformers.
 
 ### 0.68.25
 

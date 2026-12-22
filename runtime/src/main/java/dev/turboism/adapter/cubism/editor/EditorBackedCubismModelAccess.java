@@ -397,6 +397,7 @@ public final class EditorBackedCubismModelAccess
                 switch (parent.kind()) {
                     case PART -> model.parts().find(new PartId(parent.id()));
                     case ART_MESH -> throw new IllegalArgumentException("an ArtMesh cannot be used as a parent");
+                    case GLUE -> throw new IllegalArgumentException("a Glue cannot be used as a parent");
                     case WARP_DEFORMER -> model.warpDeformers().find(new DeformerId(parent.id()));
                     case ROTATION_DEFORMER -> model.rotationDeformers().find(new DeformerId(parent.id()));
                 };

@@ -7,6 +7,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 /** Detached ordinary Warp forms and their actual grid coordinates, never an evaluated form.
  * Shared form references remain visible; writers must reject ambiguous targets.
@@ -92,12 +93,18 @@ public record WarpAuthoringSnapshot(
             coordinates = List.copyOf(coordinates);
         }
     }
-    /** Detached native stored control points, independent of live slider values. */
-    public record Form(String formGuid, List<Point2> controlPoints) {
-        /** Copies stored control points in native row-major order. */
+    /** Detached native stored control points and optional stored opacity, independent of live slider values. */
+    public record Form(String formGuid, List<Point2> controlPoints, Optional<Float> opacity) {
+        /** Compatibility constructor for implementations that do not observe stored opacity. */
+        public Form(String formGuid, List<Point2> controlPoints) {
+            this(formGuid, controlPoints, Optional.empty());
+        }
+
+        /** Copies stored control points in native row-major order and validates optional opacity. */
         public Form {
             formGuid = identity(formGuid);
             controlPoints = List.copyOf(controlPoints);
+            Objects.requireNonNull(opacity, "opacity").ifPresent(WarpAuthoringSnapshot::finite);
         }
     }
 

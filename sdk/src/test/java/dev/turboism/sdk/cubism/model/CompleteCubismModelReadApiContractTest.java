@@ -66,32 +66,39 @@ class CompleteCubismModelReadApiContractTest {
                 "childIds",
                 "defaultOrder",
                 "editColor",
+                "enableDrawOrderGroup",
                 "getOpacity",
                 "id",
                 "index",
+                "invertClippingMask",
                 "locked",
                 "lockedInHierarchy",
                 "maskIds",
                 "morphTargets",
+                "multiplyColor",
                 "name",
                 "paletteChildIds",
                 "parentId",
                 "parentIndex",
+                "screenColor",
                 "setAlphaComposition",
                 "setDefaultOrder",
                 "setEditColor",
                 "setId",
                 "setLocked",
                 "setMaskIds",
+                "setMultiplyColor",
                 "setName",
                 "setOpacity",
                 "setParent",
+                "setScreenColor",
                 "setShortName",
                 "setSketch",
                 "setVisible",
                 "shortName",
                 "sketch",
                 "ui",
+                "useOffscreen",
                 "visible",
                 "visibleInHierarchy");
         assertMethods(
@@ -244,6 +251,7 @@ class CompleteCubismModelReadApiContractTest {
                 "evaluationSnapshot",
                 "setCurrentKeyformCanvasPositions",
                 "setOrdinaryKeyformPositions",
+                "setOrdinaryKeyformValues",
                 "morphSnapshot",
                 "createOpacityMorphKeyform",
                 "createMorphKeyform");
@@ -256,6 +264,7 @@ class CompleteCubismModelReadApiContractTest {
                 "authoringSnapshot",
                 "evaluationSnapshot",
                 "setOrdinaryKeyformForms",
+                "setOrdinaryKeyformValues",
                 "morphSnapshot",
                 "createOpacityMorphKeyform",
                 "createMorphKeyform");
@@ -358,7 +367,13 @@ class CompleteCubismModelReadApiContractTest {
                         .getMethod("setOrdinaryKeyformPositions", ArtMeshAuthoringSnapshot.class, java.util.List.class)
                         .getReturnType());
         assertMethods(
-                ArtMeshKeyform.class, "coordinates", "snapshot", "defaultKeyform", "setPositions", "setDrawOrder");
+                ArtMeshKeyform.class,
+                "coordinates",
+                "snapshot",
+                "defaultKeyform",
+                "setPositions",
+                "setDrawOrder",
+                "setOpacity");
         assertEquals(
                 ArtMeshMorphKeyform.class,
                 Drawable.class

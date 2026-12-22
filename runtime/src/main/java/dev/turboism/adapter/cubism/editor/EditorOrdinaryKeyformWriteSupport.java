@@ -49,8 +49,29 @@ final class EditorOrdinaryKeyformWriteSupport {
                                 EditorArtMeshKeyformSelectorContract.CAPABILITY_ID,
                                 EditorArtMeshKeyformSelectorContract.OPACITY_REQUIRED_ALIASES)));
             }
-            case WARP -> operations.put(Operation.WARP_CONTROL_POINTS, check(writer));
-            case ROTATION -> operations.put(Operation.ROTATION_FORMS, check(writer));
+            case WARP -> {
+                operations.put(Operation.WARP_CONTROL_POINTS, check(writer));
+                operations.put(Operation.WARP_VALUES, check(writer));
+                operations.put(
+                        Operation.WARP_VALUES_WITH_OPACITY,
+                        check(resolver.authorizesFeature(
+                                EditorWarpAuthoringSelectorContract.ADAPTER_SLICE_ID,
+                                EditorWarpAuthoringSelectorContract.WRITE_CAPABILITY_ID,
+                                EditorWarpAuthoringSelectorContract.OPACITY_WRITE_ALIASES)));
+            }
+            case ROTATION -> {
+                operations.put(Operation.ROTATION_FORMS, check(writer));
+                operations.put(Operation.ROTATION_VALUES, check(writer));
+                final boolean rotationOpacityWriter = resolver.authorizesFeature(
+                                EditorRotationAuthoringSelectorContract.ADAPTER_SLICE_ID,
+                                EditorRotationAuthoringSelectorContract.WRITE_CAPABILITY_ID,
+                                EditorRotationAuthoringSelectorContract.OPACITY_WRITE_ALIASES)
+                        && resolver.authorizesFeature(
+                                EditorObjectWriteSelectorContract.ADAPTER_SLICE_ID,
+                                EditorObjectWriteSelectorContract.ROTATION_CAPABILITY_ID,
+                                EditorObjectWriteSelectorContract.ROTATION_REQUIRED_ALIASES);
+                operations.put(Operation.ROTATION_VALUES_WITH_OPACITY, check(rotationOpacityWriter));
+            }
         }
         return new OrdinaryKeyformWriteSupport(
                 resolver.cubismVersion(),

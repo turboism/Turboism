@@ -7,6 +7,7 @@ import dev.turboism.mapping.verification.selector.EditorMocExportSelectorContrac
 import dev.turboism.sdk.cubism.model.CubismExportTexture;
 import dev.turboism.sdk.cubism.model.CubismMocExport;
 import dev.turboism.sdk.cubism.model.CubismMocExportSettings;
+import dev.turboism.sdk.cubism.model.CubismMocFormat;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.List;
@@ -14,24 +15,62 @@ import java.util.Objects;
 import java.util.Optional;
 
 /** Official exporter boundary. No native objects or borrowed texture arrays escape. */
-final class EditorMocExportAccess {
+public final class EditorMocExportAccess {
     private static final String INSTANCES = "cubism.editor-model.model-source.model-instances";
     private static final String CURRENT = "cubism.editor-model.model-source.current-instance";
     private static final String MANAGER = "cubism.texture-atlas.model-source.texture-manager";
     private static final String ATLASES = "cubism.texture-atlas.texture-manager.atlases";
+    private static final String FORMAT_300 = "cubism.editor-model.official-export.format-300";
+    private static final String FORMAT_330 = "cubism.editor-model.official-export.format-330";
+    private static final String FORMAT_400 = "cubism.editor-model.official-export.format-400";
+    private static final String FORMAT_420 = "cubism.editor-model.official-export.format-420";
+    private static final String FORMAT_500 = "cubism.editor-model.official-export.format-500";
+    private static final String FORMAT_530 = "cubism.editor-model.official-export.format-530";
+    private static final String SET_INVISIBLE_ALIAS = "cubism.editor-model.official-export.set-invisible-alias";
+    private static final String SET_EXTEND_EDGE = "cubism.editor-model.official-export.set-extend-edge";
+    private static final String MODEL_JSON_CREATE = "cubism.editor-model.official-export.model-json-create";
+    private static final String MODEL_JSON_FORMAT_V3 = "cubism.editor-model.official-export.model-json-format-v3";
+    private static final String MODEL_JSON_SET_FORMAT = "cubism.editor-model.official-export.model-json-set-format";
+    private static final String MODEL_JSON_SET_MOC = "cubism.editor-model.official-export.model-json-set-moc";
+    private static final String MODEL_JSON_TEXTURES = "cubism.editor-model.official-export.model-json-textures";
+    private static final String MODEL_JSON_SET_PHYSICS = "cubism.editor-model.official-export.model-json-set-physics";
+    private static final String MODEL_JSON_SET_DISPLAY_INFO =
+            "cubism.editor-model.official-export.model-json-set-display-info";
+    private static final String MODEL_JSON_FORMAT = "cubism.editor-model.official-export.model-json-format";
+    private static final String PHYSICS_SETTINGS_SET = "cubism.editor-model.official-export.physics-settings-set";
+    private static final String PHYSICS_VERIFIED_SET = "cubism.editor-model.official-export.physics-verified-set";
+    private static final String PHYSICS_JSON_CREATE = "cubism.editor-model.official-export.physics-json-create";
+    private static final String PHYSICS_JSON_FORMAT = "cubism.editor-model.official-export.physics-json-format";
     private static final boolean INCLUDE_ART_MESH_INFO = true;
     private static final boolean PRETTY_PRINT_DISPLAY_INFO = true;
+    private static final boolean PRETTY_PRINT_MODEL_JSON = true;
+    private static final String DEFAULT_MODEL_BASE_NAME = "model";
 
     private final VerifiedMemberResolver resolver;
     private final EditorParameterCombinedAccess.ModelGuard modelGuard;
 
-    EditorMocExportAccess(
+    /** Creates an exporter access using a no-op model currency guard. */
+    public EditorMocExportAccess(final VerifiedMemberResolver resolver) {
+        this(resolver, (id, model) -> {});
+    }
+
+    /** Creates an exporter access using the given verified resolver and model currency guard. */
+    public EditorMocExportAccess(
             final VerifiedMemberResolver resolver, final EditorParameterCombinedAccess.ModelGuard modelGuard) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.modelGuard = Objects.requireNonNull(modelGuard, "modelGuard");
     }
 
-    CubismMocExport exportMoc(
+    /**
+     * Runs Cubism Editor's official MOC3 exporter on the EDT and returns an owned, bounded bundle.
+     *
+     * @param identity logical model identity used to name bundle companion files
+     * @param source host {@code CModelSource} instance
+     * @param model host {@code CModel} instance
+     * @param settings target format, export toggles, and companion JSON inclusion flags
+     * @return owned MOC3 binary, texture images, and requested companion JSON payloads
+     */
+    public CubismMocExport exportMoc(
             final String identity, final Object source, final Object model, final CubismMocExportSettings settings) {
         Objects.requireNonNull(settings, "settings");
         if (EditorMocExportSelectorContract.SUPPORTED_CUBISM_VERSIONS.stream().noneMatch(resolver::isExactCubismVersion)
@@ -39,8 +78,23 @@ final class EditorMocExportAccess {
                         EditorMocExportSelectorContract.ADAPTER_SLICE_ID,
                         EditorMocExportSelectorContract.CAPABILITY_ID,
                         EditorMocExportSelectorContract.REQUIRED_ALIASES)) {
-            throw new UnsupportedOperationException("Official MOC 5.3 export is unavailable on Cubism "
-                    + resolver.cubismVersion() + "; the host exporter has no MOC 5.3 format.");
+            throw new UnsupportedOperationException(
+                    "Official MOC export is unavailable on Cubism " + resolver.cubismVersion() + ".");
+        }
+        final CubismMocFormat resolvedFormat = resolveFormat(settings);
+        final String formatAlias = formatAlias(resolvedFormat);
+        if (!resolver.hasAlias(formatAlias)) {
+            throw new UnsupportedOperationException("Official MOC format " + resolvedFormat
+                    + " is unavailable on Cubism " + resolver.cubismVersion() + ".");
+        }
+        if (settings.includeInvisibleAliases() && !resolver.hasAlias(SET_INVISIBLE_ALIAS)) {
+            throw new UnsupportedOperationException(
+                    "Official includeInvisibleAliases export option is unavailable on Cubism "
+                            + resolver.cubismVersion() + ".");
+        }
+        if (settings.extendEdgeColors() && !resolver.hasAlias(SET_EXTEND_EDGE)) {
+            throw new UnsupportedOperationException("Official extendEdgeColors export option is unavailable on Cubism "
+                    + resolver.cubismVersion() + ".");
         }
         if (settings.includeArtMeshDisplayInfo()
                 && !resolver.authorizesFeature(
@@ -51,8 +105,46 @@ final class EditorMocExportAccess {
                     "Official ArtMesh display information export is unavailable on Cubism " + resolver.cubismVersion()
                             + ".");
         }
+        if (settings.includeModelJson() && !hasAllAliases(EditorMocExportSelectorContract.MODEL_JSON_ALIASES)) {
+            throw new UnsupportedOperationException(
+                    "Official .model3.json export is unavailable on Cubism " + resolver.cubismVersion() + ".");
+        }
+        if (settings.includePhysicsJson() && !hasAllAliases(EditorMocExportSelectorContract.PHYSICS_JSON_ALIASES)) {
+            throw new UnsupportedOperationException(
+                    "Official .physics3.json export is unavailable on Cubism " + resolver.cubismVersion() + ".");
+        }
         return EditorHostThread.dispatch(
-                "Cubism official MOC export", () -> exportOnEdt(identity, source, model, settings));
+                "Cubism official MOC export", () -> exportOnEdt(identity, source, model, settings, formatAlias));
+    }
+
+    private CubismMocFormat resolveFormat(final CubismMocExportSettings settings) {
+        if (settings.targetFormat().isPresent()) {
+            return settings.targetFormat().get();
+        }
+        if (resolver.hasAlias(FORMAT_530)) {
+            return CubismMocFormat.V5_03_00;
+        }
+        return CubismMocFormat.V5_00_00;
+    }
+
+    private static String formatAlias(final CubismMocFormat format) {
+        return switch (format) {
+            case V3_00_00 -> FORMAT_300;
+            case V3_03_00 -> FORMAT_330;
+            case V4_00_00 -> FORMAT_400;
+            case V4_02_00 -> FORMAT_420;
+            case V5_00_00 -> FORMAT_500;
+            case V5_03_00 -> FORMAT_530;
+        };
+    }
+
+    private boolean hasAllAliases(final java.util.Set<String> aliases) {
+        for (String alias : aliases) {
+            if (!resolver.hasAlias(alias)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private Optional<String> displayInfo(final Object result, final CubismMocExportSettings settings) {
@@ -74,8 +166,80 @@ final class EditorMocExportAccess {
         return Optional.of(json);
     }
 
+    private Optional<String> physicsJson(final Object source, final CubismMocExportSettings settings) {
+        if (!settings.includePhysicsJson()) {
+            return Optional.empty();
+        }
+        final Object physicsSet = resolver.invoke(PHYSICS_SETTINGS_SET, source);
+        if (physicsSet == null) {
+            return Optional.empty();
+        }
+        final Object verified = resolver.invoke(PHYSICS_VERIFIED_SET, physicsSet, source, false);
+        if (verified == null) {
+            return Optional.empty();
+        }
+        final Object formatter = resolver.construct(PHYSICS_JSON_CREATE);
+        final Object value = resolver.invoke(PHYSICS_JSON_FORMAT, formatter, source, verified);
+        if (!(value instanceof String json) || json.isBlank()) {
+            return Optional.empty();
+        }
+        if (json.length() > CubismMocExport.MAX_PHYSICS_JSON_CHARS) {
+            throw new IllegalStateException("Official exporter returned oversized physics JSON.");
+        }
+        return Optional.of(json);
+    }
+
+    private Optional<String> modelJson(
+            final String identity,
+            final int textureCount,
+            final CubismMocExportSettings settings,
+            final Optional<String> displayInfoJson,
+            final Optional<String> physicsJson) {
+        if (!settings.includeModelJson()) {
+            return Optional.empty();
+        }
+        final String baseName = sanitizeBaseName(identity);
+        final Object builder = resolver.construct(MODEL_JSON_CREATE);
+        resolver.invoke(MODEL_JSON_SET_FORMAT, builder, resolver.readStaticField(MODEL_JSON_FORMAT_V3));
+        resolver.invoke(MODEL_JSON_SET_MOC, builder, baseName + ".moc3");
+        final Object rawTextures = resolver.invoke(MODEL_JSON_TEXTURES, builder);
+        if (rawTextures instanceof List<?> textureList) {
+            @SuppressWarnings("unchecked")
+            final List<String> names = (List<String>) textureList;
+            for (int i = 0; i < textureCount; i++) {
+                names.add(String.format(java.util.Locale.ROOT, "%s.2048/texture_%02d.png", baseName, i));
+            }
+        }
+        if (physicsJson.isPresent()) {
+            resolver.invoke(MODEL_JSON_SET_PHYSICS, builder, baseName + ".physics3.json");
+        }
+        if (displayInfoJson.isPresent()) {
+            resolver.invoke(MODEL_JSON_SET_DISPLAY_INFO, builder, baseName + ".cdi3.json");
+        }
+        final Object value = resolver.invoke(MODEL_JSON_FORMAT, builder, PRETTY_PRINT_MODEL_JSON);
+        if (!(value instanceof String json) || json.isBlank()) {
+            throw new IllegalStateException("Official exporter returned no model JSON.");
+        }
+        if (json.length() > CubismMocExport.MAX_MODEL_JSON_CHARS) {
+            throw new IllegalStateException("Official exporter returned oversized model JSON.");
+        }
+        return Optional.of(json);
+    }
+
+    private static String sanitizeBaseName(final String identity) {
+        if (identity == null || identity.isBlank()) {
+            return DEFAULT_MODEL_BASE_NAME;
+        }
+        final String cleaned = identity.replaceAll("[^A-Za-z0-9._-]", "_");
+        return cleaned.isBlank() ? DEFAULT_MODEL_BASE_NAME : cleaned;
+    }
+
     private CubismMocExport exportOnEdt(
-            final String identity, final Object source, final Object model, final CubismMocExportSettings settings) {
+            final String identity,
+            final Object source,
+            final Object model,
+            final CubismMocExportSettings settings,
+            final String formatAlias) {
         modelGuard.requireCurrent(identity, model);
         final List<?> instances = snapshot(resolver.invoke(INSTANCES, source));
         final Object current = resolver.invoke(CURRENT, source);
@@ -90,7 +254,7 @@ final class EditorMocExportAccess {
             resolver.invoke(
                     "cubism.editor-model.official-export.set-format",
                     nativeSettings,
-                    resolver.readStaticField("cubism.editor-model.official-export.format-530"));
+                    resolver.readStaticField(formatAlias));
             resolver.invoke("cubism.editor-model.official-export.set-origin-x", nativeSettings, settings.originX());
             resolver.invoke("cubism.editor-model.official-export.set-origin-y", nativeSettings, settings.originY());
             resolver.invoke(
@@ -109,19 +273,25 @@ final class EditorMocExportAccess {
                     "cubism.editor-model.official-export.set-invisible-mesh",
                     nativeSettings,
                     settings.includeInvisibleMeshes());
-            resolver.invoke(
-                    "cubism.editor-model.official-export.set-invisible-alias",
-                    nativeSettings,
-                    settings.includeInvisibleAliases());
-            resolver.invoke(
-                    "cubism.editor-model.official-export.set-extend-edge", nativeSettings, settings.extendEdgeColors());
+            if (resolver.hasAlias(EditorMocExportSelectorContract.SET_INVISIBLE_ALIAS_ALIAS)) {
+                resolver.invoke(
+                        EditorMocExportSelectorContract.SET_INVISIBLE_ALIAS_ALIAS,
+                        nativeSettings,
+                        settings.includeInvisibleAliases());
+            }
+            if (resolver.hasAlias(EditorMocExportSelectorContract.SET_EXTEND_EDGE_ALIAS)) {
+                resolver.invoke(
+                        EditorMocExportSelectorContract.SET_EXTEND_EDGE_ALIAS,
+                        nativeSettings,
+                        settings.extendEdgeColors());
+            }
             final Object exporter = resolver.construct("cubism.editor-model.official-export.exporter-create");
             resolver.invoke("cubism.editor-model.official-export.exporter-settings", exporter, nativeSettings);
             // The native exporter entry supplies its own progress implementation. The official
             // exporter clones the source before preparing MOC data and texture resources.
             final Object result = resolver.invoke("cubism.editor-model.official-export.export", exporter, source, null);
             if (result == null) throw new IllegalStateException("Official exporter returned no result.");
-            return copy(result, settings);
+            return copy(identity, source, result, settings);
         } catch (RuntimeException | Error failure) {
             primary = failure;
             throw failure;
@@ -146,7 +316,8 @@ final class EditorMocExportAccess {
         }
     }
 
-    private CubismMocExport copy(final Object result, final CubismMocExportSettings settings) {
+    private CubismMocExport copy(
+            final String identity, final Object source, final Object result, final CubismMocExportSettings settings) {
         final Object rawBytes = resolver.invoke("cubism.editor-model.official-export.moc-bytes", result);
         if (!(rawBytes instanceof List<?> bytes)) {
             throw new IllegalStateException("Official exporter returned a non-list MOC byte container: "
@@ -194,7 +365,10 @@ final class EditorMocExportAccess {
             // offscreen render. Copy pixels; never flush or modify that native cache.
             textures.add(new CubismExportTexture(width, height, raster.getRGB(0, 0, width, height, null, 0, width)));
         }
-        return new CubismMocExport(moc, textures, settings, displayInfo(result, settings));
+        final Optional<String> displayInfoJson = displayInfo(result, settings);
+        final Optional<String> physicsJson = physicsJson(source, settings);
+        final Optional<String> modelJson = modelJson(identity, textures.size(), settings, displayInfoJson, physicsJson);
+        return new CubismMocExport(moc, textures, settings, displayInfoJson, modelJson, physicsJson);
     }
 
     private static int dimension(final Object value) {

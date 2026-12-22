@@ -6,7 +6,7 @@ import java.util.Objects;
 /** Permission-checked {@link dev.turboism.sdk.cubism.model.Glue} view for one model generation. */
 final class PermissionCheckedGlue implements dev.turboism.sdk.cubism.model.Glue {
     private final CubismFacadeImpl facade;
-    private final dev.turboism.sdk.cubism.model.Glue delegate;
+    final dev.turboism.sdk.cubism.model.Glue delegate;
 
     PermissionCheckedGlue(final CubismFacadeImpl facade, final dev.turboism.sdk.cubism.model.Glue delegate) {
         this.facade = facade;

@@ -26,10 +26,16 @@ public interface RotationDeformer extends Deformer {
         throw new UnsupportedOperationException("Stored Rotation authoring is unavailable.");
     }
 
-    /** Compare-and-set existing non-default ordinary forms, preserving grid and source identities. */
+    /** Compare-and-set existing ordinary forms, preserving grid and source identities. */
     default void setOrdinaryKeyformForms(
             RotationAuthoringSnapshot expected, java.util.List<RotationKeyformForm> edits) {
         throw new UnsupportedOperationException("Stored Rotation form editing is unavailable.");
+    }
+
+    /** Compare-and-set sparse rotation values and/or opacity in existing ordinary forms, preserving grid and source identities. */
+    default void setOrdinaryKeyformValues(
+            RotationAuthoringSnapshot expected, java.util.List<RotationKeyformValues> edits) {
+        throw new UnsupportedOperationException("Stored Rotation value editing is unavailable.");
     }
 
     /** Detached evaluated Rotation Deformer transforms at the current pose. */

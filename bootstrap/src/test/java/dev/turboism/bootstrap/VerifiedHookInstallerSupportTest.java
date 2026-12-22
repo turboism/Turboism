@@ -14,6 +14,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import java.util.jar.JarOutputStream;
@@ -154,6 +157,88 @@ class VerifiedHookInstallerSupportTest {
                 VerifiedHookInstallerSupport.retransformIfLoaded(
                         instrumentation, Target.class.getName(), Target.class.getClassLoader()));
         assertTrue(retransformed.isEmpty());
+    }
+
+    @Test
+    void phaseCaptureCacheDeduplicatesUnmodifiedClassesAndInvalidatesOnRetransform() throws Exception {
+        final List<ClassFileTransformer> active = new ArrayList<>();
+        final AtomicInteger retransformCalls = new AtomicInteger();
+        final byte[][] currentBytes = {new byte[] {1, 2, 3}};
+        final Instrumentation raw = (Instrumentation) Proxy.newProxyInstance(
+                VerifiedHookInstallerSupportTest.class.getClassLoader(),
+                new Class<?>[] {Instrumentation.class},
+                (proxy, method, arguments) -> switch (method.getName()) {
+                    case "isModifiableClass" -> true;
+                    case "addTransformer" -> {
+                        active.add((ClassFileTransformer) arguments[0]);
+                        yield null;
+                    }
+                    case "retransformClasses" -> {
+                        retransformCalls.incrementAndGet();
+                        for (final Class<?> type : (Class<?>[]) arguments[0]) {
+                            for (final ClassFileTransformer transformer : List.copyOf(active)) {
+                                transformer.transform(
+                                        type.getModule(),
+                                        type.getClassLoader(),
+                                        type.getName().replace('.', '/'),
+                                        type,
+                                        type.getProtectionDomain(),
+                                        currentBytes[0]);
+                            }
+                        }
+                        yield null;
+                    }
+                    case "removeTransformer" -> active.remove((ClassFileTransformer) arguments[0]);
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+
+        final LoadedBytesCache cache = new LoadedBytesCache();
+        final Instrumentation hookA = HookInstrumentation.wrap(raw, "hook-a", null, cache);
+        final Instrumentation hookB = HookInstrumentation.wrap(raw, "hook-b", null, cache);
+
+        HookInstallCostProbe.begin();
+        final byte[] first =
+                VerifiedHookInstallerSupport.captureLoadedBytes(hookA, Target.class, "unmodifiable", "absent");
+        final byte[] second =
+                VerifiedHookInstallerSupport.captureLoadedBytes(hookB, Target.class, "unmodifiable", "absent");
+        final Map<Class<?>, byte[]> batch = VerifiedHookInstallerSupport.captureLoadedBytes(
+                hookB, List.of(Target.class, Other.class), "unmodifiable", "absent", "remove-failed");
+        final String costReport = HookInstallCostProbe.report();
+
+        assertArrayEquals(new byte[] {1, 2, 3}, first);
+        assertArrayEquals(new byte[] {1, 2, 3}, second);
+        assertNotSame(first, second, "cached bytes must be defensively cloned");
+        assertArrayEquals(new byte[] {1, 2, 3}, batch.get(Target.class));
+        assertArrayEquals(new byte[] {1, 2, 3}, batch.get(Other.class));
+        // 1 capture for Target + 1 capture for Other (Target was a cache hit in both second & batch).
+        assertEquals(2, retransformCalls.get());
+        assertTrue(costReport.contains("loadedCaptures=2"), costReport);
+
+        // Retransforming Target invalidates only Target's cached bytes.
+        currentBytes[0] = new byte[] {9, 8, 7};
+        hookA.retransformClasses(Target.class);
+        assertEquals(3, retransformCalls.get());
+
+        final byte[] afterRetransform =
+                VerifiedHookInstallerSupport.captureLoadedBytes(hookB, Target.class, "unmodifiable", "absent");
+        assertArrayEquals(new byte[] {9, 8, 7}, afterRetransform);
+        assertEquals(4, retransformCalls.get());
+
+        // Other is still cached until invalidated or endPhase().
+        final byte[] stillCachedOther =
+                VerifiedHookInstallerSupport.captureLoadedBytes(hookA, Other.class, "unmodifiable", "absent");
+        assertArrayEquals(new byte[] {1, 2, 3}, stillCachedOther);
+        assertEquals(4, retransformCalls.get());
+
+        // Registering a targeted retransform-capable transformer invalidates only its target.
+        final ClassFileTransformer dummy = new ClassFileTransformer() {};
+        HookInstrumentation.addTargetedTransformer(
+                hookA, dummy, true, Set.of(Other.class.getName().replace('.', '/')));
+        final byte[] refreshedOther =
+                VerifiedHookInstallerSupport.captureLoadedBytes(hookB, Other.class, "unmodifiable", "absent");
+        assertArrayEquals(new byte[] {9, 8, 7}, refreshedOther);
+        assertEquals(5, retransformCalls.get());
+        hookA.removeTransformer(dummy);
     }
 
     private static Path sourceOf(final Class<?> type) throws Exception {

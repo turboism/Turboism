@@ -80,6 +80,14 @@ final class McpHttpServer implements AutoCloseable {
     private static final int FORBIDDEN_STATUS = 403;
 
     private static final String METHOD_RESOURCES_READ = "resources/read";
+    private static final Set<String> READ_AND_DISCOVERY_METHODS = Set.of(
+            METHOD_TOOLS_CALL,
+            METHOD_RESOURCES_READ,
+            "resources/list",
+            "resources/templates/list",
+            "tools/list",
+            "prompts/list",
+            "prompts/get");
     private static final String METHOD_CANCELLED = "notifications/cancelled";
     private static final String METHOD_GET = "GET";
     private static final String METHOD_POST = "POST";
@@ -719,7 +727,15 @@ final class McpHttpServer implements AutoCloseable {
 
     /** Applies a live read-authentication policy change without restarting the server. */
     void setRequireAuthForRead(final boolean requireAuthForRead) {
+        final boolean changed = this.requireAuthForRead != requireAuthForRead;
         this.requireAuthForRead = requireAuthForRead;
+        if (changed && !closed.get()) {
+            try {
+                writeConnectionFile();
+            } catch (IOException failure) {
+                logger.warn("Could not refresh MCP connection metadata after read-auth change");
+            }
+        }
     }
 
     boolean requireAuthForRead() {
@@ -905,8 +921,7 @@ final class McpHttpServer implements AutoCloseable {
                 sendEmpty(exchange, FORBIDDEN_STATUS);
                 return;
             }
-            if ((write || (requireAuthForRead && METHOD_TOOLS_CALL.equals(requestMethod(request))))
-                    && !authorized(exchange)) {
+            if ((write || (requireAuthForRead && requiresReadAuth(request))) && !authorized(exchange)) {
                 unauthorized(exchange);
                 return;
             }
@@ -1052,13 +1067,23 @@ final class McpHttpServer implements AutoCloseable {
         content.put(
                 "authentication",
                 Map.of(
-                        "scheme", "bearer",
-                        "scope", "mutating tools/call methods and DELETE",
-                        "tokenFile", McpAccessToken.FILE_NAME));
+                        "scheme",
+                        "bearer",
+                        "scope",
+                        requireAuthForRead
+                                ? "tools/call, resources/read, discovery methods, and DELETE"
+                                : "mutating tools/call methods and DELETE",
+                        "tokenFile",
+                        McpAccessToken.FILE_NAME));
         content.put("stdio", McpStdioBridge.clientConfig(connectionFile.getParent()));
         content.put("pid", ProcessHandle.current().pid());
         content.put("startedAt", Instant.now().toString());
         McpStateFiles.publish(connectionFile, ".mcp-connection-", Json.bytes(content), logger::warn);
+    }
+
+    /** Post-initialization read and discovery methods protected when {@code requireAuthForRead} is enabled. */
+    private static boolean requiresReadAuth(final Object request) {
+        return READ_AND_DISCOVERY_METHODS.contains(requestMethod(request));
     }
 
     /** The tool registry defines the same write boundary for bearer checks and ACP project access. */

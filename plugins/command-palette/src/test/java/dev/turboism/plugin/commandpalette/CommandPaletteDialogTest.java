@@ -233,6 +233,123 @@ class CommandPaletteDialogTest {
         }
     }
 
+    @Test
+    void shellActionsShowCoreShellSourceShortcutBadgeAndAltPPinToggle() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless());
+        final InMemoryPluginStorage storage = new InMemoryPluginStorage();
+        final TestContext context = new TestContext(
+                storage,
+                Set.of(EditorCommand.COPY),
+                List.of(
+                        new ActionDescriptor(
+                                "turboism.core", "turboism.core.settings.open", "Settings", Optional.of("Ctrl+Alt+S")),
+                        new ActionDescriptor(
+                                "turboism.core",
+                                "turboism.core.keybindings.open",
+                                "Keybindings",
+                                Optional.of("Ctrl+Shift+K")),
+                        new ActionDescriptor("turboism.core", "settings.safe-mode", "Safe Mode", Optional.empty())),
+                cmd -> new EditorCommandResult(EditorCommandResult.Status.EXECUTED, cmd.id()),
+                null);
+        final RecentCommandStore recentStore = new RecentCommandStore(storage, context.logger());
+        recentStore.record("turboism.core.settings.open").toCompletableFuture().get(5, TimeUnit.SECONDS);
+        recentStore.record("copy").toCompletableFuture().get(5, TimeUnit.SECONDS);
+        final PinnedCommandStore pinnedStore = new PinnedCommandStore(storage, context.logger());
+
+        final CommandPaletteDialog[] holder = new CommandPaletteDialog[1];
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                final CommandPaletteDialog palette = new CommandPaletteDialog(
+                        context, recentStore, pinnedStore, () -> "Search commands, Enter to run");
+                holder[0] = palette;
+                palette.show();
+
+                assertTrue(palette.footerHintsText().contains("Alt+P"));
+
+                // Search for Core Shell Settings action
+                palette.inputField().setText("settings");
+                assertEquals(
+                        "turboism.core.settings.open", palette.selectedEntry().id());
+                assertEquals("Ctrl+Alt+S", palette.selectedEntry().shortcut());
+                assertTrue(palette.footerSelectionText().contains("Core Shell"));
+                assertTrue(palette.footerSelectionText().contains("turboism.core.settings.open"));
+
+                // Verify shortcut badge is rendered on the row
+                final var rendererComponent = palette.resultList()
+                        .getCellRenderer()
+                        .getListCellRendererComponent(
+                                palette.resultList(), palette.listModel().getElementAt(0), 0, true, false);
+                final var matchRenderer = assertInstanceOf(CommandPaletteDialog.MatchRenderer.class, rendererComponent);
+                assertTrue(matchRenderer.isShortcutBadgeVisible());
+                assertEquals("Ctrl+Alt+S", matchRenderer.renderedShortcutText());
+                assertFalse(matchRenderer.isPinIndicatorVisible());
+
+                // Trigger Alt+P (togglePin) to pin Settings
+                palette.inputField()
+                        .getActionMap()
+                        .get("togglePin")
+                        .actionPerformed(new ActionEvent(this, 0, "togglePin"));
+                assertTrue(pinnedStore.isPinned("turboism.core.settings.open"));
+
+                // Clear query: Pinned section appears first with Settings, Recent contains only copy
+                palette.clearQuery();
+                assertEquals(
+                        "Pinned",
+                        assertInstanceOf(
+                                        PaletteRow.Header.class,
+                                        palette.listModel().getElementAt(0))
+                                .title());
+                assertEquals(
+                        "turboism.core.settings.open",
+                        assertInstanceOf(
+                                        PaletteRow.Item.class,
+                                        palette.listModel().getElementAt(1))
+                                .match()
+                                .entry()
+                                .id());
+                assertEquals(
+                        "Recent",
+                        assertInstanceOf(
+                                        PaletteRow.Header.class,
+                                        palette.listModel().getElementAt(2))
+                                .title());
+                assertEquals(
+                        "copy",
+                        assertInstanceOf(
+                                        PaletteRow.Item.class,
+                                        palette.listModel().getElementAt(3))
+                                .match()
+                                .entry()
+                                .id());
+
+                // Pinned row renders with pin indicator visible
+                final var pinnedComponent = palette.resultList()
+                        .getCellRenderer()
+                        .getListCellRendererComponent(
+                                palette.resultList(), palette.listModel().getElementAt(1), 1, true, false);
+                assertTrue(assertInstanceOf(CommandPaletteDialog.MatchRenderer.class, pinnedComponent)
+                        .isPinIndicatorVisible());
+
+                // Trigger Alt+P again to unpin Settings -> Pinned section disappears
+                palette.inputField()
+                        .getActionMap()
+                        .get("togglePin")
+                        .actionPerformed(new ActionEvent(this, 0, "togglePin"));
+                assertFalse(pinnedStore.isPinned("turboism.core.settings.open"));
+                assertEquals(
+                        "Recent",
+                        assertInstanceOf(
+                                        PaletteRow.Header.class,
+                                        palette.listModel().getElementAt(0))
+                                .title());
+            });
+        } finally {
+            if (holder[0] != null) {
+                SwingUtilities.invokeAndWait(holder[0]::dispose);
+            }
+        }
+    }
+
     private static final class TestContext extends FakePluginContext {
         private final PluginStorage storage;
         private final EditorCommandService commandService;

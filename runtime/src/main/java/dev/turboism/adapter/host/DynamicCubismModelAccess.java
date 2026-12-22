@@ -390,6 +390,14 @@ final class DynamicCubismModelAccess
         throw staleFailure();
     }
 
+    dev.turboism.sdk.cubism.model.Glue unwrapGlue(
+            final long expectedGeneration, final dev.turboism.sdk.cubism.model.Glue value) {
+        if (!(value instanceof SessionGlue wrapped) || wrapped.generation != expectedGeneration) {
+            throw staleFailure();
+        }
+        return wrapped.delegate;
+    }
+
     private dev.turboism.adapter.host.RuntimeModelAppearanceAccess appearanceAccess() {
         synchronized (callGate) {
             return appearanceAccess;

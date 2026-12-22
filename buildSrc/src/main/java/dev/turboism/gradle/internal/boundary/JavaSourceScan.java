@@ -235,6 +235,79 @@ public final class JavaSourceScan {
         return violations;
     }
 
+    private static final String RUNTIME_HOST_CLASS_WRITERS =
+            RUNTIME_JAVA + "adapter/cubism/optimization/HostClassWriters.java";
+    private static final Pattern EXTENDS_CLASS_WRITER =
+            Pattern.compile("\\bextends\\s+(?:org\\s*\\.\\s*objectweb\\s*\\.\\s*asm\\s*\\.\\s*)?ClassWriter\\b");
+    private static final Pattern NEW_CLASS_WRITER =
+            Pattern.compile("\\bnew\\s+(?:org\\s*\\.\\s*objectweb\\s*\\.\\s*asm\\s*\\.\\s*)?ClassWriter\\s*\\(");
+    private static final Pattern GET_COMMON_SUPER_CLASS = Pattern.compile("\\bgetCommonSuperClass\\s*\\(");
+    private static final String CLASS_WRITER_BOUNDARY_NOTE =
+            "route custom ClassWriter subclasses and getCommonSuperClass resolvers through HostClassWriters";
+
+    /**
+     * Rejects custom {@code ClassWriter} subclasses and {@code getCommonSuperClass} overrides
+     * anywhere in {@code :runtime} main sources except {@code HostClassWriters.java}.
+     *
+     * <p>Plain {@code new ClassWriter(...)} instantiations without an anonymous class body are
+     * allowed, and comments and string literals are stripped first so Javadoc mentions do not fail
+     * the check.
+     *
+     * @param file a source file already read from disk
+     * @return one message per violation, in scan order
+     */
+    public static List<String> runtimeClassWriterBoundaries(SourceFile file) {
+        String path = file.relativePath().replace('\\', '/');
+        if (!path.startsWith(RUNTIME_MAIN) || RUNTIME_HOST_CLASS_WRITERS.equals(path)) {
+            return List.of();
+        }
+        String source = stripCommentsAndStrings(String.join("\n", file.lines()));
+        List<String> violations = new ArrayList<>();
+        Matcher extendsMatch = EXTENDS_CLASS_WRITER.matcher(source);
+        while (extendsMatch.find()) {
+            long line = source.substring(0, extendsMatch.start()).chars().filter(c -> c == '\n').count() + 1;
+            violations.add("Runtime bytecode boundary violation in " + path + ":" + line
+                    + ": forbidden 'extends ClassWriter' (" + CLASS_WRITER_BOUNDARY_NOTE + ")");
+        }
+        Matcher newMatch = NEW_CLASS_WRITER.matcher(source);
+        while (newMatch.find()) {
+            if (isAnonymousClassBody(source, newMatch.end())) {
+                long line = source.substring(0, newMatch.start()).chars().filter(c -> c == '\n').count() + 1;
+                violations.add("Runtime bytecode boundary violation in " + path + ":" + line
+                        + ": forbidden anonymous 'new ClassWriter(...) {' subclass ("
+                        + CLASS_WRITER_BOUNDARY_NOTE + ")");
+            }
+        }
+        Matcher commonSuperMatch = GET_COMMON_SUPER_CLASS.matcher(source);
+        while (commonSuperMatch.find()) {
+            long line = source.substring(0, commonSuperMatch.start()).chars().filter(c -> c == '\n').count() + 1;
+            violations.add("Runtime bytecode boundary violation in " + path + ":" + line
+                    + ": forbidden 'getCommonSuperClass' override (" + CLASS_WRITER_BOUNDARY_NOTE + ")");
+        }
+        return violations;
+    }
+
+    private static boolean isAnonymousClassBody(String source, int argumentsStart) {
+        int parenDepth = 1;
+        int index = argumentsStart;
+        while (index < source.length() && parenDepth > 0) {
+            char character = source.charAt(index);
+            if (character == '(') {
+                parenDepth++;
+            } else if (character == ')') {
+                parenDepth--;
+            }
+            index++;
+        }
+        if (parenDepth != 0) {
+            return false;
+        }
+        while (index < source.length() && Character.isWhitespace(source.charAt(index))) {
+            index++;
+        }
+        return index < source.length() && source.charAt(index) == '{';
+    }
+
     /** A construction form only one canonical factory may use. */
     private record OwnedConstruction(Pattern pattern, String token, Set<String> owners, String message) {}
 

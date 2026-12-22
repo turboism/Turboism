@@ -435,7 +435,10 @@ public final class ProtectedExportVerificationManifest {
         "cubism.protected-export.undo-manager.position",
         "cubism.protected-export.vector2.x",
         "cubism.protected-export.vector2.y",
-        "cubism.protected-export.warp-deformer.class"
+        "cubism.protected-export.warp-deformer.class",
+        "cubism.protected-export.model-handler.class",
+        "cubism.protected-export.model-source.handler",
+        "cubism.protected-export.model-handler.bake-deformer"
     );
 
     /**

@@ -176,28 +176,39 @@ public final class TurboismAgent {
             final List<HookContributor> contributors;
             final OptimizationPlan launchPlan;
             try (ArtifactJarSession ignoredArchiveSession = ArtifactJarSession.open()) {
-                JvmShims.install(attachmentMode, hookInstrumentation, options);
-                final dev.turboism.config.RuntimeStartupConfig loadedStartupPolicy = JvmShims.startupPolicy();
-                final HookEnvironment premainEnvironment = HookEnvironment.builder()
-                        .instrumentation(hookInstrumentation)
-                        .attachmentMode(attachmentMode)
-                        .options(options)
-                        .classPath(System.getProperty("java.class.path", ""))
-                        .workingDirectory(Path.of(System.getProperty("user.dir", ".")))
-                        .startupPolicy(
-                                loadedStartupPolicy != null
-                                        ? loadedStartupPolicy
-                                        : dev.turboism.config.RuntimeStartupConfig.load(options.home()))
-                        .build();
-                launchPlan = premainEnvironment.plan();
-                final boolean premain = MeshMirrorHookContributor.premainOnly(attachmentMode);
-                final HookInstallPipeline pipeline = hookPipeline();
-                contributors = loadHookManifest();
-                for (HookContributor contributor : contributors) {
-                    if (contributor.phase() == HookContributor.Phase.PREMAIN) {
-                        if (premain && pipeline.installPhaseHook(contributor, premainEnvironment)) {
-                            premainInstalled.add(contributor);
+                final LoadedClassSnapshot premainSnapshot = new LoadedClassSnapshot(hookInstrumentation);
+                HookEnvironment premainEnvironment = null;
+                try {
+                    JvmShims.install(attachmentMode, hookInstrumentation, options, premainSnapshot);
+                    final dev.turboism.config.RuntimeStartupConfig loadedStartupPolicy = JvmShims.startupPolicy();
+                    premainEnvironment = HookEnvironment.builder()
+                            .instrumentation(hookInstrumentation)
+                            .attachmentMode(attachmentMode)
+                            .options(options)
+                            .classPath(System.getProperty("java.class.path", ""))
+                            .workingDirectory(Path.of(System.getProperty("user.dir", ".")))
+                            .startupPolicy(
+                                    loadedStartupPolicy != null
+                                            ? loadedStartupPolicy
+                                            : dev.turboism.config.RuntimeStartupConfig.load(options.home()))
+                            .loadedClasses(premainSnapshot)
+                            .build();
+                    launchPlan = premainEnvironment.plan();
+                    final boolean premain = MeshMirrorHookContributor.premainOnly(attachmentMode);
+                    final HookInstallPipeline pipeline = hookPipeline();
+                    contributors = loadHookManifest();
+                    for (HookContributor contributor : contributors) {
+                        if (contributor.phase() == HookContributor.Phase.PREMAIN) {
+                            if (premain && pipeline.installPhaseHook(contributor, premainEnvironment)) {
+                                premainInstalled.add(contributor);
+                            }
                         }
+                    }
+                } finally {
+                    if (premainEnvironment != null) {
+                        premainEnvironment.endPhase();
+                    } else {
+                        premainSnapshot.endPhase();
                     }
                 }
             }

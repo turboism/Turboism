@@ -97,6 +97,28 @@ final class PaletteColors {
         return blend(foreground, background, isDark(background) ? 0.20 : 0.16);
     }
 
+    /** Subtle pill background for inline keyboard shortcut badges. */
+    static Color badgeBackground(final Color rowBackground, final Color rowForeground, final boolean selected) {
+        if (selected) {
+            return isDark(rowBackground)
+                    ? blend(Color.BLACK, rowBackground, 0.28)
+                    : blend(Color.WHITE, rowBackground, 0.35);
+        }
+        return blend(rowForeground, rowBackground, isDark(rowBackground) ? 0.14 : 0.08);
+    }
+
+    /** Subtle 1px border for inline keyboard shortcut badges. */
+    static Color badgeBorder(final Color rowBackground, final Color rowForeground, final boolean selected) {
+        final double weight = selected ? 0.38 : (isDark(rowBackground) ? 0.28 : 0.22);
+        return blend(rowForeground, rowBackground, weight);
+    }
+
+    /** Contrast-verified (&ge; 4.5:1) foreground for text inside an inline shortcut badge. */
+    static Color badgeForeground(final Color badgeBackground, final Color rowForeground, final boolean selected) {
+        final double weight = selected ? 0.92 : 0.82;
+        return ensureContrast(blend(rowForeground, badgeBackground, weight), badgeBackground, rowForeground);
+    }
+
     static boolean isDark(final Color color) {
         return relativeLuminance(color) < 0.18;
     }

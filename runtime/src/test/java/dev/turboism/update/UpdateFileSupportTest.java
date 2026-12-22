@@ -134,4 +134,107 @@ class UpdateFileSupportTest {
                     }
                 }));
     }
+
+    @Test
+    void writeAndReadHandleWineMountBoundaryRejectSymlinksAndDetectParentSwap() throws Exception {
+        final Path canonicalHome = Files.createDirectory(directory.toRealPath().resolve("wine-home"));
+        final Path stateFile = canonicalHome.resolve("update-state.json");
+        final var payload = UpdateFileSupport.JSON.createObjectNode().put("version", 1);
+
+        // Simulated Wine 0x1126 on home directory resolves to itself and succeeds.
+        final dev.turboism.core.io.ConfinedPaths.AncestorProbe wineProbe =
+                new dev.turboism.core.io.ConfinedPaths.AncestorProbe() {
+                    @Override
+                    public BasicFileAttributes readNoFollow(final Path path) throws IOException {
+                        if (path.equals(canonicalHome)) {
+                            throw new FileSystemException(
+                                    path.toString(), null, UpdateFileSupport.WINE_MOUNT_POINT_REASON);
+                        }
+                        return dev.turboism.core.io.ConfinedPaths.SYSTEM_PROBE.readNoFollow(path);
+                    }
+
+                    @Override
+                    public BasicFileAttributes readFollowing(final Path path) throws IOException {
+                        return dev.turboism.core.io.ConfinedPaths.SYSTEM_PROBE.readFollowing(path);
+                    }
+
+                    @Override
+                    public Path toRealPath(final Path path) throws IOException {
+                        return dev.turboism.core.io.ConfinedPaths.SYSTEM_PROBE.toRealPath(path);
+                    }
+                };
+        UpdateFileSupport.writeAtomic(canonicalHome, stateFile, payload, wineProbe, null);
+        assertEquals(
+                1,
+                UpdateFileSupport.readObject(canonicalHome, stateFile, wineProbe)
+                        .path("version")
+                        .asInt());
+
+        // Real symbolic link along path is rejected.
+        final Path external = Files.createDirectory(directory.toRealPath().resolve("external"));
+        final Path linkedDir = Files.createSymbolicLink(canonicalHome.resolve("linked"), external);
+        assertThrows(
+                IOException.class,
+                () -> UpdateFileSupport.writeAtomic(canonicalHome, linkedDir.resolve("state.json"), payload));
+
+        // Parent directory fileKey swap during write is rejected.
+        final java.util.concurrent.atomic.AtomicInteger reads = new java.util.concurrent.atomic.AtomicInteger();
+        assertThrows(
+                IOException.class,
+                () -> UpdateFileSupport.writeAtomic(
+                        canonicalHome,
+                        canonicalHome.resolve("swapped.json"),
+                        payload,
+                        dev.turboism.core.io.ConfinedPaths.SYSTEM_PROBE,
+                        path -> {
+                            final BasicFileAttributes actual = Files.readAttributes(path, BasicFileAttributes.class);
+                            final Object key = reads.incrementAndGet() == 1 ? "before" : "after";
+                            return new BasicFileAttributes() {
+                                @Override
+                                public java.nio.file.attribute.FileTime lastModifiedTime() {
+                                    return actual.lastModifiedTime();
+                                }
+
+                                @Override
+                                public java.nio.file.attribute.FileTime lastAccessTime() {
+                                    return actual.lastAccessTime();
+                                }
+
+                                @Override
+                                public java.nio.file.attribute.FileTime creationTime() {
+                                    return actual.creationTime();
+                                }
+
+                                @Override
+                                public boolean isRegularFile() {
+                                    return actual.isRegularFile();
+                                }
+
+                                @Override
+                                public boolean isDirectory() {
+                                    return actual.isDirectory();
+                                }
+
+                                @Override
+                                public boolean isSymbolicLink() {
+                                    return actual.isSymbolicLink();
+                                }
+
+                                @Override
+                                public boolean isOther() {
+                                    return actual.isOther();
+                                }
+
+                                @Override
+                                public long size() {
+                                    return actual.size();
+                                }
+
+                                @Override
+                                public Object fileKey() {
+                                    return key;
+                                }
+                            };
+                        }));
+    }
 }

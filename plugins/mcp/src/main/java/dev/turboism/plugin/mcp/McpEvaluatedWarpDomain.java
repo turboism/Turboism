@@ -75,7 +75,7 @@ final class McpEvaluatedWarpDomain {
                         McpEvaluatedWarpSchemas.readDefinition(),
                         McpOperationEffect.READ,
                         McpExecutionAffinity.UI_THREAD,
-                        false,
+                        true,
                         McpVersionSupport.exact(
                                 "cubism.editor-model.objects.read",
                                 versions,

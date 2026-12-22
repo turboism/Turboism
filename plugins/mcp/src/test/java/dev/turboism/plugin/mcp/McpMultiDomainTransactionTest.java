@@ -1,0 +1,379 @@
+package dev.turboism.plugin.mcp;
+
+import static dev.turboism.plugin.mcp.McpHttpServerTestFixtures.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.turboism.sdk.cubism.history.HistoryEntry;
+import dev.turboism.sdk.cubism.history.HistorySnapshot;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionReceipt;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionResult;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionService;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionWork;
+import dev.turboism.sdk.json.Json;
+import dev.turboism.test.ui.FakeDirectUiScheduler;
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/** Verifies broad MCP transaction eligibility invariants and multi-domain transaction commit/rollback. */
+final class McpMultiDomainTransactionTest {
+
+    private static final Set<String> ELIGIBLE_EFFECTS = Set.of("READ", "UNDOABLE_WRITE");
+    private static final Set<String> ELIGIBLE_AFFINITIES = Set.of("UI_THREAD", "DIRECT");
+    private static final Set<String> INELIGIBLE_EFFECTS =
+            Set.of("EXTERNAL_SIDE_EFFECT", "HISTORY_CONTROL", "TRANSACTION_CONTROL");
+    private static final Set<String> NON_JOINING_OR_INEXACT_TOOLS = Set.of(
+            McpArtMeshGeometryDomain.APPLY_DECLARATIVE,
+            McpMaskDomain.IMPORT_PSD,
+            McpModelTemplateDomain.APPLY,
+            McpSkinningDomain.APPLY,
+            McpAnimationDomain.READ,
+            McpAnimationDomain.SCENE_WRITE,
+            McpAnimationDomain.KEYFRAME_WRITE,
+            McpAnimationDomain.BAKE,
+            McpAnimationExportDomain.PLAN);
+
+    @TempDir
+    Path temporaryDirectory;
+
+    @Test
+    void everySynchronousReadAndUndoableWriteToolIsTransactionEligibleWithExactOutputSchema() throws Exception {
+        final FakeReadServices reads = new FakeReadServices();
+        final McpHttpServer.Dependencies deps = new McpHttpServer.Dependencies(
+                new CapturingLogger(),
+                new MutableObjects(),
+                reads.hierarchy,
+                reads.selection,
+                reads.read,
+                reads.clipMasks,
+                FakeDirectUiScheduler.immediateWithUnsupportedLater(),
+                temporaryDirectory,
+                0,
+                1000);
+
+        try (McpHttpServer server = McpHttpServer.start(deps)) {
+            final String token = Files.readString(
+                            temporaryDirectory.resolve(McpAccessToken.FILE_NAME), StandardCharsets.UTF_8)
+                    .strip();
+            final String session = initializeSession(server.endpoint(), token);
+            final Map<String, Object> capabilities =
+                    callTool(server.endpoint(), token, session, McpCapabilitiesDomain.CAPABILITIES_READ, Map.of());
+            assertEquals(true, capabilities.get("ok"), capabilities.toString());
+
+            @SuppressWarnings("unchecked")
+            final List<Map<String, Object>> operations = (List<Map<String, Object>>) capabilities.get("operations");
+            assertFalse(operations.isEmpty(), "expected registered MCP tools");
+
+            int eligibleCount = 0;
+            int ineligibleCount = 0;
+            final Map<String, Map<String, Object>> byName = new LinkedHashMap<>();
+            for (Map<String, Object> operation : operations) {
+                final String name = (String) operation.get("name");
+                final String effect = (String) operation.get("effect");
+                final String affinity = (String) operation.get("affinity");
+                final boolean eligible = Boolean.TRUE.equals(operation.get("transactionEligible"));
+                byName.put(name, operation);
+
+                if (INELIGIBLE_EFFECTS.contains(effect)
+                        || "COMPLETION_STAGE".equals(affinity)
+                        || NON_JOINING_OR_INEXACT_TOOLS.contains(name)) {
+                    assertFalse(
+                            eligible,
+                            "Non-transactional or non-joining tool must remain transactionEligible=false: "
+                                    + name
+                                    + " ("
+                                    + effect
+                                    + "/"
+                                    + affinity
+                                    + ")");
+                    ineligibleCount++;
+                } else if (ELIGIBLE_EFFECTS.contains(effect) && "UI_THREAD".equals(affinity)) {
+                    assertTrue(eligible, "UI_THREAD " + effect + " tool must be transaction-eligible: " + name);
+                    eligibleCount++;
+                } else if (eligible) {
+                    assertTrue(
+                            ELIGIBLE_EFFECTS.contains(effect) && ELIGIBLE_AFFINITIES.contains(affinity),
+                            "Only synchronous READ/UNDOABLE_WRITE tools may be transaction-eligible: " + name);
+                    eligibleCount++;
+                }
+            }
+            for (String expectedEligible : List.of(
+                    McpGlueDomain.GLUES_READ,
+                    McpGlueDomain.GLUES_WRITE,
+                    McpTextureDomain.TEXTURES_READ,
+                    McpTextureDomain.TEXTURES_WRITE,
+                    McpPhysicsDomain.READ,
+                    McpPhysicsDomain.APPLY,
+                    McpValidationDomain.CHECK,
+                    McpHistoryCommandDomain.HISTORY_READ,
+                    McpFileGrantDomain.STATUS,
+                    McpRenderDomain.CAPTURE)) {
+                final Map<String, Object> op = byName.get(expectedEligible);
+                assertTrue(
+                        op != null && Boolean.TRUE.equals(op.get("transactionEligible")),
+                        "Expected opted-in tool to be transactionEligible=true: " + expectedEligible);
+            }
+            for (String expectedIneligible : List.of(
+                    McpHistoryCommandDomain.HISTORY_UNDO,
+                    McpHistoryCommandDomain.HISTORY_REDO,
+                    McpTransactionDomain.TRANSACTION_EXECUTE)) {
+                final Map<String, Object> op = byName.get(expectedIneligible);
+                assertTrue(
+                        op != null && Boolean.FALSE.equals(op.get("transactionEligible")),
+                        "Expected control tool to remain transactionEligible=false: " + expectedIneligible);
+            }
+            assertTrue(eligibleCount >= 40, "Expected broad opt-in across MCP domains, got " + eligibleCount);
+            assertTrue(ineligibleCount >= 5, "Expected control/external tools to remain ineligible");
+        }
+    }
+
+    @Test
+    void multiDomainTransactionCommitsAsSingleUndoEntryAndRollsBackOnStepFailure() {
+        final AtomicInteger textureCounter = new AtomicInteger(0);
+        final AtomicInteger glueCounter = new AtomicInteger(0);
+        final AtomicInteger committedEntries = new AtomicInteger(0);
+        final AtomicInteger rolledBackTransactions = new AtomicInteger(0);
+
+        final McpExecutionBridge bridge = new McpExecutionBridge(FakeDirectUiScheduler.immediateWithUnsupportedLater());
+        final List<McpRegisteredTool> registered = List.of(
+                McpRegisteredTool.typed(
+                        minimalDef("turboism.glues.write"),
+                        McpOperationEffect.UNDOABLE_WRITE,
+                        McpExecutionAffinity.UI_THREAD,
+                        true,
+                        McpVersionSupport.unscoped(),
+                        bridge,
+                        args -> {
+                            final int delta = ((Number) args.get("delta")).intValue();
+                            final int next = glueCounter.addAndGet(delta);
+                            return McpWriteResults.envelope(Map.of("ok", true, "value", next));
+                        }),
+                McpRegisteredTool.typed(
+                        minimalDef("turboism.textures.write"),
+                        McpOperationEffect.UNDOABLE_WRITE,
+                        McpExecutionAffinity.UI_THREAD,
+                        true,
+                        McpVersionSupport.unscoped(),
+                        bridge,
+                        args -> {
+                            if (Boolean.TRUE.equals(args.get("fail"))) {
+                                return McpWriteResults.envelope(
+                                        Map.of("ok", false, "error", "TEXTURE_FAILED", "message", "simulated failure"));
+                            }
+                            final int delta = ((Number) args.get("delta")).intValue();
+                            final int next = textureCounter.addAndGet(delta);
+                            return McpWriteResults.envelope(Map.of("ok", true, "value", next));
+                        }),
+                McpRegisteredTool.typed(
+                        minimalDef("turboism.physics.read"),
+                        McpOperationEffect.READ,
+                        McpExecutionAffinity.UI_THREAD,
+                        true,
+                        McpVersionSupport.unscoped(),
+                        bridge,
+                        args -> McpWriteResults.envelope(
+                                Map.of("ok", true, "value", glueCounter.get() + textureCounter.get()))));
+
+        final McpToolCatalog catalog = McpToolCatalog.of(registered);
+        final AuthoringTransactionService txService = new AuthoringTransactionService() {
+            private final List<HistoryEntry> undoEntries = new ArrayList<>();
+
+            @Override
+            public <T> AuthoringTransactionResult<T> execute(
+                    final AuthoringTransactionOptions options, final AuthoringTransactionWork<T> work) {
+                final int savedGlue = glueCounter.get();
+                final int savedTexture = textureCounter.get();
+                final HistorySnapshot before = snapshot(undoEntries);
+                try {
+                    final T value = work.run();
+                    undoEntries.add(new HistoryEntry(undoEntries.size(), options.label(), true));
+                    committedEntries.incrementAndGet();
+                    final HistorySnapshot after = snapshot(undoEntries);
+                    final AuthoringTransactionReceipt receipt = new AuthoringTransactionReceipt(
+                            "tx-" + committedEntries.get(),
+                            options.label(),
+                            before,
+                            after,
+                            Optional.of("entry-" + committedEntries.get()));
+                    return AuthoringTransactionResult.committed(value, receipt);
+                } catch (Exception failure) {
+                    glueCounter.set(savedGlue);
+                    textureCounter.set(savedTexture);
+                    rolledBackTransactions.incrementAndGet();
+                    final AuthoringTransactionReceipt receipt = new AuthoringTransactionReceipt(
+                            "tx-rollback-" + rolledBackTransactions.get(),
+                            options.label(),
+                            before,
+                            before,
+                            Optional.empty());
+                    return AuthoringTransactionResult.rolledBack(receipt, "runtime.transaction.rolled_back");
+                }
+            }
+        };
+
+        final McpTransactionDomain domain = new McpTransactionDomain(catalog, txService);
+
+        // 1. Multi-domain commit across glues + textures + physics read produces 1 Undo entry.
+        final Map<String, Object> committed = structured(domain.call(
+                McpTransactionDomain.TRANSACTION_EXECUTE,
+                Map.of(
+                        "label",
+                        "Multi-domain rig update",
+                        "steps",
+                        List.of(
+                                Map.of("id", "s1", "tool", "turboism.glues.write", "arguments", Map.of("delta", 3)),
+                                Map.of("id", "s2", "tool", "turboism.textures.write", "arguments", Map.of("delta", 5)),
+                                Map.of("id", "s3", "tool", "turboism.physics.read", "arguments", Map.of())))));
+        assertEquals(true, committed.get("ok"), committed.toString());
+        assertEquals(3, glueCounter.get());
+        assertEquals(5, textureCounter.get());
+        assertEquals(1, committedEntries.get());
+        assertEquals(0, rolledBackTransactions.get());
+
+        // 2. Step failure on second domain rolls back first domain's write cleanly.
+        final Map<String, Object> rolledBack = structured(domain.call(
+                McpTransactionDomain.TRANSACTION_EXECUTE,
+                Map.of(
+                        "label",
+                        "Failing multi-domain update",
+                        "steps",
+                        List.of(
+                                Map.of("id", "s1", "tool", "turboism.glues.write", "arguments", Map.of("delta", 10)),
+                                Map.of(
+                                        "id",
+                                        "s2",
+                                        "tool",
+                                        "turboism.textures.write",
+                                        "arguments",
+                                        Map.of("delta", 20, "fail", true))))));
+        assertEquals(false, rolledBack.get("ok"), rolledBack.toString());
+        assertEquals(3, glueCounter.get(), "Earlier glue mutation must roll back on later texture step failure");
+        assertEquals(5, textureCounter.get());
+        assertEquals(1, committedEntries.get(), "Failed multi-domain transaction must not add an Undo entry");
+        assertEquals(1, rolledBackTransactions.get());
+    }
+
+    private static Map<String, Object> minimalDef(final String name) {
+        return Map.of(
+                "name", name,
+                "title", name,
+                "description", name,
+                "inputSchema", Map.of("type", "object", "properties", Map.of(), "additionalProperties", true),
+                "outputSchema",
+                        Map.of(
+                                "oneOf",
+                                List.of(
+                                        Map.of(
+                                                "type",
+                                                "object",
+                                                "properties",
+                                                Map.of(
+                                                        "ok", Map.of("const", true),
+                                                        "value", Map.of("type", "integer")),
+                                                "required",
+                                                List.of("ok", "value"),
+                                                "additionalProperties",
+                                                false),
+                                        Map.of(
+                                                "type",
+                                                "object",
+                                                "properties",
+                                                Map.of(
+                                                        "ok", Map.of("const", false),
+                                                        "error", Map.of("type", "string"),
+                                                        "message", Map.of("type", "string")),
+                                                "required",
+                                                List.of("ok", "error", "message"),
+                                                "additionalProperties",
+                                                false))));
+    }
+
+    private static HistorySnapshot snapshot(final List<HistoryEntry> entries) {
+        final int pos = entries.size();
+        return new HistorySnapshot(
+                HistorySnapshot.Availability.AVAILABLE, 1L, pos, pos, List.copyOf(entries), pos > 0, false);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> structured(final Map<String, Object> envelope) {
+        return (Map<String, Object>) envelope.get("structuredContent");
+    }
+
+    private static String initializeSession(final URI endpoint, final String token)
+            throws IOException, InterruptedException {
+        final Map<String, Object> request = new LinkedHashMap<>();
+        request.put("jsonrpc", "2.0");
+        request.put("id", 1);
+        request.put("method", "initialize");
+        request.put(
+                "params",
+                Map.of(
+                        "protocolVersion", "2025-11-25",
+                        "capabilities", Map.of(),
+                        "clientInfo", Map.of("name", "test", "version", "1.0")));
+        final HttpResponse<String> response = post(endpoint, token, null, request);
+        assertEquals(200, response.statusCode(), response.body());
+        final String session = response.headers().firstValue("MCP-Session-Id").orElseThrow();
+        final HttpResponse<String> initialized = post(
+                endpoint,
+                token,
+                session,
+                Map.of("jsonrpc", "2.0", "method", "notifications/initialized", "params", Map.of()));
+        assertEquals(202, initialized.statusCode(), initialized.body());
+        return session;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> callTool(
+            final URI endpoint,
+            final String token,
+            final String session,
+            final String tool,
+            final Map<String, Object> arguments)
+            throws IOException, InterruptedException {
+        final Map<String, Object> request = new LinkedHashMap<>();
+        request.put("jsonrpc", "2.0");
+        request.put("id", 2);
+        request.put("method", "tools/call");
+        request.put("params", Map.of("name", tool, "arguments", arguments));
+        final HttpResponse<String> response = post(endpoint, token, session, request);
+        assertEquals(200, response.statusCode(), response.body());
+        final Map<String, ?> parsed = Json.parseObject(response.body());
+        final Map<String, Object> result = (Map<String, Object>) parsed.get("result");
+        return (Map<String, Object>) result.get("structuredContent");
+    }
+
+    private static HttpResponse<String> post(
+            final URI endpoint, final String token, final String session, final Map<String, Object> body)
+            throws IOException, InterruptedException {
+        final HttpRequest.Builder builder = HttpRequest.newBuilder(endpoint)
+                .timeout(Duration.ofSeconds(15))
+                .header("Content-Type", "application/json")
+                .header("Accept", "application/json, text/event-stream")
+                .header("Authorization", "Bearer " + token)
+                .header("MCP-Protocol-Version", "2025-11-25")
+                .POST(HttpRequest.BodyPublishers.ofString(Json.stringify(body), StandardCharsets.UTF_8));
+        if (session != null) {
+            builder.header("MCP-Session-Id", session);
+        }
+        return HttpClient.newHttpClient().send(builder.build(), HttpResponse.BodyHandlers.ofString());
+    }
+}

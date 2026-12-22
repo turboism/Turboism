@@ -54,6 +54,9 @@ final class ProtectedExportHostVocabulary {
     static final String EDIT_MODE_APPLY = "cubism.protected-export.edit-mode.apply-deformer";
 
     static final String MODEL_SOURCE_CLASS = "cubism.protected-export.model-source.class";
+    static final String MODEL_HANDLER_CLASS = "cubism.protected-export.model-handler.class";
+    static final String MS_HANDLER = "cubism.protected-export.model-source.handler";
+    static final String MODEL_HANDLER_BAKE_DEFORMER = "cubism.protected-export.model-handler.bake-deformer";
     static final String MODEL_CLASS = "cubism.protected-export.model.class";
     static final String MODEL_PARAMETER_SET = "cubism.protected-export.model.parameter-set";
     static final String MS_DOCUMENT = "cubism.protected-export.model-source.document";
