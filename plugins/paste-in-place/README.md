@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.paste-in-place
-version: 0.1.1
+version: 0.1.2
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Duplicates the selected Parts, Deformers and ArtMeshes in place so every copy st
 
 | Detail | Value |
 |---|---|
-| Version | `0.1.1` |
+| Version | `0.1.2` |
 | Plugin ID | `dev.turboism.plugin.paste-in-place` |
 | Category | `workflow` |
 | Tags | paste, duplicate, parts, layers |
@@ -113,6 +113,10 @@ No telemetry is sent by this module. Lifecycle and safe-failure records can appe
 - **Nothing moved but the copies exist:** the source's parent is the model root, which is not addressable yet; Undo and duplicate inside a Part instead.
 
 ## Changelog
+
+### 0.1.2
+
+- Republish the plugin archive for Turboism 0.70.18.
 
 ### 0.1.1
 
