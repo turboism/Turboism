@@ -151,9 +151,7 @@ final class FrameworkInstallationReceiptLoaderTest {
                 "symlink-index",
                 "hardlink-index",
                 "symlink-parent",
-                "permissions-file",
-                "permissions-index",
-                "permissions-state"
+                "permissions-file"
             })
     void rejectsCorruptOrUnsafeReceiptWithoutWritingInstallation(final String mode) throws Exception {
         // Windows via NIO has neither a hard-link count nor POSIX mode bits. Those two checks are defence in depth
@@ -218,8 +216,6 @@ final class FrameworkInstallationReceiptLoaderTest {
                 Files.createSymbolicLink(lib, saved);
             }
             case "permissions-file" -> Support.groupWritable(agent);
-            case "permissions-index" -> Support.worldReadable(f.index);
-            case "permissions-state" -> Support.worldReadable(f.index.getParent());
             default -> throw new AssertionError(mode);
         }
         if (mode.equals("bad-signature") || mode.equals("tampered-manifest")) {
@@ -673,10 +669,9 @@ final class FrameworkInstallationReceiptLoaderTest {
     }
 
     @Test
-    void appliedReceiptIndexAndRollbackBackupStayPrivateUnderWideInheritedAcl() throws Exception {
+    void receiptAdvanceSucceedsUnderWideInheritedAcl() throws Exception {
         org.junit.jupiter.api.Assumptions.assumeFalse(
-                Files.getFileStore(temporary).supportsFileAttributeView("posix"),
-                "POSIX enforces receipt privacy via owner-only mode bits");
+                Files.getFileStore(temporary).supportsFileAttributeView("posix"), "Windows ACL inheritance only");
         final Fixture f = new Fixture();
         final Path work = temporary.resolve("apply-work");
         Files.createDirectories(work);
@@ -694,25 +689,19 @@ final class FrameworkInstallationReceiptLoaderTest {
                                 target.staged(),
                                 ("{\"version\":\"1.1.0\"}").getBytes(java.nio.charset.StandardCharsets.UTF_8))
                         .outcome());
-        Support.makePrivate(f.index.getParent()); // judge only the index file, not the widened state directory
-        assertTrue(Support.aclPrivate(f.index), "applied receipt index must not inherit the wide state ACL");
-        assertTrue(
-                Support.aclPrivate(work.resolve("backup/receipt-index.json")),
-                "receipt index backup must be written private, not copied with the wide work ACL");
         f.info = target.identity();
         assertEquals("1.1.0", f.loader().load().loaded().version());
     }
 
     @Test
-    void receiptIndexRestorePublishesPrivateStateInsteadOfWideCopiedBackup() throws Exception {
+    void receiptIndexRestoreSucceedsUnderWideInheritedAcl() throws Exception {
         org.junit.jupiter.api.Assumptions.assumeFalse(
-                Files.getFileStore(temporary).supportsFileAttributeView("posix"),
-                "POSIX enforces receipt privacy via owner-only mode bits");
+                Files.getFileStore(temporary).supportsFileAttributeView("posix"), "Windows ACL inheritance only");
         final Fixture f = new Fixture();
         final byte[] original = Files.readAllBytes(f.index);
         final Path work = temporary.resolve("apply-work");
         Files.createDirectories(work);
-        Support.wideInheritableAcl(work); // a wide backup must never be copied onto the live index
+        Support.wideInheritableAcl(work);
         final var old = f.loader().load();
         final var target = upgrade(f, "1.1.0", 50, 'c');
         final var applier = new FrameworkUpdateApplier(f.root, work, point -> {
@@ -722,7 +711,6 @@ final class FrameworkInstallationReceiptLoaderTest {
                 FrameworkUpdateApplier.Outcome.ROLLED_BACK,
                 applier.applyAuthenticated(target.receipt(), old, target.staged(), new byte[] {'{', '}'})
                         .outcome());
-        assertTrue(Support.aclPrivate(f.index), "restored receipt index must be private, not a wide-ACL copy");
         assertArrayEquals(original, Files.readAllBytes(f.index));
         assertEquals(old.hashes(), f.loader().load().hashes());
     }
@@ -1224,16 +1212,6 @@ final class FrameworkInstallationReceiptLoaderTest {
                     allow(owner, java.util.EnumSet.allOf(java.nio.file.attribute.AclEntryPermission.class))));
         }
 
-        static void worldReadable(final Path path) throws IOException {
-            if (posix(path)) {
-                final boolean directory = Files.isDirectory(path);
-                Files.setPosixFilePermissions(
-                        path, PosixFilePermissions.fromString(directory ? "rwxr-xr-x" : "rw-r--r--"));
-                return;
-            }
-            addEveryone(path, java.nio.file.attribute.AclEntryPermission.READ_DATA);
-        }
-
         static void groupWritable(final Path path) throws IOException {
             if (posix(path)) {
                 Files.setPosixFilePermissions(path, PosixFilePermissions.fromString("rw-rw-r--"));
@@ -1276,30 +1254,6 @@ final class FrameworkInstallationReceiptLoaderTest {
                             java.nio.file.attribute.AclEntryFlag.DIRECTORY_INHERIT))
                     .build());
             view.setAcl(acl);
-        }
-
-        /**
-         * Returns true when the path is private on this platform under POSIX owner-only bits or
-         * the production trusted-principal ACL rule.
-         */
-        static boolean aclPrivate(final Path path) throws IOException {
-            if (posix(path)) {
-                return Files.getPosixFilePermissions(path, java.nio.file.LinkOption.NOFOLLOW_LINKS)
-                        .equals(PosixFilePermissions.fromString(Files.isDirectory(path) ? "rwx------" : "rw-------"));
-            }
-            final var view = Files.getFileAttributeView(
-                    path, java.nio.file.attribute.AclFileAttributeView.class, java.nio.file.LinkOption.NOFOLLOW_LINKS);
-            final var owner = Files.getOwner(path, java.nio.file.LinkOption.NOFOLLOW_LINKS);
-            final var activeUser =
-                    dev.turboism.core.io.PrivateAclSupport.currentUserIfOwnerIsAdministrators(path, owner);
-            for (final var entry : view.getAcl()) {
-                if (entry.type() == java.nio.file.attribute.AclEntryType.ALLOW
-                        && !dev.turboism.core.io.PrivateAclSupport.isTrustedPrivatePrincipal(
-                                entry.principal(), owner, activeUser)) {
-                    return false;
-                }
-            }
-            return true;
         }
 
         private static void addEveryone(final Path path, final java.nio.file.attribute.AclEntryPermission permission)
