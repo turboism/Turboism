@@ -3,7 +3,6 @@ package dev.turboism.adapter.cubism.lifecycle;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.core.runtime.work.PluginWorkExecutorRegistry;
-import dev.turboism.internal.Requirements;
 import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.event.CubismOperationEvent;
 import dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent;
@@ -12,92 +11,59 @@ import dev.turboism.sdk.cubism.event.ModelUpdateEvent;
 import dev.turboism.sdk.cubism.hook.SemanticOperationHooks;
 import dev.turboism.sdk.plugin.PluginDescriptor;
 import dev.turboism.sdk.plugin.PluginLogger;
-import java.time.Clock;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
 
 /** Runtime-owned lifecycle coordinator shared by typed model and Editor operations. */
 public final class SemanticOperationLifecycleCoordinator implements AutoCloseable {
 
-    private final CopyOnWriteArrayList<Registration> plugins = new CopyOnWriteArrayList<>();
-    private final LifecycleCallbackExecutor callbacks;
-    private final Object registrationLock = new Object();
+    private final LifecycleRegistrationSupport<PluginHooks> registrations;
     private final AtomicLong sequence = new AtomicLong();
-    private volatile RuntimeEventBroker eventBroker;
     private final ThreadLocal<EnumSet<CubismOperation>> active =
             ThreadLocal.withInitial(() -> EnumSet.noneOf(CubismOperation.class));
 
     /** Creates a coordinator with the standard bounded callback executor. */
     public SemanticOperationLifecycleCoordinator() {
-        this(new PluginWorkExecutorRegistry(1, 64, ignored -> {}, Clock.systemUTC()));
+        this(LifecycleRegistrationSupport.defaultExecutors());
     }
 
     /** Creates a coordinator with an explicit bounded callback executor. */
     public SemanticOperationLifecycleCoordinator(final PluginWorkExecutorRegistry executors) {
-        this.callbacks = new LifecycleCallbackExecutor("Semantic operation", executors);
+        this.registrations = new LifecycleRegistrationSupport<>(
+                "Semantic operation",
+                executors,
+                "Semantic lifecycle already belongs to another Runtime event broker.",
+                "Cubism semantic lifecycle hook failed safely: ",
+                PluginHooks::descriptor,
+                PluginHooks::logger,
+                LifecycleRegistrationSupport.REQUIRE_NON_BLANK_PLUGIN_ID);
     }
 
     /** Attaches the session event broker used by the preview plugin runtime. */
     public void attachEventBroker(final RuntimeEventBroker broker) {
-        final RuntimeEventBroker value = Objects.requireNonNull(broker, "broker");
-        synchronized (registrationLock) {
-            if (eventBroker != null && eventBroker != value) {
-                throw new IllegalStateException("Semantic lifecycle already belongs to another Runtime event broker.");
-            }
-            eventBroker = value;
-        }
+        registrations.attachEventBroker(broker);
     }
 
     /** Replaces one plugin's hook entrypoints. */
     public void register(final PluginHooks plugin) {
-        final PluginHooks value = Objects.requireNonNull(plugin, "plugin");
-        final Object token = new Object();
-        synchronized (registrationLock) {
-            plugins.removeIf(registration -> registration
-                    .plugin()
-                    .descriptor()
-                    .id()
-                    .equals(value.descriptor().id()));
-            callbacks.shutdown(value.descriptor().id());
-            plugins.add(new Registration(token, value));
-        }
+        registrations.register(plugin);
     }
 
     void register(final Object token, final PluginHooks plugin) {
-        synchronized (registrationLock) {
-            plugins.add(
-                    new Registration(Objects.requireNonNull(token, "token"), Objects.requireNonNull(plugin, "plugin")));
-        }
+        registrations.register(token, plugin);
     }
 
     /** Removes one plugin and quiesces its accepted callbacks. */
     public void unregister(final String pluginId) {
-        final String id = Requirements.text(pluginId, "pluginId");
-        synchronized (registrationLock) {
-            plugins.removeIf(
-                    registration -> registration.plugin().descriptor().id().equals(id));
-            callbacks.shutdown(id);
-        }
+        registrations.unregister(pluginId);
     }
 
     void unregister(final String pluginId, final Object token) {
-        final String id = Requirements.text(pluginId, "pluginId");
-        final Object generation = Objects.requireNonNull(token, "token");
-        synchronized (registrationLock) {
-            final boolean removed = plugins.removeIf(registration -> registration.token() == generation
-                    && registration.plugin().descriptor().id().equals(id));
-            if (removed
-                    && plugins.stream()
-                            .noneMatch(registration ->
-                                    registration.plugin().descriptor().id().equals(id))) {
-                callbacks.shutdown(id);
-            }
-        }
+        registrations.unregister(pluginId, token);
     }
 
     /**
@@ -198,7 +164,7 @@ public final class SemanticOperationLifecycleCoordinator implements AutoCloseabl
                 Objects.requireNonNull(label, "label"));
         try {
             publishCompletion(event, true);
-            final RuntimeEventBroker broker = eventBroker;
+            final RuntimeEventBroker broker = registrations.eventBroker();
             if (broker == null) return;
             broker.publishRuntime(new CubismOperationLifecycleEvent.On(event));
             publishModelUpdateOn(broker, event);
@@ -233,7 +199,7 @@ public final class SemanticOperationLifecycleCoordinator implements AutoCloseabl
                 CubismOperationOrigin.HOST_UI,
                 Optional.empty(),
                 Objects.requireNonNull(label, "label"));
-        final RuntimeEventBroker broker = eventBroker;
+        final RuntimeEventBroker broker = registrations.eventBroker();
         if (broker == null) return;
         broker.publishRuntime(new CubismOperationLifecycleEvent.Before(event));
         publishModelUpdateBefore(broker, event);
@@ -258,7 +224,7 @@ public final class SemanticOperationLifecycleCoordinator implements AutoCloseabl
                 Objects.requireNonNull(label, "label"));
         try {
             invokeBefore(event);
-            final RuntimeEventBroker broker = eventBroker;
+            final RuntimeEventBroker broker = registrations.eventBroker();
             if (broker != null) {
                 broker.publishRuntime(new CubismOperationLifecycleEvent.Before(event));
                 publishModelUpdateBefore(broker, event);
@@ -300,7 +266,7 @@ public final class SemanticOperationLifecycleCoordinator implements AutoCloseabl
     }
 
     private void invokeBefore(final CubismOperationEvent event) {
-        for (Registration registration : plugins) {
+        for (LifecycleRegistrationSupport.Registration<PluginHooks> registration : registrations.registrations()) {
             final PluginHooks plugin = registration.plugin();
             if (!plugin.interceptAllowed()) continue;
             for (SemanticOperationHooks hook : plugin.entrypoints()) {
@@ -308,32 +274,32 @@ public final class SemanticOperationLifecycleCoordinator implements AutoCloseabl
                     hook.beforeCubismOperation(event);
                 } catch (Throwable failure) {
                     FatalErrors.rethrowIfFatal(failure);
-                    logHookFailure(plugin, "beforeCubismOperation", failure);
+                    registrations.logHookFailure(plugin, "beforeCubismOperation", failure);
                 }
             }
         }
     }
 
     private void publishCompletion(final CubismOperationEvent event, final boolean confirmed) {
-        for (Registration registration : plugins) {
+        for (LifecycleRegistrationSupport.Registration<PluginHooks> registration : registrations.registrations()) {
             final PluginHooks plugin = registration.plugin();
             if (!plugin.observeAllowed()) continue;
             final List<? extends SemanticOperationHooks> hooks = plugin.entrypoints();
-            submit(registration, event.operation().id(), () -> {
+            registrations.submit(registration, event.operation().id(), () -> {
                 for (SemanticOperationHooks hook : hooks) {
                     if (confirmed) {
                         try {
                             hook.onCubismOperationConfirmed(event);
                         } catch (Throwable failure) {
                             FatalErrors.rethrowIfFatal(failure);
-                            logHookFailure(plugin, "onCubismOperationConfirmed", failure);
+                            registrations.logHookFailure(plugin, "onCubismOperationConfirmed", failure);
                         }
                     }
                     try {
                         hook.afterCubismOperation(event);
                     } catch (Throwable failure) {
                         FatalErrors.rethrowIfFatal(failure);
-                        logHookFailure(plugin, "afterCubismOperation", failure);
+                        registrations.logHookFailure(plugin, "afterCubismOperation", failure);
                     }
                 }
             });
@@ -342,37 +308,14 @@ public final class SemanticOperationLifecycleCoordinator implements AutoCloseabl
 
     /** Waits for callbacks already accepted by bounded plugin executors. */
     public void awaitIdle() {
-        callbacks.awaitIdle();
+        registrations.awaitIdle();
     }
 
     /** Removes all hooks and shuts down callback executors. */
     @Override
     public void close() {
-        synchronized (registrationLock) {
-            plugins.clear();
-            callbacks.close();
-        }
+        registrations.close();
     }
-
-    private void submit(final Registration registration, final String operationId, final Runnable callback) {
-        synchronized (registrationLock) {
-            if (!plugins.contains(registration)) {
-                return;
-            }
-            callbacks.submit(registration.plugin().descriptor().id(), operationId, callback);
-        }
-    }
-
-    private static void logHookFailure(final PluginHooks plugin, final String phase, final Throwable failure) {
-        try {
-            plugin.logger().error("Cubism semantic lifecycle hook failed safely: " + phase, failure);
-        } catch (Throwable ignored) {
-            FatalErrors.rethrowIfFatal(ignored);
-            // Hook diagnostics must not escape into the Cubism operation.
-        }
-    }
-
-    private record Registration(Object token, PluginHooks plugin) {}
 
     /** Ordered hook entrypoints and their permission-derived execution rights. */
     public record PluginHooks(

@@ -3,7 +3,6 @@ package dev.turboism.adapter.cubism.lifecycle;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.core.runtime.work.PluginWorkExecutorRegistry;
-import dev.turboism.internal.Requirements;
 import dev.turboism.sdk.cubism.event.DrawableGeometryEvent;
 import dev.turboism.sdk.cubism.event.DrawableLockEvent;
 import dev.turboism.sdk.cubism.event.DrawableOpacityEvent;
@@ -13,10 +12,8 @@ import dev.turboism.sdk.cubism.model.ArtMeshGeometry;
 import dev.turboism.sdk.cubism.model.Drawable;
 import dev.turboism.sdk.plugin.PluginDescriptor;
 import dev.turboism.sdk.plugin.PluginLogger;
-import java.time.Clock;
 import java.util.List;
 import java.util.Objects;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 
 /** Runtime-owned lifecycle coordinator for ArtMesh authoring writes. */
@@ -26,29 +23,27 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
     public static final String LOCK_OPERATION_ID = "cubism.model.art-mesh.set-locked";
     public static final String GEOMETRY_OPERATION_ID = "cubism.model.art-mesh.replace-geometry";
 
-    private final CopyOnWriteArrayList<Registration> plugins = new CopyOnWriteArrayList<>();
-    private final LifecycleCallbackExecutor callbacks;
-    private final Object registrationLock = new Object();
-    private volatile RuntimeEventBroker eventBroker;
+    private final LifecycleRegistrationSupport<PluginHooks> registrations;
     private final ThreadLocal<Boolean> lifecycleActive = ThreadLocal.withInitial(() -> false);
 
     public DrawableLifecycleCoordinator() {
-        this(new PluginWorkExecutorRegistry(1, 64, ignored -> {}, Clock.systemUTC()));
+        this(LifecycleRegistrationSupport.defaultExecutors());
     }
 
     public DrawableLifecycleCoordinator(final PluginWorkExecutorRegistry executors) {
-        this.callbacks = new LifecycleCallbackExecutor("Drawable", executors);
+        this.registrations = new LifecycleRegistrationSupport<>(
+                "Drawable",
+                executors,
+                "Drawable lifecycle already belongs to another Runtime event broker.",
+                "Cubism Drawable lifecycle hook failed safely: ",
+                PluginHooks::descriptor,
+                PluginHooks::logger,
+                LifecycleRegistrationSupport.REQUIRE_NON_BLANK_PLUGIN_ID);
     }
 
     /** Attaches the session event broker used by the preview plugin runtime. */
     public void attachEventBroker(final RuntimeEventBroker broker) {
-        final RuntimeEventBroker value = Objects.requireNonNull(broker, "broker");
-        synchronized (registrationLock) {
-            if (eventBroker != null && eventBroker != value) {
-                throw new IllegalStateException("Drawable lifecycle already belongs to another Runtime event broker.");
-            }
-            eventBroker = value;
-        }
+        registrations.attachEventBroker(broker);
     }
 
     /**
@@ -59,24 +54,11 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
      * @throws NullPointerException when {@code plugin} is null
      */
     public void register(final PluginHooks plugin) {
-        final PluginHooks value = Objects.requireNonNull(plugin, "plugin");
-        final Object token = new Object();
-        synchronized (registrationLock) {
-            plugins.removeIf(registration -> registration
-                    .plugin()
-                    .descriptor()
-                    .id()
-                    .equals(value.descriptor().id()));
-            callbacks.shutdown(value.descriptor().id());
-            plugins.add(new Registration(token, value));
-        }
+        registrations.register(plugin);
     }
 
     void register(final Object token, final PluginHooks plugin) {
-        synchronized (registrationLock) {
-            plugins.add(
-                    new Registration(Objects.requireNonNull(token, "token"), Objects.requireNonNull(plugin, "plugin")));
-        }
+        registrations.register(token, plugin);
     }
 
     /**
@@ -88,27 +70,11 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
      * @throws IllegalArgumentException when {@code pluginId} is blank
      */
     public void unregister(final String pluginId) {
-        final String id = Requirements.text(pluginId, "pluginId");
-        synchronized (registrationLock) {
-            plugins.removeIf(
-                    registration -> registration.plugin().descriptor().id().equals(id));
-            callbacks.shutdown(id);
-        }
+        registrations.unregister(pluginId);
     }
 
     void unregister(final String pluginId, final Object token) {
-        final String id = Requirements.text(pluginId, "pluginId");
-        final Object generation = Objects.requireNonNull(token, "token");
-        synchronized (registrationLock) {
-            final boolean removed = plugins.removeIf(registration -> registration.token() == generation
-                    && registration.plugin().descriptor().id().equals(id));
-            if (removed
-                    && plugins.stream()
-                            .noneMatch(registration ->
-                                    registration.plugin().descriptor().id().equals(id))) {
-                callbacks.shutdown(id);
-            }
-        }
+        registrations.unregister(pluginId, token);
     }
 
     /**
@@ -128,7 +94,7 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
     public void setOpacity(final Drawable drawable, final float requested, final Consumer<Float> nativeOperation) {
         runGuarded(OPACITY_OPERATION_ID, () -> {
             float effective = requested;
-            for (Registration registration : plugins) {
+            for (LifecycleRegistrationSupport.Registration<PluginHooks> registration : registrations.registrations()) {
                 final PluginHooks plugin = registration.plugin();
                 if (plugin.interceptAllowed()) {
                     for (DrawableHooks hook : plugin.entrypoints()) {
@@ -141,12 +107,12 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
                                                 + OPACITY_OPERATION_ID);
                         } catch (Throwable failure) {
                             FatalErrors.rethrowIfFatal(failure);
-                            logHookFailure(plugin, "beforeSetDrawableOpacity", failure);
+                            registrations.logHookFailure(plugin, "beforeSetDrawableOpacity", failure);
                         }
                     }
                 }
             }
-            final RuntimeEventBroker broker = eventBroker;
+            final RuntimeEventBroker broker = registrations.eventBroker();
             if (broker != null) {
                 final Drawable detached = DetachedDrawable.capture(drawable, drawable.getOpacity());
                 effective = broker.publishRuntimeTransform(
@@ -200,7 +166,7 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
     public void setVisible(final Drawable drawable, final boolean requested, final Consumer<Boolean> nativeOperation) {
         runGuarded(VISIBILITY_OPERATION_ID, () -> {
             boolean effective = requested;
-            for (Registration registration : plugins) {
+            for (LifecycleRegistrationSupport.Registration<PluginHooks> registration : registrations.registrations()) {
                 final PluginHooks plugin = registration.plugin();
                 if (plugin.interceptAllowed()) {
                     for (DrawableHooks hook : plugin.entrypoints()) {
@@ -208,12 +174,12 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
                             effective = hook.beforeSetDrawableVisible(drawable, effective);
                         } catch (Throwable failure) {
                             FatalErrors.rethrowIfFatal(failure);
-                            logHookFailure(plugin, "beforeSetDrawableVisible", failure);
+                            registrations.logHookFailure(plugin, "beforeSetDrawableVisible", failure);
                         }
                     }
                 }
             }
-            final RuntimeEventBroker broker = eventBroker;
+            final RuntimeEventBroker broker = registrations.eventBroker();
             if (broker != null) {
                 final Drawable detached = DetachedDrawable.capture(drawable, drawable.getOpacity());
                 effective = broker.publishRuntimeTransform(
@@ -267,7 +233,7 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
     public void setLocked(final Drawable drawable, final boolean requested, final Consumer<Boolean> nativeOperation) {
         runGuarded(LOCK_OPERATION_ID, () -> {
             boolean effective = requested;
-            for (Registration registration : plugins) {
+            for (LifecycleRegistrationSupport.Registration<PluginHooks> registration : registrations.registrations()) {
                 final PluginHooks plugin = registration.plugin();
                 if (plugin.interceptAllowed()) {
                     for (DrawableHooks hook : plugin.entrypoints()) {
@@ -275,12 +241,12 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
                             effective = hook.beforeSetDrawableLocked(drawable, effective);
                         } catch (Throwable failure) {
                             FatalErrors.rethrowIfFatal(failure);
-                            logHookFailure(plugin, "beforeSetDrawableLocked", failure);
+                            registrations.logHookFailure(plugin, "beforeSetDrawableLocked", failure);
                         }
                     }
                 }
             }
-            final RuntimeEventBroker broker = eventBroker;
+            final RuntimeEventBroker broker = registrations.eventBroker();
             if (broker != null) {
                 final Drawable detached = DetachedDrawable.capture(drawable, drawable.getOpacity());
                 effective = broker.publishRuntimeTransform(
@@ -336,7 +302,7 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
             final Drawable drawable, final ArtMeshGeometry requested, final Consumer<ArtMeshGeometry> nativeOperation) {
         runGuarded(GEOMETRY_OPERATION_ID, () -> {
             ArtMeshGeometry effective = Objects.requireNonNull(requested, "geometry");
-            for (Registration registration : plugins) {
+            for (LifecycleRegistrationSupport.Registration<PluginHooks> registration : registrations.registrations()) {
                 final PluginHooks plugin = registration.plugin();
                 if (plugin.interceptAllowed()) {
                     for (DrawableHooks hook : plugin.entrypoints()) {
@@ -346,12 +312,12 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
                                     "beforeReplaceDrawableGeometry result");
                         } catch (Throwable failure) {
                             FatalErrors.rethrowIfFatal(failure);
-                            logHookFailure(plugin, "beforeReplaceDrawableGeometry", failure);
+                            registrations.logHookFailure(plugin, "beforeReplaceDrawableGeometry", failure);
                         }
                     }
                 }
             }
-            final RuntimeEventBroker broker = eventBroker;
+            final RuntimeEventBroker broker = registrations.eventBroker();
             if (broker != null) {
                 final Drawable detached = DetachedDrawable.capture(drawable, drawable.getOpacity());
                 effective = broker.publishRuntimeTransform(
@@ -406,17 +372,17 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
     }
 
     private void publish(final String operationId, final HookInvocation invocation) {
-        for (Registration registration : plugins) {
+        for (LifecycleRegistrationSupport.Registration<PluginHooks> registration : registrations.registrations()) {
             final PluginHooks plugin = registration.plugin();
             if (!plugin.observeAllowed()) continue;
             final List<? extends DrawableHooks> hooks = plugin.entrypoints();
-            submit(registration, operationId, () -> {
+            registrations.submit(registration, operationId, () -> {
                 for (DrawableHooks hook : hooks) {
                     try {
                         invocation.forPlugin(plugin).invoke(hook);
                     } catch (Throwable failure) {
                         FatalErrors.rethrowIfFatal(failure);
-                        logHookFailure(plugin, operationId, failure);
+                        registrations.logHookFailure(plugin, operationId, failure);
                     }
                 }
             });
@@ -428,32 +394,12 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
      * sequencing; it makes no guarantee about callbacks submitted after the call begins.
      */
     public void awaitIdle() {
-        callbacks.awaitIdle();
+        registrations.awaitIdle();
     }
 
     @Override
     public void close() {
-        synchronized (registrationLock) {
-            plugins.clear();
-            callbacks.close();
-        }
-    }
-
-    private void submit(final Registration registration, final String operationId, final Runnable callback) {
-        synchronized (registrationLock) {
-            if (!plugins.contains(registration)) {
-                return;
-            }
-            callbacks.submit(registration.plugin().descriptor().id(), operationId, callback);
-        }
-    }
-
-    private static void logHookFailure(final PluginHooks plugin, final String phase, final Throwable failure) {
-        try {
-            plugin.logger().error("Cubism Drawable lifecycle hook failed safely: " + phase, failure);
-        } catch (Throwable ignored) {
-            FatalErrors.rethrowIfFatal(ignored);
-        }
+        registrations.close();
     }
 
     @FunctionalInterface
@@ -465,8 +411,6 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
     private interface HookCall {
         void invoke(DrawableHooks hook);
     }
-
-    private record Registration(Object token, PluginHooks plugin) {}
 
     /**
      * One plugin's participation in the ArtMesh lifecycle.

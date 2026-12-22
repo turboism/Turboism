@@ -3,7 +3,6 @@ package dev.turboism.adapter.cubism.lifecycle;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.core.runtime.work.PluginWorkExecutorRegistry;
-import dev.turboism.internal.Requirements;
 import dev.turboism.sdk.cubism.event.DeformerLockEvent;
 import dev.turboism.sdk.cubism.event.DeformerOpacityEvent;
 import dev.turboism.sdk.cubism.event.DeformerVisibilityEvent;
@@ -18,10 +17,8 @@ import dev.turboism.sdk.cubism.model.WarpDeformer;
 import dev.turboism.sdk.cubism.model.WarpGrid;
 import dev.turboism.sdk.plugin.PluginDescriptor;
 import dev.turboism.sdk.plugin.PluginLogger;
-import java.time.Clock;
 import java.util.List;
 import java.util.Objects;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 
 /** Runtime-owned lifecycle coordinator for Warp and Rotation Deformer authoring writes. */
@@ -33,29 +30,27 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
     public static final String ROTATION_ANGLE_OPERATION_ID = "cubism.model.rotation-deformer.set-base-angle";
     public static final String ROTATION_FORM_OPERATION_ID = "cubism.model.rotation-deformer.replace-form";
 
-    private final CopyOnWriteArrayList<Registration> plugins = new CopyOnWriteArrayList<>();
-    private final LifecycleCallbackExecutor callbacks;
-    private final Object registrationLock = new Object();
-    private volatile RuntimeEventBroker eventBroker;
+    private final LifecycleRegistrationSupport<PluginHooks> registrations;
     private final ThreadLocal<Boolean> lifecycleActive = ThreadLocal.withInitial(() -> false);
 
     public DeformerLifecycleCoordinator() {
-        this(new PluginWorkExecutorRegistry(1, 64, ignored -> {}, Clock.systemUTC()));
+        this(LifecycleRegistrationSupport.defaultExecutors());
     }
 
     public DeformerLifecycleCoordinator(final PluginWorkExecutorRegistry executors) {
-        this.callbacks = new LifecycleCallbackExecutor("Deformer", executors);
+        this.registrations = new LifecycleRegistrationSupport<>(
+                "Deformer",
+                executors,
+                "Deformer lifecycle already belongs to another Runtime event broker.",
+                "Cubism Deformer lifecycle hook failed safely: ",
+                PluginHooks::descriptor,
+                PluginHooks::logger,
+                LifecycleRegistrationSupport.REQUIRE_NON_BLANK_PLUGIN_ID);
     }
 
     /** Attaches the session event broker used by the preview plugin runtime. */
     public void attachEventBroker(final RuntimeEventBroker broker) {
-        final RuntimeEventBroker value = Objects.requireNonNull(broker, "broker");
-        synchronized (registrationLock) {
-            if (eventBroker != null && eventBroker != value) {
-                throw new IllegalStateException("Deformer lifecycle already belongs to another Runtime event broker.");
-            }
-            eventBroker = value;
-        }
+        registrations.attachEventBroker(broker);
     }
 
     /**
@@ -66,24 +61,11 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
      * @throws NullPointerException when {@code plugin} is null
      */
     public void register(final PluginHooks plugin) {
-        final PluginHooks value = Objects.requireNonNull(plugin, "plugin");
-        final Object token = new Object();
-        synchronized (registrationLock) {
-            plugins.removeIf(registration -> registration
-                    .plugin()
-                    .descriptor()
-                    .id()
-                    .equals(value.descriptor().id()));
-            callbacks.shutdown(value.descriptor().id());
-            plugins.add(new Registration(token, value));
-        }
+        registrations.register(plugin);
     }
 
     void register(final Object token, final PluginHooks plugin) {
-        synchronized (registrationLock) {
-            plugins.add(
-                    new Registration(Objects.requireNonNull(token, "token"), Objects.requireNonNull(plugin, "plugin")));
-        }
+        registrations.register(token, plugin);
     }
 
     /**
@@ -95,27 +77,11 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
      * @throws IllegalArgumentException when {@code pluginId} is blank
      */
     public void unregister(final String pluginId) {
-        final String id = Requirements.text(pluginId, "pluginId");
-        synchronized (registrationLock) {
-            plugins.removeIf(
-                    registration -> registration.plugin().descriptor().id().equals(id));
-            callbacks.shutdown(id);
-        }
+        registrations.unregister(pluginId);
     }
 
     void unregister(final String pluginId, final Object token) {
-        final String id = Requirements.text(pluginId, "pluginId");
-        final Object generation = Objects.requireNonNull(token, "token");
-        synchronized (registrationLock) {
-            final boolean removed = plugins.removeIf(registration -> registration.token() == generation
-                    && registration.plugin().descriptor().id().equals(id));
-            if (removed
-                    && plugins.stream()
-                            .noneMatch(registration ->
-                                    registration.plugin().descriptor().id().equals(id))) {
-                callbacks.shutdown(id);
-            }
-        }
+        registrations.unregister(pluginId, token);
     }
 
     /**
@@ -136,7 +102,7 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
     public void setOpacity(final Deformer deformer, final float requested, final Consumer<Float> nativeOperation) {
         runGuarded(OPACITY_OPERATION_ID, () -> {
             float effective = requested;
-            for (Registration registration : plugins) {
+            for (LifecycleRegistrationSupport.Registration<PluginHooks> registration : registrations.registrations()) {
                 final PluginHooks plugin = registration.plugin();
                 if (plugin.interceptAllowed())
                     for (DeformerHooks hook : plugin.entrypoints()) {
@@ -149,11 +115,11 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
                                                 + OPACITY_OPERATION_ID);
                         } catch (Throwable failure) {
                             FatalErrors.rethrowIfFatal(failure);
-                            logHookFailure(plugin, "beforeSetDeformerOpacity", failure);
+                            registrations.logHookFailure(plugin, "beforeSetDeformerOpacity", failure);
                         }
                     }
             }
-            final RuntimeEventBroker broker = eventBroker;
+            final RuntimeEventBroker broker = registrations.eventBroker();
             if (broker != null) {
                 final Deformer detached = DetachedDeformer.capture(deformer, deformer.getOpacity());
                 effective = broker.publishRuntimeTransform(
@@ -207,7 +173,7 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
     public void setVisible(final Deformer deformer, final boolean requested, final Consumer<Boolean> nativeOperation) {
         runGuarded(VISIBILITY_OPERATION_ID, () -> {
             boolean effective = requested;
-            for (Registration registration : plugins) {
+            for (LifecycleRegistrationSupport.Registration<PluginHooks> registration : registrations.registrations()) {
                 final PluginHooks plugin = registration.plugin();
                 if (plugin.interceptAllowed())
                     for (DeformerHooks hook : plugin.entrypoints()) {
@@ -215,11 +181,11 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
                             effective = hook.beforeSetDeformerVisible(deformer, effective);
                         } catch (Throwable failure) {
                             FatalErrors.rethrowIfFatal(failure);
-                            logHookFailure(plugin, "beforeSetDeformerVisible", failure);
+                            registrations.logHookFailure(plugin, "beforeSetDeformerVisible", failure);
                         }
                     }
             }
-            final RuntimeEventBroker broker = eventBroker;
+            final RuntimeEventBroker broker = registrations.eventBroker();
             if (broker != null) {
                 final Deformer detached = DetachedDeformer.capture(deformer, deformer.getOpacity());
                 effective = broker.publishRuntimeTransform(
@@ -273,7 +239,7 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
     public void setLocked(final Deformer deformer, final boolean requested, final Consumer<Boolean> nativeOperation) {
         runGuarded(LOCK_OPERATION_ID, () -> {
             boolean effective = requested;
-            for (Registration registration : plugins) {
+            for (LifecycleRegistrationSupport.Registration<PluginHooks> registration : registrations.registrations()) {
                 final PluginHooks plugin = registration.plugin();
                 if (plugin.interceptAllowed())
                     for (DeformerHooks hook : plugin.entrypoints()) {
@@ -281,11 +247,11 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
                             effective = hook.beforeSetDeformerLocked(deformer, effective);
                         } catch (Throwable failure) {
                             FatalErrors.rethrowIfFatal(failure);
-                            logHookFailure(plugin, "beforeSetDeformerLocked", failure);
+                            registrations.logHookFailure(plugin, "beforeSetDeformerLocked", failure);
                         }
                     }
             }
-            final RuntimeEventBroker broker = eventBroker;
+            final RuntimeEventBroker broker = registrations.eventBroker();
             if (broker != null) {
                 final Deformer detached = DetachedDeformer.capture(deformer, deformer.getOpacity());
                 effective = broker.publishRuntimeTransform(
@@ -341,7 +307,7 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
             final WarpDeformer deformer, final WarpGrid requested, final Consumer<WarpGrid> nativeOperation) {
         runGuarded(WARP_GRID_OPERATION_ID, () -> {
             WarpGrid effective = Objects.requireNonNull(requested, "grid");
-            for (Registration registration : plugins) {
+            for (LifecycleRegistrationSupport.Registration<PluginHooks> registration : registrations.registrations()) {
                 final PluginHooks plugin = registration.plugin();
                 if (plugin.interceptAllowed())
                     for (DeformerHooks hook : plugin.entrypoints()) {
@@ -351,11 +317,11 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
                                     "beforeReplaceWarpDeformerGrid result");
                         } catch (Throwable failure) {
                             FatalErrors.rethrowIfFatal(failure);
-                            logHookFailure(plugin, "beforeReplaceWarpDeformerGrid", failure);
+                            registrations.logHookFailure(plugin, "beforeReplaceWarpDeformerGrid", failure);
                         }
                     }
             }
-            final RuntimeEventBroker broker = eventBroker;
+            final RuntimeEventBroker broker = registrations.eventBroker();
             if (broker != null) {
                 final WarpDeformer detached =
                         DetachedWarpDeformer.capture(deformer, deformer.getOpacity(), deformer.grid());
@@ -411,7 +377,7 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
             final RotationDeformer deformer, final float requested, final Consumer<Float> nativeOperation) {
         runGuarded(ROTATION_ANGLE_OPERATION_ID, () -> {
             float effective = requested;
-            for (Registration registration : plugins) {
+            for (LifecycleRegistrationSupport.Registration<PluginHooks> registration : registrations.registrations()) {
                 final PluginHooks plugin = registration.plugin();
                 if (plugin.interceptAllowed())
                     for (DeformerHooks hook : plugin.entrypoints()) {
@@ -424,11 +390,11 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
                                                 + ROTATION_ANGLE_OPERATION_ID);
                         } catch (Throwable failure) {
                             FatalErrors.rethrowIfFatal(failure);
-                            logHookFailure(plugin, "beforeSetRotationDeformerBaseAngle", failure);
+                            registrations.logHookFailure(plugin, "beforeSetRotationDeformerBaseAngle", failure);
                         }
                     }
             }
-            final RuntimeEventBroker broker = eventBroker;
+            final RuntimeEventBroker broker = registrations.eventBroker();
             if (broker != null) {
                 final RotationDeformer detached = DetachedRotationDeformer.capture(
                         deformer, deformer.getOpacity(), deformer.baseAngle(), deformer.form());
@@ -490,7 +456,7 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
             final Consumer<RotationDeformerForm> nativeOperation) {
         runGuarded(ROTATION_FORM_OPERATION_ID, () -> {
             RotationDeformerForm effective = Objects.requireNonNull(requested, "form");
-            for (Registration registration : plugins) {
+            for (LifecycleRegistrationSupport.Registration<PluginHooks> registration : registrations.registrations()) {
                 final PluginHooks plugin = registration.plugin();
                 if (plugin.interceptAllowed())
                     for (DeformerHooks hook : plugin.entrypoints()) {
@@ -500,11 +466,11 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
                                     "beforeReplaceRotationDeformerForm result");
                         } catch (Throwable failure) {
                             FatalErrors.rethrowIfFatal(failure);
-                            logHookFailure(plugin, "beforeReplaceRotationDeformerForm", failure);
+                            registrations.logHookFailure(plugin, "beforeReplaceRotationDeformerForm", failure);
                         }
                     }
             }
-            final RuntimeEventBroker broker = eventBroker;
+            final RuntimeEventBroker broker = registrations.eventBroker();
             if (broker != null) {
                 final RotationDeformer detached = DetachedRotationDeformer.capture(
                         deformer, deformer.getOpacity(), deformer.baseAngle(), deformer.form());
@@ -560,17 +526,17 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
     }
 
     private void publish(final String operationId, final HookCall call) {
-        for (Registration registration : plugins) {
+        for (LifecycleRegistrationSupport.Registration<PluginHooks> registration : registrations.registrations()) {
             final PluginHooks plugin = registration.plugin();
             if (!plugin.observeAllowed()) continue;
             final List<? extends DeformerHooks> hooks = plugin.entrypoints();
-            submit(registration, operationId, () -> {
+            registrations.submit(registration, operationId, () -> {
                 for (DeformerHooks hook : hooks) {
                     try {
                         call.invoke(hook);
                     } catch (Throwable failure) {
                         FatalErrors.rethrowIfFatal(failure);
-                        logHookFailure(plugin, operationId, failure);
+                        registrations.logHookFailure(plugin, operationId, failure);
                     }
                 }
             });
@@ -582,40 +548,18 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
      * shutdown sequencing; it makes no guarantee about callbacks submitted after the call begins.
      */
     public void awaitIdle() {
-        callbacks.awaitIdle();
+        registrations.awaitIdle();
     }
 
     @Override
     public void close() {
-        synchronized (registrationLock) {
-            plugins.clear();
-            callbacks.close();
-        }
-    }
-
-    private void submit(final Registration registration, final String operationId, final Runnable callback) {
-        synchronized (registrationLock) {
-            if (!plugins.contains(registration)) {
-                return;
-            }
-            callbacks.submit(registration.plugin().descriptor().id(), operationId, callback);
-        }
-    }
-
-    private static void logHookFailure(final PluginHooks plugin, final String phase, final Throwable failure) {
-        try {
-            plugin.logger().error("Cubism Deformer lifecycle hook failed safely: " + phase, failure);
-        } catch (Throwable ignored) {
-            FatalErrors.rethrowIfFatal(ignored);
-        }
+        registrations.close();
     }
 
     @FunctionalInterface
     private interface HookCall {
         void invoke(DeformerHooks hook);
     }
-
-    private record Registration(Object token, PluginHooks plugin) {}
 
     /**
      * One plugin's participation in the Deformer lifecycle.
