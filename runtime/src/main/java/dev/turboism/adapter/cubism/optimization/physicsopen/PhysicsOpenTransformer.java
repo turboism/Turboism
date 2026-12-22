@@ -34,6 +34,8 @@ import org.objectweb.asm.Opcodes;
  */
 public final class PhysicsOpenTransformer implements ClassFileTransformer {
 
+    private static final String CONTRACT_ID = "physics-open";
+
     /** Constructor name every rewrite targets. */
     private static final String CONSTRUCTOR = "<init>";
 
@@ -73,8 +75,8 @@ public final class PhysicsOpenTransformer implements ClassFileTransformer {
         this.wrapperFieldDescriptor = target.unusedRenderWrapperFieldDescriptor();
         this.holderConstructorDescriptor = target.previewHolderConstructorDescriptor();
         this.wrapperConstructorDescriptor = target.unusedRenderWrapperConstructorDescriptor();
-        final List<String> shape =
-                ReviewedMethodShape.read(reference, holderOwner, CONSTRUCTOR, holderConstructorDescriptor);
+        final List<String> shape = ReviewedMethodShape.resolveExpected(
+                CONTRACT_ID, "default", reference, holderOwner, CONSTRUCTOR, holderConstructorDescriptor);
         if (shape == null) {
             throw new IllegalArgumentException(
                     "reviewed open-path constructor absent: " + holderOwner + "." + CONSTRUCTOR);
@@ -113,8 +115,8 @@ public final class PhysicsOpenTransformer implements ClassFileTransformer {
                 failure = "open-path seam source is not the reviewed artifact: " + name;
                 return null;
             }
-            if (!reviewedShape.equals(
-                    ReviewedMethodShape.read(bytes, holderOwner, CONSTRUCTOR, holderConstructorDescriptor))) {
+            if (!reviewedShape.equals(ReviewedMethodShape.readObserved(
+                    CONTRACT_ID, "default", bytes, holderOwner, CONSTRUCTOR, holderConstructorDescriptor))) {
                 failure = "open-path constructor shape mismatch: " + name;
                 return null;
             }

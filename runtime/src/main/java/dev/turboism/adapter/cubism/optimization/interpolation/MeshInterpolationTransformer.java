@@ -12,6 +12,8 @@ import org.objectweb.asm.*;
 
 /** First-definition-only hook. Hash admission does not resolve any host class. */
 public final class MeshInterpolationTransformer implements TargetedClassFileTransformer {
+
+    private static final String CONTRACT_ID = "mesh-interpolation";
     public static final String OWNER = NativeMeshInterpolationBridge.EXTENSION.replace('.', '/');
     private static final java.util.Map<String, java.util.List<String>> REVIEWED_CLASSES =
             dev.turboism.adapter.cubism.optimization.TargetClassTable.load("mesh-interpolation");
@@ -115,8 +117,13 @@ public final class MeshInterpolationTransformer implements TargetedClassFileTran
 
     /** Returns the reviewed method shape produced when {@link #patch} transforms {@code reference}. */
     public static java.util.List<String> composedShape(byte[] reference) {
-        return dev.turboism.adapter.cubism.optimization.ReviewedMethodShape.read(
-                patch(java.util.Objects.requireNonNull(reference, "reference")), OWNER, METHOD, DESC);
+        return dev.turboism.adapter.cubism.optimization.ReviewedMethodShape.resolveExpected(
+                CONTRACT_ID,
+                "default",
+                patch(java.util.Objects.requireNonNull(reference, "reference")),
+                OWNER,
+                METHOD,
+                DESC);
     }
 
     static byte[] patch(byte[] bytes) {

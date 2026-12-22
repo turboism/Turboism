@@ -46,6 +46,8 @@ import org.objectweb.asm.Opcodes;
  */
 public final class SkippedFrameUploadElisionTransformer implements ClassFileTransformer {
 
+    private static final String CONTRACT_ID = "skipped-frame-upload-elision";
+
     /** Opt-in system property; the experiment is off by default. */
     public static final String ENABLE_PROPERTY = "turboism.validation.skippedFrameUploadElision";
 
@@ -81,8 +83,13 @@ public final class SkippedFrameUploadElisionTransformer implements ClassFileTran
             throw new IllegalArgumentException("unreviewed upload-elision owner: " + owner);
         }
         this.owner = owner;
-        shape = ReviewedMethodShape.read(
-                reference, owner, SkippedFrameUploadElisionTarget.METHOD, SkippedFrameUploadElisionTarget.DESCRIPTOR);
+        shape = ReviewedMethodShape.resolveExpected(
+                CONTRACT_ID,
+                "default",
+                reference,
+                owner,
+                SkippedFrameUploadElisionTarget.METHOD,
+                SkippedFrameUploadElisionTarget.DESCRIPTOR);
         if (shape == null) {
             throw new IllegalArgumentException("reviewed upload method absent: " + owner);
         }
@@ -115,7 +122,9 @@ public final class SkippedFrameUploadElisionTransformer implements ClassFileTran
                 failure = "upload elision source mismatch: " + owner;
                 return null;
             }
-            if (!shape.equals(ReviewedMethodShape.read(
+            if (!shape.equals(ReviewedMethodShape.readObserved(
+                    CONTRACT_ID,
+                    "default",
                     bytes,
                     owner,
                     SkippedFrameUploadElisionTarget.METHOD,

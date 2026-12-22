@@ -104,7 +104,7 @@ class McpDocumentLifecycleDomainTest {
                 () -> new McpStoredAuthoringDomain.Context(model, f.binding());
         var readers = McpToolCatalog.combine(
                 new McpSpatialSummaryDomain(f.execution, context).tools(),
-                new McpParameterStructureDomain(f.facade, f.execution, context).tools());
+                new McpParameterStructureDomain(f.execution, context).tools());
         var refs = new McpReferenceDomain(f.facade, f.execution, documents, readers);
         final var spatial = (Map<?, ?>) readers.call(McpSpatialSummaryDomain.READ, Map.of("contains", "eye", "page", 2))
                 .get("structuredContent");

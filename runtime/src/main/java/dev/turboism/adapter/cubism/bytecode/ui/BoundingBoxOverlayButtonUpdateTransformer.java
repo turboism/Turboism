@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.bytecode.ui;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.ui.overlay.NativeBoundingBoxOverlayButtonBridge;
 import java.lang.instrument.ClassFileTransformer;
@@ -40,7 +41,6 @@ public class BoundingBoxOverlayButtonUpdateTransformer implements ClassFileTrans
     private static final String CONSUMER = "java/util/function/Consumer";
     private static final String OBJECT_ARRAY = "[Ljava/lang/Object;";
     private static final String THROWABLE = "java/lang/Throwable";
-    private static final String PROPERTIES_GET_DESCRIPTOR = "(Ljava/lang/Object;)Ljava/lang/Object;";
     private static final String BIFUNCTION_APPLY_DESCRIPTOR =
             "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;";
     private static final String CONSUMER_ACCEPT_DESCRIPTOR = "(Ljava/lang/Object;)V";
@@ -400,10 +400,7 @@ public class BoundingBoxOverlayButtonUpdateTransformer implements ClassFileTrans
         out.visitLabel(tryStart);
 
         // Callback acquisition: BiFunction(overlay, sceneGraph) -> Object[].
-        out.visitMethodInsn(
-                Opcodes.INVOKESTATIC, "java/lang/System", "getProperties", "()Ljava/util/Properties;", false);
-        out.visitLdcInsn(SETUP_PROPERTY);
-        out.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/util/Properties", "get", PROPERTIES_GET_DESCRIPTOR, false);
+        SlotBridgeEmitter.emitGetSlot(out, SETUP_PROPERTY);
         out.visitTypeInsn(Opcodes.CHECKCAST, BIFUNCTION);
         out.visitInsn(Opcodes.DUP);
         out.visitJumpInsn(Opcodes.IFNULL, cbMissing);
@@ -519,10 +516,7 @@ public class BoundingBoxOverlayButtonUpdateTransformer implements ClassFileTrans
         out.visitLabel(handler);
         out.visitVarInsn(Opcodes.ASTORE, callbackSlot);
         out.visitLabel(diagStart);
-        out.visitMethodInsn(
-                Opcodes.INVOKESTATIC, "java/lang/System", "getProperties", "()Ljava/util/Properties;", false);
-        out.visitLdcInsn(FAILURE_PROPERTY);
-        out.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/util/Properties", "get", PROPERTIES_GET_DESCRIPTOR, false);
+        SlotBridgeEmitter.emitGetSlot(out, FAILURE_PROPERTY);
         out.visitTypeInsn(Opcodes.CHECKCAST, CONSUMER);
         out.visitInsn(Opcodes.DUP);
         out.visitJumpInsn(Opcodes.IFNULL, diagMissing);

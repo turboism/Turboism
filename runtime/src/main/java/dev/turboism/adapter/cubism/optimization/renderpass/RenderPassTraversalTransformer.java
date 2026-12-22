@@ -1,9 +1,12 @@
 package dev.turboism.adapter.cubism.optimization.renderpass;
 
+import dev.turboism.adapter.cubism.optimization.DynamicLocalAllocator;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
+import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
@@ -33,12 +36,6 @@ import org.objectweb.asm.Opcodes;
  */
 public final class RenderPassTraversalTransformer implements ClassFileTransformer {
 
-    private static final String SYSTEM_OWNER = "java/lang/System";
-    private static final String GET_PROPERTIES_METHOD = "getProperties";
-    private static final String GET_PROPERTIES_DESCRIPTOR = "()Ljava/util/Properties;";
-    private static final String PROPERTIES_OWNER = "java/util/Properties";
-    private static final String PROPERTIES_GET_METHOD = "get";
-    private static final String PROPERTIES_GET_DESCRIPTOR = "(Ljava/lang/Object;)Ljava/lang/Object;";
     private static final String THROWABLE_OWNER = "java/lang/Throwable";
 
     private static final String STRING_ARRAY_DESCRIPTOR = "[Ljava/lang/String;";
@@ -97,25 +94,15 @@ public final class RenderPassTraversalTransformer implements ClassFileTransforme
     private static final String TRAVERSE_OLD_METHOD = "traverse";
     private static final String TRAVERSE_OLD_DESCRIPTOR = "(Lkotlin/jvm/functions/Function2;)Ljava/lang/Iterable;";
 
+    private static final String CONTRACT_ID = RenderPassTraversalTarget.TARGET_TABLE;
+    private static final String RENDER_IMPL_CONTRACT_KEY = "renderImpl";
+    private static final String TRAVERSE_CONTRACT_KEY = "traverse";
+
     private static final int INIT_STACK_CAPACITY = 32;
     private static final int EXPECTED_DRAW_LOOPS = 2;
     private static final int EXPECTED_LABEL_SITES = 4;
     private static final int TRAVERSE_EXPECTED_GET_RENDERER = 3;
     private static final int TRAVERSE_EXPECTED_ITERATORS = 1;
-    private static final int TRAVERSE_PARAM_ENTITY = 1;
-    private static final int TRAVERSE_PARAM_IN_GROUP = 2;
-    private static final int TRAVERSE_PARAM_IGNORED = 3;
-    private static final int TRAVERSE_PARAM_EXPORT = 4;
-    private static final int TRAVERSE_PARAM_OUT = 5;
-    private static final int TRAVERSE_LOCAL_IGNORED = 6;
-    private static final int TRAVERSE_LOCAL_SHOULD_DRAW = 7;
-    private static final int TRAVERSE_LOCAL_RENDERER = 8;
-    private static final int TRAVERSE_LOCAL_NEXT_IN_GROUP = 9;
-    private static final int TRAVERSE_LOCAL_CHILDREN = 10;
-    private static final int TRAVERSE_LOCAL_COUNT = 11;
-    private static final int TRAVERSE_LOCAL_INDEX = 12;
-    private static final int RENDER_IMPL_PARAM_EXPORT_53 = 4;
-    private static final int MIN_RENDER_IMPL_LOCALS = 4;
     private static final int RING_BUFFER_SIZE = 32;
 
     private static final String ERROR_LOADER_OR_SOURCE = "unexpected loader or code source for ";
@@ -134,6 +121,8 @@ public final class RenderPassTraversalTransformer implements ClassFileTransforme
     private final ClassLoader loader;
     private final Path artifact;
     private final RenderPassTraversalTarget target;
+    private final BytecodeContractTable.MethodContract renderImplContract;
+    private final BytecodeContractTable.MethodContract traverseContract;
     private final List<String> renderImplShape;
     private final List<String> traverseShape;
 
@@ -160,7 +149,10 @@ public final class RenderPassTraversalTransformer implements ClassFileTransforme
         this.target = Objects.requireNonNull(target, "target");
         Objects.requireNonNull(reference, "reference");
 
-        renderImplShape = ReviewedMethodShape.read(
+        final BytecodeContractTable.BytecodeContract bytecodeContract = BytecodeContractTable.load(CONTRACT_ID);
+        renderImplContract = bytecodeContract.method(RENDER_IMPL_CONTRACT_KEY, target.version());
+        renderImplShape = ReviewedMethodShape.resolveExpected(
+                renderImplContract,
                 reference,
                 target.renderSystemOwner(),
                 RenderPassTraversalTarget.RENDER_IMPL_METHOD,
@@ -170,7 +162,9 @@ public final class RenderPassTraversalTransformer implements ClassFileTransforme
                     + RenderPassTraversalTarget.RENDER_IMPL_METHOD);
         }
         if (target.hasRecursiveTraverseMethod()) {
-            traverseShape = ReviewedMethodShape.read(
+            traverseContract = bytecodeContract.method(TRAVERSE_CONTRACT_KEY, target.version());
+            traverseShape = ReviewedMethodShape.resolveExpected(
+                    traverseContract,
                     reference,
                     target.renderSystemOwner(),
                     RenderPassTraversalTarget.TRAVERSE_METHOD,
@@ -182,6 +176,7 @@ public final class RenderPassTraversalTransformer implements ClassFileTransforme
                         + RenderPassTraversalTarget.TRAVERSE_METHOD);
             }
         } else {
+            traverseContract = null;
             traverseShape = null;
         }
     }
@@ -222,32 +217,45 @@ public final class RenderPassTraversalTransformer implements ClassFileTransforme
             return null;
         }
         try {
-            final List<String> observedImplShape = ReviewedMethodShape.read(
+            if (!ReviewedMethodShape.matches(
+                    CONTRACT_ID,
+                    RENDER_IMPL_CONTRACT_KEY,
+                    target.version(),
+                    renderImplShape,
                     bytes,
                     target.renderSystemOwner(),
                     RenderPassTraversalTarget.RENDER_IMPL_METHOD,
-                    target.renderImplDescriptor());
-            if (!renderImplShape.equals(observedImplShape)) {
+                    target.renderImplDescriptor())) {
                 failure = ERROR_METHOD_SHAPE + target.renderSystemOwner() + "."
                         + RenderPassTraversalTarget.RENDER_IMPL_METHOD;
                 return null;
             }
             if (target.hasRecursiveTraverseMethod()) {
-                final List<String> observedTraverseShape = ReviewedMethodShape.read(
+                if (!ReviewedMethodShape.matches(
+                        CONTRACT_ID,
+                        TRAVERSE_CONTRACT_KEY,
+                        target.version(),
+                        traverseShape,
                         bytes,
                         target.renderSystemOwner(),
                         RenderPassTraversalTarget.TRAVERSE_METHOD,
-                        RenderPassTraversalTarget.TRAVERSE_DESCRIPTOR);
-                if (!traverseShape.equals(observedTraverseShape)) {
+                        RenderPassTraversalTarget.TRAVERSE_DESCRIPTOR)) {
                     failure = ERROR_METHOD_SHAPE + target.renderSystemOwner() + "."
                             + RenderPassTraversalTarget.TRAVERSE_METHOD;
                     return null;
                 }
             }
 
-            final RenderImplPlan plan = inspectRenderImpl(bytes, target);
+            final RenderImplPlan plan = inspectRenderImpl(bytes, target, renderImplContract);
+            final int traverseHostMaxLocals;
             if (target.hasRecursiveTraverseMethod()) {
                 verifyTraverseMethod(bytes, target);
+                traverseHostMaxLocals = DynamicLocalAllocator.scanMaxLocals(
+                        bytes,
+                        RenderPassTraversalTarget.TRAVERSE_METHOD,
+                        RenderPassTraversalTarget.TRAVERSE_DESCRIPTOR);
+            } else {
+                traverseHostMaxLocals = 0;
             }
 
             final ClassReader reader = new ClassReader(bytes);
@@ -266,12 +274,14 @@ public final class RenderPassTraversalTransformer implements ClassFileTransforme
                                     super.visitMethod(access, methodName, descriptor, signature, exceptions);
                             if (RenderPassTraversalTarget.RENDER_IMPL_METHOD.equals(methodName)
                                     && target.renderImplDescriptor().equals(descriptor)) {
-                                return new RenderImplRewriter(downstream, target, plan, appliedSites);
+                                return new RenderImplRewriter(
+                                        downstream, target, plan, renderImplContract, appliedSites);
                             }
                             if (target.hasRecursiveTraverseMethod()
                                     && RenderPassTraversalTarget.TRAVERSE_METHOD.equals(methodName)
                                     && RenderPassTraversalTarget.TRAVERSE_DESCRIPTOR.equals(descriptor)) {
-                                return new RecursiveTraverseRewriter(downstream, target, appliedSites);
+                                return new RecursiveTraverseRewriter(
+                                        downstream, target, traverseContract, traverseHostMaxLocals, appliedSites);
                             }
                             return downstream;
                         }
@@ -357,8 +367,11 @@ public final class RenderPassTraversalTransformer implements ClassFileTransforme
         }
     }
 
-    private static RenderImplPlan inspectRenderImpl(final byte[] bytes, final RenderPassTraversalTarget target) {
-        final RenderImplInspector inspector = new RenderImplInspector(target);
+    private static RenderImplPlan inspectRenderImpl(
+            final byte[] bytes,
+            final RenderPassTraversalTarget target,
+            final BytecodeContractTable.MethodContract renderImplContract) {
+        final RenderImplInspector inspector = new RenderImplInspector(target, renderImplContract.hostSlot("minLocals"));
         new ClassReader(bytes)
                 .accept(
                         new ClassVisitor(Opcodes.ASM9) {
@@ -418,6 +431,7 @@ public final class RenderPassTraversalTransformer implements ClassFileTransforme
     private static final class RenderImplInspector extends MethodVisitor {
 
         private final RenderPassTraversalTarget target;
+        private final int minRenderImplLocals;
         private final List<InsnEvent> events = new ArrayList<>();
         private final Map<Label, Integer> labelPositions = new HashMap<>();
         private final List<LabelSite> labelSites = new ArrayList<>();
@@ -453,9 +467,10 @@ public final class RenderPassTraversalTransformer implements ClassFileTransforme
             int loopEndPos = -1;
         }
 
-        RenderImplInspector(final RenderPassTraversalTarget target) {
+        RenderImplInspector(final RenderPassTraversalTarget target, final int minRenderImplLocals) {
             super(Opcodes.ASM9);
             this.target = target;
+            this.minRenderImplLocals = minRenderImplLocals;
         }
 
         private InsnEvent recent(final int offsetBack) {
@@ -761,7 +776,7 @@ public final class RenderPassTraversalTransformer implements ClassFileTransforme
         }
 
         RenderImplPlan buildPlan() {
-            if (maxLocals < MIN_RENDER_IMPL_LOCALS) {
+            if (maxLocals < minRenderImplLocals) {
                 throw new IllegalArgumentException(ERROR_LOCALS + maxLocals);
             }
             if (travStartPos < 0
@@ -822,13 +837,42 @@ public final class RenderPassTraversalTransformer implements ClassFileTransforme
 
         private final RenderPassTraversalTarget target;
         private final int[] appliedSites;
+        private final int paramEntity;
+        private final int paramInGroup;
+        private final int paramIgnored;
+        private final int paramExport;
+        private final int paramOut;
+        private final int localIgnored;
+        private final int localShouldDraw;
+        private final int localRenderer;
+        private final int localNextInGroup;
+        private final int localChildren;
+        private final int localCount;
+        private final int localIndex;
 
         RecursiveTraverseRewriter(
-                final MethodVisitor downstream, final RenderPassTraversalTarget target, final int[] appliedSites) {
+                final MethodVisitor downstream,
+                final RenderPassTraversalTarget target,
+                final BytecodeContractTable.MethodContract contract,
+                final int hostMaxLocals,
+                final int[] appliedSites) {
             super(Opcodes.ASM9, null);
             this.downstream = downstream;
             this.target = target;
             this.appliedSites = appliedSites;
+            this.paramEntity = contract.hostSlot("entity");
+            this.paramInGroup = contract.hostSlot("inGroup");
+            this.paramIgnored = contract.hostSlot("ignored");
+            this.paramExport = contract.hostSlot("export");
+            this.paramOut = contract.hostSlot("out");
+            final DynamicLocalAllocator allocator = DynamicLocalAllocator.above(hostMaxLocals, contract.scratchSlots());
+            this.localIgnored = allocator.allocateInt();
+            this.localShouldDraw = allocator.allocateInt();
+            this.localRenderer = allocator.allocateRef();
+            this.localNextInGroup = allocator.allocateInt();
+            this.localChildren = allocator.allocateRef();
+            this.localCount = allocator.allocateInt();
+            this.localIndex = allocator.allocateInt();
         }
 
         private final MethodVisitor downstream;
@@ -865,7 +909,7 @@ public final class RenderPassTraversalTransformer implements ClassFileTransforme
             final Label loopCond = new Label();
             final Label doneReturn = new Label();
 
-            downstream.visitVarInsn(Opcodes.ALOAD, TRAVERSE_PARAM_ENTITY);
+            downstream.visitVarInsn(Opcodes.ALOAD, paramEntity);
             downstream.visitMethodInsn(
                     Opcodes.INVOKEVIRTUAL,
                     RenderPassTraversalTarget.ENTITY_OWNER,
@@ -876,9 +920,9 @@ public final class RenderPassTraversalTransformer implements ClassFileTransforme
             downstream.visitInsn(Opcodes.RETURN);
 
             downstream.visitLabel(enabled);
-            downstream.visitVarInsn(Opcodes.ILOAD, TRAVERSE_PARAM_IGNORED);
+            downstream.visitVarInsn(Opcodes.ILOAD, paramIgnored);
             downstream.visitJumpInsn(Opcodes.IFNE, ignoredTrue);
-            downstream.visitVarInsn(Opcodes.ALOAD, TRAVERSE_PARAM_ENTITY);
+            downstream.visitVarInsn(Opcodes.ALOAD, paramEntity);
             downstream.visitMethodInsn(
                     Opcodes.INVOKEVIRTUAL,
                     RenderPassTraversalTarget.ENTITY_OWNER,
@@ -891,40 +935,40 @@ public final class RenderPassTraversalTransformer implements ClassFileTransforme
             downstream.visitLabel(ignoredTrue);
             downstream.visitInsn(Opcodes.ICONST_1);
             downstream.visitLabel(ignoredStore);
-            downstream.visitVarInsn(Opcodes.ISTORE, TRAVERSE_LOCAL_IGNORED);
+            downstream.visitVarInsn(Opcodes.ISTORE, localIgnored);
 
-            downstream.visitVarInsn(Opcodes.ILOAD, TRAVERSE_LOCAL_IGNORED);
+            downstream.visitVarInsn(Opcodes.ILOAD, localIgnored);
             downstream.visitJumpInsn(Opcodes.IFEQ, checkInGroup);
-            downstream.visitVarInsn(Opcodes.ILOAD, TRAVERSE_PARAM_EXPORT);
+            downstream.visitVarInsn(Opcodes.ILOAD, paramExport);
             downstream.visitJumpInsn(Opcodes.IFNE, drawFalse);
             downstream.visitInsn(Opcodes.ICONST_1);
             downstream.visitJumpInsn(Opcodes.GOTO, drawStore);
             downstream.visitLabel(checkInGroup);
-            downstream.visitVarInsn(Opcodes.ILOAD, TRAVERSE_PARAM_IN_GROUP);
+            downstream.visitVarInsn(Opcodes.ILOAD, paramInGroup);
             downstream.visitJumpInsn(Opcodes.IFNE, drawFalse);
             downstream.visitInsn(Opcodes.ICONST_1);
             downstream.visitJumpInsn(Opcodes.GOTO, drawStore);
             downstream.visitLabel(drawFalse);
             downstream.visitInsn(Opcodes.ICONST_0);
             downstream.visitLabel(drawStore);
-            downstream.visitVarInsn(Opcodes.ISTORE, TRAVERSE_LOCAL_SHOULD_DRAW);
+            downstream.visitVarInsn(Opcodes.ISTORE, localShouldDraw);
 
             downstream.visitInsn(Opcodes.ACONST_NULL);
-            downstream.visitVarInsn(Opcodes.ASTORE, TRAVERSE_LOCAL_RENDERER);
+            downstream.visitVarInsn(Opcodes.ASTORE, localRenderer);
 
-            downstream.visitVarInsn(Opcodes.ILOAD, TRAVERSE_LOCAL_SHOULD_DRAW);
+            downstream.visitVarInsn(Opcodes.ILOAD, localShouldDraw);
             downstream.visitJumpInsn(Opcodes.IFEQ, checkGroup);
-            downstream.visitVarInsn(Opcodes.ALOAD, TRAVERSE_PARAM_ENTITY);
+            downstream.visitVarInsn(Opcodes.ALOAD, paramEntity);
             downstream.visitMethodInsn(
                     Opcodes.INVOKEVIRTUAL,
                     RenderPassTraversalTarget.ENTITY_OWNER,
                     GET_RENDERER_METHOD,
                     GET_RENDERER_DESCRIPTOR,
                     false);
-            downstream.visitVarInsn(Opcodes.ASTORE, TRAVERSE_LOCAL_RENDERER);
-            downstream.visitVarInsn(Opcodes.ALOAD, TRAVERSE_LOCAL_RENDERER);
+            downstream.visitVarInsn(Opcodes.ASTORE, localRenderer);
+            downstream.visitVarInsn(Opcodes.ALOAD, localRenderer);
             downstream.visitJumpInsn(Opcodes.IFNULL, checkGroup);
-            downstream.visitVarInsn(Opcodes.ALOAD, TRAVERSE_LOCAL_RENDERER);
+            downstream.visitVarInsn(Opcodes.ALOAD, localRenderer);
             downstream.visitMethodInsn(
                     Opcodes.INVOKEVIRTUAL,
                     RenderPassTraversalTarget.RENDERER_OWNER,
@@ -932,41 +976,41 @@ public final class RenderPassTraversalTransformer implements ClassFileTransforme
                     "()" + BOOLEAN_DESCRIPTOR,
                     false);
             downstream.visitJumpInsn(Opcodes.IFEQ, checkGroup);
-            downstream.visitVarInsn(Opcodes.ALOAD, TRAVERSE_PARAM_OUT);
-            downstream.visitVarInsn(Opcodes.ALOAD, TRAVERSE_LOCAL_RENDERER);
+            downstream.visitVarInsn(Opcodes.ALOAD, paramOut);
+            downstream.visitVarInsn(Opcodes.ALOAD, localRenderer);
             downstream.visitMethodInsn(
                     Opcodes.INVOKEVIRTUAL, ARRAY_LIST_OWNER, COLLECTION_ADD_METHOD, COLLECTION_ADD_DESCRIPTOR, false);
             downstream.visitInsn(Opcodes.POP);
 
             downstream.visitLabel(checkGroup);
-            downstream.visitVarInsn(Opcodes.ILOAD, TRAVERSE_PARAM_IN_GROUP);
+            downstream.visitVarInsn(Opcodes.ILOAD, paramInGroup);
             downstream.visitJumpInsn(Opcodes.IFEQ, checkRenderer);
             downstream.visitInsn(Opcodes.ICONST_1);
             downstream.visitJumpInsn(Opcodes.GOTO, storeNextInGroup);
             downstream.visitLabel(checkRenderer);
-            downstream.visitVarInsn(Opcodes.ILOAD, TRAVERSE_LOCAL_SHOULD_DRAW);
+            downstream.visitVarInsn(Opcodes.ILOAD, localShouldDraw);
             downstream.visitJumpInsn(Opcodes.IFNE, testInstanceOf);
-            downstream.visitVarInsn(Opcodes.ALOAD, TRAVERSE_PARAM_ENTITY);
+            downstream.visitVarInsn(Opcodes.ALOAD, paramEntity);
             downstream.visitMethodInsn(
                     Opcodes.INVOKEVIRTUAL,
                     RenderPassTraversalTarget.ENTITY_OWNER,
                     GET_RENDERER_METHOD,
                     GET_RENDERER_DESCRIPTOR,
                     false);
-            downstream.visitVarInsn(Opcodes.ASTORE, TRAVERSE_LOCAL_RENDERER);
+            downstream.visitVarInsn(Opcodes.ASTORE, localRenderer);
             downstream.visitLabel(testInstanceOf);
-            downstream.visitVarInsn(Opcodes.ALOAD, TRAVERSE_LOCAL_RENDERER);
+            downstream.visitVarInsn(Opcodes.ALOAD, localRenderer);
             downstream.visitTypeInsn(Opcodes.INSTANCEOF, RenderPassTraversalTarget.GROUP_RENDERER_OWNER);
             downstream.visitLabel(storeNextInGroup);
-            downstream.visitVarInsn(Opcodes.ISTORE, TRAVERSE_LOCAL_NEXT_IN_GROUP);
+            downstream.visitVarInsn(Opcodes.ISTORE, localNextInGroup);
 
-            downstream.visitVarInsn(Opcodes.ILOAD, TRAVERSE_LOCAL_NEXT_IN_GROUP);
+            downstream.visitVarInsn(Opcodes.ILOAD, localNextInGroup);
             downstream.visitJumpInsn(Opcodes.IFEQ, traverseChildren);
-            downstream.visitVarInsn(Opcodes.ILOAD, TRAVERSE_PARAM_EXPORT);
+            downstream.visitVarInsn(Opcodes.ILOAD, paramExport);
             downstream.visitJumpInsn(Opcodes.IFNE, doneReturn);
 
             downstream.visitLabel(traverseChildren);
-            downstream.visitVarInsn(Opcodes.ALOAD, TRAVERSE_PARAM_ENTITY);
+            downstream.visitVarInsn(Opcodes.ALOAD, paramEntity);
             downstream.visitMethodInsn(
                     Opcodes.INVOKEVIRTUAL,
                     RenderPassTraversalTarget.ENTITY_OWNER,
@@ -979,34 +1023,34 @@ public final class RenderPassTraversalTransformer implements ClassFileTransforme
                     GET_LIST_METHOD,
                     GET_LIST_DESCRIPTOR,
                     false);
-            downstream.visitVarInsn(Opcodes.ASTORE, TRAVERSE_LOCAL_CHILDREN);
-            downstream.visitVarInsn(Opcodes.ALOAD, TRAVERSE_LOCAL_CHILDREN);
+            downstream.visitVarInsn(Opcodes.ASTORE, localChildren);
+            downstream.visitVarInsn(Opcodes.ALOAD, localChildren);
             downstream.visitMethodInsn(
                     Opcodes.INVOKEINTERFACE, LIST_OWNER, LIST_SIZE_METHOD, LIST_SIZE_DESCRIPTOR, true);
-            downstream.visitVarInsn(Opcodes.ISTORE, TRAVERSE_LOCAL_COUNT);
+            downstream.visitVarInsn(Opcodes.ISTORE, localCount);
             downstream.visitInsn(Opcodes.ICONST_0);
-            downstream.visitVarInsn(Opcodes.ISTORE, TRAVERSE_LOCAL_INDEX);
+            downstream.visitVarInsn(Opcodes.ISTORE, localIndex);
 
             downstream.visitLabel(loopCond);
-            downstream.visitVarInsn(Opcodes.ILOAD, TRAVERSE_LOCAL_INDEX);
-            downstream.visitVarInsn(Opcodes.ILOAD, TRAVERSE_LOCAL_COUNT);
+            downstream.visitVarInsn(Opcodes.ILOAD, localIndex);
+            downstream.visitVarInsn(Opcodes.ILOAD, localCount);
             downstream.visitJumpInsn(Opcodes.IF_ICMPGE, doneReturn);
             downstream.visitVarInsn(Opcodes.ALOAD, 0);
-            downstream.visitVarInsn(Opcodes.ALOAD, TRAVERSE_LOCAL_CHILDREN);
-            downstream.visitVarInsn(Opcodes.ILOAD, TRAVERSE_LOCAL_INDEX);
+            downstream.visitVarInsn(Opcodes.ALOAD, localChildren);
+            downstream.visitVarInsn(Opcodes.ILOAD, localIndex);
             downstream.visitMethodInsn(Opcodes.INVOKEINTERFACE, LIST_OWNER, LIST_GET_METHOD, LIST_GET_DESCRIPTOR, true);
             downstream.visitTypeInsn(Opcodes.CHECKCAST, RenderPassTraversalTarget.ENTITY_OWNER);
-            downstream.visitVarInsn(Opcodes.ILOAD, TRAVERSE_LOCAL_NEXT_IN_GROUP);
-            downstream.visitVarInsn(Opcodes.ILOAD, TRAVERSE_LOCAL_IGNORED);
-            downstream.visitVarInsn(Opcodes.ILOAD, TRAVERSE_PARAM_EXPORT);
-            downstream.visitVarInsn(Opcodes.ALOAD, TRAVERSE_PARAM_OUT);
+            downstream.visitVarInsn(Opcodes.ILOAD, localNextInGroup);
+            downstream.visitVarInsn(Opcodes.ILOAD, localIgnored);
+            downstream.visitVarInsn(Opcodes.ILOAD, paramExport);
+            downstream.visitVarInsn(Opcodes.ALOAD, paramOut);
             downstream.visitMethodInsn(
                     Opcodes.INVOKESPECIAL,
                     target.renderSystemOwner(),
                     RenderPassTraversalTarget.TRAVERSE_METHOD,
                     RenderPassTraversalTarget.TRAVERSE_DESCRIPTOR,
                     false);
-            downstream.visitIincInsn(TRAVERSE_LOCAL_INDEX, 1);
+            downstream.visitIincInsn(localIndex, 1);
             downstream.visitJumpInsn(Opcodes.GOTO, loopCond);
 
             downstream.visitLabel(doneReturn);
@@ -1019,6 +1063,7 @@ public final class RenderPassTraversalTransformer implements ClassFileTransforme
         private final RenderPassTraversalTarget target;
         private final RenderImplPlan plan;
         private final int[] appliedSites;
+        private final int paramExport53;
 
         private final int preLabelsLocal;
         private final int postLabelsLocal;
@@ -1043,23 +1088,26 @@ public final class RenderPassTraversalTransformer implements ClassFileTransforme
                 final MethodVisitor downstream,
                 final RenderPassTraversalTarget target,
                 final RenderImplPlan plan,
+                final BytecodeContractTable.MethodContract contract,
                 final int[] appliedSites) {
             super(Opcodes.ASM9, downstream);
             this.target = target;
             this.plan = plan;
             this.appliedSites = appliedSites;
+            this.paramExport53 = contract.hostSlot("export53");
 
-            final int base = plan.maxLocals();
-            preLabelsLocal = base;
-            postLabelsLocal = base + 1;
-            tempIntLocal = base + 2;
-            loopIdxLocal = base + 3;
-            loopLimitLocal = base + 4;
-            stackLocal = base + 5;
-            entityLocal = base + 6;
-            rendererLocal = base + 7;
-            childrenLocal = base + 8;
-            childIdxLocal = base + 9;
+            final DynamicLocalAllocator allocator =
+                    DynamicLocalAllocator.above(plan.maxLocals(), contract.scratchSlots());
+            preLabelsLocal = allocator.allocateRef();
+            postLabelsLocal = allocator.allocateRef();
+            tempIntLocal = allocator.allocateInt();
+            loopIdxLocal = allocator.allocateInt();
+            loopLimitLocal = allocator.allocateInt();
+            stackLocal = allocator.allocateRef();
+            entityLocal = allocator.allocateRef();
+            rendererLocal = allocator.allocateRef();
+            childrenLocal = allocator.allocateRef();
+            childIdxLocal = allocator.allocateInt();
 
             newDrawLoopStarts = new Label[plan.drawLoops().size()];
             newDrawLoopEnds = new Label[plan.drawLoops().size()];
@@ -1292,12 +1340,7 @@ public final class RenderPassTraversalTransformer implements ClassFileTransforme
             super.visitVarInsn(Opcodes.ASTORE, postLabelsLocal);
 
             super.visitLabel(tryStart);
-            super.visitMethodInsn(
-                    Opcodes.INVOKESTATIC, SYSTEM_OWNER, GET_PROPERTIES_METHOD, GET_PROPERTIES_DESCRIPTOR, false);
-            super.visitInsn(Opcodes.DUP);
-            super.visitLdcInsn(RenderPassTraversalBridge.PRE_DRAW_LABELS_PROPERTY);
-            super.visitMethodInsn(
-                    Opcodes.INVOKEVIRTUAL, PROPERTIES_OWNER, PROPERTIES_GET_METHOD, PROPERTIES_GET_DESCRIPTOR, false);
+            SlotBridgeEmitter.emitGetSlot(mv, RenderPassTraversalBridge.PRE_DRAW_LABELS_PROPERTY);
             super.visitInsn(Opcodes.DUP);
             super.visitTypeInsn(Opcodes.INSTANCEOF, STRING_ARRAY_DESCRIPTOR);
             super.visitJumpInsn(Opcodes.IFEQ, skipPre);
@@ -1309,9 +1352,7 @@ public final class RenderPassTraversalTransformer implements ClassFileTransforme
             super.visitInsn(Opcodes.POP);
 
             super.visitLabel(checkPost);
-            super.visitLdcInsn(RenderPassTraversalBridge.POST_DRAW_LABELS_PROPERTY);
-            super.visitMethodInsn(
-                    Opcodes.INVOKEVIRTUAL, PROPERTIES_OWNER, PROPERTIES_GET_METHOD, PROPERTIES_GET_DESCRIPTOR, false);
+            SlotBridgeEmitter.emitGetSlot(mv, RenderPassTraversalBridge.POST_DRAW_LABELS_PROPERTY);
             super.visitInsn(Opcodes.DUP);
             super.visitTypeInsn(Opcodes.INSTANCEOF, STRING_ARRAY_DESCRIPTOR);
             super.visitJumpInsn(Opcodes.IFEQ, skipPost);
@@ -1367,7 +1408,7 @@ public final class RenderPassTraversalTransformer implements ClassFileTransforme
                     false);
             super.visitInsn(Opcodes.ICONST_0);
             super.visitInsn(Opcodes.ICONST_0);
-            super.visitVarInsn(Opcodes.ILOAD, RENDER_IMPL_PARAM_EXPORT_53);
+            super.visitVarInsn(Opcodes.ILOAD, paramExport53);
             super.visitVarInsn(Opcodes.ALOAD, 0);
             super.visitFieldInsn(
                     Opcodes.GETFIELD, target.renderSystemOwner(), FIELD_RENDERERS_H, CARRAY_LIST_DESCRIPTOR);
@@ -1411,7 +1452,7 @@ public final class RenderPassTraversalTransformer implements ClassFileTransforme
             super.visitTypeInsn(Opcodes.CHECKCAST, RenderPassTraversalTarget.ENTITY_OWNER);
             super.visitInsn(Opcodes.ICONST_0);
             super.visitInsn(Opcodes.ICONST_0);
-            super.visitVarInsn(Opcodes.ILOAD, RENDER_IMPL_PARAM_EXPORT_53);
+            super.visitVarInsn(Opcodes.ILOAD, paramExport53);
             super.visitVarInsn(Opcodes.ALOAD, 0);
             super.visitFieldInsn(
                     Opcodes.GETFIELD, target.renderSystemOwner(), FIELD_RENDERERS_H, CARRAY_LIST_DESCRIPTOR);

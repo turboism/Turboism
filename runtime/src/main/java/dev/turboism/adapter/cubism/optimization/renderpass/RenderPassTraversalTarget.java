@@ -2,7 +2,6 @@ package dev.turboism.adapter.cubism.optimization.renderpass;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
-import dev.turboism.internal.ReviewedVersions;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.util.ArrayList;
@@ -36,11 +35,11 @@ public record RenderPassTraversalTarget(
         boolean hasRecursiveTraverseMethod,
         int expectedSites) {
 
-    /** Reviewed Cubism versions sharing the render-pass traversal and draw-label shapes. */
-    public static final Set<String> SUPPORTED_VERSIONS = ReviewedVersions.since("5.0.00");
-
     /** Target-class table resource base name under {@code target-classes/}. */
     public static final String TARGET_TABLE = "render-pass-traversal";
+
+    /** Reviewed Cubism versions sharing the render-pass traversal and draw-label shapes. */
+    public static final Set<String> SUPPORTED_VERSIONS = TargetClassTable.supportedVersions(TARGET_TABLE);
 
     /** Table value id naming the render system that owns the render pass. */
     private static final String RENDER_SYSTEM_OWNER_VALUE = "renderSystemOwner";
@@ -57,20 +56,8 @@ public record RenderPassTraversalTarget(
     /** Table value id naming the proven rewrite-site count. */
     private static final String EXPECTED_SITES_VALUE = "expectedSites";
 
-    /** Render system internal class name on Cubism 5.0.x–5.2.x. */
-    public static final String RENDER_SYSTEM_50 = OptimizationHostNames.RENDER_SYSTEM50;
-
-    /** Render system internal class name on Cubism 5.3.x. */
-    public static final String RENDER_SYSTEM_53 = OptimizationHostNames.RENDER_SYSTEM53;
-
     /** Private render-pass implementation method name across all reviewed versions. */
     public static final String RENDER_IMPL_METHOD = OptimizationHostNames.RENDER_IMPL_METHOD;
-
-    /** Descriptor of {@code rendering/d.b} on Cubism 5.0.x–5.2.x. */
-    public static final String RENDER_IMPL_DESCRIPTOR_50 = OptimizationHostNames.RENDER_IMPL_DESCRIPTOR50;
-
-    /** Descriptor of {@code rendering/e.b} on Cubism 5.3.x. */
-    public static final String RENDER_IMPL_DESCRIPTOR_53 = OptimizationHostNames.RENDER_IMPL_DESCRIPTOR53;
 
     /** Recursive entity traversal method name on Cubism 5.3.x. */
     public static final String TRAVERSE_METHOD = OptimizationHostNames.TRAVERSE_METHOD;
@@ -78,15 +65,6 @@ public record RenderPassTraversalTarget(
     /** Descriptor of {@code rendering/e.a(GEntity, Z, Z, Z, ArrayList)}. */
     public static final String TRAVERSE_DESCRIPTOR =
             "(Lcom/live2d/graphics3d/entity/GEntity;ZZZLjava/util/ArrayList;)V";
-
-    /** Shader error helper owner on Cubism 5.0.x–5.1.x. */
-    public static final String SHADER_HELPER_50 = OptimizationHostNames.SHADER_HELPER50;
-
-    /** Shader error helper owner on Cubism 5.2.x. */
-    public static final String SHADER_HELPER_52 = OptimizationHostNames.SHADER_HELPER52;
-
-    /** Shader error helper owner on Cubism 5.3.x. */
-    public static final String SHADER_HELPER_53 = OptimizationHostNames.SHADER_HELPER53;
 
     /** Entity owner exposing child collections, enabled flag, and renderer cache. */
     public static final String ENTITY_OWNER = "com/live2d/graphics3d/entity/GEntity";
@@ -123,15 +101,14 @@ public record RenderPassTraversalTarget(
     public static final int EXPECTED_SITES_53 = 9;
 
     /** Render systems the reviewed table may name across admitted generations. */
-    private static final Set<String> REVIEWED_RENDER_SYSTEMS = Set.of(RENDER_SYSTEM_50, RENDER_SYSTEM_53);
+    private static final Set<String> REVIEWED_RENDER_SYSTEMS = OptimizationHostNames.renderSystemValues();
 
     /** Render implementation descriptors the reviewed table may name. */
     private static final Set<String> REVIEWED_RENDER_IMPL_DESCRIPTORS =
-            Set.of(RENDER_IMPL_DESCRIPTOR_50, RENDER_IMPL_DESCRIPTOR_53);
+            OptimizationHostNames.renderImplDescriptorValues();
 
     /** Shader error helpers the reviewed table may name across admitted generations. */
-    private static final Set<String> REVIEWED_SHADER_HELPERS =
-            Set.of(SHADER_HELPER_50, SHADER_HELPER_52, SHADER_HELPER_53);
+    private static final Set<String> REVIEWED_SHADER_HELPERS = OptimizationHostNames.shaderHelperValues();
 
     /** Proven rewrite-site counts the reviewed table may name. */
     private static final Set<Integer> REVIEWED_SITE_COUNTS = Set.of(EXPECTED_SITES_50, EXPECTED_SITES_53);

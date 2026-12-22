@@ -38,6 +38,11 @@ class TextureAtlasAutoLayoutTransformerTest {
         final AtomicInteger handledReturns = new AtomicInteger();
         final AtomicInteger entries = new AtomicInteger();
         final AtomicInteger completions = new AtomicInteger();
+        final AtomicReference<Predicate<Object>> callback = new AtomicReference<>();
+        System.getProperties().put(callbackKey, (Predicate<Object>) target -> {
+            final Predicate<Object> delegate = callback.get();
+            return delegate != null && delegate.test(target);
+        });
         System.getProperties().put(handledReturnKey, (Consumer<Object>) target -> handledReturns.incrementAndGet());
         System.getProperties().put(nativeBodyEntryKey, (Consumer<Object>) target -> entries.incrementAndGet());
         System.getProperties().put(completionKey, (Consumer<Object>) target -> completions.incrementAndGet());
@@ -46,17 +51,17 @@ class TextureAtlasAutoLayoutTransformerTest {
             assertEquals(0, handledReturns.get());
             assertEquals(1, entries.get());
             assertEquals(1, completions.get());
-            System.getProperties().put(callbackKey, (Predicate<Object>) target -> true);
+            callback.set(target -> true);
             assertTrue((Boolean) type.getMethod("a", Object.class).invoke(instance, new Object()));
             assertEquals(1, handledReturns.get());
             assertEquals(1, entries.get());
             assertEquals(1, completions.get());
-            System.getProperties().put(callbackKey, (Predicate<Object>) target -> false);
+            callback.set(target -> false);
             assertFalse((Boolean) type.getMethod("a", Object.class).invoke(instance, new Object()));
             assertEquals(1, handledReturns.get());
             assertEquals(2, entries.get());
             assertEquals(2, completions.get());
-            System.getProperties().put(callbackKey, (Predicate<Object>) target -> {
+            callback.set(target -> {
                 throw new AssertionError("validation ingress failure");
             });
             assertFalse((Boolean) type.getMethod("a", Object.class).invoke(instance, new Object()));
@@ -83,6 +88,11 @@ class TextureAtlasAutoLayoutTransformerTest {
         final Object instance = type.getConstructor().newInstance();
         final AtomicInteger completions = new AtomicInteger();
         final AtomicReference<Object> receiver = new AtomicReference<>();
+        final AtomicReference<Predicate<Object>> callback = new AtomicReference<>();
+        System.getProperties().put(callbackKey, (Predicate<Object>) target -> {
+            final Predicate<Object> delegate = callback.get();
+            return delegate != null && delegate.test(target);
+        });
         System.getProperties().put(completionKey, (Consumer<Object>) target -> {
             completions.incrementAndGet();
             receiver.set(target);
@@ -91,10 +101,10 @@ class TextureAtlasAutoLayoutTransformerTest {
             assertFalse((Boolean) type.getMethod("a", Object.class).invoke(instance, new Object()));
             assertEquals(1, completions.get());
             assertSame(instance, receiver.get());
-            System.getProperties().put(callbackKey, (Predicate<Object>) target -> true);
+            callback.set(target -> true);
             assertTrue((Boolean) type.getMethod("a", Object.class).invoke(instance, new Object()));
             assertEquals(1, completions.get());
-            System.getProperties().put(callbackKey, (Predicate<Object>) target -> false);
+            callback.set(target -> false);
             assertFalse((Boolean) type.getMethod("a", Object.class).invoke(instance, new Object()));
             assertEquals(2, completions.get());
         } finally {
@@ -109,33 +119,42 @@ class TextureAtlasAutoLayoutTransformerTest {
         final TextureAtlasAutoLayoutTransformer transformer =
                 new TextureAtlasAutoLayoutTransformer("fixture/AutoLayout", "a", "(Ljava/lang/Object;)Z", null, key);
         final byte[] transformed = transformer.transform(null, null, "fixture/AutoLayout", null, null, fixtureClass());
+
+        final Class<?> missingType = new FixtureLoader(null).define("fixture.AutoLayout", transformed);
+        final Object missingInstance = missingType.getConstructor().newInstance();
+        assertFalse((Boolean) missingType.getMethod("a", Object.class).invoke(missingInstance, new Object()));
+        assertTrue(missingType.getField("nativeCalls").getInt(null) == 1);
+
         final FixtureLoader loader = new FixtureLoader(null);
         final Class<?> type = loader.define("fixture.AutoLayout", transformed);
         final Object instance = type.getConstructor().newInstance();
 
         final AtomicReference<Object> receiver = new AtomicReference<>();
+        final AtomicReference<Predicate<Object>> callback = new AtomicReference<>();
+        System.getProperties().put(key, (Predicate<Object>) target -> {
+            final Predicate<Object> delegate = callback.get();
+            return delegate != null && delegate.test(target);
+        });
         try {
-            assertFalse((Boolean) type.getMethod("a", Object.class).invoke(instance, new Object()));
-            assertTrue(type.getField("nativeCalls").getInt(null) == 1);
-            System.getProperties().put(key, (Predicate<Object>) target -> {
+            callback.set(target -> {
                 receiver.set(target);
                 return false;
             });
             assertFalse((Boolean) type.getMethod("a", Object.class).invoke(instance, new Object()));
-            assertTrue(type.getField("nativeCalls").getInt(null) == 2);
+            assertTrue(type.getField("nativeCalls").getInt(null) == 1);
             assertTrue(receiver.get() == instance);
-            System.getProperties().put(key, (Predicate<Object>) target -> {
+            callback.set(target -> {
                 receiver.set(target);
                 return true;
             });
             assertTrue((Boolean) type.getMethod("a", Object.class).invoke(instance, new Object()));
-            assertTrue(type.getField("nativeCalls").getInt(null) == 2);
+            assertTrue(type.getField("nativeCalls").getInt(null) == 1);
             assertTrue(receiver.get() == instance);
-            System.getProperties().put(key, (Predicate<Object>) target -> {
+            callback.set(target -> {
                 throw new AssertionError("runtime ingress failure");
             });
             assertFalse((Boolean) type.getMethod("a", Object.class).invoke(instance, new Object()));
-            assertTrue(type.getField("nativeCalls").getInt(null) == 3);
+            assertTrue(type.getField("nativeCalls").getInt(null) == 2);
             assertFalse(java.util.Arrays.toString(transformed).contains("dev/turboism"));
         } finally {
             System.getProperties().remove(key);
@@ -154,13 +173,18 @@ class TextureAtlasAutoLayoutTransformerTest {
                         transformer.transform(null, null, "fixture/AutoLayout", null, null, fixtureClass()));
         final Object receiver = type.getConstructor().newInstance();
         final var pack = type.getMethod("a", Object.class);
+        final AtomicReference<Predicate<Object>> callback = new AtomicReference<>();
         try {
             System.getProperties().put(veto, (Predicate<Object>) target -> target == receiver);
-            System.getProperties().put(ingress, (Predicate<Object>) target -> false);
+            System.getProperties().put(ingress, (Predicate<Object>) target -> {
+                final Predicate<Object> delegate = callback.get();
+                return delegate != null && delegate.test(target);
+            });
+            callback.set(target -> false);
             assertFalse((Boolean) pack.invoke(receiver, new Object()));
             assertEquals(0, type.getField("nativeCalls").getInt(null));
 
-            System.getProperties().put(ingress, (Predicate<Object>) target -> true);
+            callback.set(target -> true);
             assertTrue((Boolean) pack.invoke(receiver, new Object()));
             assertEquals(0, type.getField("nativeCalls").getInt(null));
         } finally {
@@ -176,26 +200,32 @@ class TextureAtlasAutoLayoutTransformerTest {
         final String previous = System.getProperty(selectionKey);
         final var transformer =
                 new TextureAtlasAutoLayoutTransformer("fixture/AutoLayout", "a", "(Ljava/lang/Object;)Z", null, key);
-        final var loader = new FixtureLoader(null);
-        final var type = loader.define(
-                "fixture.AutoLayout",
-                transformer.transform(null, null, "fixture/AutoLayout", null, null, fixtureClass()));
+        final byte[] transformed = transformer.transform(null, null, "fixture/AutoLayout", null, null, fixtureClass());
+        final var missingType = new FixtureLoader(null).define("fixture.AutoLayout", transformed);
+        final var missingInstance = missingType.getConstructor().newInstance();
+        final var type = new FixtureLoader(null).define("fixture.AutoLayout", transformed);
         final var instance = type.getConstructor().newInstance();
+        final AtomicReference<Predicate<Object>> callback = new AtomicReference<>();
         try {
             System.setProperty(selectionKey, "dalsoo");
-            assertFalse((Boolean) type.getMethod("a", Object.class).invoke(instance, new Object()));
-            System.getProperties().put(key, (Predicate<Object>) receiver -> false);
-            assertFalse((Boolean) type.getMethod("a", Object.class).invoke(instance, new Object()));
+            assertFalse((Boolean) missingType.getMethod("a", Object.class).invoke(missingInstance, new Object()));
+            assertEquals(0, missingType.getField("nativeCalls").getInt(null));
             System.getProperties().put(key, (Predicate<Object>) receiver -> {
+                final Predicate<Object> delegate = callback.get();
+                return delegate != null && delegate.test(receiver);
+            });
+            callback.set(receiver -> false);
+            assertFalse((Boolean) type.getMethod("a", Object.class).invoke(instance, new Object()));
+            callback.set(receiver -> {
                 throw new IllegalStateException("failed");
             });
             assertFalse((Boolean) type.getMethod("a", Object.class).invoke(instance, new Object()));
             assertEquals(0, type.getField("nativeCalls").getInt(null));
-            System.getProperties().put(key, (Predicate<Object>) receiver -> true);
+            callback.set(receiver -> true);
             assertTrue((Boolean) type.getMethod("a", Object.class).invoke(instance, new Object()));
             assertEquals(0, type.getField("nativeCalls").getInt(null));
             System.setProperty(selectionKey, "native");
-            System.getProperties().remove(key);
+            callback.set(null);
             assertFalse((Boolean) type.getMethod("a", Object.class).invoke(instance, new Object()));
             assertEquals(1, type.getField("nativeCalls").getInt(null));
         } finally {

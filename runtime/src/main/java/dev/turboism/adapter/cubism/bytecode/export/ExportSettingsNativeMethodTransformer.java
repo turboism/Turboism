@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.bytecode.export;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.adapter.cubism.profile.CubismExportHostProfile;
 import dev.turboism.internal.Requirements;
 import java.lang.instrument.ClassFileTransformer;
@@ -545,11 +546,7 @@ public final class ExportSettingsNativeMethodTransformer implements ClassFileTra
 
     /** Loader-neutral property lookup leaving {@code [value, value]} on the stack. */
     private static void emitPropertyLookup(final MethodVisitor mv, final String key) {
-        mv.visitMethodInsn(
-                Opcodes.INVOKESTATIC, "java/lang/System", "getProperties", "()Ljava/util/Properties;", false);
-        mv.visitLdcInsn(key);
-        mv.visitMethodInsn(
-                Opcodes.INVOKEVIRTUAL, "java/util/Properties", "get", "(Ljava/lang/Object;)Ljava/lang/Object;", false);
+        SlotBridgeEmitter.emitGetSlot(mv, key);
         mv.visitInsn(Opcodes.DUP);
     }
 }

@@ -41,6 +41,8 @@ import org.objectweb.asm.Opcodes;
  */
 public final class ModelInstanceCoalesceTransformer implements ClassFileTransformer {
 
+    private static final String CONTRACT_ID = "model-instance-coalesce";
+
     private final ClassLoader loader;
     private final Path artifact;
     private final Map<String, ClassSpec> specs;
@@ -115,8 +117,8 @@ public final class ModelInstanceCoalesceTransformer implements ClassFileTransfor
             if (byMethod.put(key, injection) != null) {
                 throw new IllegalArgumentException("duplicate injection " + key);
             }
-            final List<String> shape =
-                    ReviewedMethodShape.read(reference, owner, injection.method(), injection.descriptor());
+            final List<String> shape = ReviewedMethodShape.resolveExpected(
+                    CONTRACT_ID, "default", reference, owner, injection.method(), injection.descriptor());
             if (shape == null) {
                 throw new IllegalArgumentException(
                         "reviewed coalescer seam absent: " + owner + "." + injection.method());
@@ -160,8 +162,13 @@ public final class ModelInstanceCoalesceTransformer implements ClassFileTransfor
             for (final Map.Entry<String, List<String>> expected : spec.shapes().entrySet()) {
                 final Injection injection = spec.byMethod().get(expected.getKey());
                 if (!expected.getValue()
-                        .equals(ReviewedMethodShape.read(
-                                bytes, spec.owner(), injection.method(), injection.descriptor()))) {
+                        .equals(ReviewedMethodShape.readObserved(
+                                CONTRACT_ID,
+                                "default",
+                                bytes,
+                                spec.owner(),
+                                injection.method(),
+                                injection.descriptor()))) {
                     failure = "coalescer seam shape mismatch: " + name + "." + injection.method();
                     return null;
                 }

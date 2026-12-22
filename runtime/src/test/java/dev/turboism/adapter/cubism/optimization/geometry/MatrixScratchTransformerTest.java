@@ -41,19 +41,25 @@ class MatrixScratchTransformerTest {
 
     @Test
     void missingMalformedAndRetiredAdmissionAlwaysUseNativeEvenWhenRequested() throws Exception {
-        try (Fixture f = fixture()) {
-            Object leaf = f.chain(8);
-            System.setProperty(MatrixScratchTransformer.ENABLE_PROPERTY, "true");
-            for (Object gate : new Object[] {"true", new java.util.concurrent.atomic.AtomicBoolean(false)}) {
+        System.setProperty(MatrixScratchTransformer.ENABLE_PROPERTY, "true");
+        for (Object gate : new Object[] {"true", new java.util.concurrent.atomic.AtomicBoolean(false)}) {
+            try (Fixture f = fixture()) {
+                Object leaf = f.chain(8);
                 System.getProperties().put(ADMISSION, gate);
                 f.reset();
                 f.result(leaf);
                 assertEquals(8, f.allocations(), "request alone must not bypass exact installation admission");
             }
+        }
+        try (Fixture f = fixture()) {
+            Object leaf = f.chain(8);
             System.getProperties().remove(ADMISSION);
             f.reset();
             f.result(leaf);
             assertEquals(8, f.allocations(), "missing admission must retain native multiplication");
+        }
+        try (Fixture f = fixture()) {
+            Object leaf = f.chain(8);
             var gate = new java.util.concurrent.atomic.AtomicBoolean(true);
             System.getProperties().put(ADMISSION, gate);
             f.reset();
@@ -70,12 +76,13 @@ class MatrixScratchTransformerTest {
     void deepChainKeepsOperandOrderAndUsesAtMostTwoProductObjects() throws Exception {
         try (Fixture f = fixture()) {
             Object leaf = f.chain(12);
-            System.setProperty(MatrixScratchTransformer.ENABLE_PROPERTY, "false");
+            var gate = (AtomicBoolean) System.getProperties().get(ADMISSION);
+            gate.set(false);
             f.reset();
             Object original = f.result(leaf);
             float[] expected = f.values(original).clone();
             assertEquals(12, f.allocations());
-            System.setProperty(MatrixScratchTransformer.ENABLE_PROPERTY, "true");
+            gate.set(true);
             f.reset();
             Object actual = f.result(leaf);
             assertEquals(2, f.allocations(), "deep traversal must reuse two local destinations");
@@ -110,18 +117,19 @@ class MatrixScratchTransformerTest {
     void changedParentAndInPlaceMatrixMutationAreReadOnEveryInvocation() throws Exception {
         try (Fixture f = fixture()) {
             Object leaf = f.chain(7);
-            System.setProperty(MatrixScratchTransformer.ENABLE_PROPERTY, "true");
+            var gate = (AtomicBoolean) System.getProperties().get(ADMISSION);
+            gate.set(true);
             float[] before = f.values(f.result(leaf)).clone();
             f.values(f.transform.getField("local").get(leaf))[3] += 4f;
             float[] after = f.values(f.result(leaf)).clone();
             assertFalse(java.util.Arrays.equals(before, after));
             f.entity.getField("parent").set(f.transform.getField("entity").get(leaf), null);
             assertSame(f.transform.getField("local").get(leaf), f.result(leaf));
-            System.clearProperty(MatrixScratchTransformer.ENABLE_PROPERTY);
+            gate.set(false);
             leaf = f.chain(8);
             f.reset();
             f.result(leaf);
-            assertEquals(8, f.allocations(), "candidate remains off without opt-in");
+            assertEquals(8, f.allocations(), "candidate remains off when admission gate is false");
         }
     }
 

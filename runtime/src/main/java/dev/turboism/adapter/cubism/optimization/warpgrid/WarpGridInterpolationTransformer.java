@@ -28,6 +28,8 @@ import org.objectweb.asm.Opcodes;
  */
 public final class WarpGridInterpolationTransformer implements ClassFileTransformer {
 
+    private static final String CONTRACT_ID = "warp-grid-interpolation";
+
     private static final String METHOD_HANDLE_INTERNAL = "java/lang/invoke/MethodHandle";
     private static final String INVOKE_EXACT_METHOD = "invokeExact";
     private static final String INTRINSICS_INTERNAL = "kotlin/jvm/internal/Intrinsics";
@@ -188,7 +190,9 @@ public final class WarpGridInterpolationTransformer implements ClassFileTransfor
                 Objects.requireNonNull(artifact, "artifact").toAbsolutePath().normalize();
         Objects.requireNonNull(reference, "reference");
         Objects.requireNonNull(target, "target");
-        shape = ReviewedMethodShape.read(
+        shape = ReviewedMethodShape.resolveExpected(
+                CONTRACT_ID,
+                "default",
                 reference,
                 WarpGridInterpolationTarget.OWNER,
                 WarpGridInterpolationTarget.METHOD,
@@ -198,7 +202,9 @@ public final class WarpGridInterpolationTransformer implements ClassFileTransfor
         }
         simpleGridShape = simpleGridReference == null
                 ? null
-                : ReviewedMethodShape.read(
+                : ReviewedMethodShape.resolveExpected(
+                        CONTRACT_ID,
+                        "default",
                         simpleGridReference,
                         WarpGridInterpolationTarget.SIMPLE_GRID_OWNER,
                         WarpGridInterpolationTarget.SIMPLE_GRID_GET01_EX_METHOD,
@@ -208,7 +214,9 @@ public final class WarpGridInterpolationTransformer implements ClassFileTransfor
         }
         borderGridShape = borderGridReference == null
                 ? null
-                : ReviewedMethodShape.read(
+                : ReviewedMethodShape.resolveExpected(
+                        CONTRACT_ID,
+                        "default",
                         borderGridReference,
                         WarpGridInterpolationTarget.BORDER_GRID_OWNER,
                         WarpGridInterpolationTarget.BORDER_GRID_METHOD,
@@ -286,7 +294,8 @@ public final class WarpGridInterpolationTransformer implements ClassFileTransfor
             final String method,
             final String descriptor,
             final List<String> expectedShape) {
-        final List<String> actualShape = ReviewedMethodShape.read(bytes, owner, method, descriptor);
+        final List<String> actualShape =
+                ReviewedMethodShape.readObserved(CONTRACT_ID, "default", bytes, owner, method, descriptor);
         if (actualShape == null) {
             failure = FAILURE_METHOD_ABSENT;
             return null;
