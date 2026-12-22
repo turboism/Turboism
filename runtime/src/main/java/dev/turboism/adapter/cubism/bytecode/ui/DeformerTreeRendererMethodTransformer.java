@@ -5,9 +5,6 @@ import dev.turboism.internal.Requirements;
 import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
 import java.util.Objects;
-import org.objectweb.asm.ClassReader;
-import org.objectweb.asm.ClassVisitor;
-import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
@@ -40,45 +37,36 @@ public final class DeformerTreeRendererMethodTransformer implements ClassFileTra
             final Class<?> classBeingRedefined,
             final ProtectionDomain protectionDomain,
             final byte[] classfileBuffer) {
-        if (!ownerInternalName.equals(className) || loader != expectedClassLoader || classfileBuffer == null) {
+        if (!HostClassWriters.matchesExactTarget(
+                ownerInternalName, className, expectedClassLoader, loader, classfileBuffer)) {
             return null;
         }
         final boolean[] transformed = {false};
-        final ClassReader reader = new ClassReader(classfileBuffer);
-        final ClassWriter writer = HostClassWriters.newFrameWriter(reader, expectedClassLoader);
-        reader.accept(
-                new ClassVisitor(Opcodes.ASM9, writer) {
-                    @Override
-                    public MethodVisitor visitMethod(
-                            final int access,
-                            final String name,
-                            final String methodDescriptor,
-                            final String signature,
-                            final String[] exceptions) {
-                        final MethodVisitor delegate =
-                                super.visitMethod(access, name, methodDescriptor, signature, exceptions);
-                        if (!methodName.equals(name) || !descriptor.equals(methodDescriptor)) return delegate;
-                        transformed[0] = true;
-                        return new MethodVisitor(Opcodes.ASM9, delegate) {
-                            @Override
-                            public void visitInsn(final int opcode) {
-                                if (opcode == Opcodes.ARETURN) {
-                                    visitVarInsn(Opcodes.ALOAD, 2);
-                                    visitVarInsn(Opcodes.ILOAD, 3);
-                                    visitVarInsn(Opcodes.ILOAD, 7);
-                                    visitMethodInsn(
-                                            Opcodes.INVOKESTATIC,
-                                            BRIDGE,
-                                            "afterRender",
-                                            "(Ljava/awt/Component;Ljava/lang/Object;ZZ)Ljava/awt/Component;",
-                                            false);
-                                }
-                                super.visitInsn(opcode);
+        return HostClassWriters.rewriteMethod(
+                classfileBuffer,
+                expectedClassLoader,
+                methodName,
+                descriptor,
+                delegate -> {
+                    transformed[0] = true;
+                    return new MethodVisitor(Opcodes.ASM9, delegate) {
+                        @Override
+                        public void visitInsn(final int opcode) {
+                            if (opcode == Opcodes.ARETURN) {
+                                visitVarInsn(Opcodes.ALOAD, 2);
+                                visitVarInsn(Opcodes.ILOAD, 3);
+                                visitVarInsn(Opcodes.ILOAD, 7);
+                                visitMethodInsn(
+                                        Opcodes.INVOKESTATIC,
+                                        BRIDGE,
+                                        "afterRender",
+                                        "(Ljava/awt/Component;Ljava/lang/Object;ZZ)Ljava/awt/Component;",
+                                        false);
                             }
-                        };
-                    }
+                            super.visitInsn(opcode);
+                        }
+                    };
                 },
-                ClassReader.EXPAND_FRAMES);
-        return transformed[0] ? writer.toByteArray() : null;
+                () -> transformed[0]);
     }
 }

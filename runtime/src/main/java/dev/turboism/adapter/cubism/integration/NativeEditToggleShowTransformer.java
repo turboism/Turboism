@@ -1,13 +1,12 @@
 package dev.turboism.adapter.cubism.integration;
 
+import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.cubism.optimization.ModuleClassFileTransformer;
+import dev.turboism.adapter.cubism.optimization.TransformOutcome;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.internal.Requirements;
-import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
-import java.util.concurrent.atomic.AtomicReference;
-import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
-import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
@@ -34,7 +33,7 @@ import org.objectweb.asm.Opcodes;
  * 5.3.x), optional single class loader, and the reviewed access-flag mask (private final;
  * a static or public replacement is refused). Anything else is returned untransformed.</p>
  */
-public final class NativeEditToggleShowTransformer implements ClassFileTransformer {
+public final class NativeEditToggleShowTransformer implements ModuleClassFileTransformer {
 
     /** What the transformer concluded, for diagnostics and tests. */
     public enum Outcome {
@@ -56,8 +55,7 @@ public final class NativeEditToggleShowTransformer implements ClassFileTransform
     private final int forbiddenAccess;
     private final ClassLoader expectedClassLoader;
     private final String ingressKey;
-    private final AtomicReference<Outcome> outcome = new AtomicReference<>(Outcome.NONE);
-    private final AtomicReference<String> diagnostic = new AtomicReference<>("");
+    private final TransformOutcome<Outcome> outcome = new TransformOutcome<>(Outcome.NONE);
 
     /**
      * Creates a transformer for the exact dialog build method.
@@ -90,22 +88,12 @@ public final class NativeEditToggleShowTransformer implements ClassFileTransform
 
     /** Latest observed outcome; {@code NONE} until the owner class has been offered. */
     public Outcome outcome() {
-        return outcome.get();
+        return outcome.outcome();
     }
 
     /** Human-readable detail for a non-clean outcome, or the empty string. */
     public String diagnostic() {
-        return diagnostic.get();
-    }
-
-    @Override
-    public byte[] transform(
-            final ClassLoader loader,
-            final String className,
-            final Class<?> classBeingRedefined,
-            final ProtectionDomain protectionDomain,
-            final byte[] classfileBuffer) {
-        return transform(null, loader, className, classBeingRedefined, protectionDomain, classfileBuffer);
+        return outcome.diagnostic();
     }
 
     @Override
@@ -116,9 +104,8 @@ public final class NativeEditToggleShowTransformer implements ClassFileTransform
             final Class<?> classBeingRedefined,
             final ProtectionDomain protectionDomain,
             final byte[] classfileBuffer) {
-        if (!ownerInternalName.equals(className)
-                || classfileBuffer == null
-                || (expectedClassLoader != null && loader != expectedClassLoader)) {
+        if (!HostClassWriters.matchesOptionalLoaderTarget(
+                ownerInternalName, className, expectedClassLoader, loader, classfileBuffer)) {
             return null;
         }
         try {
@@ -126,7 +113,7 @@ public final class NativeEditToggleShowTransformer implements ClassFileTransform
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             outcome.set(Outcome.SHAPE_REJECTED);
-            diagnostic.compareAndSet("", "transform failed: " + failure);
+            outcome.setDiagnosticIfEmpty("transform failed: " + failure);
             return null;
         }
     }
@@ -134,15 +121,10 @@ public final class NativeEditToggleShowTransformer implements ClassFileTransform
     private byte[] rewrite(final byte[] classfileBuffer, final ClassLoader loader) {
         final int[] matches = {0};
         final boolean[] patched = {false};
-        final ClassReader reader = new ClassReader(classfileBuffer);
-        final ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS) {
-            @Override
-            protected ClassLoader getClassLoader() {
-                return loader == null ? super.getClassLoader() : loader;
-            }
-        };
-        reader.accept(
-                new ClassVisitor(Opcodes.ASM9, writer) {
+        final byte[] result = HostClassWriters.rewriteClass(
+                classfileBuffer,
+                loader,
+                writer -> new ClassVisitor(Opcodes.ASM9, writer) {
                     @Override
                     public MethodVisitor visitMethod(
                             final int access,
@@ -171,17 +153,15 @@ public final class NativeEditToggleShowTransformer implements ClassFileTransform
                         };
                     }
                 },
-                ClassReader.EXPAND_FRAMES);
-        if (matches[0] != 1 || !patched[0]) {
+                () -> matches[0] == 1 && patched[0]);
+        if (result == null) {
             outcome.set(Outcome.SHAPE_REJECTED);
-            diagnostic.compareAndSet(
-                    "",
-                    ownerInternalName + "." + methodName + descriptor + " matches=" + matches[0] + " patched="
-                            + patched[0]);
+            outcome.setDiagnosticIfEmpty(ownerInternalName + "." + methodName + descriptor + " matches=" + matches[0]
+                    + " patched=" + patched[0]);
             return null;
         }
         outcome.set(Outcome.PATCHED);
-        return writer.toByteArray();
+        return result;
     }
 
     /**

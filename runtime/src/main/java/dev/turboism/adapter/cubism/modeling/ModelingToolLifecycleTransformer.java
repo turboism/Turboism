@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.modeling;
 
+import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.cubism.optimization.TransformOutcome;
 import dev.turboism.core.reflect.CodeSources;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.instrument.ClassFileTransformer;
@@ -7,11 +9,8 @@ import java.nio.file.Path;
 import java.security.ProtectionDomain;
 import java.util.Objects;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
-import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
-import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
@@ -23,7 +22,7 @@ public final class ModelingToolLifecycleTransformer implements ClassFileTransfor
     private final ClassLoader expectedClassLoader;
     private final Path expectedArtifact;
     private final Consumer<String> diagnostic;
-    private final AtomicReference<Outcome> outcome = new AtomicReference<>(Outcome.NONE);
+    private final TransformOutcome<Outcome> outcome = new TransformOutcome<>(Outcome.NONE);
     private final java.util.concurrent.atomic.AtomicInteger transformedCount =
             new java.util.concurrent.atomic.AtomicInteger();
 
@@ -77,16 +76,11 @@ public final class ModelingToolLifecycleTransformer implements ClassFileTransfor
             return reject(Outcome.ARTIFACT_MISMATCH, "MODELING_TOOL_ARTIFACT_MISMATCH");
         }
         try {
-            final ClassReader reader = new ClassReader(classfileBuffer);
-            final ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS) {
-                @Override
-                protected ClassLoader getClassLoader() {
-                    return loader == null ? super.getClassLoader() : loader;
-                }
-            };
             final int[] methods = {0};
-            reader.accept(
-                    new ClassVisitor(Opcodes.ASM9, writer) {
+            final byte[] transformed = HostClassWriters.rewriteClass(
+                    classfileBuffer,
+                    loader,
+                    writer -> new ClassVisitor(Opcodes.ASM9, writer) {
                         @Override
                         public MethodVisitor visitMethod(
                                 int access, String name, String descriptor, String signature, String[] exceptions) {
@@ -114,11 +108,12 @@ public final class ModelingToolLifecycleTransformer implements ClassFileTransfor
                             };
                         }
                     },
-                    ClassReader.EXPAND_FRAMES);
-            if (methods[0] != 1) return reject(Outcome.METHOD_SHAPE_MISMATCH, "MODELING_TOOL_METHOD_SHAPE_MISMATCH");
+                    () -> methods[0] == 1);
+            if (transformed == null)
+                return reject(Outcome.METHOD_SHAPE_MISMATCH, "MODELING_TOOL_METHOD_SHAPE_MISMATCH");
             transformedCount.incrementAndGet();
             outcome(Outcome.TARGET_TRANSFORMED, "MODELING_TOOL_TARGET_TRANSFORMED");
-            return writer.toByteArray();
+            return transformed;
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             return reject(Outcome.TRANSFORMATION_FAILED, "MODELING_TOOL_TRANSFORMATION_FAILED");
@@ -127,7 +122,7 @@ public final class ModelingToolLifecycleTransformer implements ClassFileTransfor
 
     /** Returns the latest fail-closed transformation outcome. */
     public Outcome outcome() {
-        return outcome.get();
+        return outcome.outcome();
     }
 
     private byte[] reject(final Outcome next, final String message) {

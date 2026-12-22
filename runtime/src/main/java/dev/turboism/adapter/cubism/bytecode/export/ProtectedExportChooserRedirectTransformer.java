@@ -6,9 +6,7 @@ import dev.turboism.internal.Requirements;
 import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
 import java.util.Objects;
-import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
-import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
@@ -85,16 +83,17 @@ public final class ProtectedExportChooserRedirectTransformer implements ClassFil
             final Class<?> classBeingRedefined,
             final ProtectionDomain protectionDomain,
             final byte[] classfileBuffer) {
-        if (!ownerInternalName.equals(className) || loader != expectedClassLoader || classfileBuffer == null) {
+        if (!HostClassWriters.matchesExactTarget(
+                ownerInternalName, className, expectedClassLoader, loader, classfileBuffer)) {
             return null;
         }
         final boolean[] markerFound = {false};
         final boolean[] moc3Shape = {false};
         final boolean[] gatedShape = {false};
-        final ClassReader reader = new ClassReader(classfileBuffer);
-        final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
-        reader.accept(
-                new ClassVisitor(Opcodes.ASM9, writer) {
+        return HostClassWriters.rewriteClass(
+                classfileBuffer,
+                loader,
+                writer -> new ClassVisitor(Opcodes.ASM9, writer) {
                     @Override
                     public MethodVisitor visitMethod(
                             final int access,
@@ -115,11 +114,7 @@ public final class ProtectedExportChooserRedirectTransformer implements ClassFil
                         return delegate;
                     }
                 },
-                ClassReader.EXPAND_FRAMES);
-        if (markerFound[0] || !moc3Shape[0] || !gatedShape[0]) {
-            return null;
-        }
-        return writer.toByteArray();
+                () -> !markerFound[0] && moc3Shape[0] && gatedShape[0]);
     }
 
     private final class RedirectMethodVisitor extends MethodVisitor {

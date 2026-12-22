@@ -2,8 +2,8 @@ package dev.turboism.adapter.cubism.optimization.atlas;
 
 import static org.objectweb.asm.Opcodes.*;
 
+import dev.turboism.adapter.cubism.optimization.ModuleClassFileTransformer;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
-import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -17,7 +17,7 @@ import org.objectweb.asm.Type;
  * without repeating outline extraction or solver construction, and replaces {@code triangulation.g}'s
  * quadratic incidence loop with linear two-pass table construction.
  */
-public final class TextureAtlasMeshApplyTransformer implements ClassFileTransformer {
+public final class TextureAtlasMeshApplyTransformer implements ModuleClassFileTransformer {
 
     public static final String MESH = TextureAtlasMeshSolverTransformer.MESH;
     public static final String MESH_OPS = TextureAtlasMeshSolverTransformer.MESH_OPS;
@@ -43,16 +43,6 @@ public final class TextureAtlasMeshApplyTransformer implements ClassFileTransfor
     private static final int BOUNDARY_LIST_SLOT = 4;
     private static final int POINTS_LIST_SLOT = 3;
     private static final int TEMP_INDEX_SLOT = 10;
-
-    @Override
-    public byte[] transform(
-            final ClassLoader loader,
-            final String className,
-            final Class<?> classBeingRedefined,
-            final ProtectionDomain protectionDomain,
-            final byte[] classfileBuffer) {
-        return transform(null, loader, className, classBeingRedefined, protectionDomain, classfileBuffer);
-    }
 
     @Override
     public byte[] transform(

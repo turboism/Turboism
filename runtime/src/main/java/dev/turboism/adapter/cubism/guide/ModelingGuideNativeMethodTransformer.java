@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.guide;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.cubism.optimization.TransformOutcome;
 import dev.turboism.core.reflect.CodeSources;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.instrument.ClassFileTransformer;
@@ -10,11 +11,8 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
-import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
-import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
@@ -31,7 +29,7 @@ public final class ModelingGuideNativeMethodTransformer implements ClassFileTran
     private final ClassLoader expectedClassLoader;
     private final Path expectedArtifact;
     private final Consumer<String> diagnostic;
-    private final AtomicReference<Outcome> outcome = new AtomicReference<>(Outcome.NONE);
+    private final TransformOutcome<Outcome> outcome = new TransformOutcome<>(Outcome.NONE);
     private final Set<String> transformedOwners = ConcurrentHashMap.newKeySet();
     private final AtomicBoolean active = new AtomicBoolean(true);
 
@@ -69,8 +67,6 @@ public final class ModelingGuideNativeMethodTransformer implements ClassFileTran
             return null;
         }
         try {
-            final ClassReader reader = HostClassWriters.newClassReader(classfileBuffer);
-            final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
             final boolean[] contextAttached = {false};
             final boolean[] guidePass = {false};
             final boolean[] guideDraw = {false};
@@ -78,8 +74,10 @@ public final class ModelingGuideNativeMethodTransformer implements ClassFileTran
             final boolean[] dragDelta = {false};
             final boolean[] settingsTable = {false};
             final int[] drawCalls = {0};
-            reader.accept(
-                    new ClassVisitor(Opcodes.ASM9, writer) {
+            final byte[] transformed = HostClassWriters.rewriteClass(
+                    classfileBuffer,
+                    loader,
+                    writer -> new ClassVisitor(Opcodes.ASM9, writer) {
                         @Override
                         public MethodVisitor visitMethod(
                                 final int access,
@@ -234,21 +232,19 @@ public final class ModelingGuideNativeMethodTransformer implements ClassFileTran
                             return delegate;
                         }
                     },
-                    ClassReader.EXPAND_FRAMES);
-            final boolean complete = isComplete(
-                    className,
-                    contextAttached[0],
-                    guidePass[0],
-                    guideDraw[0],
-                    drawCalls[0],
-                    snap[0],
-                    dragDelta[0],
-                    settingsTable[0]);
-            if (!complete) {
+                    () -> isComplete(
+                            className,
+                            contextAttached[0],
+                            guidePass[0],
+                            guideDraw[0],
+                            drawCalls[0],
+                            snap[0],
+                            dragDelta[0],
+                            settingsTable[0]));
+            if (transformed == null) {
                 reject(Outcome.METHOD_SHAPE_MISMATCH, "MODELING_GUIDE_METHOD_SHAPE_MISMATCH owner=" + className);
                 return null;
             }
-            final byte[] transformed = writer.toByteArray();
             transformedOwners.add(className);
             outcome(Outcome.TARGET_TRANSFORMED, "MODELING_GUIDE_TARGET_TRANSFORMED owner=" + className);
             return transformed;
@@ -294,12 +290,12 @@ public final class ModelingGuideNativeMethodTransformer implements ClassFileTran
 
     /** Returns the latest fail-closed outcome. */
     public Outcome outcome() {
-        return outcome.get();
+        return outcome.outcome();
     }
 
     /** Returns whether at least one target owner transformed. */
     public boolean targetTransformed() {
-        return active.get() && outcome.get() == Outcome.TARGET_TRANSFORMED;
+        return active.get() && outcome.outcome() == Outcome.TARGET_TRANSFORMED;
     }
 
     /** Prevents new transformations before restoration begins. */

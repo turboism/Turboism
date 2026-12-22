@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.startup;
 
+import dev.turboism.adapter.cubism.optimization.TransformOutcome;
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.core.reflect.CodeSources;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -9,7 +10,6 @@ import java.nio.file.Path;
 import java.security.ProtectionDomain;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 final class StartupSuppressionClassFileTransformer implements ClassFileTransformer {
@@ -20,7 +20,7 @@ final class StartupSuppressionClassFileTransformer implements ClassFileTransform
     private final Consumer<StartupSuppressionClassFileTransformer> cleanup;
     private final Consumer<String> diagnostic;
     private final AtomicBoolean targetAttempted = new AtomicBoolean(false);
-    private final AtomicReference<Outcome> outcome = new AtomicReference<>(Outcome.PENDING);
+    private final TransformOutcome<Outcome> outcome = new TransformOutcome<>(Outcome.PENDING);
 
     StartupSuppressionClassFileTransformer(
             final Path pinnedArtifact,
@@ -86,11 +86,11 @@ final class StartupSuppressionClassFileTransformer implements ClassFileTransform
     }
 
     Outcome outcome() {
-        return outcome.get();
+        return outcome.outcome();
     }
 
     private void reportOutcome() {
-        report("STARTUP_SUPPRESSION_TRANSFORM_" + outcome.get().name());
+        report("STARTUP_SUPPRESSION_TRANSFORM_" + outcome.outcome().name());
     }
 
     private void report(final String code) {

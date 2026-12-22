@@ -1,11 +1,9 @@
 package dev.turboism.adapter.cubism.lifecycle;
 
+import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.internal.Requirements;
 import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
-import org.objectweb.asm.ClassReader;
-import org.objectweb.asm.ClassVisitor;
-import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
@@ -90,39 +88,21 @@ public final class ParameterNativeMethodTransformer implements ClassFileTransfor
             final Class<?> classBeingRedefined,
             final ProtectionDomain protectionDomain,
             final byte[] classfileBuffer) {
-        if (!ownerInternalName.equals(className)
-                || classfileBuffer == null
-                || (expectedClassLoader != null && loader != expectedClassLoader)) {
+        if (!HostClassWriters.matchesOptionalLoaderTarget(
+                ownerInternalName, className, expectedClassLoader, loader, classfileBuffer)) {
             return null;
         }
         final boolean[] transformed = {false};
-        final ClassReader reader = new ClassReader(classfileBuffer);
-        final ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS) {
-            @Override
-            protected ClassLoader getClassLoader() {
-                return loader == null ? super.getClassLoader() : loader;
-            }
-        };
-        reader.accept(
-                new ClassVisitor(Opcodes.ASM9, writer) {
-                    @Override
-                    public MethodVisitor visitMethod(
-                            final int access,
-                            final String name,
-                            final String methodDescriptor,
-                            final String signature,
-                            final String[] exceptions) {
-                        final MethodVisitor delegate =
-                                super.visitMethod(access, name, methodDescriptor, signature, exceptions);
-                        if (!methodName.equals(name) || !descriptor.equals(methodDescriptor)) {
-                            return delegate;
-                        }
-                        transformed[0] = true;
-                        return instrument(delegate);
-                    }
+        return HostClassWriters.rewriteMethod(
+                classfileBuffer,
+                loader,
+                methodName,
+                descriptor,
+                delegate -> {
+                    transformed[0] = true;
+                    return instrument(delegate);
                 },
-                ClassReader.EXPAND_FRAMES);
-        return transformed[0] ? writer.toByteArray() : null;
+                () -> transformed[0]);
     }
 
     private MethodVisitor instrument(final MethodVisitor delegate) {

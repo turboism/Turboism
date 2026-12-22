@@ -4,6 +4,7 @@ import static org.objectweb.asm.Opcodes.*;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.TransformOutcome;
 import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
 import java.util.Set;
@@ -69,7 +70,7 @@ public final class TriangulationSpatialIndexTransformer implements ClassFileTran
             Set.of(OptimizationHostNames.EDGE_ITERATOR_METHODS_B, OptimizationHostNames.EDGE_ITERATOR_METHODS_C);
     private static final int PROLOGUE_MAX_INDEX = 4;
 
-    private volatile Outcome lastOutcome = Outcome.NONE;
+    private final TransformOutcome<Outcome> lastOutcome = new TransformOutcome<>(Outcome.NONE);
 
     /** Result of the most recent transform invocation for diagnostics and testing. */
     public enum Outcome {
@@ -80,7 +81,7 @@ public final class TriangulationSpatialIndexTransformer implements ClassFileTran
 
     /** Returns the most recent transformation outcome for diagnostics and tests. */
     public Outcome outcome() {
-        return lastOutcome;
+        return lastOutcome.outcome();
     }
 
     @Override
@@ -107,11 +108,11 @@ public final class TriangulationSpatialIndexTransformer implements ClassFileTran
                 patched = null;
             }
             if (patched != null) {
-                lastOutcome = Outcome.PATCHED;
+                lastOutcome.set(Outcome.PATCHED);
             }
             return patched;
         } catch (RuntimeException rejected) {
-            lastOutcome = Outcome.SHAPE_REJECTED;
+            lastOutcome.set(Outcome.SHAPE_REJECTED);
             return null;
         }
     }

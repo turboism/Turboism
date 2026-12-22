@@ -1,11 +1,11 @@
 package dev.turboism.adapter.cubism.optimization.triangulation;
 
+import dev.turboism.adapter.cubism.optimization.ModuleClassFileTransformer;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.TransformOutcome;
 import dev.turboism.core.runtime.work.FatalErrors;
-import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
 import java.util.Objects;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 /**
@@ -21,7 +21,7 @@ import java.util.function.Consumer;
  * loaded, and redefinition callbacks are ignored. The query patch retains its native scan
  * fallback; membership fusion retains the original contains/add branch when debug is enabled.</p>
  */
-public final class TriangulationEdgeIndexTransformer implements ClassFileTransformer {
+public final class TriangulationEdgeIndexTransformer implements ModuleClassFileTransformer {
 
     /** Internal name of the reviewed host class; nothing else is eligible. */
     static final String TARGET_INTERNAL_NAME = "com/live2d/graphics3d/editableMesh/triangulation/TriangleList";
@@ -45,16 +45,11 @@ public final class TriangulationEdgeIndexTransformer implements ClassFileTransfo
     private final Consumer<String> membershipReceipt;
     private final TriangulationDefinitionLifecycle lifecycle;
     private final TriangulationEdgeIndexPatcher patcher = new TriangulationEdgeIndexPatcher();
-    private final AtomicReference<Outcome> outcome = new AtomicReference<>(Outcome.NONE);
-    private final AtomicReference<String> diagnostic = new AtomicReference<>("");
-    private final AtomicReference<Outcome> membershipOutcome = new AtomicReference<>(Outcome.NONE);
-    private final AtomicReference<String> membershipDiagnostic = new AtomicReference<>("");
-    private final AtomicReference<Outcome> freshEdgeOutcome = new AtomicReference<>(Outcome.NONE);
-    private final AtomicReference<String> freshEdgeDiagnostic = new AtomicReference<>("");
-    private final AtomicReference<Outcome> lazyEdgeOutcome = new AtomicReference<>(Outcome.NONE);
-    private final AtomicReference<String> lazyEdgeDiagnostic = new AtomicReference<>("");
-    private final AtomicReference<Outcome> builderOutcome = new AtomicReference<>(Outcome.NONE);
-    private final AtomicReference<String> builderDiagnostic = new AtomicReference<>("");
+    private final TransformOutcome<Outcome> outcome = new TransformOutcome<>(Outcome.NONE);
+    private final TransformOutcome<Outcome> membershipOutcome = new TransformOutcome<>(Outcome.NONE);
+    private final TransformOutcome<Outcome> freshEdgeOutcome = new TransformOutcome<>(Outcome.NONE);
+    private final TransformOutcome<Outcome> lazyEdgeOutcome = new TransformOutcome<>(Outcome.NONE);
+    private final TransformOutcome<Outcome> builderOutcome = new TransformOutcome<>(Outcome.NONE);
 
     public TriangulationEdgeIndexTransformer() {
         this(ignored -> {});
@@ -72,52 +67,52 @@ public final class TriangulationEdgeIndexTransformer implements ClassFileTransfo
 
     /** Latest observed outcome; {@code NONE} until the target class has been defined. */
     public Outcome outcome() {
-        return outcome.get();
+        return outcome.outcome();
     }
 
     /** Human-readable detail for a non-clean outcome, or the empty string. */
     public String diagnostic() {
-        return diagnostic.get();
+        return outcome.diagnostic();
     }
 
     /** Outcome for the membership caller, independent of the edge-query transformation. */
     public Outcome membershipOutcome() {
-        return membershipOutcome.get();
+        return membershipOutcome.outcome();
     }
 
     /** Rejection detail for the membership caller, or empty when no rejection was observed. */
     public String membershipDiagnostic() {
-        return membershipDiagnostic.get();
+        return membershipOutcome.diagnostic();
     }
 
     /** Outcome for fresh-edge search elimination, separate from membership fusion. */
     public Outcome freshEdgeOutcome() {
-        return freshEdgeOutcome.get();
+        return freshEdgeOutcome.outcome();
     }
 
     /** Rejection detail for the fresh-edge caller. */
     public String freshEdgeDiagnostic() {
-        return freshEdgeDiagnostic.get();
+        return freshEdgeOutcome.diagnostic();
     }
 
     /** Outcome for guarded temporary-edge construction, independent of the older stages. */
     public Outcome lazyEdgeOutcome() {
-        return lazyEdgeOutcome.get();
+        return lazyEdgeOutcome.outcome();
     }
 
     /** Why the guarded construction weave declined; ordinary unsupported starts do not attempt it. */
     public String lazyEdgeDiagnostic() {
-        return lazyEdgeDiagnostic.get();
+        return lazyEdgeOutcome.diagnostic();
     }
 
     /** Outcome for leased local edge-list construction, independent of indexed triangle queries. */
     public Outcome builderOutcome() {
-        return builderOutcome.get();
+        return builderOutcome.outcome();
     }
 
     /** Why the local edge-list construction weave declined, or empty if it was not attempted. */
     public String builderDiagnostic() {
-        return builderDiagnostic.get();
+        return builderOutcome.diagnostic();
     }
 
     @Override
@@ -129,16 +124,6 @@ public final class TriangulationEdgeIndexTransformer implements ClassFileTransfo
             final ProtectionDomain domain,
             final byte[] bytes) {
         return transform(loader, name, redefined, domain, bytes, module == null || !module.isNamed());
-    }
-
-    @Override
-    public byte[] transform(
-            final ClassLoader loader,
-            final String className,
-            final Class<?> classBeingRedefined,
-            final ProtectionDomain domain,
-            final byte[] classfileBuffer) {
-        return transform(loader, className, classBeingRedefined, domain, classfileBuffer, true);
     }
 
     private byte[] transform(
@@ -159,16 +144,14 @@ public final class TriangulationEdgeIndexTransformer implements ClassFileTransfo
                 freshEdgeOutcome.set(Outcome.PATCHED);
                 freshPatched = true;
             } catch (RuntimeException rejected) {
-                freshEdgeOutcome.set(Outcome.SHAPE_REJECTED);
-                freshEdgeDiagnostic.set(rejected.getMessage());
+                freshEdgeOutcome.record(Outcome.SHAPE_REJECTED, rejected.getMessage());
             }
             try {
                 patched = TriangulationMembershipPatcher.patch(patched);
                 membershipOutcome.set(Outcome.PATCHED);
                 membershipPatched = true;
             } catch (RuntimeException rejected) {
-                membershipOutcome.set(Outcome.SHAPE_REJECTED);
-                membershipDiagnostic.set(rejected.getMessage());
+                membershipOutcome.record(Outcome.SHAPE_REJECTED, rejected.getMessage());
             }
             if (lifecycle != null && freshPatched && membershipPatched) {
                 try {
@@ -179,9 +162,9 @@ public final class TriangulationEdgeIndexTransformer implements ClassFileTransfo
                     lazyEdgeOutcome.set(Outcome.PATCHED);
                 } catch (Throwable failure) {
                     FatalErrors.rethrowIfFatal(failure);
-                    lazyEdgeOutcome.set(Outcome.SHAPE_REJECTED);
-                    lazyEdgeDiagnostic.set(failure.getClass().getSimpleName() + ":" + failure.getMessage());
-                    reportMembership("TRIANGULATION_LAZY_EDGE_DECLINED reason=" + lazyEdgeDiagnostic.get());
+                    lazyEdgeOutcome.record(
+                            Outcome.SHAPE_REJECTED, failure.getClass().getSimpleName() + ":" + failure.getMessage());
+                    reportMembership("TRIANGULATION_LAZY_EDGE_DECLINED reason=" + lazyEdgeOutcome.diagnostic());
                 }
             }
             // Each receipt names one independent stage; the returned bytes are the single result.
@@ -200,16 +183,14 @@ public final class TriangulationEdgeIndexTransformer implements ClassFileTransfo
                     builderOutcome.set(Outcome.PATCHED);
                     reportMembership("TRIANGULATION_LOCAL_BUILDER_PATCHED");
                 } catch (IllegalArgumentException rejected) {
-                    builderOutcome.set(Outcome.SHAPE_REJECTED);
-                    builderDiagnostic.set(rejected.getMessage());
+                    builderOutcome.record(Outcome.SHAPE_REJECTED, rejected.getMessage());
                     reportMembership("TRIANGULATION_LOCAL_BUILDER_DECLINED reason=" + rejected.getMessage());
                 }
             }
             outcome.set(Outcome.PATCHED);
             return patched;
         } catch (TriangulationEdgeIndexPatcher.NotApplicable rejected) {
-            outcome.set(Outcome.SHAPE_REJECTED);
-            diagnostic.set(rejected.getMessage());
+            outcome.record(Outcome.SHAPE_REJECTED, rejected.getMessage());
             return null;
         }
     }

@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.temporarydeform;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.cubism.optimization.TransformOutcome;
 import dev.turboism.core.reflect.CodeSources;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.instrument.ClassFileTransformer;
@@ -11,11 +12,8 @@ import java.security.ProtectionDomain;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
-import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
-import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
@@ -53,7 +51,7 @@ public final class TemporaryDeformNativeTransformer implements ClassFileTransfor
     private final Consumer<String> diagnostic;
     private final String switchMethodDescriptor;
     private final Set<String> targets;
-    private final AtomicReference<Outcome> outcome = new AtomicReference<>(Outcome.NONE);
+    private final TransformOutcome<Outcome> outcome = new TransformOutcome<>(Outcome.NONE);
     private final AtomicInteger transformedCount = new AtomicInteger();
 
     public TemporaryDeformNativeTransformer(
@@ -88,7 +86,7 @@ public final class TemporaryDeformNativeTransformer implements ClassFileTransfor
 
     /** Returns the latest fail-closed transformation outcome. */
     public Outcome outcome() {
-        return outcome.get();
+        return outcome.outcome();
     }
 
     @Override
@@ -111,11 +109,11 @@ public final class TemporaryDeformNativeTransformer implements ClassFileTransfor
         try {
             final boolean isManager = profile.managerInternalName().equals(className);
             final int expectedCount = isManager ? EXPECTED_MANAGER_METHODS : EXPECTED_TOOL_DETAIL_METHODS;
-            final ClassReader reader = new ClassReader(classfileBuffer);
-            final ClassWriter writer = createHostAwareWriter(reader, loader);
             final int[] matched = {0};
-            reader.accept(
-                    new ClassVisitor(Opcodes.ASM9, writer) {
+            final byte[] transformed = HostClassWriters.rewriteClass(
+                    classfileBuffer,
+                    loader,
+                    writer -> new ClassVisitor(Opcodes.ASM9, writer) {
                         @Override
                         public MethodVisitor visitMethod(
                                 final int access,
@@ -153,21 +151,17 @@ public final class TemporaryDeformNativeTransformer implements ClassFileTransfor
                             return delegate;
                         }
                     },
-                    ClassReader.EXPAND_FRAMES);
-            if (matched[0] != expectedCount) {
+                    () -> matched[0] == expectedCount);
+            if (transformed == null) {
                 return reject(Outcome.METHOD_SHAPE_MISMATCH, "TEMPORARY_DEFORM_METHOD_SHAPE_MISMATCH:" + className);
             }
             transformedCount.incrementAndGet();
             recordOutcome(Outcome.TARGET_TRANSFORMED, "TEMPORARY_DEFORM_TARGET_TRANSFORMED:" + className);
-            return writer.toByteArray();
+            return transformed;
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             return reject(Outcome.TRANSFORMATION_FAILED, "TEMPORARY_DEFORM_TRANSFORMATION_FAILED:" + className);
         }
-    }
-
-    private ClassWriter createHostAwareWriter(final ClassReader reader, final ClassLoader loader) {
-        return HostClassWriters.newFrameWriter(reader, loader);
     }
 
     private static MethodVisitor headProbeVisitor(final MethodVisitor delegate, final String propertyKey) {

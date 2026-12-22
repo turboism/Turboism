@@ -4,6 +4,7 @@ import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
+import dev.turboism.adapter.cubism.optimization.TransformOutcome;
 import java.lang.instrument.ClassFileTransformer;
 import java.net.URISyntaxException;
 import java.nio.file.Path;
@@ -17,7 +18,6 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
-import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
@@ -53,7 +53,7 @@ public final class WarpAltMirrorNativeMethodTransformer implements ClassFileTran
     private final java.util.Set<String> targetOwners;
     private final Consumer<String> diagnostic;
     private final AtomicReference<ClassLoader> admittedClassLoader = new AtomicReference<>();
-    private final AtomicReference<Outcome> outcome = new AtomicReference<>(Outcome.NONE);
+    private final TransformOutcome<Outcome> outcome = new TransformOutcome<>(Outcome.NONE);
     private final Set<String> transformedOwners = ConcurrentHashMap.newKeySet();
     private final AtomicBoolean active = new AtomicBoolean(true);
 
@@ -130,14 +130,15 @@ public final class WarpAltMirrorNativeMethodTransformer implements ClassFileTran
 
         final boolean[] transformed = {false};
         try {
-            final ClassReader reader = new ClassReader(classfileBuffer);
+            final ClassReader reader = HostClassWriters.newClassReader(classfileBuffer);
             if (isActionDispatch && !WarpAltMirrorActionContext.hasReadOnlyGetter(reader, profile)) {
                 reject(Outcome.VIEW_ACCESS_REJECTED, "WARP_ALT_MIRROR_VIEW_ACCESS_REJECTED owner=" + className);
                 return null;
             }
-            final ClassWriter writer = HostClassWriters.newFrameWriter(reader, admittedClassLoader.get());
-            reader.accept(
-                    new ClassVisitor(Opcodes.ASM9, writer) {
+            final byte[] transformedBytes = HostClassWriters.rewriteClass(
+                    reader,
+                    admittedClassLoader.get(),
+                    writer -> new ClassVisitor(Opcodes.ASM9, writer) {
                         @Override
                         public MethodVisitor visitMethod(
                                 final int access,
@@ -356,12 +357,11 @@ public final class WarpAltMirrorNativeMethodTransformer implements ClassFileTran
                             };
                         }
                     },
-                    0);
-            if (!transformed[0]) {
+                    () -> transformed[0]);
+            if (transformedBytes == null) {
                 outcome(Outcome.TARGET_UNCHANGED, "WARP_ALT_MIRROR_TARGET_UNCHANGED owner=" + className);
                 return null;
             }
-            final byte[] transformedBytes = writer.toByteArray();
             outcome(Outcome.TARGET_TRANSFORMED, "WARP_ALT_MIRROR_TARGET_TRANSFORMED owner=" + className);
             if (!active.get()) return null;
             transformedOwners.add(className);
@@ -379,12 +379,12 @@ public final class WarpAltMirrorNativeMethodTransformer implements ClassFileTran
 
     /** @return the latest fail-closed transformation outcome */
     public Outcome outcome() {
-        return outcome.get();
+        return outcome.outcome();
     }
 
     /** @return whether the exact target method was transformed successfully */
     public boolean targetTransformed() {
-        return active.get() && outcome.get() == Outcome.TARGET_TRANSFORMED;
+        return active.get() && outcome.outcome() == Outcome.TARGET_TRANSFORMED;
     }
 
     /** @return internal names of targets that received a successful transformation */

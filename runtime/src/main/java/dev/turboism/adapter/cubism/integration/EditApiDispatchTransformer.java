@@ -1,13 +1,13 @@
 package dev.turboism.adapter.cubism.integration;
 
+import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.cubism.optimization.ModuleClassFileTransformer;
+import dev.turboism.adapter.cubism.optimization.TransformOutcome;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.internal.Requirements;
-import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
-import java.util.concurrent.atomic.AtomicReference;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
-import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
@@ -30,7 +30,7 @@ import org.objectweb.asm.Type;
  * {@code private final}; a static or differently-shaped member is refused). Anything else is
  * returned untransformed.</p>
  */
-public final class EditApiDispatchTransformer implements ClassFileTransformer {
+public final class EditApiDispatchTransformer implements ModuleClassFileTransformer {
 
     /** What the transformer concluded, for diagnostics and tests. */
     public enum Outcome {
@@ -52,8 +52,7 @@ public final class EditApiDispatchTransformer implements ClassFileTransformer {
     private final int forbiddenAccess;
     private final ClassLoader expectedClassLoader;
     private final String callbackKey;
-    private final AtomicReference<Outcome> outcome = new AtomicReference<>(Outcome.NONE);
-    private final AtomicReference<String> diagnostic = new AtomicReference<>("");
+    private final TransformOutcome<Outcome> outcome = new TransformOutcome<>(Outcome.NONE);
     private final java.util.concurrent.atomic.AtomicLong transformations = new java.util.concurrent.atomic.AtomicLong();
 
     /**
@@ -92,26 +91,16 @@ public final class EditApiDispatchTransformer implements ClassFileTransformer {
 
     /** Latest observed outcome; {@code NONE} until the owner class has been offered. */
     public Outcome outcome() {
-        return outcome.get();
+        return outcome.outcome();
     }
 
     /** Human-readable detail for a non-clean outcome, or the empty string. */
     public String diagnostic() {
-        return diagnostic.get();
+        return outcome.diagnostic();
     }
 
     long successfulTransformationCount() {
         return transformations.get();
-    }
-
-    @Override
-    public byte[] transform(
-            final ClassLoader loader,
-            final String className,
-            final Class<?> classBeingRedefined,
-            final ProtectionDomain protectionDomain,
-            final byte[] classfileBuffer) {
-        return transform(null, loader, className, classBeingRedefined, protectionDomain, classfileBuffer);
     }
 
     @Override
@@ -122,9 +111,8 @@ public final class EditApiDispatchTransformer implements ClassFileTransformer {
             final Class<?> classBeingRedefined,
             final ProtectionDomain protectionDomain,
             final byte[] classfileBuffer) {
-        if (!ownerInternalName.equals(className)
-                || classfileBuffer == null
-                || (expectedClassLoader != null && loader != expectedClassLoader)) {
+        if (!HostClassWriters.matchesOptionalLoaderTarget(
+                ownerInternalName, className, expectedClassLoader, loader, classfileBuffer)) {
             return null;
         }
         try {
@@ -132,7 +120,7 @@ public final class EditApiDispatchTransformer implements ClassFileTransformer {
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             outcome.set(Outcome.SHAPE_REJECTED);
-            diagnostic.compareAndSet("", "transform failed: " + failure);
+            outcome.setDiagnosticIfEmpty("transform failed: " + failure);
             return null;
         }
     }
@@ -176,51 +164,31 @@ public final class EditApiDispatchTransformer implements ClassFileTransformer {
         if (matches[0] != 1 || !hasCode[0] || rejected[0]) {
             return reject("target shape or existing callback marker rejected: matches=" + matches[0]);
         }
-        final ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS) {
-            @Override
-            protected ClassLoader getClassLoader() {
-                return expectedClassLoader == null ? super.getClassLoader() : expectedClassLoader;
-            }
-        };
-        reader.accept(
-                new ClassVisitor(Opcodes.ASM9, writer) {
+        final byte[] result = HostClassWriters.rewriteMethod(
+                reader,
+                expectedClassLoader,
+                methodName,
+                descriptor,
+                delegate -> new MethodVisitor(Opcodes.ASM9, delegate) {
                     @Override
-                    public MethodVisitor visitMethod(
-                            final int access,
-                            final String name,
-                            final String methodDescriptor,
-                            final String signature,
-                            final String[] exceptions) {
-                        final MethodVisitor delegate =
-                                super.visitMethod(access, name, methodDescriptor, signature, exceptions);
-                        if (!methodName.equals(name) || !descriptor.equals(methodDescriptor)) {
-                            return delegate;
-                        }
-                        return new MethodVisitor(Opcodes.ASM9, delegate) {
-                            @Override
-                            public void visitCode() {
-                                super.visitCode();
-                                injectGuard(mv);
-                            }
+                    public void visitCode() {
+                        super.visitCode();
+                        injectGuard(mv);
+                    }
 
-                            @Override
-                            public void visitMaxs(final int maxStack, final int maxLocals) {
-                                super.visitMaxs(maxStack + 4, maxLocals);
-                            }
-                        };
+                    @Override
+                    public void visitMaxs(final int maxStack, final int maxLocals) {
+                        super.visitMaxs(maxStack + 4, maxLocals);
                     }
                 },
-                ClassReader.EXPAND_FRAMES);
-        final byte[] result = writer.toByteArray();
-        outcome.set(Outcome.PATCHED);
-        diagnostic.set("");
+                () -> true);
+        outcome.record(Outcome.PATCHED, "");
         transformations.incrementAndGet();
         return result;
     }
 
     private byte[] reject(final String reason) {
-        outcome.set(Outcome.SHAPE_REJECTED);
-        diagnostic.set(reason);
+        outcome.record(Outcome.SHAPE_REJECTED, reason);
         return null;
     }
 

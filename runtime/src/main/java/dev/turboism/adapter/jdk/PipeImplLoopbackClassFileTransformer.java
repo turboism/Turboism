@@ -1,12 +1,12 @@
 package dev.turboism.adapter.jdk;
 
+import dev.turboism.adapter.cubism.optimization.TransformOutcome;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.IllegalClassFormatException;
 import java.security.ProtectionDomain;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 /**
@@ -24,7 +24,7 @@ final class PipeImplLoopbackClassFileTransformer implements ClassFileTransformer
     private final Consumer<PipeImplLoopbackClassFileTransformer> cleanup;
     private final Consumer<String> diagnostic;
     private final AtomicBoolean targetAttempted = new AtomicBoolean(false);
-    private final AtomicReference<Outcome> outcome = new AtomicReference<>(Outcome.PENDING);
+    private final TransformOutcome<Outcome> outcome = new TransformOutcome<>(Outcome.PENDING);
 
     PipeImplLoopbackClassFileTransformer(
             final Consumer<PipeImplLoopbackClassFileTransformer> cleanup, final Consumer<String> diagnostic) {
@@ -77,11 +77,11 @@ final class PipeImplLoopbackClassFileTransformer implements ClassFileTransformer
     }
 
     Outcome outcome() {
-        return outcome.get();
+        return outcome.outcome();
     }
 
     private void reportOutcome() {
-        report("PIPE_IMPL_SHIM_TRANSFORM_" + outcome.get().name());
+        report("PIPE_IMPL_SHIM_TRANSFORM_" + outcome.outcome().name());
     }
 
     private void report(final String code) {

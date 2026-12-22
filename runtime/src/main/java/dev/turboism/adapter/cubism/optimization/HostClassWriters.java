@@ -7,6 +7,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
+import java.util.function.UnaryOperator;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -187,6 +189,158 @@ public final class HostClassWriters {
                 return JAVA_OBJECT_INTERNAL_NAME;
             }
         };
+    }
+
+    /**
+     * Reports whether a transform invocation matches an exact owner internal name, a required
+     * expected class loader, and a non-null bytecode buffer.
+     *
+     * @param expectedOwner required JVM internal class name
+     * @param className candidate JVM internal class name supplied to the transformer
+     * @param expectedClassLoader required host class loader (must match {@code loader} by identity)
+     * @param loader candidate class loader supplied to the transformer
+     * @param classfileBuffer candidate classfile bytes
+     * @return {@code true} when all required exact-target checks pass
+     */
+    public static boolean matchesExactTarget(
+            final String expectedOwner,
+            final String className,
+            final ClassLoader expectedClassLoader,
+            final ClassLoader loader,
+            final byte[] classfileBuffer) {
+        return classfileBuffer != null
+                && expectedClassLoader != null
+                && loader == expectedClassLoader
+                && expectedOwner.equals(className);
+    }
+
+    /**
+     * Reports whether a transform invocation matches an exact owner internal name, an optional
+     * expected class loader ({@code null} matches any loader), and a non-null bytecode buffer.
+     *
+     * @param expectedOwner required JVM internal class name
+     * @param className candidate JVM internal class name supplied to the transformer
+     * @param expectedClassLoader optional host class loader, or {@code null} to accept any loader
+     * @param loader candidate class loader supplied to the transformer
+     * @param classfileBuffer candidate classfile bytes
+     * @return {@code true} when the target class, optional loader, and buffer checks pass
+     */
+    public static boolean matchesOptionalLoaderTarget(
+            final String expectedOwner,
+            final String className,
+            final ClassLoader expectedClassLoader,
+            final ClassLoader loader,
+            final byte[] classfileBuffer) {
+        return classfileBuffer != null
+                && expectedOwner.equals(className)
+                && (expectedClassLoader == null || loader == expectedClassLoader);
+    }
+
+    /**
+     * Rewrites classfile bytes with a frame-computing writer and {@link ClassReader#EXPAND_FRAMES},
+     * returning {@code null} when {@code shouldEmit} reports that the transform should fail closed.
+     *
+     * @param classfileBuffer raw classfile bytes
+     * @param loader loader that supplies hierarchy metadata, or {@code null} for the runtime loader
+     * @param visitorFactory factory wrapping the frame-computing {@link ClassVisitor}
+     * @param shouldEmit predicate checked after visiting; {@code false} suppresses output
+     * @return transformed bytecode, or {@code null} when {@code shouldEmit} returns {@code false}
+     */
+    public static byte[] rewriteClass(
+            final byte[] classfileBuffer,
+            final ClassLoader loader,
+            final UnaryOperator<ClassVisitor> visitorFactory,
+            final BooleanSupplier shouldEmit) {
+        return rewriteClass(newClassReader(classfileBuffer), loader, visitorFactory, shouldEmit);
+    }
+
+    /**
+     * Rewrites an already-opened {@link ClassReader} with a frame-computing writer and
+     * {@link ClassReader#EXPAND_FRAMES}, returning {@code null} when {@code shouldEmit} fails.
+     *
+     * @param reader parsed class reader
+     * @param loader loader that supplies hierarchy metadata, or {@code null} for the runtime loader
+     * @param visitorFactory factory wrapping the frame-computing {@link ClassVisitor}
+     * @param shouldEmit predicate checked after visiting; {@code false} suppresses output
+     * @return transformed bytecode, or {@code null} when {@code shouldEmit} returns {@code false}
+     */
+    public static byte[] rewriteClass(
+            final ClassReader reader,
+            final ClassLoader loader,
+            final UnaryOperator<ClassVisitor> visitorFactory,
+            final BooleanSupplier shouldEmit) {
+        final ClassWriter writer = newFrameWriter(reader, loader);
+        reader.accept(visitorFactory.apply(writer), ClassReader.EXPAND_FRAMES);
+        return shouldEmit.getAsBoolean() ? writer.toByteArray() : null;
+    }
+
+    /**
+     * Rewrites a single exact-selector method with a frame-computing writer and
+     * {@link ClassReader#EXPAND_FRAMES}, returning {@code null} when {@code shouldEmit} fails.
+     *
+     * @param classfileBuffer raw classfile bytes
+     * @param loader loader that supplies hierarchy metadata, or {@code null} for the runtime loader
+     * @param methodName exact target method name
+     * @param methodDescriptor exact target JVM method descriptor
+     * @param methodVisitorFactory factory wrapping the matched method's delegate visitor
+     * @param shouldEmit predicate checked after visiting; {@code false} suppresses output
+     * @return transformed bytecode, or {@code null} when {@code shouldEmit} returns {@code false}
+     */
+    public static byte[] rewriteMethod(
+            final byte[] classfileBuffer,
+            final ClassLoader loader,
+            final String methodName,
+            final String methodDescriptor,
+            final UnaryOperator<MethodVisitor> methodVisitorFactory,
+            final BooleanSupplier shouldEmit) {
+        return rewriteMethod(
+                newClassReader(classfileBuffer),
+                loader,
+                methodName,
+                methodDescriptor,
+                methodVisitorFactory,
+                shouldEmit);
+    }
+
+    /**
+     * Rewrites a single exact-selector method on an already-opened {@link ClassReader} with a
+     * frame-computing writer and {@link ClassReader#EXPAND_FRAMES}.
+     *
+     * @param reader parsed class reader
+     * @param loader loader that supplies hierarchy metadata, or {@code null} for the runtime loader
+     * @param methodName exact target method name
+     * @param methodDescriptor exact target JVM method descriptor
+     * @param methodVisitorFactory factory wrapping the matched method's delegate visitor
+     * @param shouldEmit predicate checked after visiting; {@code false} suppresses output
+     * @return transformed bytecode, or {@code null} when {@code shouldEmit} returns {@code false}
+     */
+    public static byte[] rewriteMethod(
+            final ClassReader reader,
+            final ClassLoader loader,
+            final String methodName,
+            final String methodDescriptor,
+            final UnaryOperator<MethodVisitor> methodVisitorFactory,
+            final BooleanSupplier shouldEmit) {
+        return rewriteClass(
+                reader,
+                loader,
+                writer -> new ClassVisitor(ASM9, writer) {
+                    @Override
+                    public MethodVisitor visitMethod(
+                            final int access,
+                            final String name,
+                            final String descriptor,
+                            final String signature,
+                            final String[] exceptions) {
+                        final MethodVisitor delegate =
+                                super.visitMethod(access, name, descriptor, signature, exceptions);
+                        if (!methodName.equals(name) || !methodDescriptor.equals(descriptor)) {
+                            return delegate;
+                        }
+                        return methodVisitorFactory.apply(delegate);
+                    }
+                },
+                shouldEmit);
     }
 
     /**

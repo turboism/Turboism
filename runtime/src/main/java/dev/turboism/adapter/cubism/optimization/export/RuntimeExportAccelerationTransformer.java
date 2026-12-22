@@ -2,11 +2,11 @@ package dev.turboism.adapter.cubism.optimization.export;
 
 import dev.turboism.adapter.cubism.optimization.BytecodePatchRouter;
 import dev.turboism.adapter.cubism.optimization.BytecodePatchRouter.PatchStep;
+import dev.turboism.adapter.cubism.optimization.ModuleClassFileTransformer;
 import dev.turboism.adapter.cubism.optimization.save.BufferedRandomAccessPatcher;
 import dev.turboism.adapter.cubism.optimization.save.PrimitiveArraySerializerPatcher;
 import dev.turboism.adapter.cubism.optimization.save.StreamingXmlArchivePatcher;
 import dev.turboism.adapter.cubism.optimization.save.UtImagePngPatcher;
-import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
 
 /**
@@ -21,7 +21,7 @@ import java.security.ProtectionDomain;
  * exclusively; the tail route hands every remaining class to the ordered patcher chain, so one host
  * class still reaches every patcher that applies to it.</p>
  */
-public final class RuntimeExportAccelerationTransformer implements ClassFileTransformer {
+public final class RuntimeExportAccelerationTransformer implements ModuleClassFileTransformer {
 
     /**
      * Dispatches one class to its reviewed runtime-export patchers.
@@ -76,16 +76,6 @@ public final class RuntimeExportAccelerationTransformer implements ClassFileTran
 
     /** Constructs the runtime export acceleration transformer. */
     public RuntimeExportAccelerationTransformer() {}
-
-    @Override
-    public byte[] transform(
-            final ClassLoader loader,
-            final String className,
-            final Class<?> classBeingRedefined,
-            final ProtectionDomain protectionDomain,
-            final byte[] classfileBuffer) {
-        return transform(null, loader, className, classBeingRedefined, protectionDomain, classfileBuffer);
-    }
 
     @Override
     public byte[] transform(

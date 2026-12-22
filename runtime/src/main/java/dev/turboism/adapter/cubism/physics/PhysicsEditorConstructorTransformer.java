@@ -1,11 +1,10 @@
 package dev.turboism.adapter.cubism.physics;
 
+import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
 import java.util.Objects;
-import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
-import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
@@ -37,21 +36,19 @@ public final class PhysicsEditorConstructorTransformer implements ClassFileTrans
             final Class<?> classBeingRedefined,
             final ProtectionDomain protectionDomain,
             final byte[] classfileBuffer) {
-        if ((!ownerInternalName.equals(className)
-                        && !PREVIEW_OWNER.equals(className)
-                        && !PARAMETER_PANEL_OWNER.equals(className))
-                || classfileBuffer == null
-                || (expectedClassLoader != null && loader != expectedClassLoader)) return null;
+        if (!HostClassWriters.matchesOptionalLoaderTarget(
+                        ownerInternalName, className, expectedClassLoader, loader, classfileBuffer)
+                && !HostClassWriters.matchesOptionalLoaderTarget(
+                        PREVIEW_OWNER, className, expectedClassLoader, loader, classfileBuffer)
+                && !HostClassWriters.matchesOptionalLoaderTarget(
+                        PARAMETER_PANEL_OWNER, className, expectedClassLoader, loader, classfileBuffer)) {
+            return null;
+        }
         final boolean[] transformed = {false};
-        final ClassReader reader = new ClassReader(classfileBuffer);
-        final ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS) {
-            @Override
-            protected ClassLoader getClassLoader() {
-                return loader == null ? super.getClassLoader() : loader;
-            }
-        };
-        reader.accept(
-                new ClassVisitor(Opcodes.ASM9, writer) {
+        return HostClassWriters.rewriteClass(
+                classfileBuffer,
+                loader,
+                writer -> new ClassVisitor(Opcodes.ASM9, writer) {
                     @Override
                     public MethodVisitor visitMethod(
                             final int access,
@@ -80,7 +77,6 @@ public final class PhysicsEditorConstructorTransformer implements ClassFileTrans
                         };
                     }
                 },
-                ClassReader.EXPAND_FRAMES);
-        return transformed[0] ? writer.toByteArray() : null;
+                () -> transformed[0]);
     }
 }

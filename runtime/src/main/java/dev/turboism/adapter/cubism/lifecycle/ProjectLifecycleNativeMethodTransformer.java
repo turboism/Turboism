@@ -9,9 +9,7 @@ import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
 import java.util.List;
 import java.util.Objects;
-import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
-import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
@@ -70,10 +68,10 @@ public final class ProjectLifecycleNativeMethodTransformer implements ClassFileT
 
     private byte[] transformMatched(final String className, final byte[] classfileBuffer) {
         final boolean[] transformed = {false};
-        final ClassReader reader = new ClassReader(classfileBuffer);
-        final ClassWriter writer = HostClassWriters.newFrameWriter(reader, expectedClassLoader);
-        reader.accept(
-                new ClassVisitor(Opcodes.ASM9, writer) {
+        final byte[] result = HostClassWriters.rewriteClass(
+                classfileBuffer,
+                expectedClassLoader,
+                writer -> new ClassVisitor(Opcodes.ASM9, writer) {
                     @Override
                     public MethodVisitor visitMethod(
                             final int access,
@@ -97,11 +95,11 @@ public final class ProjectLifecycleNativeMethodTransformer implements ClassFileT
                         return instrument(delegate, binding);
                     }
                 },
-                ClassReader.EXPAND_FRAMES);
-        if (transformed[0]) {
+                () -> transformed[0]);
+        if (result != null) {
             dev.turboism.runtime.log.RuntimeDiagnostics.info(
                     "lifecycle", "Lifecycle transform applied to " + className);
-            return writer.toByteArray();
+            return result;
         }
         dev.turboism.runtime.log.RuntimeDiagnostics.warn(
                 "lifecycle", "Lifecycle binding produced no method transform for " + className);
