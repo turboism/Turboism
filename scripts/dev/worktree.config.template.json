@@ -2,9 +2,7 @@
   "format": "turboism.runtime.config",
   "schemaVersion": 1,
   "worktreeId": "${worktreeId}",
-  "pluginDirs": [
-    "plugins/"
-  ],
+  "pluginDirs": [ "plugins/" ],
   "logLevel": "INFO",
   "maxLogStorageMiB": 100,
   "safeMode": false,
@@ -13,8 +11,8 @@
     "outputPath": "diagnostics/"
   },
   "hooks": {
-    "disabledIds": [],
-    "denylistedClasses": [],
+    "disabledIds": [ ],
+    "denylistedClasses": [ ],
     "startup": {
       "skipUpdateCheck": true,
       "skipSplash": true,

@@ -5,84 +5,69 @@
   "name": "UI Theme Plugin",
   "version": "0.68.5",
   "description": "Legacy-compatible theme packages, built-in themes, theme manager workflow, and exact-version Cubism appearance application.",
-  "entrypoints": [
-    "dev.turboism.plugin.uitheme.UiThemePlugin"
-  ],
+  "entrypoints": [ "dev.turboism.plugin.uitheme.UiThemePlugin" ],
   "turboismApi": "[0.70.10,)",
-  "authors": [
-    { "name": "Turboism Contributors" }
-  ],
+  "authors": [ {
+    "name": "Turboism Contributors"
+  } ],
   "license": "Project License",
   "website": "https://turboism.dev",
-  "resources": ["themes/"],
+  "resources": [ "themes/" ],
   "i18n": {
     "baseName": "META-INF/turboism/i18n/messages",
-    "locales": ["en", "ja", "ko", "zh-Hans", "zh-Hant"]
+    "locales": [ "en", "ja", "ko", "zh-Hans", "zh-Hant" ]
   },
-  "dependencies": [],
-  "permissions": [
-    {
-      "id": "turboism.action.register",
-      "scope": "application",
-      "reason": "Registers theme manager, package import/export, delete, and status actions."
-    },
-    {
-      "id": "turboism.ui.menu.contribute",
-      "scope": "application",
-      "reason": "Adds theme management commands under the Turboism top-level menu."
-    },
-    {
-      "id": "turboism.config.plugin.read",
-      "scope": "application",
-      "reason": "Reads the selected theme package from plugin-owned typed configuration."
-    },
-    {
-      "id": "turboism.config.plugin.write",
-      "scope": "application",
-      "reason": "Persists the selected theme package after a successful host appearance apply."
-    },
-    {
-      "id": "turboism.cubism.project.read",
-      "scope": "application",
-      "reason": "Reads the SDK theme status snapshot through the project-scoped Cubism read capability."
-    },
-    {
-      "id": "turboism.ui.dialog.contribute",
-      "scope": "application",
-      "reason": "Shows the unified theme selection window and bounded package workflow dialogs."
-    },
-    {
-      "id": "turboism.ui.file-chooser.request",
-      "scope": "application",
-      "reason": "Requests opaque ZIP theme package handles for import and export."
-    },
-    {
-      "id": "turboism.file.read",
-      "scope": "application",
-      "reason": "Reads bounded theme archives from plugin storage and granted import handles."
-    },
-    {
-      "id": "turboism.file.write",
-      "scope": "application",
-      "reason": "Atomically stores, deletes, and exports bounded theme archives."
-    },
-    {
-      "id": "turboism.ui.status.notify",
-      "scope": "application",
-      "reason": "Shows theme package status, import progress, and appearance apply results."
-    },
-    {
-      "id": "turboism.ui.appearance.modify",
-      "scope": "application",
-      "reason": "Applies or restores a reviewed built-in theme through the semantic appearance service."
-    },
-    {
-      "id": "turboism.process.run",
-      "scope": "application",
-      "reason": "Opens validated HTTP/HTTPS theme author URLs in the system default web browser."
-    }
-  ],
-  "capabilities": [],
+  "dependencies": [ ],
+  "permissions": [ {
+    "id": "turboism.action.register",
+    "scope": "application",
+    "reason": "Registers theme manager, package import/export, delete, and status actions."
+  }, {
+    "id": "turboism.ui.menu.contribute",
+    "scope": "application",
+    "reason": "Adds theme management commands under the Turboism top-level menu."
+  }, {
+    "id": "turboism.config.plugin.read",
+    "scope": "application",
+    "reason": "Reads the selected theme package from plugin-owned typed configuration."
+  }, {
+    "id": "turboism.config.plugin.write",
+    "scope": "application",
+    "reason": "Persists the selected theme package after a successful host appearance apply."
+  }, {
+    "id": "turboism.cubism.project.read",
+    "scope": "application",
+    "reason": "Reads the SDK theme status snapshot through the project-scoped Cubism read capability."
+  }, {
+    "id": "turboism.ui.dialog.contribute",
+    "scope": "application",
+    "reason": "Shows the unified theme selection window and bounded package workflow dialogs."
+  }, {
+    "id": "turboism.ui.file-chooser.request",
+    "scope": "application",
+    "reason": "Requests opaque ZIP theme package handles for import and export."
+  }, {
+    "id": "turboism.file.read",
+    "scope": "application",
+    "reason": "Reads bounded theme archives from plugin storage and granted import handles."
+  }, {
+    "id": "turboism.file.write",
+    "scope": "application",
+    "reason": "Atomically stores, deletes, and exports bounded theme archives."
+  }, {
+    "id": "turboism.ui.status.notify",
+    "scope": "application",
+    "reason": "Shows theme package status, import progress, and appearance apply results."
+  }, {
+    "id": "turboism.ui.appearance.modify",
+    "scope": "application",
+    "reason": "Applies or restores a reviewed built-in theme through the semantic appearance service."
+  }, {
+    "id": "turboism.process.run",
+    "scope": "application",
+    "reason": "Opens validated HTTP/HTTPS theme author URLs in the system default web browser."
+  } ],
+  "capabilities": [ ],
   "environment": {
     "requiresCubism": false,
     "ui": "none"
@@ -90,10 +75,6 @@
   "lifecycle": {
     "hotReload": true
   },
-  "tags": [
-    "theme",
-    "colors",
-    "user-interface"
-  ],
+  "tags": [ "theme", "colors", "user-interface" ],
   "category": "appearance"
 }

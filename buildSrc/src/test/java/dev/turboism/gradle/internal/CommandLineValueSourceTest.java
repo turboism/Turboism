@@ -28,7 +28,8 @@ class CommandLineValueSourceTest {
 
     @Test
     void nonZeroExitStatusIsNotSuccessButKeepsItsStreams() {
-        CommandLineValueSource.Result result = new CommandLineValueSource.Result(3, "", "Forbidden worktree ID: test\n", "");
+        CommandLineValueSource.Result result =
+                new CommandLineValueSource.Result(3, "", "Forbidden worktree ID: test\n", "");
 
         assertFalse(result.succeeded());
         assertEquals(3, result.getExitValue());
@@ -38,7 +39,7 @@ class CommandLineValueSourceTest {
     @Test
     void launchFailureIsDistinguishableFromAFailedCommand() {
         CommandLineValueSource.Result neverStarted =
-            new CommandLineValueSource.Result(-1, "", "", "Cannot run program \"bash\": No such file");
+                new CommandLineValueSource.Result(-1, "", "", "Cannot run program \"bash\": No such file");
 
         assertFalse(neverStarted.succeeded());
         assertEquals(-1, neverStarted.getExitValue());

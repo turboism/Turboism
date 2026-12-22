@@ -5,31 +5,25 @@
   "name": "History Float Probe",
   "version": "0.1.0",
   "description": "Manual-test-only probe for floating an embedded panel via the SDK.",
-  "entrypoints": [
-    "dev.turboism.tests.plugin.WindowsHistoryFloatProbe"
-  ],
+  "entrypoints": [ "dev.turboism.tests.plugin.WindowsHistoryFloatProbe" ],
   "turboismApi": "[0.67.0,1.0.0)",
-  "authors": [
-    { "name": "Turboism Contributors" }
-  ],
+  "authors": [ {
+    "name": "Turboism Contributors"
+  } ],
   "license": "Project License",
   "website": "https://turboism.dev",
-  "resources": [],
+  "resources": [ ],
   "i18n": {
     "baseName": "META-INF/turboism/i18n/messages",
-    "locales": []
+    "locales": [ ]
   },
-  "dependencies": [],
-  "permissions": [
-    {
-      "id": "turboism.ui.panel.contribute",
-      "scope": "application",
-      "reason": "Contribute and float a probe panel on the exact host."
-    }
-  ],
-  "capabilities": [
-    "ui.embedded-panel.contribute"
-  ],
+  "dependencies": [ ],
+  "permissions": [ {
+    "id": "turboism.ui.panel.contribute",
+    "scope": "application",
+    "reason": "Contribute and float a probe panel on the exact host."
+  } ],
+  "capabilities": [ "ui.embedded-panel.contribute" ],
   "environment": {
     "requiresCubism": false,
     "ui": "embedded"

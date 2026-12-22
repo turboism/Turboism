@@ -16,17 +16,18 @@ import org.gradle.api.artifacts.ProjectDependency
  * cycle is a reviewed change instead of an accident.
  */
 
-private val inventoryConfigurations = listOf(
-    "api",
-    "implementation",
-    "compileOnly",
-    "compileOnlyApi",
-    "runtimeOnly",
-    "annotationProcessor",
-    "testImplementation",
-    "testCompileOnly",
-    "testRuntimeOnly"
-)
+private val inventoryConfigurations =
+    listOf(
+        "api",
+        "implementation",
+        "compileOnly",
+        "compileOnlyApi",
+        "runtimeOnly",
+        "annotationProcessor",
+        "testImplementation",
+        "testCompileOnly",
+        "testRuntimeOnly",
+    )
 
 val committedDependencyInventory = "docs/architecture/dependency-inventory.json"
 val dependencyInventoryProjectGraph =
@@ -34,36 +35,49 @@ val dependencyInventoryProjectGraph =
 
 val dependencyInventoryRaw by tasks.registering {
     group = "verification"
-    description = "Writes the authoritative Gradle project dependency graph for the architecture inventory."
+    description =
+        "Writes the authoritative Gradle project dependency graph for the architecture inventory."
     outputs.file(dependencyInventoryProjectGraph)
     doLast {
         fun quote(value: String) = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
-        val modules = rootProject.subprojects
-            .sortedBy { it.path }
-            .joinToString(",\n") { subproject ->
-                val configurations = inventoryConfigurations.sorted().mapNotNull { name ->
-                    val configuration = subproject.configurations.findByName(name) ?: return@mapNotNull null
-                    val dependencies = configuration.dependencies
-                        .withType(ProjectDependency::class.java)
-                        .map { it.dependencyProject.path }
-                        .distinct()
-                        .sorted()
-                    if (dependencies.isEmpty()) {
-                        null
-                    } else {
-                        "      " + quote(name) + ": [" + dependencies.joinToString(", ") { quote(it) } + "]"
-                    }
+        val modules =
+            rootProject.subprojects
+                .sortedBy { it.path }
+                .joinToString(",\n") { subproject ->
+                    val configurations =
+                        inventoryConfigurations.sorted().mapNotNull { name ->
+                            val configuration =
+                                subproject.configurations.findByName(name) ?: return@mapNotNull null
+                            val dependencies =
+                                configuration.dependencies
+                                    .withType(ProjectDependency::class.java)
+                                    .map { it.dependencyProject.path }
+                                    .distinct()
+                                    .sorted()
+                            if (dependencies.isEmpty()) {
+                                null
+                            } else {
+                                "      " +
+                                    quote(name) +
+                                    ": [" +
+                                    dependencies.joinToString(", ") { quote(it) } +
+                                    "]"
+                            }
+                        }
+                    "    " +
+                        quote(subproject.path) +
+                        ": {\n" +
+                        configurations.joinToString(",\n") +
+                        (if (configurations.isEmpty()) "" else "\n") +
+                        "    }"
                 }
-                "    " + quote(subproject.path) + ": {\n" +
-                    configurations.joinToString(",\n") + (if (configurations.isEmpty()) "" else "\n") +
-                    "    }"
-            }
         val target = dependencyInventoryProjectGraph.get().asFile
         target.parentFile.mkdirs()
         target.writeText(
             "{\n  \"format\": \"turboism-project-graph-v1\",\n  \"modules\": {\n" +
-                modules + "\n  }\n}\n",
-            Charsets.UTF_8
+                modules +
+                "\n  }\n}\n",
+            Charsets.UTF_8,
         )
     }
 }
@@ -82,6 +96,6 @@ tasks.register<Exec>("checkDependencyInventory") {
         "scripts/dev/dependency_inventory.py",
         "--check",
         "--project-graph",
-        dependencyInventoryProjectGraph.get().asFile.absolutePath
+        dependencyInventoryProjectGraph.get().asFile.absolutePath,
     )
 }

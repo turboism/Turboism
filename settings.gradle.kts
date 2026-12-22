@@ -54,11 +54,13 @@ include(
     "plugins:paste-in-place",
     "plugins:modeling-guide",
     "testing:test-support",
-    "testing:integration-tests"
+    "testing:integration-tests",
 )
 
 project(":core-contract").projectDir = file("core/contract")
-project(":persistence-core").projectDir = file("core/persistence")
-project(":compatibility-policy").projectDir = file("core/compatibility-policy")
-project(":event-processor").projectDir = file("core/event-processor")
 
+project(":persistence-core").projectDir = file("core/persistence")
+
+project(":compatibility-policy").projectDir = file("core/compatibility-policy")
+
+project(":event-processor").projectDir = file("core/event-processor")

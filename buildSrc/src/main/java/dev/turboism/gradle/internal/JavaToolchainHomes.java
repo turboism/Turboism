@@ -15,8 +15,7 @@ import org.gradle.jvm.toolchain.JavaToolchainService;
  */
 public final class JavaToolchainHomes {
 
-    private JavaToolchainHomes() {
-    }
+    private JavaToolchainHomes() {}
 
     /**
      * Returns the installation directory of the compiler toolchain for {@code languageVersion}.
@@ -25,8 +24,13 @@ public final class JavaToolchainHomes {
      * @param languageVersion the required Java feature release
      */
     public static Provider<String> compilerHome(final Project project, final int languageVersion) {
-        return project.getExtensions().getByType(JavaToolchainService.class)
-            .compilerFor(spec -> spec.getLanguageVersion().set(JavaLanguageVersion.of(languageVersion)))
-            .map(toolchain -> toolchain.getMetadata().getInstallationPath().getAsFile().getAbsolutePath());
+        return project.getExtensions()
+                .getByType(JavaToolchainService.class)
+                .compilerFor(spec -> spec.getLanguageVersion().set(JavaLanguageVersion.of(languageVersion)))
+                .map(toolchain -> toolchain
+                        .getMetadata()
+                        .getInstallationPath()
+                        .getAsFile()
+                        .getAbsolutePath());
     }
 }

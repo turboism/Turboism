@@ -1,22 +1,9 @@
 {
   "format": "turboism.host-table/v2",
   "schemaVersion": 2,
-  "default": [
-    "com/live2d/cubism/view/context/CEViewContext"
-  ],
+  "default": [ "com/live2d/cubism/view/context/CEViewContext" ],
   "overrides": {
-    "5.3.00..5.3.05": [
-      "com/live2d/cubism/view/context/CEViewContext",
-      "com/live2d/cubism/view/context/K",
-      "com/live2d/cubism/doc/model/CModel",
-      "com/live2d/cubism/doc/model/CModelSource",
-      "com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas",
-      "com/live2d/graphics/CImageResource",
-      "com/live2d/graphics/CWritableImage",
-      "com/live2d/graphics/CWritableImage$b",
-      "com/live2d/graphics3d/rendering/e",
-      "com/live2d/graphics3d/texture/GTexture2D"
-    ]
+    "5.3.00..5.3.05": [ "com/live2d/cubism/view/context/CEViewContext", "com/live2d/cubism/view/context/K", "com/live2d/cubism/doc/model/CModel", "com/live2d/cubism/doc/model/CModelSource", "com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas", "com/live2d/graphics/CImageResource", "com/live2d/graphics/CWritableImage", "com/live2d/graphics/CWritableImage$b", "com/live2d/graphics3d/rendering/e", "com/live2d/graphics3d/texture/GTexture2D" ]
   },
   "values": {
     "default": {

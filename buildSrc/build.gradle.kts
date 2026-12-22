@@ -1,9 +1,26 @@
 plugins {
     `kotlin-dsl`
+    alias(libs.plugins.spotless)
 }
 
 repositories {
     mavenCentral()
+}
+
+spotless {
+    java {
+        target("src/**/*.java")
+        palantirJavaFormat(libs.versions.palantirJavaFormat.get())
+        removeUnusedImports()
+    }
+    kotlin {
+        target("src/**/*.kt")
+        ktfmt(libs.versions.ktfmt.get()).kotlinlangStyle()
+    }
+    kotlinGradle {
+        target("*.gradle.kts", "src/**/*.gradle.kts")
+        ktfmt(libs.versions.ktfmt.get()).kotlinlangStyle()
+    }
 }
 
 dependencies {

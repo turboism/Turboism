@@ -5,15 +5,13 @@
   "product": "cubism-editor",
   "cubismVersion": "5.3.02",
   "fingerprintStrategy": "none",
-  "mappingPacks": [
-    "cubism-5.3.02"
-  ],
+  "mappingPacks": [ "cubism-5.3.02" ],
   "status": "DRAFT",
   "source": "legacy-inventory",
   "verifiedBy": "none",
   "verifiedAt": null,
-  "inherits": [],
-  "hookSelectorRefs": [],
-  "capabilities": [],
+  "inherits": [ ],
+  "hookSelectorRefs": [ ],
+  "capabilities": [ ],
   "notes": "Profile for Cubism 5.3.02."
 }

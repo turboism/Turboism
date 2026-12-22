@@ -13,31 +13,22 @@
   "status": "VERIFIED_STATIC",
   "verifiedBy": "turboism-m15-static-verifier",
   "verifiedAt": "2026-07-10T00:00:00Z",
-  "selectors": [
-    {
-      "alias": "cubism.app-controller.class",
-      "kind": "class",
-      "ownerInternalName": "com/live2d/cubism/CEAppCtrl",
-      "memberName": null,
-      "descriptor": null,
-      "requiredAccessFlags": 17,
-      "forbiddenAccessFlags": 0,
-      "status": "VERIFIED_STATIC",
-      "mappingId": "cubism.mapping.v5_3_02.fixture.0"
-    }
-  ],
+  "selectors": [ {
+    "alias": "cubism.app-controller.class",
+    "kind": "class",
+    "ownerInternalName": "com/live2d/cubism/CEAppCtrl",
+    "memberName": null,
+    "descriptor": null,
+    "requiredAccessFlags": 17,
+    "forbiddenAccessFlags": 0,
+    "status": "VERIFIED_STATIC",
+    "mappingId": "cubism.mapping.v5_3_02.fixture.0"
+  } ],
   "adapterSliceId": "adapter.project-workspace.readonly",
-  "capabilityIds": [
-    "cubism.project.read",
-    "cubism.workspace.read"
-  ],
+  "capabilityIds": [ "cubism.project.read", "cubism.workspace.read" ],
   "capabilityConditions": {
-    "cubism.project.read": [
-      "structure"
-    ],
-    "cubism.workspace.read": [
-      "structure"
-    ]
+    "cubism.project.read": [ "structure" ],
+    "cubism.workspace.read": [ "structure" ]
   },
   "evidencePath": "docs/migration/verification/static/cubism-5.3.02-project-workspace.json",
   "owner": "runtime-adapter",

@@ -36,6 +36,7 @@ member devCheck checkArchitectureRules
 member devCheck checkGoldenSnapshotManifest
 member devCheck :runtime:persistenceGoldenSnapshotsTest
 member devCheck @all-module-classes
+member devCheck @all-module-spotless
 member devCheck checkDuplicateJavaImports
 member devCheck checkPackageLayout
 member devCheck checkModuleBoundaries
@@ -80,7 +81,6 @@ member devCheck :sdk:test
 member devCheck :sdk:javadoc
 member devCheck :bootstrap:test
 member devCheck :testing:integration-tests:admissionUnitTests
-member devCheck @all-module-spotless
 
 # --- checkIntegration: packaged and cross-module behaviour --------------------------------------
 aggregate checkIntegration group="verification" owner="via:checkCompletedCommit" description="Runs packaged runtime, plugin, preview-agent, and affected cross-module integration verification." harm="a packaged, cross-module or preview-agent seam breaks in a shipped build because integration behaviour was only ever exercised in isolation"

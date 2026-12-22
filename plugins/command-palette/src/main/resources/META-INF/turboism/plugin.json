@@ -5,74 +5,57 @@
   "name": "Command Palette",
   "version": "0.68.6",
   "description": "Ctrl+K launcher over Cubism Editor menu commands and registered plugin actions, searchable by id or localized name.",
-  "entrypoints": [
-    "dev.turboism.plugin.commandpalette.CommandPalettePlugin"
-  ],
+  "entrypoints": [ "dev.turboism.plugin.commandpalette.CommandPalettePlugin" ],
   "turboismApi": "[0.68.1,)",
-  "authors": [
-    {
-      "name": "Turboism Contributors"
-    }
-  ],
+  "authors": [ {
+    "name": "Turboism Contributors"
+  } ],
   "license": "Project License",
   "website": "https://turboism.dev",
-  "resources": [],
+  "resources": [ ],
   "i18n": {
     "baseName": "META-INF/turboism/i18n/messages",
-    "locales": ["en", "ja", "ko", "zh-Hans", "zh-Hant"]
+    "locales": [ "en", "ja", "ko", "zh-Hans", "zh-Hant" ]
   },
-  "dependencies": [],
-  "permissions": [
-    {
-      "id": "turboism.action.register",
-      "scope": "application",
-      "reason": "Registers the Command Palette open action and its default Ctrl+K shortcut."
-    },
-    {
-      "id": "turboism.action.invoke",
-      "scope": "application",
-      "reason": "Enumerates other plugins' registered actions as palette rows and invokes the one the user picks."
-    },
-    {
-      "id": "turboism.ui.menu.contribute",
-      "scope": "application",
-      "reason": "Adds the Command Palette entry to the Turboism top-level menu."
-    },
-    {
-      "id": "turboism.cubism.model.read",
-      "scope": "application",
-      "reason": "Executes read-tier Editor commands chosen in the palette."
-    },
-    {
-      "id": "turboism.cubism.model.write",
-      "scope": "application",
-      "reason": "Executes write-tier Editor commands chosen in the palette."
-    },
-    {
-      "id": "turboism.file.read",
-      "scope": "application",
-      "reason": "Loads recently executed commands from plugin storage."
-    },
-    {
-      "id": "turboism.file.write",
-      "scope": "application",
-      "reason": "Allows the SAVE Editor command and persists recently executed commands in plugin storage."
-    },
-    {
-      "id": "turboism.network.fetch",
-      "scope": "application",
-      "reason": "Allows the palette to launch Editor commands that open Live2D web pages."
-    },
-    {
-      "id": "turboism.process.run",
-      "scope": "application",
-      "reason": "Allows the palette to launch Editor commands that open local folders."
-    }
-  ],
-  "capabilities": [
-    "cubism.editor-commands.execute",
-    "action.catalog.invoke"
-  ],
+  "dependencies": [ ],
+  "permissions": [ {
+    "id": "turboism.action.register",
+    "scope": "application",
+    "reason": "Registers the Command Palette open action and its default Ctrl+K shortcut."
+  }, {
+    "id": "turboism.action.invoke",
+    "scope": "application",
+    "reason": "Enumerates other plugins' registered actions as palette rows and invokes the one the user picks."
+  }, {
+    "id": "turboism.ui.menu.contribute",
+    "scope": "application",
+    "reason": "Adds the Command Palette entry to the Turboism top-level menu."
+  }, {
+    "id": "turboism.cubism.model.read",
+    "scope": "application",
+    "reason": "Executes read-tier Editor commands chosen in the palette."
+  }, {
+    "id": "turboism.cubism.model.write",
+    "scope": "application",
+    "reason": "Executes write-tier Editor commands chosen in the palette."
+  }, {
+    "id": "turboism.file.read",
+    "scope": "application",
+    "reason": "Loads recently executed commands from plugin storage."
+  }, {
+    "id": "turboism.file.write",
+    "scope": "application",
+    "reason": "Allows the SAVE Editor command and persists recently executed commands in plugin storage."
+  }, {
+    "id": "turboism.network.fetch",
+    "scope": "application",
+    "reason": "Allows the palette to launch Editor commands that open Live2D web pages."
+  }, {
+    "id": "turboism.process.run",
+    "scope": "application",
+    "reason": "Allows the palette to launch Editor commands that open local folders."
+  } ],
+  "capabilities": [ "cubism.editor-commands.execute", "action.catalog.invoke" ],
   "environment": {
     "requiresCubism": true,
     "ui": "swing"
@@ -80,10 +63,6 @@
   "lifecycle": {
     "hotReload": true
   },
-  "tags": [
-    "launcher",
-    "commands",
-    "shortcut"
-  ],
+  "tags": [ "launcher", "commands", "shortcut" ],
   "category": "workflow"
 }

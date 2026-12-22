@@ -1,11 +1,11 @@
-import org.gradle.api.tasks.Exec
-import org.gradle.testing.jacoco.tasks.JacocoReport
-import java.io.File
-import java.nio.file.Files
 import dev.turboism.gradle.CommandLine
 import dev.turboism.gradle.internal.JavaToolchainHomes
 import dev.turboism.gradle.internal.VerificationStamps
 import dev.turboism.gradle.internal.boundary.DuplicateImports
+import java.io.File
+import java.nio.file.Files
+import org.gradle.api.tasks.Exec
+import org.gradle.testing.jacoco.tasks.JacocoReport
 
 /*
  * Source, package and repository hygiene gates: the rules that decide whether a change may
@@ -45,7 +45,7 @@ tasks.register<Exec>("checkThrowableContainment") {
         fileTree("runtime/src/tooling/java") { include("**/*.java") },
         fileTree("bootstrap/src/main/java") { include("**/*.java") },
         fileTree("plugins") { include("**/src/main/java/**/*.java") },
-        fileTree("scripts/verification-sources/templates") { include("**/*.java") }
+        fileTree("scripts/verification-sources/templates") { include("**/*.java") },
     )
     VerificationStamps.apply(this)
     commandLine("python3", "scripts/test/check_throwable_containment.py", rootDir.absolutePath)
@@ -77,7 +77,7 @@ tasks.register<Exec>("checkCodeQuality") {
         fileTree("core/event-processor/src/main/java") { include("**/*.java") },
         fileTree("plugins") { include("**/src/main/**/*.java") },
         fileTree("scripts/verification-sources/templates") { include("**/*.java") },
-        fileTree("compatibility/cubism") { include("**/*.json") }
+        fileTree("compatibility/cubism") { include("**/*.json") },
     )
     // The controlchars rule also scans these roots for literal control bytes.
     inputs.files(
@@ -91,14 +91,14 @@ tasks.register<Exec>("checkCodeQuality") {
         fileTree("scripts") { include("**/*.py") },
         fileTree("gradle") { include("**/*.kts") },
         "build.gradle.kts",
-        "settings.gradle.kts"
+        "settings.gradle.kts",
     )
     // The startup-dialogs rule scans the validation/testing/probe sources for
     // license and warning answering that bypasses NativeFreeStartup.
     inputs.files(
         fileTree("validation") { include("**/*.java") },
         fileTree("testing") { include("**/*.java") },
-        fileTree("sdk/src") { include("**/*.java") }
+        fileTree("sdk/src") { include("**/*.java") },
     )
     val selectedRules = providers.gradleProperty("turboismCodeQualityRules")
     val strict = providers.gradleProperty("turboismCodeQualityStrict")
@@ -113,10 +113,14 @@ tasks.register<Exec>("checkCodeQuality") {
     val defaultRules = DEFAULT_CODE_QUALITY_RULES
     doFirst {
         environment("TURBOISM_QUALITY_JAVA_HOME", javaHome.get())
-        val command = mutableListOf(
-            "python3", "scripts/test/check_code_quality.py", repositoryRoot,
-            "--rules", selectedRules.getOrElse(defaultRules)
-        )
+        val command =
+            mutableListOf(
+                "python3",
+                "scripts/test/check_code_quality.py",
+                repositoryRoot,
+                "--rules",
+                selectedRules.getOrElse(defaultRules),
+            )
         if (strict.getOrElse("false") != "true") {
             command += "--ratchet"
         }
@@ -134,19 +138,21 @@ tasks.register<Exec>("checkCodeQuality") {
  * test used a hand-maintained list instead, which drifted until it matched neither the
  * implementation nor the record; the pin file replaces that list.
  */
-val checkPackageLayout by tasks.registering(Exec::class) {
-    group = "verification"
-    description = "Rejects deprecated SDK/runtime packages and package-only production Java shells."
-    workingDir(rootDir)
-    inputs.file("scripts/test/check_package_layout.py")
-    inputs.files(
-        fileTree("sdk/src/main/java") { include("**/*.java") },
-        fileTree("runtime/src/main/java") { include("**/*.java") },
-        fileTree("runtime/src/tooling/java") { include("**/*.java") }
-    )
-    VerificationStamps.apply(this)
-    commandLine("python3", "scripts/test/check_package_layout.py", rootDir.absolutePath)
-}
+val checkPackageLayout by
+    tasks.registering(Exec::class) {
+        group = "verification"
+        description =
+            "Rejects deprecated SDK/runtime packages and package-only production Java shells."
+        workingDir(rootDir)
+        inputs.file("scripts/test/check_package_layout.py")
+        inputs.files(
+            fileTree("sdk/src/main/java") { include("**/*.java") },
+            fileTree("runtime/src/main/java") { include("**/*.java") },
+            fileTree("runtime/src/tooling/java") { include("**/*.java") },
+        )
+        VerificationStamps.apply(this)
+        commandLine("python3", "scripts/test/check_package_layout.py", rootDir.absolutePath)
+    }
 
 /*
  * The validation probes share one toolbox (jar relocator, child-first fixture
@@ -167,10 +173,11 @@ tasks.register<Exec>("checkValidationToolsSync") {
 val checkDuplicateJavaImports by tasks.registering {
     group = "verification"
     description = "Rejects duplicate Java import declarations within one source file."
-    val sources = fileTree(rootDir) {
-        include("**/src/**/*.java")
-        exclude(".worktrees/**", ".claude/**", "**/build/**")
-    }
+    val sources =
+        fileTree(rootDir) {
+            include("**/src/**/*.java")
+            exclude(".worktrees/**", ".claude/**", "**/build/**")
+        }
     inputs.files(sources)
     // The wiring lives in this script, so an edit here still invalidates the gate.
     inputs.file("gradle/verification.gradle.kts")
@@ -183,13 +190,18 @@ val checkDuplicateJavaImports by tasks.registering {
             .map { it.toPath() }
             .sortedBy { repositoryRoot.relativize(it).toString().replace('\\', '/') }
             .forEach { source ->
-                duplicates += DuplicateImports.duplicates(
-                    repositoryRoot.relativize(source).toString().replace('\\', '/'),
-                    Files.readAllLines(source)
-                )
+                duplicates +=
+                    DuplicateImports.duplicates(
+                        repositoryRoot.relativize(source).toString().replace('\\', '/'),
+                        Files.readAllLines(source),
+                    )
             }
         if (duplicates.isNotEmpty()) {
-            throw GradleException(duplicates.sorted().joinToString("\n", prefix = "Duplicate Java import declarations:\n"))
+            throw GradleException(
+                duplicates
+                    .sorted()
+                    .joinToString("\n", prefix = "Duplicate Java import declarations:\n")
+            )
         }
     }
     VerificationStamps.apply(this)
@@ -199,28 +211,35 @@ val repositoryHygieneIndex = provider {
     val gitPointer = file(".git")
     when {
         gitPointer.isDirectory -> gitPointer.resolve("index")
-        gitPointer.isFile -> gitPointer.readLines()
-            .firstOrNull { it.startsWith("gitdir:") }
-            ?.substringAfter(':')?.trim()
-            ?.let { file(it).resolve("index") }
+        gitPointer.isFile ->
+            gitPointer
+                .readLines()
+                .firstOrNull { it.startsWith("gitdir:") }
+                ?.substringAfter(':')
+                ?.trim()
+                ?.let { file(it).resolve("index") }
         else -> null
     }
 }
 
-val checkRepositoryHygiene by tasks.registering(Exec::class) {
-    group = "verification"
-    description = "Rejects tracked secrets, developer-machine paths, and local-only configuration before daily development checks pass."
-    workingDir(rootDir)
-    inputs.file("scripts/check_remote_hygiene.py")
-    inputs.files(fileTree(rootDir) {
-        exclude(".git", ".git/**", "**/.git/**")
-        exclude("**/build/**", "**/.gradle/**", "**/__pycache__/**", "**/.pytest_cache/**")
-        exclude(".worktrees/**", ".codegraph/**", ".claude/**", ".idea/**")
-    })
-    inputs.files(repositoryHygieneIndex)
-    VerificationStamps.apply(this)
-    commandLine("python3", "scripts/check_remote_hygiene.py", "--worktree")
-}
+val checkRepositoryHygiene by
+    tasks.registering(Exec::class) {
+        group = "verification"
+        description =
+            "Rejects tracked secrets, developer-machine paths, and local-only configuration before daily development checks pass."
+        workingDir(rootDir)
+        inputs.file("scripts/check_remote_hygiene.py")
+        inputs.files(
+            fileTree(rootDir) {
+                exclude(".git", ".git/**", "**/.git/**")
+                exclude("**/build/**", "**/.gradle/**", "**/__pycache__/**", "**/.pytest_cache/**")
+                exclude(".worktrees/**", ".codegraph/**", ".claude/**", ".idea/**")
+            }
+        )
+        inputs.files(repositoryHygieneIndex)
+        VerificationStamps.apply(this)
+        commandLine("python3", "scripts/check_remote_hygiene.py", "--worktree")
+    }
 
 /*
  * shellcheck runs at error severity only: warnings stay advisory so the gate only
@@ -230,7 +249,8 @@ val checkRepositoryHygiene by tasks.registering(Exec::class) {
  */
 tasks.register<Exec>("checkShellLint") {
     group = "verification"
-    description = "Runs shellcheck and its fail-closed regression fixtures over tracked shell scripts."
+    description =
+        "Runs shellcheck and its fail-closed regression fixtures over tracked shell scripts."
     workingDir(rootDir)
     inputs.file("scripts/check_shell_lint.sh")
     inputs.file("scripts/dev/selftest-shell-lint.sh")
@@ -243,24 +263,39 @@ tasks.register<Exec>("checkShellLint") {
     // scope, which the configuration cache cannot store. The resolved paths are therefore built
     // from the repository root as a plain Path.
     val repositoryRootPath = rootDir.toPath()
-    val trackedShellScriptPaths = CommandLine.value(
-        project,
-        commandLine = listOf("git", "ls-files", "-z", "*.sh"),
-        workingDirectory = rootDir,
-    ).map { result -> result.standardOutput.split('\u0000').filter { it.isNotEmpty() } }
+    val trackedShellScriptPaths =
+        CommandLine.value(
+                project,
+                commandLine = listOf("git", "ls-files", "-z", "*.sh"),
+                workingDirectory = rootDir,
+            )
+            .map { result -> result.standardOutput.split('\u0000').filter { it.isNotEmpty() } }
     inputs.property("trackedShellScriptPaths", trackedShellScriptPaths)
-    inputs.files(trackedShellScriptPaths.map { paths -> paths.map { repositoryRootPath.resolve(it).toFile() } })
+    inputs.files(
+        trackedShellScriptPaths.map { paths ->
+            paths.map { repositoryRootPath.resolve(it).toFile() }
+        }
+    )
 
-    val shellcheckBinPath = CommandLine.value(
-        project,
-        commandLine = listOf("bash", "-c", "command -v -- \"\${SHELLCHECK_BIN:-shellcheck}\" || true"),
-        workingDirectory = rootDir,
-    ).map { it.trimmedStandardOutput() }
+    val shellcheckBinPath =
+        CommandLine.value(
+                project,
+                commandLine =
+                    listOf(
+                        "bash",
+                        "-c",
+                        "command -v -- \"\${SHELLCHECK_BIN:-shellcheck}\" || true",
+                    ),
+                workingDirectory = rootDir,
+            )
+            .map { it.trimmedStandardOutput() }
 
     inputs.property("shellcheckPath", shellcheckBinPath.map { it.ifEmpty { "absent" } })
-    inputs.files(shellcheckBinPath.map { path ->
-        if (path.isNotEmpty()) listOf(File(path)) else emptyList()
-    })
+    inputs.files(
+        shellcheckBinPath.map { path ->
+            if (path.isNotEmpty()) listOf(File(path)) else emptyList()
+        }
+    )
 
     VerificationStamps.apply(this) {
         // Absence of the binary now fails the gate, so a successful run always stamps.
@@ -271,13 +306,16 @@ tasks.register<Exec>("checkShellLint") {
     doFirst {
         // A nested Gradle exec would capture the script scope; a plain process keeps the action
         // free of build state, which is what the configuration cache requires.
-        val selfTest = ProcessBuilder("bash", "scripts/dev/selftest-shell-lint.sh")
-            .directory(repositoryRoot.toFile())
-            .redirectErrorStream(true)
-            .start()
+        val selfTest =
+            ProcessBuilder("bash", "scripts/dev/selftest-shell-lint.sh")
+                .directory(repositoryRoot.toFile())
+                .redirectErrorStream(true)
+                .start()
         selfTest.inputStream.bufferedReader().use { it.readText() }
         if (selfTest.waitFor() != 0) {
-            throw GradleException("checkShellLintRequiresShellcheck failed: shell lint must fail closed.")
+            throw GradleException(
+                "checkShellLintRequiresShellcheck failed: shell lint must fail closed."
+            )
         }
     }
 }
@@ -288,36 +326,48 @@ tasks.register<Exec>("checkShellLint") {
  * or wiring that the fix introduced; a regression here means a gate silently
  * stopped proving its subject.
  */
-val checkCleanWorktreeSafety by tasks.registering(Exec::class) {
-    group = "verification"
-    description = "Proves clean-worktree.sh refuses dirty worktrees and unmerged branches without --force."
-    workingDir(rootDir)
-    inputs.files(
-        "scripts/dev/clean-worktree.sh",
-        "scripts/dev/worktree-id-lib.sh",
-        "scripts/dev/selftest-clean-worktree.sh"
-    )
-    VerificationStamps.apply(this)
-    commandLine("bash", "scripts/dev/selftest-clean-worktree.sh")
-}
+val checkCleanWorktreeSafety by
+    tasks.registering(Exec::class) {
+        group = "verification"
+        description =
+            "Proves clean-worktree.sh refuses dirty worktrees and unmerged branches without --force."
+        workingDir(rootDir)
+        inputs.files(
+            "scripts/dev/clean-worktree.sh",
+            "scripts/dev/worktree-id-lib.sh",
+            "scripts/dev/selftest-clean-worktree.sh",
+        )
+        VerificationStamps.apply(this)
+        commandLine("bash", "scripts/dev/selftest-clean-worktree.sh")
+    }
 
-val checkCleanupFailurePropagation by tasks.registering(Exec::class) {
-    group = "verification"
-    description = "Proves the Paseo teardown hook returns non-zero when host artifact cleanup fails."
-    workingDir(rootDir)
-    inputs.files("scripts/dev/paseo-worktree-teardown.sh", "scripts/dev/selftest-paseo-teardown.sh")
-    VerificationStamps.apply(this)
-    commandLine("bash", "scripts/dev/selftest-paseo-teardown.sh")
-}
+val checkCleanupFailurePropagation by
+    tasks.registering(Exec::class) {
+        group = "verification"
+        description =
+            "Proves the Paseo teardown hook returns non-zero when host artifact cleanup fails."
+        workingDir(rootDir)
+        inputs.files(
+            "scripts/dev/paseo-worktree-teardown.sh",
+            "scripts/dev/selftest-paseo-teardown.sh",
+        )
+        VerificationStamps.apply(this)
+        commandLine("bash", "scripts/dev/selftest-paseo-teardown.sh")
+    }
 
-val checkHostCleanupEnvMerge by tasks.registering(Exec::class) {
-    group = "verification"
-    description = "Proves host artifact cleanup merges .env with the process environment and process wins."
-    workingDir(rootDir)
-    inputs.files("scripts/dev/cleanup_host_artifacts.py", "scripts/dev/selftest-host-cleanup-env.py")
-    VerificationStamps.apply(this)
-    commandLine("python3", "scripts/dev/selftest-host-cleanup-env.py")
-}
+val checkHostCleanupEnvMerge by
+    tasks.registering(Exec::class) {
+        group = "verification"
+        description =
+            "Proves host artifact cleanup merges .env with the process environment and process wins."
+        workingDir(rootDir)
+        inputs.files(
+            "scripts/dev/cleanup_host_artifacts.py",
+            "scripts/dev/selftest-host-cleanup-env.py",
+        )
+        VerificationStamps.apply(this)
+        commandLine("python3", "scripts/dev/selftest-host-cleanup-env.py")
+    }
 
 /*
  * Gradle compiles buildSrc before the main build but never runs its `test` task, so the
@@ -327,7 +377,8 @@ val checkHostCleanupEnvMerge by tasks.registering(Exec::class) {
  */
 tasks.register<JacocoReport>("jacocoAggregateReport") {
     group = "verification"
-    description = "Aggregates JaCoCo coverage across all Java modules; advisory only, no thresholds."
+    description =
+        "Aggregates JaCoCo coverage across all Java modules; advisory only, no thresholds."
     dependsOn(subprojects.map { "${it.path}:test" })
     reports {
         html.required.set(true)
@@ -340,7 +391,8 @@ tasks.register<JacocoReport>("jacocoAggregateReport") {
         classDirectories.from(mainSources.output.classesDirs)
         // :runtime compiles its build-time review tooling into a separate source set; the tests
         // that execute it still run in :runtime:test, so its coverage is attributed too.
-        sub.extensions.getByType<SourceSetContainer>().findByName("tooling")?.let { toolingSources ->
+        sub.extensions.getByType<SourceSetContainer>().findByName("tooling")?.let { toolingSources
+            ->
             sourceDirectories.from(toolingSources.allJava.srcDirs)
             classDirectories.from(toolingSources.output.classesDirs)
         }
@@ -356,7 +408,8 @@ val ruffConfig = "tooling/ruff.toml"
 
 tasks.register<Exec>("checkPythonLint") {
     group = "verification"
-    description = "Lints scripts/ and validation/ with the pinned ruff ruleset in tooling/ruff.toml."
+    description =
+        "Lints scripts/ and validation/ with the pinned ruff ruleset in tooling/ruff.toml."
     workingDir(rootDir)
     inputs.file(ruffConfig)
     inputs.files("scripts/check_python_lint.py")
@@ -365,4 +418,3 @@ tasks.register<Exec>("checkPythonLint") {
     VerificationStamps.apply(this)
     commandLine("python3", "scripts/check_python_lint.py")
 }
-

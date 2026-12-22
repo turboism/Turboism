@@ -265,6 +265,7 @@ GATE_TASKS = ('devCheck', 'checkCompletedCommit', 'checkReleasePackaging', 'chec
 ORDINARY_GATES = frozenset({'devCheck', 'checkCompletedCommit'})
 PR_FAST_GATE = 'devCheck'
 BUILDSRC_TEST_TASK = ':buildSrc:test'
+BUILDSRC_SPOTLESS_TASK = ':buildSrc:spotlessCheck'
 PR_EVENT_CONDITION = "github.event_name == 'pull_request'"
 MAIN_PUSH_EVENT_CONDITION = "github.event_name == 'push'"
 NON_PR_EVENT_CONDITION = "github.event_name != 'pull_request'"
@@ -286,7 +287,7 @@ FORBIDDEN_BROAD_CHANNEL_PATHS = frozenset({'release-notes/**', 'runtime/**', 'sc
 PACKAGING_GATE = 'checkReleasePackaging'
 FORMAL_RELEASE_GATE = 'checkRelease'
 ALLOWED_GATE_ARGS = frozenset({
-    *GATE_TASKS, BUILDSRC_TEST_TASK,
+    *GATE_TASKS, BUILDSRC_TEST_TASK, BUILDSRC_SPOTLESS_TASK,
     '--no-daemon', '--offline', '--console=plain', '--stacktrace', '--continue',
 })
 # Both release gates bind a resolved installer identity and the release flag; only
@@ -442,10 +443,11 @@ def check_workflow(root: Path, gates: dict[str, set[str]]) -> None:
     main_steps = [step for job in workflow['jobs'].values() for step in job.get('steps', [])
                   if step.get('if') == MAIN_PUSH_EVENT_CONDITION and './gradlew' in step.get('run', '')]
     pr_fast_steps = [step for step in pr_steps
-                     if PR_FAST_GATE in step['run'] and BUILDSRC_TEST_TASK in step['run']]
+                     if PR_FAST_GATE in step['run'] and BUILDSRC_TEST_TASK in step['run']
+                     and BUILDSRC_SPOTLESS_TASK in step['run']]
     pr_affected_steps = [step for step in pr_steps if AFFECTED_TEST_SELECTOR in step['run']]
     assert len(pr_fast_steps) == 1 and 'checkCompletedCommit' not in pr_fast_steps[0]['run'], \
-        'PR CI must run :buildSrc:test and devCheck in one invocation'
+        'PR CI must run :buildSrc:test, :buildSrc:spotlessCheck and devCheck in one invocation'
     assert len(pr_affected_steps) == 1 and 'checkCompletedCommit' not in pr_affected_steps[0]['run'], \
         'PR CI must run affected-module tests via scripts/select_affected_tests.py'
     assert len(pr_steps) == 2, 'PR CI must have exactly the fast devCheck and affected-module Gradle steps'
@@ -459,8 +461,9 @@ def check_workflow(root: Path, gates: dict[str, set[str]]) -> None:
         for job in workflow['jobs'].values()
         for step in job.get('steps', [])
     ), 'CI checkout must set fetch-depth: 0 so PR base commits are reachable for affected-module diffing'
-    assert len(main_steps) == 1 and all(t in main_steps[0]['run'] for t in (*ORDINARY_GATES, BUILDSRC_TEST_TASK)), \
-        'main push CI must run :buildSrc:test, devCheck and checkCompletedCommit in one invocation'
+    assert len(main_steps) == 1 and all(
+        t in main_steps[0]['run'] for t in (*ORDINARY_GATES, BUILDSRC_TEST_TASK, BUILDSRC_SPOTLESS_TASK)), \
+        'main push CI must run :buildSrc:test, :buildSrc:spotlessCheck, devCheck and checkCompletedCommit in one invocation'
     guard_runs = [step for job in workflow['jobs'].values() for step in job.get('steps', [])
                   if step.get('run', '').strip() == 'python3 scripts/test/test_ci_coverage.py']
     assert guard_runs and all(not step.get('if') and not step.get('continue-on-error')

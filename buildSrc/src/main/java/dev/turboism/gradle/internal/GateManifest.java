@@ -11,7 +11,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
-
 import org.gradle.api.GradleException;
 
 /**
@@ -79,8 +78,7 @@ public final class GateManifest {
         try {
             lines = Files.readAllLines(file, StandardCharsets.UTF_8);
         } catch (IOException failure) {
-            throw new GateManifestException(
-                    "Cannot read gate manifest " + file + ": " + failure.getMessage(), failure);
+            throw new GateManifestException("Cannot read gate manifest " + file + ": " + failure.getMessage(), failure);
         }
         return parse(file, lines, boundTokens);
     }
@@ -112,8 +110,7 @@ public final class GateManifest {
                     RawAggregate aggregate = new RawAggregate(where, name, attributes, flags);
                     RawAggregate previous = declared.putIfAbsent(name, aggregate);
                     if (previous != null) {
-                        problems.add(where + ": aggregate \"" + name + "\" is already declared at "
-                                + previous.where());
+                        problems.add(where + ": aggregate \"" + name + "\" is already declared at " + previous.where());
                     }
                 }
                 case "member" -> {
@@ -134,8 +131,9 @@ public final class GateManifest {
                         problems.add(where + ": \"" + name + "\" is already routed as " + previous.kind());
                     }
                 }
-                default -> problems.add(where + ": unknown directive \"" + directive
-                        + "\" (expected aggregate, member, manual, opt-in or orphan)");
+                default ->
+                    problems.add(where + ": unknown directive \"" + directive
+                            + "\" (expected aggregate, member, manual, opt-in or orphan)");
             }
         }
 
@@ -148,8 +146,8 @@ public final class GateManifest {
         Set<String> usedTokens = new LinkedHashSet<>();
         for (RawMember member : members) {
             if (!memberLists.containsKey(member.aggregate())) {
-                problems.add(member.where() + ": member belongs to undeclared aggregate \""
-                        + member.aggregate() + "\"");
+                problems.add(
+                        member.where() + ": member belongs to undeclared aggregate \"" + member.aggregate() + "\"");
                 continue;
             }
             memberLists.get(member.aggregate()).add(member.task());
@@ -204,8 +202,7 @@ public final class GateManifest {
                     problems.add(where + ": owner \"via:" + launcher + "\" names no declared aggregate");
                 }
             } else {
-                problems.add(where + ": owner \"" + owner
-                        + "\" must be \"<workflow>:<line>\" or \"via:<aggregate>\"");
+                problems.add(where + ": owner \"" + owner + "\" must be \"<workflow>:<line>\" or \"via:<aggregate>\"");
             }
         }
         Set<String> allowed = Set.of("group", "description", "harm", "owner");
@@ -249,11 +246,12 @@ public final class GateManifest {
             Map<String, String> attributes,
             List<String> flags,
             List<String> problems) {
-        Kind kind = switch (directive) {
-            case "manual" -> Kind.MANUAL;
-            case "opt-in" -> Kind.OPT_IN;
-            default -> Kind.ORPHAN;
-        };
+        Kind kind =
+                switch (directive) {
+                    case "manual" -> Kind.MANUAL;
+                    case "opt-in" -> Kind.OPT_IN;
+                    default -> Kind.ORPHAN;
+                };
         String reason = attributes.get("reason");
         if (reason == null || reason.isBlank()) {
             problems.add(where + ": " + directive + " route for \"" + task + "\" is missing reason=\"<value>\"");
@@ -382,12 +380,10 @@ public final class GateManifest {
             String owner,
             boolean releaseFlags,
             boolean requireXvfb,
-            String harm) {
-    }
+            String harm) {}
 
     /** A gate deliberately outside the aggregate graph, and why. */
-    public record Route(String taskName, Kind kind, String reason, String documentation) {
-    }
+    public record Route(String taskName, Kind kind, String reason, String documentation) {}
 
     /** Why a gate is not an aggregate member. */
     public enum Kind {
@@ -413,9 +409,7 @@ public final class GateManifest {
         }
     }
 
-    private record RawAggregate(String where, String name, Map<String, String> attributes, List<String> flags) {
-    }
+    private record RawAggregate(String where, String name, Map<String, String> attributes, List<String> flags) {}
 
-    private record RawMember(String where, String aggregate, String task) {
-    }
+    private record RawMember(String where, String aggregate, String task) {}
 }

@@ -11,7 +11,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-
 import org.gradle.api.GradleException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -135,8 +134,8 @@ class PluginPermissionAuditTest {
                 .member("java/net/URL", "openStream", "()Ljava/io/InputStream;")
                 .member("dev/turboism/sdk/Plugin", "log", "(Ljava/lang/String;)V");
 
-        List<MemberRef> references = PluginPermissionAudit.memberReferences(
-                new PluginPermissionAudit.ClassFile(CLASS, pool.build()));
+        List<MemberRef> references =
+                PluginPermissionAudit.memberReferences(new PluginPermissionAudit.ClassFile(CLASS, pool.build()));
 
         assertEquals(
                 List.of(
@@ -165,8 +164,7 @@ class PluginPermissionAuditTest {
 
         assertEquals(
                 List.of(new MemberRef("java/nio/file/Files", "delete", "(Ljava/nio/file/Path;)V")),
-                PluginPermissionAudit.memberReferences(
-                        new PluginPermissionAudit.ClassFile(CLASS, pool.build())));
+                PluginPermissionAudit.memberReferences(new PluginPermissionAudit.ClassFile(CLASS, pool.build())));
     }
 
     @Test
@@ -179,8 +177,7 @@ class PluginPermissionAuditTest {
                         "java/lang/ProcessBuilder",
                         "<init>"));
 
-        List<String> violations =
-                PluginPermissionAudit.audit(PLUGIN, classes, NO_PERMISSIONS, Map.of());
+        List<String> violations = PluginPermissionAudit.audit(PLUGIN, classes, NO_PERMISSIONS, Map.of());
 
         assertEquals(
                 List.of(
@@ -202,10 +199,7 @@ class PluginPermissionAuditTest {
     @Test
     void reportsBothDirectionsOfAReadWriteMemberInRuleOrder() {
         List<String> violations = PluginPermissionAudit.audit(
-                PLUGIN,
-                List.of(classFile(CLASS, "java/io/RandomAccessFile", "<init>")),
-                NO_PERMISSIONS,
-                Map.of());
+                PLUGIN, List.of(classFile(CLASS, "java/io/RandomAccessFile", "<init>")), NO_PERMISSIONS, Map.of());
 
         assertEquals(
                 List.of(
@@ -249,9 +243,7 @@ class PluginPermissionAuditTest {
         // Constant-pool entries are not deduplicated: the gate reports what the class contains.
         List<String> violations = PluginPermissionAudit.audit(
                 PLUGIN,
-                List.of(
-                        classFile(CLASS, "java/net/URL", "openStream"),
-                        classFile(CLASS, "java/net/URL", "openStream")),
+                List.of(classFile(CLASS, "java/net/URL", "openStream"), classFile(CLASS, "java/net/URL", "openStream")),
                 NO_PERMISSIONS,
                 Map.of());
 
@@ -270,7 +262,9 @@ class PluginPermissionAuditTest {
                 () -> PluginPermissionAudit.audit(
                         PLUGIN,
                         List.of(
-                                classFile("plugins/selection-brush/build/classes/java/main/A.class", "java/net/URL",
+                                classFile(
+                                        "plugins/selection-brush/build/classes/java/main/A.class",
+                                        "java/net/URL",
                                         "openStream"),
                                 unparseable),
                         NO_PERMISSIONS,
@@ -285,7 +279,8 @@ class PluginPermissionAuditTest {
 
     @Test
     void rejectsBadMagic() {
-        byte[] bytes = new ClassFixture().member("java/net/URL", "openStream", "()V").build();
+        byte[] bytes =
+                new ClassFixture().member("java/net/URL", "openStream", "()V").build();
         bytes[0] = 0;
 
         assertAbortMessage(bytes, "not a valid class file header");
@@ -379,9 +374,7 @@ class PluginPermissionAuditTest {
     void collapsesDuplicateDeclarations() {
         String manifest = "{\"permissions\": [{\"id\": \"turboism.file.read\"}, {\"id\": \"turboism.file.read\"}]}";
 
-        assertEquals(
-                List.of("turboism.file.read"),
-                List.copyOf(PluginPermissionAudit.declaredPermissionIds(manifest)));
+        assertEquals(List.of("turboism.file.read"), List.copyOf(PluginPermissionAudit.declaredPermissionIds(manifest)));
     }
 
     private static void assertAbortMessage(byte[] bytes, String reason) {
@@ -396,7 +389,8 @@ class PluginPermissionAuditTest {
 
     private static PluginPermissionAudit.ClassFile classFile(String relativePath, String owner, String name) {
         return new PluginPermissionAudit.ClassFile(
-                relativePath, new ClassFixture().member(owner, name, "(Ljava/io/File;)V").build());
+                relativePath,
+                new ClassFixture().member(owner, name, "(Ljava/io/File;)V").build());
     }
 
     private static byte[] raw(byte[] poolBytes, int poolCount) {

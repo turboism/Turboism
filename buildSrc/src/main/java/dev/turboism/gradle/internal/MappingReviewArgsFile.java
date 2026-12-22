@@ -1,7 +1,5 @@
 package dev.turboism.gradle.internal;
 
-import org.gradle.api.GradleException;
-
 import java.io.ByteArrayOutputStream;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
@@ -16,6 +14,7 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
+import org.gradle.api.GradleException;
 
 /** Internal build-logic helper for securely consuming the mapping-review argv file. */
 public final class MappingReviewArgsFile {
@@ -25,8 +24,7 @@ public final class MappingReviewArgsFile {
     private static final int MAX_DECODED_ARGUMENT_BYTES = 64 * 1024;
     private static final int READ_BUFFER_BYTES = 8192;
 
-    private MappingReviewArgsFile() {
-    }
+    private MappingReviewArgsFile() {}
 
     public static List<String> readAndDelete(Path path) {
         Object ownedKey = null;
@@ -44,7 +42,8 @@ public final class MappingReviewArgsFile {
             }
             Object beforeKey = before.fileKey();
             if (beforeKey == null) {
-                throw new GradleException("Mapping review argument file identity is unavailable; refusing unsafe read and cleanup.");
+                throw new GradleException(
+                        "Mapping review argument file identity is unavailable; refusing unsafe read and cleanup.");
             }
             if (before.size() > MAX_FILE_BYTES) {
                 throw new GradleException("Mapping review argument file exceeds the byte limit.");
@@ -57,7 +56,9 @@ public final class MappingReviewArgsFile {
                     throw new GradleException("Mapping review argument file identity changed while opening.");
                 }
                 BasicFileAttributes openedPath = attributes(path);
-                if (!openedPath.isRegularFile() || !beforeKey.equals(openedPath.fileKey()) || openedPath.size() != openedSize) {
+                if (!openedPath.isRegularFile()
+                        || !beforeKey.equals(openedPath.fileKey())
+                        || openedPath.size() != openedSize) {
                     throw new GradleException("Mapping review argument file identity changed while opening.");
                 }
                 ownedKey = beforeKey;
@@ -79,8 +80,11 @@ public final class MappingReviewArgsFile {
                     output.write(buffer.array(), 0, read);
                 }
                 BasicFileAttributes after = attributes(path);
-                if (!after.isRegularFile() || !beforeKey.equals(after.fileKey()) || after.size() != openedSize
-                    || channel.size() != openedSize || total != openedSize) {
+                if (!after.isRegularFile()
+                        || !beforeKey.equals(after.fileKey())
+                        || after.size() != openedSize
+                        || channel.size() != openedSize
+                        || total != openedSize) {
                     throw new GradleException("Mapping review argument file changed during bounded read.");
                 }
                 bytes = output.toByteArray();
@@ -105,9 +109,8 @@ public final class MappingReviewArgsFile {
                     }
                 }
             } catch (Exception ignored) {
-                GradleException cleanupFailure = new GradleException(
-                    "Mapping review argument file cleanup failed without path disclosure."
-                );
+                GradleException cleanupFailure =
+                        new GradleException("Mapping review argument file cleanup failed without path disclosure.");
                 if (primaryFailure != null) {
                     primaryFailure.addSuppressed(cleanupFailure);
                 } else {
@@ -137,7 +140,8 @@ public final class MappingReviewArgsFile {
         for (int index = 0; index < lineCount; index++) {
             String encoded = split[index];
             if (encoded.getBytes(StandardCharsets.US_ASCII).length > MAX_ENCODED_LINE_BYTES) {
-                throw new GradleException("Mapping review argument at line " + (index + 1) + " exceeds the encoded line limit.");
+                throw new GradleException(
+                        "Mapping review argument at line " + (index + 1) + " exceeds the encoded line limit.");
             }
             byte[] decoded;
             try {
@@ -149,14 +153,16 @@ public final class MappingReviewArgsFile {
                 throw new GradleException("Non-canonical Base64 mapping review argument at line " + (index + 1));
             }
             if (decoded.length > MAX_DECODED_ARGUMENT_BYTES) {
-                throw new GradleException("Mapping review argument at line " + (index + 1) + " exceeds the decoded byte limit.");
+                throw new GradleException(
+                        "Mapping review argument at line " + (index + 1) + " exceeds the decoded byte limit.");
             }
             try {
-                decodedArgs.add(StandardCharsets.UTF_8.newDecoder()
-                    .onMalformedInput(CodingErrorAction.REPORT)
-                    .onUnmappableCharacter(CodingErrorAction.REPORT)
-                    .decode(ByteBuffer.wrap(decoded))
-                    .toString());
+                decodedArgs.add(StandardCharsets.UTF_8
+                        .newDecoder()
+                        .onMalformedInput(CodingErrorAction.REPORT)
+                        .onUnmappableCharacter(CodingErrorAction.REPORT)
+                        .decode(ByteBuffer.wrap(decoded))
+                        .toString());
             } catch (CharacterCodingException exception) {
                 throw new GradleException("Invalid UTF-8 mapping review argument at line " + (index + 1), exception);
             }
@@ -177,6 +183,9 @@ public final class MappingReviewArgsFile {
     }
 
     private static boolean sameOwnedFile(BasicFileAttributes attributes, Object key, long size) {
-        return attributes != null && attributes.isRegularFile() && key.equals(attributes.fileKey()) && attributes.size() == size;
+        return attributes != null
+                && attributes.isRegularFile()
+                && key.equals(attributes.fileKey())
+                && attributes.size() == size;
     }
 }

@@ -1,7 +1,5 @@
 {
   "format": "turboism.host-table/v2",
   "schemaVersion": 99,
-  "default": [
-    "com/example/A"
-  ]
+  "default": [ "com/example/A" ]
 }

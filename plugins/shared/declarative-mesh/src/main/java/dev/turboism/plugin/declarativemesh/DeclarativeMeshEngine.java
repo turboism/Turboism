@@ -60,8 +60,8 @@ public final class DeclarativeMeshEngine {
         Objects.requireNonNull(texture, "texture");
         Objects.requireNonNull(recipe, "recipe");
 
-        final int padding = Math.max(
-                MIN_SOLVE_PADDING_PX, (int) Math.ceil(recipe.outerMarginPx()) + MARGIN_PADDING_SLACK_PX);
+        final int padding =
+                Math.max(MIN_SOLVE_PADDING_PX, (int) Math.ceil(recipe.outerMarginPx()) + MARGIN_PADDING_SLACK_PX);
         final CroppedAlphaContext context =
                 CoordinateFrames.extract(existing, texture, recipe.alphaThreshold(), padding);
         return solveCropped(context, recipe);
@@ -78,12 +78,13 @@ public final class DeclarativeMeshEngine {
         Objects.requireNonNull(context, "context");
         Objects.requireNonNull(recipe, "recipe");
 
-        final PolarRadialSolver.PixelMesh rawMesh = switch (recipe.topology()) {
-            case CONCENTRIC_RADIAL -> PolarRadialSolver.solve(context, recipe);
-            case MEDIAL_AXIS_STRIP -> MedialAxisStripSolver.solve(context, recipe);
-            case CONTOUR_OFFSET_GRID -> ContourOffsetGridSolver.solve(context, recipe);
-            case FEATURE_ANCHORED_PATCH -> FeatureAnchoredPatchSolver.solve(context, recipe);
-        };
+        final PolarRadialSolver.PixelMesh rawMesh =
+                switch (recipe.topology()) {
+                    case CONCENTRIC_RADIAL -> PolarRadialSolver.solve(context, recipe);
+                    case MEDIAL_AXIS_STRIP -> MedialAxisStripSolver.solve(context, recipe);
+                    case CONTOUR_OFFSET_GRID -> ContourOffsetGridSolver.solve(context, recipe);
+                    case FEATURE_ANCHORED_PATCH -> FeatureAnchoredPatchSolver.solve(context, recipe);
+                };
 
         final PrunedMesh pruned = pruneOrphansAndDegenerates(rawMesh.cropLocalVertices(), rawMesh.triangleIndices());
         final ArtMeshGeometry geometry = context.frames().toArtMeshGeometry(pruned.vertices(), pruned.indices());
@@ -107,8 +108,7 @@ public final class DeclarativeMeshEngine {
             final TexturePixels texture,
             final double outerMarginPx,
             final int alphaThreshold) {
-        final int padding = Math.max(
-                MIN_SOLVE_PADDING_PX, (int) Math.ceil(outerMarginPx) + MARGIN_PADDING_SLACK_PX);
+        final int padding = Math.max(MIN_SOLVE_PADDING_PX, (int) Math.ceil(outerMarginPx) + MARGIN_PADDING_SLACK_PX);
         final CroppedAlphaContext context = CoordinateFrames.extract(existing, texture, alphaThreshold, padding);
         final SilhouetteAnalyzer.SilhouetteSummary summary = SilhouetteAnalyzer.analyze(context);
         final DeclarativeMeshRecipe base = summary.recommendedRecipe();

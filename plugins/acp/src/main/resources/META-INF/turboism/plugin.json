@@ -5,96 +5,75 @@
   "name": "Turboism ACP",
   "version": "0.68.30",
   "description": "ACP v1 Agent and Settings windows that connect a user-installed ACP-compatible agent to the authenticated Turboism MCP server.",
-  "entrypoints": [
-    "dev.turboism.plugin.acp.TurboismAcpPlugin"
-  ],
+  "entrypoints": [ "dev.turboism.plugin.acp.TurboismAcpPlugin" ],
   "turboismApi": "[0.70.17,)",
-  "authors": [
-    { "name": "Turboism Contributors" }
-  ],
+  "authors": [ {
+    "name": "Turboism Contributors"
+  } ],
   "license": "Project License",
   "website": "https://turboism.dev",
-  "resources": ["icons/", "extensions/"],
+  "resources": [ "icons/", "extensions/" ],
   "i18n": {
     "baseName": "META-INF/turboism/i18n/messages",
-    "locales": ["en", "ja", "ko", "zh-Hans", "zh-Hant"]
+    "locales": [ "en", "ja", "ko", "zh-Hans", "zh-Hant" ]
   },
-  "dependencies": [
-    {
-      "id": "dev.turboism.plugin.mcp",
-      "version": "[0.1.0,1.0.0)",
-      "type": "required",
-      "ordering": "after",
-      "reason": "Requires the authenticated Turboism MCP endpoint before creating an ACP session."
-    }
-  ],
-  "permissions": [
-    {
-      "id": "turboism.action.register",
-      "scope": "application",
-      "reason": "Registers the action that opens the Agent window."
-    },
-    {
-      "id": "turboism.ui.toolbar.main.contribute",
-      "scope": "application",
-      "reason": "Adds the Agent button immediately beside the Turboism Home toolbar entry."
-    },
-    {
-      "id": "turboism.config.plugin.read",
-      "scope": "application",
-      "reason": "Restores the selected agent, optional custom command, active durable session identifier, target SDK preference, user-authored initial instructions, and onboarding guide state."
-    },
-    {
-      "id": "turboism.config.plugin.write",
-      "scope": "application",
-      "reason": "Persists the selected agent, optional custom command, session state, target SDK preference, user-authored initial instructions, and onboarding guide completion; agent credentials and MCP authorization are never stored."
-    },
-    {
-      "id": "turboism.file.read",
-      "scope": "application",
-      "reason": "Detects agent executables and reads user-selected attachments and local image references for the conversation."
-    },
-    {
-      "id": "turboism.file.write",
-      "scope": "application",
-      "reason": "Stores harness-scoped local session indexes and native Pi session files, and creates temporary native MCP configuration and extension files."
-    },
-    {
-      "id": "turboism.process.run",
-      "scope": "application",
-      "reason": "Starts and supervises the user-selected ACP agent executable as a subprocess, and opens explicitly requested agent sign-in terminals."
-    },
-    {
-      "id": "turboism.mcp.connection.read",
-      "scope": "application",
-      "reason": "Reads the current authenticated loopback MCP endpoint and its credential-free stdio launch descriptor through the runtime's non-persistent connection boundary."
-    },
-    {
-      "id": "turboism.event.subscribe",
-      "scope": "application",
-      "reason": "Subscribes to active project and document lifecycle events to keep the Agent window target project label current."
-    },
-    {
-      "id": "turboism.cubism.project.read",
-      "scope": "application",
-      "reason": "Reads the active Cubism project and document name to display the target project at the top of the Agent window."
-    },
-    {
-      "id": "turboism.cubism.model.read",
-      "scope": "application",
-      "reason": "Reads the active Cubism model's Target SDK version and host-supported target versions to keep the ACP Target SDK selector synced with Cubism Editor in real time."
-    },
-    {
-      "id": "turboism.cubism.model.write",
-      "scope": "application",
-      "reason": "Updates the active Cubism model's Target SDK version and refreshes the Editor toolbar when the user changes the Target SDK selector in the ACP composer."
-    }
-  ],
-  "capabilities": [
-    "automation.agent.acp",
-    "mcp.client",
-    "ui.window"
-  ],
+  "dependencies": [ {
+    "id": "dev.turboism.plugin.mcp",
+    "version": "[0.1.0,1.0.0)",
+    "type": "required",
+    "ordering": "after",
+    "reason": "Requires the authenticated Turboism MCP endpoint before creating an ACP session."
+  } ],
+  "permissions": [ {
+    "id": "turboism.action.register",
+    "scope": "application",
+    "reason": "Registers the action that opens the Agent window."
+  }, {
+    "id": "turboism.ui.toolbar.main.contribute",
+    "scope": "application",
+    "reason": "Adds the Agent button immediately beside the Turboism Home toolbar entry."
+  }, {
+    "id": "turboism.config.plugin.read",
+    "scope": "application",
+    "reason": "Restores the selected agent, optional custom command, active durable session identifier, target SDK preference, user-authored initial instructions, and onboarding guide state."
+  }, {
+    "id": "turboism.config.plugin.write",
+    "scope": "application",
+    "reason": "Persists the selected agent, optional custom command, session state, target SDK preference, user-authored initial instructions, and onboarding guide completion; agent credentials and MCP authorization are never stored."
+  }, {
+    "id": "turboism.file.read",
+    "scope": "application",
+    "reason": "Detects agent executables and reads user-selected attachments and local image references for the conversation."
+  }, {
+    "id": "turboism.file.write",
+    "scope": "application",
+    "reason": "Stores harness-scoped local session indexes and native Pi session files, and creates temporary native MCP configuration and extension files."
+  }, {
+    "id": "turboism.process.run",
+    "scope": "application",
+    "reason": "Starts and supervises the user-selected ACP agent executable as a subprocess, and opens explicitly requested agent sign-in terminals."
+  }, {
+    "id": "turboism.mcp.connection.read",
+    "scope": "application",
+    "reason": "Reads the current authenticated loopback MCP endpoint and its credential-free stdio launch descriptor through the runtime's non-persistent connection boundary."
+  }, {
+    "id": "turboism.event.subscribe",
+    "scope": "application",
+    "reason": "Subscribes to active project and document lifecycle events to keep the Agent window target project label current."
+  }, {
+    "id": "turboism.cubism.project.read",
+    "scope": "application",
+    "reason": "Reads the active Cubism project and document name to display the target project at the top of the Agent window."
+  }, {
+    "id": "turboism.cubism.model.read",
+    "scope": "application",
+    "reason": "Reads the active Cubism model's Target SDK version and host-supported target versions to keep the ACP Target SDK selector synced with Cubism Editor in real time."
+  }, {
+    "id": "turboism.cubism.model.write",
+    "scope": "application",
+    "reason": "Updates the active Cubism model's Target SDK version and refreshes the Editor toolbar when the user changes the Target SDK selector in the ACP composer."
+  } ],
+  "capabilities": [ "automation.agent.acp", "mcp.client", "ui.window" ],
   "environment": {
     "requiresCubism": true,
     "ui": "swing"
@@ -102,10 +81,6 @@
   "lifecycle": {
     "hotReload": true
   },
-  "tags": [
-    "automation",
-    "acp",
-    "agent"
-  ],
+  "tags": [ "automation", "acp", "agent" ],
   "category": "integration"
 }

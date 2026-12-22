@@ -1,52 +1,10 @@
 {
   "format": "turboism.host-table/v2",
   "schemaVersion": 2,
-  "default": [
-    "com/live2d/cubism/view/context/K",
-    "com/live2d/cubism/view/context/actionManager/be",
-    "com/live2d/cubism/view/context/actionManager/N",
-    "com/live2d/cubism/doc/modeling/ui/guide/CGuide_Modeling",
-    "com/live2d/cubism/doc/modeling/ui/guide/CGuide_Modeling$GuideType",
-    "com/live2d/cubism/doc/modeling/ui/guide/CGuidesSetting",
-    "com/live2d/type/CGuideGuid",
-    "com/live2d/cubism/doc/model/CModelSource",
-    "com/live2d/cubism/view/context/CEViewContext_ModelingView",
-    "com/live2d/graphics/CImageCanvas",
-    "com/live2d/graphics3d/a/d",
-    "com/live2d/cubism/view/context/CEViewContext",
-    "com/live2d/cubism/doc/modeling/ui/guide/a"
-  ],
+  "default": [ "com/live2d/cubism/view/context/K", "com/live2d/cubism/view/context/actionManager/be", "com/live2d/cubism/view/context/actionManager/N", "com/live2d/cubism/doc/modeling/ui/guide/CGuide_Modeling", "com/live2d/cubism/doc/modeling/ui/guide/CGuide_Modeling$GuideType", "com/live2d/cubism/doc/modeling/ui/guide/CGuidesSetting", "com/live2d/type/CGuideGuid", "com/live2d/cubism/doc/model/CModelSource", "com/live2d/cubism/view/context/CEViewContext_ModelingView", "com/live2d/graphics/CImageCanvas", "com/live2d/graphics3d/a/d", "com/live2d/cubism/view/context/CEViewContext", "com/live2d/cubism/doc/modeling/ui/guide/a" ],
   "overrides": {
-    "5.0.00..5.0.06": [
-      "com/live2d/cubism/view/context/J",
-      "com/live2d/cubism/view/context/actionManager/bd",
-      "com/live2d/cubism/view/context/actionManager/N",
-      "com/live2d/cubism/doc/modeling/ui/guide/CGuide_Modeling",
-      "com/live2d/cubism/doc/modeling/ui/guide/CGuide_Modeling$GuideType",
-      "com/live2d/cubism/doc/modeling/ui/guide/CGuidesSetting",
-      "com/live2d/type/CGuideGuid",
-      "com/live2d/cubism/doc/model/CModelSource",
-      "com/live2d/cubism/view/context/CEViewContext_ModelingView",
-      "com/live2d/graphics/CImageCanvas",
-      "com/live2d/graphics3d/a/d",
-      "com/live2d/cubism/view/context/CEViewContext",
-      "com/live2d/cubism/doc/modeling/ui/guide/a"
-    ],
-    "5.1.00..5.1.03": [
-      "com/live2d/cubism/view/context/K",
-      "com/live2d/cubism/view/context/actionManager/bd",
-      "com/live2d/cubism/view/context/actionManager/N",
-      "com/live2d/cubism/doc/modeling/ui/guide/CGuide_Modeling",
-      "com/live2d/cubism/doc/modeling/ui/guide/CGuide_Modeling$GuideType",
-      "com/live2d/cubism/doc/modeling/ui/guide/CGuidesSetting",
-      "com/live2d/type/CGuideGuid",
-      "com/live2d/cubism/doc/model/CModelSource",
-      "com/live2d/cubism/view/context/CEViewContext_ModelingView",
-      "com/live2d/graphics/CImageCanvas",
-      "com/live2d/graphics3d/a/d",
-      "com/live2d/cubism/view/context/CEViewContext",
-      "com/live2d/cubism/doc/modeling/ui/guide/a"
-    ]
+    "5.0.00..5.0.06": [ "com/live2d/cubism/view/context/J", "com/live2d/cubism/view/context/actionManager/bd", "com/live2d/cubism/view/context/actionManager/N", "com/live2d/cubism/doc/modeling/ui/guide/CGuide_Modeling", "com/live2d/cubism/doc/modeling/ui/guide/CGuide_Modeling$GuideType", "com/live2d/cubism/doc/modeling/ui/guide/CGuidesSetting", "com/live2d/type/CGuideGuid", "com/live2d/cubism/doc/model/CModelSource", "com/live2d/cubism/view/context/CEViewContext_ModelingView", "com/live2d/graphics/CImageCanvas", "com/live2d/graphics3d/a/d", "com/live2d/cubism/view/context/CEViewContext", "com/live2d/cubism/doc/modeling/ui/guide/a" ],
+    "5.1.00..5.1.03": [ "com/live2d/cubism/view/context/K", "com/live2d/cubism/view/context/actionManager/bd", "com/live2d/cubism/view/context/actionManager/N", "com/live2d/cubism/doc/modeling/ui/guide/CGuide_Modeling", "com/live2d/cubism/doc/modeling/ui/guide/CGuide_Modeling$GuideType", "com/live2d/cubism/doc/modeling/ui/guide/CGuidesSetting", "com/live2d/type/CGuideGuid", "com/live2d/cubism/doc/model/CModelSource", "com/live2d/cubism/view/context/CEViewContext_ModelingView", "com/live2d/graphics/CImageCanvas", "com/live2d/graphics3d/a/d", "com/live2d/cubism/view/context/CEViewContext", "com/live2d/cubism/doc/modeling/ui/guide/a" ]
   },
   "values": {
     "default": {

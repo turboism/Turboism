@@ -6,6 +6,7 @@ plugins {
 }
 
 val resolvedWorktreeId = rootProject.extra["turboismResolvedWorktreeId"] as String
+
 layout.buildDirectory.set(
     file("${rootProject.layout.buildDirectory.get()}/worktree/$resolvedWorktreeId/${project.name}")
 )
@@ -20,19 +21,41 @@ extensions.configure<JavaPluginExtension> {
 
 val libs = rootProject.extensions.getByType<VersionCatalogsExtension>().named("libs")
 
+val ktfmtVersion = libs.findVersion("ktfmt").get().requiredVersion
+val jacksonVersion = libs.findVersion("jackson").get().requiredVersion
+
 extensions.configure<com.diffplug.gradle.spotless.SpotlessExtension> {
     java {
         target("src/**/*.java")
         palantirJavaFormat(libs.findVersion("palantirJavaFormat").get().requiredVersion)
+        removeUnusedImports()
+    }
+    kotlin {
+        target("src/**/*.kt")
+        ktfmt(ktfmtVersion).kotlinlangStyle()
+    }
+    kotlinGradle {
+        target("*.gradle.kts")
+        ktfmt(ktfmtVersion).kotlinlangStyle()
+    }
+    json {
+        target("src/**/*.json")
+        targetExclude(
+            "src/**/fixtures/schema/**/invalid/*.json",
+            "src/**/target-classes/test-duplicate-version.json",
+            "src/**/META-INF/turboism/cubism-versions.json",
+        )
+        jackson().version(jacksonVersion)
     }
 }
 
-val errorprone = configurations.create("errorprone") {
-    isVisible = false
-    isCanBeConsumed = false
-    isCanBeResolved = true
-    description = "Error Prone javac plugin artifacts"
-}
+val errorprone =
+    configurations.create("errorprone") {
+        isVisible = false
+        isCanBeConsumed = false
+        isCanBeResolved = true
+        description = "Error Prone javac plugin artifacts"
+    }
 
 dependencies {
     add("errorprone", libs.findLibrary("errorprone-core").get())
@@ -45,33 +68,46 @@ tasks.withType<JavaCompile>().configureEach {
     // code for the CLI lanes, so it gets the same static analysis as main.
     if (name == "compileJava" || name == "compileToolingJava") {
         options.isFork = true
-        options.forkOptions.jvmArgs = options.forkOptions.jvmArgs.orEmpty() + listOf(
-            "--add-exports", "jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED",
-            "--add-exports", "jdk.compiler/com.sun.tools.javac.file=ALL-UNNAMED",
-            "--add-exports", "jdk.compiler/com.sun.tools.javac.main=ALL-UNNAMED",
-            "--add-exports", "jdk.compiler/com.sun.tools.javac.model=ALL-UNNAMED",
-            "--add-exports", "jdk.compiler/com.sun.tools.javac.parser=ALL-UNNAMED",
-            "--add-exports", "jdk.compiler/com.sun.tools.javac.processing=ALL-UNNAMED",
-            "--add-exports", "jdk.compiler/com.sun.tools.javac.tree=ALL-UNNAMED",
-            "--add-exports", "jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED",
-            "--add-opens", "jdk.compiler/com.sun.tools.javac.code=ALL-UNNAMED",
-            "--add-opens", "jdk.compiler/com.sun.tools.javac.comp=ALL-UNNAMED"
-        )
-        options.annotationProcessorPath =
-            (options.annotationProcessorPath ?: files()) + errorprone
-        options.compilerArgs = options.compilerArgs.orEmpty() + listOf(
-            "-XDcompilePolicy=simple",
-            "--should-stop=ifError=FLOW",
-            "-Xplugin:ErrorProne " +
-                "-XepDisableAllChecks " +
-                "-Xep:EqualsHashCode:ERROR " +
-                "-Xep:ArrayEquals:ERROR " +
-                "-Xep:BoxedPrimitiveEquality:ERROR " +
-                "-Xep:ReferenceEquality:ERROR " +
-                "-Xep:CollectionIncompatibleType:ERROR " +
-                "-Xep:NarrowingCompoundAssignment:ERROR " +
-                "-Xep:IdentityBinaryExpression:ERROR"
-        )
+        options.forkOptions.jvmArgs =
+            options.forkOptions.jvmArgs.orEmpty() +
+                listOf(
+                    "--add-exports",
+                    "jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED",
+                    "--add-exports",
+                    "jdk.compiler/com.sun.tools.javac.file=ALL-UNNAMED",
+                    "--add-exports",
+                    "jdk.compiler/com.sun.tools.javac.main=ALL-UNNAMED",
+                    "--add-exports",
+                    "jdk.compiler/com.sun.tools.javac.model=ALL-UNNAMED",
+                    "--add-exports",
+                    "jdk.compiler/com.sun.tools.javac.parser=ALL-UNNAMED",
+                    "--add-exports",
+                    "jdk.compiler/com.sun.tools.javac.processing=ALL-UNNAMED",
+                    "--add-exports",
+                    "jdk.compiler/com.sun.tools.javac.tree=ALL-UNNAMED",
+                    "--add-exports",
+                    "jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED",
+                    "--add-opens",
+                    "jdk.compiler/com.sun.tools.javac.code=ALL-UNNAMED",
+                    "--add-opens",
+                    "jdk.compiler/com.sun.tools.javac.comp=ALL-UNNAMED",
+                )
+        options.annotationProcessorPath = (options.annotationProcessorPath ?: files()) + errorprone
+        options.compilerArgs =
+            options.compilerArgs.orEmpty() +
+                listOf(
+                    "-XDcompilePolicy=simple",
+                    "--should-stop=ifError=FLOW",
+                    "-Xplugin:ErrorProne " +
+                        "-XepDisableAllChecks " +
+                        "-Xep:EqualsHashCode:ERROR " +
+                        "-Xep:ArrayEquals:ERROR " +
+                        "-Xep:BoxedPrimitiveEquality:ERROR " +
+                        "-Xep:ReferenceEquality:ERROR " +
+                        "-Xep:CollectionIncompatibleType:ERROR " +
+                        "-Xep:NarrowingCompoundAssignment:ERROR " +
+                        "-Xep:IdentityBinaryExpression:ERROR",
+                )
     }
 }
 
@@ -89,8 +125,13 @@ tasks.named<Test>("test") {
 // environment that silently disables a suite, used to report success.
 val testSkipAllowlist = rootProject.file("gradle/test-skip-allowlist.txt")
 val testZeroExecutedAllowlist = rootProject.file("gradle/test-zero-executed-allowlist.txt")
+
 tasks.withType<Test>().configureEach {
-    dev.turboism.gradle.internal.TestExecutionGuard.apply(this, testSkipAllowlist, testZeroExecutedAllowlist)
+    dev.turboism.gradle.internal.TestExecutionGuard.apply(
+        this,
+        testSkipAllowlist,
+        testZeroExecutedAllowlist,
+    )
 }
 
 dependencies {

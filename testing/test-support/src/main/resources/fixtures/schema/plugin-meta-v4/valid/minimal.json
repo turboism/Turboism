@@ -5,49 +5,44 @@
   "name": "Sample Plugin",
   "version": "1.0.0",
   "description": "Sample schema v4 plugin metadata fixture with public event exports and imports.",
-  "entrypoints": [
-    "dev.turboism.plugin.sample.SamplePlugin"
-  ],
+  "entrypoints": [ "dev.turboism.plugin.sample.SamplePlugin" ],
   "turboismApi": "[0.67.0,1.0.0)",
-  "authors": [
-    { "name": "Turboism Contributors" }
-  ],
+  "authors": [ {
+    "name": "Turboism Contributors"
+  } ],
   "license": "MIT",
   "website": "https://turboism.dev",
-  "resources": [],
+  "resources": [ ],
   "i18n": {
     "baseName": "META-INF/turboism/i18n/messages",
-    "locales": []
+    "locales": [ ]
   },
-  "dependencies": [
-    { "id": "dev.turboism.plugin.provider", "version": "[1.0.0,2.0.0)", "type": "required", "ordering": "after" }
-  ],
-  "permissions": [],
-  "capabilities": [],
+  "dependencies": [ {
+    "id": "dev.turboism.plugin.provider",
+    "version": "[1.0.0,2.0.0)",
+    "type": "required",
+    "ordering": "after"
+  } ],
+  "permissions": [ ],
+  "capabilities": [ ],
   "environment": {
     "requiresCubism": false,
     "ui": "none"
   },
   "category": "workflow",
-  "tags": [
-    "batch-edit"
-  ],
-  "eventExports": [
-    {
-      "id": "sample.ready",
-      "contractVersion": "1.0.0",
-      "eventType": "dev.turboism.plugin.sample.SampleReadyEvent"
-    }
-  ],
-  "eventImports": [
-    {
-      "provider": "dev.turboism.plugin.provider",
-      "eventId": "provider.ready",
-      "contractVersion": "[1.0.0,2.0.0)",
-      "eventType": "dev.turboism.plugin.provider.ProviderReadyEvent",
-      "required": false
-    }
-  ],
+  "tags": [ "batch-edit" ],
+  "eventExports": [ {
+    "id": "sample.ready",
+    "contractVersion": "1.0.0",
+    "eventType": "dev.turboism.plugin.sample.SampleReadyEvent"
+  } ],
+  "eventImports": [ {
+    "provider": "dev.turboism.plugin.provider",
+    "eventId": "provider.ready",
+    "contractVersion": "[1.0.0,2.0.0)",
+    "eventType": "dev.turboism.plugin.provider.ProviderReadyEvent",
+    "required": false
+  } ],
   "lifecycle": {
     "hotReload": true
   }

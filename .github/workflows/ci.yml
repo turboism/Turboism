@@ -76,7 +76,7 @@ jobs:
 
       - name: Run fast development gate on pull requests
         if: github.event_name == 'pull_request'
-        run: xvfb-run -a -s '-screen 0 1920x1080x24' ./gradlew --no-daemon :buildSrc:test devCheck --console=plain
+        run: xvfb-run -a -s '-screen 0 1920x1080x24' ./gradlew --no-daemon :buildSrc:test :buildSrc:spotlessCheck devCheck --console=plain
 
       - name: Run affected module tests on pull requests
         if: github.event_name == 'pull_request'
@@ -103,4 +103,4 @@ jobs:
         if: github.event_name == 'push'
         env:
           TURBOISM_TEST_GIFSICLE: /usr/bin/gifsicle
-        run: xvfb-run -a -s '-screen 0 1920x1080x24' ./gradlew --no-daemon :buildSrc:test devCheck checkCompletedCommit --console=plain
+        run: xvfb-run -a -s '-screen 0 1920x1080x24' ./gradlew --no-daemon :buildSrc:test :buildSrc:spotlessCheck devCheck checkCompletedCommit --console=plain

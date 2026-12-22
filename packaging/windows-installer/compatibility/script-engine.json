@@ -1,1 +1,5 @@
-{"format":"turboism.retired-script-engine","schemaVersion":1,"retired":true}
+{
+  "format": "turboism.retired-script-engine",
+  "schemaVersion": 1,
+  "retired": true
+}

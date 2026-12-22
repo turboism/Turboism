@@ -39,16 +39,20 @@ import dev.turboism.gradle.internal.GateManifest
  * resolves task names with tasks.named(), so every producer it names must already be registered.
  */
 apply(from = "gradle/verification/code-quality.gradle.kts")
+
 apply(from = "gradle/verification/tooling-contracts.gradle.kts")
+
 apply(from = "gradle/verification/plugin-contracts.gradle.kts")
+
 apply(from = "gradle/verification/cubism-contracts.gradle.kts")
+
 apply(from = "gradle/verification/host-validation.gradle.kts")
+
 apply(from = "gradle/verification/release-gates.gradle.kts")
 
 // :testing:integration-tests is excluded so the fast gate never waits for the packaged suites.
-val productionClasses = subprojects
-    .filterNot { it.path == ":testing:integration-tests" }
-    .map { "${it.path}:classes" }
+val productionClasses =
+    subprojects.filterNot { it.path == ":testing:integration-tests" }.map { "${it.path}:classes" }
 
 // Task-graph time is after every project is evaluated, so a provider can inspect subproject tasks
 // without forcing an evaluation order at configuration time.
@@ -57,7 +61,9 @@ val ordinaryTestTasks = provider {
 }
 
 val spotlessCheckTasks = provider {
-    subprojects.filter { it.tasks.findByName("spotlessCheck") != null }.map { "${it.path}:spotlessCheck" }
+    allprojects
+        .filter { it.tasks.findByName("spotlessCheck") != null }
+        .map { if (it == rootProject) ":spotlessCheck" else "${it.path}:spotlessCheck" }
 }
 
 /*
@@ -65,14 +71,17 @@ val spotlessCheckTasks = provider {
  * closed both ways: a member naming a token this map does not bind, and a bound token no member
  * names, both break the build instead of silently shrinking a gate.
  */
-val gateTokens: Map<String, Any> = mapOf(
-    "@all-module-classes" to productionClasses,
-    "@all-module-tests" to ordinaryTestTasks,
-    "@all-module-spotless" to spotlessCheckTasks,
-    // Registered on demand by TurboismPluginExtension.verifySubscriberCatalog; the live collection
-    // keeps devCheck wired without a hardcoded plugin list and matches nothing if it is not.
-    "@matching:checkGeneratedSubscriberCatalogs" to tasks.matching { it.name == "checkGeneratedSubscriberCatalogs" }
-)
+val gateTokens: Map<String, Any> =
+    mapOf(
+        "@all-module-classes" to productionClasses,
+        "@all-module-tests" to ordinaryTestTasks,
+        "@all-module-spotless" to spotlessCheckTasks,
+        // Registered on demand by TurboismPluginExtension.verifySubscriberCatalog; the live
+        // collection
+        // keeps devCheck wired without a hardcoded plugin list and matches nothing if it is not.
+        "@matching:checkGeneratedSubscriberCatalogs" to
+            tasks.matching { it.name == "checkGeneratedSubscriberCatalogs" },
+    )
 
 /*
  * The aggregate gates are declared in gradle/gates.txt and registered here, once, after every leaf

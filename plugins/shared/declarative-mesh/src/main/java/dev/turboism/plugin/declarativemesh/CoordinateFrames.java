@@ -99,9 +99,10 @@ public final class CoordinateFrames {
         final CropRect searchRect = computeMeshUvBounds(existing, uvToPixel, texW, texH);
         final boolean atlasSubRegion =
                 (double) searchRect.width() * searchRect.height() < ATLAS_SUBREGION_AREA_THRESHOLD * texW * texH;
-        final boolean[] uvCoverage = atlasSubRegion && existing.triangleIndices().size() >= TRIANGLE_STRIDE
-                ? rasterizeMeshUvCoverage(existing, uvToPixel, searchRect)
-                : null;
+        final boolean[] uvCoverage =
+                atlasSubRegion && existing.triangleIndices().size() >= TRIANGLE_STRIDE
+                        ? rasterizeMeshUvCoverage(existing, uvToPixel, searchRect)
+                        : null;
 
         final int[] argb = texture.argb();
         int minX = Integer.MAX_VALUE;
@@ -156,14 +157,7 @@ public final class CoordinateFrames {
         final UvToModelMapper uvToModel = UvToModelMapper.of(existing);
         final Affine2x3 pixelToModelAffine = Affine2x3.compose(uvToModel.affine(), pixelToUv);
         final CoordinateFrames frames = new CoordinateFrames(
-                texW,
-                texH,
-                cropRect,
-                tightRect,
-                uvToPixel,
-                pixelToUv,
-                uvToModel,
-                pixelToModelAffine.determinant());
+                texW, texH, cropRect, tightRect, uvToPixel, pixelToUv, uvToModel, pixelToModelAffine.determinant());
         return new CroppedAlphaContext(frames, cropArgb, alphaMask);
     }
 
@@ -222,9 +216,8 @@ public final class CoordinateFrames {
         final double clampedX = Math.max(0.0, Math.min(rasterWidth, rasterX));
         final double clampedY = Math.max(0.0, Math.min(rasterHeight, rasterY));
         final Point2 raw = rasterPixelToUv.map(clampedX, clampedY);
-        return new Point2(
-                (float) Math.max(UV_MIN, Math.min(UV_MAX, raw.x())),
-                (float) Math.max(UV_MIN, Math.min(UV_MAX, raw.y())));
+        return new Point2((float) Math.max(UV_MIN, Math.min(UV_MAX, raw.x())), (float)
+                Math.max(UV_MIN, Math.min(UV_MAX, raw.y())));
     }
 
     /** Projects a Level 4 texture UV coordinate to Cubism model/canvas position space. */
@@ -272,8 +265,8 @@ public final class CoordinateFrames {
             final Point2 pa = positions.get(indices.get(i));
             final Point2 pb = positions.get(indices.get(i + 1));
             final Point2 pc = positions.get(indices.get(i + 2));
-            signedAreaSum += (double) (pb.x() - pa.x()) * (pc.y() - pa.y())
-                    - (double) (pb.y() - pa.y()) * (pc.x() - pa.x());
+            signedAreaSum +=
+                    (double) (pb.x() - pa.x()) * (pc.y() - pa.y()) - (double) (pb.y() - pa.y()) * (pc.x() - pa.x());
         }
         if (signedAreaSum >= 0.0) {
             return List.copyOf(indices);
@@ -583,9 +576,8 @@ public final class CoordinateFrames {
                 final double w1 = ((c.y() - a.y()) * (u - c.x()) + (a.x() - c.x()) * (v - c.y())) / det;
                 final double w2 = 1.0 - w0 - w1;
                 if (w0 >= BARYCENTRIC_INSIDE_EPS && w1 >= BARYCENTRIC_INSIDE_EPS && w2 >= BARYCENTRIC_INSIDE_EPS) {
-                    return new Point2(
-                            (float) (w0 * pa.x() + w1 * pb.x() + w2 * pc.x()),
-                            (float) (w0 * pa.y() + w1 * pb.y() + w2 * pc.y()));
+                    return new Point2((float) (w0 * pa.x() + w1 * pb.x() + w2 * pc.x()), (float)
+                            (w0 * pa.y() + w1 * pb.y() + w2 * pc.y()));
                 }
             }
             return null;
@@ -636,9 +628,8 @@ public final class CoordinateFrames {
             final Point2 pa = positions.get(indices.get(bestTri));
             final Point2 pb = positions.get(indices.get(bestTri + 1));
             final Point2 pc = positions.get(indices.get(bestTri + 2));
-            return new Point2(
-                    (float) (w0 * pa.x() + w1 * pb.x() + w2 * pc.x()),
-                    (float) (w0 * pa.y() + w1 * pb.y() + w2 * pc.y()));
+            return new Point2((float) (w0 * pa.x() + w1 * pb.x() + w2 * pc.x()), (float)
+                    (w0 * pa.y() + w1 * pb.y() + w2 * pc.y()));
         }
 
         private boolean matchesOrientation(final double uvDet, final Point2 pa, final Point2 pb, final Point2 pc) {
@@ -656,12 +647,7 @@ public final class CoordinateFrames {
         }
 
         private static double pointToSegmentDistSq(
-                final double px,
-                final double py,
-                final double ax,
-                final double ay,
-                final double bx,
-                final double by) {
+                final double px, final double py, final double ax, final double ay, final double bx, final double by) {
             final double dx = bx - ax;
             final double dy = by - ay;
             final double lenSq = dx * dx + dy * dy;

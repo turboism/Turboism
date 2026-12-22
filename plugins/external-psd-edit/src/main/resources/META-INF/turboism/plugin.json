@@ -5,112 +5,81 @@
   "name": "External PSD Edit Plugin",
   "version": "0.68.4",
   "description": "ArtMesh context-menu entry that exports the complete raw PSD, opens it in a configured or system default application, and applies Cubism native explicit-target replacement on save.",
-  "entrypoints": [
-    "dev.turboism.plugin.externalpsdedit.ExternalPsdEditPlugin"
-  ],
+  "entrypoints": [ "dev.turboism.plugin.externalpsdedit.ExternalPsdEditPlugin" ],
   "turboismApi": "[0.67.2,)",
-  "authors": [
-    {
-      "name": "Turboism Contributors"
-    }
-  ],
+  "authors": [ {
+    "name": "Turboism Contributors"
+  } ],
   "license": "Project License",
   "website": "https://turboism.dev",
-  "resources": [],
+  "resources": [ ],
   "i18n": {
     "baseName": "META-INF/turboism/i18n/messages",
-    "locales": [
-      "en",
-      "ja",
-      "ko",
-      "zh-Hans",
-      "zh-Hant"
-    ]
+    "locales": [ "en", "ja", "ko", "zh-Hans", "zh-Hant" ]
   },
-  "dependencies": [],
-  "permissions": [
-    {
-      "id": "turboism.cubism.model.read",
-      "scope": "application",
-      "reason": "Read texture relations to resolve selected ArtMeshes to their current raw image and validate session bindings."
-    },
-    {
-      "id": "turboism.cubism.model.write",
-      "scope": "application",
-      "reason": "Apply Cubism native explicit-target raw-image replacement when a watched temporary PSD is saved."
-    },
-    {
-      "id": "turboism.cubism.model.observe",
-      "scope": "application",
-      "reason": "Receives model-close and editor-exit lifecycle callbacks that stop external edit sessions; undeclared, the lifecycle registry filters them out."
-    },
-    {
-      "id": "turboism.file.read",
-      "scope": "application",
-      "reason": "Read the runtime-issued temporary PSD revision for replacement."
-    },
-    {
-      "id": "turboism.file.write",
-      "scope": "application",
-      "reason": "Export the complete raw PSD to a runtime-owned temporary file."
-    },
-    {
-      "id": "turboism.process.run",
-      "scope": "application",
-      "reason": "Open the temporary PSD with the selected executable or the system default application."
-    },
-    {
-      "id": "turboism.ui.status.notify",
-      "scope": "application",
-      "reason": "Report session, import, and pause/failure status to the user."
-    },
-    {
-      "id": "turboism.ui.dialog.contribute",
-      "scope": "application",
-      "reason": "Confirm once before opening multiple temporary PSDs."
-    },
-    {
-      "id": "turboism.action.register",
-      "scope": "application",
-      "reason": "Register the external PSD edit action invoked from ArtMesh context menus."
-    },
-    {
-      "id": "turboism.ui.context-menu.contribute",
-      "scope": "application",
-      "reason": "Expose external PSD editing in ArtMesh-capable Editor context menus."
-    },
-    {
-      "id": "turboism.ui.context-source.read",
-      "scope": "application",
-      "reason": "Read the captured ArtMesh context-menu selection that triggers editing."
-    },
-    {
-      "id": "turboism.config.plugin.read",
-      "scope": "application",
-      "reason": "Read the saved external editor executable path."
-    },
-    {
-      "id": "turboism.config.plugin.write",
-      "scope": "application",
-      "reason": "Save the external editor executable path."
-    },
-    {
-      "id": "turboism.ui.settings.contribute",
-      "scope": "application",
-      "reason": "Show the external editor path and browse button in plugin settings."
-    },
-    {
-      "id": "turboism.ui.file-chooser.request",
-      "scope": "application",
-      "reason": "Let the user select an external editor executable."
-    }
-  ],
-  "capabilities": [
-    "cubism.psd.external-edit",
-    "ui.context-menu.contribute",
-    "ui.status.notify",
-    "ui.dialog.contribute"
-  ],
+  "dependencies": [ ],
+  "permissions": [ {
+    "id": "turboism.cubism.model.read",
+    "scope": "application",
+    "reason": "Read texture relations to resolve selected ArtMeshes to their current raw image and validate session bindings."
+  }, {
+    "id": "turboism.cubism.model.write",
+    "scope": "application",
+    "reason": "Apply Cubism native explicit-target raw-image replacement when a watched temporary PSD is saved."
+  }, {
+    "id": "turboism.cubism.model.observe",
+    "scope": "application",
+    "reason": "Receives model-close and editor-exit lifecycle callbacks that stop external edit sessions; undeclared, the lifecycle registry filters them out."
+  }, {
+    "id": "turboism.file.read",
+    "scope": "application",
+    "reason": "Read the runtime-issued temporary PSD revision for replacement."
+  }, {
+    "id": "turboism.file.write",
+    "scope": "application",
+    "reason": "Export the complete raw PSD to a runtime-owned temporary file."
+  }, {
+    "id": "turboism.process.run",
+    "scope": "application",
+    "reason": "Open the temporary PSD with the selected executable or the system default application."
+  }, {
+    "id": "turboism.ui.status.notify",
+    "scope": "application",
+    "reason": "Report session, import, and pause/failure status to the user."
+  }, {
+    "id": "turboism.ui.dialog.contribute",
+    "scope": "application",
+    "reason": "Confirm once before opening multiple temporary PSDs."
+  }, {
+    "id": "turboism.action.register",
+    "scope": "application",
+    "reason": "Register the external PSD edit action invoked from ArtMesh context menus."
+  }, {
+    "id": "turboism.ui.context-menu.contribute",
+    "scope": "application",
+    "reason": "Expose external PSD editing in ArtMesh-capable Editor context menus."
+  }, {
+    "id": "turboism.ui.context-source.read",
+    "scope": "application",
+    "reason": "Read the captured ArtMesh context-menu selection that triggers editing."
+  }, {
+    "id": "turboism.config.plugin.read",
+    "scope": "application",
+    "reason": "Read the saved external editor executable path."
+  }, {
+    "id": "turboism.config.plugin.write",
+    "scope": "application",
+    "reason": "Save the external editor executable path."
+  }, {
+    "id": "turboism.ui.settings.contribute",
+    "scope": "application",
+    "reason": "Show the external editor path and browse button in plugin settings."
+  }, {
+    "id": "turboism.ui.file-chooser.request",
+    "scope": "application",
+    "reason": "Let the user select an external editor executable."
+  } ],
+  "capabilities": [ "cubism.psd.external-edit", "ui.context-menu.contribute", "ui.status.notify", "ui.dialog.contribute" ],
   "environment": {
     "requiresCubism": true,
     "ui": "embedded"
@@ -118,10 +87,6 @@
   "lifecycle": {
     "hotReload": true
   },
-  "tags": [
-    "psd",
-    "texture",
-    "external-edit"
-  ],
+  "tags": [ "psd", "texture", "external-edit" ],
   "category": "modeling"
 }

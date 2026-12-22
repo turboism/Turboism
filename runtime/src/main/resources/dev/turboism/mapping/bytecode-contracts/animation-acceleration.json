@@ -12,7 +12,7 @@
       "scratchSlots": {
         "budget": 4,
         "safetyMargin": 2,
-        "names": ["list", "idx", "size", "child"]
+        "names": [ "list", "idx", "size", "child" ]
       }
     },
     "movieInfoSubframe": {
@@ -31,18 +31,7 @@
       "scratchSlots": {
         "budget": 10,
         "safetyMargin": 2,
-        "names": [
-          "scene",
-          "movie",
-          "frame",
-          "sec",
-          "sub",
-          "isNeg",
-          "tcHandle",
-          "padHandle",
-          "timeStr",
-          "frameStr"
-        ]
+        "names": [ "scene", "movie", "frame", "sec", "sub", "isNeg", "tcHandle", "padHandle", "timeStr", "frameStr" ]
       }
     },
     "headerRowEdit": {
@@ -52,7 +41,7 @@
       "scratchSlots": {
         "budget": 2,
         "safetyMargin": 2,
-        "names": ["primary", "secondary"]
+        "names": [ "primary", "secondary" ]
       }
     },
     "graphPaint": {
@@ -62,7 +51,7 @@
       "scratchSlots": {
         "budget": 3,
         "safetyMargin": 2,
-        "names": ["df", "doubleVal"]
+        "names": [ "df", "doubleVal" ]
       }
     },
     "drawCurve": {

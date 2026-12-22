@@ -1,7 +1,5 @@
 {
-  "default": [
-    "com/example/AdapterHost"
-  ],
+  "default": [ "com/example/AdapterHost" ],
   "values": {
     "default": {
       "hostName": "com/example/AdapterHost",

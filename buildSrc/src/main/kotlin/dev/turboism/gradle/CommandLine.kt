@@ -1,9 +1,9 @@
 package dev.turboism.gradle
 
 import dev.turboism.gradle.internal.CommandLineValueSource
+import java.io.File
 import org.gradle.api.Project
 import org.gradle.api.provider.Provider
-import java.io.File
 
 /**
  * One external command as a lazy, configuration-cache-compatible value.

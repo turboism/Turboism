@@ -274,10 +274,7 @@ public record DeclarativeMeshRecipe(
 
     /** Parameters for {@link TopologyPrimitive#MEDIAL_AXIS_STRIP}. */
     public record MedialAxisStripSpec(
-            int lengthSegments,
-            List<Double> crossRatios,
-            int smoothingPasses,
-            double endCapMarginPx) {
+            int lengthSegments, List<Double> crossRatios, int smoothingPasses, double endCapMarginPx) {
 
         /** Default segment count along the normalized skeleton arc length. */
         public static final int DEFAULT_LENGTH_SEGMENTS = 16;
@@ -313,8 +310,8 @@ public record DeclarativeMeshRecipe(
             }
             crossRatios = List.copyOf(Objects.requireNonNull(crossRatios, "cross_ratios"));
             if (crossRatios.size() < MIN_CROSS_COLUMNS || crossRatios.size() > MAX_CROSS_COLUMNS) {
-                throw new IllegalArgumentException(
-                        "cross_ratios must contain between " + MIN_CROSS_COLUMNS + " and " + MAX_CROSS_COLUMNS + " values");
+                throw new IllegalArgumentException("cross_ratios must contain between " + MIN_CROSS_COLUMNS + " and "
+                        + MAX_CROSS_COLUMNS + " values");
             }
             double prev = -Double.MAX_VALUE;
             for (final Double ratio : crossRatios) {
@@ -338,10 +335,7 @@ public record DeclarativeMeshRecipe(
         /** Returns balanced defaults for ribbons, belts, hair strands, and chains. */
         public static MedialAxisStripSpec defaults() {
             return new MedialAxisStripSpec(
-                    DEFAULT_LENGTH_SEGMENTS,
-                    DEFAULT_CROSS_RATIOS,
-                    DEFAULT_SMOOTHING_PASSES,
-                    DEFAULT_END_CAP_MARGIN_PX);
+                    DEFAULT_LENGTH_SEGMENTS, DEFAULT_CROSS_RATIOS, DEFAULT_SMOOTHING_PASSES, DEFAULT_END_CAP_MARGIN_PX);
         }
 
         /** Serializes this specification into a JSON-encodable map. */
@@ -484,12 +478,11 @@ public record DeclarativeMeshRecipe(
             for (final List<CropUvPoint> line : anchorPolylines) {
                 Objects.requireNonNull(line, "anchor_polyline");
                 if (line.size() < MIN_POLYLINE_POINTS || line.size() > MAX_POLYLINE_POINTS) {
-                    throw new IllegalArgumentException(
-                            "Each anchor polyline must contain between "
-                                    + MIN_POLYLINE_POINTS
-                                    + " and "
-                                    + MAX_POLYLINE_POINTS
-                                    + " points");
+                    throw new IllegalArgumentException("Each anchor polyline must contain between "
+                            + MIN_POLYLINE_POINTS
+                            + " and "
+                            + MAX_POLYLINE_POINTS
+                            + " points");
                 }
                 for (final CropUvPoint pt : line) {
                     Objects.requireNonNull(pt, "anchor_polyline point");
@@ -608,9 +601,12 @@ public record DeclarativeMeshRecipe(
                         "pivot", uvPoint,
                         "ring_ratios",
                                 Map.of(
-                                        "type", "array",
-                                        "maxItems", 12,
-                                        "items", Map.of("type", "number", "minimum", 0.02, "maximum", 0.98)),
+                                        "type",
+                                        "array",
+                                        "maxItems",
+                                        12,
+                                        "items",
+                                        Map.of("type", "number", "minimum", 0.02, "maximum", 0.98)),
                         "ray_samples",
                                 Map.of(
                                         "type", "integer",
@@ -631,10 +627,14 @@ public record DeclarativeMeshRecipe(
                                         "maximum", MedialAxisStripSpec.MAX_LENGTH_SEGMENTS),
                         "cross_ratios",
                                 Map.of(
-                                        "type", "array",
-                                        "minItems", 2,
-                                        "maxItems", 15,
-                                        "items", Map.of("type", "number", "minimum", -1.0, "maximum", 1.0)),
+                                        "type",
+                                        "array",
+                                        "minItems",
+                                        2,
+                                        "maxItems",
+                                        15,
+                                        "items",
+                                        Map.of("type", "number", "minimum", -1.0, "maximum", 1.0)),
                         "smoothing_passes", Map.of("type", "integer", "minimum", 0, "maximum", 16),
                         "end_cap_margin_px", Map.of("type", "number", "minimum", 0.0, "maximum", 24.0)),
                 List.of());
@@ -669,9 +669,12 @@ public record DeclarativeMeshRecipe(
         patchProps.put(
                 "anchor_polylines",
                 Map.of(
-                        "type", "array",
-                        "maxItems", 32,
-                        "items", Map.of("type", "array", "minItems", 2, "maxItems", 128, "items", uvPoint)));
+                        "type",
+                        "array",
+                        "maxItems",
+                        32,
+                        "items",
+                        Map.of("type", "array", "minItems", 2, "maxItems", 128, "items", uvPoint)));
         final Map<String, Object> patchSchema = strictObject(patchProps, List.of());
 
         final Map<String, Object> props = new LinkedHashMap<>();
@@ -694,8 +697,7 @@ public record DeclarativeMeshRecipe(
                 KEY_ALPHA_THRESHOLD,
                 Map.of("type", "integer", "minimum", MIN_ALPHA_THRESHOLD, "maximum", MAX_ALPHA_THRESHOLD));
         props.put(
-                KEY_MAX_VERTICES,
-                Map.of("type", "integer", "minimum", MIN_MAX_VERTICES, "maximum", MAX_MAX_VERTICES));
+                KEY_MAX_VERTICES, Map.of("type", "integer", "minimum", MIN_MAX_VERTICES, "maximum", MAX_MAX_VERTICES));
         props.put(KEY_CONCENTRIC_RADIAL, concentricSchema);
         props.put(KEY_MEDIAL_AXIS_STRIP, stripSchema);
         props.put(KEY_CONTOUR_OFFSET_GRID, contourSchema);
@@ -733,8 +735,7 @@ public record DeclarativeMeshRecipe(
                 map.get("angular_segments"), ConcentricRadialSpec.DEFAULT_ANGULAR_SEGMENTS, "angular_segments");
         final double flankTol = optionalDouble(
                 map.get("flank_tolerance_px"), ConcentricRadialSpec.DEFAULT_FLANK_TOLERANCE_PX, "flank_tolerance_px");
-        final boolean includeCenter =
-                optionalBoolean(map.get("include_center_vertex"), true, "include_center_vertex");
+        final boolean includeCenter = optionalBoolean(map.get("include_center_vertex"), true, "include_center_vertex");
         return new ConcentricRadialSpec(
                 pivot, rings, raySamples, prominence, minPeakSep, angularSegments, flankTol, includeCenter);
     }
@@ -744,8 +745,8 @@ public record DeclarativeMeshRecipe(
                 map,
                 Set.of("length_segments", "cross_ratios", "smoothing_passes", "end_cap_margin_px"),
                 KEY_MEDIAL_AXIS_STRIP);
-        final int lengthSegments = optionalInt(
-                map.get("length_segments"), MedialAxisStripSpec.DEFAULT_LENGTH_SEGMENTS, "length_segments");
+        final int lengthSegments =
+                optionalInt(map.get("length_segments"), MedialAxisStripSpec.DEFAULT_LENGTH_SEGMENTS, "length_segments");
         final List<Double> crossRatios = map.get("cross_ratios") == null
                 ? MedialAxisStripSpec.DEFAULT_CROSS_RATIOS
                 : parseDoubleList(map.get("cross_ratios"), "cross_ratios");
@@ -812,14 +813,14 @@ public record DeclarativeMeshRecipe(
                 final double uMax = requiredDouble(regionMap.get("u_max"), "u_max");
                 final double vMax = requiredDouble(regionMap.get("v_max"), "v_max");
                 final double multiplier = requiredDouble(regionMap.get("density_multiplier"), "density_multiplier");
-                final String shape = regionMap.get("shape") == null
-                        ? "box"
-                        : requiredString(regionMap.get("shape"), "shape");
-                final boolean elliptical = switch (shape) {
-                    case "box" -> false;
-                    case "ellipse" -> true;
-                    default -> throw new IllegalArgumentException("ROI shape must be 'box' or 'ellipse'");
-                };
+                final String shape =
+                        regionMap.get("shape") == null ? "box" : requiredString(regionMap.get("shape"), "shape");
+                final boolean elliptical =
+                        switch (shape) {
+                            case "box" -> false;
+                            case "ellipse" -> true;
+                            default -> throw new IllegalArgumentException("ROI shape must be 'box' or 'ellipse'");
+                        };
                 regions.add(new DensityRegion(uMin, vMin, uMax, vMax, multiplier, elliptical));
             }
         }
@@ -943,8 +944,7 @@ public record DeclarativeMeshRecipe(
         }
     }
 
-    private static Map<String, Object> strictObject(
-            final Map<String, Object> properties, final List<String> required) {
+    private static Map<String, Object> strictObject(final Map<String, Object> properties, final List<String> required) {
         final Map<String, Object> schema = new LinkedHashMap<>();
         schema.put("type", "object");
         schema.put("properties", Collections.unmodifiableMap(new LinkedHashMap<>(properties)));

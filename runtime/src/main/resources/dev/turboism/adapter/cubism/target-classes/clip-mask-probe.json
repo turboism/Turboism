@@ -1,23 +1,9 @@
 {
   "format": "turboism.host-table/v2",
   "schemaVersion": 2,
-  "default": [
-    "com/live2d/cubism/view/context/CEViewContext",
-    "com/live2d/graphics3d/component/GClipping",
-    "com/live2d/graphics3d/component/GGroupRenderer",
-    "com/live2d/graphics3d/component/GRemovableClipping",
-    "com/live2d/graphics3d/rendering/d",
-    "com/live2d/graphics3d/texture/GRenderTexture"
-  ],
+  "default": [ "com/live2d/cubism/view/context/CEViewContext", "com/live2d/graphics3d/component/GClipping", "com/live2d/graphics3d/component/GGroupRenderer", "com/live2d/graphics3d/component/GRemovableClipping", "com/live2d/graphics3d/rendering/d", "com/live2d/graphics3d/texture/GRenderTexture" ],
   "overrides": {
-    "5.3.00..5.3.05": [
-      "com/live2d/cubism/view/context/CEViewContext",
-      "com/live2d/graphics3d/component/GClipping",
-      "com/live2d/graphics3d/component/GGroupRenderer",
-      "com/live2d/graphics3d/component/GRemovableClipping",
-      "com/live2d/graphics3d/rendering/e",
-      "com/live2d/graphics3d/texture/GRenderTexture"
-    ]
+    "5.3.00..5.3.05": [ "com/live2d/cubism/view/context/CEViewContext", "com/live2d/graphics3d/component/GClipping", "com/live2d/graphics3d/component/GGroupRenderer", "com/live2d/graphics3d/component/GRemovableClipping", "com/live2d/graphics3d/rendering/e", "com/live2d/graphics3d/texture/GRenderTexture" ]
   },
   "values": {
     "default": {

@@ -73,7 +73,8 @@ final class FeatureAnchoredPatchSolver {
             return Math.max(MIN_LOCAL_SPACING_PX, baseInterior / multiplier);
         };
 
-        final List<List<Point2>> pixelPolylines = new ArrayList<>(spec.anchorPolylines().size());
+        final List<List<Point2>> pixelPolylines =
+                new ArrayList<>(spec.anchorPolylines().size());
         for (final List<CropUvPoint> line : spec.anchorPolylines()) {
             final List<Point2> pts = new ArrayList<>(line.size());
             for (final CropUvPoint pt : line) {
@@ -83,12 +84,7 @@ final class FeatureAnchoredPatchSolver {
         }
 
         return ContourOffsetGridSolver.solveWithField(
-                context,
-                baseGrid,
-                recipe.outerMarginPx(),
-                recipe.maxVertices(),
-                sizingField,
-                pixelPolylines);
+                context, baseGrid, recipe.outerMarginPx(), recipe.maxVertices(), sizingField, pixelPolylines);
     }
 
     private record PixelRegion(
