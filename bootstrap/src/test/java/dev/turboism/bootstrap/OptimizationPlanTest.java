@@ -360,6 +360,73 @@ class OptimizationPlanTest {
         }
     }
 
+    @Test
+    void heavyEditingAdmitsUploadElisionAndRefusesManuallyEnabledCollidingLegacyHooks() throws Exception {
+        try (var settings = new dev.turboism.config.OptimizationSettingsFileService(home)) {
+            dev.turboism.config.optimization.OptimizationPreset.HEAVY_EDITING.apply(settings);
+        }
+        final OptimizationPlan heavyPlan = plan();
+        assertTrue(heavyPlan.admitted(OptimizationCatalog.UPLOAD_ELISION));
+        assertTrue(heavyPlan.admitted(OptimizationCatalog.MODEL_OPEN_ACCELERATION));
+        assertTrue(heavyPlan.admitted(OptimizationCatalog.RUNTIME_EXPORT_ACCELERATION));
+        assertFalse(heavyPlan.admitted(OptimizationCatalog.UNIFORM_LOCATION_CACHE));
+        assertFalse(heavyPlan.admitted(OptimizationCatalog.TEXTURE_UPLOAD_PREPARATION));
+        assertFalse(heavyPlan.admitted(OptimizationCatalog.FLOAT_ARRAY_PARSE_CACHE));
+        assertFalse(heavyPlan.admitted(OptimizationCatalog.IMAGE_ARCHIVE_REUSE));
+
+        // Manually enabling colliding legacy hooks refuses them with <target>-enabled.
+        writeConfig(
+                Map.of(
+                        "textureUploadPreparation", true,
+                        "imageArchiveReuse", true,
+                        "floatArrayParseCache", true),
+                Map.of("modelOpenAcceleration", true, "runtimeExportAcceleration", true));
+        final OptimizationPlan bothAccelerators = plan();
+        assertTrue(bothAccelerators.admitted(OptimizationCatalog.MODEL_OPEN_ACCELERATION));
+        assertTrue(bothAccelerators.admitted(OptimizationCatalog.RUNTIME_EXPORT_ACCELERATION));
+        assertEquals(
+                "modelOpenAcceleration-enabled",
+                refusal(bothAccelerators, OptimizationCatalog.TEXTURE_UPLOAD_PREPARATION)
+                        .reasonCode());
+        assertEquals(
+                "modelOpenAcceleration-enabled",
+                refusal(bothAccelerators, OptimizationCatalog.IMAGE_ARCHIVE_REUSE)
+                        .reasonCode());
+        assertEquals(
+                "modelOpenAcceleration-enabled",
+                refusal(bothAccelerators, OptimizationCatalog.FLOAT_ARRAY_PARSE_CACHE)
+                        .reasonCode());
+
+        // Disabling modelOpenAcceleration alone admits textureUploadPreparation, while export still blocks
+        // archive/parse.
+        writeConfig(
+                Map.of(
+                        "textureUploadPreparation", true,
+                        "imageArchiveReuse", true,
+                        "floatArrayParseCache", true),
+                Map.of("modelOpenAcceleration", false, "runtimeExportAcceleration", true));
+        final OptimizationPlan exportOnly = plan();
+        assertTrue(exportOnly.admitted(OptimizationCatalog.TEXTURE_UPLOAD_PREPARATION));
+        assertEquals(
+                "runtimeExportAcceleration-enabled",
+                refusal(exportOnly, OptimizationCatalog.IMAGE_ARCHIVE_REUSE).reasonCode());
+        assertEquals(
+                "runtimeExportAcceleration-enabled",
+                refusal(exportOnly, OptimizationCatalog.FLOAT_ARRAY_PARSE_CACHE).reasonCode());
+
+        // Disabling both premain accelerators admits all three legacy hooks cleanly.
+        writeConfig(
+                Map.of(
+                        "textureUploadPreparation", true,
+                        "imageArchiveReuse", true,
+                        "floatArrayParseCache", true),
+                Map.of("modelOpenAcceleration", false, "runtimeExportAcceleration", false));
+        final OptimizationPlan legacyAllowed = plan();
+        assertTrue(legacyAllowed.admitted(OptimizationCatalog.TEXTURE_UPLOAD_PREPARATION));
+        assertTrue(legacyAllowed.admitted(OptimizationCatalog.IMAGE_ARCHIVE_REUSE));
+        assertTrue(legacyAllowed.admitted(OptimizationCatalog.FLOAT_ARRAY_PARSE_CACHE));
+    }
+
     /** The catalogue's relation list is what the plan reads; a hand-built row is not in it. */
     private static Optimization undeclaredEntry() {
         return new Optimization(

@@ -155,6 +155,123 @@ final class SceneHandlerCacheBridgeTest {
         }
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void storeFlushesPendingHandlerEntityBeforeCachingSecondSceneRoot() throws Exception {
+        try (HostFixture f = compileFixture()) {
+            try (SceneHandlerCacheBridge bridge = new SceneHandlerCacheBridge(f.loader)) {
+                bridge.install();
+                final Function<Object, Object> getFn =
+                        (Function<Object, Object>) System.getProperties().get(SceneHandlerCacheBridge.GET_PROPERTY);
+                final BiFunction<Object, Object, Object> putFn = (BiFunction<Object, Object, Object>)
+                        System.getProperties().get(SceneHandlerCacheBridge.PUT_PROPERTY);
+                final Consumer<Object> invalidateFn =
+                        (Consumer<Object>) System.getProperties().get(SceneHandlerCacheBridge.INVALIDATE_PROPERTY);
+
+                final Object sceneA = f.newEntity(false, null);
+                final Object sceneB = f.newEntity(false, null);
+                final Object mouseNode = f.newEntity(true, null);
+                final Object nestedParent = f.newEntity(false, mouseNode);
+                final List<Object> handlersA = List.of(f.newMouseHandler());
+                final List<Object> handlersB = List.of(f.newMouseHandler());
+
+                putFn.apply(sceneA, handlersA);
+                assertEquals(handlersA, getFn.apply(sceneA));
+
+                // Queue a handler-bearing entity mutation without reading the cache yet.
+                invalidateFn.accept(nestedParent);
+                assertEquals(0, f.scanCount(nestedParent));
+
+                // Storing another scene root must flush the pending entity, invalidate the cache,
+                // and skip caching sceneB while still returning its handler list.
+                assertSame(handlersB, putFn.apply(sceneB, handlersB));
+                assertEquals(1, f.scanCount(nestedParent));
+                assertNull(getFn.apply(sceneA));
+                assertNull(getFn.apply(sceneB));
+
+                final Map<String, Long> stats = bridge.snapshot();
+                assertEquals(1L, stats.get("invalidations"));
+                assertEquals(0L, stats.get("observerFailures"));
+            }
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void storeFlushesPendingNonHandlerEntityAndPreservesBothSceneRoots() throws Exception {
+        try (HostFixture f = compileFixture()) {
+            try (SceneHandlerCacheBridge bridge = new SceneHandlerCacheBridge(f.loader)) {
+                bridge.install();
+                final Function<Object, Object> getFn =
+                        (Function<Object, Object>) System.getProperties().get(SceneHandlerCacheBridge.GET_PROPERTY);
+                final BiFunction<Object, Object, Object> putFn = (BiFunction<Object, Object, Object>)
+                        System.getProperties().get(SceneHandlerCacheBridge.PUT_PROPERTY);
+                final Consumer<Object> invalidateFn =
+                        (Consumer<Object>) System.getProperties().get(SceneHandlerCacheBridge.INVALIDATE_PROPERTY);
+
+                final Object sceneA = f.newEntity(false, null);
+                final Object sceneB = f.newEntity(false, null);
+                final Object overlay = f.newEntity(false, null);
+                final List<Object> handlersA = List.of(f.newMouseHandler());
+                final List<Object> handlersB = List.of(f.newMouseHandler());
+
+                putFn.apply(sceneA, handlersA);
+                invalidateFn.accept(overlay);
+                assertEquals(0, f.scanCount(overlay));
+
+                // Flushing a non-handler entity leaves epoch unchanged so both scene roots stay cached.
+                assertSame(handlersB, putFn.apply(sceneB, handlersB));
+                assertEquals(1, f.scanCount(overlay));
+                assertEquals(handlersA, getFn.apply(sceneA));
+                assertEquals(handlersB, getFn.apply(sceneB));
+
+                final Map<String, Long> stats = bridge.snapshot();
+                assertEquals(0L, stats.get("invalidations"));
+                assertEquals(1L, stats.get("skippedInvalidations"));
+                assertEquals(2L, stats.get("hits"));
+            }
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void storeSkipsCachingWhenHandlerMutationIsQueuedBetweenLookupAndStore() throws Exception {
+        try (HostFixture f = compileFixture()) {
+            try (SceneHandlerCacheBridge bridge = new SceneHandlerCacheBridge(f.loader)) {
+                bridge.install();
+                final Function<Object, Object> getFn =
+                        (Function<Object, Object>) System.getProperties().get(SceneHandlerCacheBridge.GET_PROPERTY);
+                final BiFunction<Object, Object, Object> putFn = (BiFunction<Object, Object, Object>)
+                        System.getProperties().get(SceneHandlerCacheBridge.PUT_PROPERTY);
+                final Consumer<Object> invalidateFn =
+                        (Consumer<Object>) System.getProperties().get(SceneHandlerCacheBridge.INVALIDATE_PROPERTY);
+
+                final Object sceneA = f.newEntity(false, null);
+                final Object sceneB = f.newEntity(false, null);
+                final Object mouseNode = f.newEntity(true, null);
+                final List<Object> handlersA = List.of(f.newMouseHandler());
+                final List<Object> staleHandlersB = List.of(f.newMouseHandler());
+
+                putFn.apply(sceneA, handlersA);
+                // Miss on sceneB while sceneA keeps hasLiveEntries true.
+                assertNull(getFn.apply(sceneB));
+
+                // Handler-bearing entity mutates mid-traversal between lookup(sceneB) and store(sceneB).
+                invalidateFn.accept(mouseNode);
+                assertSame(staleHandlersB, putFn.apply(sceneB, staleHandlersB));
+
+                // Neither sceneB's mid-traversal list nor sceneA's prior entry may remain live.
+                assertNull(getFn.apply(sceneB));
+                assertNull(getFn.apply(sceneA));
+
+                final Map<String, Long> stats = bridge.snapshot();
+                assertEquals(1L, stats.get("invalidations"));
+                assertEquals(3L, stats.get("misses"));
+                assertEquals(0L, stats.get("hits"));
+            }
+        }
+    }
+
     private static void restore(final String key, final Object previous) {
         if (previous == null) {
             System.getProperties().remove(key);

@@ -26,8 +26,7 @@ public record WarpMorphSnapshot(DeformerId deformerId, String sourceGuid, Form b
     public record Key(String parameterGuid, float keyValue, Form form) {
         public Key {
             identity(parameterGuid);
-            if (!Float.isFinite(keyValue) || keyValue == 0f)
-                throw new IllegalArgumentException("non-basic morph key required");
+            if (!Float.isFinite(keyValue)) throw new IllegalArgumentException("non-basic morph key required");
             Objects.requireNonNull(form, "form");
         }
     }

@@ -71,6 +71,7 @@ final class FrameworkUpdateCache implements AutoCloseable {
 
     private final long quota;
     private final Faults faults;
+    private final Object metadataLock = new Object();
     private final Set<String> sessionPins = new HashSet<>();
     private final Path root;
     private final boolean posix;
@@ -240,58 +241,67 @@ final class FrameworkUpdateCache implements AutoCloseable {
     }
 
     void pin(final String kind, final String hash) {
-        sessionPins.add(kind + "-" + hash);
+        synchronized (metadataLock) {
+            sessionPins.add(kind + "-" + hash);
+        }
     }
 
     List<Path> files() throws IOException {
-        final List<Path> paths = new ArrayList<>();
-        try (var directory = Files.newDirectoryStream(root)) {
-            for (final Path path : directory) {
-                if (paths.size() >= MAX_CACHE_ENTRIES) throw new IOException("Too many cache entries");
-                file(path); // Reject aliases, links and directories, including unknown entries.
-                paths.add(path);
+        synchronized (metadataLock) {
+            final List<Path> paths = new ArrayList<>();
+            try (var directory = Files.newDirectoryStream(root)) {
+                for (final Path path : directory) {
+                    if (paths.size() >= MAX_CACHE_ENTRIES) throw new IOException("Too many cache entries");
+                    file(path); // Reject aliases, links and directories, including unknown entries.
+                    paths.add(path);
+                }
             }
+            return paths;
         }
-        return paths;
     }
 
     byte[] read(final Path path, final int limit) throws IOException {
-        if (!present(path) || Files.size(path) > limit) throw new IOException("Cache record missing or oversized");
-        try (InputStream input = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS)) {
-            final byte[] bytes = input.readNBytes(limit + 1);
-            if (bytes.length > limit) throw new IOException("Cache record oversized");
-            return bytes;
+        synchronized (metadataLock) {
+            if (!present(path) || Files.size(path) > limit) throw new IOException("Cache record missing or oversized");
+            try (InputStream input = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS)) {
+                final byte[] bytes = input.readNBytes(limit + 1);
+                if (bytes.length > limit) throw new IOException("Cache record oversized");
+                return bytes;
+            }
         }
     }
 
     void preflight(final long bytes) throws IOException {
-        if (bytes < 0 || bytes > MAX_PAYLOAD_BYTES) throw new IOException("Payload budget exceeded");
-        final Set<String> pins = FrameworkUpdateTaskStore.pins(this);
-        pins.addAll(sessionPins);
-        final List<Path> paths = files();
-        long used = 0;
-        for (final Path path : paths) used = Math.addExact(used, Files.size(path));
-        paths.sort(Comparator.comparingLong((Path path) -> {
-                    try {
-                        return Files.getLastModifiedTime(path, LinkOption.NOFOLLOW_LINKS)
-                                .toMillis();
-                    } catch (IOException failure) {
-                        return Long.MAX_VALUE;
-                    }
-                })
-                .thenComparing(path -> path.getFileName().toString()));
-        for (final Path path : paths) {
-            if (used <= quota - bytes) break;
-            final String name = path.getFileName().toString();
-            if (!CACHE_ENTRY_PATTERN.matcher(name).matches()) continue;
-            final String resource = name.substring(0, name.lastIndexOf('.'));
-            if (pins.contains(resource)) continue;
-            final long size = Files.size(path);
-            remove(path);
-            used -= size;
-        }
-        if (used > quota - bytes || Files.getFileStore(root).getUsableSpace() < bytes + MIN_FREE_DISK_HEADROOM_BYTES) {
-            throw new IOException("Cache quota or disk space exhausted; pinned/unknown data preserved");
+        synchronized (metadataLock) {
+            if (bytes < 0 || bytes > MAX_PAYLOAD_BYTES) throw new IOException("Payload budget exceeded");
+            final Set<String> pins = FrameworkUpdateTaskStore.pins(this);
+            pins.addAll(sessionPins);
+            final List<Path> paths = files();
+            long used = 0;
+            for (final Path path : paths) used = Math.addExact(used, Files.size(path));
+            paths.sort(Comparator.comparingLong((Path path) -> {
+                        try {
+                            return Files.getLastModifiedTime(path, LinkOption.NOFOLLOW_LINKS)
+                                    .toMillis();
+                        } catch (IOException failure) {
+                            return Long.MAX_VALUE;
+                        }
+                    })
+                    .thenComparing(path -> path.getFileName().toString()));
+            for (final Path path : paths) {
+                if (used <= quota - bytes) break;
+                final String name = path.getFileName().toString();
+                if (!CACHE_ENTRY_PATTERN.matcher(name).matches()) continue;
+                final String resource = name.substring(0, name.lastIndexOf('.'));
+                if (pins.contains(resource)) continue;
+                final long size = Files.size(path);
+                remove(path);
+                used -= size;
+            }
+            if (used > quota - bytes
+                    || Files.getFileStore(root).getUsableSpace() < bytes + MIN_FREE_DISK_HEADROOM_BYTES) {
+                throw new IOException("Cache quota or disk space exhausted; pinned/unknown data preserved");
+            }
         }
     }
 
@@ -322,40 +332,51 @@ final class FrameworkUpdateCache implements AutoCloseable {
     }
 
     void writeForced(final Path path, final byte[] bytes) throws IOException {
-        remove(path);
-        preflight(bytes.length);
-        faults.hit("before-write:" + path.getFileName());
-        create(path);
-        Files.write(path, bytes, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS);
-        faults.hit("after-write:" + path.getFileName());
-        forceFile(path);
+        synchronized (metadataLock) {
+            remove(path);
+            preflight(bytes.length);
+            faults.hit("before-write:" + path.getFileName());
+            create(path);
+            Files.write(path, bytes, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS);
+            faults.hit("after-write:" + path.getFileName());
+            forceFile(path);
+        }
     }
 
     void atomicRecord(final Path temporary, final Path target, final byte[] bytes) throws IOException {
-        writeForced(temporary, bytes);
-        replace(temporary, target);
+        synchronized (metadataLock) {
+            writeForced(temporary, bytes);
+            replaceLocked(temporary, target, () -> {});
+        }
+        forceDirectory();
     }
 
     boolean present(final Path path) throws IOException {
-        if (attributes(path) == null) return false;
-        file(path);
-        return true;
+        synchronized (metadataLock) {
+            if (attributes(path) == null) return false;
+            file(path);
+            return true;
+        }
     }
 
     void create(final Path path) throws IOException {
-        requireOwnedPath(path);
-        if (files().size() >= MAX_CACHE_ENTRIES) throw new IOException("Cache entry limit reached");
-        if (posix) {
-            Files.createFile(
-                    path,
-                    PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString(POSIX_FILE_PERMISSIONS)));
-        } else {
-            Files.createFile(path);
+        synchronized (metadataLock) {
+            requireOwnedPath(path);
+            if (files().size() >= MAX_CACHE_ENTRIES) throw new IOException("Cache entry limit reached");
+            if (posix) {
+                Files.createFile(
+                        path,
+                        PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString(POSIX_FILE_PERMISSIONS)));
+            } else {
+                Files.createFile(path);
+            }
         }
     }
 
     void remove(final Path path) throws IOException {
-        if (present(path)) Files.delete(path);
+        synchronized (metadataLock) {
+            if (present(path)) Files.delete(path);
+        }
     }
 
     void replace(final Path from, final Path to) throws IOException {
@@ -363,30 +384,41 @@ final class FrameworkUpdateCache implements AutoCloseable {
     }
 
     void replace(final Path from, final Path to, final Runnable published) throws IOException {
+        forceFile(from);
+        synchronized (metadataLock) {
+            replaceLocked(from, to, published);
+        }
+        forceDirectory();
+    }
+
+    private void replaceLocked(final Path from, final Path to, final Runnable published) throws IOException {
         file(from);
         present(to);
-        forceFile(from);
         faults.hit("before-rename:" + to.getFileName());
         // No cross-filesystem or non-atomic fallback.
         Files.move(from, to, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
         published.run();
         faults.hit("after-rename:" + to.getFileName());
-        forceDirectory();
     }
 
     void etag(final Path path, final String value) throws IOException {
-        final Path temporary = root.resolve(ETAG_TEMP_FILE_NAME);
-        writeForced(temporary, value.getBytes(java.nio.charset.StandardCharsets.US_ASCII));
-        replace(temporary, path);
+        synchronized (metadataLock) {
+            final Path temporary = root.resolve(ETAG_TEMP_FILE_NAME);
+            writeForced(temporary, value.getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+            replaceLocked(temporary, path, () -> {});
+        }
+        forceDirectory();
     }
 
     String etag(final Path path) throws IOException {
-        if (!present(path)) return null;
-        if (Files.size(path) > MAX_ETAG_BYTES) throw new IOException("Oversized cache validator");
-        try (InputStream input = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS)) {
-            final byte[] bytes = input.readNBytes(MAX_ETAG_BYTES + 1);
-            if (bytes.length > MAX_ETAG_BYTES) throw new IOException("Oversized cache validator");
-            return UpdateManifest.strictUtf8(bytes);
+        synchronized (metadataLock) {
+            if (!present(path)) return null;
+            if (Files.size(path) > MAX_ETAG_BYTES) throw new IOException("Oversized cache validator");
+            try (InputStream input = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS)) {
+                final byte[] bytes = input.readNBytes(MAX_ETAG_BYTES + 1);
+                if (bytes.length > MAX_ETAG_BYTES) throw new IOException("Oversized cache validator");
+                return UpdateManifest.strictUtf8(bytes);
+            }
         }
     }
 

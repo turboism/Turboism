@@ -91,7 +91,7 @@ public final class AtlasInteractiveRenderBridge implements AutoCloseable {
 
     private static final long DRAG_TEXT_MIN_INTERVAL_NANOS = 50_000_000L;
     private static final long ACTIVE_WHEEL_ZOOM_WINDOW_NANOS = 150_000_000L;
-    private static final int WHEEL_SETTLE_DELAY_MS = 140;
+    private static final int WHEEL_SETTLE_DELAY_MS = 160;
     private static final double ZOOM_HALF_DIVISOR = 2.0d;
     private static final double MIN_ZOOM_SCALE = 1.0e-6d;
     private static final int AXIS_ALIGNED_TRANSFORM_MASK = AffineTransform.TYPE_GENERAL_TRANSFORM
@@ -129,7 +129,9 @@ public final class AtlasInteractiveRenderBridge implements AutoCloseable {
 
     private Properties installedProperties;
     private volatile long lastWheelZoomNanos;
+    private volatile boolean wheelZoomActive;
     private volatile long lastDragTextUpdateNanos;
+    private long wheelZoomGeneration;
     private WeakReference<JComponent> lastZoomCanvas = new WeakReference<>(null);
     private Timer zoomSettleTimer;
 
@@ -210,6 +212,8 @@ public final class AtlasInteractiveRenderBridge implements AutoCloseable {
             installedProperties = null;
         }
         synchronized (cameraLock) {
+            wheelZoomGeneration++;
+            wheelZoomActive = false;
             if (zoomSettleTimer != null) {
                 zoomSettleTimer.stop();
                 zoomSettleTimer = null;
@@ -274,7 +278,8 @@ public final class AtlasInteractiveRenderBridge implements AutoCloseable {
             }
             final Color fill = host.fillColor(args[0]);
             final Color stroke = host.strokeColor(args[0]);
-            final boolean wheelActive = (System.nanoTime() - lastWheelZoomNanos) <= ACTIVE_WHEEL_ZOOM_WINDOW_NANOS;
+            final boolean wheelActive =
+                    wheelZoomActive && (System.nanoTime() - lastWheelZoomNanos) <= ACTIVE_WHEEL_ZOOM_WINDOW_NANOS;
             synchronized (statsLock) {
                 overlayCalls++;
             }
@@ -445,8 +450,13 @@ public final class AtlasInteractiveRenderBridge implements AutoCloseable {
                 && args[3] instanceof Double ratioBox)) {
             return false;
         }
-        lastWheelZoomNanos = System.nanoTime();
-        scheduleWheelSettleRepaint(args[0]);
+        final long generation;
+        synchronized (cameraLock) {
+            lastWheelZoomNanos = System.nanoTime();
+            wheelZoomActive = true;
+            generation = ++wheelZoomGeneration;
+        }
+        scheduleWheelSettleRepaint(args[0], generation);
 
         final int dx = dxBox;
         final int dy = dyBox;
@@ -462,7 +472,7 @@ public final class AtlasInteractiveRenderBridge implements AutoCloseable {
         return false;
     }
 
-    private void scheduleWheelSettleRepaint(final Object cameraPanel) {
+    private void scheduleWheelSettleRepaint(final Object cameraPanel, final long generation) {
         if (cameraPanel == null) {
             return;
         }
@@ -471,20 +481,31 @@ public final class AtlasInteractiveRenderBridge implements AutoCloseable {
             return;
         }
         synchronized (cameraLock) {
-            lastZoomCanvas = new WeakReference<>(canvas);
-            if (zoomSettleTimer == null) {
-                zoomSettleTimer = new Timer(WHEEL_SETTLE_DELAY_MS, ignored -> {
-                    final JComponent target;
-                    synchronized (cameraLock) {
-                        target = lastZoomCanvas.get();
-                    }
-                    if (target != null && target.isShowing()) {
-                        target.repaint();
-                    }
-                });
-                zoomSettleTimer.setRepeats(false);
+            if (!active.get() || wheelZoomGeneration != generation) {
+                return;
             }
-            zoomSettleTimer.restart();
+            lastZoomCanvas = new WeakReference<>(canvas);
+            if (zoomSettleTimer != null) {
+                zoomSettleTimer.stop();
+            }
+            zoomSettleTimer = new Timer(WHEEL_SETTLE_DELAY_MS, ignored -> onWheelSettle(generation));
+            zoomSettleTimer.setRepeats(false);
+            zoomSettleTimer.start();
+        }
+    }
+
+    private void onWheelSettle(final long generation) {
+        final JComponent target;
+        synchronized (cameraLock) {
+            if (!active.get() || wheelZoomGeneration != generation) {
+                return;
+            }
+            wheelZoomActive = false;
+            zoomSettleTimer = null;
+            target = lastZoomCanvas.get();
+        }
+        if (target != null && target.isShowing()) {
+            target.repaint();
         }
     }
 
