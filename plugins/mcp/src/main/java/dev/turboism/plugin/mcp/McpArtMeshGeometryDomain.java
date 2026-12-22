@@ -175,10 +175,9 @@ final class McpArtMeshGeometryDomain {
         final List<String> versions =
                 ReviewedVersions.since("5.0.00").stream().sorted().toList();
         return McpToolCatalog.of(List.of(
-                McpRegisteredTool.typed(
+                McpRegisteredTool.typedUiSnapshot(
                         inspectTextureDefinition(),
                         McpOperationEffect.READ,
-                        McpExecutionAffinity.UI_THREAD,
                         true,
                         McpVersionSupport.exact(
                                 "cubism.editor-model.objects.read",
@@ -192,11 +191,12 @@ final class McpArtMeshGeometryDomain {
                                                 versions,
                                                 "Reads one ArtMesh texture raster, exact pixel-to-canvas affines, and simplified alpha contours."))),
                         execution,
-                        this::inspectTexture),
-                McpRegisteredTool.typed(
+                        this::prepareInspectTexture,
+                        this::snapshotInspectTexture,
+                        this::computeInspectTexture),
+                McpRegisteredTool.typedUiSnapshot(
                         inspectSilhouetteDefinition(),
                         McpOperationEffect.READ,
-                        McpExecutionAffinity.UI_THREAD,
                         true,
                         McpVersionSupport.exact(
                                 "cubism.editor-model.objects.read",
@@ -210,7 +210,9 @@ final class McpArtMeshGeometryDomain {
                                                 versions,
                                                 "Extracts an isolated Crop-UV silhouette PNG, optional full-body locating thumbnail, and intrinsic geometric statistics for declarative meshing."))),
                         execution,
-                        this::inspectSilhouette),
+                        this::prepareInspectSilhouette,
+                        this::snapshotInspectSilhouette,
+                        this::computeInspectSilhouette),
                 McpRegisteredTool.typed(
                         applyDeclarativeDefinition(),
                         McpOperationEffect.UNDOABLE_WRITE,
@@ -267,7 +269,8 @@ final class McpArtMeshGeometryDomain {
                         this::autoMesh)));
     }
 
-    private Map<String, Object> inspectTexture(final Map<String, Object> args) {
+    private McpRegisteredTool.PrepareResult<InspectTextureRequest> prepareInspectTexture(
+            final Map<String, Object> args) {
         try {
             for (String key : args.keySet()) {
                 if (!INSPECT_TEXTURE_ARGS.contains(key)) {
@@ -302,14 +305,6 @@ final class McpArtMeshGeometryDomain {
                     McpArtMeshTextureInspector.MIN_CONTOUR_TOLERANCE_PX,
                     McpArtMeshTextureInspector.MAX_CONTOUR_TOLERANCE_PX,
                     "contourTolerancePx");
-
-            final var current = context.get();
-            final Drawable drawable = current.model().drawables().find(new ArtMeshId(artMeshId));
-            final Optional<TexturePixels> maybeTexture = drawable.texturePixels();
-            if (maybeTexture.isEmpty()) {
-                return envelope(Map.of("ok", false, "error", "TEXTURE_UNAVAILABLE"));
-            }
-            final ArtMeshGeometry existing = sourceGeometry(drawable);
             final var options = new McpArtMeshTextureInspector.Options(
                     maxDimension,
                     paddingPixels,
@@ -318,8 +313,36 @@ final class McpArtMeshGeometryDomain {
                     includeContours,
                     alphaThreshold,
                     contourTolerancePx);
+            return new McpRegisteredTool.PrepareResult.Ready<>(new InspectTextureRequest(artMeshId, options));
+        } catch (RuntimeException failure) {
+            return new McpRegisteredTool.PrepareResult.Complete<>(
+                    envelope(Map.of("ok", false, "error", errorCode(failure))));
+        }
+    }
+
+    private InspectTextureSnapshot snapshotInspectTexture(final InspectTextureRequest request) {
+        try {
+            final var current = context.get();
+            final Drawable drawable = current.model().drawables().find(new ArtMeshId(request.artMeshId()));
+            final Optional<TexturePixels> maybeTexture = drawable.texturePixels();
+            if (maybeTexture.isEmpty()) {
+                return InspectTextureSnapshot.failed(envelope(Map.of("ok", false, "error", "TEXTURE_UNAVAILABLE")));
+            }
+            final ArtMeshGeometry existing = sourceGeometry(drawable);
+            return new InspectTextureSnapshot(request, existing, maybeTexture.orElseThrow(), null);
+        } catch (RuntimeException failure) {
+            return InspectTextureSnapshot.failed(envelope(Map.of("ok", false, "error", errorCode(failure))));
+        }
+    }
+
+    private Map<String, Object> computeInspectTexture(final InspectTextureSnapshot snapshot) {
+        if (snapshot.error() != null) {
+            return snapshot.error();
+        }
+        try {
+            final InspectTextureRequest request = snapshot.request();
             final McpArtMeshTextureInspector.InspectionResult result =
-                    McpArtMeshTextureInspector.inspect(existing, maybeTexture.orElseThrow(), options);
+                    McpArtMeshTextureInspector.inspect(snapshot.existing(), snapshot.texture(), request.options());
 
             final var transforms = new LinkedHashMap<String, Object>();
             transforms.put("imagePixelToCanvas", result.imagePixelToCanvas().asList());
@@ -339,7 +362,7 @@ final class McpArtMeshGeometryDomain {
 
             final var out = new LinkedHashMap<String, Object>();
             out.put("ok", true);
-            out.put("artMeshId", artMeshId);
+            out.put("artMeshId", request.artMeshId());
             out.put("textureWidth", result.textureWidth());
             out.put("textureHeight", result.textureHeight());
             out.put("imageWidth", result.imageWidth());
@@ -367,7 +390,8 @@ final class McpArtMeshGeometryDomain {
         }
     }
 
-    private Map<String, Object> inspectSilhouette(final Map<String, Object> args) {
+    private McpRegisteredTool.PrepareResult<InspectSilhouetteRequest> prepareInspectSilhouette(
+            final Map<String, Object> args) {
         try {
             for (final String key : args.keySet()) {
                 if (!INSPECT_SILHOUETTE_ARGS.contains(key)) {
@@ -418,30 +442,58 @@ final class McpArtMeshGeometryDomain {
                 throw new IllegalArgumentException(
                         "useSelection cannot be combined with artMeshIds, partIds, or applyToAll");
             }
+            final String singleId = hasSingleId ? McpDomainSupport.text(args.get("artMeshId"), MAX_ID_LENGTH) : null;
+            final Integer explicitMaxImages = args.get("maxImages") != null
+                    ? parseOptionalInt(args.get("maxImages"), 0, 0, MAX_SILHOUETTE_BATCH_IMAGES, "maxImages")
+                    : null;
+            return new McpRegisteredTool.PrepareResult.Ready<>(new InspectSilhouetteRequest(
+                    alphaThreshold,
+                    paddingPixels,
+                    maxDimension,
+                    includeBodyOverview,
+                    bodyOverviewMaxDim,
+                    overlayCurrentMesh,
+                    includeDescendants,
+                    applyToAll,
+                    hasSingleId,
+                    singleId,
+                    hasIdList,
+                    hasPartList,
+                    explicitMaxImages,
+                    args));
+        } catch (RuntimeException failure) {
+            return new McpRegisteredTool.PrepareResult.Complete<>(
+                    envelope(Map.of("ok", false, "error", errorCode(failure))));
+        }
+    }
 
+    private InspectSilhouetteSnapshot snapshotInspectSilhouette(final InspectSilhouetteRequest request) {
+        try {
             final CubismModel model = context.get().model();
             final boolean selectionResolved;
             final List<String> selectedArtMeshIds;
             final List<Drawable> resolvedTargets;
-            if (hasSingleId) {
-                final String singleId = McpDomainSupport.text(args.get("artMeshId"), MAX_ID_LENGTH);
-                resolvedTargets = List.of(model.drawables().find(new ArtMeshId(singleId)));
+            if (request.hasSingleId()) {
+                resolvedTargets = List.of(model.drawables().find(new ArtMeshId(request.singleId())));
                 selectionResolved = false;
                 selectedArtMeshIds = List.of();
-            } else if (hasIdList || hasPartList || applyToAll) {
-                resolvedTargets = resolveTargets(model, args, applyToAll, includeDescendants);
+            } else if (request.hasIdList() || request.hasPartList() || request.applyToAll()) {
+                resolvedTargets =
+                        resolveTargets(model, request.args(), request.applyToAll(), request.includeDescendants());
                 selectionResolved = false;
                 selectedArtMeshIds = List.of();
             } else {
                 if (!selectionQuery.isAvailable()) {
-                    return envelope(Map.of("ok", false, "error", ERROR_SELECTION_UNAVAILABLE));
+                    return InspectSilhouetteSnapshot.failed(
+                            envelope(Map.of("ok", false, "error", ERROR_SELECTION_UNAVAILABLE)));
                 }
-                final SelectionTargets sel = resolveSelectionTargets(model, includeDescendants);
+                final SelectionTargets sel = resolveSelectionTargets(model, request.includeDescendants());
                 if (sel == null) {
-                    return envelope(Map.of("ok", false, "error", ERROR_SELECTION_UNAVAILABLE));
+                    return InspectSilhouetteSnapshot.failed(
+                            envelope(Map.of("ok", false, "error", ERROR_SELECTION_UNAVAILABLE)));
                 }
                 if (sel.drawables().isEmpty()) {
-                    return envelope(Map.of("ok", false, "error", ERROR_NO_SELECTION));
+                    return InspectSilhouetteSnapshot.failed(envelope(Map.of("ok", false, "error", ERROR_NO_SELECTION)));
                 }
                 resolvedTargets = sel.drawables();
                 selectionResolved = true;
@@ -456,11 +508,65 @@ final class McpArtMeshGeometryDomain {
             final int defaultMaxImages = boundedTargets.size() == 1
                     ? 1
                     : boundedTargets.size() <= DEFAULT_MULTI_SILHOUETTE_IMAGES ? boundedTargets.size() : 0;
-            final int maxImages = parseOptionalInt(
-                    args.get("maxImages"), defaultMaxImages, 0, MAX_SILHOUETTE_BATCH_IMAGES, "maxImages");
+            final int maxImages = request.explicitMaxImages() != null ? request.explicitMaxImages() : defaultMaxImages;
 
-            final List<String> images = new ArrayList<>(Math.min(maxImages, boundedTargets.size()) + 1);
-            final List<Map<String, Object>> targetRows = new ArrayList<>(boundedTargets.size());
+            final List<SilhouetteTargetSnapshot> targetSnapshots = new ArrayList<>(boundedTargets.size());
+            final Set<String> candidateIds = new LinkedHashSet<>();
+            for (final Drawable drawable : boundedTargets) {
+                final String id = drawable.id().value();
+                final Optional<TexturePixels> maybeTexture = drawable.texturePixels();
+                if (maybeTexture.isEmpty()) {
+                    if (boundedTargets.size() == 1) {
+                        return InspectSilhouetteSnapshot.failed(
+                                envelope(Map.of("ok", false, "error", ERROR_TEXTURE_UNAVAILABLE)));
+                    }
+                    targetSnapshots.add(SilhouetteTargetSnapshot.skipped(id, ERROR_TEXTURE_UNAVAILABLE));
+                    continue;
+                }
+                try {
+                    final ArtMeshGeometry existing = sourceGeometry(drawable);
+                    final String name = safeDrawableName(drawable, id);
+                    targetSnapshots.add(SilhouetteTargetSnapshot.ready(id, name, existing, maybeTexture.orElseThrow()));
+                    candidateIds.add(id);
+                } catch (IllegalStateException | IllegalArgumentException emptyOrInvalid) {
+                    if (boundedTargets.size() == 1) {
+                        throw emptyOrInvalid;
+                    }
+                    final String reason = truncateMessage(emptyOrInvalid.getMessage());
+                    targetSnapshots.add(
+                            SilhouetteTargetSnapshot.skipped(id, reason.isEmpty() ? ERROR_SOLVE_FAILED : reason));
+                }
+            }
+
+            final List<McpMeshRasterizer.RenderMesh> bodyOverviewMeshes =
+                    request.includeBodyOverview() && !candidateIds.isEmpty()
+                            ? McpSilhouetteRenderer.snapshotBodyOverviewMeshes(model, candidateIds)
+                            : List.of();
+
+            return new InspectSilhouetteSnapshot(
+                    request,
+                    selectionResolved,
+                    List.copyOf(selectedArtMeshIds),
+                    totalTargetCount,
+                    truncated,
+                    maxImages,
+                    List.copyOf(targetSnapshots),
+                    bodyOverviewMeshes,
+                    null);
+        } catch (RuntimeException failure) {
+            return InspectSilhouetteSnapshot.failed(envelope(Map.of("ok", false, "error", errorCode(failure))));
+        }
+    }
+
+    private Map<String, Object> computeInspectSilhouette(final InspectSilhouetteSnapshot snapshot) {
+        if (snapshot.error() != null) {
+            return snapshot.error();
+        }
+        try {
+            final InspectSilhouetteRequest request = snapshot.request();
+            final List<SilhouetteTargetSnapshot> targets = snapshot.targets();
+            final List<String> images = new ArrayList<>(Math.min(snapshot.maxImages(), targets.size()) + 1);
+            final List<Map<String, Object>> targetRows = new ArrayList<>(targets.size());
             final List<Map<String, Object>> skippedRows = new ArrayList<>();
             final Set<String> inspectedIds = new LinkedHashSet<>();
 
@@ -472,22 +578,16 @@ final class McpArtMeshGeometryDomain {
             Map<String, Object> primaryFrames = null;
             Map<String, Object> primarySilhouette = null;
 
-            for (final Drawable drawable : boundedTargets) {
-                final String id = drawable.id().value();
-                final Optional<TexturePixels> maybeTexture = drawable.texturePixels();
-                if (maybeTexture.isEmpty()) {
-                    if (boundedTargets.size() == 1) {
-                        return envelope(Map.of("ok", false, "error", ERROR_TEXTURE_UNAVAILABLE));
-                    }
-                    skippedRows.add(Map.of("artMeshId", id, "reason", ERROR_TEXTURE_UNAVAILABLE));
+            for (final SilhouetteTargetSnapshot target : targets) {
+                if (target.skippedReason() != null) {
+                    skippedRows.add(Map.of("artMeshId", target.id(), "reason", target.skippedReason()));
                     continue;
                 }
                 try {
-                    final ArtMeshGeometry existing = sourceGeometry(drawable);
+                    final ArtMeshGeometry existing = target.existing();
                     final CroppedAlphaContext alphaContext = CoordinateFrames.extract(
-                            existing, maybeTexture.orElseThrow(), alphaThreshold, paddingPixels);
+                            existing, target.texture(), request.alphaThreshold(), request.paddingPixels());
                     final SilhouetteSummary summary = SilhouetteAnalyzer.analyze(alphaContext);
-                    final String name = safeDrawableName(drawable, id);
                     final Map<String, Object> currentMesh = Map.of(
                             "vertexCount",
                             existing.positions().size(),
@@ -499,9 +599,9 @@ final class McpArtMeshGeometryDomain {
                     Integer imageIndex = null;
                     Integer imgW = null;
                     Integer imgH = null;
-                    if (images.size() < maxImages) {
+                    if (images.size() < snapshot.maxImages()) {
                         final McpSilhouetteRenderer.RenderedPng png = McpSilhouetteRenderer.renderCroppedSilhouette(
-                                alphaContext, existing, maxDimension, overlayCurrentMesh);
+                                alphaContext, existing, request.maxDimension(), request.overlayCurrentMesh());
                         imageIndex = images.size();
                         imgW = png.width();
                         imgH = png.height();
@@ -509,8 +609,8 @@ final class McpArtMeshGeometryDomain {
                     }
 
                     final var row = new LinkedHashMap<String, Object>();
-                    row.put("artMeshId", id);
-                    row.put("artMeshName", name);
+                    row.put("artMeshId", target.id());
+                    row.put("artMeshName", target.name());
                     row.put("currentMesh", currentMesh);
                     row.put("imageIndex", imageIndex);
                     row.put("imageWidth", imgW);
@@ -518,11 +618,11 @@ final class McpArtMeshGeometryDomain {
                     row.put("coordinateFrames", framesMap);
                     row.put("silhouette", silhouetteMap);
                     targetRows.add(Collections.unmodifiableMap(row));
-                    inspectedIds.add(id);
+                    inspectedIds.add(target.id());
 
                     if (primaryId == null) {
-                        primaryId = id;
-                        primaryName = name;
+                        primaryId = target.id();
+                        primaryName = target.name();
                         primaryCurrentMesh = currentMesh;
                         primaryImageWidth = imgW;
                         primaryImageHeight = imgH;
@@ -530,11 +630,12 @@ final class McpArtMeshGeometryDomain {
                         primarySilhouette = silhouetteMap;
                     }
                 } catch (IllegalStateException | IllegalArgumentException emptyOrInvalid) {
-                    if (boundedTargets.size() == 1) {
+                    if (targets.size() == 1) {
                         throw emptyOrInvalid;
                     }
                     final String reason = truncateMessage(emptyOrInvalid.getMessage());
-                    skippedRows.add(Map.of("artMeshId", id, "reason", reason.isEmpty() ? ERROR_SOLVE_FAILED : reason));
+                    skippedRows.add(
+                            Map.of("artMeshId", target.id(), "reason", reason.isEmpty() ? ERROR_SOLVE_FAILED : reason));
                 }
             }
 
@@ -543,8 +644,9 @@ final class McpArtMeshGeometryDomain {
             }
 
             McpSilhouetteRenderer.BodyOverview bodyOverview = null;
-            if (includeBodyOverview) {
-                bodyOverview = McpSilhouetteRenderer.renderBodyOverview(model, inspectedIds, bodyOverviewMaxDim);
+            if (request.includeBodyOverview()) {
+                bodyOverview = McpSilhouetteRenderer.renderBodyOverview(
+                        snapshot.bodyOverviewMeshes(), inspectedIds, request.bodyOverviewMaxDim());
                 if (bodyOverview != null) {
                     images.add(bodyOverview.pngBase64());
                 }
@@ -554,8 +656,8 @@ final class McpArtMeshGeometryDomain {
             out.put("ok", true);
             out.put("artMeshId", primaryId);
             out.put("artMeshName", primaryName);
-            out.put("selectionResolved", selectionResolved);
-            out.put("selectedArtMeshIds", selectedArtMeshIds);
+            out.put("selectionResolved", snapshot.selectionResolved());
+            out.put("selectedArtMeshIds", snapshot.selectedArtMeshIds());
             out.put("currentMesh", primaryCurrentMesh);
             out.put("imageWidth", primaryImageWidth);
             out.put("imageHeight", primaryImageHeight);
@@ -563,15 +665,67 @@ final class McpArtMeshGeometryDomain {
             out.put("bodyLocationNormalized", bodyOverview == null ? null : bodyOverview.targetBoundsNormalized());
             out.put("coordinateFrames", primaryFrames);
             out.put("silhouette", primarySilhouette);
-            out.put("totalTargetCount", totalTargetCount);
+            out.put("totalTargetCount", snapshot.totalTargetCount());
             out.put("inspectedCount", targetRows.size());
             out.put("skippedCount", skippedRows.size());
-            out.put("truncated", truncated);
+            out.put("truncated", snapshot.truncated());
             out.put("targets", Collections.unmodifiableList(targetRows));
             out.put("skipped", Collections.unmodifiableList(skippedRows));
             return multiImageEnvelope(out, images);
         } catch (RuntimeException failure) {
             return envelope(Map.of("ok", false, "error", errorCode(failure)));
+        }
+    }
+
+    private record InspectTextureRequest(String artMeshId, McpArtMeshTextureInspector.Options options) {}
+
+    private record InspectTextureSnapshot(
+            InspectTextureRequest request, ArtMeshGeometry existing, TexturePixels texture, Map<String, Object> error) {
+        static InspectTextureSnapshot failed(final Map<String, Object> error) {
+            return new InspectTextureSnapshot(null, null, null, error);
+        }
+    }
+
+    private record InspectSilhouetteRequest(
+            int alphaThreshold,
+            int paddingPixels,
+            int maxDimension,
+            boolean includeBodyOverview,
+            int bodyOverviewMaxDim,
+            boolean overlayCurrentMesh,
+            boolean includeDescendants,
+            boolean applyToAll,
+            boolean hasSingleId,
+            String singleId,
+            boolean hasIdList,
+            boolean hasPartList,
+            Integer explicitMaxImages,
+            Map<String, Object> args) {}
+
+    private record SilhouetteTargetSnapshot(
+            String id, String name, ArtMeshGeometry existing, TexturePixels texture, String skippedReason) {
+        static SilhouetteTargetSnapshot ready(
+                final String id, final String name, final ArtMeshGeometry existing, final TexturePixels texture) {
+            return new SilhouetteTargetSnapshot(id, name, existing, texture, null);
+        }
+
+        static SilhouetteTargetSnapshot skipped(final String id, final String reason) {
+            return new SilhouetteTargetSnapshot(id, null, null, null, reason);
+        }
+    }
+
+    private record InspectSilhouetteSnapshot(
+            InspectSilhouetteRequest request,
+            boolean selectionResolved,
+            List<String> selectedArtMeshIds,
+            int totalTargetCount,
+            boolean truncated,
+            int maxImages,
+            List<SilhouetteTargetSnapshot> targets,
+            List<McpMeshRasterizer.RenderMesh> bodyOverviewMeshes,
+            Map<String, Object> error) {
+        static InspectSilhouetteSnapshot failed(final Map<String, Object> error) {
+            return new InspectSilhouetteSnapshot(null, false, List.of(), 0, false, 0, List.of(), List.of(), error);
         }
     }
 

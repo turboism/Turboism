@@ -6,7 +6,11 @@ import dev.turboism.core.runtime.RuntimeTimerHandle;
 import dev.turboism.core.runtime.RuntimeTimerSubmission;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.hostread.SharedAsyncHostReadLane;
+import dev.turboism.sdk.cubism.CubismRuntimeSnapshot;
 import dev.turboism.sdk.cubism.DocumentKind;
+import dev.turboism.sdk.cubism.DocumentSnapshot;
+import dev.turboism.sdk.cubism.ModelSnapshot;
+import dev.turboism.sdk.cubism.SelectionSnapshot;
 import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
 import dev.turboism.sdk.cubism.event.SelectionChangedEvent;
 import dev.turboism.sdk.cubism.service.query.SelectionSummary;
@@ -46,6 +50,9 @@ public final class SelectionObservationPublisher implements AutoCloseable {
 
     /** Fixed interval between completed observations while demand exists. */
     public static final Duration DEFAULT_INTERVAL = Duration.ofMillis(250);
+
+    private static final SelectionSnapshot EMPTY_SELECTION =
+            new SelectionSnapshot(List.of(), Optional.empty(), Optional.empty(), Optional.empty());
 
     private final HostSnapshotSource source;
     private final SharedAsyncHostReadLane hostReads;
@@ -187,17 +194,9 @@ public final class SelectionObservationPublisher implements AutoCloseable {
         // No isHostPresent() gate: HostSnapshotSource implementations answer empty
         // when detached, so closing the last document/project must still be
         // observed as a transition to the empty selection, not skipped.
-        // The token is sampled before the field reads: it lower-bounds the revision
-        // this observation reflects, which is what the commit's same-source stale
-        // guard needs.
-        final long version = source.invalidationToken();
-        final HostSnapshotSource.HostDocument document = source.activeDocument().orElse(null);
-        final HostSnapshotSource.HostModel model = source.activeModel().orElse(null);
-        final HostSnapshotSource.HostSelection selection = source.selection();
-        final SelectionProbe probe = new SelectionProbe(
-                document == null ? null : document.documentId(),
-                model == null ? null : model.modelId(),
-                selection == null ? List.of() : selection.selectedObjectIds());
+        final HostSnapshotSource.SdkDocumentObservation observed = source.observeSdkDocument();
+        final long version = source.versionOfSdkDocument(observed);
+        final SelectionProbe probe = probeOf(observed);
         // Commit and publication sit under the lifecycle monitor so close() is a
         // hard fence: a read finishing during teardown can neither commit nor
         // publish afterwards.
@@ -210,9 +209,7 @@ public final class SelectionObservationPublisher implements AutoCloseable {
             }
             // Project identity is deliberately absent: it is permission-gated per plugin
             // and never participates in observed events (SelectionSummaries.observedIdentity).
-            final SelectionSummary current =
-                    SelectionSummaries.observedIdentity(SelectionSummaries.fromRuntimeSnapshot(snapshots.runtime(
-                            Optional.empty(), Optional.ofNullable(document), Optional.ofNullable(model), selection)));
+            final SelectionSummary current = SelectionSummaries.observedIdentity(summaryOf(observed));
             // lastProbe is marked only after classification and the commit/publish
             // attempt complete — a failure here must not permanently suppress the
             // next observation of the same host state.
@@ -224,6 +221,46 @@ public final class SelectionObservationPublisher implements AutoCloseable {
             lastProbe = probe;
             lastProbeVersion = version;
         }
+    }
+
+    private SelectionProbe probeOf(final HostSnapshotSource.SdkDocumentObservation observed) {
+        if (observed.host() == null) {
+            final DocumentSnapshot document = observed.document();
+            final Optional<ModelSnapshot> model = document == null ? Optional.empty() : document.model();
+            final SelectionSnapshot selection = observed.selection() != null ? observed.selection() : EMPTY_SELECTION;
+            return new SelectionProbe(
+                    document == null ? null : document.documentId(),
+                    model.map(ModelSnapshot::modelId).orElse(null),
+                    selection.selectedObjectIds());
+        }
+        final HostSnapshotSource.Observation host = observed.host();
+        final HostSnapshotSource.HostDocument document = host.document().orElse(null);
+        final HostSnapshotSource.HostModel model = host.model().orElse(null);
+        final HostSnapshotSource.HostSelection selection = host.selection();
+        return new SelectionProbe(
+                document == null ? null : document.documentId(),
+                model == null ? null : model.modelId(),
+                selection == null ? List.of() : selection.selectedObjectIds());
+    }
+
+    private SelectionSummary summaryOf(final HostSnapshotSource.SdkDocumentObservation observed) {
+        if (observed.host() == null) {
+            final Optional<DocumentSnapshot> document = Optional.ofNullable(observed.document());
+            final Optional<ModelSnapshot> model = document.flatMap(DocumentSnapshot::model);
+            final SelectionSnapshot selection = observed.selection() != null ? observed.selection() : EMPTY_SELECTION;
+            return SelectionSummaries.fromRuntimeSnapshot(new CubismRuntimeSnapshot(
+                    Optional.empty(),
+                    document,
+                    model,
+                    selection,
+                    model.map(ModelSnapshot::objects).orElseGet(List::of),
+                    model.map(ModelSnapshot::parameters).orElseGet(List::of),
+                    model.map(ModelSnapshot::artMeshes).orElseGet(List::of),
+                    model.map(ModelSnapshot::deformers).orElseGet(List::of)));
+        }
+        final HostSnapshotSource.Observation host = observed.host();
+        return SelectionSummaries.fromRuntimeSnapshot(
+                snapshots.runtime(Optional.empty(), host.document(), host.model(), host.selection()));
     }
 
     /**
