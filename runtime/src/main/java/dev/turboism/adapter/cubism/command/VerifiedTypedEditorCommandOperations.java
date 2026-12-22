@@ -194,7 +194,7 @@ final class VerifiedTypedEditorCommandOperations {
             case IMPORT_SCENE_FROM_ANIMATION -> fileOps.importSceneFromAnimation(command);
             case EXPORT_AS_TEMPLATE -> fileOps.exportAsTemplate(command);
             case EXPORT_EMBEDDED_MODEL -> fileOps.exportEmbeddedModel(command);
-            case EXPORT_MOTION -> fileOps.exportMotion(command);
+            case EXPORT_MOTION -> new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, command.commandId());
             case EXPORT_PHYSICS_SETTINGS -> fileOps.exportPhysicsSettings(command);
             case MODELING_TEMPLATE -> fileOps.modelingTemplate(command);
             case REPLACE_MODEL -> fileOps.replaceModel(command);

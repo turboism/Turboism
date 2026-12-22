@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.25
+version: 0.68.26
 kind: feature
 status: preview
 delivery: store-candidate
@@ -19,7 +19,7 @@ interface: swing
 
 | 詳細 | 値 |
 |---|---|
-| 버전 | `0.68.25` |
+| 버전 | `0.68.26` |
 | 플러그인 ID | `dev.turboism.plugin.mcp` |
 | 公開カタログ | 11 ツール · 15 リソース · 2 テンプレート · 8 プロンプト |
 | Cubism 필요 여부 | 예 |
@@ -252,7 +252,7 @@ url = "http://127.0.0.1:43123/mcp"
 
 ### 네트워크
 
-サーバーは `127.0.0.1` でのみ待ち受けます。リクエストの `Host` ヘッダーはループバック（`127.0.0.1`、`localhost`、または `[::1]`、任意で `:port` 付き）を指す必要があり、受け入れ可能なループバックオリジン、MCP プロトコルとセッション、1 MiB 以下の本文、および設定済みのレート制限が必要です。変更系ツール呼び出しとセッション終了にはさらに `Authorization: Bearer <トークン>`（`mcp.token` の内容）が必要で、読み取り専用メソッドには認証は不要です。システムプロパティ `turboism.mcp.requireAuthForRead=true` を設定すると、読み取り系を含むすべての `tools/call` に Bearer 認証が必須になります。リモートアクセス用には設計されていません。
+サーバーは `127.0.0.1` でのみ待ち受けます。リクエストの `Host` ヘッダーはループバック（`127.0.0.1`、`localhost`、または `[::1]`、任意で `:port` 付き）を指す必要があり、受け入れ可能なループバックオリジン、MCP プロトコルとセッション、1 MiB 以下の本文、および設定済みのレート制限が必要です。変更系ツール呼び出しとセッション終了にはさらに `Authorization: Bearer <トークン>`（`mcp.token` の内容）が必要で、読み取り専用メソッドには認証は不要です。システムプロパティ `turboism.mcp.requireAuthForRead=true` を設定すると、読み取り系を含むすべての `tools/call`、`resources/read`、および初期化後のディスカバリーメソッド（`resources/list`、`resources/templates/list`、`tools/list`、`prompts/list`、`prompts/get`）に Bearer 認証が必須になります。リモートアクセス用には設計されていません。
 
 ### 로컬 데이터
 
@@ -267,7 +267,7 @@ url = "http://127.0.0.1:43123/mcp"
 ## 상태 및 제한 사항
 
 - **ステータス:** プレビュー。
-- 安定したデフォルトポートは `43123` です。`turboism.mcp.port=0` を明示的に設定した場合のみエフェメラルポートを選択します。`turboism.mcp.requestsPerMinute` は高度なレート制限システムプロパティです。`turboism.mcp.requireAuthForRead`（`true`/`false`、デフォルト `false`）を設定すると、読み取り系 `tools/call` にも Bearer トークンが必須になります。
+- 安定したデフォルトポートは `43123` です。`turboism.mcp.port=0` を明示的に設定した場合のみエフェメラルポートを選択します。`turboism.mcp.requestsPerMinute` は高度なレート制限システムプロパティです。`turboism.mcp.requireAuthForRead`（`true`/`false`、デフォルト `false`）を設定すると、読み取り系 `tools/call`、`resources/read`、およびディスカバリーメソッド（`resources/list`、`resources/templates/list`、`tools/list`、`prompts/list`、`prompts/get`）にも Bearer トークンが必須になります。
 - GET SSE、リソースサブスクリプション、リスト変更通知、進行状況通知、MCP Tasks は実装されていません。
 - ワークスペース切り替えおよびデフォルトレイアウトの変更は、ランタイムが現在 `turboism.host.unsafe` でそれらをゲートしているため、意図的に利用不可です。
 - MCP セッションが、生のパスを受け取らずに実際の `UserFileHandle` 認可を受け取れるようになるまで、`EditorFileCommandRequest`、インポート/エクスポート、別名保存、バックアップ、その他のハンドルベースのファイルワークフローは利用できないままです。

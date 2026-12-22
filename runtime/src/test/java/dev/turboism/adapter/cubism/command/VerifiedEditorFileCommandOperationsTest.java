@@ -109,10 +109,9 @@ class VerifiedEditorFileCommandOperationsTest {
 
         Path motionFile = tempDir.resolve("scene.motion3.json");
         assertEquals(
-                EditorCommandResult.Status.EXECUTED,
+                EditorCommandResult.Status.UNSUPPORTED_VERSION,
                 ops.execute(resolved(EditorFileCommand.EXPORT_MOTION, motionFile))
                         .status());
-        assertTrue(Files.readString(motionFile).contains("\"Version\": 3"));
 
         Path can3File = tempDir.resolve("other.can3");
         Files.writeString(can3File, "can3");
@@ -387,15 +386,6 @@ class VerifiedEditorFileCommandOperationsTest {
                     FakeSceneSource.class,
                     "allTracks",
                     "()Ljava/util/List;"));
-            s.add(EditorTestFixtures.method(
-                    VerifiedEditorFileCommandOperations.SCENE_MOVIE_INFO,
-                    FakeSceneSource.class,
-                    "movieInfo",
-                    "()" + EditorTestFixtures.type(FakeMovieInfo.class)));
-            s.add(EditorTestFixtures.method(
-                    VerifiedEditorFileCommandOperations.MOVIE_INFO_FPS, FakeMovieInfo.class, "fps", "()D"));
-            s.add(EditorTestFixtures.method(
-                    VerifiedEditorFileCommandOperations.MOVIE_INFO_DURATION, FakeMovieInfo.class, "duration", "()I"));
             s.add(StaticSelector.classSelector(
                     VerifiedEditorFileCommandOperations.TRACK_LIVE2D_MODEL,
                     EditorTestFixtures.internal(FakeModelTrack.class)));

@@ -11,7 +11,7 @@ import java.util.Optional;
  * No host objects or filesystem destinations escape through this value. Callers choose how to
  * persist the bytes and encode the texture pixels using their own authorized file access.
  * Optional JSON fields carry the official {@code .cdi3.json}, {@code .model3.json},
- * {@code .physics3.json}, and {@code .pose3.json} payloads.
+ * and {@code .physics3.json} payloads.
  */
 @CubismEditor
 public record CubismMocExport(
@@ -20,8 +20,7 @@ public record CubismMocExport(
         CubismMocExportSettings settings,
         Optional<String> displayInfoJson,
         Optional<String> modelJson,
-        Optional<String> physicsJson,
-        Optional<String> poseJson) {
+        Optional<String> physicsJson) {
     public static final int MAX_MOC_BYTES = 256 * 1024 * 1024;
     public static final int MAX_TEXTURES = 32;
     /** Up to two unscaled 4096-square pages (128 MiB of owned ARGB pixels). */
@@ -30,7 +29,6 @@ public record CubismMocExport(
     public static final int MAX_DISPLAY_INFO_CHARS = 16 * 1024 * 1024;
     public static final int MAX_MODEL_JSON_CHARS = MAX_DISPLAY_INFO_CHARS;
     public static final int MAX_PHYSICS_JSON_CHARS = MAX_DISPLAY_INFO_CHARS;
-    public static final int MAX_POSE_JSON_CHARS = MAX_DISPLAY_INFO_CHARS;
 
     private static final int MIN_MOC_HEADER_BYTES = 64;
     private static final byte MOC_MAGIC_0 = 'M';
@@ -41,7 +39,7 @@ public record CubismMocExport(
     /** Creates a result for export settings that request only MOC3 and textures. */
     public CubismMocExport(
             final byte[] moc3, final List<CubismExportTexture> textures, final CubismMocExportSettings settings) {
-        this(moc3, textures, settings, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
+        this(moc3, textures, settings, Optional.empty(), Optional.empty(), Optional.empty());
     }
 
     /** Creates a result for export settings that request MOC3, textures, and optional display info. */
@@ -50,7 +48,7 @@ public record CubismMocExport(
             final List<CubismExportTexture> textures,
             final CubismMocExportSettings settings,
             final Optional<String> displayInfoJson) {
-        this(moc3, textures, settings, displayInfoJson, Optional.empty(), Optional.empty(), Optional.empty());
+        this(moc3, textures, settings, displayInfoJson, Optional.empty(), Optional.empty());
     }
 
     public CubismMocExport {
@@ -59,7 +57,6 @@ public record CubismMocExport(
         Objects.requireNonNull(displayInfoJson, "displayInfoJson");
         Objects.requireNonNull(modelJson, "modelJson");
         Objects.requireNonNull(physicsJson, "physicsJson");
-        Objects.requireNonNull(poseJson, "poseJson");
         if (displayInfoJson.isPresent() != settings.includeArtMeshDisplayInfo()) {
             throw new IllegalArgumentException("Display information must match the export settings.");
         }
@@ -72,10 +69,6 @@ public record CubismMocExport(
             throw new IllegalArgumentException("Physics JSON must not be present unless requested by export settings.");
         }
         validateJsonPayload(physicsJson, MAX_PHYSICS_JSON_CHARS, "physics JSON");
-        if (!settings.includePoseJson() && poseJson.isPresent()) {
-            throw new IllegalArgumentException("Pose JSON must not be present unless requested by export settings.");
-        }
-        validateJsonPayload(poseJson, MAX_POSE_JSON_CHARS, "pose JSON");
         if (moc3.length < MIN_MOC_HEADER_BYTES
                 || moc3.length > MAX_MOC_BYTES
                 || moc3[0] != MOC_MAGIC_0
@@ -121,14 +114,12 @@ public record CubismMocExport(
                 && settings.equals(export.settings)
                 && displayInfoJson.equals(export.displayInfoJson)
                 && modelJson.equals(export.modelJson)
-                && physicsJson.equals(export.physicsJson)
-                && poseJson.equals(export.poseJson);
+                && physicsJson.equals(export.physicsJson);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(
-                Arrays.hashCode(moc3), textures, settings, displayInfoJson, modelJson, physicsJson, poseJson);
+        return Objects.hash(Arrays.hashCode(moc3), textures, settings, displayInfoJson, modelJson, physicsJson);
     }
 
     @Override

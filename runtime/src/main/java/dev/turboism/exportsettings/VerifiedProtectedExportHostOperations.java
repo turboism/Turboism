@@ -6,15 +6,24 @@ import dev.turboism.adapter.cubism.editor.EditorMocExportAccess;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.mapping.verification.ProtectedExportVerificationManifest;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import java.awt.Component;
+import java.awt.GraphicsEnvironment;
 import java.io.File;
 import java.io.IOException;
+import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
+import javax.swing.JFileChooser;
+import javax.swing.JOptionPane;
+import javax.swing.SwingUtilities;
+import javax.swing.filechooser.FileNameExtensionFilter;
 
 /**
  * {@link ProtectedExportHostOperations} backed solely by the pinned record slice of the
@@ -1016,6 +1025,70 @@ public final class VerifiedProtectedExportHostOperations implements ProtectedExp
     @Override
     public Object newExportCompletionProxy(final BiConsumer<File, List<String>> callback) {
         return exportSurfaceOps.newExportCompletionProxy(callback);
+    }
+
+    private static final String MOC3_EXTENSION = ".moc3";
+    private static final String CMO3_EXTENSION = ".cmo3";
+    private static final String EXPORT_DIALOG_TITLE = "Export Protected MOC3";
+    private static final String MOC3_FILTER_DESCRIPTION = "Cubism Model (*.moc3)";
+    private static final String MOC3_FILTER_EXTENSION = "moc3";
+    private static final String OVERWRITE_DIALOG_TITLE = "Confirm Overwrite";
+
+    @Override
+    public File resolveExportDestination(final File sourceFile) {
+        Objects.requireNonNull(sourceFile, "sourceFile");
+        if (GraphicsEnvironment.isHeadless()) {
+            return null;
+        }
+        final AtomicReference<File> chosen = new AtomicReference<>();
+        final Runnable prompt = () -> chosen.set(promptForExportDestination(sourceFile));
+        if (SwingUtilities.isEventDispatchThread()) {
+            prompt.run();
+        } else {
+            try {
+                SwingUtilities.invokeAndWait(prompt);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                return null;
+            } catch (InvocationTargetException failure) {
+                return null;
+            }
+        }
+        return chosen.get();
+    }
+
+    private File promptForExportDestination(final File sourceFile) {
+        final Object rawParent = mainFrame();
+        final Component parent = rawParent instanceof Component component ? component : null;
+        final String name = sourceFile.getName();
+        final String stem =
+                name.endsWith(CMO3_EXTENSION) ? name.substring(0, name.length() - CMO3_EXTENSION.length()) : name;
+        final JFileChooser chooser = new JFileChooser(sourceFile.getParentFile());
+        chooser.setDialogTitle(EXPORT_DIALOG_TITLE);
+        chooser.setFileFilter(new FileNameExtensionFilter(MOC3_FILTER_DESCRIPTION, MOC3_FILTER_EXTENSION));
+        chooser.setSelectedFile(new File(sourceFile.getParentFile(), stem + MOC3_EXTENSION));
+        if (chooser.showSaveDialog(parent) != JFileChooser.APPROVE_OPTION) {
+            return null;
+        }
+        final File picked = chooser.getSelectedFile();
+        if (picked == null) {
+            return null;
+        }
+        final File target = picked.getName().toLowerCase(Locale.ROOT).endsWith(MOC3_EXTENSION)
+                ? picked
+                : new File(picked.getParentFile(), picked.getName() + MOC3_EXTENSION);
+        if (target.exists()) {
+            final int confirm = JOptionPane.showConfirmDialog(
+                    parent,
+                    "Overwrite existing file \"" + target.getName() + "\"?",
+                    OVERWRITE_DIALOG_TITLE,
+                    JOptionPane.YES_NO_OPTION,
+                    JOptionPane.WARNING_MESSAGE);
+            if (confirm != JOptionPane.YES_OPTION) {
+                return null;
+            }
+        }
+        return target;
     }
 
     @Override

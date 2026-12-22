@@ -24,8 +24,7 @@ public record CubismMocExportSettings(
         boolean includeArtMeshDisplayInfo,
         Optional<CubismMocFormat> targetFormat,
         boolean includeModelJson,
-        boolean includePhysicsJson,
-        boolean includePoseJson) {
+        boolean includePhysicsJson) {
     /** Creates export settings with the original MOC3 and texture output using the host's highest format. */
     public CubismMocExportSettings(
             final float originX,
@@ -47,7 +46,6 @@ public record CubismMocExportSettings(
                 extendEdgeColors,
                 false,
                 Optional.empty(),
-                false,
                 false,
                 false);
     }
@@ -74,7 +72,6 @@ public record CubismMocExportSettings(
                 extendEdgeColors,
                 includeArtMeshDisplayInfo,
                 Optional.empty(),
-                false,
                 false,
                 false);
     }

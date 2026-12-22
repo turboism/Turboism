@@ -23,8 +23,25 @@ import java.util.Set;
  */
 final class CommandCatalog {
 
-    /** Reserved identity of the runtime shell; its actions are internal UI wiring. */
-    private static final String SHELL_PLUGIN_ID = "turboism.core";
+    /** Reserved identity of the runtime shell. */
+    static final String SHELL_PLUGIN_ID = "turboism.core";
+
+    /**
+     * Explicit allowlist of parameterless, user-facing {@code turboism.core} shell actions
+     * safe to invoke from the Command Palette. Internal {@code settings.*}, panel-tab, and
+     * per-plugin lifecycle actions remain excluded.
+     */
+    static final Set<String> SHELL_ACTION_ALLOWLIST = Set.of(
+            "turboism.core.settings.open",
+            "turboism.core.market.open",
+            "turboism.core.plugins.open",
+            "turboism.core.plugin-settings.open",
+            "turboism.core.keybindings.open",
+            "turboism.core.logs.open",
+            "turboism.core.about.open",
+            "turboism.core.guide.open",
+            "turboism.core.plugins.install",
+            "turboism.core.plugins.update.check");
 
     private CommandCatalog() {}
 
@@ -70,12 +87,11 @@ final class CommandCatalog {
     }
 
     /**
-     * Returns the actions registered by other plugins as palette entries, ordered by
-     * label. Actions registered by this plugin and by the shell's reserved
-     * {@code turboism.core} identity are filtered out — the former to keep the palette's
-     * own open action out of its results, the latter because shell entries are internal
-     * UI wiring rather than user-level commands. Never throws: an absent catalog service
-     * or a plugin lacking {@code turboism.action.invoke} yields an empty list.
+     * Returns the actions registered by other plugins — plus the allowlisted user-facing
+     * {@code turboism.core} shell window actions — as palette entries. Actions registered by
+     * this plugin and non-allowlisted {@code turboism.core} internals are filtered out. Never
+     * throws: an absent catalog service or a plugin lacking {@code turboism.action.invoke}
+     * yields an empty list.
      */
     static List<CommandMatcher.Entry> actions(final PluginContext context) {
         Objects.requireNonNull(context, "context");
@@ -96,14 +112,18 @@ final class CommandCatalog {
         final List<CommandMatcher.Entry> entries = new ArrayList<>(descriptors.size());
         for (final ActionDescriptor descriptor : descriptors) {
             final String owner = descriptor.pluginId();
-            if (self.equals(owner) || SHELL_PLUGIN_ID.equals(owner)) {
+            if (self.equals(owner)) {
+                continue;
+            }
+            if (SHELL_PLUGIN_ID.equals(owner) && !SHELL_ACTION_ALLOWLIST.contains(descriptor.actionId())) {
                 continue;
             }
             final String label =
                     descriptor.label() == null || descriptor.label().isBlank()
                             ? descriptor.actionId()
                             : descriptor.label();
-            entries.add(CommandMatcher.Entry.action(owner, descriptor.actionId(), label));
+            final String shortcut = descriptor.defaultShortcut().orElse(null);
+            entries.add(CommandMatcher.Entry.action(owner, descriptor.actionId(), label, shortcut));
         }
         return List.copyOf(entries);
     }

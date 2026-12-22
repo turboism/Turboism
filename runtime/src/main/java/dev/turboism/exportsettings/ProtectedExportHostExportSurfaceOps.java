@@ -143,7 +143,7 @@ final class ProtectedExportHostExportSurfaceOps {
         final String fileName = mocPath.getFileName().toString();
         final String stem = fileName.endsWith(".moc3") ? fileName.substring(0, fileName.length() - 5) : fileName;
         final CubismMocExportSettings settings = new CubismMocExportSettings(
-                0f, 0f, 100f, false, false, false, false, false, false, Optional.empty(), true, includePhysics, false);
+                0f, 0f, 100f, false, false, false, false, false, false, Optional.empty(), true, includePhysics);
         final CubismMocExport export = mocExportAccess.exportMoc(stem, modelSource, modelInstance, settings);
         final List<String> written = new ArrayList<>();
         Files.write(mocPath, export.moc3());
@@ -172,11 +172,6 @@ final class ProtectedExportHostExportSurfaceOps {
             final Path physicsJsonPath = stagingDir.resolve(stem + ".physics3.json");
             Files.writeString(physicsJsonPath, export.physicsJson().orElseThrow(), StandardCharsets.UTF_8);
             written.add(physicsJsonPath.toString());
-        }
-        if (export.poseJson().isPresent()) {
-            final Path poseJsonPath = stagingDir.resolve(stem + ".pose3.json");
-            Files.writeString(poseJsonPath, export.poseJson().orElseThrow(), StandardCharsets.UTF_8);
-            written.add(poseJsonPath.toString());
         }
         if (export.displayInfoJson().isPresent()) {
             final Path cdiPath = stagingDir.resolve(stem + ".cdi3.json");

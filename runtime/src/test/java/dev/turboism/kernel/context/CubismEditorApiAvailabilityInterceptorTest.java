@@ -1474,6 +1474,84 @@ class CubismEditorApiAvailabilityInterceptorTest {
         void reverse();
     }
 
+    @Test
+    void concurrentProxyWrappingPreservesIdentityWithoutDeadlock() throws Exception {
+        final CubismEditorApiAvailabilityInterceptor interceptor =
+                new CubismEditorApiAvailabilityInterceptor(() -> Optional.of("5.3.02"));
+        final Example delegate = new ExampleImpl(new AtomicInteger());
+        final int threads = 8;
+        final CountDownLatch ready = new CountDownLatch(threads);
+        final CountDownLatch start = new CountDownLatch(1);
+        final Example[] results = new Example[threads];
+        final Thread[] workers = new Thread[threads];
+        for (int index = 0; index < threads; index++) {
+            final int slot = index;
+            workers[index] = new Thread(() -> {
+                ready.countDown();
+                try {
+                    start.await(5, TimeUnit.SECONDS);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+                results[slot] = interceptor.wrapForTesting(delegate, Example.class);
+            });
+            workers[index].start();
+        }
+        assertTrue(ready.await(5, TimeUnit.SECONDS));
+        start.countDown();
+        for (final Thread worker : workers) {
+            worker.join(5000);
+        }
+        assertNotNull(results[0]);
+        for (int index = 1; index < threads; index++) {
+            assertSame(results[0], results[index]);
+        }
+    }
+
+    @Test
+    void mutableCapabilitySetMutationsInvalidateMemoizedPolicyVerdicts() {
+        final Set<String> mutableCapabilities = new LinkedHashSet<>();
+        mutableCapabilities.add("cubism.editor-model.read");
+        final CubismEditorApiAvailabilityInterceptor interceptor =
+                new CubismEditorApiAvailabilityInterceptor(() -> Optional.of("5.3.02"), () -> mutableCapabilities);
+        final AtomicInteger calls = new AtomicInteger();
+        final dev.turboism.sdk.cubism.model.CubismModel delegate =
+                recordingDelegate(dev.turboism.sdk.cubism.model.CubismModel.class, calls);
+        final dev.turboism.sdk.cubism.model.CubismModel proxy =
+                interceptor.wrapForTesting(delegate, dev.turboism.sdk.cubism.model.CubismModel.class);
+
+        assertDoesNotThrow(proxy::id);
+        assertEquals(1, calls.get());
+
+        // Mutating the same Set instance in-place must still invalidate the memoized verdict.
+        mutableCapabilities.clear();
+        assertThrows(CubismEditorApiUnavailableException.class, proxy::id);
+        assertEquals(1, calls.get());
+
+        mutableCapabilities.add("cubism.editor-model.read");
+        assertDoesNotThrow(proxy::id);
+        assertEquals(2, calls.get());
+    }
+
+    @Test
+    void publicSdkInterfaceMethodHandleDispatchPropagatesExceptionsDirectly() {
+        final IllegalArgumentException expected = new IllegalArgumentException("boom");
+        final dev.turboism.sdk.cubism.model.CubismModel delegate =
+                (dev.turboism.sdk.cubism.model.CubismModel) Proxy.newProxyInstance(
+                        getClass().getClassLoader(),
+                        new Class<?>[] {dev.turboism.sdk.cubism.model.CubismModel.class},
+                        (proxy, method, args) -> {
+                            throw expected;
+                        });
+        final CubismEditorApiAvailabilityInterceptor interceptor = new CubismEditorApiAvailabilityInterceptor(
+                () -> Optional.of("5.3.02"), () -> Set.of("cubism.editor-model.read"));
+        final dev.turboism.sdk.cubism.model.CubismModel proxy =
+                interceptor.wrapForTesting(delegate, dev.turboism.sdk.cubism.model.CubismModel.class);
+
+        final IllegalArgumentException thrown = assertThrows(IllegalArgumentException.class, proxy::id);
+        assertSame(expected, thrown);
+    }
+
     static final class InvalidExampleImpl implements InvalidExample {
         @Override
         public void mixed() {}

@@ -13,7 +13,6 @@ import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 
@@ -53,9 +52,6 @@ final class VerifiedEditorFileCommandOperations {
     static final String SCENE_ANIMATION = "cubism.editor-command.file.scene.animation";
     static final String ANIMATION_CURRENT_SCENE = "cubism.editor-command.file.animation.current-scene";
     static final String SCENE_ALL_TRACKS = "cubism.editor-command.file.scene.all-tracks";
-    static final String SCENE_MOVIE_INFO = "cubism.editor-command.file.scene.movie-info";
-    static final String MOVIE_INFO_FPS = "cubism.editor-command.file.movie-info.fps";
-    static final String MOVIE_INFO_DURATION = "cubism.editor-command.file.movie-info.duration";
     static final String TRACK_LIVE2D_MODEL = "cubism.editor-command.file.track.live2d-model";
     static final String TRACK_RESET_MODEL = "cubism.editor-command.file.track.reset-model";
     static final String TRACK_RESOURCE_REF = "cubism.editor-command.file.track.resource-ref";
@@ -329,52 +325,6 @@ final class VerifiedEditorFileCommandOperations {
             return failed(command);
         }
         return executed(command);
-    }
-
-    EditorCommandResult exportMotion(final ResolvedEditorFileCommand command) {
-        if (!admit(command)) return rejected(command);
-        if (!hasAll(
-                appInstanceAlias,
-                VerifiedTypedEditorCommandOperations.Aliases.CANVAS_CURRENT_VIEW_CONTEXT,
-                VerifiedTypedEditorCommandOperations.Aliases.FILE_SCENE_DOCUMENT,
-                SCENE_ANIMATION,
-                ANIMATION_CURRENT_SCENE,
-                SCENE_MOVIE_INFO,
-                MOVIE_INFO_FPS,
-                MOVIE_INFO_DURATION)) {
-            return unavailable(command);
-        }
-        final Object sceneDoc = activeSceneDocument();
-        if (sceneDoc == null) return invalidState(command);
-        final Object animation = resolver.invoke(SCENE_ANIMATION, sceneDoc);
-        if (animation == null) return invalidState(command);
-        final Object scene = resolver.invoke(ANIMATION_CURRENT_SCENE, animation);
-        if (scene == null) return invalidState(command);
-        final Object movieInfo = resolver.invoke(SCENE_MOVIE_INFO, scene);
-        if (movieInfo == null) return invalidState(command);
-        final double fps = ((Number) resolver.invoke(MOVIE_INFO_FPS, movieInfo)).doubleValue();
-        final int durationFrames = ((Number) resolver.invoke(MOVIE_INFO_DURATION, movieInfo)).intValue();
-        final double durationSeconds = fps > 0.0 ? durationFrames / fps : 0.0;
-        final String json = String.format(
-                Locale.ROOT,
-                "{\n"
-                        + "  \"Version\": 3,\n"
-                        + "  \"Meta\": {\n"
-                        + "    \"Duration\": %.4f,\n"
-                        + "    \"Fps\": %.2f,\n"
-                        + "    \"Loop\": true,\n"
-                        + "    \"AreBeziersRestricted\": true,\n"
-                        + "    \"CurveCount\": 0,\n"
-                        + "    \"TotalSegmentCount\": 0,\n"
-                        + "    \"TotalPointCount\": 0,\n"
-                        + "    \"UserDataCount\": 0,\n"
-                        + "    \"TotalUserDataSize\": 0\n"
-                        + "  },\n"
-                        + "  \"Curves\": []\n"
-                        + "}\n",
-                durationSeconds,
-                fps);
-        return writeUtf8(command, json);
     }
 
     EditorCommandResult exportPhysicsSettings(final ResolvedEditorFileCommand command) {

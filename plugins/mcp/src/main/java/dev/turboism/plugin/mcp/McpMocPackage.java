@@ -36,6 +36,7 @@ final class McpMocPackage {
             "includeInvisibleMeshes",
             "includeInvisibleAliases",
             "extendEdgeColors");
+    private static final String KEY_TARGET_FORMAT = "targetFormat";
     private static final Set<String> ALLOWED_SETTINGS_KEYS = Set.of(
             "originX",
             "originY",
@@ -45,7 +46,8 @@ final class McpMocPackage {
             "includeInvisibleMeshes",
             "includeInvisibleAliases",
             "extendEdgeColors",
-            "includeArtMeshDisplayInfo");
+            "includeArtMeshDisplayInfo",
+            KEY_TARGET_FORMAT);
 
     static CubismMocExportSettings settings(Object raw) {
         if (!(raw instanceof Map<?, ?> row)
@@ -55,6 +57,7 @@ final class McpMocPackage {
         }
         boolean includeDisplayInfo =
                 row.containsKey("includeArtMeshDisplayInfo") && bool(row.get("includeArtMeshDisplayInfo"));
+        Optional<CubismMocFormat> targetFormat = parseTargetFormat(row.get(KEY_TARGET_FORMAT));
         return new CubismMocExportSettings(
                 number(row.get("originX")),
                 number(row.get("originY")),
@@ -64,7 +67,20 @@ final class McpMocPackage {
                 bool(row.get("includeInvisibleMeshes")),
                 bool(row.get("includeInvisibleAliases")),
                 bool(row.get("extendEdgeColors")),
-                includeDisplayInfo);
+                includeDisplayInfo,
+                targetFormat,
+                false,
+                false);
+    }
+
+    private static Optional<CubismMocFormat> parseTargetFormat(Object raw) {
+        if (raw == null) {
+            return Optional.empty();
+        }
+        if (!(raw instanceof String name) || name.isBlank()) {
+            throw new IllegalArgumentException();
+        }
+        return Optional.of(CubismMocFormat.valueOf(name.trim()));
     }
 
     static Map<String, Object> project(CubismMocExportSettings s) {
@@ -78,6 +94,7 @@ final class McpMocPackage {
         result.put("includeInvisibleAliases", s.includeInvisibleAliases());
         result.put("extendEdgeColors", s.extendEdgeColors());
         result.put("includeArtMeshDisplayInfo", s.includeArtMeshDisplayInfo());
+        s.targetFormat().ifPresent(format -> result.put(KEY_TARGET_FORMAT, format.name()));
         return Collections.unmodifiableMap(result);
     }
 

@@ -71,11 +71,11 @@ class McpDocumentLifecycleDomainTest {
     }
 
     @Test
-    void readToolRegistrationIsReadOnlyAndNotTransactionEligible() {
+    void readToolRegistrationIsReadOnlyAndTransactionEligible() {
         var f = new Fixture();
         assertEquals(1, f.tools.definitions().size());
         assertTrue(f.tools.registration(McpDocumentLifecycleDomain.READ).exactOutputSchema());
-        assertFalse(f.tools.registration(McpDocumentLifecycleDomain.READ).transactionEligible());
+        assertTrue(f.tools.registration(McpDocumentLifecycleDomain.READ).transactionEligible());
         assertEquals(
                 McpOperationEffect.READ,
                 f.tools.registration(McpDocumentLifecycleDomain.READ).effect());

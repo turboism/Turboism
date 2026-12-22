@@ -18,9 +18,9 @@ import java.util.regex.Pattern;
  * <p>The format is line-oriented and strictly canonical: a fixed
  * {@code turboism-typed-config-v1} header, decimal {@code schemaVersion}, {@code revision} and
  * {@code count} metadata, then one {@code base64url(key):base64url(value)} line per entry in
- * ascending key order. Decoding re-encodes the parsed document and rejects anything that does
- * not round-trip byte for byte, so a hand-edited, reordered or non-minimal document is refused
- * instead of silently rewritten.
+ * ascending key order. Decoding verifies canonical framing, metadata, unpadded Base64URL encoding,
+ * strict UTF-8, and strictly ascending key order in a single pass, so a hand-edited, reordered or
+ * non-minimal document is refused instead of silently rewritten.
  *
  * <p>This class is pure: it converts between a string and a {@link StoredDocument} and never
  * touches a file, a clock, a thread or a locale.
@@ -88,27 +88,73 @@ public final class TypedConfigDocumentCodec {
         }
         final Base64.Decoder decoder = Base64.getUrlDecoder();
         final Map<String, String> values = new LinkedHashMap<>();
+        String previousKey = null;
         for (int index = 0; index < count; index++) {
             final String line = lines[index + HEADER_LINE_COUNT];
             final int separator = line.indexOf(ENTRY_SEPARATOR);
             if (separator <= 0 || separator != line.lastIndexOf(ENTRY_SEPARATOR)) {
                 throw new IOException("typed config entry is invalid");
             }
+            final String encodedKey = line.substring(0, separator);
+            final String encodedValue = line.substring(separator + 1);
+            if (!isCanonicalUnpaddedBase64Url(encodedKey) || !isCanonicalUnpaddedBase64Url(encodedValue)) {
+                throw new IOException("typed config document is noncanonical");
+            }
             try {
-                final String key = decodeUtf8(decoder.decode(line.substring(0, separator)));
-                final String value = decodeUtf8(decoder.decode(line.substring(separator + 1)));
-                if (key.isBlank() || values.putIfAbsent(key, value) != null) {
+                final String key = decodeUtf8(decoder.decode(encodedKey));
+                final String value = decodeUtf8(decoder.decode(encodedValue));
+                if (key.isBlank()) {
                     throw new IOException("typed config entry key is invalid");
                 }
+                if (previousKey != null && previousKey.compareTo(key) >= 0) {
+                    throw new IOException("typed config document is noncanonical");
+                }
+                previousKey = key;
+                values.put(key, value);
             } catch (IllegalArgumentException exception) {
                 throw new IOException("typed config entry encoding is invalid", exception);
             }
         }
-        final StoredDocument document = new StoredDocument(version, revision, values);
-        if (!encode(document).equals(text)) {
-            throw new IOException("typed config document is noncanonical");
+        return new StoredDocument(version, revision, values);
+    }
+
+    private static boolean isCanonicalUnpaddedBase64Url(final String encoded) {
+        final int length = encoded.length();
+        final int remainder = length & 3;
+        if (remainder == 1) {
+            return false;
         }
-        return document;
+        for (int index = 0; index < length; index++) {
+            if (base64UrlValue(encoded.charAt(index)) < 0) {
+                return false;
+            }
+        }
+        if (remainder == 2) {
+            return (base64UrlValue(encoded.charAt(length - 1)) & 0x0F) == 0;
+        }
+        if (remainder == 3) {
+            return (base64UrlValue(encoded.charAt(length - 1)) & 0x03) == 0;
+        }
+        return true;
+    }
+
+    private static int base64UrlValue(final char ch) {
+        if (ch >= 'A' && ch <= 'Z') {
+            return ch - 'A';
+        }
+        if (ch >= 'a' && ch <= 'z') {
+            return ch - 'a' + 26;
+        }
+        if (ch >= '0' && ch <= '9') {
+            return ch - '0' + 52;
+        }
+        if (ch == '-') {
+            return 62;
+        }
+        if (ch == '_') {
+            return 63;
+        }
+        return -1;
     }
 
     private static String decodeUtf8(final byte[] bytes) throws IOException {

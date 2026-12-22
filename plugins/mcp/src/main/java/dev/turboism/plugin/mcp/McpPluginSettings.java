@@ -165,7 +165,8 @@ final class McpPluginSettings {
                         new SettingsControl.Toggle(
                                 CONTROL_REQUIRE_AUTH_FOR_READ_ID,
                                 localization.text(
-                                        I18N_REQUIRE_AUTH_FOR_READ, "Require Bearer token for read-only tool calls"),
+                                        I18N_REQUIRE_AUTH_FOR_READ,
+                                        "Require Bearer token for read calls, resource reads, and discovery"),
                                 SettingsBinding.of(this::requireAuthForRead, this::saveRequireAuthForRead))),
                 boundedIntContribution(
                         tab,

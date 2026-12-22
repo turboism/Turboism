@@ -26,19 +26,7 @@ class EditorMocExportAccessTest {
     private static final CubismMocExportSettings DISPLAY_INFO_SETTINGS =
             new CubismMocExportSettings(512, 256, 100, true, false, true, false, true, true);
     private static final CubismMocExportSettings BUNDLE_SETTINGS = new CubismMocExportSettings(
-            512,
-            256,
-            100,
-            true,
-            false,
-            true,
-            false,
-            true,
-            true,
-            Optional.of(CubismMocFormat.V5_00_00),
-            true,
-            true,
-            true);
+            512, 256, 100, true, false, true, false, true, true, Optional.of(CubismMocFormat.V5_00_00), true, true);
     private static final String DISPLAY_INFO = "{\"Version\":1,\"ArtMeshes\":[{\"Id\":\"Mesh1\",\"Name\":\"Mesh\"}]}";
     private static final String PHYSICS_JSON = "{\"Version\":3,\"Meta\":{\"PhysicsSettingCount\":1}}";
     private static final String MODEL_JSON =
@@ -94,7 +82,6 @@ class EditorMocExportAccessTest {
                 false,
                 Optional.of(CubismMocFormat.V5_03_00),
                 false,
-                false,
                 false);
         assertThrows(
                 UnsupportedOperationException.class,
@@ -143,8 +130,6 @@ class EditorMocExportAccessTest {
         assertEquals(Optional.of(DISPLAY_INFO), export.displayInfoJson());
         assertEquals(Optional.of(MODEL_JSON), export.modelJson());
         assertEquals(Optional.of(PHYSICS_JSON), export.physicsJson());
-        assertTrue(export.poseJson().isPresent());
-        assertTrue(export.poseJson().get().contains("\"Live2D Pose\""));
     }
 
     @Test
@@ -157,12 +142,11 @@ class EditorMocExportAccessTest {
                 CubismMocFormat.V5_00_00)) {
             Source source = new Source();
             CubismMocExportSettings settings = new CubismMocExportSettings(
-                    512, 256, 100, true, false, true, false, false, false, Optional.of(fmt), true, true, true);
+                    512, 256, 100, true, false, true, false, false, false, Optional.of(fmt), true, true);
             CubismMocExport export = access("5.0.00", true, false).exportMoc("model", source, source.current, settings);
             assertEquals(1, source.calls, fmt.name());
             assertTrue(export.modelJson().isPresent(), fmt.name());
             assertTrue(export.physicsJson().isPresent(), fmt.name());
-            assertTrue(export.poseJson().isPresent(), fmt.name());
         }
     }
 

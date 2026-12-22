@@ -83,7 +83,7 @@ final class McpMaskDomain {
                         McpMaskSchemas.definition(READ),
                         McpOperationEffect.READ,
                         McpExecutionAffinity.UI_THREAD,
-                        false,
+                        true,
                         execution,
                         this::read),
                 McpRegisteredTool.typed(

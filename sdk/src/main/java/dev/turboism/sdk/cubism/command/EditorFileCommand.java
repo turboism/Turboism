@@ -32,7 +32,7 @@ public enum EditorFileCommand {
     // Record scope: official MOC export, motion export, physics export, modeling template load,
     // and animation model/resource replacement selectors are pinned on every reviewed release.
     EXPORT_EMBEDDED_MODEL(UserFileMode.WRITE, ReviewedVersions.since("5.0.00")),
-    EXPORT_MOTION(UserFileMode.WRITE, ReviewedVersions.since("5.0.00")),
+    EXPORT_MOTION(UserFileMode.WRITE, Set.of()),
     EXPORT_PHYSICS_SETTINGS(UserFileMode.WRITE, ReviewedVersions.since("5.0.00")),
     MODELING_TEMPLATE(UserFileMode.READ, ReviewedVersions.since("5.0.00")),
     REPLACE_MODEL(UserFileMode.READ, ReviewedVersions.since("5.0.00")),

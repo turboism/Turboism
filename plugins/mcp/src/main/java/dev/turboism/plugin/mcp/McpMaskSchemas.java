@@ -28,18 +28,23 @@ final class McpMaskSchemas {
                         entry(McpMaskDomain.INCLUDE_DEPENDENCIES, booleanSchema()),
                         entry("objectIds", nonEmptyBoundedArray(id(), McpMaskDomain.MAX_OBJECTS))),
                 List.of("objectIds"));
-        final Map<String, Object> output = linked(
-                entry("type", "object"),
-                entry(
-                        "properties",
-                        properties(
-                                entry("ok", booleanSchema()),
-                                entry("error", stringSchema()),
-                                entry("message", stringSchema()),
-                                entry("state", Map.of("type", "object", "additionalProperties", true)),
-                                entry("objects", Map.of("type", "array")))),
-                entry("required", List.of("ok")),
-                entry("additionalProperties", true));
+        final Map<String, Object> maskObject = object(
+                properties(
+                        entry("objectId", stringSchema()),
+                        entry("sourceGuid", stringSchema()),
+                        entry("parentPartId", nullableString()),
+                        entry("parentDeformerId", nullableString()),
+                        entry("maskIds", array(stringSchema())),
+                        entry("inverted", booleanSchema())),
+                List.of("objectId", "sourceGuid", "parentPartId", "parentDeformerId", "maskIds", "inverted"));
+        final Map<String, Object> output = object(
+                properties(
+                        entry("ok", booleanSchema()),
+                        entry("error", stringSchema()),
+                        entry("message", stringSchema()),
+                        entry("state", authoringState()),
+                        entry("objects", array(maskObject))),
+                List.of("ok"));
         return linked(
                 entry("name", McpMaskDomain.READ),
                 entry("title", "Read ArtMesh clipping masks"),
@@ -120,39 +125,37 @@ final class McpMaskSchemas {
                                 nonEmptyBoundedArray(id(), dev.turboism.plugin.psd.PsdSources.MAX_FILES)),
                         entry(McpMaskDomain.DRY_RUN, booleanSchema()))),
                 List.of());
-        final Map<String, Object> output = linked(
-                entry("type", "object"),
-                entry(
-                        "properties",
-                        properties(
-                                entry("ok", booleanSchema()),
-                                entry("error", stringSchema()),
-                                entry(McpMaskDomain.DRY_RUN, booleanSchema()),
-                                entry(
-                                        McpMaskDomain.LAYERS,
-                                        boundedArray(binding, McpMaskDomain.MAX_IMPORT_PREVIEW_ROWS)),
-                                entry(McpMaskDomain.NEXT, nonNegativeInteger()),
-                                entry(McpListQuery.META, McpListQuery.metadataSchema()),
-                                entry(McpMaskDomain.POLICY, stringSchema()),
-                                entry("psdDocumentCount", nonNegativeInteger()),
-                                entry(
-                                        McpMaskDomain.SOURCES,
-                                        Map.of(
-                                                "type",
-                                                "array",
-                                                "items",
-                                                object(
-                                                        properties(
-                                                                entry(McpMaskDomain.SOURCE_ID, id()),
-                                                                entry(McpMaskDomain.SOURCE_NAME, stringSchema())),
-                                                        List.of(McpMaskDomain.SOURCE_ID, McpMaskDomain.SOURCE_NAME)))),
-                                entry("appliedCount", nonNegativeInteger()),
-                                entry("plannedCount", nonNegativeInteger()),
-                                entry("conflictCount", nonNegativeInteger()),
-                                entry("skippedCount", nonNegativeInteger()),
-                                entry("assignmentsPreview", Map.of("type", "array")))),
-                entry("required", List.of("ok")),
-                entry("additionalProperties", true));
+        final Map<String, Object> assignmentPreview = object(
+                properties(entry("targetId", stringSchema()), entry("maskIds", array(stringSchema()))),
+                List.of("targetId", "maskIds"));
+        final Map<String, Object> output = object(
+                properties(
+                        entry("ok", booleanSchema()),
+                        entry("error", stringSchema()),
+                        entry("message", stringSchema()),
+                        entry(McpMaskDomain.DRY_RUN, booleanSchema()),
+                        entry(McpMaskDomain.LAYERS, boundedArray(binding, McpMaskDomain.MAX_IMPORT_PREVIEW_ROWS)),
+                        entry(McpMaskDomain.NEXT, nonNegativeInteger()),
+                        entry(McpListQuery.META, McpListQuery.metadataSchema()),
+                        entry(McpMaskDomain.POLICY, stringSchema()),
+                        entry("psdDocumentCount", nonNegativeInteger()),
+                        entry(
+                                McpMaskDomain.SOURCES,
+                                Map.of(
+                                        "type",
+                                        "array",
+                                        "items",
+                                        object(
+                                                properties(
+                                                        entry(McpMaskDomain.SOURCE_ID, id()),
+                                                        entry(McpMaskDomain.SOURCE_NAME, stringSchema())),
+                                                List.of(McpMaskDomain.SOURCE_ID, McpMaskDomain.SOURCE_NAME)))),
+                        entry("appliedCount", nonNegativeInteger()),
+                        entry("plannedCount", nonNegativeInteger()),
+                        entry("conflictCount", nonNegativeInteger()),
+                        entry("skippedCount", nonNegativeInteger()),
+                        entry("assignmentsPreview", array(assignmentPreview))),
+                List.of("ok"));
         return linked(
                 entry("name", McpMaskDomain.IMPORT_PSD),
                 entry("title", "Import PSD clipping masks in one batch"),

@@ -709,7 +709,7 @@ class VerifiedTypedEditorCommandAdapterTest {
         VerifiedEditorCommandAdapter adapter = new VerifiedEditorCommandAdapter(host.resolver("5.3.03"));
 
         for (EditorFileCommand command :
-                List.of(EditorFileCommand.CSV_EXPORT_MODEL_IDS, EditorFileCommand.EXPORT_MOTION)) {
+                List.of(EditorFileCommand.CSV_EXPORT_MODEL_IDS, EditorFileCommand.EXPORT_PHYSICS_SETTINGS)) {
             assertEquals(
                     EditorCommandResult.Status.UNAVAILABLE,
                     adapter.execute(new ResolvedEditorFileCommand(
@@ -717,6 +717,12 @@ class VerifiedTypedEditorCommandAdapterTest {
                             .status(),
                     "missing selectors must fail closed with UNAVAILABLE: " + command);
         }
+        assertEquals(
+                EditorCommandResult.Status.UNSUPPORTED_VERSION,
+                adapter.execute(new ResolvedEditorFileCommand(
+                                EditorFileCommand.EXPORT_MOTION, target, EditorOverwritePolicy.REJECT_EXISTING))
+                        .status(),
+                "unconfirmed EXPORT_MOTION must fail closed with UNSUPPORTED_VERSION");
 
         VerifiedEditorCommandAdapter adapter5002 = new VerifiedEditorCommandAdapter(host.resolver("5.0.02"));
         assertEquals(

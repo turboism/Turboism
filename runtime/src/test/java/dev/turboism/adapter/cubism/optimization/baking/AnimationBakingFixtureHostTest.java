@@ -117,6 +117,9 @@ final class AnimationBakingFixtureHostTest {
         assertEquals(1, wovenOut.headerFlushes, "Timeline header must receive one post-bake refresh");
         assertEquals(1, wovenOut.graphFlushes, "Graph Editor must receive one post-bake refresh");
         assertEquals(1, wovenOut.viewportFlushes, "Viewport must receive one post-bake refresh");
+        assertEquals(1, woven.readIntField(woven.viewportWrapper, "repaintCount"));
+        assertEquals(3L, AnimationBakingBridge.snapshot().get("repaintsFlushed"));
+        assertEquals(0L, AnimationBakingBridge.snapshot().get("bridgeFailures"));
 
         // Post-bake UI repaints are immediately restored.
         woven.triggerUiRepaintsOnce();
@@ -150,7 +153,9 @@ final class AnimationBakingFixtureHostTest {
         assertEquals(0, woven.readIntField(woven.headerPanel, "paintCount"));
         assertEquals(1, woven.readIntField(woven.headerPanel, "repaintCount"));
         assertEquals(1, woven.readIntField(woven.graphEditor, "repaintCount"));
-        assertEquals(1, woven.readIntField(woven.viewportPanel, "repaintCount"));
+        assertEquals(1, woven.readIntField(woven.viewportWrapper, "repaintCount"));
+        assertEquals(3L, AnimationBakingBridge.snapshot().get("repaintsFlushed"));
+        assertEquals(0L, AnimationBakingBridge.snapshot().get("bridgeFailures"));
 
         // Subsequent normal UI repaints work immediately.
         woven.triggerUiRepaintsOnce();
@@ -225,6 +230,63 @@ final class AnimationBakingFixtureHostTest {
         final byte[] truncated = Arrays.copyOf(original, 16);
         assertNull(transformer.transform(expectedLoader, owner, null, validDomain, truncated));
         assertEquals(AnimationBakingTransformer.Outcome.SHAPE_REJECTED, transformer.outcome());
+    }
+
+    @Test
+    void failClosedWhenViewportDisplayLacksCanvasField() throws Exception {
+        final Map<String, byte[]> brokenViewportClasses = compileSyntheticViewportWithoutCanvasField(
+                sharedTempDir.resolve("src-broken-viewport"), sharedTempDir.resolve("out-broken-viewport"));
+        final String owner = AnimationBakingTarget.VIEWPORT_DISPLAY_OWNER;
+        final byte[] brokenBytes = brokenViewportClasses.get(owner);
+        assertNotNull(brokenBytes);
+
+        final ClassLoader loader = new ClassLoader(getClass().getClassLoader()) {};
+        final ProtectionDomain validDomain =
+                new ProtectionDomain(new CodeSource(fakeHostJar.toUri().toURL(), (Certificate[]) null), null);
+
+        // Premain mode must fail closed when DISPLAY_CANVAS_FIELD is missing.
+        final AnimationBakingTransformer premainTransformer = new AnimationBakingTransformer();
+        assertNull(premainTransformer.transform(loader, owner, null, validDomain, brokenBytes));
+        assertEquals(AnimationBakingTransformer.Outcome.SHAPE_REJECTED, premainTransformer.outcome());
+
+        // Reference-validated mode must also fail closed when DISPLAY_CANVAS_FIELD is missing.
+        final AnimationBakingTarget target =
+                AnimationBakingTarget.forReviewedVersion("5.3.03").orElseThrow();
+        final AnimationBakingTransformer validatedTransformer =
+                new AnimationBakingTransformer(loader, fakeHostJar, brokenViewportClasses, target);
+        assertNull(validatedTransformer.transform(loader, owner, null, validDomain, brokenBytes));
+        assertEquals(AnimationBakingTransformer.Outcome.SHAPE_REJECTED, validatedTransformer.outcome());
+    }
+
+    @Test
+    void nullViewportCanvasFieldSuppressesDisplayWithoutEnqueueingNullOrThrowing() throws Exception {
+        final AnimationBakingTarget target =
+                AnimationBakingTarget.forReviewedVersion("5.3.03").orElseThrow();
+        final ProtectionDomain domain =
+                new ProtectionDomain(new CodeSource(fakeHostJar.toUri().toURL(), (Certificate[]) null), null);
+        final MemoryClassLoader loader = new MemoryClassLoader(compiledHostClasses, null, domain);
+        final AnimationBakingTransformer transformer =
+                new AnimationBakingTransformer(loader, fakeHostJar, compiledHostClasses, target);
+        loader.setTransformer(transformer);
+
+        final Class<?> wrapperClass = loader.loadClass("com.live2d.graphics3d.view.glWrapper.GLJPanelWrapper");
+        final Class<?> listenerClass = loader.loadClass("com.live2d.graphics3d.view.glWrapper.GLJPanelWrapper$c");
+        final Object listenerWithNullCanvas =
+                listenerClass.getDeclaredConstructor(wrapperClass).newInstance(new Object[] {null});
+
+        final AnimationBakingBridge.SessionToken token =
+                AnimationBakingBridge.enterBakeSession("null-canvas", AnimationBakingBridge.BakeKind.SCENE_BAKE);
+        try {
+            listenerClass.getDeclaredMethod("display").invoke(listenerWithNullCanvas);
+        } finally {
+            AnimationBakingBridge.exitBakeSession(token);
+        }
+
+        final Field displayCountField = listenerClass.getDeclaredField("displayCount");
+        assertEquals(0, displayCountField.getInt(listenerWithNullCanvas));
+        assertEquals(1L, AnimationBakingBridge.snapshot().get("repaintsSuppressed"));
+        assertEquals(0L, AnimationBakingBridge.snapshot().get("repaintsFlushed"));
+        assertEquals(0L, AnimationBakingBridge.snapshot().get("bridgeFailures"));
     }
 
     @Test
@@ -313,6 +375,7 @@ final class AnimationBakingFixtureHostTest {
         private final Object appCtrl;
         private final Object headerPanel;
         private final Object graphEditor;
+        private final Object viewportWrapper;
         private final Object viewportPanel;
         private final Object groupTrack;
         private final Object modelTrack;
@@ -326,6 +389,8 @@ final class AnimationBakingFixtureHostTest {
                     "com.live2d.cubism.view.palette.timeline.insidePanel.headerPanel.HeaderRowEditPanel");
             final Class<?> graphClass =
                     loader.loadClass("com.live2d.cubism.view.palette.timeline.insidePanel.graphEditor.GraphEditor");
+            final Class<?> viewportWrapperClass =
+                    loader.loadClass("com.live2d.graphics3d.view.glWrapper.GLJPanelWrapper");
             final Class<?> viewportClass = loader.loadClass("com.live2d.graphics3d.view.glWrapper.GLJPanelWrapper$c");
             final Class<?> groupClass =
                     loader.loadClass("com.live2d.cubism.doc.animation.movie.track.CMvTrack_Group_Instance");
@@ -336,7 +401,9 @@ final class AnimationBakingFixtureHostTest {
 
             this.headerPanel = headerClass.getDeclaredConstructor().newInstance();
             this.graphEditor = graphClass.getDeclaredConstructor().newInstance();
-            this.viewportPanel = viewportClass.getDeclaredConstructor().newInstance();
+            this.viewportWrapper = viewportWrapperClass.getDeclaredConstructor().newInstance();
+            this.viewportPanel =
+                    viewportClass.getDeclaredConstructor(viewportWrapperClass).newInstance(viewportWrapper);
             this.groupTrack = groupClass.getDeclaredConstructor().newInstance();
             this.modelTrack = modelClass.getDeclaredConstructor().newInstance();
             final Constructor<?> sceneCtor =
@@ -415,7 +482,7 @@ final class AnimationBakingFixtureHostTest {
                     readIntField(viewportPanel, "displayCount"),
                     readIntField(headerPanel, "repaintCount"),
                     readIntField(graphEditor, "repaintCount"),
-                    readIntField(viewportPanel, "repaintCount"),
+                    readIntField(viewportWrapper, "repaintCount"),
                     readIntField(modelTrack, "trackLinearScans"),
                     readIntField(modelTrack, "curveLinearScans"),
                     readIntField(modelTrack, "fullEvaluations"),
@@ -552,10 +619,17 @@ final class AnimationBakingFixtureHostTest {
         sources.put("com/live2d/graphics3d/view/glWrapper/GLJPanelWrapper.java", """
                 package com.live2d.graphics3d.view.glWrapper;
                 public final class GLJPanelWrapper {
+                    public int repaintCount;
+                    public void repaint() {
+                        repaintCount++;
+                    }
                     public static final class c {
+                        public final GLJPanelWrapper a;
                         public int displayCount;
-                        public int repaintCount;
                         public double renderSink;
+                        public c(GLJPanelWrapper wrapper) {
+                            this.a = wrapper;
+                        }
                         public void display() {
                             displayCount++;
                             double acc = renderSink;
@@ -563,9 +637,6 @@ final class AnimationBakingFixtureHostTest {
                                 acc = acc * 0.999 + Math.sin(i * 0.02);
                             }
                             renderSink = acc;
-                        }
-                        public void repaint() {
-                            repaintCount++;
                         }
                     }
                 }
@@ -714,7 +785,9 @@ final class AnimationBakingFixtureHostTest {
                         this.graphEditor.paintCount = 0;
                         this.graphEditor.repaintCount = 0;
                         this.viewportPanel.displayCount = 0;
-                        this.viewportPanel.repaintCount = 0;
+                        if (this.viewportPanel.a != null) {
+                            this.viewportPanel.a.repaintCount = 0;
+                        }
                         this.modelTrack.initTracks(paramCount);
                     }
 
@@ -730,7 +803,9 @@ final class AnimationBakingFixtureHostTest {
                         this.graphEditor.paintCount = 0;
                         this.graphEditor.repaintCount = 0;
                         this.viewportPanel.displayCount = 0;
-                        this.viewportPanel.repaintCount = 0;
+                        if (this.viewportPanel.a != null) {
+                            this.viewportPanel.a.repaintCount = 0;
+                        }
                         this.modelTrack.initTracks(paramCount);
                     }
 
@@ -823,6 +898,50 @@ final class AnimationBakingFixtureHostTest {
                             null, fileManager, null, options, null, fileManager.getJavaFileObjectsFromPaths(javaFiles))
                     .call();
             assertTrue(Boolean.TRUE.equals(compiled), "Synthetic Cubism fixture classes must compile cleanly");
+        }
+
+        final Map<String, byte[]> classes = new HashMap<>();
+        try (var stream = Files.walk(outDir)) {
+            for (final Path path :
+                    stream.filter(p -> p.toString().endsWith(".class")).toList()) {
+                final String rel = outDir.relativize(path).toString().replace('\\', '/');
+                final String internal = rel.substring(0, rel.length() - ".class".length());
+                classes.put(internal, Files.readAllBytes(path));
+            }
+        }
+        return Map.copyOf(classes);
+    }
+
+    private static Map<String, byte[]> compileSyntheticViewportWithoutCanvasField(final Path srcDir, final Path outDir)
+            throws IOException {
+        Files.createDirectories(srcDir);
+        Files.createDirectories(outDir);
+
+        final Path file = srcDir.resolve("com/live2d/graphics3d/view/glWrapper/GLJPanelWrapper.java");
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, """
+                package com.live2d.graphics3d.view.glWrapper;
+                public final class GLJPanelWrapper {
+                    public static final class c {
+                        public void display() {}
+                    }
+                }
+                """, StandardCharsets.UTF_8);
+
+        final JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+        assertNotNull(compiler, "JDK compiler must be available for fixture-host tests");
+        try (StandardJavaFileManager fileManager =
+                compiler.getStandardFileManager(null, null, StandardCharsets.UTF_8)) {
+            final List<String> options = List.of("-d", outDir.toString(), "--release", "17");
+            final Boolean compiled = compiler.getTask(
+                            null,
+                            fileManager,
+                            null,
+                            options,
+                            null,
+                            fileManager.getJavaFileObjectsFromPaths(List.of(file)))
+                    .call();
+            assertTrue(Boolean.TRUE.equals(compiled), "Synthetic broken viewport class must compile cleanly");
         }
 
         final Map<String, byte[]> classes = new HashMap<>();

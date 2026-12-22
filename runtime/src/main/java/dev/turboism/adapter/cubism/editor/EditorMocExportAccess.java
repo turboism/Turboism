@@ -45,7 +45,6 @@ public final class EditorMocExportAccess {
     private static final boolean PRETTY_PRINT_DISPLAY_INFO = true;
     private static final boolean PRETTY_PRINT_MODEL_JSON = true;
     private static final String DEFAULT_MODEL_BASE_NAME = "model";
-    private static final String DEFAULT_POSE_JSON = "{\n  \"Type\": \"Live2D Pose\",\n  \"Groups\": []\n}";
 
     private final VerifiedMemberResolver resolver;
     private final EditorParameterCombinedAccess.ModelGuard modelGuard;
@@ -188,13 +187,6 @@ public final class EditorMocExportAccess {
             throw new IllegalStateException("Official exporter returned oversized physics JSON.");
         }
         return Optional.of(json);
-    }
-
-    private Optional<String> poseJson(final CubismMocExportSettings settings) {
-        if (!settings.includePoseJson()) {
-            return Optional.empty();
-        }
-        return Optional.of(DEFAULT_POSE_JSON);
     }
 
     private Optional<String> modelJson(
@@ -375,9 +367,8 @@ public final class EditorMocExportAccess {
         }
         final Optional<String> displayInfoJson = displayInfo(result, settings);
         final Optional<String> physicsJson = physicsJson(source, settings);
-        final Optional<String> poseJson = poseJson(settings);
         final Optional<String> modelJson = modelJson(identity, textures.size(), settings, displayInfoJson, physicsJson);
-        return new CubismMocExport(moc, textures, settings, displayInfoJson, modelJson, physicsJson, poseJson);
+        return new CubismMocExport(moc, textures, settings, displayInfoJson, modelJson, physicsJson);
     }
 
     private static int dimension(final Object value) {

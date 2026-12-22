@@ -146,16 +146,6 @@ FILE_COMMAND_ALIASES = {
         "cubism.editor-command.canvas.modeling-doc",
         "cubism.editor-command.canvas.model-source",
     ),
-    "EXPORT_MOTION": (
-        "cubism.editor-command.canvas.current-view-context",
-        "cubism.editor-command.file.scene-document",
-        "cubism.editor-command.file.scene-content",
-        "cubism.editor-command.file.scene.animation",
-        "cubism.editor-command.file.animation.current-scene",
-        "cubism.editor-command.file.scene.movie-info",
-        "cubism.editor-command.file.movie-info.fps",
-        "cubism.editor-command.file.movie-info.duration",
-    ),
     "EXPORT_PHYSICS_SETTINGS": (
         "cubism.editor-command.canvas.current-view-context",
         "cubism.editor-command.canvas.modeling-view",
