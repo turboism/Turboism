@@ -1,0 +1,749 @@
+package dev.turboism.plugin.mcp;
+
+import dev.turboism.sdk.cubism.CubismEditorApiUnavailableException;
+import dev.turboism.sdk.cubism.CubismFacade;
+import dev.turboism.sdk.cubism.export.RuntimeAnimationAsset;
+import dev.turboism.sdk.cubism.export.RuntimeAnimationAssetKind;
+import dev.turboism.sdk.cubism.export.RuntimeAnimationExportSettings;
+import dev.turboism.sdk.cubism.export.RuntimeAnimationExporter;
+import dev.turboism.sdk.cubism.model.AnimationAttribute;
+import dev.turboism.sdk.cubism.model.AnimationDocument;
+import dev.turboism.sdk.cubism.model.AnimationScene;
+import dev.turboism.sdk.cubism.model.AnimationTrack;
+import dev.turboism.sdk.cubism.model.CubismModel;
+import dev.turboism.sdk.json.Json;
+import dev.turboism.sdk.permission.CubismPermissionException;
+import dev.turboism.sdk.ui.UserFileAccessService;
+import dev.turboism.sdk.ui.UserFileMode;
+import dev.turboism.sdk.ui.UserFileWriteResult;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.NoSuchElementException;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.function.LongSupplier;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+
+/**
+ * Authorized runtime animation asset export pipeline modeled on {@link McpMocExportDomain}:
+ * plans, validates, packages, and atomically writes {@code .motion3.json}, {@code .exp3.json},
+ * {@code .pose3.json}, {@code .fade.json}, and {@code .userdata3.json} outputs into a bounded
+ * deterministic ZIP archive using a same-session WRITE file grant.
+ */
+final class McpAnimationExportDomain implements AutoCloseable {
+
+    static final String PLAN = "turboism.export.animation.plan";
+    static final String EXECUTE = "turboism.export.animation.execute";
+    static final String RESULT = "turboism.export.animation.result";
+    static final String CANCEL = "turboism.export.animation.cancel";
+
+    private static final String PATH_MANIFEST = "export-manifest.json";
+    private static final String MIME_JSON = "application/json";
+
+    private final CubismFacade cubism;
+    private final UserFileAccessService files;
+    private final McpFileGrantDomain grants;
+    private final McpExecutionBridge execution;
+    private final ExecutorService worker;
+    private final LongSupplier clock;
+    private final Map<String, Plan> plans = new LinkedHashMap<>();
+    private final Map<Key, Job> jobs = new HashMap<>();
+    private Job active;
+    private boolean closed;
+
+    McpAnimationExportDomain(
+            final CubismFacade cubism,
+            final UserFileAccessService files,
+            final McpFileGrantDomain grants,
+            final McpExecutionBridge execution) {
+        this(cubism, files, grants, execution, System::nanoTime, Executors.newSingleThreadExecutor(task -> {
+            final Thread thread = new Thread(task, "turboism-mcp-animation-export");
+            thread.setDaemon(true);
+            return thread;
+        }));
+    }
+
+    McpAnimationExportDomain(
+            final CubismFacade cubism,
+            final UserFileAccessService files,
+            final McpFileGrantDomain grants,
+            final McpExecutionBridge execution,
+            final LongSupplier clock,
+            final ExecutorService worker) {
+        this.cubism = Objects.requireNonNull(cubism, "cubism");
+        this.files = Objects.requireNonNull(files, "files");
+        this.grants = Objects.requireNonNull(grants, "grants");
+        this.execution = Objects.requireNonNull(execution, "execution");
+        this.clock = Objects.requireNonNull(clock, "clock");
+        this.worker = Objects.requireNonNull(worker, "worker");
+    }
+
+    McpToolCatalog tools() {
+        final List<String> versions =
+                ReviewedVersions.since("5.3.00").stream().sorted().toList();
+        return McpToolCatalog.of(List.of(
+                McpRegisteredTool.typed(
+                        McpAnimationExportSchemas.definition(PLAN),
+                        McpOperationEffect.READ,
+                        McpExecutionAffinity.UI_THREAD,
+                        false,
+                        McpVersionSupport.exact(
+                                "cubism.editor-model.animation-timeline.read",
+                                versions,
+                                List.of(
+                                        McpVersionSupport.OperationSupport.available(
+                                                "animation_export_plan",
+                                                McpOperationEffect.READ,
+                                                false,
+                                                McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                                versions,
+                                                "Plans a runtime animation export package from the active animation scene without consuming grants or writing files."))),
+                        execution,
+                        this::plan),
+                McpRegisteredTool.typed(
+                        McpAnimationExportSchemas.definition(EXECUTE),
+                        McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                        McpExecutionAffinity.DIRECT,
+                        false,
+                        McpVersionSupport.exact(
+                                "cubism.editor-model.animation-timeline.read",
+                                versions,
+                                List.of(
+                                        McpVersionSupport.OperationSupport.available(
+                                                "authorized_animation_export_job",
+                                                McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                                                false,
+                                                McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                                versions,
+                                                "Exports validated Cubism runtime animation JSON assets and manifest ZIP to a same-session authorized WRITE target."))),
+                        execution,
+                        this::start),
+                McpRegisteredTool.typed(
+                        McpAnimationExportSchemas.definition(RESULT),
+                        McpOperationEffect.READ,
+                        McpExecutionAffinity.DIRECT,
+                        false,
+                        execution,
+                        this::result),
+                McpRegisteredTool.typed(
+                        McpAnimationExportSchemas.definition(CANCEL),
+                        McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                        McpExecutionAffinity.DIRECT,
+                        false,
+                        execution,
+                        this::cancel)));
+    }
+
+    private Map<String, Object> plan(final Map<String, Object> args) {
+        try {
+            final String session = McpRequestRegistry.currentSessionId();
+            if (session.isBlank()) {
+                return error("SESSION_REQUIRED");
+            }
+            final String operationId = McpDomainSupport.text(args.get("operationId"), 128);
+            final String grantId = McpDomainSupport.text(args.get("grantId"), 128);
+            final String sceneGuid =
+                    args.get("sceneGuid") == null ? null : McpDomainSupport.text(args.get("sceneGuid"), 256);
+            final RuntimeAnimationExportSettings settings = parseSettings(args.get("settings"));
+            final int maxArchiveBytes = parseMaxArchiveBytes(args.get("budgets"));
+            final AnimationDocument document = requireAnimationDocument();
+            final AnimationScene scene = resolveScene(document, sceneGuid);
+            final Map<String, Object> source = summarizeSource(document, scene);
+            final String sourceHash = McpWriteResults.digest(source);
+            final String snapshotId = UUID.randomUUID().toString();
+            final Map<String, Object> request = Map.of(
+                    "operationId",
+                    operationId,
+                    "snapshotId",
+                    snapshotId,
+                    "grantId",
+                    grantId,
+                    "writePolicy",
+                    "REPLACE_AUTHORIZED_FILE");
+            final Plan value = new Plan(
+                    session, scene.guid(), source, sourceHash, settings, maxArchiveBytes, request, clock.getAsLong());
+            final Map<String, Object> output = Map.of(
+                    "ok",
+                    true,
+                    "snapshotId",
+                    snapshotId,
+                    "source",
+                    source,
+                    "sourceHash",
+                    sourceHash,
+                    "settings",
+                    projectSettings(settings),
+                    "executeRequest",
+                    request,
+                    "writeAdmission",
+                    "NOT_CHECKED");
+            synchronized (this) {
+                if (closed) {
+                    return error("UNAVAILABLE");
+                }
+                prune();
+                while (plans.size() >= 16) {
+                    plans.remove(plans.keySet().iterator().next());
+                }
+                plans.put(snapshotId, value);
+            }
+            return McpWriteResults.envelope(output);
+        } catch (RuntimeException failure) {
+            return error(code(failure));
+        }
+    }
+
+    private synchronized Map<String, Object> start(final Map<String, Object> args) {
+        if (closed) {
+            return error("UNAVAILABLE");
+        }
+        final String session = McpRequestRegistry.currentSessionId();
+        if (session.isBlank()) {
+            return error("SESSION_REQUIRED");
+        }
+        final Key key = new Key(session, (String) args.get("operationId"));
+        final String fingerprint = McpWriteResults.digest(args);
+        final Job prior = jobs.get(key);
+        if (prior != null) {
+            return fingerprint.equals(prior.fingerprint) ? output(prior) : error("OPERATION_ID_CONFLICT");
+        }
+        if (active != null) {
+            return error("EXPORT_BUSY");
+        }
+        if (McpWriteResults.sessionEntryCount(jobs, Key::session, session) >= 128) {
+            return error("RESULT_STORE_FULL");
+        }
+        final Job job = new Job(key, fingerprint, Map.copyOf(args));
+        jobs.put(key, job);
+        active = job;
+        try {
+            worker.execute(() -> perform(job));
+        } catch (RejectedExecutionException unavailable) {
+            finish(job, "NOT_WRITTEN", "WORKER_UNAVAILABLE");
+        }
+        return output(job);
+    }
+
+    private void perform(final Job job) {
+        try {
+            final Exported exported = McpRequestRegistry.inSession(
+                    job.key.session,
+                    () -> execution.ui(() -> {
+                        check(job);
+                        final Plan plan = get(job);
+                        final AnimationDocument document = requireAnimationDocument();
+                        final AnimationScene scene = resolveScene(document, plan.sceneGuid);
+                        verifySource(document, scene, plan.source);
+                        synchronized (this) {
+                            check(job);
+                            job.exportAdmitted = true;
+                            job.phase = "EXPORTING";
+                        }
+                        final List<RuntimeAnimationAsset> assets =
+                                RuntimeAnimationExporter.export(scene, plan.settings);
+                        verifySource(document, scene, plan.source);
+                        synchronized (this) {
+                            job.sourceVerified = true;
+                            job.phase = "ENCODING";
+                        }
+                        return new Exported(plan, assets);
+                    }));
+            check(job);
+            final Archive archive = buildArchive(exported.assets, exported.plan);
+            check(job);
+            McpRequestRegistry.inSession(
+                    job.key.session,
+                    () -> execution.ui(() -> {
+                        final Plan plan = get(job);
+                        final AnimationDocument document = requireAnimationDocument();
+                        final AnimationScene scene = resolveScene(document, plan.sceneGuid);
+                        verifySource(document, scene, plan.source);
+                        synchronized (this) {
+                            check(job);
+                            job.phase = "WRITE_PENDING";
+                            job.lease = grants.consume(
+                                    job.key.session, (String) job.request.get("grantId"), UserFileMode.WRITE, "zip");
+                            check(job);
+                            job.manifest = archive.manifest();
+                            job.byteLength = archive.bytes().length;
+                            job.sha256 = archive.sha256();
+                            job.phase = "WRITING";
+                            job.writeAdmitted = true;
+                            final CompletionStage<UserFileWriteResult> stage;
+                            try {
+                                stage = Objects.requireNonNull(files.writeBytesAtomicBounded(
+                                        job.lease.handle(), archive.bytes(), plan.maxArchiveBytes));
+                            } catch (NoSuchMethodError unavailable) {
+                                finish(job, "NOT_WRITTEN", "BOUNDED_WRITE_API_UNAVAILABLE");
+                                return null;
+                            } catch (RuntimeException failure) {
+                                finish(job, "OUTCOME_UNKNOWN", "WRITE_SUBMISSION_UNKNOWN");
+                                return null;
+                            }
+                            stage.whenComplete((result, failure) -> complete(job, result, failure));
+                        }
+                        return null;
+                    }));
+        } catch (CancellationException failure) {
+            finish(job, "CANCELLED", "CANCELLED_BEFORE_WRITE");
+        } catch (BudgetExceeded failure) {
+            finish(job, "NOT_WRITTEN", "BUDGET_EXCEEDED");
+        } catch (IOException failure) {
+            finish(job, "NOT_WRITTEN", "ENCODING_FAILED");
+        } catch (RuntimeException failure) {
+            finish(
+                    job,
+                    job.writeAdmitted ? "OUTCOME_UNKNOWN" : "NOT_WRITTEN",
+                    job.writeAdmitted ? "FILE_OUTCOME_UNKNOWN" : code(failure));
+        }
+    }
+
+    private static Archive buildArchive(final List<RuntimeAnimationAsset> assets, final Plan plan) throws IOException {
+        final BoundedOutput out = new BoundedOutput(plan.maxArchiveBytes);
+        final List<Map<String, Object>> entries = new ArrayList<>();
+        try (ZipOutputStream zip = new ZipOutputStream(out, StandardCharsets.UTF_8)) {
+            for (RuntimeAnimationAsset asset : assets) {
+                RuntimeAnimationExporter.validate(asset.kind(), asset.jsonContent());
+                final byte[] bytes = asset.jsonContent().getBytes(StandardCharsets.UTF_8);
+                writeZipEntry(zip, asset.fileName(), bytes);
+                entries.add(Map.of(
+                        "path",
+                        asset.fileName(),
+                        "kind",
+                        asset.kind().name(),
+                        "mimeType",
+                        MIME_JSON,
+                        "byteLength",
+                        bytes.length,
+                        "sha256",
+                        sha256(bytes)));
+            }
+            final Map<String, Object> manifest = new LinkedHashMap<>();
+            manifest.put("schemaVersion", 1);
+            manifest.put("format", "cubism-runtime-animation-package");
+            manifest.put("sourceHash", plan.sourceHash);
+            manifest.put("sceneGuid", plan.sceneGuid);
+            manifest.put("baseName", plan.settings.baseName());
+            manifest.put("entries", List.copyOf(entries));
+            final byte[] manifestBytes = Json.stringify(manifest).getBytes(StandardCharsets.UTF_8);
+            writeZipEntry(zip, PATH_MANIFEST, manifestBytes);
+            zip.finish();
+            final byte[] archiveBytes = out.toByteArray();
+            return new Archive(archiveBytes, manifest, sha256(archiveBytes));
+        }
+    }
+
+    private static void writeZipEntry(final ZipOutputStream zip, final String path, final byte[] bytes)
+            throws IOException {
+        final ZipEntry entry = new ZipEntry(path);
+        entry.setTime(0L);
+        zip.putNextEntry(entry);
+        zip.write(bytes);
+        zip.closeEntry();
+    }
+
+    private AnimationDocument requireAnimationDocument() {
+        final CubismModel activeModel = cubism.model().active();
+        if (activeModel == null) {
+            throw new NoActiveDocument();
+        }
+        final List<AnimationDocument> documents = activeModel.animationDocuments();
+        if (documents.isEmpty()) {
+            throw new NoAnimationDocument();
+        }
+        return documents.get(0);
+    }
+
+    private static AnimationScene resolveScene(final AnimationDocument document, final String sceneGuid) {
+        final List<AnimationScene> scenes = document.scenes();
+        if (sceneGuid != null) {
+            for (AnimationScene scene : scenes) {
+                if (sceneGuid.equals(scene.guid())) {
+                    return scene;
+                }
+            }
+            throw new NoSuchElementException("Animation scene not found: " + sceneGuid);
+        }
+        for (AnimationScene scene : scenes) {
+            if (scene.current()) {
+                return scene;
+            }
+        }
+        if (!scenes.isEmpty()) {
+            return scenes.get(0);
+        }
+        throw new NoSuchElementException("Animation document has no scenes");
+    }
+
+    private static Map<String, Object> summarizeSource(final AnimationDocument document, final AnimationScene scene) {
+        int trackCount = 0;
+        int keyframeCount = 0;
+        final List<AnimationTrack> queue = new ArrayList<>(scene.tracks());
+        for (int i = 0; i < queue.size(); i++) {
+            final AnimationTrack track = queue.get(i);
+            trackCount++;
+            for (AnimationAttribute attr : track.attributes()) {
+                keyframeCount += attr.keyframes().size();
+            }
+            queue.addAll(track.children());
+        }
+        final Map<String, Object> out = new LinkedHashMap<>();
+        out.put("animationName", document.animationName());
+        out.put("sceneGuid", scene.guid());
+        out.put("sceneName", scene.name());
+        out.put("startFrame", scene.startFrame());
+        out.put("durationFrames", scene.durationFrames());
+        out.put("framesPerSecond", scene.framesPerSecond());
+        out.put("loopMotion", scene.loopMotion());
+        out.put("markerCount", scene.markers().size());
+        out.put("trackCount", trackCount);
+        out.put("keyframeCount", keyframeCount);
+        return out;
+    }
+
+    private static void verifySource(
+            final AnimationDocument document, final AnimationScene scene, final Map<String, Object> expected) {
+        if (!expected.equals(summarizeSource(document, scene))) {
+            throw new Stale();
+        }
+    }
+
+    private static RuntimeAnimationExportSettings parseSettings(final Object raw) {
+        if (!(raw instanceof Map<?, ?> map)) {
+            throw new IllegalArgumentException("settings must be an object");
+        }
+        final String baseName = McpDomainSupport.text(map.get("baseName"), 128);
+        if (!(map.get("kinds") instanceof List<?> rawKinds) || rawKinds.isEmpty()) {
+            throw new IllegalArgumentException("settings.kinds must be a non-empty array");
+        }
+        final Set<RuntimeAnimationAssetKind> kinds = EnumSet.noneOf(RuntimeAnimationAssetKind.class);
+        for (Object item : rawKinds) {
+            if (!(item instanceof String text)) {
+                throw new IllegalArgumentException("settings.kinds entry must be a string");
+            }
+            kinds.add(RuntimeAnimationAssetKind.valueOf(text));
+        }
+        final double fadeInTime = map.get("fadeInTime") instanceof Number n ? n.doubleValue() : 0.5;
+        final double fadeOutTime = map.get("fadeOutTime") instanceof Number n ? n.doubleValue() : 0.5;
+        final List<RuntimeAnimationExportSettings.ExpressionParameter> expParams = new ArrayList<>();
+        if (map.get("expressionParameters") instanceof List<?> rawExp) {
+            for (Object item : rawExp) {
+                if (!(item instanceof Map<?, ?> row)) {
+                    throw new IllegalArgumentException("expressionParameters entry must be an object");
+                }
+                expParams.add(new RuntimeAnimationExportSettings.ExpressionParameter(
+                        McpDomainSupport.text(row.get("id"), 256),
+                        requireNumber(row.get("value")),
+                        McpDomainSupport.text(row.get("blend"), 32)));
+            }
+        }
+        final List<List<RuntimeAnimationExportSettings.PosePart>> poseGroups = new ArrayList<>();
+        if (map.get("poseGroups") instanceof List<?> rawGroups) {
+            for (Object groupItem : rawGroups) {
+                if (!(groupItem instanceof List<?> rawParts)) {
+                    throw new IllegalArgumentException("poseGroups entry must be an array");
+                }
+                final List<RuntimeAnimationExportSettings.PosePart> parts = new ArrayList<>();
+                for (Object partItem : rawParts) {
+                    if (!(partItem instanceof Map<?, ?> row)) {
+                        throw new IllegalArgumentException("pose part must be an object");
+                    }
+                    final List<String> links = new ArrayList<>();
+                    if (row.get("link") instanceof List<?> rawLinks) {
+                        for (Object link : rawLinks) {
+                            links.add(McpDomainSupport.text(link, 256));
+                        }
+                    }
+                    parts.add(new RuntimeAnimationExportSettings.PosePart(
+                            McpDomainSupport.text(row.get("id"), 256), links));
+                }
+                poseGroups.add(parts);
+            }
+        }
+        final List<RuntimeAnimationExportSettings.UserDataEntry> userData = new ArrayList<>();
+        if (map.get("userData") instanceof List<?> rawUserData) {
+            for (Object item : rawUserData) {
+                if (!(item instanceof Map<?, ?> row)) {
+                    throw new IllegalArgumentException("userData entry must be an object");
+                }
+                final Object value = row.get("value");
+                if (!(value instanceof String text)) {
+                    throw new IllegalArgumentException("userData.value must be a string");
+                }
+                userData.add(new RuntimeAnimationExportSettings.UserDataEntry(
+                        McpDomainSupport.text(row.get("target"), 128),
+                        McpDomainSupport.text(row.get("id"), 256),
+                        text));
+            }
+        }
+        return new RuntimeAnimationExportSettings(
+                baseName, kinds, fadeInTime, fadeOutTime, expParams, poseGroups, userData);
+    }
+
+    private static Map<String, Object> projectSettings(final RuntimeAnimationExportSettings settings) {
+        final Map<String, Object> out = new LinkedHashMap<>();
+        out.put("baseName", settings.baseName());
+        out.put("kinds", settings.kinds().stream().map(Enum::name).sorted().toList());
+        out.put("fadeInTime", settings.fadeInTime());
+        out.put("fadeOutTime", settings.fadeOutTime());
+        return out;
+    }
+
+    private static int parseMaxArchiveBytes(final Object raw) {
+        if (!(raw instanceof Map<?, ?> map) || !(map.get("maxArchiveBytes") instanceof Number number)) {
+            throw new IllegalArgumentException("budgets.maxArchiveBytes is required");
+        }
+        final int value = number.intValue();
+        if (value < 256 || value > McpAnimationExportSchemas.MAX_ARCHIVE_BYTES) {
+            throw new IllegalArgumentException("budgets.maxArchiveBytes out of range");
+        }
+        return value;
+    }
+
+    private static double requireNumber(final Object raw) {
+        if (!(raw instanceof Number number) || !Double.isFinite(number.doubleValue())) {
+            throw new IllegalArgumentException("Expected finite number");
+        }
+        return number.doubleValue();
+    }
+
+    private static String sha256(final byte[] bytes) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException(impossible);
+        }
+    }
+
+    private synchronized Plan get(final Job job) {
+        check(job);
+        prune();
+        final Plan plan = plans.get(job.request.get("snapshotId"));
+        if (plan == null || !plan.session.equals(job.key.session)) {
+            throw new NoSuchElementException();
+        }
+        if (!plan.request.equals(job.request)) {
+            throw new IllegalArgumentException();
+        }
+        return plan;
+    }
+
+    private void prune() {
+        plans.values().removeIf(plan -> clock.getAsLong() - plan.created >= McpAtlasDomain.TTL);
+    }
+
+    private synchronized void check(final Job job) {
+        if (closed || job.cancelRequested || jobs.get(job.key) != job) {
+            throw new CancellationException();
+        }
+    }
+
+    private synchronized void complete(final Job job, final UserFileWriteResult result, final Throwable failure) {
+        if (failure != null || result == null) {
+            finish(job, "OUTCOME_UNKNOWN", "WRITE_COMPLETION_UNKNOWN");
+        } else if (result.written()) {
+            job.fileWriteConfirmed = true;
+            finish(job, "WRITTEN", "ATOMIC_WRITE_REPORTED");
+        } else {
+            finish(job, "NOT_WRITTEN", result.error().orElseThrow().code().name());
+        }
+    }
+
+    private synchronized void finish(final Job job, final String outcome, final String code) {
+        if (job.completedAt != null) {
+            return;
+        }
+        job.outcome = outcome;
+        job.code = code;
+        job.phase = "TERMINAL";
+        job.completedAt = Instant.now().toString();
+        job.request = null;
+        if (job.lease != null) {
+            job.lease.close();
+            job.lease = null;
+        }
+        if (active == job) {
+            active = null;
+        }
+    }
+
+    private synchronized Map<String, Object> result(final Map<String, Object> args) {
+        if (closed) {
+            return error("UNAVAILABLE");
+        }
+        final Job job = jobs.get(new Key(McpRequestRegistry.currentSessionId(), (String) args.get("operationId")));
+        return job == null ? error("NOT_FOUND") : output(job);
+    }
+
+    private synchronized Map<String, Object> cancel(final Map<String, Object> args) {
+        if (closed) {
+            return error("UNAVAILABLE");
+        }
+        final Job job = jobs.get(new Key(McpRequestRegistry.currentSessionId(), (String) args.get("operationId")));
+        if (job == null) {
+            return error("NOT_FOUND");
+        }
+        if (job.completedAt == null) {
+            job.cancelRequested = true;
+        }
+        return output(job);
+    }
+
+    synchronized void dropSession(final String session) {
+        plans.values().removeIf(plan -> plan.session.equals(session));
+        jobs.entrySet().removeIf(entry -> {
+            if (!entry.getKey().session.equals(session)) {
+                return false;
+            }
+            entry.getValue().cancelRequested = true;
+            return true;
+        });
+    }
+
+    @Override
+    public synchronized void close() {
+        if (closed) {
+            return;
+        }
+        closed = true;
+        plans.clear();
+        jobs.values().forEach(job -> job.cancelRequested = true);
+        worker.shutdown();
+    }
+
+    private synchronized Map<String, Object> output(final Job job) {
+        final Map<String, Object> out = new LinkedHashMap<>();
+        out.put("ok", Set.of("RUNNING", "WRITTEN").contains(job.outcome));
+        out.put("operationId", job.key.id);
+        out.put("phase", job.phase);
+        out.put("outcome", job.outcome);
+        out.put("code", job.code);
+        out.put("startedAt", job.startedAt);
+        out.put("completedAt", job.completedAt);
+        out.put("exportAdmitted", job.exportAdmitted);
+        out.put("writeAdmitted", job.writeAdmitted);
+        out.put("cancelRequested", job.cancelRequested);
+        out.put("sourceStateVerified", job.sourceVerified);
+        out.put("fileWriteConfirmed", job.fileWriteConfirmed);
+        out.put("archiveBytes", job.byteLength);
+        out.put("archiveSha256", job.sha256);
+        out.put("manifest", job.manifest);
+        return McpWriteResults.envelope(out);
+    }
+
+    private static Map<String, Object> error(final String code) {
+        return McpWriteResults.envelope(Map.of("ok", false, "error", code));
+    }
+
+    private static String code(final RuntimeException failure) {
+        if (failure instanceof Stale) return "STALE_STATE";
+        if (failure instanceof BudgetExceeded) return "BUDGET_EXCEEDED";
+        if (failure instanceof NoActiveDocument) return "NO_ACTIVE_DOCUMENT";
+        if (failure instanceof NoAnimationDocument) return "NO_ANIMATION_DOCUMENT";
+        if (failure instanceof NoSuchElementException) return "NOT_FOUND";
+        if (failure instanceof SecurityException || failure instanceof CubismPermissionException)
+            return "PERMISSION_DENIED";
+        if (failure instanceof UnsupportedOperationException || failure instanceof CubismEditorApiUnavailableException)
+            return "UNAVAILABLE";
+        if (failure instanceof IllegalArgumentException) return "INVALID_ARGUMENT";
+        return "EXPORT_ADMISSION_OR_EXECUTION_FAILED";
+    }
+
+    private record Plan(
+            String session,
+            String sceneGuid,
+            Map<String, Object> source,
+            String sourceHash,
+            RuntimeAnimationExportSettings settings,
+            int maxArchiveBytes,
+            Map<String, Object> request,
+            long created) {}
+
+    private record Exported(Plan plan, List<RuntimeAnimationAsset> assets) {}
+
+    private record Archive(byte[] bytes, Map<String, Object> manifest, String sha256) {}
+
+    private record Key(String session, String id) {}
+
+    private static final class Stale extends RuntimeException {}
+
+    private static final class BudgetExceeded extends RuntimeException {}
+
+    private static final class NoActiveDocument extends RuntimeException {}
+
+    private static final class NoAnimationDocument extends RuntimeException {}
+
+    private static final class BoundedOutput extends OutputStream {
+        private final ByteArrayOutputStream delegate = new ByteArrayOutputStream();
+        private final int limit;
+
+        BoundedOutput(final int limit) {
+            this.limit = limit;
+        }
+
+        @Override
+        public void write(final int b) {
+            if (delegate.size() + 1 > limit) {
+                throw new BudgetExceeded();
+            }
+            delegate.write(b);
+        }
+
+        @Override
+        public void write(final byte[] b, final int off, final int len) {
+            if (delegate.size() + len > limit) {
+                throw new BudgetExceeded();
+            }
+            delegate.write(b, off, len);
+        }
+
+        byte[] toByteArray() {
+            return delegate.toByteArray();
+        }
+    }
+
+    private static final class Job {
+        final Key key;
+        final String fingerprint;
+        final String startedAt = Instant.now().toString();
+        Map<String, Object> request;
+        Map<String, Object> manifest;
+        String phase = "QUEUED";
+        String outcome = "RUNNING";
+        String code = "QUEUED";
+        String completedAt;
+        String sha256;
+        Integer byteLength;
+        boolean exportAdmitted;
+        boolean writeAdmitted;
+        boolean cancelRequested;
+        boolean sourceVerified;
+        boolean fileWriteConfirmed;
+        McpFileGrantDomain.Lease lease;
+
+        Job(final Key key, final String fingerprint, final Map<String, Object> request) {
+            this.key = key;
+            this.fingerprint = fingerprint;
+            this.request = request;
+        }
+    }
+}
