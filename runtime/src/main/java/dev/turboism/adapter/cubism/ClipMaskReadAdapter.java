@@ -1,12 +1,12 @@
 package dev.turboism.adapter.cubism;
 
+import dev.turboism.adapter.ui.AdapterCallGuard;
 import dev.turboism.adapter.ui.AdapterHostException;
-import dev.turboism.diagnostics.SafeModeDiagnostic;
+import dev.turboism.diagnostics.AdapterResult;
 import dev.turboism.sdk.cubism.ClipMaskSnapshot;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.function.Supplier;
 
 /**
  * Adapter seam for read-only clip-mask snapshots.
@@ -48,56 +48,6 @@ public interface ClipMaskReadAdapter {
          * @throws AdapterHostException when the host call fails with a known diagnostic
          */
         List<ClipMaskSnapshot> clipMasks();
-    }
-
-    /**
-     * The outcome of one guarded adapter read: either the observed {@code value} or the
-     * {@link SafeModeDiagnostic} explaining why it is absent.
-     *
-     * @param value the observed value, empty when the read was unavailable; never null
-     * @param diagnostic why no value could be supplied, empty when the read succeeded; never null
-     * @param <T> the observed value type
-     */
-    record AdapterResult<T>(Optional<T> value, Optional<SafeModeDiagnostic> diagnostic) {
-        public AdapterResult {
-            value = Objects.requireNonNull(value, "value");
-            diagnostic = Objects.requireNonNull(diagnostic, "diagnostic");
-        }
-
-        /**
-         * A result carrying a value the host actually supplied.
-         *
-         * @param value the observed value; must be non-null, since it is wrapped with
-         *              {@link Optional#of}
-         * @param <T>   the observed value type
-         * @return an available result with no diagnostic
-         * @throws NullPointerException if {@code value} is null
-         */
-        public static <T> AdapterResult<T> available(final T value) {
-            return new AdapterResult<>(Optional.of(value), Optional.empty());
-        }
-
-        /**
-         * A result carrying no value, only the reason the host could not be read.
-         *
-         * <p>This is how an unsupported host version, a missing capability, or a failed host call is
-         * reported; the adapter does not throw for those.
-         *
-         * @param diagnostic why the value is unavailable, non-null
-         * @param <T>        the value type that would have been observed
-         * @return an unavailable result
-         */
-        public static <T> AdapterResult<T> unavailable(final SafeModeDiagnostic diagnostic) {
-            return new AdapterResult<>(Optional.empty(), Optional.of(diagnostic));
-        }
-
-        /**
-         * @return {@code true} only when a value is present and no diagnostic was recorded; the two
-         *         are mutually exclusive for results built through the factory methods
-         */
-        public boolean isAvailable() {
-            return value.isPresent() && diagnostic.isEmpty();
-        }
     }
 
     /**
@@ -146,25 +96,12 @@ public interface ClipMaskReadAdapter {
 
         @Override
         public AdapterResult<List<ClipMaskSnapshot>> clipMasks() {
-            return host.map(this::callIfSupported).orElseGet(unavailable());
-        }
-
-        private AdapterResult<List<ClipMaskSnapshot>> callIfSupported(final HostOperations operations) {
-            try {
-                if (!operations.supportsClipMaskRead()) {
-                    return AdapterResult.unavailable(SafeModeDiagnostic.capabilityUnavailable(CAPABILITY_ID));
-                }
-                return AdapterResult.available(List.copyOf(operations.clipMasks()));
-            } catch (AdapterHostException exception) {
-                return AdapterResult.unavailable(exception.diagnostic());
-            } catch (RuntimeException exception) {
-                return AdapterResult.unavailable(SafeModeDiagnostic.validationFailure(
-                        CAPABILITY_ID, "Host clip-mask adapter call failed safely."));
-            }
-        }
-
-        private static Supplier<AdapterResult<List<ClipMaskSnapshot>>> unavailable() {
-            return () -> AdapterResult.unavailable(SafeModeDiagnostic.adapterUnavailable(CAPABILITY_ID));
+            return AdapterCallGuard.call(
+                    host,
+                    CAPABILITY_ID,
+                    HostOperations::supportsClipMaskRead,
+                    operations -> List.copyOf(operations.clipMasks()),
+                    "Host clip-mask adapter call failed safely.");
         }
     }
 }

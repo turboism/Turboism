@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.diagnostics.AdapterResult;
 import dev.turboism.diagnostics.SafeModeDiagnostic;
 import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.sdk.plugin.DisposableScope;
@@ -24,7 +25,7 @@ class StatusToolbarAdapterContractTest {
         StatusToolbarAdapter adapter = StatusToolbarAdapterImpl.connected(host);
         StatusNotification notification = notification("status.ready");
 
-        StatusToolbarAdapter.AdapterResult<Registration> result = adapter.notifyStatus(notification);
+        AdapterResult<Registration> result = adapter.notifyStatus(notification);
 
         assertTrue(result.isAvailable());
         assertEquals(Optional.empty(), result.diagnostic());
@@ -39,7 +40,7 @@ class StatusToolbarAdapterContractTest {
         StatusToolbarAdapter adapter = StatusToolbarAdapterImpl.connected(host);
         CanvasHintNotification notification = canvasHint("screen-color");
 
-        StatusToolbarAdapter.AdapterResult<Registration> result = adapter.notifyCanvasHint(notification);
+        AdapterResult<Registration> result = adapter.notifyCanvasHint(notification);
 
         assertTrue(result.isAvailable());
         assertEquals(notification, host.canvasHint);
@@ -64,7 +65,7 @@ class StatusToolbarAdapterContractTest {
 
     @Test
     void notifyStatusReturnsAdapterUnavailableDiagnosticWhenSafeModeIsDisconnected() {
-        StatusToolbarAdapter.AdapterResult<Registration> result =
+        AdapterResult<Registration> result =
                 StatusToolbarAdapterImpl.safeMode().notifyStatus(notification("status.offline"));
 
         assertFalse(result.isAvailable());

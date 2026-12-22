@@ -1,6 +1,8 @@
 package dev.turboism.adapter.cubism;
 
+import dev.turboism.adapter.ui.AdapterCallGuard;
 import dev.turboism.adapter.ui.AdapterHostException;
+import dev.turboism.diagnostics.AdapterResult;
 import dev.turboism.diagnostics.SafeModeDiagnostic;
 import dev.turboism.sdk.cubism.DocumentSnapshot;
 import dev.turboism.sdk.cubism.ProjectSnapshot;
@@ -8,7 +10,6 @@ import dev.turboism.sdk.cubism.WorkspaceSnapshot;
 import dev.turboism.sdk.hostread.ProjectWorkspaceSnapshot;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.function.Supplier;
 
 /**
  * Adapter seam for read-only project/workspace snapshots.
@@ -180,56 +181,6 @@ public interface ProjectWorkspaceAdapter {
     }
 
     /**
-     * The outcome of one guarded adapter read: either the observed {@code value} or the
-     * {@link SafeModeDiagnostic} explaining why it is absent.
-     *
-     * @param value the observed value, empty when the read was unavailable; never null
-     * @param diagnostic why no value could be supplied, empty when the read succeeded; never null
-     * @param <T> the observed value type
-     */
-    record AdapterResult<T>(Optional<T> value, Optional<SafeModeDiagnostic> diagnostic) {
-        public AdapterResult {
-            value = Objects.requireNonNull(value, "value");
-            diagnostic = Objects.requireNonNull(diagnostic, "diagnostic");
-        }
-
-        /**
-         * A result carrying a value the host actually supplied.
-         *
-         * @param value the observed value; must be non-null, since it is wrapped with
-         *              {@link Optional#of}
-         * @param <T>   the observed value type
-         * @return an available result with no diagnostic
-         * @throws NullPointerException if {@code value} is null
-         */
-        public static <T> AdapterResult<T> available(final T value) {
-            return new AdapterResult<>(Optional.of(value), Optional.empty());
-        }
-
-        /**
-         * A result carrying no value, only the reason the host could not be read.
-         *
-         * <p>This is how an unsupported host version, a missing capability, or a failed host call is
-         * reported; the adapter does not throw for those.
-         *
-         * @param diagnostic why the value is unavailable, non-null
-         * @param <T>        the value type that would have been observed
-         * @return an unavailable result
-         */
-        public static <T> AdapterResult<T> unavailable(final SafeModeDiagnostic diagnostic) {
-            return new AdapterResult<>(Optional.empty(), Optional.of(diagnostic));
-        }
-
-        /**
-         * @return {@code true} only when a value is present and no diagnostic was recorded; the two
-         *         are mutually exclusive for results built through the factory methods
-         */
-        public boolean isAvailable() {
-            return value.isPresent() && diagnostic.isEmpty();
-        }
-    }
-
-    /**
      * Guarded implementation of {@link ProjectWorkspaceAdapter}.
      *
      * <p>Every read checks the reviewed host version and the corresponding capability before
@@ -271,16 +222,26 @@ public interface ProjectWorkspaceAdapter {
             return new Impl(Optional.empty());
         }
 
+        private static final String FAILURE_MESSAGE = "Host project/workspace adapter call failed safely.";
+
         @Override
         public AdapterResult<Optional<ProjectSnapshot>> activeProject() {
-            return host.map(ops -> callProjectWorkspace(ops, PROJECT_CAPABILITY_ID, ops::activeProject))
-                    .orElseGet(unavailable(PROJECT_CAPABILITY_ID));
+            return AdapterCallGuard.call(
+                    host,
+                    PROJECT_CAPABILITY_ID,
+                    HostOperations::supportsProjectWorkspaceRead,
+                    HostOperations::activeProject,
+                    FAILURE_MESSAGE);
         }
 
         @Override
         public AdapterResult<Optional<DocumentSnapshot>> activeDocument() {
-            return host.map(ops -> callProjectWorkspace(ops, DOCUMENT_CAPABILITY_ID, ops::activeDocument))
-                    .orElseGet(unavailable(DOCUMENT_CAPABILITY_ID));
+            return AdapterCallGuard.call(
+                    host,
+                    DOCUMENT_CAPABILITY_ID,
+                    HostOperations::supportsProjectWorkspaceRead,
+                    HostOperations::activeDocument,
+                    FAILURE_MESSAGE);
         }
 
         @Override
@@ -300,69 +261,42 @@ public interface ProjectWorkspaceAdapter {
 
         @Override
         public AdapterResult<Optional<String>> activeProjectId() {
-            return host.map(ops -> callProjectWorkspace(ops, PROJECT_CAPABILITY_ID, ops::activeProjectId))
-                    .orElseGet(unavailable(PROJECT_CAPABILITY_ID));
+            return AdapterCallGuard.call(
+                    host,
+                    PROJECT_CAPABILITY_ID,
+                    HostOperations::supportsProjectWorkspaceRead,
+                    HostOperations::activeProjectId,
+                    FAILURE_MESSAGE);
         }
 
         @Override
         public AdapterResult<Optional<WorkspaceSnapshot>> workspace() {
-            return host.map(ops -> callProjectWorkspace(ops, WORKSPACE_CAPABILITY_ID, ops::workspace))
-                    .orElseGet(unavailable(WORKSPACE_CAPABILITY_ID));
+            return AdapterCallGuard.call(
+                    host,
+                    WORKSPACE_CAPABILITY_ID,
+                    HostOperations::supportsProjectWorkspaceRead,
+                    HostOperations::workspace,
+                    FAILURE_MESSAGE);
         }
 
         @Override
         public AdapterResult<ActiveProjectDocument> activeProjectAndDocument() {
-            return host.map(this::readProjectAndDocument)
-                    .orElseGet(() ->
-                            AdapterResult.unavailable(SafeModeDiagnostic.adapterUnavailable(PROJECT_CAPABILITY_ID)));
+            return AdapterCallGuard.call(
+                    host,
+                    PROJECT_CAPABILITY_ID,
+                    HostOperations::supportsProjectWorkspaceRead,
+                    HostOperations::activeProjectAndDocument,
+                    FAILURE_MESSAGE);
         }
 
         @Override
         public AdapterResult<ProjectWorkspaceSnapshot> projectWorkspaceSnapshot() {
-            return host.map(this::readCombined)
-                    .orElseGet(() ->
-                            AdapterResult.unavailable(SafeModeDiagnostic.adapterUnavailable(PROJECT_CAPABILITY_ID)));
-        }
-
-        private AdapterResult<ActiveProjectDocument> readProjectAndDocument(final HostOperations operations) {
-            return callProjectWorkspace(operations, PROJECT_CAPABILITY_ID, operations::activeProjectAndDocument);
-        }
-
-        private AdapterResult<ProjectWorkspaceSnapshot> readCombined(final HostOperations operations) {
-            return callProjectWorkspace(
-                    operations,
+            return AdapterCallGuard.call(
+                    host,
                     PROJECT_CAPABILITY_ID,
-                    () -> new ProjectWorkspaceSnapshot(operations.activeProject(), operations.workspace()));
-        }
-
-        /**
-         * Admits one project/workspace host read: the reviewed contract version and the project-read
-         * capability gate {@code supplier}, and both host faults and unexpected runtime failures
-         * become unavailable results instead of escaping the adapter.
-         *
-         * @param operations the live host operations; never null
-         * @param capabilityId the capability named in the diagnostic when the call is refused
-         * @param supplier the gated read to perform once admission succeeds
-         * @param <T> the observed value type
-         * @return the read result, or the reason the read was not admitted
-         */
-        private <T> AdapterResult<T> callProjectWorkspace(
-                final HostOperations operations, final String capabilityId, final Supplier<T> supplier) {
-            try {
-                if (!operations.supportsProjectWorkspaceRead()) {
-                    return AdapterResult.unavailable(SafeModeDiagnostic.capabilityUnavailable(capabilityId));
-                }
-                return AdapterResult.available(supplier.get());
-            } catch (AdapterHostException exception) {
-                return AdapterResult.unavailable(exception.diagnostic());
-            } catch (RuntimeException exception) {
-                return AdapterResult.unavailable(SafeModeDiagnostic.validationFailure(
-                        capabilityId, "Host project/workspace adapter call failed safely."));
-            }
-        }
-
-        private static <T> Supplier<AdapterResult<Optional<T>>> unavailable(final String capabilityId) {
-            return () -> AdapterResult.unavailable(SafeModeDiagnostic.adapterUnavailable(capabilityId));
+                    HostOperations::supportsProjectWorkspaceRead,
+                    operations -> new ProjectWorkspaceSnapshot(operations.activeProject(), operations.workspace()),
+                    FAILURE_MESSAGE);
         }
     }
 }

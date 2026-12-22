@@ -16,6 +16,7 @@ import dev.turboism.adapter.ui.StatusToolbarAdapterImpl;
 import dev.turboism.adapter.ui.ThemeStatusAdapterImpl;
 import dev.turboism.adapter.ui.UiSurfaceAdapterImpl;
 import dev.turboism.core.runtime.RuntimeScheduler;
+import dev.turboism.diagnostics.AdapterResult;
 import dev.turboism.diagnostics.CubismFacadeAuditEvent;
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.cubism.ClipMaskSnapshot;
@@ -773,7 +774,7 @@ class CorePluginContextDescriptorPermissionsTest {
         return new HostSnapshotSource() {
             @Override
             public Optional<HostSnapshotSource.HostProject> activeProject() {
-                final ProjectWorkspaceAdapter.AdapterResult<Optional<ProjectSnapshot>> result =
+                final AdapterResult<Optional<ProjectSnapshot>> result =
                         adapters.projectWorkspace().activeProject();
                 if (!result.isAvailable()) return Optional.empty();
                 return result.value()

@@ -3,6 +3,7 @@ package dev.turboism.adapter.host;
 import dev.turboism.adapter.cubism.HostSnapshotSource;
 import dev.turboism.adapter.cubism.NativeLabelColorAuthoring;
 import dev.turboism.adapter.cubism.ProjectWorkspaceAdapter;
+import dev.turboism.diagnostics.AdapterResult;
 import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.sdk.cubism.DocumentKind;
 import dev.turboism.sdk.cubism.DocumentSnapshot;
@@ -211,8 +212,7 @@ public final class PluginScopedCubismModelAccess {
         }
 
         private java.util.Optional<DocumentSnapshot> activeDocumentSnapshot() {
-            final ProjectWorkspaceAdapter.AdapterResult<java.util.Optional<DocumentSnapshot>> result =
-                    projectWorkspace.activeDocument();
+            final AdapterResult<java.util.Optional<DocumentSnapshot>> result = projectWorkspace.activeDocument();
             return result.isAvailable()
                     ? result.value().orElse(java.util.Optional.empty())
                     : java.util.Optional.empty();

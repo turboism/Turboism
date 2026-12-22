@@ -1,5 +1,6 @@
 package dev.turboism.ui;
 
+import dev.turboism.diagnostics.AdapterResult;
 import dev.turboism.diagnostics.SafeModeDiagnostic;
 import dev.turboism.internal.Requirements;
 import dev.turboism.permissions.PermissionChecker;
@@ -452,7 +453,7 @@ public final class RuntimeUiHostCapabilityService implements UiHostCapabilitySer
     public Registration openDialog(final DialogRequest request) {
         Objects.requireNonNull(request, "request");
         permissionChecker.check(UI_DIALOG_CONTRIBUTE, "ui.dialog.contribute");
-        final UiSurfaceAdapter.AdapterResult<Registration> adapterResult = uiSurfaceAdapter.openDialog(request);
+        final AdapterResult<Registration> adapterResult = uiSurfaceAdapter.openDialog(request);
         if (adapterResult.isAvailable()) {
             return enrollAdapterRegistration(adapterResult.value().orElseThrow());
         }
@@ -465,7 +466,7 @@ public final class RuntimeUiHostCapabilityService implements UiHostCapabilitySer
     public boolean confirmDialog(final DialogRequest request) {
         Objects.requireNonNull(request, "request");
         permissionChecker.check(UI_DIALOG_CONTRIBUTE, "ui.dialog.contribute");
-        final UiSurfaceAdapter.AdapterResult<Boolean> adapterResult = uiSurfaceAdapter.confirmDialog(request);
+        final AdapterResult<Boolean> adapterResult = uiSurfaceAdapter.confirmDialog(request);
         if (adapterResult.isAvailable()) {
             return adapterResult.value().orElseThrow();
         }
@@ -590,7 +591,7 @@ public final class RuntimeUiHostCapabilityService implements UiHostCapabilitySer
     public Registration contributeRecentProjectBoard(final EmbeddedPanelContribution contribution) {
         Objects.requireNonNull(contribution, "contribution");
         permissionChecker.check(UI_PANEL_CONTRIBUTE, "ui.recent-project-board.contribute");
-        final UiSurfaceAdapter.AdapterResult<Registration> result =
+        final AdapterResult<Registration> result =
                 uiSurfaceAdapter.contributeRecentProjectBoard(pluginId, contribution);
         if (result.isAvailable()) {
             return enrollAdapterRegistration(result.value().orElseThrow());
@@ -601,7 +602,7 @@ public final class RuntimeUiHostCapabilityService implements UiHostCapabilitySer
     @Override
     public boolean createNewAnimationProject() {
         permissionChecker.check(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE, "ui.new-animation-project");
-        final UiSurfaceAdapter.AdapterResult<Boolean> result = uiSurfaceAdapter.createNewAnimationProject();
+        final AdapterResult<Boolean> result = uiSurfaceAdapter.createNewAnimationProject();
         return result.isAvailable() && Boolean.TRUE.equals(result.value().orElse(false));
     }
 
@@ -628,7 +629,7 @@ public final class RuntimeUiHostCapabilityService implements UiHostCapabilitySer
     @Override
     public java.util.List<dev.turboism.sdk.ui.PaletteTabInfo> listPaletteTabs() {
         permissionChecker.check(UI_PANEL_CONTRIBUTE, "ui.palette-flyout.list");
-        final UiSurfaceAdapter.AdapterResult<java.util.List<dev.turboism.sdk.ui.PaletteTabInfo>> result =
+        final AdapterResult<java.util.List<dev.turboism.sdk.ui.PaletteTabInfo>> result =
                 uiSurfaceAdapter.listPaletteTabs();
         return result.isAvailable() ? result.value().orElse(java.util.List.of()) : java.util.List.of();
     }
@@ -637,8 +638,7 @@ public final class RuntimeUiHostCapabilityService implements UiHostCapabilitySer
     public Registration openPaletteFlyout(final dev.turboism.sdk.ui.PaletteFlyoutRequest request) {
         Objects.requireNonNull(request, "request");
         permissionChecker.check(UI_PANEL_CONTRIBUTE, "ui.palette-flyout.open");
-        final UiSurfaceAdapter.AdapterResult<Registration> result =
-                uiSurfaceAdapter.openPaletteFlyout(pluginId, request);
+        final AdapterResult<Registration> result = uiSurfaceAdapter.openPaletteFlyout(pluginId, request);
         if (result.isAvailable()) {
             return enrollAdapterRegistration(result.value().orElseThrow());
         }
@@ -649,7 +649,7 @@ public final class RuntimeUiHostCapabilityService implements UiHostCapabilitySer
     public Optional<String> requestFile(final FileChooserRequest request) {
         Objects.requireNonNull(request, "request");
         permissionChecker.check(UI_FILE_CHOOSER_REQUEST, "ui.file-chooser.request");
-        final UiSurfaceAdapter.AdapterResult<Optional<String>> adapterResult = uiSurfaceAdapter.requestFile(request);
+        final AdapterResult<Optional<String>> adapterResult = uiSurfaceAdapter.requestFile(request);
         if (adapterResult.isAvailable()) {
             return adapterResult.value().orElseThrow().map(RuntimeUiHostCapabilityService::validateRelativePath);
         }
@@ -662,7 +662,7 @@ public final class RuntimeUiHostCapabilityService implements UiHostCapabilitySer
         Objects.requireNonNull(notification, "notification");
         permissionChecker.check(UI_STATUS_NOTIFY, "ui.status.notify");
         logStatus(notification);
-        final StatusToolbarAdapter.AdapterResult<Registration> adapterResult =
+        final AdapterResult<Registration> adapterResult =
                 statusToolbarAdapter.notifyStatus(scopedForAdapter(notification));
         if (adapterResult.isAvailable()) {
             return enrollAdapterRegistration(adapterResult.value().orElseThrow());
@@ -955,8 +955,7 @@ public final class RuntimeUiHostCapabilityService implements UiHostCapabilitySer
         }
 
         private Registration show() {
-            final StatusToolbarAdapter.AdapterResult<Registration> adapterResult =
-                    statusToolbarAdapter.notifyCanvasHint(scopedNotification);
+            final AdapterResult<Registration> adapterResult = statusToolbarAdapter.notifyCanvasHint(scopedNotification);
             if (adapterResult.isAvailable()) {
                 return adapterResult.value().orElseThrow();
             }

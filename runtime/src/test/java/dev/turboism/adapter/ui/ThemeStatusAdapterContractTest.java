@@ -9,6 +9,7 @@ import dev.turboism.adapter.cubism.HostSnapshotSource;
 import dev.turboism.adapter.cubism.service.read.CubismReadCapabilityServiceImpl;
 import dev.turboism.adapter.cubism.service.read.CubismReadCapabilityServiceTestSupport;
 import dev.turboism.adapter.cubism.service.read.M12ReadSnapshotSource;
+import dev.turboism.diagnostics.AdapterResult;
 import dev.turboism.diagnostics.SafeModeDiagnostic;
 import dev.turboism.permissions.CubismPermissionGate;
 import dev.turboism.sdk.permission.PluginPermission;
@@ -33,7 +34,7 @@ class ThemeStatusAdapterContractTest {
     void themeStatusReadReturnsAdapterUnavailableWhenSafeModeIsDisconnected() {
         ThemeStatusAdapter adapter = ThemeStatusAdapterImpl.safeMode();
 
-        ThemeStatusAdapter.AdapterResult<Optional<ThemeStatusSnapshot>> result = adapter.themeStatus();
+        AdapterResult<Optional<ThemeStatusSnapshot>> result = adapter.themeStatus();
 
         assertFalse(result.isAvailable());
         assertEquals(
@@ -49,7 +50,7 @@ class ThemeStatusAdapterContractTest {
         RecordingHost host = new RecordingHost(false);
         ThemeStatusAdapter adapter = ThemeStatusAdapterImpl.connected(host);
 
-        ThemeStatusAdapter.AdapterResult<Optional<ThemeStatusSnapshot>> result = adapter.themeStatus();
+        AdapterResult<Optional<ThemeStatusSnapshot>> result = adapter.themeStatus();
 
         assertFalse(result.isAvailable());
         assertEquals(
@@ -63,7 +64,7 @@ class ThemeStatusAdapterContractTest {
         RecordingHost host = new RecordingHost(true);
         ThemeStatusAdapter adapter = ThemeStatusAdapterImpl.connected(host);
 
-        ThemeStatusAdapter.AdapterResult<Optional<ThemeStatusSnapshot>> result = adapter.themeStatus();
+        AdapterResult<Optional<ThemeStatusSnapshot>> result = adapter.themeStatus();
 
         assertTrue(result.isAvailable());
         assertEquals(
@@ -77,7 +78,7 @@ class ThemeStatusAdapterContractTest {
         RecordingHost host = new RecordingHost(false);
         ThemeStatusAdapter adapter = ThemeStatusAdapterImpl.connected(host);
 
-        ThemeStatusAdapter.AdapterResult<Optional<ThemeStatusSnapshot>> result = adapter.themeStatus();
+        AdapterResult<Optional<ThemeStatusSnapshot>> result = adapter.themeStatus();
 
         assertFalse(result.isAvailable());
         assertEquals(

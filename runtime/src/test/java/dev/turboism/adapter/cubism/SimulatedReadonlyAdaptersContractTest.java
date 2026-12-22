@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.ui.AdapterHostException;
+import dev.turboism.diagnostics.AdapterResult;
 import dev.turboism.diagnostics.SafeModeDiagnostic;
 import dev.turboism.sdk.cubism.ClipMaskSnapshot;
 import dev.turboism.sdk.cubism.ProjectSnapshot;
@@ -19,7 +20,7 @@ class SimulatedReadonlyAdaptersContractTest {
     @Test
     void renderStatusSafeModeIsUnavailable() {
         RenderStatusAdapter adapter = RenderStatusAdapter.Impl.safeMode();
-        RenderStatusAdapter.AdapterResult<Optional<RenderStatusSnapshot>> result = adapter.renderStatus();
+        AdapterResult<Optional<RenderStatusSnapshot>> result = adapter.renderStatus();
         assertFalse(result.isAvailable());
         assertEquals(
                 SafeModeDiagnostic.Code.ADAPTER_UNAVAILABLE,
@@ -32,7 +33,7 @@ class SimulatedReadonlyAdaptersContractTest {
     @Test
     void renderStatusDelegatesWhenConnected() {
         RenderStatusAdapter adapter = RenderStatusAdapter.Impl.connected(new RenderHost(true));
-        RenderStatusAdapter.AdapterResult<Optional<RenderStatusSnapshot>> result = adapter.renderStatus();
+        AdapterResult<Optional<RenderStatusSnapshot>> result = adapter.renderStatus();
         assertTrue(result.isAvailable());
         assertEquals(
                 Optional.of(new RenderStatusSnapshot(true, 60.0, "fake-renderer")),

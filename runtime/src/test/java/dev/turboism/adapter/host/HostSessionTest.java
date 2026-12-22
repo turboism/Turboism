@@ -14,6 +14,7 @@ import dev.turboism.adapter.cubism.ProjectWorkspaceAdapter;
 import dev.turboism.adapter.cubism.editor.history.NativeEditIngressSessionTest;
 import dev.turboism.adapter.cubism.editor.history.NativeUndoIngressObserverTest;
 import dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator;
+import dev.turboism.diagnostics.AdapterResult;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.sdk.cubism.ClipMaskSnapshot;

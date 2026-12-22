@@ -2,6 +2,7 @@ package dev.turboism.adapter.host;
 
 import dev.turboism.adapter.cubism.HostSnapshotSource;
 import dev.turboism.adapter.cubism.ProjectWorkspaceAdapter;
+import dev.turboism.diagnostics.AdapterResult;
 import dev.turboism.sdk.cubism.AnimationSnapshot;
 import dev.turboism.sdk.cubism.ArtMeshSnapshot;
 import dev.turboism.sdk.cubism.DeformerSnapshot;
@@ -86,7 +87,7 @@ public final class HostSessionSnapshotSource implements HostSnapshotSource {
 
     @Override
     public Optional<String> activeProjectId() {
-        final ProjectWorkspaceAdapter.AdapterResult<Optional<String>> result = projectWorkspace.activeProjectId();
+        final AdapterResult<Optional<String>> result = projectWorkspace.activeProjectId();
         return result.isAvailable() ? result.value().orElse(Optional.empty()) : Optional.empty();
     }
 
@@ -210,7 +211,7 @@ public final class HostSessionSnapshotSource implements HostSnapshotSource {
 
     /** One adapter read of the project/document pair; unavailable flattens to two empty halves. */
     private ProjectWorkspaceAdapter.ActiveProjectDocument observedPair() {
-        final ProjectWorkspaceAdapter.AdapterResult<ProjectWorkspaceAdapter.ActiveProjectDocument> result =
+        final AdapterResult<ProjectWorkspaceAdapter.ActiveProjectDocument> result =
                 projectWorkspace.activeProjectAndDocument();
         return result.isAvailable()
                 ? result.value().orElseThrow()
@@ -290,7 +291,7 @@ public final class HostSessionSnapshotSource implements HostSnapshotSource {
         return new HostDeformer(source.id(), source.name(), source.type(), source.parentId(), source.childIds());
     }
 
-    private static <T> Optional<T> available(final ProjectWorkspaceAdapter.AdapterResult<Optional<T>> result) {
+    private static <T> Optional<T> available(final AdapterResult<Optional<T>> result) {
         return result.isAvailable() ? result.value().orElse(Optional.empty()) : Optional.empty();
     }
 }

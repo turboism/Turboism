@@ -1,10 +1,10 @@
 package dev.turboism.adapter.ui;
 
+import dev.turboism.diagnostics.AdapterResult;
 import dev.turboism.diagnostics.SafeModeDiagnostic;
 import dev.turboism.sdk.theme.ThemeStatusSnapshot;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.function.Supplier;
 
 /**
  * Default {@link ThemeStatusAdapter}: either a live host binding or a permanent safe mode.
@@ -41,24 +41,11 @@ public final class ThemeStatusAdapterImpl implements ThemeStatusAdapter {
 
     @Override
     public AdapterResult<Optional<ThemeStatusSnapshot>> themeStatus() {
-        return host.map(this::callIfSupported).orElseGet(unavailable());
-    }
-
-    private AdapterResult<Optional<ThemeStatusSnapshot>> callIfSupported(final HostOperations operations) {
-        try {
-            if (!operations.supportsThemeStatusRead()) {
-                return AdapterResult.unavailable(SafeModeDiagnostic.capabilityUnavailable(CAPABILITY_ID));
-            }
-            return AdapterResult.available(operations.themeStatus());
-        } catch (AdapterHostException exception) {
-            return AdapterResult.unavailable(exception.diagnostic());
-        } catch (RuntimeException exception) {
-            return AdapterResult.unavailable(SafeModeDiagnostic.validationFailure(
-                    CAPABILITY_ID, "Host theme-status adapter call failed safely."));
-        }
-    }
-
-    private static Supplier<AdapterResult<Optional<ThemeStatusSnapshot>>> unavailable() {
-        return () -> AdapterResult.unavailable(SafeModeDiagnostic.adapterUnavailable(CAPABILITY_ID));
+        return AdapterCallGuard.call(
+                host,
+                CAPABILITY_ID,
+                HostOperations::supportsThemeStatusRead,
+                HostOperations::themeStatus,
+                "Host theme-status adapter call failed safely.");
     }
 }

@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import dev.turboism.adapter.ui.VerifiedCxStatusBarHostAccessTest;
+import dev.turboism.diagnostics.AdapterResult;
 import dev.turboism.diagnostics.SafeModeDiagnostic;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.StatusBarVerificationManifest;
@@ -13,7 +14,6 @@ import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.StatusNotification;
-import dev.turboism.ui.surface.StatusToolbarAdapter;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -31,7 +31,7 @@ class RuntimeHostAdaptersStatusBarTest {
         assertSame(base.clipMaskRead(), adapters.clipMaskRead());
         assertSame(base.uiSurface(), adapters.uiSurface());
 
-        StatusToolbarAdapter.AdapterResult<Registration> result =
+        AdapterResult<Registration> result =
                 adapters.statusToolbar().notifyStatus(new StatusNotification("status", "INFO", "Ready"));
         assertFalse(result.isAvailable());
         assertEquals(
@@ -78,7 +78,7 @@ class RuntimeHostAdaptersStatusBarTest {
                     statusSelectors(),
                     getClass().getClassLoader());
             RuntimeHostAdapters adapters = RuntimeHostAdapters.withVerifiedStatusBar(base, reviewed);
-            StatusToolbarAdapter.AdapterResult<Registration> result =
+            AdapterResult<Registration> result =
                     adapters.statusToolbar().notifyStatus(new StatusNotification("status", "INFO", "Ready"));
             assertFalse(
                     result.isAvailable(),
