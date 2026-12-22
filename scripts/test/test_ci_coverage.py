@@ -490,7 +490,14 @@ def check_plugin_version_bump_workflow(root: Path) -> None:
 
     scope_steps = [step for step in all_steps if step.get('id') == 'scope']
     assert len(scope_steps) == 1, 'check-plugin-version-bumps.yml must define a single scope selection step'
+    scope_env = scope_steps[0].get('env') or {}
+    assert scope_env.get('HEAD_SHA') == '${{ github.event.pull_request.head.sha }}', (
+        'check-plugin-version-bumps.yml scope step must pass github.event.pull_request.head.sha as HEAD_SHA'
+    )
     scope_run = scope_steps[0].get('run', '')
+    assert '"HEAD^1", "HEAD"' in scope_run, (
+        'check-plugin-version-bumps.yml scope step must diff HEAD^1..HEAD on synthetic PR merge commits'
+    )
     for non_plugin_path in (
         '".github/workflows/check-plugin-version-bumps.yml"',
         '".github/workflows/publish-selected-plugins.yml"',

@@ -44,11 +44,13 @@ jobs:
         id: scope
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
           import json
           import os
           import subprocess
+          import sys
           from pathlib import Path
 
           manifest = json.loads(Path("packaging/market-plugins.json").read_text(encoding="utf-8"))
@@ -59,12 +61,14 @@ jobs:
           }
 
           if not approved_modules:
+              sys.stderr.write("scope: mode=none (no approved plugins in manifest)\n")
               print("mode=none")
               print("projects=")
               print("gradle_tasks=")
               raise SystemExit(0)
 
           base_sha = os.environ.get("BASE_SHA", "").strip()
+          head_sha = os.environ.get("HEAD_SHA", "").strip()
           shared_exact = {
               "build.gradle.kts",
               "settings.gradle.kts",
@@ -82,20 +86,41 @@ jobs:
           def is_shared(path: str) -> bool:
               return path in shared_exact or any(path.startswith(prefix) for prefix in shared_prefixes)
 
-          diff = subprocess.run(
-              ["git", "diff", "--name-only", f"{base_sha}...HEAD"],
+          parents_proc = subprocess.run(
+              ["git", "rev-list", "--parents", "-n", "1", "HEAD"],
               capture_output=True,
               text=True,
-          ) if base_sha else None
+          )
+          parents = parents_proc.stdout.strip().split() if parents_proc.returncode == 0 else []
+
+          if len(parents) == 3 and head_sha and parents[2] == head_sha:
+              diff_cmd = ["git", "diff", "--name-only", "HEAD^1", "HEAD"]
+          elif base_sha:
+              diff_cmd = ["git", "diff", "--name-only", f"{base_sha}...{head_sha or 'HEAD'}"]
+          else:
+              diff_cmd = None
+
+          diff = subprocess.run(
+              diff_cmd,
+              capture_output=True,
+              text=True,
+          ) if diff_cmd else None
 
           if diff is None or diff.returncode != 0:
+              sys.stderr.write(
+                  f"scope: mode=all (diff failed: cmd={diff_cmd}, "
+                  f"rc={diff.returncode if diff else None}, "
+                  f"stderr={diff.stderr.strip() if diff else ''})\n"
+              )
               print("mode=all")
               print("projects=")
               print("gradle_tasks=")
               raise SystemExit(0)
 
           changed = [line.strip() for line in diff.stdout.splitlines() if line.strip()]
-          if any(is_shared(path) for path in changed):
+          shared_hits = [path for path in changed if is_shared(path)]
+          if shared_hits:
+              sys.stderr.write(f"scope: mode=all (shared changes: {', '.join(shared_hits)})\n")
               print("mode=all")
               print("projects=")
               print("gradle_tasks=")
@@ -109,6 +134,7 @@ jobs:
           })
 
           if not touched:
+              sys.stderr.write(f"scope: mode=none (changed={len(changed)}, cmd={' '.join(diff_cmd)})\n")
               print("mode=none")
               print("projects=")
               print("gradle_tasks=")
@@ -116,6 +142,7 @@ jobs:
 
           projects = [f":plugins:{module}" for module in touched]
           tasks = [f":plugins:{module}:jar" for module in touched]
+          sys.stderr.write(f"scope: mode=touched (projects={' '.join(projects)}, cmd={' '.join(diff_cmd)})\n")
           print("mode=touched")
           print(f"projects={' '.join(projects)}")
           print(f"gradle_tasks={' '.join(tasks)}")
