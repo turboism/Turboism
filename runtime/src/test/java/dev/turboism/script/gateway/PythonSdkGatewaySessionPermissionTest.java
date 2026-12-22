@@ -6,10 +6,16 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.sdk.config.PluginConfigRegistry;
+import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.sdk.cubism.mesh.ArtMeshMirrorService;
 import dev.turboism.sdk.cubism.mesh.MeshEditContributionSurface;
 import dev.turboism.sdk.cubism.mesh.MeshEditService;
 import dev.turboism.sdk.cubism.physics.PhysicsEditorService;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionReceipt;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionResult;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionService;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionWork;
 import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.permission.PluginPermission;
@@ -330,8 +336,29 @@ final class PythonSdkGatewaySessionPermissionTest {
 
             final MeshEditService meshEdit = stubService(MeshEditService.class);
             final ViewContextMenuRegistry viewContextMenu = stubService(ViewContextMenuRegistry.class);
+            final AuthoringTransactionService txService = new AuthoringTransactionService() {
+                @Override
+                public <T> AuthoringTransactionResult<T> execute(
+                        final AuthoringTransactionOptions options, final AuthoringTransactionWork<T> work) {
+                    try {
+                        final T value = work.run();
+                        final AuthoringTransactionReceipt receipt = new AuthoringTransactionReceipt(
+                                "tx-1",
+                                options.label(),
+                                HistorySnapshot.unavailable(),
+                                HistorySnapshot.unavailable(),
+                                Optional.of("hist-1"));
+                        return AuthoringTransactionResult.committed(value, receipt);
+                    } catch (RuntimeException runtime) {
+                        throw runtime;
+                    } catch (Exception checked) {
+                        throw new IllegalStateException(checked);
+                    }
+                }
+            };
             final PluginContext callerContext = FakePluginContext.builder()
                     .disposableScope(scope)
+                    .service(AuthoringTransactionService.class, txService)
                     .service(MeshEditService.class, meshEdit)
                     .service(ViewContextMenuRegistry.class, viewContextMenu)
                     .permissions(HIGH_PRIVILEGE_PERMISSIONS.stream()
@@ -364,7 +391,11 @@ final class PythonSdkGatewaySessionPermissionTest {
             allowedOp.put("h", meshHandle);
             allowedOp.put("a", List.of());
             final Object okResult = session.handleTransactionBatch("allowed-edit", List.of(allowedOp));
-            assertEquals(List.of("ok:addPoints"), okResult);
+            final Map<?, ?> okWire = (Map<?, ?>) okResult;
+            final AuthoringTransactionResult<?> txResult =
+                    (AuthoringTransactionResult<?>) handles.resolve(OWNER_ID, ((Number) okWire.get("$h")).longValue());
+            assertTrue(txResult.changed());
+            assertEquals(List.of("ok:addPoints"), txResult.value().orElseThrow());
 
             // Batch containing an unauthorized ViewContextMenuRegistry.contributeStateButtons ("ov") must fail
             final Map<String, Object> deniedOvOp = new LinkedHashMap<>();
