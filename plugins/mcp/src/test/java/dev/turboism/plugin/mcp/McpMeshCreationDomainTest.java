@@ -235,7 +235,9 @@ class McpMeshCreationDomainTest {
                 McpMeshCreationDomain.CREATE,
                 McpMeshCreationDomain.RESULT)) {
             assertTrue(f.tools.registration(name).exactOutputSchema());
-            assertFalse(f.tools.registration(name).transactionEligible());
+            assertEquals(
+                    !McpMeshCreationDomain.CREATE.equals(name),
+                    f.tools.registration(name).transactionEligible());
         }
         assertEquals(
                 McpOperationEffect.TRANSACTION_CONTROL,

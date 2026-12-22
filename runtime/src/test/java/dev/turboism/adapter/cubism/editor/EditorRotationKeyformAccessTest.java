@@ -13,9 +13,11 @@ import dev.turboism.sdk.cubism.model.RotationAuthoringSnapshot;
 import dev.turboism.sdk.cubism.model.RotationAuthoringSnapshot.Coordinate;
 import dev.turboism.sdk.cubism.model.RotationDeformerForm;
 import dev.turboism.sdk.cubism.model.RotationKeyformForm;
+import dev.turboism.sdk.cubism.model.RotationKeyformValues;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -65,9 +67,8 @@ class EditorRotationKeyformAccessTest {
     }
 
     @Test
-    void rejectsDefaultSharedWrongGuidIncompleteDuplicateAndOffGridTargetsBeforeWriter() {
+    void rejectsWrongGuidIncompleteDuplicateOffGridAndPartialSharedTargetsBeforeWriter() {
         var invalid = List.of(
-                List.of(edit(0, 0, "f4")),
                 List.of(edit(1, 1, "f7")),
                 List.of(edit(.5f, 1, "f8")),
                 List.of(edit(1, 1, "f8"), edit(1, 1, "f8")),
@@ -88,9 +89,125 @@ class EditorRotationKeyformAccessTest {
                 .add(shared.source.base.grid.rows.remove("f7").get(0));
         assertThrows(IllegalArgumentException.class, () -> shared.write(shared.read(), List.of(edit(1, 1, "f8"))));
         assertEquals(0, shared.writes);
-        var missing = new Fixture();
-        missing.source.base.grid.bindings.get(0).parameter.defaultValue = .25f;
-        assertThrows(IllegalArgumentException.class, () -> missing.write(missing.read(), List.of(edit(1, 1, "f8"))));
+    }
+
+    @Test
+    void defaultKeyformRespectsFailClosedLockAndAllowsUnlockedWrites() {
+        var locked = new Fixture();
+        locked.modelSource.locked = true;
+        var lockedBefore = locked.read();
+        var err =
+                assertThrows(IllegalStateException.class, () -> locked.write(lockedBefore, List.of(edit(0, 0, "f4"))));
+        assertEquals("Default keyform is locked", err.getMessage());
+        assertEquals(0, locked.writes);
+
+        var nullModel = new Fixture();
+        nullModel.currentModelSource = null;
+        var nullBefore = nullModel.read();
+        assertEquals(
+                "Default keyform is locked",
+                assertThrows(IllegalStateException.class, () -> nullModel.write(nullBefore, List.of(edit(0, 0, "f4"))))
+                        .getMessage());
+        assertEquals(0, nullModel.writes);
+
+        var unlocked = new Fixture();
+        unlocked.modelSource.locked = false;
+        var before = unlocked.read();
+        unlocked.write(before, List.of(edit(0, 0, "f4")));
+        assertEquals(1, unlocked.writes);
+        assertEquals(POINTS, unlocked.read().forms().get(4).value());
+    }
+
+    @Test
+    void allowsNonDefaultAxisOmittingDefaultValueAndSharedFullSiblingEnumeration() {
+        var nonDefault = new Fixture();
+        nonDefault.source.base.grid.bindings.get(0).keys.clear();
+        nonDefault.source.base.grid.bindings.get(0).keys.addAll(List.of(-1F, 1F));
+        nonDefault.source.base.grid.bindings.get(0).parameter.defaultValue = 0F;
+        nonDefault.source.base.grid.rows.remove("f3");
+        nonDefault.source.base.grid.rows.remove("f4");
+        nonDefault.source.base.grid.rows.remove("f5");
+        var beforeNonDefault = nonDefault.read();
+        nonDefault.write(beforeNonDefault, List.of(edit(1, 1, "f8")));
+        assertEquals(1, nonDefault.writes);
+        assertEquals(
+                POINTS,
+                nonDefault.read().forms().stream()
+                        .filter(form -> form.formGuid().equals("f8"))
+                        .findFirst()
+                        .orElseThrow()
+                        .value());
+
+        var shared = new Fixture();
+        shared.source
+                .base
+                .grid
+                .rows
+                .get("f8")
+                .add(shared.source.base.grid.rows.remove("f7").get(0));
+        var beforeShared = shared.read();
+        var conflicting = new RotationKeyformForm(
+                List.of(new Coordinate("y", 0), new Coordinate("x", 1)),
+                "f8",
+                new RotationDeformerForm(45, 0, 0, 1, false, false));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> shared.write(beforeShared, List.of(edit(1, 1, "f8"), conflicting)));
+        assertEquals(0, shared.writes);
+
+        shared.write(beforeShared, List.of(edit(1, 1, "f8"), edit(1, 0, "f8")));
+        assertEquals(1, shared.writes);
+        assertEquals(
+                POINTS,
+                shared.read().forms().stream()
+                        .filter(form -> form.formGuid().equals("f8"))
+                        .findFirst()
+                        .orElseThrow()
+                        .value());
+    }
+
+    @Test
+    void readsWritesPreservesAndRollsBackRotationOpacity() {
+        var f = new Fixture();
+        f.source.forms.get(8).storedOpacity = 0.6F;
+        var before = f.read();
+        assertEquals(Optional.of(0.6F), before.forms().get(8).opacity());
+        // Form-only write preserves opacity.
+        f.write(before, List.of(edit(1, 1, "f8")));
+        assertEquals(Optional.of(0.6F), f.read().forms().get(8).opacity());
+        // Opacity-only write succeeds and no-ops on equal value.
+        var mid = f.read();
+        var opacityEdit = new RotationKeyformValues(
+                List.of(new Coordinate("x", 1), new Coordinate("y", 1)), "f8", Optional.empty(), Optional.of(0.25F));
+        f.writeValues(mid, List.of(opacityEdit));
+        assertEquals(Optional.of(0.25F), f.read().forms().get(8).opacity());
+        int writesAfterOpacity = f.writes;
+        f.writeValues(f.read(), List.of(opacityEdit));
+        assertEquals(writesAfterOpacity, f.writes);
+        // Rollback restores opacity on failure.
+        var preFail = f.read();
+        f.source.forms.get(8).afterSetOpacity = () -> {
+            throw new IllegalStateException("injected opacity failure");
+        };
+        assertThrows(
+                RuntimeException.class,
+                () -> f.writeValues(
+                        preFail,
+                        List.of(new RotationKeyformValues(
+                                List.of(new Coordinate("x", 1), new Coordinate("y", 1)),
+                                "f8",
+                                Optional.empty(),
+                                Optional.of(0.9F)))));
+        assertEquals(preFail, f.read());
+        // Missing deformer opacity write selector refuses opacity writes while form writes still work.
+        var noOpacity = new Fixture();
+        noOpacity.resolver = resolver("5.3.02", "", "cubism.editor-model.deformer-form.set-opacity", false);
+        var noOpacityBefore = noOpacity.read();
+        assertThrows(
+                UnsupportedOperationException.class,
+                () -> noOpacity.writeValues(noOpacityBefore, List.of(opacityEdit)));
+        noOpacity.write(noOpacityBefore, List.of(edit(1, 1, "f8")));
+        assertEquals(1, noOpacity.writes);
     }
 
     @Test
@@ -190,13 +307,22 @@ class EditorRotationKeyformAccessTest {
 
     public static final class RotationForm {
         final Guid guid;
-        float angle, x, y, scale = 1;
+        float angle, x, y, scale = 1, storedOpacity = 1;
         boolean rx, ry;
-        Runnable afterSet = () -> {};
+        Runnable afterSet = () -> {}, afterSetOpacity = () -> {};
 
         RotationForm(String guid, float angle) {
             this.guid = new Guid(guid);
             this.angle = angle;
+        }
+
+        public float opacity() {
+            return storedOpacity;
+        }
+
+        public void setOpacity(float v) {
+            storedOpacity = v;
+            afterSetOpacity.run();
         }
 
         public Guid guid() {
@@ -282,6 +408,8 @@ class EditorRotationKeyformAccessTest {
     private static VerifiedMemberResolver resolver(
             String version, String missingCapability, String missingAlias, boolean denyWrite) {
         var capabilities = new HashSet<>(EditorRotationAuthoringSelectorContract.CAPABILITY_IDS);
+        capabilities.add(
+                dev.turboism.mapping.verification.selector.EditorDefaultKeyformLockReadSelectorContract.CAPABILITY_ID);
         if (!denyWrite) capabilities.add(EditorRotationAuthoringSelectorContract.WRITE_CAPABILITY_ID);
         capabilities.remove(missingCapability);
         var selectors = new ArrayList<StaticSelector>();
@@ -313,6 +441,13 @@ class EditorRotationKeyformAccessTest {
                     member[2],
                     member[0].startsWith("reflect") ? boolean.class : float.class));
         }
+        selectors.add(method("cubism.editor-model.deformer-form.opacity", RotationForm.class, "opacity"));
+        selectors.add(
+                method("cubism.editor-model.deformer-form.set-opacity", RotationForm.class, "setOpacity", float.class));
+        selectors.add(method(
+                "cubism.editor-model.model-source.default-keyform-locked",
+                EditorArtMeshKeyformAccessTest.ModelSource.class,
+                "isDefaultKeyformLocked"));
         for (String alias : EditorRotationAuthoringSelectorContract.WRITE_ALIASES)
             if (selectors.stream().noneMatch(s -> s.alias().equals(alias)))
                 selectors.add(method(alias, RotationSource.class, "guid"));
@@ -326,6 +461,8 @@ class EditorRotationKeyformAccessTest {
 
     private static final class Fixture {
         final RotationSource source = new RotationSource();
+        final EditorArtMeshKeyformAccessTest.ModelSource modelSource = new EditorArtMeshKeyformAccessTest.ModelSource();
+        Object currentModelSource = modelSource;
         VerifiedMemberResolver resolver = resolver("5.3.02", "", "", false);
         int writes;
         Runnable beforeMutation = () -> {}, afterMutation = () -> {}, requireTransaction = () -> {};
@@ -349,6 +486,31 @@ class EditorRotationKeyformAccessTest {
                     resolver,
                     ID,
                     () -> source,
+                    currentModelSource,
+                    before,
+                    edits,
+                    requireTransaction,
+                    (form, property, label, mutation, applied, compensation, restored) -> {
+                        writes++;
+                        beforeMutation.run();
+                        try {
+                            mutation.run();
+                            afterMutation.run();
+                            if (!applied.getAsBoolean()) throw new IllegalStateException("postcondition");
+                        } catch (RuntimeException failure) {
+                            if (!restored.getAsBoolean()) compensation.run();
+                            assertTrue(restored.getAsBoolean());
+                            throw failure;
+                        }
+                    });
+        }
+
+        void writeValues(RotationAuthoringSnapshot before, List<RotationKeyformValues> edits) {
+            EditorRotationKeyformAccess.writeValues(
+                    resolver,
+                    ID,
+                    () -> source,
+                    currentModelSource,
                     before,
                     edits,
                     requireTransaction,

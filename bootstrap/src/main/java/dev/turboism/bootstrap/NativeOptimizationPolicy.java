@@ -106,7 +106,9 @@ final class NativeOptimizationPolicy {
         if (environment.safeMode()
                 || (startupPolicy != null
                         && (startupPolicy.safeMode()
-                                || startupPolicy.disabledHookIds().contains(VerifiedUniformLocationInstaller.HOOK_ID)))) {
+                                || startupPolicy
+                                        .disabledHookIds()
+                                        .contains(VerifiedUniformLocationInstaller.HOOK_ID)))) {
             return false;
         }
         return VerifiedUniformLocationInstaller.admitted(

@@ -54,7 +54,7 @@ final class McpBindingInitializationDomain {
                     McpBindingInitializationSchemas.definition(name),
                     write ? McpOperationEffect.TRANSACTION_CONTROL : McpOperationEffect.READ,
                     name.equals(RESULT) ? McpExecutionAffinity.DIRECT : McpExecutionAffinity.UI_THREAD,
-                    false,
+                    !write,
                     McpVersionSupport.exact(
                             "cubism.editor-model.parameter-bindings",
                             versions,

@@ -1,7 +1,6 @@
 package dev.turboism.plugin.scenepalette;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginLogger;
@@ -17,14 +16,13 @@ import org.junit.jupiter.api.Test;
 final class ScenePaletteEnhancerPluginTest {
 
     @Test
-    void enableFallsBackWhenStorageServiceIsUnavailable() {
+    void enablesAndSortsWithoutRequiringStorageService() {
         final FakeService service = new FakeService();
         final TestLogger logger = new TestLogger();
         final PluginContext context = (PluginContext) Proxy.newProxyInstance(
                 PluginContext.class.getClassLoader(),
                 new Class<?>[] {PluginContext.class},
                 (proxy, method, args) -> switch (method.getName()) {
-                    case "storage" -> dev.turboism.sdk.storage.PluginStorage.unavailable();
                     case "services" ->
                         dev.turboism.sdk.plugin.PluginServices.builder()
                                 .install(dev.turboism.sdk.ui.table.SceneTableService.class, service)
@@ -50,8 +48,8 @@ final class ScenePaletteEnhancerPluginTest {
                 new SceneTableService.HeaderClick(SceneTableService.SCENE_TABLE_ID, "name")));
 
         assertEquals(List.of("scene-10", "scene-2"), service.order);
-        assertTrue(logger.infos.stream().anyMatch(message -> message.contains("storage is unavailable")));
         plugin.disable();
+        assertEquals(List.of(), service.order);
     }
 
     private static final class FakeService implements SceneTableService {

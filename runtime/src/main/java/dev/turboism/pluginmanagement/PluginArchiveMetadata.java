@@ -3,6 +3,7 @@ package dev.turboism.pluginmanagement;
 import dev.turboism.core.descriptor.CubismVersionSidecar;
 import dev.turboism.core.descriptor.CubismVersionSidecar.Read;
 import dev.turboism.core.descriptor.PluginDescriptorParser;
+import dev.turboism.core.io.StrictUtf8;
 import dev.turboism.i18n.LocalizationDiagnosticSink;
 import dev.turboism.i18n.RuntimePluginLocalization;
 import dev.turboism.internal.core.CorePluginManagement;
@@ -11,7 +12,6 @@ import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.net.URL;
 import java.net.URLClassLoader;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 
@@ -60,6 +61,11 @@ record PluginArchiveMetadata(
     private static final String JAPANESE_README = "META-INF/turboism/readme/README_ja.md";
     private static final String KOREAN_README = "META-INF/turboism/readme/README_ko.md";
     static final int MAX_README_BYTES = 1024 * 1024;
+    private static final AtomicLong JAR_OPEN_COUNT = new AtomicLong();
+
+    static long jarOpenCount() {
+        return JAR_OPEN_COUNT.get();
+    }
 
     static Optional<PluginArchiveMetadata> read(final Path path) {
         return read(path, Locale.getDefault(Locale.Category.DISPLAY), ignored -> {});
@@ -91,6 +97,7 @@ record PluginArchiveMetadata(
             if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(path)) {
                 return Optional.empty();
             }
+            JAR_OPEN_COUNT.incrementAndGet();
             try (JarFile jar = new JarFile(path.toFile())) {
                 final JarEntry entry = jar.getJarEntry(DESCRIPTOR);
                 if (entry == null || entry.isDirectory()) return Optional.empty();
@@ -244,12 +251,7 @@ record PluginArchiveMetadata(
             output.write(buffer, 0, count);
         }
         try {
-            return Optional.of(StandardCharsets.UTF_8
-                    .newDecoder()
-                    .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
-                    .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
-                    .decode(java.nio.ByteBuffer.wrap(output.toByteArray()))
-                    .toString());
+            return Optional.of(StrictUtf8.decodeStrict(output.toByteArray()));
         } catch (java.nio.charset.CharacterCodingException invalidUtf8) {
             return Optional.empty();
         }

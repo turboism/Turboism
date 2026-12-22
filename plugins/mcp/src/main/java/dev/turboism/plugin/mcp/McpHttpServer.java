@@ -80,6 +80,14 @@ final class McpHttpServer implements AutoCloseable {
     private static final int FORBIDDEN_STATUS = 403;
 
     private static final String METHOD_RESOURCES_READ = "resources/read";
+    private static final Set<String> READ_AND_DISCOVERY_METHODS = Set.of(
+            METHOD_TOOLS_CALL,
+            METHOD_RESOURCES_READ,
+            "resources/list",
+            "resources/templates/list",
+            "tools/list",
+            "prompts/list",
+            "prompts/get");
     private static final String METHOD_CANCELLED = "notifications/cancelled";
     private static final String METHOD_GET = "GET";
     private static final String METHOD_POST = "POST";
@@ -131,6 +139,7 @@ final class McpHttpServer implements AutoCloseable {
     private volatile McpFileGrantDomain fileGrants;
     private volatile McpAtlasDomain atlas;
     private volatile McpMocExportDomain mocExport;
+    private volatile McpAnimationExportDomain animationExport;
     private volatile McpLabelStyleSupport labelStyles;
     private volatile McpConnectionHistory history;
     private final McpHostWorkLane hostWork;
@@ -225,6 +234,7 @@ final class McpHttpServer implements AutoCloseable {
             final McpFileGrantDomain fileGrants,
             final McpAtlasDomain atlas,
             final McpMocExportDomain mocExport,
+            final McpAnimationExportDomain animationExport,
             final McpLabelStyleSupport labelStyles,
             final McpConnectionHistory history,
             final List<Consumer<String>> sessionCleanups) {
@@ -234,6 +244,7 @@ final class McpHttpServer implements AutoCloseable {
             fileGrants.close();
             atlas.close();
             mocExport.close();
+            animationExport.close();
             labelStyles.close();
             graphReady.countDown();
             return;
@@ -245,6 +256,7 @@ final class McpHttpServer implements AutoCloseable {
         this.fileGrants = fileGrants;
         this.atlas = atlas;
         this.mocExport = mocExport;
+        this.animationExport = animationExport;
         this.labelStyles = labelStyles;
         this.history = history;
         this.sessionCleanups = List.copyOf(sessionCleanups);
@@ -461,6 +473,7 @@ final class McpHttpServer implements AutoCloseable {
                                 parts.fileGrants(),
                                 parts.atlas(),
                                 parts.mocExport(),
+                                parts.animationExport(),
                                 parts.labelStyles(),
                                 parts.history(),
                                 parts.sessionCleanups());
@@ -486,6 +499,7 @@ final class McpHttpServer implements AutoCloseable {
             McpFileGrantDomain fileGrants,
             McpAtlasDomain atlas,
             McpMocExportDomain mocExport,
+            McpAnimationExportDomain animationExport,
             McpLabelStyleSupport labelStyles,
             McpConnectionHistory history,
             List<Consumer<String>> sessionCleanups) {}
@@ -536,6 +550,9 @@ final class McpHttpServer implements AutoCloseable {
         final McpAtlasDomain atlas = new McpAtlasDomain(checked.cubism(), execution, storedAuthoring::context);
         final McpMocExportDomain mocExport = new McpMocExportDomain(
                 checked.cubism(), checked.userFiles(), fileGrants, execution, storedAuthoring::context);
+        final McpAnimationDomain animations = new McpAnimationDomain(checked.cubism(), execution);
+        final McpAnimationExportDomain animationExport =
+                new McpAnimationExportDomain(checked.cubism(), checked.userFiles(), fileGrants, execution);
         final McpParameterStructureDomain parameterStructure =
                 new McpParameterStructureDomain(checked.cubism(), execution, storedAuthoring::context);
         final McpArtMeshGeometryDomain meshGeometry = new McpArtMeshGeometryDomain(
@@ -593,6 +610,8 @@ final class McpHttpServer implements AutoCloseable {
                         properties.tools(),
                         atlas.tools(),
                         mocExport.tools(),
+                        animations.tools(),
+                        animationExport.tools(),
                         fileGrants.tools(),
                         head3d.tools(),
                         documentFiles.tools(),
@@ -613,6 +632,8 @@ final class McpHttpServer implements AutoCloseable {
                 head3d::dropSession,
                 atlas::dropSession,
                 mocExport::dropSession,
+                animations::dropSession,
+                animationExport::dropSession,
                 poses::dropSession,
                 authoringSnapshots::dropSession,
                 keyforms::dropSession,
@@ -634,6 +655,7 @@ final class McpHttpServer implements AutoCloseable {
                 fileGrants,
                 atlas,
                 mocExport,
+                animationExport,
                 labelStyles,
                 history,
                 sessionCleanups);
@@ -705,7 +727,15 @@ final class McpHttpServer implements AutoCloseable {
 
     /** Applies a live read-authentication policy change without restarting the server. */
     void setRequireAuthForRead(final boolean requireAuthForRead) {
+        final boolean changed = this.requireAuthForRead != requireAuthForRead;
         this.requireAuthForRead = requireAuthForRead;
+        if (changed && !closed.get()) {
+            try {
+                writeConnectionFile();
+            } catch (IOException failure) {
+                logger.warn("Could not refresh MCP connection metadata after read-auth change");
+            }
+        }
     }
 
     boolean requireAuthForRead() {
@@ -891,8 +921,7 @@ final class McpHttpServer implements AutoCloseable {
                 sendEmpty(exchange, FORBIDDEN_STATUS);
                 return;
             }
-            if ((write || (requireAuthForRead && METHOD_TOOLS_CALL.equals(requestMethod(request))))
-                    && !authorized(exchange)) {
+            if ((write || (requireAuthForRead && requiresReadAuth(request))) && !authorized(exchange)) {
                 unauthorized(exchange);
                 return;
             }
@@ -1038,13 +1067,23 @@ final class McpHttpServer implements AutoCloseable {
         content.put(
                 "authentication",
                 Map.of(
-                        "scheme", "bearer",
-                        "scope", "mutating tools/call methods and DELETE",
-                        "tokenFile", McpAccessToken.FILE_NAME));
+                        "scheme",
+                        "bearer",
+                        "scope",
+                        requireAuthForRead
+                                ? "tools/call, resources/read, discovery methods, and DELETE"
+                                : "mutating tools/call methods and DELETE",
+                        "tokenFile",
+                        McpAccessToken.FILE_NAME));
         content.put("stdio", McpStdioBridge.clientConfig(connectionFile.getParent()));
         content.put("pid", ProcessHandle.current().pid());
         content.put("startedAt", Instant.now().toString());
         McpStateFiles.publish(connectionFile, ".mcp-connection-", Json.bytes(content), logger::warn);
+    }
+
+    /** Post-initialization read and discovery methods protected when {@code requireAuthForRead} is enabled. */
+    private static boolean requiresReadAuth(final Object request) {
+        return READ_AND_DISCOVERY_METHODS.contains(requestMethod(request));
     }
 
     /** The tool registry defines the same write boundary for bearer checks and ACP project access. */
@@ -1225,6 +1264,8 @@ final class McpHttpServer implements AutoCloseable {
         if (currentAtlas != null) currentAtlas.close();
         final McpMocExportDomain currentMoc = mocExport;
         if (currentMoc != null) currentMoc.close();
+        final McpAnimationExportDomain currentAnimationExport = animationExport;
+        if (currentAnimationExport != null) currentAnimationExport.close();
         final McpFileGrantDomain currentGrants = fileGrants;
         if (currentGrants != null) currentGrants.close();
         final McpLabelStyleSupport currentLabelStyles = labelStyles;

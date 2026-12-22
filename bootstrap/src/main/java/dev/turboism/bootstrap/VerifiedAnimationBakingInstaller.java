@@ -2,9 +2,12 @@ package dev.turboism.bootstrap;
 
 import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.animation.AnimationAccelerationTarget;
+import dev.turboism.adapter.cubism.optimization.animation.AnimationAccelerationTransformer;
 import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
 import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingTarget;
 import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingTransformer;
+import dev.turboism.adapter.cubism.optimization.drag.EditDragResponsivenessTarget;
+import dev.turboism.adapter.cubism.optimization.drag.EditDragResponsivenessTransformer;
 import dev.turboism.config.RuntimeStartupConfig;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -125,8 +128,8 @@ final class VerifiedAnimationBakingInstaller implements AutoCloseable {
             loadedClasses.add(loaded);
             references.put(internalName, source.referenceBytes(loaded));
         }
-        final AnimationBakingTransformer transformer =
-                new AnimationBakingTransformer(source.loader(), source.artifact(), references, target);
+        final AnimationBakingTransformer transformer = new AnimationBakingTransformer(
+                source.loader(), source.artifact(), references, target, buildComposedShapes(references, target));
         final List<WeaveTarget> weaveTargets = new ArrayList<>(loadedClasses.size());
         for (int index = 0; index < loadedClasses.size(); index++) {
             final String internalName = owners.get(index);
@@ -135,6 +138,62 @@ final class VerifiedAnimationBakingInstaller implements AutoCloseable {
                     loaded, transformer, 1, () -> transformer.matchesFor(internalName), transformer::failure));
         }
         return weaveTargets;
+    }
+
+    private static Map<AnimationBakingTransformer.MethodKey, List<String>> buildComposedShapes(
+            final Map<String, byte[]> references, final AnimationBakingTarget target) {
+        final Map<AnimationBakingTransformer.MethodKey, List<String>> composed = new LinkedHashMap<>();
+
+        final byte[] displayRef = references.get(AnimationBakingTarget.VIEWPORT_DISPLAY_OWNER);
+        final List<String> composedDisplay = EditDragResponsivenessTransformer.composedCanvasDisplayShape(displayRef);
+        if (composedDisplay != null) {
+            composed.put(
+                    new AnimationBakingTransformer.MethodKey(
+                            AnimationBakingTarget.VIEWPORT_DISPLAY_OWNER,
+                            EditDragResponsivenessTarget.DISPLAY_METHOD,
+                            EditDragResponsivenessTarget.DISPLAY_DESCRIPTOR),
+                    composedDisplay);
+        }
+
+        final byte[] headerRef = references.get(AnimationBakingTarget.HEADER_ROW_EDIT_PANEL_OWNER);
+        final List<String> composedHeader = AnimationAccelerationTransformer.composedHeaderPaintShape(headerRef);
+        if (composedHeader != null) {
+            composed.put(
+                    new AnimationBakingTransformer.MethodKey(
+                            AnimationBakingTarget.HEADER_ROW_EDIT_PANEL_OWNER,
+                            AnimationAccelerationTarget.paintExeMethod(),
+                            AnimationAccelerationTarget.paintExeDescriptor()),
+                    composedHeader);
+        }
+
+        final byte[] graphRef = references.get(AnimationBakingTarget.GRAPH_EDITOR_OWNER);
+        final List<String> composedGraph = AnimationAccelerationTransformer.composedGraphPaintShape(graphRef);
+        if (composedGraph != null) {
+            composed.put(
+                    new AnimationBakingTransformer.MethodKey(
+                            AnimationBakingTarget.GRAPH_EDITOR_OWNER,
+                            AnimationAccelerationTarget.paintExeMethod(),
+                            AnimationAccelerationTarget.paintExeDescriptor()),
+                    composedGraph);
+        }
+
+        final byte[] groupRef = references.get(AnimationBakingTarget.TRACK_GROUP_INSTANCE_OWNER);
+        final AnimationAccelerationTarget animTarget =
+                AnimationAccelerationTarget.forReviewedVersion(target.version()).orElse(null);
+        if (animTarget != null) {
+            final List<String> composedGroupForFa =
+                    AnimationAccelerationTransformer.composedGroupForFaShape(groupRef, animTarget);
+            if (composedGroupForFa != null) {
+                composed.put(
+                        new AnimationBakingTransformer.MethodKey(
+                                AnimationBakingTarget.TRACK_GROUP_INSTANCE_OWNER,
+                                AnimationAccelerationTarget.updateTrackInstanceForFaMethod(),
+                                animTarget.updateTrackInstanceForFaDescriptor()),
+                        composedGroupForFa);
+            }
+        }
+
+        return Map.copyOf(composed);
     }
 
     private static String sitesProven(final List<WeaveTarget> targets) {

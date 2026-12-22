@@ -7,6 +7,8 @@ import dev.turboism.adapter.cubism.HostSnapshotSource;
 import dev.turboism.adapter.cubism.HostSnapshots;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.io.DurableFile;
+import dev.turboism.core.io.RecoveryBackups;
+import dev.turboism.core.io.WriteOptions;
 import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.core.runtime.RuntimeTimerHandle;
 import dev.turboism.core.runtime.RuntimeTimerSubmission;
@@ -19,6 +21,10 @@ import dev.turboism.sdk.cubism.DocumentSnapshot;
 import dev.turboism.sdk.cubism.ProjectContentSnapshot;
 import dev.turboism.sdk.cubism.ProjectSnapshot;
 import dev.turboism.sdk.cubism.event.CubismActivityChangedEvent;
+import dev.turboism.sdk.cubism.event.CubismOperation;
+import dev.turboism.sdk.cubism.event.CubismOperationEvent;
+import dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent;
+import dev.turboism.sdk.cubism.event.CubismOperationOrigin;
 import dev.turboism.sdk.cubism.worktime.ProjectWorkTime;
 import dev.turboism.sdk.cubism.worktime.ProjectWorkTimeService;
 import dev.turboism.sdk.cubism.worktime.ProjectWorkTimeSnapshot;
@@ -64,7 +70,7 @@ public final class RuntimeProjectWorkTimeService implements ProjectWorkTimeServi
      * Suffix of the single bounded recovery image kept when the stored document can no longer be
      * read as the current {@link #FORMAT}. Rewritten rather than appended, so retention is one.
      */
-    static final String CORRUPT_SUFFIX = ".corrupt.bak";
+    static final String CORRUPT_SUFFIX = RecoveryBackups.SUFFIX;
 
     private static final String FORMAT = "turboism.project-work-time/v1";
     private static final String DIAGNOSTIC_COMPONENT = "project-work-time";
@@ -294,12 +300,30 @@ public final class RuntimeProjectWorkTimeService implements ProjectWorkTimeServi
                     && (nextActivity.editorForeground() != activity.editorForeground()
                             || !Objects.equals(activeProjectKey, observedActivityProjectKey));
             final CubismActivitySnapshot previousActivity = activity;
+            final String previousProjectKey = observedActivityProjectKey;
+            final boolean projectTransition = observedOnce && !Objects.equals(previousProjectKey, activeProjectKey);
             activity = nextActivity;
             observedActivityProjectKey = activeProjectKey;
             observedOnce = true;
             current = buildSnapshot(observedAt);
             if (activityChanged && eventBroker.hasObserversFor(CubismActivityChangedEvent.class)) {
                 eventBroker.publishRuntime(new CubismActivityChangedEvent(previousActivity, nextActivity));
+            }
+            if (projectTransition) {
+                if (previousProjectKey != null) {
+                    final String closedSubject = previousActivity
+                            .activeProject()
+                            .map(ProjectSnapshot::name)
+                            .orElse(previousProjectKey);
+                    publishProjectOperation(CubismOperation.CLOSE_PROJECT, closedSubject);
+                }
+                if (activeProjectKey != null) {
+                    final String openedSubject = nextActivity
+                            .activeProject()
+                            .map(ProjectSnapshot::name)
+                            .orElse(activeProjectKey);
+                    publishProjectOperation(CubismOperation.OPEN_PROJECT, openedSubject);
+                }
             }
             ticksSincePersist++;
             persistDue = dirty && ticksSincePersist * interval.toNanos() >= PERSIST_INTERVAL.toNanos();
@@ -310,6 +334,20 @@ public final class RuntimeProjectWorkTimeService implements ProjectWorkTimeServi
                 ticksSincePersist = 0;
             }
         }
+    }
+
+    private final java.util.concurrent.atomic.AtomicLong projectOperationSequence =
+            new java.util.concurrent.atomic.AtomicLong();
+
+    private void publishProjectOperation(final CubismOperation operation, final String projectKey) {
+        final CubismOperationEvent event = new CubismOperationEvent(
+                projectOperationSequence.incrementAndGet(),
+                operation,
+                CubismOperationOrigin.HOST_UI,
+                Optional.of(projectKey),
+                Optional.empty());
+        eventBroker.publishRuntime(new CubismOperationLifecycleEvent.On(event));
+        eventBroker.publishRuntime(new CubismOperationLifecycleEvent.After(event, true));
     }
 
     private void armNext() {
@@ -553,37 +591,20 @@ public final class RuntimeProjectWorkTimeService implements ProjectWorkTimeServi
      * is exactly one image and the copy is best effort: it never blocks or fails the save.</p>
      */
     private void preserveUnreadableState() {
-        final byte[] existing;
-        try {
-            if (!Files.isRegularFile(persistenceFile, LinkOption.NOFOLLOW_LINKS)
-                    || Files.size(persistenceFile) > MAX_PERSISTENCE_BYTES) {
-                return;
-            }
-            existing = Files.readAllBytes(persistenceFile);
-        } catch (IOException | RuntimeException unavailable) {
-            RuntimeDiagnostics.debug(
-                    DIAGNOSTIC_COMPONENT,
-                    "Work-time state pre-image could not be read: "
-                            + unavailable.getClass().getName());
+        final Path parent = persistenceFile.toAbsolutePath().normalize().getParent();
+        if (parent == null) {
             return;
         }
-        try {
-            if (parseValidDocument(existing) != null) {
-                return;
-            }
-        } catch (IOException | RuntimeException unreadable) {
-            // Fall through: the bytes this build cannot read are exactly what must be kept.
-        }
-        try {
-            DurableFile.at(persistenceFile.resolveSibling(
-                            persistenceFile.getFileName().toString() + CORRUPT_SUFFIX))
-                    .replace(existing);
-        } catch (IOException | RuntimeException unwritable) {
-            RuntimeDiagnostics.debug(
-                    DIAGNOSTIC_COMPONENT,
-                    "Work-time state pre-image could not be preserved: "
-                            + unwritable.getClass().getName());
-        }
+        RecoveryBackups.preserveIfUnreadable(
+                parent,
+                persistenceFile,
+                MAX_PERSISTENCE_BYTES,
+                WriteOptions.DEFAULT,
+                bytes -> parseValidDocument(bytes) != null,
+                failure -> RuntimeDiagnostics.debug(
+                        DIAGNOSTIC_COMPONENT,
+                        "Work-time state pre-image could not be preserved: "
+                                + failure.getClass().getName()));
     }
 
     @Override

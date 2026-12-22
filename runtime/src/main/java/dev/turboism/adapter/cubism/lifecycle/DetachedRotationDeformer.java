@@ -18,6 +18,21 @@ final class DetachedRotationDeformer extends DetachedDeformer implements Rotatio
         this.form = java.util.Objects.requireNonNull(form, "form");
     }
 
+    private DetachedRotationDeformer(
+            final dev.turboism.sdk.cubism.id.DeformerId id,
+            final float opacity,
+            final DetachedValue<Float> baseAngle,
+            final DetachedValue<RotationDeformerForm> form) {
+        super(id, opacity);
+        this.baseAngle = baseAngle;
+        this.form = java.util.Objects.requireNonNull(form, "form");
+    }
+
+    static DetachedRotationDeformer observed(final dev.turboism.sdk.cubism.id.DeformerId id, final float baseAngle) {
+        return new DetachedRotationDeformer(
+                id, Float.NaN, DetachedValue.available("baseAngle", baseAngle), DetachedValue.unavailable("form"));
+    }
+
     static DetachedRotationDeformer capture(final RotationDeformer deformer, final float opacity) {
         return new DetachedRotationDeformer(
                 deformer,

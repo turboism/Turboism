@@ -94,8 +94,9 @@ final class AnimationBakingCompositionTest {
                     loader, fakeArtifact, subset(official, dragTarget.targetClasses()), dragTarget);
             final AnimationAccelerationTransformer anim = new AnimationAccelerationTransformer(
                     loader, fakeArtifact, subset(official, animTarget.rewrittenOwners()), animTarget);
+            final Map<String, byte[]> bakingRefs = subset(official, bakingTarget.rewrittenOwners());
             final AnimationBakingTransformer baking = new AnimationBakingTransformer(
-                    loader, fakeArtifact, subset(official, bakingTarget.rewrittenOwners()), bakingTarget);
+                    loader, fakeArtifact, bakingRefs, bakingTarget, composedShapesFor(bakingRefs, bakingTarget));
 
             // 1. Upstream: EditDragResponsivenessTransformer weaves GLJPanelWrapper$c on official bytes.
             final byte[] composedDisplay =
@@ -210,8 +211,9 @@ final class AnimationBakingCompositionTest {
                 loader, fakeArtifact, subset(official, dragTarget.targetClasses()), dragTarget);
         final AnimationAccelerationTransformer anim = new AnimationAccelerationTransformer(
                 loader, fakeArtifact, subset(official, animTarget.rewrittenOwners()), animTarget);
+        final Map<String, byte[]> bakingRefs = subset(official, bakingTarget.rewrittenOwners());
         final AnimationBakingTransformer baking = new AnimationBakingTransformer(
-                loader, fakeArtifact, subset(official, bakingTarget.rewrittenOwners()), bakingTarget);
+                loader, fakeArtifact, bakingRefs, bakingTarget, composedShapesFor(bakingRefs, bakingTarget));
 
         final byte[] doublyWovenDisplay = baking.transform(
                 null,
@@ -315,8 +317,9 @@ final class AnimationBakingCompositionTest {
         final ClassLoader wrongLoader = new ClassLoader(getClass().getClassLoader()) {};
         final Map<String, byte[]> official = buildSyntheticOfficialClasses(animTarget, bakingTarget);
 
+        final Map<String, byte[]> bakingRefs = subset(official, bakingTarget.rewrittenOwners());
         final AnimationBakingTransformer baking = new AnimationBakingTransformer(
-                loader, fakeArtifact, subset(official, bakingTarget.rewrittenOwners()), bakingTarget);
+                loader, fakeArtifact, bakingRefs, bakingTarget, composedShapesFor(bakingRefs, bakingTarget));
 
         // Tampered HeaderRowEditPanel matches neither official nor composed shape.
         final byte[] tamperedHeader = buildTamperedHeaderPanel();
@@ -370,6 +373,56 @@ final class AnimationBakingCompositionTest {
 
     private static ProtectionDomain domainFor(final Path jar) throws Exception {
         return new ProtectionDomain(new CodeSource(jar.toUri().toURL(), (Certificate[]) null), null);
+    }
+
+    private static Map<AnimationBakingTransformer.MethodKey, List<String>> composedShapesFor(
+            final Map<String, byte[]> references, final AnimationBakingTarget target) {
+        final Map<AnimationBakingTransformer.MethodKey, List<String>> composed = new LinkedHashMap<>();
+        final List<String> composedDisplay = EditDragResponsivenessTransformer.composedCanvasDisplayShape(
+                references.get(AnimationBakingTarget.VIEWPORT_DISPLAY_OWNER));
+        if (composedDisplay != null) {
+            composed.put(
+                    new AnimationBakingTransformer.MethodKey(
+                            AnimationBakingTarget.VIEWPORT_DISPLAY_OWNER,
+                            EditDragResponsivenessTarget.DISPLAY_METHOD,
+                            EditDragResponsivenessTarget.DISPLAY_DESCRIPTOR),
+                    composedDisplay);
+        }
+        final List<String> composedHeader = AnimationAccelerationTransformer.composedHeaderPaintShape(
+                references.get(AnimationBakingTarget.HEADER_ROW_EDIT_PANEL_OWNER));
+        if (composedHeader != null) {
+            composed.put(
+                    new AnimationBakingTransformer.MethodKey(
+                            AnimationBakingTarget.HEADER_ROW_EDIT_PANEL_OWNER,
+                            AnimationAccelerationTarget.paintExeMethod(),
+                            AnimationAccelerationTarget.paintExeDescriptor()),
+                    composedHeader);
+        }
+        final List<String> composedGraph = AnimationAccelerationTransformer.composedGraphPaintShape(
+                references.get(AnimationBakingTarget.GRAPH_EDITOR_OWNER));
+        if (composedGraph != null) {
+            composed.put(
+                    new AnimationBakingTransformer.MethodKey(
+                            AnimationBakingTarget.GRAPH_EDITOR_OWNER,
+                            AnimationAccelerationTarget.paintExeMethod(),
+                            AnimationAccelerationTarget.paintExeDescriptor()),
+                    composedGraph);
+        }
+        final AnimationAccelerationTarget animTarget =
+                AnimationAccelerationTarget.forReviewedVersion(target.version()).orElse(null);
+        if (animTarget != null) {
+            final List<String> composedGroup = AnimationAccelerationTransformer.composedGroupForFaShape(
+                    references.get(AnimationBakingTarget.TRACK_GROUP_INSTANCE_OWNER), animTarget);
+            if (composedGroup != null) {
+                composed.put(
+                        new AnimationBakingTransformer.MethodKey(
+                                AnimationBakingTarget.TRACK_GROUP_INSTANCE_OWNER,
+                                AnimationAccelerationTarget.updateTrackInstanceForFaMethod(),
+                                animTarget.updateTrackInstanceForFaDescriptor()),
+                        composedGroup);
+            }
+        }
+        return Map.copyOf(composed);
     }
 
     private static Map<String, byte[]> subset(final Map<String, byte[]> all, final List<String> owners) {

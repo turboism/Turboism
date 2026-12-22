@@ -31,7 +31,7 @@ class McpParameterStructureDomainTest {
         assertEquals(0, f.transactions);
         assertEquals(1, f.tools.definitions().size());
         assertTrue(f.tools.registration(McpParameterStructureDomain.READ).exactOutputSchema());
-        assertFalse(f.tools.registration(McpParameterStructureDomain.READ).transactionEligible());
+        assertTrue(f.tools.registration(McpParameterStructureDomain.READ).transactionEligible());
     }
 
     @Test

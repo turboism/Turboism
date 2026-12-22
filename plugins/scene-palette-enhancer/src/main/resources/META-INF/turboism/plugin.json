@@ -3,7 +3,7 @@
   "schemaVersion": 3,
   "id": "dev.turboism.plugin.scene-palette-enhancer",
   "name": "Scene Palette Enhancer",
-  "version": "0.68.3",
+  "version": "0.68.4",
   "description": "Sorts and manually reorders items in the Cubism Scene palette.",
   "entrypoints": [
     "dev.turboism.plugin.scenepalette.ScenePaletteEnhancerPlugin"
@@ -21,16 +21,6 @@
   },
   "dependencies": [],
   "permissions": [
-    {
-      "id": "turboism.file.read",
-      "scope": "application",
-      "reason": "Restores per-project Scene palette manual order."
-    },
-    {
-      "id": "turboism.file.write",
-      "scope": "application",
-      "reason": "Persists per-project Scene palette manual order."
-    },
     {
       "id": "turboism.event.subscribe",
       "scope": "application",

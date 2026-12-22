@@ -543,6 +543,66 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
         }
     }
 
+    void publishObservedOpacity(final Deformer detached, final float oldValue, final float newValue) {
+        if (!Float.isFinite(oldValue) || !Float.isFinite(newValue)) return;
+        publish(OPACITY_OPERATION_ID, hook -> {
+            if (Float.compare(oldValue, newValue) != 0) hook.onDeformerOpacityChanged(detached, oldValue, newValue);
+            hook.afterSetDeformerOpacity(detached, newValue);
+        });
+        final RuntimeEventBroker broker = registrations.eventBroker();
+        if (broker != null) {
+            if (Float.compare(oldValue, newValue) != 0) {
+                broker.publishRuntime(new DeformerOpacityEvent.On(detached, oldValue, newValue));
+            }
+            broker.publishRuntime(new DeformerOpacityEvent.After(detached, newValue));
+        }
+    }
+
+    void publishObservedVisible(final Deformer detached, final boolean oldValue, final boolean newValue) {
+        publish(VISIBILITY_OPERATION_ID, hook -> {
+            if (oldValue != newValue) hook.onDeformerVisibilityChanged(detached, oldValue, newValue);
+            hook.afterSetDeformerVisible(detached, newValue);
+        });
+        final RuntimeEventBroker broker = registrations.eventBroker();
+        if (broker != null) {
+            if (oldValue != newValue) {
+                broker.publishRuntime(new DeformerVisibilityEvent.On(detached, oldValue, newValue));
+            }
+            broker.publishRuntime(new DeformerVisibilityEvent.After(detached, newValue));
+        }
+    }
+
+    void publishObservedLocked(final Deformer detached, final boolean oldValue, final boolean newValue) {
+        publish(LOCK_OPERATION_ID, hook -> {
+            if (oldValue != newValue) hook.onDeformerLockChanged(detached, oldValue, newValue);
+            hook.afterSetDeformerLocked(detached, newValue);
+        });
+        final RuntimeEventBroker broker = registrations.eventBroker();
+        if (broker != null) {
+            if (oldValue != newValue) {
+                broker.publishRuntime(new DeformerLockEvent.On(detached, oldValue, newValue));
+            }
+            broker.publishRuntime(new DeformerLockEvent.After(detached, newValue));
+        }
+    }
+
+    void publishObservedBaseAngle(final RotationDeformer detached, final float oldValue, final float newValue) {
+        if (!Float.isFinite(oldValue) || !Float.isFinite(newValue)) return;
+        publish(ROTATION_ANGLE_OPERATION_ID, hook -> {
+            if (Float.compare(oldValue, newValue) != 0) {
+                hook.onRotationDeformerBaseAngleChanged(detached, oldValue, newValue);
+            }
+            hook.afterSetRotationDeformerBaseAngle(detached, newValue);
+        });
+        final RuntimeEventBroker broker = registrations.eventBroker();
+        if (broker != null) {
+            if (Float.compare(oldValue, newValue) != 0) {
+                broker.publishRuntime(new RotationDeformerBaseAngleEvent.On(detached, oldValue, newValue));
+            }
+            broker.publishRuntime(new RotationDeformerBaseAngleEvent.After(detached, newValue));
+        }
+    }
+
     /**
      * Blocks until every observer callback queued so far has finished. Intended for tests and for
      * shutdown sequencing; it makes no guarantee about callbacks submitted after the call begins.

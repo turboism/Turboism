@@ -12,12 +12,14 @@
 package dev.turboism.plugin.atlasdalsoo.dalsoo;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.IntConsumer;
 
@@ -35,6 +37,20 @@ final class Bin {
     private final StrictRingIndex candidateIndex = new StrictRingIndex();
     private int queryStamp;
     private Convex cntConvex;
+
+    // Reusable per-candidate scratch buffers; never aliased into results or placed polygons.
+    private final double[] scratchCossin = new double[2];
+    private final double[] scratchRotBb = new double[4];
+    private final double[] scratchCandidateBb = new double[4];
+    private final double[] scratchCenter = new double[2];
+    private final Convex trialConvex = new Convex();
+    private final Convex bestConvex = new Convex();
+
+    // Unique Dalalah contact vertices maintained incrementally in placement order.
+    private final Set<Contact> seenContacts = new HashSet<>();
+    private double[] contactXs = new double[64];
+    private double[] contactYs = new double[64];
+    private int contactCount;
 
     private final double binWidth;
     private final double binHeight;
@@ -91,6 +107,7 @@ final class Bin {
             for (final PackedPoly obstacle : obstacles) {
                 packedPolys.add(obstacle);
                 gridInsert(obstacle);
+                addContactVertices(obstacle);
             }
         }
     }
@@ -187,73 +204,91 @@ final class Bin {
         double minArea = Double.MAX_VALUE;
         double[] minCossin = null;
         double[] minTrans = null;
-        Convex minCon = null;
         final double[][] rotated = new double[opl.length][2];
         final double[][] candidate = new double[opl.length][2];
+        final double[][] transRotInpoly = new double[poly.inpts.length][2];
         for (int i = 0; i < opl.length; i += vertexStep(opl.length)) { // each vertex of new poly
             checkCancelled();
             final double[] p = opl[i];
-            final double[] d0 = Geom.sub(opl[(i - 1 + opl.length) % opl.length], p);
-            final double[] d2 = Geom.sub(opl[(i + 1) % opl.length], p);
-            final double mag0 = Math.sqrt(Geom.dot(d0, d0));
-            final double mag2 = Math.sqrt(Geom.dot(d2, d2));
+            final double[] prev = opl[(i - 1 + opl.length) % opl.length];
+            final double[] next = opl[(i + 1) % opl.length];
+            final double d0x = prev[0] - p[0];
+            final double d0y = prev[1] - p[1];
+            final double d2x = next[0] - p[0];
+            final double d2y = next[1] - p[1];
+            final double mag0 = Math.sqrt(d0x * d0x + d0y * d0y);
+            final double mag2 = Math.sqrt(d2x * d2x + d2y * d2y);
             if (mag0 < Geom.PRECISION || mag2 < Geom.PRECISION) {
                 continue;
             }
-            final double cb0 = d0[0] / mag0;
-            final double sb0 = d0[1] / mag0;
-            final double cb2 = d2[0] / mag2;
-            final double sb2 = d2[1] / mag2;
+            final double cb0 = d0x / mag0;
+            final double sb0 = d0y / mag0;
+            final double cb2 = d2x / mag2;
+            final double sb2 = d2y / mag2;
 
             for (final PackedPoly fixed : packedPolys) {
                 checkCancelled();
                 final double[][] fopl = fixed.outpts;
+                final boolean[] edgeValid = fixed.outEdgeValid;
+                final double[] fixedCa0 = fixed.outCa0;
+                final double[] fixedSa0 = fixed.outSa0;
+                final double[] fixedCa2 = fixed.outCa2;
+                final double[] fixedSa2 = fixed.outSa2;
                 for (int j = 0; j < fopl.length; j += vertexStep(fopl.length)) { // each vertex of each fixed poly
                     if ((j & 63) == 0) {
                         checkCancelled();
                     }
-                    final double[] v = fopl[j];
-                    final double[] t0 = Geom.sub(fopl[(j - 1 + fopl.length) % fopl.length], v);
-                    final double[] t2 = Geom.sub(fopl[(j + 1) % fopl.length], v);
-                    final double m0 = Math.sqrt(Geom.dot(t0, t0));
-                    final double m2 = Math.sqrt(Geom.dot(t2, t2));
-                    if (m0 < Geom.PRECISION || m2 < Geom.PRECISION) {
+                    if (!edgeValid[j]) {
                         continue;
                     }
-                    final double ca0 = t0[0] / m0;
-                    final double sa0 = t0[1] / m0;
-                    final double ca2 = t2[0] / m2;
-                    final double sa2 = t2[1] / m2;
+                    final double[] v = fopl[j];
+                    final double ca0 = fixedCa0[j];
+                    final double sa0 = fixedSa0[j];
+                    final double ca2 = fixedCa2[j];
+                    final double sa2 = fixedSa2[j];
 
                     for (int h = 0; h < 2; h++) { // two alignment angles
-                        final double[] cossin;
                         if (h == 0) {
-                            cossin = new double[] {ca0 * cb2 + sa0 * sb2, sa0 * cb2 - ca0 * sb2}; // a0 - b2
+                            scratchCossin[0] = ca0 * cb2 + sa0 * sb2; // a0 - b2
+                            scratchCossin[1] = sa0 * cb2 - ca0 * sb2;
                         } else {
-                            cossin = new double[] {ca2 * cb0 + sa2 * sb0, sa2 * cb0 - ca2 * sb0}; // a2 - b0
+                            scratchCossin[0] = ca2 * cb0 + sa2 * sb0; // a2 - b0
+                            scratchCossin[1] = sa2 * cb0 - ca2 * sb0;
                         }
-                        Geom.rotateInto(opl, cossin, rotated);
-                        final double[] trans = Geom.sub(v, rotated[i]);
-                        final double[] rotBb = Geom.boundingBox(rotated);
-                        if (!insideBin(rotBb, trans[0], trans[1])) {
+                        Geom.rotateInto(opl, scratchCossin, rotated);
+                        final double tx = v[0] - rotated[i][0];
+                        final double ty = v[1] - rotated[i][1];
+                        Geom.boundingBoxInto(rotated, scratchRotBb);
+                        if (!insideBin(scratchRotBb, tx, ty)) {
                             continue;
                         }
-                        translateInto(trans[0], trans[1], rotated, candidate);
-                        if (isFeasible(candidate)) {
-                            final double[][] transRotInpoly = translate(trans, Geom.rotate(poly.inpts, cossin));
-                            final Convex tmpcon = cntConvex.clone();
+                        translateInto(tx, ty, rotated, candidate);
+                        scratchCandidateBb[0] = scratchRotBb[0] + tx;
+                        scratchCandidateBb[1] = scratchRotBb[1] + ty;
+                        scratchCandidateBb[2] = scratchRotBb[2] + tx;
+                        scratchCandidateBb[3] = scratchRotBb[3] + ty;
+                        if (isFeasible(candidate, scratchCandidateBb)) {
+                            rotateTranslateInto(poly.inpts, scratchCossin, tx, ty, transRotInpoly);
+                            trialConvex.copyFrom(cntConvex);
                             for (final double[] trp : transRotInpoly) {
-                                tmpcon.incrementHull(trp);
+                                trialConvex.incrementHull(trp[0], trp[1]);
                             }
-                            final double conarea = AREA_SC * Geom.area(tmpcon.vertices());
-                            final double[] center = Geom.centroid(transRotInpoly);
-                            final double area =
-                                    conarea * (preferX * Math.abs(center[0]) + (1 - preferX) * Math.abs(center[1]));
+                            final double conarea = AREA_SC * trialConvex.area();
+                            Geom.centroidInto(transRotInpoly, scratchCenter);
+                            final double area = conarea
+                                    * (preferX * Math.abs(scratchCenter[0])
+                                            + (1 - preferX) * Math.abs(scratchCenter[1]));
                             if (minArea > area) {
                                 minArea = area;
-                                minCossin = cossin;
-                                minTrans = trans;
-                                minCon = tmpcon;
+                                if (minCossin == null) {
+                                    minCossin = new double[2];
+                                    minTrans = new double[2];
+                                }
+                                minCossin[0] = scratchCossin[0];
+                                minCossin[1] = scratchCossin[1];
+                                minTrans[0] = tx;
+                                minTrans[1] = ty;
+                                bestConvex.copyFrom(trialConvex);
                             }
                         }
                     }
@@ -269,7 +304,7 @@ final class Bin {
         pendingPolys.set(sid, null);
         perPolyTrigos.remove(poly.id);
         placePackedPoly(poly);
-        cntConvex = minCon;
+        cntConvex.copyFrom(bestConvex);
         return true;
     }
 
@@ -277,42 +312,49 @@ final class Bin {
     private boolean packPolyDalalah(final int sid) {
         final PackedPoly stp = pendingPolys.get(sid);
         final double[][] trigos = perPolyTrigos.get(stp.id);
-        final double[][] contacts = contactVertices();
+        final int rotCount = trigos.length;
+        final double[][][] rotatedOutpolys = new double[rotCount][][];
+        final double[][][] rotatedInpolys = new double[rotCount][][];
+        final double[][] rotatedBbs = new double[rotCount][];
+        // Scratch is local to this search; reusing it cannot mutate a saved hull or placed polygon.
+        final double[][] candidate = new double[stp.outpts.length][2];
+        final double[][] transRotInpoly = new double[stp.inpts.length][2];
         double minArea = Double.MAX_VALUE;
         int minRotid = -1;
         double[] minTrans = null;
-        Convex minCon = null;
-        for (int i = 0; i < trigos.length; i++) { // each candidate angle
+        for (int i = 0; i < rotCount; i++) { // each candidate angle
             final double[][] rotatedOutpoly = Geom.rotate(stp.outpts, trigos[i]);
             final double[][] rotatedInpoly = Geom.rotate(stp.inpts, trigos[i]);
             final double[] rotatedBb = Geom.boundingBox(rotatedOutpoly);
-            // Scratch is local to this search. Scoring retains only the separate
-            // raw ring, never this buffered outline; reusing it cannot mutate a
-            // saved hull or a placed polygon.
-            final double[][] candidate = new double[rotatedOutpoly.length][2];
-            final double[] candidateBb = new double[4];
+            rotatedOutpolys[i] = rotatedOutpoly;
+            rotatedInpolys[i] = rotatedInpoly;
+            rotatedBbs[i] = rotatedBb;
             for (int anchor = 0; anchor < rotatedOutpoly.length; anchor += vertexStep(rotatedOutpoly.length)) {
                 final double[] p = rotatedOutpoly[anchor]; // candidate anchor only
                 checkCancelled();
-                for (final double[] v : contacts) {
-                    final double tx = v[0] - p[0];
-                    final double ty = v[1] - p[1];
+                for (int c = 0; c < contactCount; c++) {
+                    final double tx = contactXs[c] - p[0];
+                    final double ty = contactYs[c] - p[1];
                     if (!insideBin(rotatedBb, tx, ty)) {
                         continue;
                     }
                     translateInto(tx, ty, rotatedOutpoly, candidate);
-                    candidateBb[0] = rotatedBb[0] + tx;
-                    candidateBb[1] = rotatedBb[1] + ty;
-                    candidateBb[2] = rotatedBb[2] + tx;
-                    candidateBb[3] = rotatedBb[3] + ty;
-                    if (isFeasible(candidate, candidateBb)) {
-                        final double[] trans = {tx, ty};
-                        final PlacementScore sc = score(translate(trans, rotatedInpoly), candidate);
-                        if (minArea > sc.area) {
-                            minArea = sc.area;
+                    scratchCandidateBb[0] = rotatedBb[0] + tx;
+                    scratchCandidateBb[1] = rotatedBb[1] + ty;
+                    scratchCandidateBb[2] = rotatedBb[2] + tx;
+                    scratchCandidateBb[3] = rotatedBb[3] + ty;
+                    if (isFeasible(candidate, scratchCandidateBb)) {
+                        translateInto(tx, ty, rotatedInpoly, transRotInpoly);
+                        final double area = scoreIntoTrial(transRotInpoly, candidate);
+                        if (minArea > area) {
+                            minArea = area;
                             minRotid = i;
-                            minTrans = trans;
-                            minCon = sc.convex;
+                            if (minTrans == null) {
+                                minTrans = new double[2];
+                            }
+                            minTrans[0] = tx;
+                            minTrans[1] = ty;
+                            bestConvex.copyFrom(trialConvex);
                         }
                     }
                 }
@@ -327,11 +369,10 @@ final class Bin {
             // all exact candidates fail, retry just beyond the collision tolerance.
             for (int retry = 0; retry < 2 && minRotid < 0; retry++) {
                 final double clearance = retry == 0 ? 0 : Geom.PRECISION * 2;
-                for (int i = 0; i < trigos.length; i++) {
-                    final double[][] rotatedOutpoly = Geom.rotate(stp.outpts, trigos[i]);
-                    final double[][] rotatedInpoly = Geom.rotate(stp.inpts, trigos[i]);
-                    final double[] bb = Geom.boundingBox(rotatedOutpoly);
-                    final double[][] candidate = new double[rotatedOutpoly.length][2];
+                for (int i = 0; i < rotCount; i++) {
+                    final double[][] rotatedOutpoly = rotatedOutpolys[i];
+                    final double[][] rotatedInpoly = rotatedInpolys[i];
+                    final double[] bb = rotatedBbs[i];
                     // Iterate the same y-major Cartesian product without retaining
                     // (2 * placed + 1)^2 small coordinate arrays per rotation.
                     for (final double y : axes.ys) {
@@ -343,14 +384,22 @@ final class Bin {
                                 continue;
                             }
                             translateInto(tx, ty, rotatedOutpoly, candidate);
-                            if (isFeasible(candidate)) {
-                                final double[] trans = {tx, ty};
-                                final PlacementScore sc = score(translate(trans, rotatedInpoly), candidate);
-                                if (minArea > sc.area) {
-                                    minArea = sc.area;
+                            scratchCandidateBb[0] = bb[0] + tx;
+                            scratchCandidateBb[1] = bb[1] + ty;
+                            scratchCandidateBb[2] = bb[2] + tx;
+                            scratchCandidateBb[3] = bb[3] + ty;
+                            if (isFeasible(candidate, scratchCandidateBb)) {
+                                translateInto(tx, ty, rotatedInpoly, transRotInpoly);
+                                final double area = scoreIntoTrial(transRotInpoly, candidate);
+                                if (minArea > area) {
+                                    minArea = area;
                                     minRotid = i;
-                                    minTrans = trans;
-                                    minCon = sc.convex;
+                                    if (minTrans == null) {
+                                        minTrans = new double[2];
+                                    }
+                                    minTrans[0] = tx;
+                                    minTrans[1] = ty;
+                                    bestConvex.copyFrom(trialConvex);
                                 }
                             }
                         }
@@ -365,7 +414,11 @@ final class Bin {
         pendingPolys.set(sid, null);
         perPolyTrigos.remove(stp.id);
         placePackedPoly(stp);
-        cntConvex = minCon;
+        if (cntConvex == null) {
+            cntConvex = bestConvex.clone();
+        } else {
+            cntConvex.copyFrom(bestConvex);
+        }
         return true;
     }
 
@@ -391,35 +444,41 @@ final class Bin {
 
     private record CornerAxes(double[] xs, double[] ys) {}
 
-    private record PlacementScore(double area, Convex convex) {}
-
     private record Contact(double x, double y) {}
 
-    /** Unique contact vertices, retaining placement order for deterministic ties. */
-    private double[][] contactVertices() {
-        final Map<Contact, double[]> contacts = new LinkedHashMap<>();
-        for (final PackedPoly fixed : packedPolys) {
-            for (int anchor = 0; anchor < fixed.outpts.length; anchor += vertexStep(fixed.outpts.length)) {
-                final double[] vertex = fixed.outpts[anchor];
-                contacts.putIfAbsent(
-                        new Contact(vertex[0] == 0 ? 0 : vertex[0], vertex[1] == 0 ? 0 : vertex[1]), vertex);
+    /** Appends unique contact vertices of {@code poly} in placement order for deterministic ties. */
+    private void addContactVertices(final PackedPoly poly) {
+        final double[][] outpts = poly.outpts;
+        final int step = vertexStep(outpts.length);
+        for (int anchor = 0; anchor < outpts.length; anchor += step) {
+            final double[] vertex = outpts[anchor];
+            final Contact key = new Contact(vertex[0] == 0 ? 0 : vertex[0], vertex[1] == 0 ? 0 : vertex[1]);
+            if (seenContacts.add(key)) {
+                if (contactCount == contactXs.length) {
+                    final int nextCap = contactXs.length << 1;
+                    contactXs = Arrays.copyOf(contactXs, nextCap);
+                    contactYs = Arrays.copyOf(contactYs, nextCap);
+                }
+                contactXs[contactCount] = vertex[0];
+                contactYs[contactCount] = vertex[1];
+                contactCount++;
             }
         }
-        return contacts.values().toArray(new double[0][]);
     }
 
-    /** Scores a feasible placement: container-hull growth times distance preference. */
-    private PlacementScore score(final double[][] transRotInpoly, final double[][] transRotOutpoly) {
-        final Convex tmpcon = cntConvex == null ? new Convex(transRotInpoly) : cntConvex.clone();
-        if (cntConvex != null) {
+    /** Scores a feasible placement into {@link #trialConvex}: container-hull growth times distance preference. */
+    private double scoreIntoTrial(final double[][] transRotInpoly, final double[][] transRotOutpoly) {
+        if (cntConvex == null) {
+            trialConvex.resetFrom(transRotInpoly);
+        } else {
+            trialConvex.copyFrom(cntConvex);
             for (final double[] trp : transRotInpoly) {
-                tmpcon.incrementHull(trp);
+                trialConvex.incrementHull(trp[0], trp[1]);
             }
         }
-        final double conarea = AREA_SC * Geom.area(tmpcon.vertices());
-        final double[] center = Geom.centroid(transRotOutpoly);
-        final double area = conarea * (preferX * Math.abs(center[0]) + (1 - preferX) * Math.abs(center[1]));
-        return new PlacementScore(area, tmpcon);
+        final double conarea = AREA_SC * trialConvex.area();
+        Geom.centroidInto(transRotOutpoly, scratchCenter);
+        return conarea * (preferX * Math.abs(scratchCenter[0]) + (1 - preferX) * Math.abs(scratchCenter[1]));
     }
 
     /**
@@ -430,10 +489,6 @@ final class Bin {
      * skipped pairs would be rejected by {@link Geom#overlapStrict}'s own
      * bounding-box test, so the result is identical to an exhaustive scan.
      */
-    private boolean isFeasible(final double[][] poly) {
-        return isFeasible(poly, Geom.boundingBox(poly));
-    }
-
     private boolean isFeasible(final double[][] poly, final double[] bb) {
         if (bb[0] < -Geom.PRECISION
                 || bb[2] > binWidth + Geom.PRECISION
@@ -441,7 +496,7 @@ final class Bin {
                 || bb[3] > binHeight + Geom.PRECISION) {
             return false;
         }
-        final double[] center = Geom.centroid(poly);
+        Geom.centroidInto(poly, scratchCenter);
         candidateIndex.reset(poly);
         final int stamp = ++queryStamp;
         final int x0 = cellX(bb[0]);
@@ -460,11 +515,11 @@ final class Bin {
                     }
                     fixed.lastQuery = stamp;
                     if (poly.length < 16 && fixed.outpts.length < 16
-                            ? Geom.overlapStrict(poly, bb, center, fixed.outpts, fixed.outBb, fixed.outCentroid)
+                            ? Geom.overlapStrict(poly, bb, scratchCenter, fixed.outpts, fixed.outBb, fixed.outCentroid)
                             : Geom.overlapStrict(
                                     poly,
                                     bb,
-                                    center,
+                                    scratchCenter,
                                     candidateIndex,
                                     fixed.outpts,
                                     fixed.outBb,
@@ -518,12 +573,18 @@ final class Bin {
         }
     }
 
-    private static double[][] translate(final double[] v, final double[][] ps) {
-        final double[][] out = new double[ps.length][];
-        for (int i = 0; i < ps.length; i++) {
-            out[i] = new double[] {ps[i][0] + v[0], ps[i][1] + v[1]};
+    /** Writes rotated and translated coordinates without allocating per vertex; exact IEEE-754 order. */
+    private static void rotateTranslateInto(
+            final double[][] source, final double[] cosSin, final double tx, final double ty, final double[][] target) {
+        final double cos = cosSin[0];
+        final double sin = cosSin[1];
+        for (int i = 0; i < source.length; i++) {
+            final double[] p = source[i];
+            final double rx = p[0] * cos - p[1] * sin;
+            final double ry = p[0] * sin + p[1] * cos;
+            target[i][0] = rx + tx;
+            target[i][1] = ry + ty;
         }
-        return out;
     }
 
     /** Writes candidate coordinates without allocating one array per vertex. */
@@ -539,6 +600,7 @@ final class Bin {
         poly.place();
         packedPolys.add(poly);
         gridInsert(poly);
+        addContactVertices(poly);
     }
 
     List<PackedPoly> packedPolys() {

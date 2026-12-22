@@ -364,6 +364,64 @@ public class NativeEditIngressSessionTest {
         assertTrue(fixture.published.isEmpty());
     }
 
+    @Test
+    void preCommitBeginBridgeEmitsHistoryLifecycleBeforePrecedingOnAndAfter() throws Exception {
+        final dev.turboism.core.runtime.RuntimeScheduler scheduler = dev.turboism.testkit.RuntimeTestKit.scheduler();
+        try {
+            final dev.turboism.core.event.RuntimeEventBroker broker =
+                    new dev.turboism.core.event.RuntimeEventBroker(scheduler);
+            final List<String> historyPhases = new java.util.concurrent.CopyOnWriteArrayList<>();
+            final java.util.concurrent.CountDownLatch delivered = new java.util.concurrent.CountDownLatch(3);
+            final dev.turboism.core.event.RuntimeEventBroker.Owner owner = broker.admit("history-before-order");
+            broker.subscribe(owner.key(), dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.class, event -> {
+                if (event instanceof dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Before before) {
+                    historyPhases.add("BEFORE:" + before.kind());
+                    delivered.countDown();
+                } else if (event instanceof dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.On on) {
+                    historyPhases.add("ON:" + on.kind());
+                    delivered.countDown();
+                } else if (event instanceof dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.After after) {
+                    historyPhases.add("AFTER:" + after.kind());
+                    delivered.countDown();
+                }
+            });
+            owner.activate();
+
+            final HistoryLifecycleEvents historyEvents = new HistoryLifecycleEvents();
+            historyEvents.attachEventBroker(broker);
+            final List<Runnable> posted = new ArrayList<>();
+            final List<dev.turboism.sdk.cubism.history.HistoryEntryDetail> observedDetails = new ArrayList<>();
+            final NativeUndoIngressObserverTest.Manager manager = new NativeUndoIngressObserverTest.Manager();
+            final VerifiedMemberResolver resolver = resolver(manager);
+            final NativeEditIngressSession session = new NativeEditIngressSession(
+                    (operation, origin, subject, label) -> {},
+                    label -> {},
+                    posted::add,
+                    historyEvents,
+                    observedDetails::add);
+            try {
+                assertTrue(session.bind(1L, resolver));
+
+                NativeEditBeginBridge.ingress().accept("Add Part");
+                manager.commit(new PartMembershipEntry("BodyMesh", true));
+
+                final List<Runnable> pending = List.copyOf(posted);
+                posted.clear();
+                for (final Runnable task : pending) {
+                    task.run();
+                }
+
+                assertTrue(delivered.await(5, java.util.concurrent.TimeUnit.SECONDS));
+                assertEquals(List.of("BEFORE:RECORD", "ON:RECORD", "AFTER:RECORD"), historyPhases);
+                assertEquals(1, observedDetails.size());
+            } finally {
+                session.close();
+            }
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
     /** One session wired to a host double, with the posted work kept for the test to run. */
     private final class Fixture {
         private final List<Runnable> posted = new ArrayList<>();
