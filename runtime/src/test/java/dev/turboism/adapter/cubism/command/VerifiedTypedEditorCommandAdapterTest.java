@@ -711,12 +711,32 @@ class VerifiedTypedEditorCommandAdapterTest {
         for (EditorFileCommand command :
                 List.of(EditorFileCommand.CSV_EXPORT_MODEL_IDS, EditorFileCommand.EXPORT_MOTION)) {
             assertEquals(
-                    EditorCommandResult.Status.UNSUPPORTED_VERSION,
+                    EditorCommandResult.Status.UNAVAILABLE,
                     adapter.execute(new ResolvedEditorFileCommand(
                                     command, target, EditorOverwritePolicy.REJECT_EXISTING))
                             .status(),
-                    "no verification record resolves this command on any release: " + command);
+                    "missing selectors must fail closed with UNAVAILABLE: " + command);
         }
+
+        VerifiedEditorCommandAdapter adapter5002 = new VerifiedEditorCommandAdapter(host.resolver("5.0.02"));
+        assertEquals(
+                EditorCommandResult.Status.UNSUPPORTED_VERSION,
+                adapter5002
+                        .execute(new ResolvedEditorFileCommand(
+                                EditorFileCommand.IMPORT_SCENE_FROM_ANIMATION,
+                                target,
+                                EditorOverwritePolicy.REJECT_EXISTING))
+                        .status(),
+                "IMPORT_SCENE_FROM_ANIMATION requires 5.0.03+");
+
+        VerifiedEditorCommandAdapter adapter5006 = new VerifiedEditorCommandAdapter(host.resolver("5.0.06"));
+        assertEquals(
+                EditorCommandResult.Status.UNSUPPORTED_VERSION,
+                adapter5006
+                        .execute(new ResolvedEditorFileCommand(
+                                EditorFileCommand.EXPORT_AS_TEMPLATE, target, EditorOverwritePolicy.REJECT_EXISTING))
+                        .status(),
+                "EXPORT_AS_TEMPLATE requires 5.1.00+");
     }
 
     private UserFileHandle handle(final Path path, final UserFileMode mode) {

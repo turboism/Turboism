@@ -20,20 +20,23 @@ public enum EditorFileCommand {
     // Record scope: scene-document, scene-content, save-scene and save-model are pinned on every
     // reviewed release.
     SAVE_AS(UserFileMode.WRITE, ReviewedVersions.since("5.0.00")),
-    // No verification record declares a selector for the commands below, and the typed dispatcher
-    // has no operation for them. They stay declared for source compatibility only.
-    CSV_IMPORT_MODEL_IDS(UserFileMode.READ, Set.of()),
-    CSV_IMPORT_MODEL_IDS_PARAMETER(UserFileMode.READ, Set.of()),
-    CSV_EXPORT_MODEL_IDS(UserFileMode.WRITE, Set.of()),
-    CSV_EXPORT_MODEL_IDS_PARAMETER(UserFileMode.WRITE, Set.of()),
-    IMPORT_SCENE_FROM_ANIMATION(UserFileMode.READ, Set.of()),
-    EXPORT_AS_TEMPLATE(UserFileMode.WRITE, Set.of()),
-    EXPORT_EMBEDDED_MODEL(UserFileMode.WRITE, Set.of()),
-    EXPORT_MOTION(UserFileMode.WRITE, Set.of()),
-    EXPORT_PHYSICS_SETTINGS(UserFileMode.WRITE, Set.of()),
-    MODELING_TEMPLATE(UserFileMode.READ, Set.of()),
-    REPLACE_MODEL(UserFileMode.READ, Set.of()),
-    REPLACE_MODEL_RESOURCE(UserFileMode.READ, Set.of());
+    // Record scope: CSV model ID and parameter selectors are pinned on every reviewed release.
+    CSV_IMPORT_MODEL_IDS(UserFileMode.READ, ReviewedVersions.since("5.0.00")),
+    CSV_IMPORT_MODEL_IDS_PARAMETER(UserFileMode.READ, ReviewedVersions.since("5.0.00")),
+    CSV_EXPORT_MODEL_IDS(UserFileMode.WRITE, ReviewedVersions.since("5.0.00")),
+    CSV_EXPORT_MODEL_IDS_PARAMETER(UserFileMode.WRITE, ReviewedVersions.since("5.0.00")),
+    // Record scope: timeline scene import exists on Cubism 5.0.03 and later.
+    IMPORT_SCENE_FROM_ANIMATION(UserFileMode.READ, ReviewedVersions.since("5.0.03")),
+    // Record scope: modeling template export exists on Cubism 5.1.00 and later.
+    EXPORT_AS_TEMPLATE(UserFileMode.WRITE, ReviewedVersions.since("5.1.00")),
+    // Record scope: official MOC export, motion export, physics export, modeling template load,
+    // and animation model/resource replacement selectors are pinned on every reviewed release.
+    EXPORT_EMBEDDED_MODEL(UserFileMode.WRITE, ReviewedVersions.since("5.0.00")),
+    EXPORT_MOTION(UserFileMode.WRITE, ReviewedVersions.since("5.0.00")),
+    EXPORT_PHYSICS_SETTINGS(UserFileMode.WRITE, ReviewedVersions.since("5.0.00")),
+    MODELING_TEMPLATE(UserFileMode.READ, ReviewedVersions.since("5.0.00")),
+    REPLACE_MODEL(UserFileMode.READ, ReviewedVersions.since("5.0.00")),
+    REPLACE_MODEL_RESOURCE(UserFileMode.READ, ReviewedVersions.since("5.0.00"));
 
     private final UserFileMode mode;
     private final Set<String> supportedVersions;

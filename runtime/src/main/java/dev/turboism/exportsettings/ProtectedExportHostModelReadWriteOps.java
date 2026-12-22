@@ -206,6 +206,25 @@ final class ProtectedExportHostModelReadWriteOps {
     }
 
     /**
+     * Bakes a single deformer directly into its children at the model layer
+     * ({@code ModelHandler.a(List, CModel, true)}) without mutating editor selection state.
+     */
+    void bakeDeformer(final Object modelSource, final Object modelInstance, final Object deformer) {
+        final Object verifiedSource = requireModelSource(modelSource);
+        if (!resolver.isInstance(MODEL_CLASS, modelInstance)) {
+            throw new IllegalStateException("object is not a verified model instance");
+        }
+        if (!resolver.isInstance(DEFORMER_CLASS, deformer)) {
+            throw new IllegalStateException("object is not a verified deformer source");
+        }
+        final Object handler = resolver.invoke(MS_HANDLER, verifiedSource);
+        if (handler == null || !resolver.isInstance(MODEL_HANDLER_CLASS, handler)) {
+            throw new IllegalStateException("model source does not expose a verified model handler");
+        }
+        resolver.invoke(MODEL_HANDLER_BAKE_DEFORMER, handler, List.of(deformer), modelInstance, Boolean.TRUE);
+    }
+
+    /**
      * Rewrites a parameter-controllable source's local name. Used only by the protected
      * ArtMesh obfuscation pass on the disposable copy (never on the authoring document).
      */
@@ -525,25 +544,40 @@ final class ProtectedExportHostModelReadWriteOps {
         // the illegal flag counts as extended-interpolation usage.
         final java.util.Set<Object> seen = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
         for (Object object : allObjects(modelSource)) {
-            if (object == null) {
+            if (usesExtendedInterpolationForSource(object, seen)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    boolean usesExtendedInterpolationForSource(final Object controllableSource) {
+        if (controllableSource == null) {
+            return false;
+        }
+        final java.util.Set<Object> seen = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        return usesExtendedInterpolationForSource(controllableSource, seen);
+    }
+
+    private boolean usesExtendedInterpolationForSource(final Object object, final java.util.Set<Object> seen) {
+        if (object == null) {
+            return false;
+        }
+        for (String gridAlias : new String[] {SOURCE_GRID, SOURCE_EXT_GRID}) {
+            final Object grid = resolver.invoke(gridAlias, object);
+            if (grid == null || !seen.add(grid) || !resolver.isInstance(GRID_CLASS, grid)) {
                 continue;
             }
-            for (String gridAlias : new String[] {SOURCE_GRID, SOURCE_EXT_GRID}) {
-                final Object grid = resolver.invoke(gridAlias, object);
-                if (grid == null || !seen.add(grid) || !resolver.isInstance(GRID_CLASS, grid)) {
+            for (Object binding : listOf(resolver.invoke(GRID_BINDINGS, grid))) {
+                if (binding == null || !resolver.isInstance(BINDING_CLASS, binding)) {
                     continue;
                 }
-                for (Object binding : listOf(resolver.invoke(GRID_BINDINGS, grid))) {
-                    if (binding == null || !resolver.isInstance(BINDING_CLASS, binding)) {
-                        continue;
-                    }
-                    if (Boolean.TRUE.equals(resolver.invoke(BINDING_ILLEGAL, binding))) {
-                        return true;
-                    }
-                    final Object type = resolver.invoke(BINDING_EXT_TYPE, binding);
-                    if (type instanceof Enum<?> extended && !"LINEAR".equals(extended.name())) {
-                        return true;
-                    }
+                if (Boolean.TRUE.equals(resolver.invoke(BINDING_ILLEGAL, binding))) {
+                    return true;
+                }
+                final Object type = resolver.invoke(BINDING_EXT_TYPE, binding);
+                if (type instanceof Enum<?> extended && !"LINEAR".equals(extended.name())) {
+                    return true;
                 }
             }
         }

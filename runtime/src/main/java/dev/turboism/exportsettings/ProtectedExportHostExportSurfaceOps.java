@@ -2,15 +2,27 @@ package dev.turboism.exportsettings;
 
 import static dev.turboism.exportsettings.ProtectedExportHostVocabulary.*;
 
+import dev.turboism.adapter.cubism.editor.EditorMocExportAccess;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.sdk.cubism.model.CubismExportTexture;
+import dev.turboism.sdk.cubism.model.CubismMocExport;
+import dev.turboism.sdk.cubism.model.CubismMocExportSettings;
+import java.awt.image.BufferedImage;
 import java.io.File;
+import java.io.IOException;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.Proxy;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.function.BiConsumer;
+import javax.imageio.ImageIO;
 
 /**
  * Native export and file-cache half of {@link VerifiedProtectedExportHostOperations}: export
@@ -24,10 +36,18 @@ import java.util.function.BiConsumer;
 final class ProtectedExportHostExportSurfaceOps {
 
     private final VerifiedMemberResolver resolver;
+    private final EditorMocExportAccess mocExportAccess;
 
     /** Binds the native export surface to one exact-version resolver. */
     ProtectedExportHostExportSurfaceOps(final VerifiedMemberResolver resolver) {
+        this(resolver, null);
+    }
+
+    /** Binds the native export surface and optional programmatic MOC exporter. */
+    ProtectedExportHostExportSurfaceOps(
+            final VerifiedMemberResolver resolver, final EditorMocExportAccess mocExportAccess) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
+        this.mocExportAccess = mocExportAccess;
     }
 
     // ------------------------------------------------------------------
@@ -100,6 +120,70 @@ final class ProtectedExportHostExportSurfaceOps {
         } catch (ClassNotFoundException failure) {
             throw new IllegalStateException("host Function2 interface is unavailable", failure);
         }
+    }
+
+    List<String> exportMocBundleProgrammatically(
+            final Object modelSource,
+            final Object modelInstance,
+            final File stagedMocFile,
+            final boolean includePhysics)
+            throws IOException {
+        if (mocExportAccess == null) {
+            throw new IllegalStateException("Programmatic MOC export access is not configured.");
+        }
+        Objects.requireNonNull(modelSource, "modelSource");
+        Objects.requireNonNull(modelInstance, "modelInstance");
+        Objects.requireNonNull(stagedMocFile, "stagedMocFile");
+        final Path mocPath = stagedMocFile.toPath().toAbsolutePath().normalize();
+        final Path stagingDir = mocPath.getParent();
+        if (stagingDir == null) {
+            throw new IOException("Staged MOC path has no parent directory: " + mocPath);
+        }
+        Files.createDirectories(stagingDir);
+        final String fileName = mocPath.getFileName().toString();
+        final String stem = fileName.endsWith(".moc3") ? fileName.substring(0, fileName.length() - 5) : fileName;
+        final CubismMocExportSettings settings = new CubismMocExportSettings(
+                0f, 0f, 100f, false, false, false, false, false, false, Optional.empty(), true, includePhysics, false);
+        final CubismMocExport export = mocExportAccess.exportMoc(stem, modelSource, modelInstance, settings);
+        final List<String> written = new ArrayList<>();
+        Files.write(mocPath, export.moc3());
+        written.add(mocPath.toString());
+
+        final Path textureDir = stagingDir.resolve(stem + ".2048");
+        if (!export.textures().isEmpty()) {
+            Files.createDirectories(textureDir);
+            for (int i = 0; i < export.textures().size(); i++) {
+                final CubismExportTexture tex = export.textures().get(i);
+                final Path texPath = textureDir.resolve(String.format(Locale.ROOT, "texture_%02d.png", i));
+                final BufferedImage img = new BufferedImage(tex.width(), tex.height(), BufferedImage.TYPE_INT_ARGB);
+                img.setRGB(0, 0, tex.width(), tex.height(), tex.argb(), 0, tex.width());
+                if (!ImageIO.write(img, "PNG", texPath.toFile())) {
+                    throw new IOException("Failed to encode PNG texture: " + texPath);
+                }
+                written.add(texPath.toString());
+            }
+        }
+        if (export.modelJson().isPresent()) {
+            final Path modelJsonPath = stagingDir.resolve(stem + ".model3.json");
+            Files.writeString(modelJsonPath, export.modelJson().orElseThrow(), StandardCharsets.UTF_8);
+            written.add(modelJsonPath.toString());
+        }
+        if (export.physicsJson().isPresent()) {
+            final Path physicsJsonPath = stagingDir.resolve(stem + ".physics3.json");
+            Files.writeString(physicsJsonPath, export.physicsJson().orElseThrow(), StandardCharsets.UTF_8);
+            written.add(physicsJsonPath.toString());
+        }
+        if (export.poseJson().isPresent()) {
+            final Path poseJsonPath = stagingDir.resolve(stem + ".pose3.json");
+            Files.writeString(poseJsonPath, export.poseJson().orElseThrow(), StandardCharsets.UTF_8);
+            written.add(poseJsonPath.toString());
+        }
+        if (export.displayInfoJson().isPresent()) {
+            final Path cdiPath = stagingDir.resolve(stem + ".cdi3.json");
+            Files.writeString(cdiPath, export.displayInfoJson().orElseThrow(), StandardCharsets.UTF_8);
+            written.add(cdiPath.toString());
+        }
+        return List.copyOf(written);
     }
 
     // ------------------------------------------------------------------

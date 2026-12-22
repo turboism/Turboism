@@ -967,6 +967,7 @@ final class ProtectedExportTestFixtures {
         volatile boolean vanishDeformerAfterBindCensus;
         volatile boolean duplicateDeformerGuids;
         volatile boolean extendedInterpolation;
+        final Set<String> extendedInterpolationDeformerGuids = new LinkedHashSet<>();
         volatile byte[] stagedMocBytes;
         volatile boolean exportShowsDialog = true;
         volatile boolean exportWritesFiles = true;
@@ -1010,6 +1011,10 @@ final class ProtectedExportTestFixtures {
         volatile boolean removeOriginalOnNativeExport;
         volatile boolean removeCopyOnNativeExport;
         final AtomicInteger applyCalls = new AtomicInteger();
+        final AtomicInteger bakeCalls = new AtomicInteger();
+        final AtomicInteger selectionMutations = new AtomicInteger();
+        final AtomicInteger nativeModalExportCalls = new AtomicInteger();
+        final AtomicInteger programmaticExportCalls = new AtomicInteger();
         final AtomicInteger serializeCalls = new AtomicInteger();
         /** The live model source the last serialization captured — staging proof. */
         volatile Object serializedFrom;
@@ -1294,6 +1299,7 @@ final class ProtectedExportTestFixtures {
 
         @Override
         public void clearSelection(final Object selector) {
+            selectionMutations.incrementAndGet();
             ((FakeSelector) selector).selected.clear();
         }
 
@@ -1304,6 +1310,7 @@ final class ProtectedExportTestFixtures {
 
         @Override
         public void selectSource(final Object selector, final Object source) {
+            selectionMutations.incrementAndGet();
             ((FakeSelector) selector).selected.add(source);
             if (selectsExtraDeformer) {
                 // A foreign deformer coexists in the selection — the apply must
@@ -1381,6 +1388,50 @@ final class ProtectedExportTestFixtures {
             }
             doc.modified = true;
             doc.selector.selected.clear();
+        }
+
+        @Override
+        public void bakeDeformer(final Object modelSource, final Object modelInstance, final Object deformer) {
+            bakeCalls.incrementAndGet();
+            applyCalls.incrementAndGet();
+            final FakeDoc doc = (FakeDoc) activeDoc;
+            if (switchActiveDocOnSelect) {
+                activeDoc = original;
+            }
+            if (applyRemovesDeformer && deformer instanceof FakeDeformer target) {
+                if (mutatePartNameMidRun && doc == copy) {
+                    doc.model.parts.forEach(part -> part.name = "part-mutated");
+                }
+                if (mutateGlueMidRun && doc == copy) {
+                    doc.model.glues.forEach(glue -> glue.name = "glue-mutated");
+                }
+                if (mutatePassThroughMidRun && doc == copy) {
+                    doc.model.passThrough.forEach(member -> member.name = "member-mutated");
+                }
+                if (mutateSettingsMidRun && doc == copy) {
+                    doc.model.physicsSettings.forEach(setting -> {
+                        if (setting instanceof FakePhysicsSettings physics) {
+                            physics.enable = !physics.enable;
+                        }
+                    });
+                }
+                doc.model.deformers.remove(target);
+                for (FakeArtMesh mesh : doc.model.artMeshes) {
+                    for (FakeBinding binding : target.bindings) {
+                        mesh.bindings.add(new FakeBinding(binding.parameterId, new ArrayList<>(binding.keys)));
+                    }
+                    if (!target.bindings.isEmpty()) {
+                        for (int i = 0; i < mesh.basePositions.length; i++) {
+                            mesh.basePositions[i] += target.constant;
+                        }
+                    }
+                }
+                for (FakePart part : doc.model.parts) {
+                    part.childGuids.remove(target.guid);
+                }
+                doc.model.rootPart.childGuids.remove(target.guid);
+            }
+            doc.modified = true;
         }
 
         @Override
@@ -1980,6 +2031,15 @@ final class ProtectedExportTestFixtures {
 
         @Override
         public boolean usesExtendedInterpolation(final Object modelSource) {
+            return extendedInterpolation || !extendedInterpolationDeformerGuids.isEmpty();
+        }
+
+        @Override
+        public boolean usesExtendedInterpolationForSource(final Object controllableSource) {
+            if (!extendedInterpolationDeformerGuids.isEmpty()) {
+                return controllableSource instanceof FakeDeformer d
+                        && extendedInterpolationDeformerGuids.contains(d.guid);
+            }
             return extendedInterpolation;
         }
 
@@ -2023,6 +2083,7 @@ final class ProtectedExportTestFixtures {
         @Override
         public void invokeNativeExport(
                 final Object driver, final Object modelSource, final Object frame, final Object completionCallback) {
+            nativeModalExportCalls.incrementAndGet();
             if (!exportShowsDialog) {
                 return; // native pre-check veto: no dialog, no chooser
             }
@@ -2089,6 +2150,64 @@ final class ProtectedExportTestFixtures {
             if (removeCopyOnNativeExport && copy != null) {
                 project.remove(copy);
             }
+        }
+
+        @Override
+        public File resolveExportDestination(final File sourceFile) {
+            if (cancelChooser || cancelInnerDialog) {
+                return null;
+            }
+            return realPick;
+        }
+
+        @Override
+        public List<String> exportMocBundleProgrammatically(
+                final Object modelSource, final Object modelInstance, final File stagedMocFile) throws IOException {
+            programmaticExportCalls.incrementAndGet();
+            if (!exportShowsDialog) {
+                throw new IOException("programmatic export vetoed by host pre-check");
+            }
+            exportedModel = (FakeModel) modelSource;
+            final List<String> paths = new ArrayList<>();
+            if (exportWritesFiles) {
+                final Path parent = stagedMocFile.toPath().getParent();
+                Files.createDirectories(parent);
+                Files.write(stagedMocFile.toPath(), stagedMocBytes != null ? stagedMocBytes : new byte[] {1, 2, 3});
+                paths.add(stagedMocFile.toPath().toAbsolutePath().toString());
+                final Path modelJson = parent.resolve(stagedMocFile.getName().replace(".moc3", "") + ".model3.json");
+                final StringBuilder modelRefs =
+                        new StringBuilder("{\"FileReferences\":{\"Moc\":\"" + stagedMocFile.getName() + "\"");
+                final Path physicsJson =
+                        parent.resolve(stagedMocFile.getName().replace(".moc3", "") + ".physics3.json");
+                if (exportWritesPhysics && !exportedModel.physicsSettings.isEmpty()) {
+                    Files.writeString(physicsJson, fakePhysics3Json(exportedModel));
+                    paths.add(physicsJson.toAbsolutePath().toString());
+                    modelRefs
+                            .append(",\"Physics\":\"")
+                            .append(physicsJson.getFileName())
+                            .append("\"");
+                }
+                Files.writeString(modelJson, modelRefs.append("}}").toString());
+                paths.add(modelJson.toAbsolutePath().toString());
+            } else {
+                paths.add(stagedMocFile.toPath().toAbsolutePath().toString());
+            }
+            if (revokeBindingOnNativeExport && bindingLiveFlag != null) {
+                bindingLiveFlag.set(false);
+            }
+            if (bumpGenerationOnNativeExport && hostGenerationFlag != null) {
+                hostGenerationFlag.incrementAndGet();
+            }
+            if (removeOriginalOnNativeExport) {
+                project.remove(original);
+            }
+            if (removeCopyOnNativeExport && copy != null) {
+                project.remove(copy);
+            }
+            if (!exportCompletes) {
+                return null;
+            }
+            return List.copyOf(paths);
         }
 
         /**

@@ -1252,6 +1252,7 @@ public final class EditorModelVerificationManifest {
             "cubism.editor-model.warp-mirror",
             "cubism.editor-model.write",
             "cubism.mesh-tool.session",
+            "cubism.editor-model.moc-export.read",
             "cubism.texture-atlas.auto-layout-hook",
             "cubism.texture-atlas.data-model-hook",
             "cubism.texture-atlas.dialog-injection",
@@ -1324,7 +1325,6 @@ public final class EditorModelVerificationManifest {
 
     private static Set<String> cubism5_3_00Capabilities() {
         return union(cubism5_2_00Capabilities(), Set.of(
-            "cubism.editor-model.moc-export.read",
             "cubism.editor-model.part-inspector.write",
             "cubism.editor-model.part-opacity.write"
         ));
@@ -2447,6 +2447,28 @@ public final class EditorModelVerificationManifest {
             "object-context-menu.warp.class",
             "object-context-menu.workspace.selected",
             "object-context-menu.workspace.selection-source",
+            "cubism.editor-model.official-export.export",
+            "cubism.editor-model.official-export.exporter-create",
+            "cubism.editor-model.official-export.exporter-settings",
+            "cubism.editor-model.official-export.format-300",
+            "cubism.editor-model.official-export.format-330",
+            "cubism.editor-model.official-export.format-400",
+            "cubism.editor-model.official-export.format-420",
+            "cubism.editor-model.official-export.format-500",
+            "cubism.editor-model.official-export.moc-bytes",
+            "cubism.editor-model.official-export.model-json-create",
+            "cubism.editor-model.official-export.model-json-format",
+            "cubism.editor-model.official-export.model-json-format-v3",
+            "cubism.editor-model.official-export.model-json-set-display-info",
+            "cubism.editor-model.official-export.model-json-set-format",
+            "cubism.editor-model.official-export.model-json-set-moc",
+            "cubism.editor-model.official-export.model-json-set-physics",
+            "cubism.editor-model.official-export.model-json-textures",
+            "cubism.editor-model.official-export.physics-json-create",
+            "cubism.editor-model.official-export.physics-json-format",
+            "cubism.editor-model.official-export.physics-settings-set",
+            "cubism.editor-model.official-export.physics-verified-set",
+            "cubism.editor-model.official-export.texture-images",
             "object-context-menu.workspace.selection.class",
             "object-context-menu.workspace.selector"
         );
@@ -2474,10 +2496,7 @@ public final class EditorModelVerificationManifest {
     }
 
     private static Set<String> cubism5_0_05Aliases() {
-        return union(cubism5_0_03Aliases(), Set.of(
-            "cubism.editor-model.official-export.exporter-create",
-            "cubism.editor-model.official-export.exporter-settings"
-        ));
+        return cubism5_0_03Aliases();
     }
 
     private static Set<String> cubism5_0_06Aliases() {
@@ -2569,11 +2588,8 @@ public final class EditorModelVerificationManifest {
             "cubism.editor-model.art-mesh-source.alpha-composition",
             "cubism.editor-model.art-mesh-source.set-alpha-composition",
             "cubism.editor-model.layer-entry.transparency-shapes",
-            "cubism.editor-model.official-export.export",
             "cubism.editor-model.official-export.format-530",
-            "cubism.editor-model.official-export.moc-bytes",
             "cubism.editor-model.official-export.set-invisible-alias",
-            "cubism.editor-model.official-export.texture-images",
             "cubism.editor-model.part-form.multiply-color",
             "cubism.editor-model.part-form.opacity",
             "cubism.editor-model.part-form.screen-color",

@@ -2,10 +2,12 @@ package dev.turboism.exportsettings;
 
 import static dev.turboism.exportsettings.ProtectedExportHostVocabulary.*;
 
+import dev.turboism.adapter.cubism.editor.EditorMocExportAccess;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.mapping.verification.ProtectedExportVerificationManifest;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import java.io.File;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -60,6 +62,8 @@ public final class VerifiedProtectedExportHostOperations implements ProtectedExp
             SELECTOR_SELECTED_DEFORMERS,
             EDIT_MODE_APPLY,
             MS_DOCUMENT,
+            MS_HANDLER,
+            MODEL_HANDLER_BAKE_DEFORMER,
             MS_INSTANCE,
             MS_DEFORMERS,
             MS_OBJECTS,
@@ -221,6 +225,7 @@ public final class VerifiedProtectedExportHostOperations implements ProtectedExp
             EDIT_MODE_BASE_CLASS,
             EDIT_MODE_CLASS,
             MODEL_SOURCE_CLASS,
+            MODEL_HANDLER_CLASS,
             MODEL_CLASS,
             DEFORMER_CLASS,
             WARP_CLASS,
@@ -390,6 +395,11 @@ public final class VerifiedProtectedExportHostOperations implements ProtectedExp
     private final ProtectedExportHostExportSurfaceOps exportSurfaceOps;
 
     public VerifiedProtectedExportHostOperations(final VerifiedMemberResolver resolver) {
+        this(resolver, null);
+    }
+
+    public VerifiedProtectedExportHostOperations(
+            final VerifiedMemberResolver resolver, final EditorMocExportAccess mocExportAccess) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         // Only an exact binding admits the legacy roster: a compatibility-bound plan keeps the
         // full alias family even when its contract generation is flagged.
@@ -405,7 +415,7 @@ public final class VerifiedProtectedExportHostOperations implements ProtectedExp
         // expose a partially wired host surface.
         this.modelOps = new ProtectedExportHostModelReadWriteOps(resolver, cubism52, admittedFeatureGates);
         this.settingsOps = new ProtectedExportHostSettingsOps(resolver, modelOps);
-        this.exportSurfaceOps = new ProtectedExportHostExportSurfaceOps(resolver);
+        this.exportSurfaceOps = new ProtectedExportHostExportSurfaceOps(resolver, mocExportAccess);
     }
 
     // ------------------------------------------------------------------
@@ -954,6 +964,16 @@ public final class VerifiedProtectedExportHostOperations implements ProtectedExp
     }
 
     @Override
+    public boolean usesExtendedInterpolationForSource(final Object controllableSource) {
+        return modelOps.usesExtendedInterpolationForSource(controllableSource);
+    }
+
+    @Override
+    public void bakeDeformer(final Object modelSource, final Object modelInstance, final Object deformer) {
+        modelOps.bakeDeformer(modelSource, modelInstance, deformer);
+    }
+
+    @Override
     public List<String> modelFeatureFlags(final Object modelSource) {
         return modelOps.modelFeatureFlags(modelSource);
     }
@@ -996,6 +1016,14 @@ public final class VerifiedProtectedExportHostOperations implements ProtectedExp
     @Override
     public Object newExportCompletionProxy(final BiConsumer<File, List<String>> callback) {
         return exportSurfaceOps.newExportCompletionProxy(callback);
+    }
+
+    @Override
+    public List<String> exportMocBundleProgrammatically(
+            final Object modelSource, final Object modelInstance, final File stagedMocFile) throws IOException {
+        final boolean includePhysics = !modelOps.allPhysicsSettings(modelSource).isEmpty();
+        return exportSurfaceOps.exportMocBundleProgrammatically(
+                modelSource, modelInstance, stagedMocFile, includePhysics);
     }
 
     // ------------------------------------------------------------------
