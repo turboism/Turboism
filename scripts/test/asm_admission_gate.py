@@ -338,6 +338,7 @@ def api_strings(path: Path) -> tuple[int, set[str]]:
 # entry is a reviewed change.
 ASM_API_EXEMPT_CLASSES = frozenset({
     "dev/turboism/adapter/cubism/optimization/HostClassWriters",
+    "dev/turboism/adapter/cubism/optimization/ReviewedMethodShape",
     "dev/turboism/adapter/cubism/optimization/SlotBridgeEmitter",
 })
 ASM_API_EXEMPT_PACKAGE = "dev/turboism/adapter/cubism/optimization/"
