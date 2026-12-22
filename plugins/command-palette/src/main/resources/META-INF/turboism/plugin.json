@@ -49,9 +49,14 @@
       "reason": "Executes write-tier Editor commands chosen in the palette."
     },
     {
+      "id": "turboism.file.read",
+      "scope": "application",
+      "reason": "Loads recently executed commands from plugin storage."
+    },
+    {
       "id": "turboism.file.write",
       "scope": "application",
-      "reason": "Allows the SAVE Editor command to be launched from the palette."
+      "reason": "Allows the SAVE Editor command and persists recently executed commands in plugin storage."
     },
     {
       "id": "turboism.network.fetch",

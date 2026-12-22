@@ -38,6 +38,29 @@ class CommandPaletteI18nTest {
         }
     }
 
+    @Test
+    void everyBaselineKeyExistsInEveryLocale() throws IOException {
+        final java.util.List<String> baselineKeys;
+        try (InputStream stream = CommandPaletteI18nTest.class
+                .getClassLoader()
+                .getResourceAsStream("META-INF/turboism/i18n/baseline-keys.txt")) {
+            assertTrue(stream != null, "missing baseline-keys.txt");
+            baselineKeys = new String(stream.readAllBytes(), StandardCharsets.UTF_8)
+                    .lines()
+                    .map(String::trim)
+                    .filter(line -> !line.isEmpty())
+                    .toList();
+        }
+        assertFalse(baselineKeys.isEmpty(), "baseline-keys.txt must not be empty");
+        for (final Map.Entry<String, String> catalog : CATALOGS.entrySet()) {
+            final Properties properties = readCatalog(catalog.getKey());
+            for (final String key : baselineKeys) {
+                assertTrue(properties.containsKey(key), catalog.getKey() + " is missing baseline key " + key);
+                assertFalse(properties.getProperty(key).isBlank(), catalog.getKey() + " has blank value for " + key);
+            }
+        }
+    }
+
     private static Properties readCatalog(final String id) throws IOException {
         try (InputStream stream = CommandPaletteI18nTest.class.getClassLoader().getResourceAsStream(CATALOGS.get(id))) {
             assertTrue(stream != null, "missing catalog " + id);
