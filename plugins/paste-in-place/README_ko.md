@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.paste-in-place
-version: 0.1.2
+version: 0.1.3
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: none
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.1.2` |
+| 버전 | `0.1.3` |
 | 플러그인 ID | `dev.turboism.plugin.paste-in-place` |
 | 카테고리 | `workflow` |
 | 태그 | paste, duplicate, parts, layers |

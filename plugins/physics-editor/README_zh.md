@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.physics-editor
-version: 0.68.5
+version: 0.68.6
 kind: feature
 status: preview
 delivery: store-candidate
@@ -28,7 +28,7 @@ interface: swing
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.5` |
+| 版本 | `0.68.6` |
 | 插件 ID | `dev.turboism.plugin.physics-editor` |
 | 类别 | `modeling` |
 | 标签 | physics, editing, simulation |
