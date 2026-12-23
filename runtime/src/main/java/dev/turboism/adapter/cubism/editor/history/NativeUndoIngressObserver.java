@@ -254,9 +254,9 @@ public final class NativeUndoIngressObserver implements AutoCloseable {
                 return;
             }
             notifications.increment();
-            // Undo and redo replay the same native edits; the setup fast path only needs to know
-            // that a history transition just happened on this thread.
-            ExtendedInterpolationSetupBridge.noteNativeEditIntent();
+            // Undo and redo can restore parent deformers, Parts, or hierarchy state that
+            // updateInterpolatedForms(false) misses; invalidate the incremental setup window.
+            ExtendedInterpolationSetupBridge.invalidateNativeEditIntent();
             pending.set(true);
             onNotification.run();
         } catch (Throwable failure) {

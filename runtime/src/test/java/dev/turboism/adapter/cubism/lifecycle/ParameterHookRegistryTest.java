@@ -1,15 +1,23 @@
 package dev.turboism.adapter.cubism.lifecycle;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.core.event.RuntimeEventBroker;
+import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.sdk.cubism.CubismPlugin;
 import dev.turboism.sdk.cubism.model.Parameter;
 import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.plugin.PluginDescriptor;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.test.Stubs;
+import dev.turboism.testkit.RuntimeTestKit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 
 class ParameterHookRegistryTest {
@@ -93,6 +101,221 @@ class ParameterHookRegistryTest {
 
         assertEquals(4.0F, parameter.value);
         assertEquals(List.of("after:4.0"), events);
+    }
+
+    @Test
+    void brokerRegistrationRejectsDuplicateOwnerWithoutDisturbingOriginal() throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try (ParameterLifecycleCoordinator coordinator = new ParameterLifecycleCoordinator();
+                DisposableScope scope = new DisposableScope()) {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            coordinator.attachEventBroker(broker);
+            final ParameterHookRegistry registry = new ParameterHookRegistry(coordinator);
+            final RuntimeEventBroker.Owner owner = broker.admit("plugin-dup");
+            final List<String> events = new CopyOnWriteArrayList<>();
+            final CountDownLatch delivered = new CountDownLatch(2);
+            final PluginDescriptor descriptor = descriptor("plugin-dup");
+
+            registry.register(
+                    descriptor,
+                    List.of(new LatchPlugin("first", events, delivered)),
+                    logger(),
+                    scope,
+                    broker,
+                    owner.key());
+            final IllegalStateException failure = assertThrows(
+                    IllegalStateException.class,
+                    () -> registry.register(
+                            descriptor,
+                            List.of(new LatchPlugin("duplicate", events, new CountDownLatch(2))),
+                            logger(),
+                            scope,
+                            broker,
+                            owner.key()));
+            assertEquals("Parameter hook adapters already registered for " + owner.key(), failure.getMessage());
+
+            owner.activate();
+            final MutableParameter parameter = new MutableParameter();
+            coordinator.setValue(parameter, 0.5F, value -> parameter.value = value);
+            assertTrue(delivered.await(1, TimeUnit.SECONDS));
+            assertEquals(List.of("first:on", "first:after"), events);
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void closedScopeRollsBackCompatibilityAndBrokerRegistrations() throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try (ParameterLifecycleCoordinator compatCoordinator = new ParameterLifecycleCoordinator();
+                ParameterLifecycleCoordinator brokerCoordinator = new ParameterLifecycleCoordinator();
+                DisposableScope openScope = new DisposableScope()) {
+            final ParameterHookRegistry compatRegistry = new ParameterHookRegistry(compatCoordinator);
+            final DisposableScope closedScope = new DisposableScope();
+            closedScope.close();
+            final List<String> compatEvents = new ArrayList<>();
+            final PluginDescriptor descriptor = descriptor("plugin-closed");
+
+            assertThrows(
+                    IllegalStateException.class,
+                    () -> compatRegistry.register(
+                            descriptor, List.of(new NamedPlugin("closed", compatEvents)), logger(), closedScope));
+            final MutableParameter compatParameter = new MutableParameter();
+            compatCoordinator.setValue(compatParameter, 0.75F, value -> compatParameter.value = value);
+            compatCoordinator.awaitIdle();
+            assertEquals(List.of(), compatEvents);
+
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            brokerCoordinator.attachEventBroker(broker);
+            final ParameterHookRegistry brokerRegistry = new ParameterHookRegistry(brokerCoordinator);
+            final RuntimeEventBroker.Owner owner = broker.admit("plugin-closed");
+            final List<String> brokerEvents = new CopyOnWriteArrayList<>();
+
+            assertThrows(
+                    IllegalStateException.class,
+                    () -> brokerRegistry.register(
+                            descriptor,
+                            List.of(new NamedPlugin("closed", brokerEvents)),
+                            logger(),
+                            closedScope,
+                            broker,
+                            owner.key()));
+
+            final CountDownLatch delivered = new CountDownLatch(2);
+            brokerRegistry.register(
+                    descriptor,
+                    List.of(new LatchPlugin("recovered", brokerEvents, delivered)),
+                    logger(),
+                    openScope,
+                    broker,
+                    owner.key());
+            owner.activate();
+            final MutableParameter brokerParameter = new MutableParameter();
+            brokerCoordinator.setValue(brokerParameter, 0.5F, value -> brokerParameter.value = value);
+            assertTrue(delivered.await(1, TimeUnit.SECONDS));
+            assertEquals(List.of("recovered:on", "recovered:after"), brokerEvents);
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void brokerAdaptersLogFailuresWithParameterLabelAndUnregisterCleanly() throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try (ParameterLifecycleCoordinator coordinator = new ParameterLifecycleCoordinator();
+                DisposableScope firstScope = new DisposableScope();
+                DisposableScope secondScope = new DisposableScope()) {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            coordinator.attachEventBroker(broker);
+            final ParameterHookRegistry registry = new ParameterHookRegistry(coordinator);
+            final PluginDescriptor descriptor = descriptor("plugin-broker");
+
+            final List<String> errors = new CopyOnWriteArrayList<>();
+            final RuntimeEventBroker.Owner firstOwner = broker.admit("plugin-broker");
+            final List<String> firstEvents = new CopyOnWriteArrayList<>();
+            final CountDownLatch firstDelivered = new CountDownLatch(2);
+            registry.register(
+                    descriptor,
+                    List.of(new CubismPlugin() {
+                        @Override
+                        public float beforeSetParameterValue(final Parameter parameter, final float value) {
+                            throw new IllegalArgumentException("boom");
+                        }
+
+                        @Override
+                        public void onParameterValueChanged(
+                                final Parameter parameter, final float oldValue, final float newValue) {
+                            firstEvents.add("on:" + newValue);
+                            firstDelivered.countDown();
+                        }
+
+                        @Override
+                        public void afterSetParameterValue(final Parameter parameter, final float value) {
+                            firstEvents.add("after:" + value);
+                            firstDelivered.countDown();
+                        }
+                    }),
+                    recordingLogger(errors),
+                    firstScope,
+                    broker,
+                    firstOwner.key());
+            firstOwner.activate();
+
+            final MutableParameter parameter = new MutableParameter();
+            coordinator.setValue(parameter, 0.5F, value -> parameter.value = value);
+            assertTrue(firstDelivered.await(1, TimeUnit.SECONDS));
+            assertEquals(List.of("Cubism parameter lifecycle hook failed safely: beforeSetParameterValue"), errors);
+            assertEquals(List.of("on:0.5", "after:0.5"), firstEvents);
+
+            firstEvents.clear();
+            errors.clear();
+            registry.unregister(firstOwner.key());
+            coordinator.setValue(parameter, 0.25F, value -> parameter.value = value);
+            coordinator.awaitIdle();
+            assertEquals(List.of(), errors);
+            assertEquals(List.of(), firstEvents);
+
+            final RuntimeEventBroker.Owner secondOwner = broker.admit("plugin-broker");
+            final List<String> secondEvents = new CopyOnWriteArrayList<>();
+            final CountDownLatch secondDelivered = new CountDownLatch(2);
+            registry.register(
+                    descriptor,
+                    List.of(new LatchPlugin("second", secondEvents, secondDelivered)),
+                    logger(),
+                    secondScope,
+                    broker,
+                    secondOwner.key());
+            secondOwner.activate();
+
+            coordinator.setValue(parameter, 0.8F, value -> parameter.value = value);
+            assertTrue(secondDelivered.await(1, TimeUnit.SECONDS));
+            assertEquals(List.of("second:on", "second:after"), secondEvents);
+
+            secondEvents.clear();
+            registry.unregister("plugin-broker");
+            coordinator.setValue(parameter, 0.9F, value -> parameter.value = value);
+            coordinator.awaitIdle();
+            assertEquals(List.of(), secondEvents);
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    private record LatchPlugin(String name, List<String> events, CountDownLatch latch) implements CubismPlugin {
+        @Override
+        public void onParameterValueChanged(final Parameter parameter, final float oldValue, final float newValue) {
+            events.add(name + ":on");
+            latch.countDown();
+        }
+
+        @Override
+        public void afterSetParameterValue(final Parameter parameter, final float value) {
+            events.add(name + ":after");
+            latch.countDown();
+        }
+    }
+
+    private static PluginLogger recordingLogger(final List<String> errors) {
+        return new PluginLogger() {
+            @Override
+            public void debug(final String message) {}
+
+            @Override
+            public void info(final String message) {}
+
+            @Override
+            public void warn(final String message) {}
+
+            @Override
+            public void error(final String message) {
+                errors.add(message);
+            }
+
+            @Override
+            public void error(final String message, final Throwable throwable) {
+                errors.add(message);
+            }
+        };
     }
 
     private record NamedPlugin(String name, List<String> events) implements CubismPlugin {

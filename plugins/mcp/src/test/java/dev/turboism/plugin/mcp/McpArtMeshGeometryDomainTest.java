@@ -280,6 +280,91 @@ final class McpArtMeshGeometryDomainTest {
     }
 
     @Test
+    void inspectTextureFallsBackToCleanSimpleRingWhenSimplificationSelfIntersects() {
+        final int size = 64;
+        final ArtMeshGeometry quad = new ArtMeshGeometry(
+                List.of(new Point2(0, 0), new Point2(size, 0), new Point2(size, size), new Point2(0, size)),
+                List.of(new Point2(0, 0), new Point2(1, 0), new Point2(1, 1), new Point2(0, 1)),
+                List.of(0, 1, 2, 0, 2, 3));
+        final int[] argb = new int[size * size];
+        // Tight rectangular spiral: aggressive Douglas-Peucker simplification cuts across adjacent arms
+        // and self-intersects, triggering ContourTracer's fallback to the clean unsimplified ring.
+        fillRect(argb, size, 4, 4, 60, 7);
+        fillRect(argb, size, 57, 4, 60, 60);
+        fillRect(argb, size, 4, 57, 60, 60);
+        fillRect(argb, size, 4, 12, 7, 60);
+        fillRect(argb, size, 4, 12, 52, 15);
+        fillRect(argb, size, 49, 12, 52, 52);
+        fillRect(argb, size, 12, 49, 52, 52);
+        fillRect(argb, size, 12, 20, 15, 52);
+        fillRect(argb, size, 12, 20, 44, 23);
+
+        final TexturePixels pixels = new TexturePixels(size, size, argb);
+        final McpArtMeshTextureInspector.Options options = new McpArtMeshTextureInspector.Options(
+                McpArtMeshTextureInspector.DEFAULT_IMAGE_DIMENSION,
+                0,
+                true,
+                false,
+                true,
+                McpArtMeshTextureInspector.DEFAULT_ALPHA_THRESHOLD,
+                12.0);
+
+        final McpArtMeshTextureInspector.InspectionResult result =
+                McpArtMeshTextureInspector.inspect(quad, pixels, options);
+
+        assertEquals(1, result.contours().size());
+        final McpArtMeshTextureInspector.Contour contour = result.contours().get(0);
+        assertEquals("outer", contour.kind());
+        final List<Point2> imagePoints = contour.imagePoints();
+        assertTrue(imagePoints.size() >= 16, "Expected fallback to unsimplified cleaned spiral ring");
+        assertEquals(imagePoints.size(), contour.canvasPoints().size());
+        assertSimplePolygon(imagePoints);
+        assertThrows(UnsupportedOperationException.class, () -> imagePoints.add(new Point2(0.0F, 0.0F)));
+    }
+
+    private static void fillRect(
+            final int[] argb, final int stride, final int x0, final int y0, final int x1, final int y1) {
+        for (int y = y0; y < y1; y++) {
+            for (int x = x0; x < x1; x++) {
+                argb[y * stride + x] = 0xFFFF3366;
+            }
+        }
+    }
+
+    private static void assertSimplePolygon(final List<Point2> ring) {
+        final int n = ring.size();
+        assertTrue(n >= 3, "Polygon must have at least 3 vertices");
+        for (int i = 0; i < n; i++) {
+            final Point2 a = ring.get(i);
+            final Point2 b = ring.get((i + 1) % n);
+            for (int j = i + 2; j < n; j++) {
+                if (i == 0 && j == n - 1) {
+                    continue;
+                }
+                final Point2 c = ring.get(j);
+                final Point2 d = ring.get((j + 1) % n);
+                assertTrue(
+                        !segmentsProperlyIntersect(a, b, c, d),
+                        "Contour ring must not self-intersect between edges " + i + " and " + j);
+            }
+        }
+    }
+
+    private static boolean segmentsProperlyIntersect(final Point2 a, final Point2 b, final Point2 c, final Point2 d) {
+        final double eps = 1.0e-6;
+        final double o1 = cross2d(a, b, c);
+        final double o2 = cross2d(a, b, d);
+        final double o3 = cross2d(c, d, a);
+        final double o4 = cross2d(c, d, b);
+        return ((o1 > eps && o2 < -eps) || (o1 < -eps && o2 > eps))
+                && ((o3 > eps && o4 < -eps) || (o3 < -eps && o4 > eps));
+    }
+
+    private static double cross2d(final Point2 a, final Point2 b, final Point2 c) {
+        return (double) (b.x() - a.x()) * (c.y() - a.y()) - (double) (b.y() - a.y()) * (c.x() - a.x());
+    }
+
+    @Test
     @SuppressWarnings("unchecked")
     void inspectSilhouetteResolvesSelectionReturnsBodyOverviewAndValidatesOutputSchema() throws Exception {
         final TexturePixels flowerTex = syntheticFlowerTexture(160);

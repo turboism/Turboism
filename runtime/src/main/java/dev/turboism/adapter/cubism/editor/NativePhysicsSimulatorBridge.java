@@ -755,7 +755,36 @@ public final class NativePhysicsSimulatorBridge {
         return true;
     }
 
-    private static RuntimeException unwrap(final String methodName, final InvocationTargetException failure) {
+    /**
+     * Invokes a single-argument {@code float} setter/mutator by exact primitive signature first,
+     * falling back to arity matching if a host revision declares a boxed {@link Float} parameter.
+     */
+    static Object invokeFloat(final Object receiver, final String methodName, final float value) {
+        if (receiver == null) {
+            throw new UnsupportedOperationException(UNAVAILABLE);
+        }
+        final Class<?> owner = receiver.getClass();
+        Throwable exactMiss = null;
+        try {
+            final Method method = MethodHandleCache.method(owner, methodName, float.class);
+            if (!method.canAccess(receiver)) {
+                ReflectAccess.open(method);
+            }
+            return method.invoke(receiver, Float.valueOf(value));
+        } catch (NoSuchMethodException | IllegalAccessException failure) {
+            exactMiss = failure;
+        } catch (InvocationTargetException failure) {
+            throw unwrap(methodName, failure);
+        }
+        final Object fallback = invokeByArity(receiver, methodName, Float.valueOf(value));
+        if (fallback != MISSING) {
+            return fallback;
+        }
+        throw new UnsupportedOperationException(
+                "Cubism physics method unavailable: " + owner.getSimpleName() + "." + methodName, exactMiss);
+    }
+
+    static RuntimeException unwrap(final String methodName, final InvocationTargetException failure) {
         if (failure.getCause() instanceof RuntimeException runtime) {
             return runtime;
         }
@@ -766,7 +795,7 @@ public final class NativePhysicsSimulatorBridge {
     }
 
     static void setNumber(final Object receiver, final String methodName, final float value) {
-        invoke(receiver, methodName, Float.valueOf(value));
+        invokeFloat(receiver, methodName, value);
     }
 
     private static Object invokeByArity(final Object receiver, final String methodName, final Object... args) {
@@ -792,7 +821,7 @@ public final class NativePhysicsSimulatorBridge {
      * <p>Cubism declares numeric members with primitive parameters while bridge call sites hold
      * wrapper values, so exact descriptor lookup alone cannot resolve them.</p>
      */
-    private static boolean isAssignable(final Class<?>[] parameterTypes, final Object[] args) {
+    static boolean isAssignable(final Class<?>[] parameterTypes, final Object[] args) {
         for (int index = 0; index < parameterTypes.length; index++) {
             if (!isParameterAssignable(parameterTypes[index], args[index])) {
                 return false;
