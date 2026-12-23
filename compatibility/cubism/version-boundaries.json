@@ -793,6 +793,86 @@
       }
     },
     {
+      "id": "cubism.editor-model.rotate-3d.read",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06"
+      ],
+      "reason": "Package com/live2d/cubism/doc/model/extension/rotate3d and CRotate3DExtension contain zero classes in every 5.0.x jar; 3D rotation expression was introduced in 5.1.00.",
+      "source": "bytecode audit of cubism-host-artifacts 5.0.00..5.3.05 Live2D_Cubism.jar",
+      "officialSource": {
+        "version": "5.1.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/"
+      }
+    },
+    {
+      "id": "cubism.editor-model.rotate-3d.write",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06"
+      ],
+      "reason": "Package com/live2d/cubism/doc/model/extension/rotate3d and CRotate3DExtension contain zero classes in every 5.0.x jar; 3D rotation expression was introduced in 5.1.00.",
+      "source": "bytecode audit of cubism-host-artifacts 5.0.00..5.3.05 Live2D_Cubism.jar",
+      "officialSource": {
+        "version": "5.1.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/"
+      }
+    },
+    {
+      "id": "cubism.editor-model.parameter-controller.read",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03"
+      ],
+      "reason": "Package com/live2d/cubism/doc/animation/paramCtrl contains zero classes in every 5.0.x and 5.1.x jar; Animation Parameter Controllers were introduced in 5.2.00.",
+      "source": "bytecode audit of cubism-host-artifacts 5.0.00..5.3.05 Live2D_Cubism.jar",
+      "officialSource": {
+        "version": "5.2.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/"
+      }
+    },
+    {
+      "id": "cubism.editor-model.parameter-controller.write",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03"
+      ],
+      "reason": "Package com/live2d/cubism/doc/animation/paramCtrl contains zero classes in every 5.0.x and 5.1.x jar; Animation Parameter Controllers were introduced in 5.2.00.",
+      "source": "bytecode audit of cubism-host-artifacts 5.0.00..5.3.05 Live2D_Cubism.jar",
+      "officialSource": {
+        "version": "5.2.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/"
+      }
+    },
+    {
       "id": "cubism.integration.edit-api-bridge.dispatch",
       "absentOn": [
         "5.0.00",

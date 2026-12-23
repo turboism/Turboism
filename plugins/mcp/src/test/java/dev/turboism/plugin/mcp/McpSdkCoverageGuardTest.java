@@ -70,7 +70,10 @@ final class McpSdkCoverageGuardTest {
             dev.turboism.sdk.cubism.model.Drawables.class,
             dev.turboism.sdk.cubism.model.ArtPath.class,
             dev.turboism.sdk.cubism.model.ArtPaths.class,
-            dev.turboism.sdk.cubism.model.AutoYure.class);
+            dev.turboism.sdk.cubism.model.AutoYure.class,
+            dev.turboism.sdk.cubism.model.Rotate3D.class,
+            dev.turboism.sdk.cubism.model.ParameterControllers.class,
+            dev.turboism.sdk.cubism.model.AutoFace.class);
 
     @Test
     void ledgerClassifiesEveryTrackedPublicSdkMethodExactlyOnce() throws Exception {
@@ -170,7 +173,16 @@ final class McpSdkCoverageGuardTest {
                         McpParameterDomain.PARAMETERS_UPDATE_DEFINITION,
                         Set.of("update_definition"),
                         McpAutoYureDomain.APPLY,
-                        Set.of(McpAutoYureDomain.OP_APPLY_BINDING, McpAutoYureDomain.OP_REMOVE_BINDING));
+                        Set.of(McpAutoYureDomain.OP_APPLY_BINDING, McpAutoYureDomain.OP_REMOVE_BINDING),
+                        McpRotate3DDomain.APPLY,
+                        Set.of(McpRotate3DDomain.OP_APPLY_BINDING, McpRotate3DDomain.OP_REMOVE_BINDING),
+                        McpParameterControllerDomain.APPLY,
+                        Set.of(
+                                McpParameterControllerDomain.OP_UPSERT_CONTROLLER,
+                                McpParameterControllerDomain.OP_REMOVE_CONTROLLER,
+                                McpParameterControllerDomain.OP_IMPORT_JSON),
+                        McpAutoFaceDomain.APPLY,
+                        Set.of(McpAutoFaceDomain.OP_GENERATE_DEFORMERS, McpAutoFaceDomain.OP_GENERATE_MOTION));
                 final Set<String> ops = allowedStandalone.get(row.get("endpoint"));
                 assertNotNull(ops, "Unexpected MCP_WRITE_STANDALONE_UNDO endpoint: " + row.get("endpoint"));
                 assertTrue(

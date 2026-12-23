@@ -116,6 +116,22 @@ final class SessionModel implements CubismModel {
     }
 
     @Override
+    public dev.turboism.sdk.cubism.model.Rotate3D rotate3d() {
+        return new SessionRotate3D(host, generation, host.current(generation, CubismModel::rotate3d, delegate));
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.model.ParameterControllers parameterControllers() {
+        return new SessionParameterControllers(
+                host, generation, host.current(generation, CubismModel::parameterControllers, delegate));
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.model.AutoFace autoFace() {
+        return new SessionAutoFace(host, generation, host.current(generation, CubismModel::autoFace, delegate));
+    }
+
+    @Override
     public List<dev.turboism.sdk.cubism.model.AnimationDocument> animationDocuments() {
         return host.current(generation, CubismModel::animationDocuments, delegate).stream()
                 .map(document -> (dev.turboism.sdk.cubism.model.AnimationDocument)

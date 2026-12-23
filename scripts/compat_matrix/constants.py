@@ -488,6 +488,36 @@ FEATURE_LABELS: dict[str, dict[str, str]] = {
         "ja": "自動揺れ書き込み",
         "ko": "자동 흔들림 쓰기",
     },
+    "cubism.editor-model.rotate-3d.read": {
+        "en": "3D rotation read",
+        "zh": "3D 旋转读取",
+        "ja": "3D回転読み取り",
+        "ko": "3D 회전 읽기",
+    },
+    "cubism.editor-model.rotate-3d.write": {
+        "en": "3D rotation write",
+        "zh": "3D 旋转写入",
+        "ja": "3D回転書き込み",
+        "ko": "3D 회전 쓰기",
+    },
+    "cubism.editor-model.parameter-controller.read": {
+        "en": "Parameter controller read",
+        "zh": "参数控制器读取",
+        "ja": "パラメータコントローラー読み取り",
+        "ko": "파라미터 컨트롤러 읽기",
+    },
+    "cubism.editor-model.parameter-controller.write": {
+        "en": "Parameter controller write",
+        "zh": "参数控制器写入",
+        "ja": "パラメータコントローラー書き込み",
+        "ko": "파라미터 컨트롤러 쓰기",
+    },
+    "cubism.editor-model.auto-face.write": {
+        "en": "Auto facial motion write",
+        "zh": "面部动作自动生成写入",
+        "ja": "顔のモーション自動生成書き込み",
+        "ko": "얼굴 모션 자동 생성 쓰기",
+    },
     "cubism.editor-model.part-opacity.write": {
         "en": "Part opacity writes",
         "zh": "部件不透明度写入",

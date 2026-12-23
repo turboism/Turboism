@@ -121,11 +121,50 @@ public interface CubismModel {
     }
 
     /**
+     * Returns the model's Apply 3D Rotation Expression ({@code CRotate3DExtension}) inspection and
+     * authoring handle.
+     *
+     * <p>Reads project evaluated {@code CRotate3DExtension} bindings across deformers, ArtMeshes,
+     * and ArtPaths; writes update extension settings and regenerate keyforms without opening
+     * {@code Rotate3DSettingDialog} inside a single native Editor Undo step.</p>
+     * @throws UnsupportedOperationException when the backend does not expose 3D rotation access
+     * @return the 3D rotation handle for this model
+     */
+    @CubismEditor(from = "5.1.00")
+    default Rotate3D rotate3d() {
+        throw new UnsupportedOperationException("Cubism 3D rotation access is unavailable.");
+    }
+
+    /**
+     * Returns the Cubism 5.2+ Animation Parameter Controllers inspection, authoring, and
+     * {@code .paramctrl3.json} persistence handle.
+     *
+     * @throws UnsupportedOperationException when the backend does not expose parameter controllers
+     * @return the parameter controllers handle for this model
+     */
+    @CubismEditor(from = "5.2.00")
+    default ParameterControllers parameterControllers() {
+        throw new UnsupportedOperationException("Cubism Parameter Controller access is unavailable.");
+    }
+
+    /**
+     * Returns the stateless Auto Generation of Facial Motion ({@code autoface}) authoring handle.
+     *
+     * <p>No persistent Editor document entry exists for auto-face evaluation state; callers check
+     * local ONNX model readiness via {@link AutoFace#modelStatus()} and invoke deformer or motion
+     * generation inside a single native Editor Undo step.</p>
+     * @throws UnsupportedOperationException when the backend does not expose auto-face authoring
+     * @return the auto facial motion handle for this model
+     */
+    @CubismEditor(from = "5.0.00")
+    default AutoFace autoFace() {
+        throw new UnsupportedOperationException("Cubism auto-face authoring is unavailable.");
+    }
+
+    /**
      * Returns the model's animation file-content documents.
      *
-     * <p>No stable Editor document entry exists for auto-face evaluation state,
-     * so no auto-face projection is declared; see the adapter evidence records.
-     * Animation scene add/delete ({@code CAnimationFileContent.addScene /
+     * <p>Animation scene add/delete ({@code CAnimationFileContent.addScene /
      * deleteScene / setCurrentSceneDoc}) has no reviewed Undo registration in Cubism
      * 5.2.03, 5.3.02, or 5.3.03, so scene writes stay unavailable (fail closed).</p>
      * @throws UnsupportedOperationException when the backend does not expose animation documents
