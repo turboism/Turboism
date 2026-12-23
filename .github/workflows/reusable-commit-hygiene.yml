@@ -1,0 +1,214 @@
+# Reusable commit-hygiene workflow for all Turboism workspace repositories.
+#
+# Enforces a single, consistent AI coding agent Co-authored-by trailer check
+# across public and private repositories without duplicating detector rules.
+#
+# - Uses Python standard library only (zero external package downloads).
+# - Uses only first-party actions/checkout pinned to a 40-character commit SHA.
+# - Checks out with fetch-depth: 0 and persist-credentials: false so Git can
+#   inspect every commit in the pull request (base..head) or push range without
+#   failing on pre-existing historical commits.
+# - Never prints secret values, commit diffs, or commit message bodies; reports
+#   only the offending commit SHA and matched rule name.
+
+name: Reusable commit hygiene
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  commit-hygiene:
+    name: Check commit messages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository (full history)
+        uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check commit messages for disallowed AI co-author trailers
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+          PUSH_AFTER_SHA: ${{ github.event.after }}
+          GITHUB_SHA: ${{ github.sha }}
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          import subprocess
+          import sys
+
+          ZERO_SHA = "0" * 40
+
+          # Single source of truth for disallowed AI coding agent co-author identities.
+          # Matches scripts/check_remote_hygiene.py:ASSISTANT_COAUTHOR_IDENTITIES.
+          ASSISTANT_COAUTHOR_IDENTITIES = (
+              "aider", "claude", "codex", "copilot", "cursor", "devin", "deepseek",
+              "gemini", "glm", "openhands", "sisyphus",
+          )
+          ASSISTANT_COAUTHOR_RULE = "assistant-coauthor-trailer"
+
+          # Explicitly permitted workspace automation bots.
+          ACCEPTED_BOT_IDENTITIES = frozenset({
+              "google-labs-stitch[bot]",
+              "github-actions[bot]",
+              "turboism-plugin-directory[bot]",
+              "turboism[bot]",
+              "turboism-agent",
+          })
+
+          COAUTHOR_LINE_RE = re.compile(r"^[ \t]*co-authored-by:[ \t]*(.*)$", re.IGNORECASE)
+          ASSISTANT_IDENTITY_RE = re.compile(
+              r"\b(?:" + "|".join(ASSISTANT_COAUTHOR_IDENTITIES) + r")\b",
+              re.IGNORECASE,
+          )
+          SECRET_REDACT_PATTERNS = (
+              re.compile(r"gh[pousr]_[A-Za-z0-9]{36}"),
+              re.compile(r"github_pat_[A-Za-z0-9_]{20,}"),
+              re.compile(r"AKIA[0-9A-Z]{16}"),
+              re.compile(r"xox[baprs]-[A-Za-z0-9-]{10,}"),
+              re.compile(r"sk-[A-Za-z0-9_-]{20,}"),
+              re.compile(r"AIza[0-9A-Za-z_-]{35}"),
+              re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----"),
+          )
+
+
+          def redact(text):
+              if isinstance(text, bytes):
+                  text = text.decode("utf-8", errors="replace")
+              for pattern in SECRET_REDACT_PATTERNS:
+                  text = pattern.sub("<redacted>", text)
+              return text
+
+
+          def extract_coauthor_name(trailer_value):
+              value = trailer_value.strip()
+              if "<" in value:
+                  return value.split("<", 1)[0].strip()
+              return value
+
+
+          def scan_commit_message(message):
+              """Return matched rule names for disallowed AI co-author trailers."""
+              for line in message.splitlines():
+                  match = COAUTHOR_LINE_RE.match(line)
+                  if not match:
+                      continue
+                  trailer_value = match.group(1)
+                  name = extract_coauthor_name(trailer_value).lower()
+                  if name in ACCEPTED_BOT_IDENTITIES:
+                      continue
+                  if ASSISTANT_IDENTITY_RE.search(trailer_value):
+                      return [ASSISTANT_COAUTHOR_RULE]
+              return []
+
+
+          def git_bytes(repo, args):
+              return subprocess.run(
+                  ["git"] + args,
+                  cwd=repo,
+                  capture_output=True,
+                  check=True,
+              ).stdout
+
+
+          def commit_exists(repo, sha):
+              probe = subprocess.run(
+                  ["git", "rev-parse", "--verify", "-q", sha + "^{commit}"],
+                  cwd=repo,
+                  capture_output=True,
+              )
+              if probe.returncode == 0:
+                  return True
+              if probe.returncode == 1:
+                  return False
+              raise subprocess.CalledProcessError(
+                  probe.returncode,
+                  ["git", "rev-parse", "--verify", "-q", sha + "^{commit}"],
+                  output=probe.stdout,
+                  stderr=probe.stderr,
+              )
+
+
+          def resolve_rev_args(repo, env):
+              event_name = (env.get("EVENT_NAME") or "").strip()
+              if event_name in ("pull_request", "pull_request_target"):
+                  base = (env.get("PR_BASE_SHA") or "").strip()
+                  head = (env.get("PR_HEAD_SHA") or "").strip()
+                  if not base or not head:
+                      raise ValueError("missing PR_BASE_SHA or PR_HEAD_SHA for pull_request event")
+                  return [f"{base}..{head}"]
+              if event_name == "push":
+                  before = (env.get("PUSH_BEFORE_SHA") or "").strip()
+                  after = (env.get("PUSH_AFTER_SHA") or env.get("GITHUB_SHA") or "").strip()
+                  if not after:
+                      raise ValueError("missing PUSH_AFTER_SHA and GITHUB_SHA for push event")
+                  if before and before != ZERO_SHA and commit_exists(repo, before):
+                      return [f"{before}..{after}"]
+                  return [after]
+              head = (env.get("GITHUB_SHA") or "HEAD").strip()
+              if commit_exists(repo, head + "^"):
+                  return [f"{head}^..{head}"]
+              return [head]
+
+
+          def list_commits(repo, rev_args):
+              out = git_bytes(repo, ["rev-list", "--reverse"] + rev_args).split()
+              return [sha.decode("ascii") for sha in out]
+
+
+          def read_commit_message(repo, sha):
+              return git_bytes(repo, ["log", "-1", "--format=%B", sha]).decode("utf-8", errors="replace")
+
+
+          def run(repo=None, env=None):
+              repo = repo or os.getcwd()
+              env = os.environ if env is None else env
+              try:
+                  rev_args = resolve_rev_args(repo, env)
+                  commits = list_commits(repo, rev_args)
+                  violations = []
+                  for sha in commits:
+                      message = read_commit_message(repo, sha)
+                      for rule in scan_commit_message(message):
+                          violations.append((sha, rule))
+              except subprocess.CalledProcessError as exc:
+                  detail = redact(exc.stderr or exc.stdout or str(exc)).strip()
+                  print(
+                      f"commit-hygiene: git error ({detail}); refusing (fail closed)",
+                      file=sys.stderr,
+                  )
+                  return 2
+              except Exception as exc:  # noqa: BLE001 - fail closed on any checker error
+                  print(
+                      f"commit-hygiene: checker error ({redact(str(exc))}); refusing (fail closed)",
+                      file=sys.stderr,
+                  )
+                  return 2
+
+              if violations:
+                  for sha, rule in violations:
+                      print(f"{sha}: {rule}")
+                  print(
+                      "commit-hygiene: remove disallowed AI agent Co-authored-by trailer(s) "
+                      "from the listed commit(s) (for example with `git commit --amend` or "
+                      "`git rebase -i`) and push the updated branch.",
+                      file=sys.stderr,
+                  )
+                  return 1
+
+              print(f"commit-hygiene: clean (scanned {len(commits)} commit(s))")
+              return 0
+
+
+          if __name__ == "__main__":
+              sys.exit(run())
+          PY
