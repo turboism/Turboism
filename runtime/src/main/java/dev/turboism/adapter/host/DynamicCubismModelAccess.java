@@ -392,6 +392,14 @@ final class DynamicCubismModelAccess
         return wrapped.delegate;
     }
 
+    dev.turboism.sdk.cubism.model.ArtPath unwrapArtPath(
+            final long expectedGeneration, final dev.turboism.sdk.cubism.model.ArtPath value) {
+        if (!(value instanceof SessionArtPath wrapped) || wrapped.generation != expectedGeneration) {
+            throw staleFailure();
+        }
+        return wrapped.delegate;
+    }
+
     private dev.turboism.adapter.host.RuntimeModelAppearanceAccess appearanceAccess() {
         synchronized (callGate) {
             return appearanceAccess;

@@ -931,6 +931,8 @@ final class McpTools {
                             new ModelObjectCreateRequest.RotationDeformer(name, parent, rotationForm(resolvedArgs));
                         case GLUE ->
                             throw new ToolInputException("Creating glue objects is not supported by this tool");
+                        case ART_PATH ->
+                            throw new ToolInputException("Creating art_path objects is not supported by this tool");
                     };
             return linked(entry("ok", true), entry("object", descriptor(service.create(request))));
         });
@@ -1118,8 +1120,10 @@ final class McpTools {
             case "warp_deformer", "warp" -> ModelObjectKind.WARP_DEFORMER;
             case "rotation_deformer", "rotation" -> ModelObjectKind.ROTATION_DEFORMER;
             case "glue" -> ModelObjectKind.GLUE;
+            case "art_path", "artpath" -> ModelObjectKind.ART_PATH;
             default ->
-                throw new ToolInputException("kind must be part, art_mesh, warp_deformer, rotation_deformer, or glue");
+                throw new ToolInputException(
+                        "kind must be part, art_mesh, warp_deformer, rotation_deformer, glue, or art_path");
         };
     }
 
@@ -1142,6 +1146,7 @@ final class McpTools {
             case WARP_DEFORMER -> "warp_deformer";
             case ROTATION_DEFORMER -> "rotation_deformer";
             case GLUE -> "glue";
+            case ART_PATH -> "art_path";
         };
     }
 
@@ -1515,7 +1520,7 @@ final class McpTools {
     }
 
     private static Map<String, Object> kindSchema(final String description) {
-        return enumSchema(description, List.of("part", "art_mesh", "warp_deformer", "rotation_deformer"));
+        return enumSchema(description, List.of("part", "art_mesh", "warp_deformer", "rotation_deformer", "art_path"));
     }
 
     private static Map<String, Object> enumSchema(final String description, final List<String> values) {

@@ -6,6 +6,7 @@ import dev.turboism.mapping.verification.selector.EditorAnimationTimelineEditSel
 import dev.turboism.mapping.verification.selector.EditorAnimationTimelineReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorArtMeshEvaluationReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorArtMeshMorphSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorArtPathSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorAutoYureReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorClipMaskReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorDefaultKeyformLockReadSelectorContract;
@@ -380,6 +381,7 @@ public final class EditorModelVerificationManifest {
         "cubism.editor-model.part-inspector.write",
         "cubism.editor-model.deformer-inspector.write",
         "cubism.editor-model.glue-inspector.write",
+        "cubism.editor-model.art-path-inspector.write",
         EditorEditSelectionSelectorContract.GET_SELECTED_OBJECTS_CAPABILITY_ID,
         EditorEditSelectionSelectorContract.ADD_SELECTED_OBJECTS_CAPABILITY_ID,
         EditorEditSelectionSelectorContract.CLEAR_SELECTED_OBJECTS_CAPABILITY_ID,
@@ -523,7 +525,10 @@ public final class EditorModelVerificationManifest {
             EditorDeformerInspectorSelectorContract.REQUIRED_ALIASES,
             EditorPartInspectorSelectorContract.REQUIRED_ALIASES
         ),
-        EditorGlueInspectorSelectorContract.REQUIRED_ALIASES
+        union(
+            EditorGlueInspectorSelectorContract.REQUIRED_ALIASES,
+            EditorArtPathSelectorContract.REQUIRED_ALIASES
+        )
     );
 
     /**
@@ -1298,6 +1303,7 @@ public final class EditorModelVerificationManifest {
 
     private static Set<String> cubism5_1_00Capabilities() {
         return union(cubism5_0_00Capabilities(), Set.of(
+            "cubism.editor-model.art-path-inspector.write",
             "cubism.editor-model.auto-yure.read",
             "cubism.integration.external-app-settings.edit-toggle"
         ));
@@ -2519,6 +2525,17 @@ public final class EditorModelVerificationManifest {
 
     private static Set<String> cubism5_1_00Aliases() {
         return union(cubism5_0_05Aliases(), Set.of(
+            "cubism.editor-model.art-path-form.class",
+            "cubism.editor-model.art-path-form.positions",
+            "cubism.editor-model.art-path-point.class",
+            "cubism.editor-model.art-path-source.brush-guid",
+            "cubism.editor-model.art-path-source.class",
+            "cubism.editor-model.art-path-source.create-undo-for-basic-settings",
+            "cubism.editor-model.art-path-source.default-key-form",
+            "cubism.editor-model.art-path-source.line-algorithm",
+            "cubism.editor-model.art-path.class",
+            "cubism.editor-model.art-path.current-keyform",
+            "cubism.editor-model.model-source.all-art-paths",
             "cubism.editor-model.auto-yure-config-extension.class",
             "cubism.editor-model.auto-yure-config-extension.param-to-config-map",
             "cubism.editor-model.auto-yure-config-root-direction.bottom",

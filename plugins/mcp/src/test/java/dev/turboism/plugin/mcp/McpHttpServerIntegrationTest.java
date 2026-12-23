@@ -223,7 +223,7 @@ final class McpHttpServerIntegrationTest {
             assertEquals(200, tools.statusCode());
             final List<Object> toolDefinitions =
                     new ArrayList<>(array(result(tools).get("tools")));
-            assertEquals(94, toolDefinitions.size());
+            assertEquals(96, toolDefinitions.size());
             Object toolCursor = result(tools).get("nextCursor");
             assertNull(toolCursor, "the full catalog must fit one tools/list page");
             while (toolCursor != null) {
@@ -246,7 +246,7 @@ final class McpHttpServerIntegrationTest {
                 toolDefinitions.addAll(array(result(page).get("tools")));
                 toolCursor = result(page).get("nextCursor");
             }
-            assertEquals(94, toolDefinitions.size());
+            assertEquals(96, toolDefinitions.size());
             assertEquals(
                     McpProductionDomainCatalog.APPLY,
                     object(toolDefinitions.get(0)).get("name"));
@@ -255,6 +255,8 @@ final class McpHttpServerIntegrationTest {
                     .map(definition -> definition.get("name"))
                     .collect(java.util.stream.Collectors.toSet());
             assertTrue(toolNames.containsAll(Set.of(
+                    McpArtPathDomain.ART_PATHS_READ,
+                    McpArtPathDomain.ART_PATHS_WRITE,
                     McpProductionDomainCatalog.APPLY,
                     McpParameterDomain.PARAMETERS_APPLY,
                     McpParameterDomain.BINDINGS_APPLY,

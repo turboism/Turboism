@@ -490,6 +490,7 @@
         "cubism.editor-model.art-mesh.parameter-bindings.write",
         "cubism.editor-model.art-mesh.parameter-interpolation.write",
         "cubism.editor-model.art-mesh.write",
+        "cubism.editor-model.art-path-inspector.write",
         "cubism.editor-model.auto-yure.read",
         "cubism.editor-model.clip-mask.write",
         "cubism.editor-model.default-keyform-lock.read",
@@ -612,6 +613,7 @@
         "cubism.editor-model.art-mesh.parameter-bindings.write",
         "cubism.editor-model.art-mesh.parameter-interpolation.write",
         "cubism.editor-model.art-mesh.write",
+        "cubism.editor-model.art-path-inspector.write",
         "cubism.editor-model.auto-yure.read",
         "cubism.editor-model.clip-mask.write",
         "cubism.editor-model.default-keyform-lock.read",
@@ -737,6 +739,7 @@
         "cubism.editor-model.art-mesh.parameter-bindings.write",
         "cubism.editor-model.art-mesh.parameter-interpolation.write",
         "cubism.editor-model.art-mesh.write",
+        "cubism.editor-model.art-path-inspector.write",
         "cubism.editor-model.auto-yure.read",
         "cubism.editor-model.clip-mask.write",
         "cubism.editor-model.default-keyform-lock.read",
@@ -863,6 +866,7 @@
         "cubism.editor-model.art-mesh.parameter-bindings.write",
         "cubism.editor-model.art-mesh.parameter-interpolation.write",
         "cubism.editor-model.art-mesh.write",
+        "cubism.editor-model.art-path-inspector.write",
         "cubism.editor-model.auto-yure.read",
         "cubism.editor-model.clip-mask.write",
         "cubism.editor-model.default-keyform-lock.read",
@@ -975,6 +979,7 @@
       "value": [
         "cubism.editor-history.move",
         "cubism.editor-history.read",
+        "cubism.editor-history.semantic-read",
         "cubism.editor-model.animation-eval",
         "cubism.editor-model.animation-playback",
         "cubism.editor-model.animation-scene-edit",
@@ -982,9 +987,13 @@
         "cubism.editor-model.animation-timeline.write",
         "cubism.editor-model.animation.read",
         "cubism.editor-model.art-mesh-clip-mask.read",
+        "cubism.editor-model.art-mesh.evaluated-read",
         "cubism.editor-model.art-mesh.inspector-write",
+        "cubism.editor-model.art-mesh.morph-authoring",
         "cubism.editor-model.art-mesh.parameter-bindings.write",
+        "cubism.editor-model.art-mesh.parameter-interpolation.write",
         "cubism.editor-model.art-mesh.write",
+        "cubism.editor-model.art-path-inspector.write",
         "cubism.editor-model.auto-yure.read",
         "cubism.editor-model.clip-mask.write",
         "cubism.editor-model.default-keyform-lock.read",
@@ -1029,6 +1038,7 @@
         "cubism.editor-model.edit.session.get-is-edit-approval",
         "cubism.editor-model.edit.session.notify-undo-cancel",
         "cubism.editor-model.glue-inspector.write",
+        "cubism.editor-model.moc-export.read",
         "cubism.editor-model.model-instance.read",
         "cubism.editor-model.model-name.write",
         "cubism.editor-model.model-profile.read",
@@ -1050,20 +1060,30 @@
         "cubism.editor-model.parameter-structure.write",
         "cubism.editor-model.part-basic-settings.read",
         "cubism.editor-model.part-basic-settings.write",
+        "cubism.editor-model.part-inspector.id-write",
         "cubism.editor-model.part-inspector.write",
         "cubism.editor-model.part-name.read",
         "cubism.editor-model.part-name.write",
+        "cubism.editor-model.part-opacity.read",
         "cubism.editor-model.part-opacity.write",
         "cubism.editor-model.part-structure.write",
         "cubism.editor-model.part-tree.read",
         "cubism.editor-model.physics.read",
+        "cubism.editor-model.psd.raw-image.export",
+        "cubism.editor-model.psd.raw-image.replace",
         "cubism.editor-model.psd.snapshot.read",
         "cubism.editor-model.read",
+        "cubism.editor-model.render.read",
         "cubism.editor-model.rotation-deformer.parameter-bindings.write",
         "cubism.editor-model.rotation-deformer.write",
         "cubism.editor-model.selection.read",
+        "cubism.editor-model.source-triangulation.read",
         "cubism.editor-model.statistics.read",
+        "cubism.editor-model.target-version.read",
+        "cubism.editor-model.target-version.write",
+        "cubism.editor-model.texture-pixels.read",
         "cubism.editor-model.texture.read",
+        "cubism.editor-model.texture.register-bind",
         "cubism.editor-model.texture.write",
         "cubism.editor-model.undo.revert",
         "cubism.editor-model.warp-deformer.parameter-bindings.write",
@@ -1072,29 +1092,14 @@
         "cubism.editor-model.write",
         "cubism.integration.edit-api-bridge.dispatch",
         "cubism.integration.external-app-settings.edit-toggle",
-        "cubism.editor-model.part-inspector.id-write",
-        "cubism.editor-model.part-opacity.read",
-        "cubism.editor-history.semantic-read",
+        "cubism.mesh-tool.session",
+        "cubism.modeling-tool.selection-brush",
         "cubism.texture-atlas.auto-layout-hook",
         "cubism.texture-atlas.data-model-hook",
         "cubism.texture-atlas.dialog-injection",
         "cubism.texture-atlas.layout.write",
         "cubism.texture-atlas.native-layout-invocation",
-        "ui.object-context-menu.contribute",
-        "cubism.editor-model.psd.raw-image.export",
-        "cubism.editor-model.psd.raw-image.replace",
-        "cubism.mesh-tool.session",
-        "cubism.modeling-tool.selection-brush",
-        "cubism.editor-model.art-mesh.evaluated-read",
-        "cubism.editor-model.art-mesh.morph-authoring",
-        "cubism.editor-model.art-mesh.parameter-interpolation.write",
-        "cubism.editor-model.moc-export.read",
-        "cubism.editor-model.render.read",
-        "cubism.editor-model.source-triangulation.read",
-        "cubism.editor-model.texture.register-bind",
-        "cubism.editor-model.texture-pixels.read",
-        "cubism.editor-model.target-version.read",
-        "cubism.editor-model.target-version.write"
+        "ui.object-context-menu.contribute"
       ]
     },
     {
@@ -1117,6 +1122,7 @@
         "cubism.editor-model.art-mesh.parameter-bindings.write",
         "cubism.editor-model.art-mesh.parameter-interpolation.write",
         "cubism.editor-model.art-mesh.write",
+        "cubism.editor-model.art-path-inspector.write",
         "cubism.editor-model.auto-yure.read",
         "cubism.editor-model.clip-mask.write",
         "cubism.editor-model.default-keyform-lock.read",
@@ -1203,6 +1209,8 @@
         "cubism.editor-model.selection.read",
         "cubism.editor-model.source-triangulation.read",
         "cubism.editor-model.statistics.read",
+        "cubism.editor-model.target-version.read",
+        "cubism.editor-model.target-version.write",
         "cubism.editor-model.texture-pixels.read",
         "cubism.editor-model.texture.read",
         "cubism.editor-model.texture.register-bind",
@@ -1221,9 +1229,7 @@
         "cubism.texture-atlas.dialog-injection",
         "cubism.texture-atlas.layout.write",
         "cubism.texture-atlas.native-layout-invocation",
-        "ui.object-context-menu.contribute",
-        "cubism.editor-model.target-version.read",
-        "cubism.editor-model.target-version.write"
+        "ui.object-context-menu.contribute"
       ]
     },
     {
@@ -1246,6 +1252,7 @@
         "cubism.editor-model.art-mesh.parameter-bindings.write",
         "cubism.editor-model.art-mesh.parameter-interpolation.write",
         "cubism.editor-model.art-mesh.write",
+        "cubism.editor-model.art-path-inspector.write",
         "cubism.editor-model.auto-yure.read",
         "cubism.editor-model.clip-mask.write",
         "cubism.editor-model.default-keyform-lock.read",
@@ -1331,6 +1338,9 @@
         "cubism.editor-model.selection.read",
         "cubism.editor-model.source-triangulation.read",
         "cubism.editor-model.statistics.read",
+        "cubism.editor-model.target-version.read",
+        "cubism.editor-model.target-version.write",
+        "cubism.editor-model.texture-pixels.read",
         "cubism.editor-model.texture.read",
         "cubism.editor-model.texture.register-bind",
         "cubism.editor-model.texture.write",
@@ -1348,10 +1358,7 @@
         "cubism.texture-atlas.dialog-injection",
         "cubism.texture-atlas.layout.write",
         "cubism.texture-atlas.native-layout-invocation",
-        "ui.object-context-menu.contribute",
-        "cubism.editor-model.texture-pixels.read",
-        "cubism.editor-model.target-version.read",
-        "cubism.editor-model.target-version.write"
+        "ui.object-context-menu.contribute"
       ]
     },
     {
@@ -1715,6 +1722,9 @@
         ],
         "cubism.editor-model.moc-export.read": [
           "structure"
+        ],
+        "cubism.editor-model.art-path-inspector.write": [
+          "declaredGeneration"
         ]
       }
     },
@@ -2072,6 +2082,9 @@
         ],
         "cubism.editor-model.moc-export.read": [
           "structure"
+        ],
+        "cubism.editor-model.art-path-inspector.write": [
+          "declaredGeneration"
         ]
       }
     },
@@ -2439,6 +2452,9 @@
         ],
         "cubism.editor-model.moc-export.read": [
           "structure"
+        ],
+        "cubism.editor-model.art-path-inspector.write": [
+          "declaredGeneration"
         ]
       }
     },
@@ -2806,6 +2822,9 @@
         ],
         "cubism.editor-model.moc-export.read": [
           "structure"
+        ],
+        "cubism.editor-model.art-path-inspector.write": [
+          "declaredGeneration"
         ]
       }
     },
@@ -3178,6 +3197,9 @@
           "structure"
         ],
         "cubism.editor-model.target-version.write": [
+          "declaredGeneration"
+        ],
+        "cubism.editor-model.art-path-inspector.write": [
           "declaredGeneration"
         ]
       }
@@ -3555,6 +3577,9 @@
         ],
         "cubism.editor-model.target-version.write": [
           "declaredGeneration"
+        ],
+        "cubism.editor-model.art-path-inspector.write": [
+          "declaredGeneration"
         ]
       }
     },
@@ -3927,6 +3952,9 @@
           "structure"
         ],
         "cubism.editor-model.target-version.write": [
+          "declaredGeneration"
+        ],
+        "cubism.editor-model.art-path-inspector.write": [
           "declaredGeneration"
         ]
       }
@@ -53217,6 +53245,424 @@
           "id": "cubism.mapping.v5_3_02.editor_model.method.part_source_set_color_composition"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.model-source.all-art-paths",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/CModelSource",
+        "memberName": "getAllArtPaths",
+        "descriptor": "()Ljava/util/List;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.1.00-",
+      "mappingId": [
+        {
+          "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.model_source_all_art_paths"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.model_source_all_art_paths"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.model_source_all_art_paths"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.art-path-source.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/CArtPathSource",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.1.00-",
+      "mappingId": [
+        {
+          "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.class.art_path_source_class"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.class.art_path_source_class"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.class.art_path_source_class"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.art-path-source.brush-guid",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/CArtPathSource",
+        "memberName": "getBrushGuid",
+        "descriptor": "()Lcom/live2d/type/CArtPathBrushGuid;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.1.00-",
+      "mappingId": [
+        {
+          "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.art_path_source_brush_guid"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.art_path_source_brush_guid"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.art_path_source_brush_guid"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.art-path-source.line-algorithm",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/CArtPathSource",
+        "memberName": "getLineAlgorithm",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/drawable/artPath/LineAlgorithm;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.1.00-",
+      "mappingId": [
+        {
+          "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.art_path_source_line_algorithm"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.art_path_source_line_algorithm"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.art_path_source_line_algorithm"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.art-path-source.default-key-form",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/CArtPathSource",
+        "memberName": "getDefaultKeyForm",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/drawable/artPath/CArtPathForm;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.1.00-",
+      "mappingId": [
+        {
+          "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.art_path_source_default_key_form"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.art_path_source_default_key_form"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.art_path_source_default_key_form"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.art-path-source.create-undo-for-basic-settings",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/CArtPathSource",
+        "memberName": "createUndoable_forBasicSettings",
+        "descriptor": "(Ljava/lang/String;)Lcom/live2d/undo/ACUndoable;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.1.00-",
+      "mappingId": [
+        {
+          "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.art_path_source_create_undo_for_basic_settings"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.art_path_source_create_undo_for_basic_settings"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.art_path_source_create_undo_for_basic_settings"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.art-path.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/CArtPath",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.1.00-",
+      "mappingId": [
+        {
+          "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.class.art_path_class"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.class.art_path_class"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.class.art_path_class"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.art-path.current-keyform",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/CArtPath",
+        "memberName": "getCurrentKeyform",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/drawable/artPath/CArtPathForm;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.1.00-",
+      "mappingId": [
+        {
+          "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.art_path_current_keyform"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.art_path_current_keyform"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.art_path_current_keyform"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.art-path-form.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/CArtPathForm",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.1.00-",
+      "mappingId": [
+        {
+          "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.class.art_path_form_class"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.class.art_path_form_class"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.class.art_path_form_class"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.art-path-form.positions",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/CArtPathForm",
+        "memberName": "getPositions",
+        "descriptor": "()Lcom/live2d/type/CArrayList;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.1.00-",
+      "mappingId": [
+        {
+          "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.art_path_form_positions"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.art_path_form_positions"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.art_path_form_positions"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.art-path-point.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/CArtPathPoint",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.1.00-",
+      "mappingId": [
+        {
+          "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.class.art_path_point_class"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.class.art_path_point_class"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.class.art_path_point_class"
+        }
+      ]
     }
   ],
   "selectorOrder": [
@@ -58958,7 +59404,18 @@
         1329,
         1330,
         1331,
-        1332
+        1332,
+        1336,
+        1337,
+        1338,
+        1339,
+        1340,
+        1341,
+        1342,
+        1343,
+        1344,
+        1345,
+        1346
       ]
     },
     {
@@ -60138,7 +60595,18 @@
         1329,
         1330,
         1331,
-        1332
+        1332,
+        1336,
+        1337,
+        1338,
+        1339,
+        1340,
+        1341,
+        1342,
+        1343,
+        1344,
+        1345,
+        1346
       ]
     },
     {
@@ -61323,7 +61791,18 @@
         1329,
         1330,
         1331,
-        1332
+        1332,
+        1336,
+        1337,
+        1338,
+        1339,
+        1340,
+        1341,
+        1342,
+        1343,
+        1344,
+        1345,
+        1346
       ]
     },
     {
@@ -62508,7 +62987,18 @@
         1329,
         1330,
         1331,
-        1332
+        1332,
+        1336,
+        1337,
+        1338,
+        1339,
+        1340,
+        1341,
+        1342,
+        1343,
+        1344,
+        1345,
+        1346
       ]
     },
     {
@@ -63720,7 +64210,18 @@
         1332,
         1333,
         1334,
-        1335
+        1335,
+        1336,
+        1337,
+        1338,
+        1339,
+        1340,
+        1341,
+        1342,
+        1343,
+        1344,
+        1345,
+        1346
       ]
     },
     {
@@ -64941,7 +65442,18 @@
         1332,
         1333,
         1334,
-        1335
+        1335,
+        1336,
+        1337,
+        1338,
+        1339,
+        1340,
+        1341,
+        1342,
+        1343,
+        1344,
+        1345,
+        1346
       ]
     },
     {
@@ -66162,7 +66674,18 @@
         1332,
         1333,
         1334,
-        1335
+        1335,
+        1336,
+        1337,
+        1338,
+        1339,
+        1340,
+        1341,
+        1342,
+        1343,
+        1344,
+        1345,
+        1346
       ]
     },
     {
@@ -67383,7 +67906,18 @@
         1332,
         1333,
         1334,
-        1335
+        1335,
+        1336,
+        1337,
+        1338,
+        1339,
+        1340,
+        1341,
+        1342,
+        1343,
+        1344,
+        1345,
+        1346
       ]
     },
     {
@@ -68607,7 +69141,18 @@
         1332,
         1333,
         1334,
-        1335
+        1335,
+        1336,
+        1337,
+        1338,
+        1339,
+        1340,
+        1341,
+        1342,
+        1343,
+        1344,
+        1345,
+        1346
       ]
     }
   ],

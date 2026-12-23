@@ -67,7 +67,9 @@ final class McpSdkCoverageGuardTest {
             dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutService.class,
             dev.turboism.sdk.cubism.model.ParameterGroup.class,
             dev.turboism.sdk.cubism.model.ParameterGroups.class,
-            dev.turboism.sdk.cubism.model.Drawables.class);
+            dev.turboism.sdk.cubism.model.Drawables.class,
+            dev.turboism.sdk.cubism.model.ArtPath.class,
+            dev.turboism.sdk.cubism.model.ArtPaths.class);
 
     @Test
     void ledgerClassifiesEveryTrackedPublicSdkMethodExactlyOnce() throws Exception {
@@ -115,9 +117,13 @@ final class McpSdkCoverageGuardTest {
                 assertEquals("UNDOABLE_WRITE", effect);
                 assertTrue(transactionEligible);
                 assertTrue(Set.of("RUNTIME_VERIFIED", "EXACT_HOST_VERIFIED").contains(undoVerification));
-                assertEquals(McpGlueDomain.GLUES_WRITE, row.get("endpoint"));
-                assertTrue(Set.of("set_name", "set_id", "set_intensity", "set_drawable_a", "set_drawable_b")
-                        .contains(row.get("operation")));
+                if (McpGlueDomain.GLUES_WRITE.equals(row.get("endpoint"))) {
+                    assertTrue(Set.of("set_name", "set_id", "set_intensity", "set_drawable_a", "set_drawable_b")
+                            .contains(row.get("operation")));
+                } else {
+                    assertEquals(McpArtPathDomain.ART_PATHS_WRITE, row.get("endpoint"));
+                    assertTrue(Set.of("rename", "set_id", "edit", "delete").contains(row.get("operation")));
+                }
             }
             if ("MCP_WRITE_STANDALONE_UNDO".equals(classification)) {
                 assertEquals("UNDOABLE_WRITE", effect);

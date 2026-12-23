@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.turboism.sdk.cubism.edit.DeformerOps;
 import dev.turboism.sdk.cubism.edit.EditAlphaBlend;
 import dev.turboism.sdk.cubism.edit.EditArtMeshData;
+import dev.turboism.sdk.cubism.edit.EditArtPathData;
 import dev.turboism.sdk.cubism.edit.EditColorBlend;
 import dev.turboism.sdk.cubism.edit.EditGlueData;
 import dev.turboism.sdk.cubism.edit.EditLabelColor;
@@ -287,7 +288,7 @@ final class SessionOpsContractTest {
         final ModelObjectReference artPath = new ModelObjectReference(ModelObjectKind.ART_MESH, "path1");
 
         // The kind check inside requireObjectSource refuses a mismatched reference before
-        // the operation can touch a member — art paths are never deletable nor readable.
+        // the operation can touch a member.
         assertThrows(
                 IllegalArgumentException.class,
                 () -> {
@@ -302,7 +303,58 @@ final class SessionOpsContractTest {
                 operation);
         assertFalse(
                 fixture.access.called("cubism.editor-model.model-handler.remove-objects"),
-                "an art path reference must never reach a host removal member");
+                "a mismatched art path reference must never reach a host removal member");
+    }
+
+    @Test
+    void artPathGetObjectReturnsTypedEditArtPathData() throws EditSessionException {
+        final Fixture fixture = new Fixture();
+        fixture.access.objects.add(fixture.artPath);
+        final EditSession session = fixture.open();
+        final ModelObjectReference ref = new ModelObjectReference(ModelObjectKind.ART_PATH, "path1");
+
+        final EditObjectSnapshot snapshot = session.partObjects().object(new PartObjectOps.GetObject(ref, List.of()));
+
+        assertEquals(EditObjectKind.ART_PATH, snapshot.data().kind());
+        final EditArtPathData data = (EditArtPathData) snapshot.data();
+        assertEquals("ArtPathName", data.name());
+        assertEquals(Optional.of(new PartId("sub-part")), data.parentId());
+        assertEquals(Optional.of(new DeformerId("warp1")), data.parentDeformerId());
+        assertEquals(0.75, data.opacity(), 1e-6);
+        assertEquals(420, data.drawOrder());
+        assertEquals(Optional.of("brush-guid-1"), data.brushGuid());
+        assertEquals(Optional.of("CUBIC_BEZIER"), data.curveType());
+        assertEquals(3, data.controlPointCount());
+    }
+
+    @Test
+    void artPathDeleteObjectRemovesWithUndoAndRefresh() throws EditSessionException {
+        final Fixture fixture = new Fixture();
+        fixture.access.objects.add(fixture.artPath);
+        final EditSession session = fixture.open();
+        final ModelObjectReference ref = new ModelObjectReference(ModelObjectKind.ART_PATH, "path1");
+
+        assertTrue(session.partObjects().deleteObject(new PartObjectOps.DeleteObject(ref)));
+
+        final List<FakeOpsAccess.Call> removed =
+                fixture.access.callsOf("cubism.editor-model.model-handler.remove-objects");
+        assertEquals(1, removed.size());
+        assertEquals(List.of(fixture.artPath), removed.get(0).arguments().get(0));
+        assertTrue(fixture.access.called("cubism.editor-model.undo.add"));
+        assertRefreshRan(fixture.access);
+    }
+
+    @Test
+    void artPathGetObjectFailsClosedWhenArtPathAliasesAreUnverified() throws EditSessionException {
+        final Fixture fixture = new Fixture();
+        fixture.access.objects.add(fixture.artPath);
+        fixture.access.deniedAliases.add("cubism.editor-model.art-path-form.positions");
+        final EditSession session = fixture.open();
+        final ModelObjectReference ref = new ModelObjectReference(ModelObjectKind.ART_PATH, "path1");
+
+        assertThrows(
+                EditUnavailableException.class,
+                () -> session.partObjects().object(new PartObjectOps.GetObject(ref, List.of())));
     }
 
     @Test

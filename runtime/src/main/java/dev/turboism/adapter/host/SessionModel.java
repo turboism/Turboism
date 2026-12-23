@@ -369,6 +369,11 @@ final class SessionModel implements CubismModel {
     }
 
     @Override
+    public dev.turboism.sdk.cubism.model.ArtPaths artPaths() {
+        return new SessionArtPaths(host, generation, host.current(generation, CubismModel::artPaths, delegate));
+    }
+
+    @Override
     public void update() {
         host.guardedVoid(generation, delegate::update);
     }

@@ -2,7 +2,9 @@ package dev.turboism.adapter.cubism.model;
 
 import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
+import dev.turboism.sdk.cubism.id.ArtPathId;
 import dev.turboism.sdk.cubism.id.DeformerId;
+import dev.turboism.sdk.cubism.model.ArtPath;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.CubismModelAccess;
 import dev.turboism.sdk.cubism.model.Deformer;
@@ -82,6 +84,8 @@ public final class RuntimeModelObjectService implements ModelObjectService {
                             .find(new DeformerId(checkedTarget.id()))
                             .setName(checkedName);
                 case GLUE -> model.glues().find(new GlueId(checkedTarget.id())).setName(checkedName);
+                case ART_PATH ->
+                    model.artPaths().find(new ArtPathId(checkedTarget.id())).setName(checkedName);
             }
             return describe(model, checkedTarget);
         });
@@ -140,6 +144,10 @@ public final class RuntimeModelObjectService implements ModelObjectService {
                     final Glue glue = model.glues().find(new GlueId(checkedTarget.id()));
                     model.glues().remove(glue);
                 }
+                case ART_PATH -> {
+                    final ArtPath artPath = model.artPaths().find(new ArtPathId(checkedTarget.id()));
+                    model.artPaths().remove(artPath);
+                }
             }
             return null;
         });
@@ -159,6 +167,9 @@ public final class RuntimeModelObjectService implements ModelObjectService {
         }
         if (parent.kind() == ModelObjectKind.GLUE) {
             throw new IllegalArgumentException("a Glue cannot be used as a parent");
+        }
+        if (parent.kind() == ModelObjectKind.ART_PATH) {
+            throw new IllegalArgumentException("an ArtPath cannot be used as a parent");
         }
         if (target.kind() == ModelObjectKind.GLUE) {
             throw new IllegalArgumentException("a Glue cannot be reparented");
@@ -195,6 +206,14 @@ public final class RuntimeModelObjectService implements ModelObjectService {
                 }
             }
             case GLUE -> throw new IllegalArgumentException("a Glue cannot be reparented");
+            case ART_PATH -> {
+                final ArtPath artPath = model.artPaths().find(new ArtPathId(target.id()));
+                if (resolvedParent.deformer() != null) {
+                    artPath.setParent(resolvedParent.deformer(), index);
+                } else {
+                    artPath.setParent(resolvedParent.part(), index);
+                }
+            }
         }
         return describe(model, target);
     }
@@ -272,6 +291,11 @@ public final class RuntimeModelObjectService implements ModelObjectService {
                 .all()
                 .forEach(deformer -> result.add(describe(deformerKinds, ModelObjectKind.ROTATION_DEFORMER, deformer)));
         model.glues().all().forEach(glue -> result.add(describe(glue)));
+        try {
+            model.artPaths().all().forEach(artPath -> result.add(describe(deformerKinds, artPath)));
+        } catch (UnsupportedOperationException ignored) {
+            // Core-only models and pre-5.1 Editor sessions do not expose ArtPaths.
+        }
         result.sort(Comparator.comparing((ModelObjectDescriptor value) ->
                         value.reference().kind().ordinal())
                 .thenComparing(value -> value.reference().id()));
@@ -299,12 +323,22 @@ public final class RuntimeModelObjectService implements ModelObjectService {
                         deformerKinds,
                         ModelObjectKind.ROTATION_DEFORMER,
                         model.rotationDeformers().find(new DeformerId(reference.id())));
+            case ART_PATH -> describe(deformerKinds, model.artPaths().find(new ArtPathId(reference.id())));
         };
     }
 
     private static ModelObjectDescriptor describe(final Glue glue) {
         return new ModelObjectDescriptor(
                 new ModelObjectReference(ModelObjectKind.GLUE, glue.id().value()), glue.name(), Optional.empty());
+    }
+
+    private static ModelObjectDescriptor describe(
+            final Map<DeformerId, ModelObjectKind> deformerKinds, final ArtPath artPath) {
+        final Optional<ModelObjectReference> parent = artPath.parentDeformerId()
+                .map(id -> deformerReference(deformerKinds, id))
+                .or(() -> artPath.parentPartId().map(id -> new ModelObjectReference(ModelObjectKind.PART, id.value())));
+        return new ModelObjectDescriptor(
+                new ModelObjectReference(ModelObjectKind.ART_PATH, artPath.id().value()), artPath.name(), parent);
     }
 
     private static ModelObjectDescriptor describe(final Part part) {
@@ -371,7 +405,7 @@ public final class RuntimeModelObjectService implements ModelObjectService {
         }
         final Deformer deformer =
                 switch (reference.kind()) {
-                    case PART, ART_MESH, GLUE ->
+                    case PART, ART_MESH, GLUE, ART_PATH ->
                         throw new IllegalArgumentException(
                                 "The requested object kind cannot be a parent: " + reference.kind());
                     case WARP_DEFORMER -> model.warpDeformers().find(new DeformerId(reference.id()));

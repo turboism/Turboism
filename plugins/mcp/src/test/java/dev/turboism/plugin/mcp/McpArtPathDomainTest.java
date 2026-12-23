@@ -1,0 +1,519 @@
+package dev.turboism.plugin.mcp;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.turboism.sdk.cubism.CubismFacade;
+import dev.turboism.sdk.cubism.CubismRuntimeSnapshot;
+import dev.turboism.sdk.cubism.DocumentSnapshot;
+import dev.turboism.sdk.cubism.ModelSnapshot;
+import dev.turboism.sdk.cubism.ProjectSnapshot;
+import dev.turboism.sdk.cubism.history.CubismHistory;
+import dev.turboism.sdk.cubism.history.HistoryEntry;
+import dev.turboism.sdk.cubism.history.HistoryMoveResult;
+import dev.turboism.sdk.cubism.history.HistorySnapshot;
+import dev.turboism.sdk.cubism.id.ArtPathId;
+import dev.turboism.sdk.cubism.id.DeformerId;
+import dev.turboism.sdk.cubism.model.ArtPath;
+import dev.turboism.sdk.cubism.model.ArtPaths;
+import dev.turboism.sdk.cubism.model.CubismModelAccess;
+import dev.turboism.sdk.cubism.model.Deformer;
+import dev.turboism.sdk.cubism.model.Part;
+import dev.turboism.sdk.cubism.model.PartId;
+import dev.turboism.sdk.ui.UiScheduler;
+import dev.turboism.test.ui.FakeDirectUiScheduler;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.NoSuchElementException;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+
+final class McpArtPathDomainTest {
+
+    @Test
+    void listAndGetProjectArtPathFieldsAndStateToken() {
+        final FakeArtPath hairLine = new FakeArtPath(
+                "ArtPathHair", "Hair Line", 0, "PartHair", "WarpHead", true, false, 0.85F, 500, "brush-1", "CUBIC", 4);
+        final FakeFacade facade = new FakeFacade(List.of(hairLine), "5.3.05");
+        final McpArtPathDomain domain = new McpArtPathDomain(facade, new McpExecutionBridge(immediateScheduler()));
+
+        final Map<String, Object> listOutput =
+                output(domain.tools().call(McpArtPathDomain.ART_PATHS_READ, Map.of("operation", "list")));
+
+        assertTrue((Boolean) listOutput.get("ok"));
+        assertEquals("list", listOutput.get("operation"));
+        assertEquals("AVAILABLE", listOutput.get("availability"));
+        assertEquals("5.3.05", object(listOutput.get("provider")).get("activeVersion"));
+        final Map<String, Object> result = object(listOutput.get("result"));
+        assertEquals(1, result.get("total"));
+        final Map<String, Object> projected = object(array(result.get("items")).get(0));
+        assertEquals("ArtPathHair", projected.get("id"));
+        assertEquals("Hair Line", projected.get("name"));
+        assertEquals("PartHair", projected.get("parentPartId"));
+        assertEquals("WarpHead", projected.get("parentDeformerId"));
+        assertEquals(0.85F, ((Number) projected.get("opacity")).floatValue());
+        assertEquals(500, projected.get("drawOrder"));
+        assertEquals("brush-1", projected.get("brushGuid"));
+        assertEquals("CUBIC", projected.get("curveType"));
+        assertEquals(4, projected.get("controlPointCount"));
+
+        final Map<String, Object> getOutput = output(
+                domain.tools().call(McpArtPathDomain.ART_PATHS_READ, Map.of("operation", "get", "id", "ArtPathHair")));
+        assertTrue((Boolean) getOutput.get("ok"));
+        assertEquals("ArtPathHair", object(getOutput.get("result")).get("id"));
+    }
+
+    @Test
+    void renameSetIdEditAndDeleteWorkWithFreshStateToken() {
+        final FakeArtPath hairLine = new FakeArtPath(
+                "ArtPathHair", "Hair Line", 0, "PartHair", "WarpHead", true, false, 0.85F, 500, "brush-1", "CUBIC", 4);
+        final FakeFacade facade = new FakeFacade(List.of(hairLine), "5.2.03");
+        final McpArtPathDomain domain = new McpArtPathDomain(facade, new McpExecutionBridge(immediateScheduler()));
+        final McpToolCatalog tools = domain.tools();
+
+        Map<String, Object> stateToken = currentStateToken(tools);
+        final Map<String, Object> renameOutput = output(tools.call(
+                McpArtPathDomain.ART_PATHS_WRITE,
+                Map.of(
+                        "operation", "rename",
+                        "id", "ArtPathHair",
+                        "name", "Front Hair Line",
+                        "expectedState", stateToken)));
+        assertTrue((Boolean) renameOutput.get("ok"));
+        assertEquals("APPLIED", renameOutput.get("outcome"));
+        assertEquals(
+                "Front Hair Line",
+                object(object(renameOutput.get("result")).get("readback")).get("name"));
+
+        stateToken = currentStateToken(tools);
+        final Map<String, Object> editOutput = output(tools.call(
+                McpArtPathDomain.ART_PATHS_WRITE,
+                Map.of(
+                        "operation",
+                        "edit",
+                        "id",
+                        "ArtPathHair",
+                        "opacity",
+                        0.5,
+                        "drawOrder",
+                        650,
+                        "visible",
+                        false,
+                        "locked",
+                        true,
+                        "parent",
+                        Map.of("kind", "part", "id", "PartBody"),
+                        "expectedState",
+                        stateToken)));
+        assertTrue((Boolean) editOutput.get("ok"));
+        final Map<String, Object> editReadback =
+                object(object(editOutput.get("result")).get("readback"));
+        assertEquals(0.5F, ((Number) editReadback.get("opacity")).floatValue());
+        assertEquals(650, editReadback.get("drawOrder"));
+        assertEquals(false, editReadback.get("visible"));
+        assertEquals(true, editReadback.get("locked"));
+        assertEquals("PartBody", editReadback.get("parentPartId"));
+
+        stateToken = currentStateToken(tools);
+        final Map<String, Object> setIdOutput = output(tools.call(
+                McpArtPathDomain.ART_PATHS_WRITE,
+                Map.of(
+                        "operation", "set_id",
+                        "id", "ArtPathHair",
+                        "newId", "ArtPathHair2",
+                        "expectedState", stateToken)));
+        assertTrue((Boolean) setIdOutput.get("ok"));
+        assertEquals(
+                "ArtPathHair2",
+                object(object(setIdOutput.get("result")).get("readback")).get("id"));
+
+        stateToken = currentStateToken(tools);
+        final Map<String, Object> deleteOutput = output(tools.call(
+                McpArtPathDomain.ART_PATHS_WRITE,
+                Map.of("operation", "delete", "id", "ArtPathHair2", "expectedState", stateToken)));
+        assertTrue((Boolean) deleteOutput.get("ok"));
+        assertEquals("APPLIED", deleteOutput.get("outcome"));
+        assertNull(object(deleteOutput.get("result")).get("readback"));
+    }
+
+    @Test
+    void pre51ProviderVersionFailsClosed() {
+        final FakeFacade facade = new FakeFacade(List.of(), "5.0.06");
+        final McpArtPathDomain domain = new McpArtPathDomain(facade, new McpExecutionBridge(immediateScheduler()));
+
+        final Map<String, Object> output =
+                output(domain.tools().call(McpArtPathDomain.ART_PATHS_READ, Map.of("operation", "list")));
+
+        assertFalse((Boolean) output.get("ok"));
+        assertEquals("NO_VERIFIED_PROVIDER", object(output.get("error")).get("code"));
+    }
+
+    @Test
+    void staleStateTokenIsRejectedBeforeMutation() {
+        final FakeArtPath hairLine =
+                new FakeArtPath("ArtPathHair", "Hair Line", 0, "PartHair", null, true, false, 1.0F, 500, null, null, 2);
+        final FakeFacade facade = new FakeFacade(List.of(hairLine), "5.3.05");
+        final McpArtPathDomain domain = new McpArtPathDomain(facade, new McpExecutionBridge(immediateScheduler()));
+        final McpToolCatalog tools = domain.tools();
+
+        final Map<String, Object> staleState = Map.of(
+                "documentId", "document-1",
+                "modelId", "model-1",
+                "historyGeneration", 7L,
+                "historyRevision", 999L,
+                "providerVersion", "5.3.05");
+
+        final Map<String, Object> output = output(tools.call(
+                McpArtPathDomain.ART_PATHS_WRITE,
+                Map.of("operation", "rename", "id", "ArtPathHair", "name", "New", "expectedState", staleState)));
+
+        assertFalse((Boolean) output.get("ok"));
+        assertEquals("REJECTED_STALE", output.get("outcome"));
+        assertEquals("Hair Line", hairLine.name());
+    }
+
+    private static Map<String, Object> currentStateToken(final McpToolCatalog tools) {
+        return object(output(tools.call(McpArtPathDomain.ART_PATHS_READ, Map.of("operation", "list")))
+                .get("stateToken"));
+    }
+
+    private static UiScheduler immediateScheduler() {
+        return FakeDirectUiScheduler.immediateWithUnsupportedLater();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> output(final Map<String, Object> envelope) {
+        return (Map<String, Object>) envelope.get("structuredContent");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> object(final Object value) {
+        return (Map<String, Object>) value;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Object> array(final Object value) {
+        return (List<Object>) value;
+    }
+
+    private static final class FakeFacade implements CubismFacade {
+        private final FakeArtPathModel model;
+        private final ModelSnapshot modelSnapshot =
+                new ModelSnapshot("model-1", "Model", List.of(), List.of(), List.of(), List.of());
+        private final DocumentSnapshot document =
+                new DocumentSnapshot("document-1", "Model", "model.cmo3", Optional.empty(), Optional.of(modelSnapshot));
+        private HistorySnapshot history =
+                new HistorySnapshot(HistorySnapshot.Availability.AVAILABLE, 7, 11, 0, List.of(), false, false);
+
+        private FakeFacade(final List<FakeArtPath> artPaths, final String providerVersion) {
+            this.model = new FakeArtPathModel(artPaths, providerVersion, this::appendHistoryEntry);
+            artPaths.forEach(artPath -> artPath.onMutate = this::appendHistoryEntry);
+        }
+
+        private void appendHistoryEntry(final String label) {
+            final List<HistoryEntry> entries = new ArrayList<>(history.entries());
+            entries.add(new HistoryEntry(entries.size(), label, true));
+            history = new HistorySnapshot(
+                    HistorySnapshot.Availability.AVAILABLE,
+                    history.generation(),
+                    history.revision() + 1,
+                    entries.size(),
+                    entries,
+                    true,
+                    false);
+        }
+
+        @Override
+        public CubismRuntimeSnapshot runtime() {
+            return null;
+        }
+
+        @Override
+        public Optional<ProjectSnapshot> activeProject() {
+            return Optional.empty();
+        }
+
+        @Override
+        public Optional<DocumentSnapshot> activeDocument() {
+            return Optional.of(document);
+        }
+
+        @Override
+        public Optional<ModelSnapshot> activeModel() {
+            return Optional.of(modelSnapshot);
+        }
+
+        @Override
+        public boolean isHostPresent() {
+            return true;
+        }
+
+        @Override
+        public CubismModelAccess model() {
+            return () -> model;
+        }
+
+        @Override
+        public CubismHistory history() {
+            return new CubismHistory() {
+                @Override
+                public HistorySnapshot snapshot() {
+                    return history;
+                }
+
+                @Override
+                public HistoryMoveResult moveTo(
+                        final long expectedGeneration, final long expectedRevision, final int position) {
+                    throw new UnsupportedOperationException();
+                }
+            };
+        }
+    }
+
+    private static final class FakeArtPathModel extends dev.turboism.test.fake.FakeModel {
+        private final List<FakeArtPath> values;
+        private final String providerVersion;
+        private final java.util.function.Consumer<String> onHistory;
+
+        private FakeArtPathModel(
+                final List<FakeArtPath> values,
+                final String providerVersion,
+                final java.util.function.Consumer<String> onHistory) {
+            this.values = new ArrayList<>(values);
+            this.providerVersion = providerVersion;
+            this.onHistory = onHistory;
+            parts.add(new FakePart(new PartId("PartHair")));
+            parts.add(new FakePart(new PartId("PartBody")));
+        }
+
+        private static final class FakePart implements Part {
+            private final PartId id;
+
+            private FakePart(final PartId id) {
+                this.id = id;
+            }
+
+            @Override
+            public PartId id() {
+                return id;
+            }
+
+            @Override
+            public float getOpacity() {
+                return 1.0F;
+            }
+
+            @Override
+            public void setOpacity(final float opacity) {}
+
+            @Override
+            public void setName(final String name) {}
+
+            @Override
+            public int parentIndex() {
+                return -1;
+            }
+        }
+
+        @Override
+        public ArtPaths artPaths() {
+            return new ArtPaths() {
+                @Override
+                public List<ArtPath> all() {
+                    return List.copyOf(values);
+                }
+
+                @Override
+                public ArtPath find(final ArtPathId id) {
+                    return values.stream()
+                            .filter(value -> value.id().equals(id))
+                            .findFirst()
+                            .orElseThrow(() -> new NoSuchElementException(id.value()));
+                }
+
+                @Override
+                public void remove(final ArtPath artPath) {
+                    if (values.remove(artPath)) {
+                        onHistory.accept("Delete ArtPath");
+                    }
+                }
+
+                @Override
+                public void remove(final ArtPathId id) {
+                    if (values.removeIf(value -> value.id().equals(id))) {
+                        onHistory.accept("Delete ArtPath");
+                    }
+                }
+
+                @Override
+                public Optional<String> providerVersion() {
+                    return Optional.ofNullable(providerVersion);
+                }
+            };
+        }
+    }
+
+    private static final class FakeArtPath implements ArtPath {
+        private ArtPathId id;
+        private String name;
+        private final int index;
+        private PartId parentPartId;
+        private DeformerId parentDeformerId;
+        private boolean visible;
+        private boolean locked;
+        private float opacity;
+        private int drawOrder;
+        private final String brushGuid;
+        private final String curveType;
+        private final int controlPointCount;
+        private java.util.function.Consumer<String> onMutate = label -> {};
+
+        private FakeArtPath(
+                final String id,
+                final String name,
+                final int index,
+                final String parentPartId,
+                final String parentDeformerId,
+                final boolean visible,
+                final boolean locked,
+                final float opacity,
+                final int drawOrder,
+                final String brushGuid,
+                final String curveType,
+                final int controlPointCount) {
+            this.id = new ArtPathId(id);
+            this.name = name;
+            this.index = index;
+            this.parentPartId = parentPartId == null ? null : new PartId(parentPartId);
+            this.parentDeformerId = parentDeformerId == null ? null : new DeformerId(parentDeformerId);
+            this.visible = visible;
+            this.locked = locked;
+            this.opacity = opacity;
+            this.drawOrder = drawOrder;
+            this.brushGuid = brushGuid;
+            this.curveType = curveType;
+            this.controlPointCount = controlPointCount;
+        }
+
+        @Override
+        public ArtPathId id() {
+            return id;
+        }
+
+        @Override
+        public String name() {
+            return name;
+        }
+
+        @Override
+        public int index() {
+            return index;
+        }
+
+        @Override
+        public Optional<PartId> parentPartId() {
+            return Optional.ofNullable(parentPartId);
+        }
+
+        @Override
+        public Optional<DeformerId> parentDeformerId() {
+            return Optional.ofNullable(parentDeformerId);
+        }
+
+        @Override
+        public boolean visible() {
+            return visible;
+        }
+
+        @Override
+        public boolean locked() {
+            return locked;
+        }
+
+        @Override
+        public boolean visibleInHierarchy() {
+            return visible;
+        }
+
+        @Override
+        public boolean lockedInHierarchy() {
+            return locked;
+        }
+
+        @Override
+        public float getOpacity() {
+            return opacity;
+        }
+
+        @Override
+        public int drawOrder() {
+            return drawOrder;
+        }
+
+        @Override
+        public Optional<String> brushGuid() {
+            return Optional.ofNullable(brushGuid);
+        }
+
+        @Override
+        public Optional<String> curveType() {
+            return Optional.ofNullable(curveType);
+        }
+
+        @Override
+        public int controlPointCount() {
+            return controlPointCount;
+        }
+
+        @Override
+        public void setName(final String name) {
+            this.name = name;
+            onMutate.accept("Rename ArtPath");
+        }
+
+        @Override
+        public void setId(final ArtPathId id) {
+            this.id = id;
+            onMutate.accept("Set ArtPath ID");
+        }
+
+        @Override
+        public void setVisible(final boolean visible) {
+            this.visible = visible;
+            onMutate.accept("Set ArtPath Visible");
+        }
+
+        @Override
+        public void setLocked(final boolean locked) {
+            this.locked = locked;
+            onMutate.accept("Set ArtPath Locked");
+        }
+
+        @Override
+        public void setOpacity(final float opacity) {
+            this.opacity = opacity;
+            onMutate.accept("Set ArtPath Opacity");
+        }
+
+        @Override
+        public void setDrawOrder(final int drawOrder) {
+            this.drawOrder = drawOrder;
+            onMutate.accept("Set ArtPath DrawOrder");
+        }
+
+        @Override
+        public void setParent(final Part parent, final int index) {
+            this.parentPartId = parent.id();
+            onMutate.accept("Reparent ArtPath");
+        }
+
+        @Override
+        public void setParent(final Deformer parent, final int index) {
+            this.parentDeformerId = parent.id();
+            onMutate.accept("Reparent ArtPath");
+        }
+    }
+}
