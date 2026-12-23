@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.mirror;
 
+import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.sdk.cubism.mirror.DuplicateMirroredRequest;
 import dev.turboism.sdk.cubism.mirror.DuplicateMirroredResult;
@@ -36,6 +37,7 @@ public final class MirrorRelationCoordinator implements AutoCloseable {
     private final Map<String, Map<String, OwnedRelation>> relationsByModel = new ConcurrentHashMap<>();
     private final Map<String, Long> lastConflictNotifyMs = new ConcurrentHashMap<>();
     private final AtomicReference<NativeBinding> nativeBinding = new AtomicReference<>();
+    private final AtomicReference<EditorAuthoringWriter> authoringWriter = new AtomicReference<>();
 
     private record OwnedRelation(
             String pluginId, MirrorRelationDefinition definition, MirrorRelationListener listener) {}
@@ -54,6 +56,24 @@ public final class MirrorRelationCoordinator implements AutoCloseable {
     /** Detaches the native host engine when the host session disconnects. */
     public void disconnectNative() {
         nativeBinding.set(null);
+    }
+
+    /**
+     * Binds the active Editor authoring writer so mirror mutations join active transaction envelopes.
+     *
+     * @param writer active authoring writer for the connected modeling document
+     */
+    public void bindAuthoringWriter(final EditorAuthoringWriter writer) {
+        authoringWriter.set(Objects.requireNonNull(writer, "writer"));
+    }
+
+    /** Detaches the active Editor authoring writer when the host session disconnects. */
+    public void disconnectAuthoringWriter() {
+        authoringWriter.set(null);
+    }
+
+    EditorAuthoringWriter authoringWriter() {
+        return authoringWriter.get();
     }
 
     /** Returns true when the native Cubism mirror engine is active. */

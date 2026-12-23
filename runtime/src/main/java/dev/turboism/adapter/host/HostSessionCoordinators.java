@@ -339,6 +339,7 @@ final class HostSessionCoordinators {
         dev.turboism.adapter.cubism.mesh.NativeMeshMirrorBridge.clearHostContext();
         recordDetachStep(timeline, mark, "meshMirror");
         mirrorRelations.disconnectNative();
+        mirrorRelations.disconnectAuthoringWriter();
         recordDetachStep(timeline, mark, "mirrorRelations");
         textureAtlasEditorUi.deactivate();
         recordDetachStep(timeline, mark, "textureAtlasUi");

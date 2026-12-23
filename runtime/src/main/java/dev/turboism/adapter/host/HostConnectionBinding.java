@@ -137,8 +137,10 @@ final class HostConnectionBinding {
             });
             dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.connectAuthoringRuntime(
                     editorAccess.physicsAuthoringRuntime());
+            coordinators.mirrorRelations().bindAuthoringWriter(editorAccess.authoringWriter());
         } else {
             dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.disconnectAuthoringRuntime();
+            coordinators.mirrorRelations().disconnectAuthoringWriter();
         }
     }
 

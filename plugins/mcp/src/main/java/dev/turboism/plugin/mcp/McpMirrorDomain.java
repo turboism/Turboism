@@ -89,17 +89,18 @@ final class McpMirrorDomain {
                         McpMirrorSchemas.warpDefinition(),
                         McpOperationEffect.UNDOABLE_WRITE,
                         McpExecutionAffinity.UI_THREAD,
-                        false,
+                        true,
                         McpVersionSupport.exact(
                                 "cubism.editor-model.objects.write",
                                 versions,
-                                List.of(McpVersionSupport.OperationSupport.available(
-                                        OP_WARP_MIRROR,
-                                        McpOperationEffect.UNDOABLE_WRITE,
-                                        false,
-                                        McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
-                                        versions,
-                                        "Mirrors one Warp Deformer keyform in one standalone native Undo entry."))),
+                                List.of(
+                                        McpVersionSupport.OperationSupport.available(
+                                                OP_WARP_MIRROR,
+                                                McpOperationEffect.UNDOABLE_WRITE,
+                                                true,
+                                                McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
+                                                versions,
+                                                "Mirrors one Warp Deformer keyform in one native Undo entry and joins active authoring transactions."))),
                         execution,
                         this::warp),
                 McpRegisteredTool.typed(
@@ -113,7 +114,7 @@ final class McpMirrorDomain {
                         McpMirrorSchemas.applyDefinition(),
                         McpOperationEffect.UNDOABLE_WRITE,
                         McpExecutionAffinity.UI_THREAD,
-                        false,
+                        true,
                         McpVersionSupport.exact(
                                 "cubism.editor-model.objects.write",
                                 versions,
@@ -121,17 +122,17 @@ final class McpMirrorDomain {
                                         McpVersionSupport.OperationSupport.available(
                                                 OP_DUPLICATE_MIRRORED,
                                                 McpOperationEffect.UNDOABLE_WRITE,
-                                                false,
+                                                true,
                                                 McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
                                                 versions,
-                                                "Duplicates one native object into a mirrored counterpart in one native Undo entry."),
+                                                "Duplicates one native object into a mirrored counterpart in one native Undo entry and joins active authoring transactions."),
                                         McpVersionSupport.OperationSupport.available(
                                                 OP_SYNC_NOW,
                                                 McpOperationEffect.UNDOABLE_WRITE,
-                                                false,
+                                                true,
                                                 McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
                                                 versions,
-                                                "Performs a one-shot mirror synchronization in one native Undo entry."))),
+                                                "Performs a one-shot mirror synchronization in one native Undo entry and joins active authoring transactions."))),
                         execution,
                         this::apply),
                 McpRegisteredTool.typed(

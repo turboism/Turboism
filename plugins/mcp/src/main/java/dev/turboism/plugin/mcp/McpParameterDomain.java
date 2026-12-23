@@ -144,7 +144,7 @@ final class McpParameterDomain {
                         updateDefinitionToolDefinition(),
                         McpOperationEffect.UNDOABLE_WRITE,
                         McpExecutionAffinity.UI_THREAD,
-                        false,
+                        true,
                         updateDefinitionVersionSupport(),
                         execution,
                         arguments -> toolEnvelope(updateDefinitionOnUi(arguments))),
@@ -1263,14 +1263,13 @@ final class McpParameterDomain {
         return McpVersionSupport.exact(
                 UPDATE_DEFINITION_CAPABILITY_ID,
                 SUPPORTED_VERSIONS,
-                List.of(
-                        McpVersionSupport.OperationSupport.available(
-                                "update_definition",
-                                McpOperationEffect.UNDOABLE_WRITE,
-                                false,
-                                McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
-                                SUPPORTED_VERSIONS,
-                                "Standalone undoable Parameter#updateDefinition write; rejected inside ambient authoring transactions.")));
+                List.of(McpVersionSupport.OperationSupport.available(
+                        "update_definition",
+                        McpOperationEffect.UNDOABLE_WRITE,
+                        true,
+                        McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
+                        SUPPORTED_VERSIONS,
+                        "Typed undoable Parameter#updateDefinition write eligible for turboism.transaction.execute.")));
     }
 
     private static McpVersionSupport bindingWriteVersionSupport() {

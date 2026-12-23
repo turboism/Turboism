@@ -143,6 +143,45 @@ class StaticGateTest(unittest.TestCase):
                 self.assertEqual(assisted, request.variant)
                 self.assertTrue(outcome.routed)
 
+    def test_plugin_smoke_and_dedicated_tasks_route_to_assisted_by_default(self):
+        environment = self._fixture_environment()
+        cases = (
+            ("atlas-folders:5305", "maxrects-assisted"),
+            ("atlas-folders:5305@dalsoo", "dalsoo-assisted"),
+            ("atlas-folders:5305@reopen", "reopen-assisted"),
+            ("deformer-rename:5305", "assisted"),
+            ("paste-in-place:5305", "assisted"),
+            ("mirror-relation:5305", "assisted"),
+            ("physics-editor:5305", "assisted"),
+            ("parameter-sync:5305", "assisted"),
+            ("parameter-lock:5305", "assisted"),
+            ("scene-palette-enhancer:5305", "assisted"),
+            ("modeling-guide:5305", "assisted"),
+            ("artmesh-mirror:5305", "assisted"),
+            ("command-palette:5305", "assisted"),
+            ("cubism-tab-filter:5305", "assisted"),
+            ("demo:5305", "assisted"),
+            ("frame-animation-import:5305", "assisted"),
+            ("geometric-mesh-layout:5305", "assisted"),
+            ("main-view-ime-lock:5305", "assisted"),
+            ("palette-flyout:5305", "assisted"),
+            ("palette-label-style:5305", "assisted"),
+            ("project-inspector:5305", "assisted"),
+            ("project-work-time:5305", "assisted"),
+            ("recent-project-board:5305", "assisted"),
+            ("texture-atlas-stats:5305", "assisted"),
+            ("warp-row-column-deform:5305", "assisted"),
+        )
+        for spec, expected_variant in cases:
+            with self.subTest(spec=spec):
+                request, outcome = self.evaluate(spec, environment)
+                self.assertEqual(expected_variant, request.variant)
+                self.assertTrue(outcome.routed)
+                cmd = scheduler.render_command(request, self.manifest)
+                self.assertIn("-Dturboism.validation.startupAssistance=true", cmd)
+                self.assertIn("-Dturboism.optimization.mesaGlThread=false", cmd)
+                self.assertIn("mesa_glthread=false", cmd)
+
     def test_no_startup_assistance_keeps_requested_variant(self):
         environment = self._fixture_environment()
         request, outcome = gates.evaluate(

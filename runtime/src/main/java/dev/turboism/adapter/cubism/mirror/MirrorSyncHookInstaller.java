@@ -41,7 +41,7 @@ public final class MirrorSyncHookInstaller implements AutoCloseable {
         this.hostLoader = Objects.requireNonNull(hostLoader, "hostLoader");
         this.coordinator = Objects.requireNonNull(coordinator, "coordinator");
         final CubismMirrorHostHandles handles = new CubismMirrorHostHandles(hostLoader);
-        this.operations = new NativeMirrorOperations(handles);
+        this.operations = new NativeMirrorOperations(handles, coordinator::authoringWriter);
         this.syncEngine = new NativeMirrorSyncEngine(coordinator, operations);
         this.bridge = new MirrorSyncBridge(syncEngine);
         this.transformer = new MirrorSyncTransformer(hostLoader);
