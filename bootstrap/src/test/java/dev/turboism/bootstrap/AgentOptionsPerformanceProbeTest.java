@@ -103,4 +103,17 @@ class AgentOptionsPerformanceProbeTest {
                 IllegalArgumentException.class,
                 () -> AgentOptions.parse("performanceProbeRunId=with space", Path.of("home")));
     }
+
+    @Test
+    void acceptsMemoryAndWorkflowsScenarios() {
+        final AgentOptions memory = AgentOptions.parse(
+                "performanceProbeInstall=true;performanceProbeCapture=true;performanceProbeScenario=memory",
+                Path.of("home"));
+        assertTrue(memory.performanceProbeScenario().equals("memory"));
+
+        final AgentOptions workflows = AgentOptions.parse(
+                "performanceProbeInstall=true;performanceProbeCapture=true;performanceProbeScenario=workflows",
+                Path.of("home"));
+        assertTrue(workflows.performanceProbeScenario().equals("workflows"));
+    }
 }

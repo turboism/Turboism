@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.performance;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
 
@@ -61,6 +62,13 @@ public final class PerformanceProbeTargets {
             new MetricSelector(PerformanceProbeMetric.ATLAS_REBUILD, "atlasRebuild"),
             new MetricSelector(PerformanceProbeMetric.TEXTURE_REDRAW, "textureRedraw"));
 
+    /** Core Cubism Editor workflow targets; absent selectors degrade safely per version. */
+    private static final List<MetricSelector> CORE_WORKFLOWS = List.of(
+            new MetricSelector(PerformanceProbeMetric.WORKFLOW_OPEN_MODEL, "workflowOpenModel"),
+            new MetricSelector(PerformanceProbeMetric.WORKFLOW_EXPORT_RUNTIME, "workflowExportRuntime"),
+            new MetricSelector(PerformanceProbeMetric.WORKFLOW_OPEN_TEXTURE_ATLAS, "workflowOpenTextureAtlas"),
+            new MetricSelector(PerformanceProbeMetric.WORKFLOW_ANIMATION_BAKING, "workflowAnimationBaking"));
+
     private PerformanceProbeTargets() {}
 
     /**
@@ -74,6 +82,25 @@ public final class PerformanceProbeTargets {
      */
     public static List<PerformanceProbeMethodTransformer.Target> targetsFor(
             final String cubismVersion, final boolean includeImageDiagnostics) {
+        return targetsFor(cubismVersion, includeImageDiagnostics, false);
+    }
+
+    /**
+     * Resolves the timing targets one reviewed generation declares, optionally including image
+     * diagnostics and/or core workflow latency hooks.
+     *
+     * <p>Core workflow selectors degrade safely: any workflow hook absent from the version's table
+     * row is omitted rather than failing target resolution.</p>
+     *
+     * @param cubismVersion declared reviewed Cubism Editor version
+     * @param includeImageDiagnostics whether the caller also wants the image-pipeline diagnostics
+     * @param includeCoreWorkflows whether the caller also wants core workflow latency targets
+     * @return the exact selectors that generation declares, in metric order
+     * @throws IllegalStateException when the table declares an unknown kernel, or the generation
+     *     does not declare a required kernel or image-diagnostic selector
+     */
+    public static List<PerformanceProbeMethodTransformer.Target> targetsFor(
+            final String cubismVersion, final boolean includeImageDiagnostics, final boolean includeCoreWorkflows) {
         Objects.requireNonNull(cubismVersion, "cubismVersion");
         final List<MetricSelector> selectors = new ArrayList<>(kernelSelectors(cubismVersion));
         if (includeImageDiagnostics) {
@@ -82,6 +109,57 @@ public final class PerformanceProbeTargets {
         final List<PerformanceProbeMethodTransformer.Target> targets = new ArrayList<>(selectors.size());
         for (final MetricSelector selector : selectors) {
             targets.add(selector.target(id -> TargetClassTable.value(TABLE, cubismVersion, id)));
+        }
+        if (includeCoreWorkflows) {
+            targets.addAll(coreWorkflowTargets(cubismVersion));
+        }
+        return List.copyOf(targets);
+    }
+
+    /**
+     * Resolves all available core workflow latency targets for a Cubism Editor version.
+     *
+     * <p>Degrades safely across Cubism Editor versions: if the version is unreviewed or omits one
+     * or more workflow selectors, only the available selectors are returned (or an empty list).</p>
+     *
+     * @param cubismVersion Cubism Editor version string
+     * @return available core workflow instrumentation targets, in metric order
+     */
+    public static List<PerformanceProbeMethodTransformer.Target> coreWorkflowTargets(final String cubismVersion) {
+        Objects.requireNonNull(cubismVersion, "cubismVersion");
+        final Map<String, String> values;
+        try {
+            values = TargetClassTable.values(TABLE, cubismVersion);
+        } catch (IllegalStateException absentVersion) {
+            return List.of();
+        }
+        return coreWorkflowTargetsFrom(values);
+    }
+
+    /**
+     * Resolves core workflow targets from a raw table value map, skipping any incomplete selector.
+     *
+     * @param values per-version table values
+     * @return available core workflow targets in metric order
+     */
+    static List<PerformanceProbeMethodTransformer.Target> coreWorkflowTargetsFrom(final Map<String, String> values) {
+        if (values == null || values.isEmpty()) {
+            return List.of();
+        }
+        final List<PerformanceProbeMethodTransformer.Target> targets = new ArrayList<>(CORE_WORKFLOWS.size());
+        for (final MetricSelector selector : CORE_WORKFLOWS) {
+            final String owner = values.get(selector.idPrefix() + OWNER_SUFFIX);
+            final String method = values.get(selector.idPrefix() + METHOD_SUFFIX);
+            final String descriptor = values.get(selector.idPrefix() + DESCRIPTOR_SUFFIX);
+            if (owner == null
+                    || owner.isBlank()
+                    || method == null
+                    || method.isBlank()
+                    || descriptor == null
+                    || descriptor.isBlank()) {
+                continue;
+            }
+            targets.add(new PerformanceProbeMethodTransformer.Target(owner, method, descriptor, selector.metric()));
         }
         return List.copyOf(targets);
     }
