@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.atlas.image;
 
 import dev.turboism.adapter.cubism.optimization.atlas.DirectArgbTileBlitter;
+import dev.turboism.core.runtime.work.FatalErrors;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
@@ -227,12 +228,9 @@ public final class AtlasTileBboxDelegate {
                 try {
                     g16.drawImage(s7, x, y, null);
                 } catch (Throwable drawFailure) {
+                    // @containment-exempt: joins maskTask before UtCache release and rethrows with fatal prioritized
                     maskTask.quietlyJoin();
-                    final Throwable maskFailure = maskTask.getException();
-                    if (maskFailure != null && maskFailure != drawFailure) {
-                        drawFailure.addSuppressed(maskFailure);
-                    }
-                    throw drawFailure;
+                    throw FatalErrors.propagate(FatalErrors.mergeForCleanup(drawFailure, maskTask.getException()));
                 }
                 maskTask.join();
             } else {
