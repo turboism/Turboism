@@ -36,6 +36,9 @@ public final class EditorMocExportSelectorContract {
     public static final String MODEL_JSON_SET_PHYSICS_ALIAS = "cubism.editor-model.official-export.model-json-set-physics";
     public static final String MODEL_JSON_SET_DISPLAY_INFO_ALIAS =
         "cubism.editor-model.official-export.model-json-set-display-info";
+    /** Selector alias for setting {@code FileReferences.UserData} on the native {@code .model3.json} builder. */
+    public static final String MODEL_JSON_SET_USER_DATA_ALIAS =
+        "cubism.editor-model.official-export.model-json-set-user-data";
     /** Selector alias for setting {@code CEffectParameterGroups} on the {@code .model3.json} formatter. */
     public static final String MODEL_JSON_SET_EFFECT_GROUPS_ALIAS =
         "cubism.editor-model.official-export.model-json-set-effect-groups";
@@ -52,6 +55,39 @@ public final class EditorMocExportSelectorContract {
         MODEL_JSON_SET_PHYSICS_ALIAS,
         MODEL_JSON_SET_DISPLAY_INFO_ALIAS,
         MODEL_JSON_FORMAT_ALIAS
+    );
+
+    /** Selector alias for constructing the native {@code CUserDataJsonParser} formatter. */
+    public static final String USER_DATA_JSON_CREATE_ALIAS =
+        "cubism.editor-model.official-export.user-data-json-create";
+    /** Selector alias for formatting {@code .userdata3.json} from a {@code CModelSource}. */
+    public static final String USER_DATA_JSON_FORMAT_ALIAS =
+        "cubism.editor-model.official-export.user-data-json-format";
+    /** Required selector aliases for native {@code .userdata3.json} export. */
+    public static final Set<String> USER_DATA_JSON_ALIASES = Set.of(
+        USER_DATA_JSON_CREATE_ALIAS,
+        USER_DATA_JSON_FORMAT_ALIAS,
+        MODEL_JSON_SET_USER_DATA_ALIAS
+    );
+
+    /** Selector alias for reading all ArtMeshes from {@code CModelSource} to derive {@code HitAreas}. */
+    public static final String HIT_AREAS_ALL_ART_MESHES_ALIAS =
+        "cubism.editor-model.model-source.all-art-meshes";
+    /** Selector alias for reading an ArtMesh object ID when deriving {@code HitAreas}. */
+    public static final String HIT_AREAS_OBJECT_ID_ALIAS =
+        "cubism.editor-model.parameter-controllable-source.id";
+    /** Selector alias for reading the string value of an ArtMesh ID. */
+    public static final String HIT_AREAS_ID_VALUE_ALIAS =
+        "cubism.editor-model.id.value";
+    /** Selector alias for reading the display name of a HitArea ArtMesh. */
+    public static final String HIT_AREAS_OBJECT_NAME_ALIAS =
+        "cubism.editor-model.parameter-controllable-source.name-or-id-string";
+    /** Required selector aliases for deriving {@code HitAreas} entries in {@code .model3.json}. */
+    public static final Set<String> HIT_AREAS_ALIASES = Set.of(
+        HIT_AREAS_ALL_ART_MESHES_ALIAS,
+        HIT_AREAS_OBJECT_ID_ALIAS,
+        HIT_AREAS_ID_VALUE_ALIAS,
+        HIT_AREAS_OBJECT_NAME_ALIAS
     );
 
     /** Selector alias for the {@code .motionsync3.json} formatter singleton instance. */
@@ -86,8 +122,8 @@ public final class EditorMocExportSelectorContract {
      * <p>Version-specific capabilities are gated per host:
      * {@code CMocExportSetting.setEnableExtendEdgeColor} is present from {@code 5.0.03} on;
      * {@code CMocExportFormat.V5_03_00} and {@code CMocExportSetting.setExportInvisibleAlias}
-     * are present from {@code 5.3.00} on; ArtMesh display info export is verified across
-     * all reviewed releases from {@code 5.0.00} on.</p>
+     * are present from {@code 5.3.00} on; ArtMesh display info, UserData, and HitAreas export
+     * are verified across all reviewed releases from {@code 5.0.00} on.</p>
      */
     public static final Set<String> SUPPORTED_CUBISM_VERSIONS =
         ReviewedVersions.since("5.0.00");
@@ -128,6 +164,7 @@ public final class EditorMocExportSelectorContract {
         aliases.addAll(V530_ALIASES);
         aliases.addAll(DISPLAY_INFO_ALIASES);
         aliases.addAll(MODEL_JSON_ALIASES);
+        aliases.addAll(USER_DATA_JSON_ALIASES);
         aliases.addAll(PHYSICS_JSON_ALIASES);
         aliases.addAll(MOTION_SYNC_JSON_ALIASES);
         NEW_ALIASES = Set.copyOf(aliases);

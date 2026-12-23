@@ -8,6 +8,7 @@ import static dev.turboism.plugin.mcp.McpSchemas.properties;
 
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
+import dev.turboism.sdk.cubism.id.ArtPathId;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ParameterBindingPointId;
 import dev.turboism.sdk.cubism.id.ParameterGroupId;
@@ -1053,6 +1054,8 @@ final class McpParameterDomain {
                 switch (target.type()) {
                     case ART_MESH ->
                         model.drawables().find(new ArtMeshId(target.id())).getParameterBindings();
+                    case ART_PATH ->
+                        model.artPaths().find(new ArtPathId(target.id())).getParameterBindings();
                     case WARP_DEFORMER, ROTATION_DEFORMER ->
                         model.deformers().find(new DeformerId(target.id())).getParameterBindings();
                     case GLUE ->
@@ -1201,11 +1204,13 @@ final class McpParameterDomain {
         final String id = requireText(values.get(ID), "target.id", 256);
         return switch (requireText(values.get(TYPE), "target.type", 64).toLowerCase(Locale.ROOT)) {
             case "art_mesh" -> ParameterBindingTarget.artMesh(new ArtMeshId(id));
+            case "art_path" -> ParameterBindingTarget.artPath(new ArtPathId(id));
             case "warp_deformer" -> ParameterBindingTarget.warpDeformer(new DeformerId(id));
             case "rotation_deformer" -> ParameterBindingTarget.rotationDeformer(new DeformerId(id));
             case "glue" -> ParameterBindingTarget.glue(new GlueId(id));
             default ->
-                throw new InputException("target.type must be art_mesh, warp_deformer, rotation_deformer, or glue");
+                throw new InputException(
+                        "target.type must be art_mesh, art_path, warp_deformer, rotation_deformer, or glue");
         };
     }
 
@@ -1677,7 +1682,10 @@ final class McpParameterDomain {
     private static Map<String, Object> targetSchema() {
         return object(
                 properties(
-                        entry(TYPE, enumSchema(List.of("art_mesh", "warp_deformer", "rotation_deformer", "glue"))),
+                        entry(
+                                TYPE,
+                                enumSchema(
+                                        List.of("art_mesh", "art_path", "warp_deformer", "rotation_deformer", "glue"))),
                         entry(ID, stringSchema())),
                 List.of(TYPE, ID));
     }

@@ -11,9 +11,15 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 final class ExtendedInterpolationParallelBridgeTest {
+
+    @AfterEach
+    void cleanupThreadLocals() {
+        ModelOpenFlowBridge.endDocumentLoad();
+    }
 
     @Test
     void schedulesHeaviestFirstWithCallerParticipationAndWorkerFlag() throws Exception {
@@ -81,5 +87,46 @@ final class ExtendedInterpolationParallelBridgeTest {
     void consumePrecomputedReturnsFalseWhenUnregistered() {
         assertFalse(ExtendedInterpolationParallelBridge.consumePrecomputed(null));
         assertFalse(ExtendedInterpolationParallelBridge.consumePrecomputed(new Object()));
+    }
+
+    @Test
+    void clearPrecomputedReleasesPartiallyConsumedExtensions() {
+        final Object consumed = new Object();
+        final Object remaining = new Object();
+        ExtendedInterpolationParallelBridge.setPrecomputedForTest(Set.of(consumed, remaining));
+
+        assertTrue(ExtendedInterpolationParallelBridge.consumePrecomputed(consumed));
+        ExtendedInterpolationParallelBridge.clearPrecomputed();
+
+        assertFalse(ExtendedInterpolationParallelBridge.consumePrecomputed(consumed));
+        assertFalse(ExtendedInterpolationParallelBridge.consumePrecomputed(remaining));
+    }
+
+    @Test
+    void modelOpenFlowLifecycleCallsClearPrecomputedExtensions() {
+        final Object extBeforeOpen = new Object();
+        ExtendedInterpolationParallelBridge.setPrecomputedForTest(Set.of(extBeforeOpen));
+        ModelOpenFlowBridge.beginFactoryOpen();
+        assertFalse(ExtendedInterpolationParallelBridge.consumePrecomputed(extBeforeOpen));
+
+        final Object extAfterFactorySetup = new Object();
+        final Object modelSource = new Object();
+        ExtendedInterpolationParallelBridge.setPrecomputedForTest(Set.of(extAfterFactorySetup));
+        ModelOpenFlowBridge.markFactorySetupCompleted(modelSource);
+        assertFalse(ExtendedInterpolationParallelBridge.consumePrecomputed(extAfterFactorySetup));
+        assertTrue(ModelOpenFlowBridge.consumeFactorySetupCompleted(modelSource));
+
+        final Object extAfterNullFactorySetup = new Object();
+        ExtendedInterpolationParallelBridge.setPrecomputedForTest(Set.of(extAfterNullFactorySetup));
+        ModelOpenFlowBridge.markFactorySetupCompleted(null);
+        assertFalse(ExtendedInterpolationParallelBridge.consumePrecomputed(extAfterNullFactorySetup));
+
+        final Object extOnDocumentEnd = new Object();
+        ExtendedInterpolationParallelBridge.setPrecomputedForTest(Set.of(extOnDocumentEnd));
+        ModelOpenFlowBridge.markFactorySetupCompleted(modelSource);
+        ExtendedInterpolationParallelBridge.setPrecomputedForTest(Set.of(extOnDocumentEnd));
+        ModelOpenFlowBridge.endDocumentLoad();
+        assertFalse(ExtendedInterpolationParallelBridge.consumePrecomputed(extOnDocumentEnd));
+        assertFalse(ModelOpenFlowBridge.consumeFactorySetupCompleted(modelSource));
     }
 }

@@ -152,7 +152,35 @@ public enum CubismOperation {
     /** Creates an absolute opacity blend key on a Rotation Deformer. */
     CREATE_ROTATION_OPACITY_MORPH_KEYFORM("cubism.model.rotation-deformer.opacity-morph-keyform.create"),
     /** Updates model physics settings or simulator physics configuration. */
-    UPDATE_PHYSICS_SETTINGS("cubism.model.physics.update");
+    UPDATE_PHYSICS_SETTINGS("cubism.model.physics.update"),
+    /** Creates an ArtPath drawable object. */
+    CREATE_ART_PATH("cubism.model.art-path.create"),
+    /** Deletes an ArtPath drawable object. */
+    DELETE_ART_PATH("cubism.model.art-path.delete"),
+    /** Changes an ArtPath display name. */
+    SET_ART_PATH_NAME("cubism.model.art-path.set-name"),
+    /** Changes an ArtPath identifier. */
+    SET_ART_PATH_ID("cubism.model.art-path.set-id"),
+    /** Changes ArtPath local visibility. */
+    SET_ART_PATH_VISIBLE("cubism.model.art-path.set-visible"),
+    /** Changes ArtPath local lock state. */
+    SET_ART_PATH_LOCKED("cubism.model.art-path.set-locked"),
+    /** Changes ArtPath opacity. */
+    SET_ART_PATH_OPACITY("cubism.model.art-path.set-opacity"),
+    /** Changes ArtPath draw order. */
+    SET_ART_PATH_DRAW_ORDER("cubism.model.art-path.set-draw-order"),
+    /** Changes ArtPath brush GUID. */
+    SET_ART_PATH_BRUSH_GUID("cubism.model.art-path.set-brush-guid"),
+    /** Changes ArtPath curve algorithm/type. */
+    SET_ART_PATH_CURVE_TYPE("cubism.model.art-path.set-curve-type"),
+    /** Changes whether an ArtPath curve is closed. */
+    SET_ART_PATH_CLOSED("cubism.model.art-path.set-closed"),
+    /** Replaces an ArtPath clipping-mask list. */
+    SET_ART_PATH_CLIPPING_MASKS("cubism.model.art-path.set-clipping-masks"),
+    /** Changes whether an ArtPath clipping mask is inverted. */
+    SET_ART_PATH_INVERT_CLIPPING_MASK("cubism.model.art-path.set-invert-clipping-mask"),
+    /** Replaces ArtPath control points on the active or default form. */
+    SET_ART_PATH_CONTROL_POINTS("cubism.model.art-path.set-control-points");
 
     private final String id;
 

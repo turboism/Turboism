@@ -16,135 +16,132 @@ import org.junit.jupiter.api.Test;
 final class McpDeformPathDomainTest {
 
     @Test
-    void deformPathMathBendsRibbonAlongCurveAndRespectsWidthFalloff() {
-        final List<Point2> rest = List.of(new Point2(0, 0), new Point2(0, 50), new Point2(0, 100));
-        final List<Point2> bent = List.of(new Point2(0, 0), new Point2(15, 50), new Point2(40, 100));
-        final List<Point2> vertices =
-                List.of(new Point2(0, 0), new Point2(5, 50), new Point2(0, 100), new Point2(200, 50));
+    void applyToolIsRegisteredAsTransactionEligibleUndoableWrite() {
+        final CubismFacade facade = facadeWith(DeformPathService.unavailable());
+        final McpToolCatalog tools = new McpDeformPathDomain(
+                        facade, new McpExecutionBridge(new FakeDirectUiScheduler()), () -> {
+                            throw new IllegalStateException("not needed");
+                        })
+                .tools();
 
-        final List<Point2> moved = McpDeformPathMath.deform(vertices, rest, bent, true, 50.0f, 50.0f, true, 1.0);
-        assertEquals(0.0f, moved.get(0).x(), 1e-2f);
-        assertTrue(moved.get(1).x() > 16.0f, "mid vertex should follow curve bend: " + moved.get(1));
-        assertEquals(40.0f, moved.get(2).x(), 1e-1f);
-        assertEquals(200.0f, moved.get(3).x(), 1e-4f);
-        assertEquals(50.0f, moved.get(3).y(), 1e-4f);
+        final McpRegisteredTool applyTool = tools.registration(McpDeformPathDomain.APPLY);
+        assertNotNull(applyTool);
+        assertEquals(McpOperationEffect.UNDOABLE_WRITE, applyTool.effect());
+        assertTrue(applyTool.transactionEligible());
+        assertEquals(
+                McpOperationEffect.UNDOABLE_WRITE,
+                applyTool.versionSupport().operations().get(0).effect());
+        assertTrue(applyTool.versionSupport().operations().get(0).transactionEligible());
     }
 
     @Test
-    void inspectCreateAndRemoveDelegateToDeformPathService() {
-        final AtomicReference<DeformPathService.CreateRequest> lastCreate = new AtomicReference<>();
+    void inspectCreateUpdateAndRemoveDelegateToTargetAwareDeformPathService() {
+        final AtomicReference<DeformPathService.InspectRequest> lastInspect = new AtomicReference<>();
+        final AtomicReference<DeformPathService.TargetCreateRequest> lastCreate = new AtomicReference<>();
+        final AtomicReference<DeformPathService.TargetUpdatePointsRequest> lastUpdate = new AtomicReference<>();
+        final AtomicReference<DeformPathService.Target> lastRemoveTarget = new AtomicReference<>();
         final AtomicReference<Optional<String>> lastRemovedCurve = new AtomicReference<>();
         final DeformPathService service = new DeformPathService() {
             @Override
             public Inspection inspect(final Optional<String> artMeshId) {
+                throw new AssertionError("legacy inspect should not be called directly");
+            }
+
+            @Override
+            public TargetInspection inspectTarget(final InspectRequest request) {
+                lastInspect.set(request);
                 final var curve = new Curve(
                         "curve-1",
                         List.of(new ControlPoint("p0", 0, 0, false), new ControlPoint("p1", 0, 100, false)),
                         true,
                         50.0f,
                         50.0f);
-                return new Inspection(
-                        true, List.of(new PathSet("ArtMesh1", 0, 2, "LINE_AND_DIRECTION", List.of(curve))));
+                final Target resolved = request.target().orElse(Target.artMesh("ArtMesh1"));
+                return new TargetInspection(
+                        true, List.of(new TargetPathSet(resolved, 0, 2, "LINE_AND_DIRECTION", List.of(curve))));
             }
 
             @Override
             public CreatedCurve create(final CreateRequest request) {
+                throw new AssertionError("legacy create should not be called directly");
+            }
+
+            @Override
+            public TargetCreatedCurve createTarget(final TargetCreateRequest request) {
                 lastCreate.set(request);
-                return new CreatedCurve(
-                        request.artMeshId(),
+                return new TargetCreatedCurve(
+                        request.target(),
                         "curve-new",
                         List.of(new ControlPoint("p0", 0, 0, false), new ControlPoint("p1", 10, 50, false)));
             }
 
             @Override
+            public UpdatedCurve updatePoints(final UpdatePointsRequest request) {
+                throw new AssertionError("legacy updatePoints should not be called directly");
+            }
+
+            @Override
+            public TargetUpdatedCurve updateTargetPoints(final TargetUpdatePointsRequest request) {
+                lastUpdate.set(request);
+                return new TargetUpdatedCurve(
+                        request.target(),
+                        request.curveId().orElse("curve-1"),
+                        List.of(new ControlPoint("p0", 5, 10, false), new ControlPoint("p1", 25, 110, false)),
+                        request.propagateDeformation() ? 4 : 0);
+            }
+
+            @Override
             public RemoveResult remove(final String artMeshId, final Optional<String> curveId) {
+                throw new AssertionError("legacy remove should not be called directly");
+            }
+
+            @Override
+            public TargetRemoveResult removeTarget(final Target target, final Optional<String> curveId) {
+                lastRemoveTarget.set(target);
                 lastRemovedCurve.set(curveId);
-                return new RemoveResult(artMeshId, 1, true);
+                return new TargetRemoveResult(target, 1, true);
             }
         };
-        final CubismFacade facade = (CubismFacade) Proxy.newProxyInstance(
-                CubismFacade.class.getClassLoader(),
-                new Class<?>[] {CubismFacade.class},
-                (proxy, method, args) -> "deformPaths".equals(method.getName()) ? service : null);
         final McpToolCatalog tools = new McpDeformPathDomain(
-                        facade, new McpExecutionBridge(new FakeDirectUiScheduler()), () -> {
+                        facadeWith(service), new McpExecutionBridge(new FakeDirectUiScheduler()), () -> {
                             throw new IllegalStateException("not needed");
                         })
                 .tools();
 
-        final Map<?, ?> inspected =
-                structured(tools.call(McpDeformPathDomain.INSPECT, Map.of("artMeshId", "ArtMesh1")));
+        // Legacy artMeshId compatibility on inspect + coordinates.
+        final Map<?, ?> inspected = structured(tools.call(
+                McpDeformPathDomain.INSPECT,
+                Map.of("artMeshId", "ArtMesh1", "coordinates", Map.of("ParamAngleX", 1.0))));
         assertEquals(true, inspected.get("ok"));
         assertEquals("AVAILABLE", inspected.get("availability"));
+        assertEquals(
+                Optional.of(DeformPathService.Target.artMesh("ArtMesh1")),
+                lastInspect.get().target());
+        assertEquals(1, lastInspect.get().coordinates().size());
 
+        // WarpDeformer targetType + targetId on create.
         final Map<?, ?> created = structured(tools.call(
                 McpDeformPathDomain.APPLY,
                 Map.of(
                         "action",
                         "create",
-                        "artMeshId",
-                        "ArtMesh1",
+                        "targetType",
+                        "WARP_DEFORMER",
+                        "targetId",
+                        "Warp1",
                         "points",
                         List.of(Map.of("x", 0, "y", 0), Map.of("x", 10, "y", 50)),
                         "lineWidth",
                         40)));
         assertEquals(true, created.get("ok"));
+        assertEquals("WARP_DEFORMER", created.get("targetType"));
+        assertEquals("Warp1", created.get("targetId"));
         assertEquals("curve-new", created.get("curveId"));
+        assertEquals(
+                DeformPathService.Target.warpDeformer("Warp1"), lastCreate.get().target());
         assertEquals(40.0f, lastCreate.get().lineWidth(), 1e-4f);
 
-        final Map<?, ?> removed = structured(tools.call(
-                McpDeformPathDomain.APPLY,
-                Map.of("action", "remove", "artMeshId", "ArtMesh1", "curveId", "curve-new")));
-        assertEquals(true, removed.get("ok"));
-        assertEquals(Optional.of("curve-new"), lastRemovedCurve.get());
-    }
-
-    @Test
-    void updatePointsDelegatesToDeformPathService() {
-        final AtomicReference<DeformPathService.UpdatePointsRequest> lastUpdate = new AtomicReference<>();
-        final DeformPathService service = new DeformPathService() {
-            @Override
-            public Inspection inspect(final Optional<String> artMeshId) {
-                final var curve = new Curve(
-                        "curve-1",
-                        List.of(new ControlPoint("p0", 5, 10, false), new ControlPoint("p1", 25, 110, false)),
-                        true,
-                        50.0f,
-                        50.0f);
-                return new Inspection(
-                        true,
-                        List.of(new PathSet(artMeshId.orElse("ArtMesh1"), 0, 2, "LINE_AND_DIRECTION", List.of(curve))));
-            }
-
-            @Override
-            public CreatedCurve create(final CreateRequest request) {
-                throw new UnsupportedOperationException();
-            }
-
-            @Override
-            public UpdatedCurve updatePoints(final UpdatePointsRequest request) {
-                lastUpdate.set(request);
-                return new UpdatedCurve(
-                        request.artMeshId(),
-                        request.curveId().orElse("curve-1"),
-                        List.of(new ControlPoint("p0", 5, 10, false), new ControlPoint("p1", 25, 110, false)));
-            }
-
-            @Override
-            public RemoveResult remove(final String artMeshId, final Optional<String> curveId) {
-                throw new UnsupportedOperationException();
-            }
-        };
-        final CubismFacade facade = (CubismFacade) Proxy.newProxyInstance(
-                CubismFacade.class.getClassLoader(),
-                new Class<?>[] {CubismFacade.class},
-                (proxy, method, args) -> "deformPaths".equals(method.getName()) ? service : null);
-        final McpToolCatalog tools = new McpDeformPathDomain(
-                        facade, new McpExecutionBridge(new FakeDirectUiScheduler()), () -> {
-                            throw new IllegalStateException("not needed");
-                        })
-                .tools();
-
+        // update_points with legacy artMeshId.
         final Map<?, ?> updated = structured(tools.call(
                 McpDeformPathDomain.APPLY,
                 Map.of(
@@ -160,9 +157,164 @@ final class McpDeformPathDomainTest {
         assertEquals("update_points", updated.get("action"));
         assertEquals("ArtMesh1", updated.get("artMeshId"));
         assertEquals("curve-1", updated.get("curveId"));
-        assertEquals("ArtMesh1", lastUpdate.get().artMeshId());
-        assertEquals(Optional.of("curve-1"), lastUpdate.get().curveId());
-        assertEquals(2, lastUpdate.get().points().size());
+        assertFalse(lastUpdate.get().propagateDeformation());
+
+        // remove with WarpDeformer target.
+        final Map<?, ?> removed = structured(tools.call(
+                McpDeformPathDomain.APPLY,
+                Map.of(
+                        "action",
+                        "remove",
+                        "targetType",
+                        "WARP_DEFORMER",
+                        "targetId",
+                        "Warp1",
+                        "curveId",
+                        "curve-new")));
+        assertEquals(true, removed.get("ok"));
+        assertEquals(DeformPathService.Target.warpDeformer("Warp1"), lastRemoveTarget.get());
+        assertEquals(Optional.of("curve-new"), lastRemovedCurve.get());
+    }
+
+    @Test
+    void deformActionRoutesThroughNativeDeformPathServiceWithCoordinatesAndStrength() {
+        final AtomicReference<DeformPathService.TargetUpdatePointsRequest> lastUpdate = new AtomicReference<>();
+        final DeformPathService service = new DeformPathService() {
+            @Override
+            public Inspection inspect(final Optional<String> artMeshId) {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public TargetInspection inspectTarget(final InspectRequest request) {
+                final var curve = new Curve(
+                        "curve-1",
+                        List.of(new ControlPoint("p0", 10, 0, false), new ControlPoint("p1", 10, 100, false)),
+                        true,
+                        50.0f,
+                        50.0f);
+                return new TargetInspection(
+                        true,
+                        List.of(new TargetPathSet(
+                                request.target().orElseThrow(), 0, 2, "LINE_AND_DIRECTION", List.of(curve))));
+            }
+
+            @Override
+            public CreatedCurve create(final CreateRequest request) {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public TargetUpdatedCurve updateTargetPoints(final TargetUpdatePointsRequest request) {
+                lastUpdate.set(request);
+                return new TargetUpdatedCurve(
+                        request.target(),
+                        request.curveId().orElse("curve-1"),
+                        List.of(
+                                new ControlPoint(
+                                        "p0",
+                                        request.points().get(0).x(),
+                                        request.points().get(0).y(),
+                                        false),
+                                new ControlPoint(
+                                        "p1",
+                                        request.points().get(1).x(),
+                                        request.points().get(1).y(),
+                                        false)),
+                        12);
+            }
+
+            @Override
+            public RemoveResult remove(final String artMeshId, final Optional<String> curveId) {
+                throw new UnsupportedOperationException();
+            }
+        };
+        final McpToolCatalog tools = new McpDeformPathDomain(
+                        facadeWith(service), new McpExecutionBridge(new FakeDirectUiScheduler()), () -> {
+                            throw new IllegalStateException("not needed");
+                        })
+                .tools();
+
+        final Map<?, ?> deformed = structured(tools.call(
+                McpDeformPathDomain.APPLY,
+                Map.of(
+                        "action",
+                        "deform",
+                        "artMeshId",
+                        "ArtMesh1",
+                        "coordinates",
+                        Map.of("ParamAngleX", 1.0),
+                        "pointDeltas",
+                        List.of(Map.of("index", 1, "dx", 20, "dy", -10)),
+                        "strength",
+                        0.5)));
+        assertEquals(true, deformed.get("ok"));
+        assertEquals("deform", deformed.get("action"));
+        assertEquals(true, deformed.get("propagatedDeformation"));
+        assertEquals(12, deformed.get("deformedPointCount"));
+        assertEquals(12, deformed.get("vertexCount"));
+
+        assertTrue(lastUpdate.get().propagateDeformation());
+        assertEquals(
+                List.of(new DeformPathService.KeyformCoordinate("ParamAngleX", 1.0f)),
+                lastUpdate.get().coordinates());
+        // strength = 0.5 halves delta (20, -10) -> (10, -5) applied to (10, 100) => (20, 95).
+        assertEquals(new Point2(10.0f, 0.0f), lastUpdate.get().points().get(0));
+        assertEquals(new Point2(20.0f, 95.0f), lastUpdate.get().points().get(1));
+    }
+
+    @Test
+    void unsupportedTargetMapsToUnavailableError() {
+        final DeformPathService service = new DeformPathService() {
+            @Override
+            public Inspection inspect(final Optional<String> artMeshId) {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public CreatedCurve create(final CreateRequest request) {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public TargetCreatedCurve createTarget(final TargetCreateRequest request) {
+                throw new UnsupportedOperationException(
+                        "Warp Deformer Deform Path binding is not supported on this Cubism host");
+            }
+
+            @Override
+            public RemoveResult remove(final String artMeshId, final Optional<String> curveId) {
+                throw new UnsupportedOperationException();
+            }
+        };
+        final McpToolCatalog tools = new McpDeformPathDomain(
+                        facadeWith(service), new McpExecutionBridge(new FakeDirectUiScheduler()), () -> {
+                            throw new IllegalStateException("not needed");
+                        })
+                .tools();
+
+        final Map<?, ?> response = structured(tools.call(
+                McpDeformPathDomain.APPLY,
+                Map.of(
+                        "action",
+                        "create",
+                        "targetType",
+                        "WARP_DEFORMER",
+                        "targetId",
+                        "Warp1",
+                        "points",
+                        List.of(Map.of("x", 0, "y", 0), Map.of("x", 10, "y", 50)))));
+        assertEquals(false, response.get("ok"));
+        final Map<?, ?> error = (Map<?, ?>) response.get("error");
+        assertEquals("UNAVAILABLE", error.get("code"));
+        assertTrue(String.valueOf(error.get("message")).contains("Warp Deformer"));
+    }
+
+    private static CubismFacade facadeWith(final DeformPathService service) {
+        return (CubismFacade) Proxy.newProxyInstance(
+                CubismFacade.class.getClassLoader(),
+                new Class<?>[] {CubismFacade.class},
+                (proxy, method, args) -> "deformPaths".equals(method.getName()) ? service : null);
     }
 
     private static Map<?, ?> structured(final Map<String, Object> response) {

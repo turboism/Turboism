@@ -86,7 +86,6 @@ public final class HostArtifactDigestCache {
         private static final String UNIX_CTIME_ATTRIBUTE = "unix:ctime";
         private static final long FULL_CONTENT_LIMIT = 8192L;
         private static final int EDGE_SAMPLE_BYTES = 4096;
-        private static final long NO_CONTENT_SAMPLE = 0L;
 
         static FileStamp from(final Path path) throws IOException {
             final BasicFileAttributes attributes = Files.readAttributes(path, BasicFileAttributes.class);
@@ -94,9 +93,8 @@ public final class HostArtifactDigestCache {
                     path.getFileSystem().supportedFileAttributeViews().contains(UNIX_ATTRIBUTE_VIEW)
                             ? (FileTime) Files.getAttribute(path, UNIX_CTIME_ATTRIBUTE)
                             : null;
-            // Sample edge bytes only when the filesystem exposes no inode fileKey (such as Windows NTFS tunneling).
-            final long contentSample =
-                    attributes.fileKey() == null ? sampleContent(path, attributes.size()) : NO_CONTENT_SAMPLE;
+            // Sample edge bytes unconditionally because coarse Unix ctime ticks miss same-tick overwrites.
+            final long contentSample = sampleContent(path, attributes.size());
             return new FileStamp(
                     attributes.size(),
                     attributes.lastModifiedTime(),

@@ -6,7 +6,7 @@
   "version": "0.1.0",
   "description": "Demo plugin for Turboism framework validation.",
   "entrypoints": [ "dev.turboism.plugin.demo.DemoPlugin" ],
-  "turboismApi": "[0.67.0,)",
+  "turboismApi": "[0.70.19,)",
   "authors": [ {
     "name": "Turboism Contributors"
   } ],

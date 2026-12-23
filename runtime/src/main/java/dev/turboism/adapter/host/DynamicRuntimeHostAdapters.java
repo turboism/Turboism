@@ -207,6 +207,18 @@ final class DynamicRuntimeHostAdapters {
                             final String pluginId, final dev.turboism.sdk.ui.PaletteFlyoutRequest request) {
                         return call(adapters -> track(adapters.uiSurface().openPaletteFlyout(pluginId, request)));
                     }
+
+                    @Override
+                    public AdapterResult<dev.turboism.sdk.ui.ProgressDialogHandle> openProgressDialog(
+                            final dev.turboism.sdk.ui.ProgressDialogRequest request) {
+                        return call(adapters -> adapters.uiSurface().openProgressDialog(request));
+                    }
+
+                    @Override
+                    public AdapterResult<Registration> openCardWindow(
+                            final dev.turboism.sdk.ui.CardWindowRequest request) {
+                        return call(adapters -> track(adapters.uiSurface().openCardWindow(request)));
+                    }
                 },
                 dev.turboism.adapter.cubism.RecentFileAdapter.connected(
                         new dev.turboism.adapter.cubism.RecentFileAdapter.HostOperations() {

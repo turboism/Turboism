@@ -4,6 +4,7 @@ import static dev.turboism.plugin.mcp.McpWriteResults.*;
 
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
+import dev.turboism.sdk.cubism.id.ArtPathId;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.CubismModel;
@@ -30,6 +31,7 @@ final class McpParameterInterpolationDomain {
     private static final int ID_LIMIT = 4096;
     private static final float DEFAULT_ANGLE_SCALE = 1.0F;
     private static final String ART_MESH = "art_mesh";
+    private static final String ART_PATH = "art_path";
     private static final String WARP_DEFORMER = "warp_deformer";
     private static final String ROTATION_DEFORMER = "rotation_deformer";
     private static final String LABEL = "MCP author parameter interpolation";
@@ -338,6 +340,7 @@ final class McpParameterInterpolationDomain {
         final String id = McpDomainSupport.text(map.get("objectId"), ID_LIMIT);
         return switch (McpDomainSupport.text(map.get("kind"), ID_LIMIT)) {
             case ART_MESH -> ParameterBindingTarget.artMesh(new ArtMeshId(id));
+            case ART_PATH -> ParameterBindingTarget.artPath(new ArtPathId(id));
             case WARP_DEFORMER -> ParameterBindingTarget.warpDeformer(new DeformerId(id));
             case ROTATION_DEFORMER -> ParameterBindingTarget.rotationDeformer(new DeformerId(id));
             default -> throw new IllegalArgumentException("Unsupported kind: " + map.get("kind"));
@@ -347,6 +350,7 @@ final class McpParameterInterpolationDomain {
     private static String kindName(final ParameterBindingTargetType type) {
         return switch (type) {
             case ART_MESH -> ART_MESH;
+            case ART_PATH -> ART_PATH;
             case WARP_DEFORMER -> WARP_DEFORMER;
             case ROTATION_DEFORMER -> ROTATION_DEFORMER;
             default -> type.name().toLowerCase(Locale.ROOT);

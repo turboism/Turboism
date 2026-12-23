@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.objectweb.asm.Opcodes.*;
 
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -19,6 +20,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 
 /**
@@ -198,10 +200,23 @@ public class IncrementalUpdateTransformerTest {
      */
     private static byte[] updater(
             final IncrementalUpdateTarget target, final boolean markSite, final boolean deformSite) {
+        return updater(target, markSite, deformSite, false);
+    }
+
+    private static byte[] updater(
+            final IncrementalUpdateTarget target,
+            final boolean markSite,
+            final boolean deformSite,
+            final boolean throwingCore) {
         final String up = target.updater();
         ClassWriter w = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
         w.visit(V17, ACC_PUBLIC, up, null, "java/lang/Object", null);
         w.visitField(ACC_PUBLIC | ACC_STATIC, "coreCalls", "I", null, null).visitEnd();
+        if (throwingCore) {
+            w.visitField(ACC_PUBLIC | ACC_STATIC, "coreMode", "I", null, null).visitEnd();
+            w.visitField(ACC_PUBLIC | ACC_STATIC, "caughtCount", "I", null, null)
+                    .visitEnd();
+        }
         MethodVisitor m = w.visitMethod(ACC_PUBLIC, "<init>", "()V", null, null);
         m.visitCode();
         m.visitVarInsn(ALOAD, 0);
@@ -215,6 +230,40 @@ public class IncrementalUpdateTransformerTest {
         m.visitInsn(ICONST_1);
         m.visitInsn(IADD);
         m.visitFieldInsn(PUTSTATIC, up, "coreCalls", "I");
+        if (throwingCore) {
+            Label tryStart = new Label(), tryEnd = new Label(), catchHandler = new Label();
+            Label checkUncaught = new Label(), done = new Label();
+            m.visitTryCatchBlock(tryStart, tryEnd, catchHandler, "java/lang/IllegalArgumentException");
+            m.visitLabel(tryStart);
+            m.visitFieldInsn(GETSTATIC, up, "coreMode", "I");
+            m.visitInsn(ICONST_1);
+            m.visitJumpInsn(IF_ICMPNE, checkUncaught);
+            m.visitTypeInsn(NEW, "java/lang/IllegalArgumentException");
+            m.visitInsn(DUP);
+            m.visitLdcInsn("handled inside updateCore");
+            m.visitMethodInsn(
+                    INVOKESPECIAL, "java/lang/IllegalArgumentException", "<init>", "(Ljava/lang/String;)V", false);
+            m.visitInsn(ATHROW);
+            m.visitLabel(checkUncaught);
+            m.visitFieldInsn(GETSTATIC, up, "coreMode", "I");
+            m.visitInsn(ICONST_2);
+            m.visitJumpInsn(IF_ICMPNE, tryEnd);
+            m.visitTypeInsn(NEW, "java/lang/IllegalStateException");
+            m.visitInsn(DUP);
+            m.visitLdcInsn("updateCore boom");
+            m.visitMethodInsn(
+                    INVOKESPECIAL, "java/lang/IllegalStateException", "<init>", "(Ljava/lang/String;)V", false);
+            m.visitInsn(ATHROW);
+            m.visitLabel(tryEnd);
+            m.visitJumpInsn(GOTO, done);
+            m.visitLabel(catchHandler);
+            m.visitInsn(POP);
+            m.visitFieldInsn(GETSTATIC, up, "caughtCount", "I");
+            m.visitInsn(ICONST_1);
+            m.visitInsn(IADD);
+            m.visitFieldInsn(PUTSTATIC, up, "caughtCount", "I");
+            m.visitLabel(done);
+        }
         m.visitInsn(RETURN);
         m.visitMaxs(0, 0);
         m.visitEnd();
@@ -613,6 +662,104 @@ public class IncrementalUpdateTransformerTest {
             assertEquals(4, sourceType.getField("rebuilds").getInt(source));
         } finally {
             put(IncrementalUpdateBridge.REINIT_PROPERTY, saved);
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void uncaughtExceptionInUpdateCoreRunsEndWithNullRethrowsOriginalAndResetsSkipInterpolation() throws Exception {
+        Path artifact = Files.createTempFile("host-throwing", ".jar");
+        Loader loader = new Loader(artifact);
+        registerStubs(loader, T5303);
+        List<byte[]> refs = List.of(
+                updater(T5303, true, true, true),
+                deformerForm(RFORM, T5303.deformerInterpolateDescriptor()),
+                deformerForm(WFORM, T5303.deformerInterpolateDescriptor()),
+                meshForm(T5303.meshInterpolateDescriptor()),
+                reinitSource());
+        var transformer = new IncrementalUpdateTransformer(loader, artifact, refs, T5303);
+        List<String> names = transformer.classNames();
+        for (int i = 0; i < names.size(); i++) {
+            byte[] out = transformer.transform(null, loader, names.get(i), null, loader.domain, refs.get(i));
+            assertNotNull(out, names.get(i) + " rejected: " + transformer.failure());
+            loader.add(names.get(i), out);
+        }
+        Class<?> updaterType = loader.of(names.get(0));
+        Object instance = updaterType.getDeclaredConstructor().newInstance();
+        Method core = updaterType.getMethod(
+                "a", loader.of(MODEL), java.util.List.class, loader.of(AX), loader.of(CTX), loader.of(BL));
+        Object model = loader.of(MODEL).getDeclaredConstructor().newInstance();
+        Object ctx = loader.of(CTX).getDeclaredConstructor().newInstance();
+
+        List<Object> endArgs = new ArrayList<>();
+        List<Boolean> skipDuringCore = new ArrayList<>();
+        java.util.concurrent.atomic.AtomicBoolean throwInEnd = new java.util.concurrent.atomic.AtomicBoolean();
+        try (var fixture = new IncrementalUpdateBridgeTest.BridgeFixture()) {
+            Consumer<Object> realBegin =
+                    (Consumer<Object>) System.getProperties().get(IncrementalUpdateBridge.BEGIN_PROPERTY);
+            Consumer<Object> realEnd =
+                    (Consumer<Object>) System.getProperties().get(IncrementalUpdateBridge.END_PROPERTY);
+            put(IncrementalUpdateBridge.BEGIN_PROPERTY, (Consumer<Object>) ignored -> {
+                realBegin.accept(fixture.epoch());
+                try {
+                    skipDuringCore.add(fixture.skipInterpolation());
+                } catch (Exception failure) {
+                    throw new AssertionError(failure);
+                }
+            });
+            put(IncrementalUpdateBridge.END_PROPERTY, (Consumer<Object>) arg -> {
+                endArgs.add(arg);
+                if (throwInEnd.get()) {
+                    throw new RuntimeException("end callback failure");
+                }
+                realEnd.accept(arg == null ? null : fixture.epoch());
+            });
+
+            // 1) Baseline frame completes normally.
+            updaterType.getField("coreMode").setInt(null, 0);
+            core.invoke(instance, model, null, null, ctx, null);
+            assertEquals(1, endArgs.size());
+            assertNotNull(endArgs.get(0));
+            assertFalse(fixture.skipInterpolation());
+
+            // 2) Host try/catch catches IllegalArgumentException before catch-all handler and returns normally.
+            updaterType.getField("coreMode").setInt(null, 1);
+            core.invoke(instance, model, null, null, ctx, null);
+            assertEquals(1, updaterType.getField("caughtCount").getInt(null));
+            assertEquals(2, endArgs.size());
+            assertNotNull(endArgs.get(1));
+            assertFalse(fixture.skipInterpolation());
+
+            // 3) Uncaught exception in updateCore invokes END_PROPERTY with null, rethrows unchanged, and resets
+            // skipInterpolation.
+            updaterType.getField("coreMode").setInt(null, 2);
+            InvocationTargetException thrown = assertThrows(
+                    InvocationTargetException.class, () -> core.invoke(instance, model, null, null, ctx, null));
+            assertInstanceOf(IllegalStateException.class, thrown.getCause());
+            assertEquals("updateCore boom", thrown.getCause().getMessage());
+            assertEquals(3, endArgs.size());
+            assertNull(endArgs.get(2), "exceptional exit must invoke END_PROPERTY with null");
+            assertFalse(fixture.skipInterpolation(), "skipInterpolation must reset to false on uncaught exception");
+
+            // 4) Next frame runs a full baseline and the frame after that resumes incremental reuse.
+            skipDuringCore.clear();
+            updaterType.getField("coreMode").setInt(null, 0);
+            core.invoke(instance, model, null, null, ctx, null);
+            core.invoke(instance, model, null, null, ctx, null);
+            assertEquals(List.of(false, true), skipDuringCore);
+
+            // 5) If END_PROPERTY itself throws during exceptional exit, the original exception still rethrows
+            // unchanged.
+            updaterType.getField("coreMode").setInt(null, 2);
+            throwInEnd.set(true);
+            InvocationTargetException thrownWithBrokenEnd = assertThrows(
+                    InvocationTargetException.class, () -> core.invoke(instance, model, null, null, ctx, null));
+            assertInstanceOf(IllegalStateException.class, thrownWithBrokenEnd.getCause());
+            assertEquals("updateCore boom", thrownWithBrokenEnd.getCause().getMessage());
+            assertEquals(6, endArgs.size());
+            assertNull(endArgs.get(5));
+        } finally {
+            for (String key : SLOTS) put(key, null);
         }
     }
 }

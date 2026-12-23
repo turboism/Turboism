@@ -16,6 +16,7 @@ import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransaction
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.selector.EditorArtPathSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorClipMaskReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorObjectReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorObjectWriteSelectorContract;
@@ -32,6 +33,7 @@ import dev.turboism.sdk.cubism.model.GlueId;
 import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.cubism.model.RotationDeformerForm;
 import dev.turboism.sdk.cubism.model.WarpGrid;
+import dev.turboism.ui.host.HostReadEpoch;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -2206,6 +2208,437 @@ class EditorObjectReadAccessTest {
                 .find(new ArtMeshId("ArtMeshFace"));
 
         assertTrue(mesh.texturePixels().isEmpty(), "an unadmitted capability must fail closed to empty");
+    }
+
+    @Test
+    void readSnapshotScopeDropsDrawableArtPathAndGlueListScansToConstantCount() {
+        final int meshCount = 200;
+        final int deformerCount = 100;
+        final int artPathCount = 200;
+        final int glueCount = 50;
+        final Fixture fixture = largeModelFixture(meshCount, deformerCount, artPathCount, glueCount);
+        Host.document = fixture.document;
+        final var model = new EditorBackedCubismModelAccess(resolverWithArtPaths("5.3.02"), "session-bench").active();
+
+        // Baseline: outside any read-snapshot scope (mirrors pre-change behavior).
+        fixture.resetCollectionCalls();
+        final long unscopedDrawablesStart = System.nanoTime();
+        final List<String> unscopedDrawables = projectAllDrawables(model);
+        final long unscopedDrawablesNanos = System.nanoTime() - unscopedDrawablesStart;
+        final int unscopedDrawableMeshScans = fixture.source.allArtMeshesCalls;
+        final int unscopedDrawableDeformerScans = fixture.source.allDeformersCalls;
+
+        fixture.resetCollectionCalls();
+        final long unscopedArtPathsStart = System.nanoTime();
+        final List<String> unscopedArtPaths = projectAllArtPaths(model);
+        final long unscopedArtPathsNanos = System.nanoTime() - unscopedArtPathsStart;
+        final int unscopedArtPathScans = fixture.source.allArtPathsCalls;
+        final int unscopedArtPathDeformerScans = fixture.source.allDeformersCalls;
+
+        fixture.resetCollectionCalls();
+        final List<String> unscopedGlues = projectAllGlues(model);
+        final int unscopedGlueScans = fixture.source.allGluesCalls;
+        final int unscopedGlueMeshScans = fixture.source.allArtMeshesCalls;
+
+        assertEquals(meshCount, unscopedDrawables.size());
+        assertEquals(artPathCount, unscopedArtPaths.size());
+        assertEquals(glueCount, unscopedGlues.size());
+        assertTrue(unscopedDrawableMeshScans > meshCount, "unscoped drawable projection should scan per getter");
+        assertTrue(unscopedArtPathScans > artPathCount, "unscoped ArtPath projection should scan per getter");
+        assertTrue(unscopedGlueScans > glueCount, "unscoped Glue projection should scan per getter");
+
+        // Scoped via HostReadEpoch (mirrors RuntimeUiScheduler / MCP UI-thread execution).
+        final List<String> epochDrawables;
+        final long scopedDrawablesNanos;
+        fixture.resetCollectionCalls();
+        HostReadEpoch.enter();
+        try {
+            final long start = System.nanoTime();
+            epochDrawables = projectAllDrawables(model);
+            scopedDrawablesNanos = System.nanoTime() - start;
+        } finally {
+            HostReadEpoch.exit();
+        }
+        assertEquals(1, fixture.source.allArtMeshesCalls);
+        assertEquals(1, fixture.source.model.allArtMeshesCalls);
+        assertEquals(1, fixture.source.allDeformersCalls);
+        assertEquals(1, fixture.source.model.allDeformersCalls);
+        assertEquals(unscopedDrawables, epochDrawables);
+
+        final List<String> epochArtPaths;
+        final long scopedArtPathsNanos;
+        fixture.resetCollectionCalls();
+        HostReadEpoch.enter();
+        try {
+            final long start = System.nanoTime();
+            epochArtPaths = projectAllArtPaths(model);
+            scopedArtPathsNanos = System.nanoTime() - start;
+        } finally {
+            HostReadEpoch.exit();
+        }
+        assertEquals(1, fixture.source.allArtPathsCalls);
+        assertEquals(1, fixture.source.allDeformersCalls);
+        assertEquals(1, fixture.source.model.allDeformersCalls);
+        assertEquals(0, fixture.source.allArtMeshesCalls);
+        assertEquals(unscopedArtPaths, epochArtPaths);
+
+        final List<String> epochGlues;
+        fixture.resetCollectionCalls();
+        HostReadEpoch.enter();
+        try {
+            epochGlues = projectAllGlues(model);
+        } finally {
+            HostReadEpoch.exit();
+        }
+        assertEquals(1, fixture.source.allGluesCalls);
+        assertEquals(1, fixture.source.allArtMeshesCalls);
+        assertEquals(1, fixture.source.model.allArtMeshesCalls);
+        assertEquals(unscopedGlues, epochGlues);
+
+        // Explicit openReadSnapshotScope() provides the same O(1) scan guarantee.
+        final var resolver = resolverWithArtPaths("5.3.02");
+        final var readAccess = new EditorObjectReadAccess(
+                resolver, (id, m) -> {}, new EditorMorphTargetAccess(resolver, (id, m) -> {}), null);
+        fixture.resetCollectionCalls();
+        final List<String> explicitDrawables;
+        try (var ignored = readAccess.openReadSnapshotScope()) {
+            explicitDrawables =
+                    readAccess.drawables("session-explicit", fixture.source, fixture.source.model).all().stream()
+                            .map(EditorObjectReadAccessTest::projectDrawable)
+                            .toList();
+        }
+        assertEquals(1, fixture.source.allArtMeshesCalls);
+        assertEquals(1, fixture.source.model.allArtMeshesCalls);
+        assertEquals(1, fixture.source.allDeformersCalls);
+        assertEquals(1, fixture.source.model.allDeformersCalls);
+        assertEquals(unscopedDrawables, explicitDrawables);
+
+        System.out.printf(
+                "ReadSnapshotScope benchmark (M=%d, D=%d, A=%d, G=%d): "
+                        + "drawables all-art-meshes %d->1, all-deformers %d->1 (%.2fms->%.2fms); "
+                        + "artPaths all-art-paths %d->1, all-deformers %d->1 (%.2fms->%.2fms); "
+                        + "glues all-glues %d->1, all-art-meshes %d->1%n",
+                meshCount,
+                deformerCount,
+                artPathCount,
+                glueCount,
+                unscopedDrawableMeshScans,
+                unscopedDrawableDeformerScans,
+                unscopedDrawablesNanos / 1_000_000.0,
+                scopedDrawablesNanos / 1_000_000.0,
+                unscopedArtPathScans,
+                unscopedArtPathDeformerScans,
+                unscopedArtPathsNanos / 1_000_000.0,
+                scopedArtPathsNanos / 1_000_000.0,
+                unscopedGlueScans,
+                unscopedGlueMeshScans);
+    }
+
+    @Test
+    void maskIdsShortCircuitsEmptyClipGuidListWithoutScanningArtMeshes() {
+        final Fixture fixture = new Fixture();
+        Host.document = fixture.document;
+        final var resolver = resolver("5.3.02", false);
+        final var core = new EditorObjectReadCore(resolver, (id, m) -> {}, null);
+
+        // Direct maskIds on an unmasked ArtMesh must return empty without scanning all-art-meshes.
+        fixture.resetCollectionCalls();
+        assertEquals(List.of(), core.maskIds("session-a", fixture.source, fixture.source.model, fixture.maskSource()));
+        assertEquals(0, fixture.source.allArtMeshesCalls);
+        assertEquals(0, fixture.source.model.allArtMeshesCalls);
+
+        // Inside a HostReadEpoch, masked ArtMesh resolves mask IDs and reuses cached GUID map.
+        fixture.resetCollectionCalls();
+        HostReadEpoch.enter();
+        try {
+            assertEquals(
+                    List.of(), core.maskIds("session-a", fixture.source, fixture.source.model, fixture.maskSource()));
+            assertEquals(0, fixture.source.allArtMeshesCalls);
+            assertEquals(
+                    List.of(new ArtMeshId("ArtMeshMask")),
+                    core.maskIds("session-a", fixture.source, fixture.source.model, fixture.meshSource()));
+            assertEquals(1, fixture.source.allArtMeshesCalls);
+            assertEquals(
+                    List.of(new ArtMeshId("ArtMeshMask")),
+                    core.maskIds("session-a", fixture.source, fixture.source.model, fixture.meshSource()));
+            assertEquals(1, fixture.source.allArtMeshesCalls);
+        } finally {
+            HostReadEpoch.exit();
+        }
+    }
+
+    @Test
+    void writeMutationDuringOpenReadScopeInvalidatesSnapshotAndEnforcesStaleHandle() {
+        final Fixture fixture = new Fixture();
+        Host.document = fixture.document;
+        final var model = new EditorBackedCubismModelAccess(resolver("5.3.02", true), "session-a").active();
+
+        HostReadEpoch.enter();
+        try {
+            final var mesh = model.drawables().find(new ArtMeshId("ArtMeshFace"));
+            assertEquals("Face Mesh", mesh.name());
+            assertTrue(mesh.visible());
+
+            // Perform a write through the editor write path, then simulate structural removal
+            // within the same open read scope.
+            mesh.setVisible(false);
+            assertFalse(mesh.visible());
+
+            // Simulate a host-side update that removes ArtMeshFace while the scope stays open.
+            fixture.source.evaluate = () -> {
+                fixture.source.artMeshSources.remove(0);
+                fixture.source.model.artMeshes.remove(0);
+            };
+            model.update();
+
+            assertThrows(IllegalStateException.class, mesh::name);
+        } finally {
+            HostReadEpoch.exit();
+        }
+    }
+
+    @Test
+    void explicitReadSnapshotScopeInvalidatesOnHostWriteAndNeverLeaksAcrossBindings() {
+        final Fixture first = new Fixture();
+        final Fixture second = new Fixture();
+        final var resolver = resolver("5.3.02", true);
+        final var readAccess = new EditorObjectReadAccess(
+                resolver, (id, m) -> {}, new EditorMorphTargetAccess(resolver, (id, m) -> {}), null);
+
+        final var firstMesh = readAccess
+                .drawables("session-a", first.source, first.source.model)
+                .find(new ArtMeshId("ArtMeshFace"));
+        final var secondMesh = readAccess
+                .drawables("session-a", second.source, second.source.model)
+                .find(new ArtMeshId("ArtMeshFace"));
+
+        first.resetCollectionCalls();
+        second.resetCollectionCalls();
+        try (var ignored = readAccess.openReadSnapshotScope()) {
+            assertEquals("Face Mesh", firstMesh.name());
+            assertEquals(1, first.source.allArtMeshesCalls);
+
+            // Reading a different model binding in the same scope must not reuse the first snapshot.
+            assertEquals("Face Mesh", secondMesh.name());
+            assertEquals(1, second.source.allArtMeshesCalls);
+
+            // Host write invalidates the explicit scope immediately.
+            first.source.artMeshSources.remove(0);
+            first.source.model.artMeshes.remove(0);
+            HostReadEpoch.noteHostWrite();
+            assertThrows(IllegalStateException.class, firstMesh::name);
+        }
+
+        // After closing the scope, reads observe live collections without caching.
+        second.resetCollectionCalls();
+        assertEquals("Face Mesh", secondMesh.name());
+        assertEquals("Face Mesh", secondMesh.name());
+        assertEquals(2, second.source.allArtMeshesCalls);
+    }
+
+    private static Fixture largeModelFixture(
+            final int meshCount, final int deformerCount, final int artPathCount, final int glueCount) {
+        final Fixture fixture = new Fixture();
+        fixture.source.artMeshSources.clear();
+        fixture.source.deformerSources.clear();
+        fixture.source.glueSources.clear();
+        fixture.source.artPathSources.clear();
+        fixture.source.model.artMeshes.clear();
+        fixture.source.model.deformers.clear();
+        fixture.source.model.artPathsById.clear();
+
+        final PartSource part = fixture.source.partSources.get(0);
+        for (int i = 0; i < deformerCount; i++) {
+            if (i % 2 == 0) {
+                final WarpSource warpSource = new WarpSource("Warp" + i, "Warp Name " + i, fixture.failures);
+                warpSource.parent = part;
+                fixture.source.deformerSources.add(warpSource);
+                fixture.source.model.deformers.add(new Warp(warpSource));
+            } else {
+                final RotationSource rotSource = new RotationSource("Rot" + i, "Rot Name " + i, fixture.failures);
+                rotSource.parent = part;
+                fixture.source.deformerSources.add(rotSource);
+                fixture.source.model.deformers.add(new Rotation(rotSource));
+            }
+        }
+        for (int i = 0; i < meshCount; i++) {
+            final ArtMeshSource meshSource =
+                    new ArtMeshSource("ArtMesh" + i, "Mesh Name " + i, i % 2 == 0, fixture.failures);
+            meshSource.parent = part;
+            meshSource.targetDeformer = fixture.source.deformerSources.get(i % deformerCount);
+            if (i > 0 && i % 10 == 0) {
+                meshSource.clipGuids.add(fixture.source.artMeshSources.get(0).guid);
+            }
+            fixture.source.artMeshSources.add(meshSource);
+            fixture.source.model.artMeshes.add(new ArtMesh(meshSource));
+        }
+        for (int i = 0; i < artPathCount; i++) {
+            final ArtPathSource artPathSource = new ArtPathSource(
+                    "ArtPath" + i, "Path Name " + i, "brush-" + (i % 4), "BEZIER", 3, fixture.failures);
+            artPathSource.parent = part;
+            artPathSource.targetDeformer = fixture.source.deformerSources.get(i % deformerCount);
+            fixture.source.artPathSources.add(artPathSource);
+            fixture.source.model.artPathsById.put(artPathSource.id.value, new ArtPath(artPathSource));
+        }
+        for (int i = 0; i < glueCount; i++) {
+            final ArtMeshSource a = fixture.source.artMeshSources.get(i % meshCount);
+            final ArtMeshSource b = fixture.source.artMeshSources.get((i + 1) % meshCount);
+            final GlueSource glueSource = new GlueSource("Glue" + i, "Glue Name " + i, a, b, fixture.failures);
+            fixture.source.glueSources.add(glueSource);
+        }
+        return fixture;
+    }
+
+    private static List<String> projectAllDrawables(final dev.turboism.sdk.cubism.model.CubismModel model) {
+        return model.drawables().all().stream()
+                .map(EditorObjectReadAccessTest::projectDrawable)
+                .toList();
+    }
+
+    private static String projectDrawable(final dev.turboism.sdk.cubism.model.Drawable drawable) {
+        return drawable.id().value()
+                + "|"
+                + drawable.name()
+                + "|"
+                + drawable.index()
+                + "|"
+                + drawable.parentPartId().map(p -> p.value()).orElse("")
+                + "|"
+                + drawable.parentDeformerId().map(d -> d.value()).orElse("")
+                + "|"
+                + drawable.drawOrder()
+                + "|"
+                + drawable.getOpacity()
+                + "|"
+                + drawable.visible()
+                + "|"
+                + drawable.locked()
+                + "|"
+                + drawable.visibleInHierarchy()
+                + "|"
+                + drawable.lockedInHierarchy()
+                + "|"
+                + drawable.vertexPositions().size()
+                + "|"
+                + drawable.indices().size()
+                + "|"
+                + drawable.maskIds().size()
+                + "|"
+                + drawable.doubleSided()
+                + "|"
+                + drawable.userData();
+    }
+
+    private static List<String> projectAllArtPaths(final dev.turboism.sdk.cubism.model.CubismModel model) {
+        return model.artPaths().all().stream()
+                .map(artPath -> artPath.id().value()
+                        + "|"
+                        + artPath.name()
+                        + "|"
+                        + artPath.index()
+                        + "|"
+                        + artPath.parentPartId().map(p -> p.value()).orElse("")
+                        + "|"
+                        + artPath.parentDeformerId().map(d -> d.value()).orElse("")
+                        + "|"
+                        + artPath.drawOrder()
+                        + "|"
+                        + artPath.getOpacity()
+                        + "|"
+                        + artPath.visible()
+                        + "|"
+                        + artPath.locked()
+                        + "|"
+                        + artPath.visibleInHierarchy()
+                        + "|"
+                        + artPath.lockedInHierarchy()
+                        + "|"
+                        + artPath.brushGuid().orElse("")
+                        + "|"
+                        + artPath.curveType().orElse("")
+                        + "|"
+                        + artPath.controlPointCount())
+                .toList();
+    }
+
+    private static List<String> projectAllGlues(final dev.turboism.sdk.cubism.model.CubismModel model) {
+        return model.glues().all().stream()
+                .map(glue -> glue.id().value()
+                        + "|"
+                        + glue.index()
+                        + "|"
+                        + glue.drawableA()
+                        + "|"
+                        + glue.drawableB()
+                        + "|"
+                        + glue.drawableAId().value()
+                        + "|"
+                        + glue.drawableBId().value())
+                .toList();
+    }
+
+    private static VerifiedMemberResolver resolverWithArtPaths(final String version) {
+        final java.util.HashSet<String> capabilities = new java.util.HashSet<>();
+        capabilities.add(EditorObjectReadSelectorContract.CAPABILITY_ID);
+        capabilities.add(EditorClipMaskReadSelectorContract.CAPABILITY_ID);
+        capabilities.add(EditorArtPathSelectorContract.CAPABILITY_ID);
+        final var all = new java.util.ArrayList<>(selectors());
+        all.addAll(artPathReadSelectors());
+        return TestVerifiedResolvers.create(
+                version,
+                EditorObjectReadSelectorContract.ADAPTER_SLICE_ID,
+                capabilities,
+                all,
+                Host.class.getClassLoader());
+    }
+
+    private static List<StaticSelector> artPathReadSelectors() {
+        return List.of(
+                method(
+                        "cubism.editor-model.model-source.all-art-paths",
+                        ModelSource.class,
+                        "allArtPaths",
+                        "()Ljava/util/List;"),
+                StaticSelector.classSelector(
+                        "cubism.editor-model.art-path-source.class", internal(ArtPathSource.class)),
+                method(
+                        "cubism.editor-model.art-path-source.brush-guid",
+                        ArtPathSource.class,
+                        "brushGuid",
+                        desc(Id.class)),
+                method(
+                        "cubism.editor-model.art-path-source.line-algorithm",
+                        ArtPathSource.class,
+                        "lineAlgorithm",
+                        "()Ljava/lang/String;"),
+                method(
+                        "cubism.editor-model.art-path-source.default-key-form",
+                        ArtPathSource.class,
+                        "defaultKeyForm",
+                        desc(ArtPathForm.class)),
+                StaticSelector.classSelector("cubism.editor-model.art-path.class", internal(ArtPath.class)),
+                method(
+                        "cubism.editor-model.art-path.current-keyform",
+                        ArtPath.class,
+                        "currentForm",
+                        desc(ArtPathForm.class)),
+                StaticSelector.classSelector("cubism.editor-model.art-path-form.class", internal(ArtPathForm.class)),
+                method(
+                        "cubism.editor-model.art-path-form.positions",
+                        ArtPathForm.class,
+                        "positions",
+                        "()Ljava/util/List;"),
+                StaticSelector.classSelector("cubism.editor-model.art-path-point.class", internal(ArtPathPoint.class)),
+                method(
+                        "cubism.editor-model.model.get-object",
+                        Model.class,
+                        "getObject",
+                        "(" + type(Id.class) + ")Ljava/lang/Object;"),
+                method(
+                        "cubism.editor-model.parameter-controllable-source.target-deformer-id",
+                        ObjectSource.class,
+                        "id",
+                        desc(Id.class)));
     }
 
     private static dev.turboism.sdk.cubism.model.Drawable texturePixelMesh(

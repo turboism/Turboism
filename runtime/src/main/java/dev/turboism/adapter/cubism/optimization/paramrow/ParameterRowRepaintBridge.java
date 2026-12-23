@@ -9,6 +9,7 @@ import java.util.Objects;
 import java.util.Properties;
 import java.util.WeakHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -68,6 +69,8 @@ public final class ParameterRowRepaintBridge implements AutoCloseable {
 
     private static final String INSTALLED_TWICE_MESSAGE = "parameter row repaint bridge already installed";
     private static final String SLOTS_OCCUPIED_MESSAGE = "parameter row repaint bridge slots occupied";
+
+    private static final AtomicReference<ParameterRowRepaintBridge> ACTIVE_BRIDGE = new AtomicReference<>();
 
     private final ParameterRowPass pass;
     private final MorphTargetKeyCache morphCache;
@@ -145,6 +148,7 @@ public final class ParameterRowRepaintBridge implements AutoCloseable {
                 cache.clear();
             }
             active.set(true);
+            ACTIVE_BRIDGE.set(this);
         }
     }
 
@@ -153,6 +157,7 @@ public final class ParameterRowRepaintBridge implements AutoCloseable {
         if (!active.compareAndSet(true, false)) {
             return;
         }
+        ACTIVE_BRIDGE.compareAndSet(this, null);
         morphCache.clear();
         synchronized (lock) {
             cache.clear();
@@ -167,6 +172,27 @@ public final class ParameterRowRepaintBridge implements AutoCloseable {
                 properties.remove(MORPH_INVALIDATE_PROPERTY, morphInvalidateHandle);
                 properties.remove(STATS_PROPERTY, statistics);
             }
+        }
+    }
+
+    /**
+     * Releases cached controller snapshots and morph-target key entries on the active bridge.
+     *
+     * <p>Called when a model document closes so a live Parameter Palette controller does not retain
+     * closed model state until the next structure rebuild. Any remaining open model rebuilds its
+     * snapshot cleanly on the next pass.</p>
+     */
+    public static void releaseRetainedState() {
+        final ParameterRowRepaintBridge bridge = ACTIVE_BRIDGE.get();
+        if (bridge != null) {
+            bridge.clearRetainedState();
+        }
+    }
+
+    private void clearRetainedState() {
+        synchronized (lock) {
+            cache.clear();
+            morphCache.clear();
         }
     }
 
