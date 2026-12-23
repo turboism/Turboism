@@ -27,6 +27,19 @@ public record EditArtPathData(
         EditLabelColor labelColor)
         implements EditObjectData {
 
+    /**
+     * Validates non-null fields, finite opacity, and non-negative control-point count.
+     *
+     * @param name ArtPath display name
+     * @param parentId containing Part ID, or empty when attached to the root part
+     * @param parentDeformerId parent Deformer ID, or empty when undeformed
+     * @param drawOrder ArtPath draw order
+     * @param opacity finite ArtPath opacity
+     * @param brushGuid assigned brush GUID, or empty when unset
+     * @param curveType curve algorithm name, or empty when unavailable
+     * @param controlPointCount non-negative control-point count
+     * @param labelColor palette label color
+     */
     public EditArtPathData {
         Objects.requireNonNull(name, "name");
         Objects.requireNonNull(parentId, "parentId");

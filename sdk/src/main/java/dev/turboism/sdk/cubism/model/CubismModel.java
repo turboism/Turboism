@@ -373,6 +373,7 @@ public interface CubismModel {
     /**
      * Returns the model's Cubism 5 ArtPath collection.
      *
+     * @return ArtPath collection for this model
      * @throws UnsupportedOperationException when the backend does not expose ArtPaths
      */
     @CubismEditor(from = "5.1.00")

@@ -9,7 +9,9 @@ import java.util.Set;
  */
 public final class EditorArtPathSelectorContract {
 
+    /** Adapter slice identifier owning the editor-model ArtPath selectors. */
     public static final String ADAPTER_SLICE_ID = "${record:cubism-5.2.03-editor-model.json:adapterSliceId}";
+    /** Capability identifier required for ArtPath Inspector writes and deletion. */
     public static final String CAPABILITY_ID = "cubism.editor-model.art-path-inspector.write";
 
     /** Exact-version selectors required to read and inspect ArtPath objects. */

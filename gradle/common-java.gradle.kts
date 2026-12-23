@@ -4,7 +4,7 @@ import org.gradle.jvm.tasks.Jar
 val resolvedWorktreeId = rootProject.extra["turboismResolvedWorktreeId"] as String
 
 // Single source of truth for the externally published Turboism framework version.
-rootProject.extra["turboismFrameworkVersion"] = "0.70.18"
+rootProject.extra["turboismFrameworkVersion"] = "0.70.19"
 
 val declaredFrameworkVersion = rootProject.extra["turboismFrameworkVersion"] as String
 val turboismReleaseBuild =

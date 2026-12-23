@@ -14,6 +14,11 @@ import java.util.Objects;
  */
 @CubismEditor(from = "5.1.00")
 public record ArtPathId(String value) {
+    /**
+     * Validates that the host-issued ArtPath identifier is non-null.
+     *
+     * @param value host-issued ArtPath identifier
+     */
     public ArtPathId {
         value = Objects.requireNonNull(value, "value");
     }

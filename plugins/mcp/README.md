@@ -1,13 +1,13 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.26
+version: 0.68.27
 kind: feature
 status: preview
 delivery: store-candidate
 category: integration
 tags: mcp, automation, external-tools
-turboismApi: "[0.70.18,)"
+turboismApi: "[0.70.19,)"
 requiresCubism: true
 interface: swing
 ---
@@ -20,7 +20,7 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.26` |
+| Version | `0.68.27` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
 | Public catalog | 83 tools · 23 resources · 2 templates · 11 prompts |
 | Requires Cubism | Yes |
@@ -37,7 +37,7 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 
 ## Requirements and compatibility
 
-- **SDK API range:** `[0.70.18,)`.
+- **SDK API range:** `[0.70.19,)`.
 - **Cubism:** Turboism currently admits exact reviewed Editor artifacts `5.0.00` through `5.3.04`. A host-facing resource fails closed when its public SDK capability is unavailable; it never fabricates an empty success.
 - **Transport:** MCP Streamable HTTP using protocol `2025-11-25`, with compatibility negotiation for the supported earlier protocol versions.
 - **Interface mode:** `swing`, with a local connection-details window.
@@ -492,6 +492,10 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 
 ## Changelog
 
+### 0.68.27
+
+- Add Cubism 5 ArtPath inspection and editing tools (`turboism.art_paths.read`, `turboism.art_paths.write`) and support `art_path` object kinds across MCP model tools.
+
 ### 0.68.26
 
 - Enforce Bearer authentication on read and discovery methods when `requireAuthForRead` is enabled.
@@ -602,7 +606,7 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 
 ### 0.68.1
 
-- Raised the minimum Turboism API to [0.70.18,), matching the SDK members this plugin uses.
+- Raised the minimum Turboism API to [0.70.19,), matching the SDK members this plugin uses.
 
 ### 0.1.0
 

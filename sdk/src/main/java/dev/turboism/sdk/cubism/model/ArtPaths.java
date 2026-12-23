@@ -10,15 +10,26 @@ import java.util.Optional;
 @CubismEditor(from = "5.1.00")
 public interface ArtPaths {
 
-    /** Returns every ArtPath in the model, in host order. */
+    /**
+     * Returns every ArtPath in the model, in host order.
+     *
+     * @return immutable list of ArtPaths in host order
+     */
     List<ArtPath> all();
 
-    /** @throws NoSuchElementException when the ID is absent */
+    /**
+     * Finds the ArtPath with the given identifier.
+     *
+     * @param id ArtPath identifier to look up
+     * @return matching ArtPath
+     * @throws NoSuchElementException when the ID is absent
+     */
     ArtPath find(ArtPathId id);
 
     /**
      * Deletes {@code artPath} from the model inside the native Undo envelope.
      *
+     * @param artPath ArtPath to delete
      * @throws UnsupportedOperationException when ArtPath deletion is unavailable on this host
      */
     default void remove(final ArtPath artPath) {
@@ -28,6 +39,7 @@ public interface ArtPaths {
     /**
      * Deletes the ArtPath identified by {@code id} from the model inside the native Undo envelope.
      *
+     * @param id identifier of the ArtPath to delete
      * @throws NoSuchElementException when the ID is absent
      * @throws UnsupportedOperationException when ArtPath deletion is unavailable on this host
      */
