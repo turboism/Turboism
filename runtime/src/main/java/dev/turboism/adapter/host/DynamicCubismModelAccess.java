@@ -3,6 +3,8 @@ package dev.turboism.adapter.host;
 import dev.turboism.adapter.cubism.NativeLabelColorAuthoring;
 import dev.turboism.adapter.cubism.NativeLabelColorTarget;
 import dev.turboism.adapter.cubism.edit.RuntimeEditSessionProvider;
+import dev.turboism.adapter.cubism.editor.RuntimeModelTemplateProvider;
+import dev.turboism.adapter.cubism.editor.RuntimeSkinningProvider;
 import dev.turboism.adapter.cubism.editor.transaction.RuntimeAuthoringTransactionProvider;
 import dev.turboism.adapter.cubism.model.ModelObjectProviderUnavailableException;
 import dev.turboism.adapter.cubism.model.RuntimeModelObjectCreateProvider;
@@ -44,7 +46,9 @@ final class DynamicCubismModelAccess
                 RuntimeModelObjectCreateProvider,
                 RuntimeAuthoringTransactionProvider,
                 RuntimeEditSessionProvider,
-                RuntimeWarpMirrorProvider {
+                RuntimeWarpMirrorProvider,
+                RuntimeSkinningProvider,
+                RuntimeModelTemplateProvider {
 
     private final Object callGate = new Object();
     private CubismModelAccess current = UnavailableCubismModelAccess.INSTANCE;
@@ -219,6 +223,134 @@ final class DynamicCubismModelAccess
                         }
                         return provider.warpMirrorService(owner).apply(checked);
                     });
+        };
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.skinning.SkinningService skinningService() {
+        return new dev.turboism.sdk.cubism.skinning.SkinningService() {
+            @Override
+            public Inspection inspect() {
+                return withActiveLeaseOrFallback(
+                        () -> dev.turboism.sdk.cubism.skinning.SkinningService.unavailable()
+                                .inspect(),
+                        lease -> lease.modelAccess() instanceof RuntimeSkinningProvider provider
+                                ? provider.skinningService().inspect()
+                                : dev.turboism.sdk.cubism.skinning.SkinningService.unavailable()
+                                        .inspect());
+            }
+
+            @Override
+            public java.util.List<String> apply(
+                    final String artMeshId, final java.util.List<String> rotationDeformerIds) {
+                return withActiveLeaseOrFallback(
+                        () -> {
+                            throw new UnsupportedOperationException("Native Skinning is unavailable");
+                        },
+                        lease -> {
+                            if (!(lease.modelAccess() instanceof RuntimeSkinningProvider provider)) {
+                                throw new UnsupportedOperationException("Native Skinning is unavailable");
+                            }
+                            return provider.skinningService().apply(artMeshId, rotationDeformerIds);
+                        });
+            }
+
+            @Override
+            public java.util.List<String> apply(final ApplyRequest request) {
+                return withActiveLeaseOrFallback(
+                        () -> {
+                            throw new UnsupportedOperationException("Native Skinning is unavailable");
+                        },
+                        lease -> {
+                            if (!(lease.modelAccess() instanceof RuntimeSkinningProvider provider)) {
+                                throw new UnsupportedOperationException("Native Skinning is unavailable");
+                            }
+                            return provider.skinningService().apply(request);
+                        });
+            }
+        };
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.template.ModelTemplateService modelTemplateService() {
+        return new dev.turboism.sdk.cubism.template.ModelTemplateService() {
+            @Override
+            public TemplateCatalog list() {
+                return withActiveLeaseOrFallback(
+                        () -> dev.turboism.sdk.cubism.template.ModelTemplateService.unavailable()
+                                .list(),
+                        lease -> lease.modelAccess() instanceof RuntimeModelTemplateProvider provider
+                                ? provider.modelTemplateService().list()
+                                : dev.turboism.sdk.cubism.template.ModelTemplateService.unavailable()
+                                        .list());
+            }
+
+            @Override
+            public TemplateEntry create(final CreateRequest request) {
+                return withActiveLeaseOrFallback(
+                        () -> {
+                            throw new UnsupportedOperationException("Native Model Template service is unavailable");
+                        },
+                        lease -> {
+                            if (!(lease.modelAccess() instanceof RuntimeModelTemplateProvider provider)) {
+                                throw new UnsupportedOperationException("Native Model Template service is unavailable");
+                            }
+                            return provider.modelTemplateService().create(request);
+                        });
+            }
+
+            @Override
+            public TemplateEntry importTemplate(final ImportRequest request) {
+                return withActiveLeaseOrFallback(
+                        () -> {
+                            throw new UnsupportedOperationException("Native Model Template service is unavailable");
+                        },
+                        lease -> {
+                            if (!(lease.modelAccess() instanceof RuntimeModelTemplateProvider provider)) {
+                                throw new UnsupportedOperationException("Native Model Template service is unavailable");
+                            }
+                            return provider.modelTemplateService().importTemplate(request);
+                        });
+            }
+
+            @Override
+            public boolean delete(final String templateId) {
+                return withActiveLeaseOrFallback(
+                        () -> {
+                            throw new UnsupportedOperationException("Native Model Template service is unavailable");
+                        },
+                        lease -> {
+                            if (!(lease.modelAccess() instanceof RuntimeModelTemplateProvider provider)) {
+                                throw new UnsupportedOperationException("Native Model Template service is unavailable");
+                            }
+                            return provider.modelTemplateService().delete(templateId);
+                        });
+            }
+
+            @Override
+            public TemplatePreview preview(final PreviewRequest request) {
+                return withActiveLeaseOrFallback(
+                        () -> dev.turboism.sdk.cubism.template.ModelTemplateService.unavailable()
+                                .preview(request),
+                        lease -> lease.modelAccess() instanceof RuntimeModelTemplateProvider provider
+                                ? provider.modelTemplateService().preview(request)
+                                : dev.turboism.sdk.cubism.template.ModelTemplateService.unavailable()
+                                        .preview(request));
+            }
+
+            @Override
+            public ApplyResult apply(final ApplyRequest request) {
+                return withActiveLeaseOrFallback(
+                        () -> {
+                            throw new UnsupportedOperationException("Native Model Template service is unavailable");
+                        },
+                        lease -> {
+                            if (!(lease.modelAccess() instanceof RuntimeModelTemplateProvider provider)) {
+                                throw new UnsupportedOperationException("Native Model Template service is unavailable");
+                            }
+                            return provider.modelTemplateService().apply(request);
+                        });
+            }
         };
     }
 

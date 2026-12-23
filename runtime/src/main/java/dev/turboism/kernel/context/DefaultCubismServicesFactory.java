@@ -239,6 +239,14 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
                         instanceof dev.turboism.adapter.cubism.warp.RuntimeWarpMirrorProvider mirrorProvider
                 ? mirrorProvider.warpMirrorService(dependencies.descriptor().id())
                 : dev.turboism.sdk.cubism.mirror.WarpMirrorService.unavailable();
+        final dev.turboism.sdk.cubism.skinning.SkinningService skinningService =
+                modelAccess instanceof dev.turboism.adapter.cubism.editor.RuntimeSkinningProvider skinningProvider
+                        ? skinningProvider.skinningService()
+                        : dev.turboism.sdk.cubism.skinning.SkinningService.unavailable();
+        final dev.turboism.sdk.cubism.template.ModelTemplateService modelTemplateService =
+                modelAccess instanceof dev.turboism.adapter.cubism.editor.RuntimeModelTemplateProvider templateProvider
+                        ? templateProvider.modelTemplateService()
+                        : dev.turboism.sdk.cubism.template.ModelTemplateService.unavailable();
         final CubismModelAccess pluginModelAccess = PluginScopedCubismModelAccess.bind(
                 modelAccess,
                 dependencies.disposableScope(),
@@ -287,7 +295,9 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
                 dependencies.disposableScope(),
                 dependencies.disposableScope()::isSealed,
                 editSessions,
-                warpMirror);
+                warpMirror,
+                skinningService,
+                modelTemplateService);
         final CubismReadCapabilityServiceImpl readCapabilityService = new CubismReadCapabilityServiceImpl(
                 facade,
                 dependencies.m12ReadSnapshotSource(),

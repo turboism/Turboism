@@ -91,7 +91,7 @@ public final class CubismFacadeImpl implements CubismFacade {
                     return dev.turboism.sdk.cubism.skinning.SkinningService.unavailable()
                             .inspect();
                 }
-                return dev.turboism.adapter.cubism.editor.NativeSkinningBridge.inspect();
+                return skinningService.inspect();
             }
 
             @Override
@@ -100,7 +100,16 @@ public final class CubismFacadeImpl implements CubismFacade {
                 requireModelWrite(SKINNING_APPLY);
                 permissionGate.require(EDIT_PERMISSION, SKINNING_APPLY);
                 if (!source.isHostPresent()) throw new UnsupportedOperationException(SKINNING_APPLY);
-                return dev.turboism.adapter.cubism.editor.NativeSkinningBridge.apply(artMeshId, chain);
+                return skinningService.apply(artMeshId, chain);
+            }
+
+            @Override
+            public java.util.List<String> apply(final ApplyRequest request) {
+                requireModelRead(SKINNING_APPLY);
+                requireModelWrite(SKINNING_APPLY);
+                permissionGate.require(EDIT_PERMISSION, SKINNING_APPLY);
+                if (!source.isHostPresent()) throw new UnsupportedOperationException(SKINNING_APPLY);
+                return skinningService.apply(request);
             }
         };
     }
@@ -164,7 +173,7 @@ public final class CubismFacadeImpl implements CubismFacade {
                     return dev.turboism.sdk.cubism.template.ModelTemplateService.unavailable()
                             .list();
                 }
-                return dev.turboism.adapter.cubism.editor.NativeModelTemplateBridge.list();
+                return modelTemplateService.list();
             }
 
             @Override
@@ -172,7 +181,7 @@ public final class CubismFacadeImpl implements CubismFacade {
                 requireModelRead(TEMPLATE_CREATE);
                 requireModelWrite(TEMPLATE_CREATE);
                 if (!source.isHostPresent()) throw new UnsupportedOperationException(TEMPLATE_CREATE);
-                return dev.turboism.adapter.cubism.editor.NativeModelTemplateBridge.create(request);
+                return modelTemplateService.create(request);
             }
 
             @Override
@@ -180,7 +189,7 @@ public final class CubismFacadeImpl implements CubismFacade {
                 requireModelRead(TEMPLATE_IMPORT);
                 requireModelWrite(TEMPLATE_IMPORT);
                 if (!source.isHostPresent()) throw new UnsupportedOperationException(TEMPLATE_IMPORT);
-                return dev.turboism.adapter.cubism.editor.NativeModelTemplateBridge.importTemplate(request);
+                return modelTemplateService.importTemplate(request);
             }
 
             @Override
@@ -188,7 +197,7 @@ public final class CubismFacadeImpl implements CubismFacade {
                 requireModelRead(TEMPLATE_DELETE);
                 requireModelWrite(TEMPLATE_DELETE);
                 if (!source.isHostPresent()) throw new UnsupportedOperationException(TEMPLATE_DELETE);
-                return dev.turboism.adapter.cubism.editor.NativeModelTemplateBridge.delete(templateId);
+                return modelTemplateService.delete(templateId);
             }
 
             @Override
@@ -198,7 +207,7 @@ public final class CubismFacadeImpl implements CubismFacade {
                     return dev.turboism.sdk.cubism.template.ModelTemplateService.unavailable()
                             .preview(request);
                 }
-                return dev.turboism.adapter.cubism.editor.NativeModelTemplateBridge.preview(request);
+                return modelTemplateService.preview(request);
             }
 
             @Override
@@ -206,7 +215,7 @@ public final class CubismFacadeImpl implements CubismFacade {
                 requireModelRead(TEMPLATE_APPLY);
                 requireModelWrite(TEMPLATE_APPLY);
                 if (!source.isHostPresent()) throw new UnsupportedOperationException(TEMPLATE_APPLY);
-                return dev.turboism.adapter.cubism.editor.NativeModelTemplateBridge.apply(request);
+                return modelTemplateService.apply(request);
             }
         };
     }
@@ -423,6 +432,10 @@ public final class CubismFacadeImpl implements CubismFacade {
             dev.turboism.sdk.cubism.edit.EditSessionService.unavailable();
     private dev.turboism.sdk.cubism.mirror.WarpMirrorService warpMirror =
             dev.turboism.sdk.cubism.mirror.WarpMirrorService.unavailable();
+    private dev.turboism.sdk.cubism.skinning.SkinningService skinningService =
+            dev.turboism.sdk.cubism.skinning.SkinningService.unavailable();
+    private dev.turboism.sdk.cubism.template.ModelTemplateService modelTemplateService =
+            dev.turboism.sdk.cubism.template.ModelTemplateService.unavailable();
     private final dev.turboism.sdk.cubism.core.CoreRuntimeInfo coreRuntime;
     final ParameterLifecycleCoordinator parameterLifecycle;
     final PartLifecycleCoordinator partLifecycle;
@@ -919,6 +932,83 @@ public final class CubismFacadeImpl implements CubismFacade {
                 warpMirror);
         this.psdExportService = psdExportService;
         this.psdReplaceService = psdReplaceService;
+    }
+
+    /**
+     * Full production seam including session-bound Glue Skinning and Model Template services.
+     *
+     * @param source host snapshot source
+     * @param permissionGate Cubism permission gate
+     * @param modelAccess Cubism model access
+     * @param coreRuntime Cubism Core runtime info
+     * @param parameterLifecycle parameter lifecycle coordinator
+     * @param partLifecycle part lifecycle coordinator
+     * @param textureAtlasLayouts texture atlas layout coordinator
+     * @param nativeInvocations texture atlas native invocation coordinator
+     * @param editorObjectLifecycle editor object lifecycle coordinator
+     * @param activeScope active plugin scope supplier
+     * @param textureAtlasEditorUi texture atlas editor UI service
+     * @param textureAtlasEditorSession texture atlas editor session
+     * @param textureAtlasAlgorithms texture atlas layout algorithm registry
+     * @param history Cubism history service
+     * @param authoringTransactions authoring transaction service
+     * @param psdExportService PSD export service
+     * @param psdReplaceService PSD replace service
+     * @param pluginScope plugin disposable scope
+     * @param pluginSealed plugin sealed state supplier
+     * @param editSessions edit session service
+     * @param warpMirror warp mirror service
+     * @param skinningService session-bound Glue Skinning service
+     * @param modelTemplateService session-bound Model Template service
+     */
+    public CubismFacadeImpl(
+            final HostSnapshotSource source,
+            final CubismPermissionGate permissionGate,
+            final CubismModelAccess modelAccess,
+            final dev.turboism.sdk.cubism.core.CoreRuntimeInfo coreRuntime,
+            final ParameterLifecycleCoordinator parameterLifecycle,
+            final PartLifecycleCoordinator partLifecycle,
+            final TextureAtlasLayoutCoordinator textureAtlasLayouts,
+            final dev.turboism.adapter.cubism.textureatlas.TextureAtlasNativeInvocationCoordinator nativeInvocations,
+            final EditorObjectLifecycleCoordinator editorObjectLifecycle,
+            final BooleanSupplier activeScope,
+            final RuntimeTextureAtlasEditorUi textureAtlasEditorUi,
+            final RuntimeTextureAtlasEditorSession textureAtlasEditorSession,
+            final RuntimeTextureAtlasLayoutAlgorithmRegistry textureAtlasAlgorithms,
+            final CubismHistory history,
+            final AuthoringTransactionService authoringTransactions,
+            final RuntimePsdExportService psdExportService,
+            final RuntimePsdReplaceService psdReplaceService,
+            final dev.turboism.sdk.plugin.DisposableScope pluginScope,
+            final BooleanSupplier pluginSealed,
+            final dev.turboism.sdk.cubism.edit.EditSessionService editSessions,
+            final dev.turboism.sdk.cubism.mirror.WarpMirrorService warpMirror,
+            final dev.turboism.sdk.cubism.skinning.SkinningService skinningService,
+            final dev.turboism.sdk.cubism.template.ModelTemplateService modelTemplateService) {
+        this(
+                source,
+                permissionGate,
+                modelAccess,
+                coreRuntime,
+                parameterLifecycle,
+                partLifecycle,
+                textureAtlasLayouts,
+                nativeInvocations,
+                editorObjectLifecycle,
+                activeScope,
+                textureAtlasEditorUi,
+                textureAtlasEditorSession,
+                textureAtlasAlgorithms,
+                history,
+                authoringTransactions,
+                psdExportService,
+                psdReplaceService,
+                pluginScope,
+                pluginSealed,
+                editSessions,
+                warpMirror);
+        this.skinningService = Objects.requireNonNull(skinningService, "skinningService");
+        this.modelTemplateService = Objects.requireNonNull(modelTemplateService, "modelTemplateService");
     }
 
     /** Full production construction seam with the optional runtime PSD observation service. */

@@ -1,6 +1,7 @@
 package dev.turboism.sdk.cubism.template;
 
 import dev.turboism.sdk.CubismEditor;
+import dev.turboism.sdk.ui.appearance.NativeLabelColor;
 import java.util.List;
 import java.util.Objects;
 
@@ -9,8 +10,9 @@ import java.util.Objects;
  *
  * <p>Templates are addressed by logical identifier rather than filesystem paths. Local templates
  * live in Cubism's managed user template library; official templates are read-only. Mutating
- * operations on the active model run inside a single standalone Editor Undo group without modal
- * dialogs.
+ * template application joins an active
+ * {@link dev.turboism.sdk.cubism.transaction.AuthoringTransactionService} transaction when one is
+ * open on the calling thread, or runs in a standalone coordinator-managed Undo group otherwise.</p>
  */
 @CubismEditor
 public interface ModelTemplateService {
@@ -30,7 +32,7 @@ public interface ModelTemplateService {
     /** Loads a template and computes native ArtMesh auto-pairings against the active model. */
     TemplatePreview preview(PreviewRequest request);
 
-    /** Applies a template to the active modeling document inside one standalone Editor Undo group. */
+    /** Applies a template to the active modeling document inside the active or standalone Undo group. */
     ApplyResult apply(ApplyRequest request);
 
     /** Returns a fail-closed sentinel when no native template provider is installed. */
@@ -40,14 +42,86 @@ public interface ModelTemplateService {
 
     /** Storage scope of a model template entry. */
     enum Scope {
+        /** User-managed template stored in Cubism's local template library. */
         LOCAL,
+        /** Read-only template shipped with Cubism Editor. */
         OFFICIAL
     }
 
     /** Strategy for resolving duplicate parameter, part, and deformer IDs during template merge. */
     enum IdMergeMode {
+        /** Overwrites matching target IDs with template definitions. */
         OVERWRITE,
+        /** Adds template entries alongside existing target IDs. */
         ADD
+    }
+
+    /** Strategy for resolving duplicate physics or motion-sync setting names during template merge. */
+    enum NameMergeMode {
+        /** Skips merging conflicting settings when a matching name already exists. */
+        SKIP,
+        /** Renames incoming template settings when a matching name already exists. */
+        RENAME
+    }
+
+    /** Strategy for resolving label colors on merged template elements. */
+    enum LabelColorMergeMode {
+        /** Applies the explicitly specified label color from {@link LabelColorMergeSetting#specifiedColor()}. */
+        USE_SPECIFIED,
+        /** Preserves the label color defined in the template. */
+        USE_TEMPLATE,
+        /** Preserves the target model's original label color. */
+        USE_ORIGINAL
+    }
+
+    /**
+     * Label-color merge rule for one element family during template merge.
+     *
+     * @param mode merge strategy for the label color
+     * @param specifiedColor color applied when {@code mode} is {@link LabelColorMergeMode#USE_SPECIFIED}
+     */
+    record LabelColorMergeSetting(LabelColorMergeMode mode, NativeLabelColor specifiedColor) {
+        /**
+         * Validates the merge mode and normalizes a {@code null} color to {@link NativeLabelColor.Default}.
+         *
+         * @param mode merge strategy for the label color
+         * @param specifiedColor color applied when {@code mode} is {@link LabelColorMergeMode#USE_SPECIFIED}
+         */
+        public LabelColorMergeSetting {
+            Objects.requireNonNull(mode, "mode");
+            specifiedColor = specifiedColor == null ? new NativeLabelColor.Default() : specifiedColor;
+        }
+    }
+
+    /**
+     * Optional native merge controls beyond {@link IdMergeMode}.
+     *
+     * <p>Any {@code null} component preserves Cubism's host default for that merge setting.</p>
+     *
+     * @param physicsNameMergeMode duplicate physics setting name resolution mode, or {@code null} for host default
+     * @param motionSyncNameMergeMode duplicate motion-sync setting name resolution mode, or {@code null} for host
+     *     default
+     * @param parameterGroupLabelColor parameter-group label-color rule, or {@code null} for host default
+     * @param partLabelColor part label-color rule, or {@code null} for host default
+     * @param deformerLabelColor deformer label-color rule, or {@code null} for host default
+     * @param artMeshLabelColor ArtMesh label-color rule, or {@code null} for host default
+     */
+    record MergeOptions(
+            NameMergeMode physicsNameMergeMode,
+            NameMergeMode motionSyncNameMergeMode,
+            LabelColorMergeSetting parameterGroupLabelColor,
+            LabelColorMergeSetting partLabelColor,
+            LabelColorMergeSetting deformerLabelColor,
+            LabelColorMergeSetting artMeshLabelColor) {
+
+        /**
+         * Returns merge options that preserve every host default setting.
+         *
+         * @return default merge options
+         */
+        public static MergeOptions defaults() {
+            return new MergeOptions(null, null, null, null, null, null);
+        }
     }
 
     /** Metadata describing one model template in the Cubism library. */
@@ -156,12 +230,48 @@ public interface ModelTemplateService {
             List<String> targetArtMeshIds,
             List<ArtMeshMapping> artMeshMappings,
             boolean replaceAutoMappings,
-            IdMergeMode idMergeMode) {
+            IdMergeMode idMergeMode,
+            MergeOptions mergeOptions) {
+        /**
+         * Canonical constructor normalizing optional collections and defaulting null merge options.
+         *
+         * @param templateId logical template identifier
+         * @param targetArtMeshIds optional subset of target model ArtMesh IDs
+         * @param artMeshMappings explicit template-to-target ArtMesh pairings
+         * @param replaceAutoMappings whether to clear native auto-pairings before applying explicit pairings
+         * @param idMergeMode duplicate ID resolution mode
+         * @param mergeOptions optional native merge controls
+         */
         public ApplyRequest {
             Objects.requireNonNull(templateId, "templateId");
             targetArtMeshIds = targetArtMeshIds == null ? List.of() : List.copyOf(targetArtMeshIds);
             artMeshMappings = artMeshMappings == null ? List.of() : List.copyOf(artMeshMappings);
             idMergeMode = idMergeMode == null ? IdMergeMode.OVERWRITE : idMergeMode;
+            mergeOptions = mergeOptions == null ? MergeOptions.defaults() : mergeOptions;
+        }
+
+        /**
+         * Backward-compatible constructor using host-default {@link MergeOptions}.
+         *
+         * @param templateId logical template identifier
+         * @param targetArtMeshIds optional subset of target model ArtMesh IDs
+         * @param artMeshMappings explicit template-to-target ArtMesh pairings
+         * @param replaceAutoMappings whether to clear native auto-pairings before applying explicit pairings
+         * @param idMergeMode duplicate ID resolution mode
+         */
+        public ApplyRequest(
+                final String templateId,
+                final List<String> targetArtMeshIds,
+                final List<ArtMeshMapping> artMeshMappings,
+                final boolean replaceAutoMappings,
+                final IdMergeMode idMergeMode) {
+            this(
+                    templateId,
+                    targetArtMeshIds,
+                    artMeshMappings,
+                    replaceAutoMappings,
+                    idMergeMode,
+                    MergeOptions.defaults());
         }
     }
 
