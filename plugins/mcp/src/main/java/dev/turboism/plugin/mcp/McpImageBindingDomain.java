@@ -47,7 +47,7 @@ final class McpImageBindingDomain {
                                         McpVersionSupport.OperationSupport.available(
                                                 "texture_input_observation",
                                                 McpOperationEffect.READ,
-                                                false,
+                                                true,
                                                 McpVersionSupport.UndoVerification.NOT_APPLICABLE,
                                                 versions,
                                                 "Full authoring/parent/history CAS with bounded registered image candidates and exact authored texture input; not pixels or GPU sampling."))),

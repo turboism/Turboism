@@ -102,6 +102,16 @@ public final class ExportDiskWriterSupport {
     }
 
     /**
+     * Discards any artifacts recorded on the current thread without writing them to disk.
+     *
+     * <p>Called on abnormal or early method exit so an aborted export cannot retain buffered
+     * payloads or cause a later export on the same thread to write stale files.</p>
+     */
+    public static void discard() {
+        PENDING.remove();
+    }
+
+    /**
      * Writes {@code pairs} below the directory of {@code baseFile}.
      *
      * <p>Each pair contributes one artifact. The reported paths follow the pair order exactly, so a

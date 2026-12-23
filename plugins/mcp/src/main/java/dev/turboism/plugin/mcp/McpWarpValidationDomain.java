@@ -38,7 +38,7 @@ final class McpWarpValidationDomain {
                                 McpVersionSupport.OperationSupport.available(
                                         "stored_warp_quality",
                                         McpOperationEffect.READ,
-                                        false,
+                                        true,
                                         McpVersionSupport.UndoVerification.NOT_APPLICABLE,
                                         versions,
                                         "Stored or proposed Warp bilinear control-cell diagnostics, not native evaluated or visual acceptance."))),

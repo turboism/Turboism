@@ -877,11 +877,11 @@ final class McpTextureDomain {
                         .map(operation -> McpVersionSupport.OperationSupport.available(
                                 operation,
                                 McpOperationEffect.UNDOABLE_WRITE,
-                                false,
+                                true,
                                 McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
                                 SUPPORTED_VERSIONS,
-                                "Standalone native-Undo adapter with runtime regressions; exact-host readiness "
-                                        + "is tracked separately. No grouped authoring transaction support."))
+                                "Native-Undo adapter participating in ambient authoring transactions with runtime "
+                                        + "regressions; exact-host readiness is tracked separately."))
                         .toList());
     }
 

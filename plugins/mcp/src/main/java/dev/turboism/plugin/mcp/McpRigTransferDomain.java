@@ -35,7 +35,7 @@ final class McpRigTransferDomain {
                                 McpVersionSupport.OperationSupport.available(
                                         "explicit_stored_geometry_transfer_plan",
                                         McpOperationEffect.READ,
-                                        false,
+                                        true,
                                         McpVersionSupport.UndoVerification.NOT_APPLICABLE,
                                         versions,
                                         "Explicit stored key/point correspondence plan; native write/Undo admission remains separate, no complete rig-copy or visual acceptance claim."))),

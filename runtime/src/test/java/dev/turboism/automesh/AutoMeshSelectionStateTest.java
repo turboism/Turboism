@@ -54,17 +54,21 @@ class AutoMeshSelectionStateTest {
     }
 
     @Test
-    void editingASelectedPresetUpdatesItAndKeepsSelection() {
+    void editingASelectedPresetUpdatesWorkingValuesWithoutMutatingPreset() {
         selection.selectPreset(algorithm, FINE.name());
         selection.setParameterValue(algorithm, "density", "9");
 
         assertEquals(
                 Optional.of(FINE.name()),
                 selection.selectedPresetName(algorithm.id()),
-                "an edit updates the selected preset instead of dropping to a placeholder");
+                "an edit keeps the selected preset chosen as the overwrite target");
         assertEquals(Optional.of(FINE.name()), selection.overwritePresetName(algorithm.id()));
         assertEquals(Map.of("scale", "1.2", "density", "9"), selection.parameterValues(algorithm));
-        assertEquals("9", selection.presets(algorithm).get(0).values().get("density"));
+        assertEquals(
+                "1.20",
+                selection.presets(algorithm).get(0).values().get("scale"),
+                "a working edit must not mutate the saved preset before manual save");
+        assertFalse(selection.presets(algorithm).get(0).values().containsKey("density"));
         assertThrows(IllegalArgumentException.class, () -> selection.setParameterValue(algorithm, "density", "4"));
         assertThrows(IllegalArgumentException.class, () -> selection.setParameterValue(algorithm, "unknown", "1"));
     }
@@ -203,7 +207,7 @@ class AutoMeshSelectionStateTest {
     }
 
     @Test
-    void storingAWholeValueSetWritesTheSelectedPreset() {
+    void storingAWholeValueSetUpdatesWorkingValuesWithoutMutatingPreset() {
         selection.selectPreset(algorithm, FINE.name());
 
         selection.setParameterValues(algorithm, selection.parameterValues(algorithm));
@@ -213,9 +217,11 @@ class AutoMeshSelectionStateTest {
         assertEquals(
                 Optional.of("Fine"),
                 selection.selectedPresetName(algorithm.id()),
-                "a value set commit keeps the selected preset selected");
+                "a working value set keeps the selected preset selected");
         assertEquals(Map.of("scale", "1", "density", "5"), selection.parameterValues(algorithm));
-        assertEquals("5", selection.presets(algorithm).get(0).values().get("density"));
+        assertFalse(
+                selection.presets(algorithm).get(0).values().containsKey("density"),
+                "storing working values must leave the preset untouched until manual save");
     }
 
     @Test
@@ -254,36 +260,40 @@ class AutoMeshSelectionStateTest {
     }
 
     @Test
-    void aTransientValueSetIsCurrentButWaitsForTheStoreUntilItIsPersisted() {
-        final AutoMeshPresetStore store =
-                new AutoMeshPresetStore(directory.resolve("automesh-presets.xml"), message -> {});
+    void editingParametersStaysInMemoryUntilPresetIsManuallySaved() {
+        final Path xml = directory.resolve("automesh-presets.xml");
+        final AutoMeshPresetStore store = new AutoMeshPresetStore(xml, message -> {});
         final AutoMeshSelectionState first = new AutoMeshSelectionState(catalog, store);
 
-        first.setParameterValuesTransient(algorithm, Map.of("density", "9"));
+        first.selectPreset(algorithm, FINE.name());
+        first.setParameterValue(algorithm, "density", "9");
+        first.setParameterValues(algorithm, Map.of("scale", "1.4", "density", "7"));
 
-        assertEquals("9", first.parameterValues(algorithm).get("density"), "a run must read the live value");
-        assertFalse(
-                Files.exists(directory.resolve("automesh-presets.xml")),
-                "a streamed value must not force the preset file");
+        assertEquals(Map.of("scale", "1.4", "density", "7"), first.parameterValues(algorithm));
+        assertFalse(Files.exists(xml), "parameter edits and preset selection must not write the preset file");
 
-        first.setParameterValues(algorithm, Map.of("density", "9"));
+        first.savePreset(algorithm, FINE.name(), first.parameterValues(algorithm));
 
+        assertTrue(Files.exists(xml), "manual preset save must write the preset file");
         assertEquals(
-                "9",
+                "7",
                 new AutoMeshSelectionState(catalog, store)
                         .parameterValues(algorithm)
                         .get("density"),
-                "the final set of one stream must persist");
+                "the next session must read the manually saved preset");
     }
 
     @Test
-    void editingASelectedPresetSurvivesASecondSession() throws Exception {
-        final AutoMeshPresetStore store =
-                new AutoMeshPresetStore(directory.resolve("automesh-presets.xml"), message -> {});
+    void manuallySavingASelectedPresetSurvivesASecondSession() throws Exception {
+        final Path xmlPath = directory.resolve("automesh-presets.xml");
+        final AutoMeshPresetStore store = new AutoMeshPresetStore(xmlPath, message -> {});
         final AutoMeshSelectionState first = new AutoMeshSelectionState(catalog, store);
         first.selectPreset(algorithm, FINE.name());
         first.setParameterValues(algorithm, Map.of("scale", "1.4", "density", "7"));
-        final String xml = Files.readString(directory.resolve("automesh-presets.xml"));
+        assertFalse(Files.exists(xmlPath), "editing without saving must not persist");
+
+        first.savePreset(algorithm, FINE.name(), first.parameterValues(algorithm));
+        final String xml = Files.readString(xmlPath);
         assertTrue(
                 xml.contains("<d xs.n=\"value\">1.4</d>"),
                 "the selection state must persist descriptor-declared decimal types");
@@ -366,6 +376,8 @@ class AutoMeshSelectionStateTest {
 
         state.selectAlgorithm(nested.id());
         state.setParameterValue(nested, "config", "{\"threshold\":7}");
+        assertFalse(Files.exists(xml), "editing nested parameters must not write until manual preset save");
+        state.savePreset(nested, "Base", state.parameterValues(nested));
 
         final String xmlText = Files.readString(xml);
         assertTrue(xmlText.contains("<linked_map xs.n=\"value\" count=\"3\">"));

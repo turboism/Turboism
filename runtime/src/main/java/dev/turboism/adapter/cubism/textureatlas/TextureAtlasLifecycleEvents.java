@@ -2,9 +2,14 @@ package dev.turboism.adapter.cubism.textureatlas;
 
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.sdk.cubism.event.CubismOperation;
+import dev.turboism.sdk.cubism.event.CubismOperationEvent;
+import dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent;
+import dev.turboism.sdk.cubism.event.CubismOperationOrigin;
 import dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Publishes {@link TextureAtlasLifecycleEvent} states for one texture-atlas producer.
@@ -15,6 +20,7 @@ import java.util.Optional;
  */
 public final class TextureAtlasLifecycleEvents {
 
+    private final AtomicLong semanticSequence = new AtomicLong();
     private volatile RuntimeEventBroker eventBroker;
 
     /** Attaches the session broker used for runtime-owned texture-atlas observations. */
@@ -48,6 +54,22 @@ public final class TextureAtlasLifecycleEvents {
                 Objects.requireNonNull(operation, "operation"),
                 succeeded,
                 Objects.requireNonNull(algorithmId, "algorithmId")));
+    }
+
+    /**
+     * Announces a host-observed texture-atlas reinitialization transition.
+     *
+     * @param atlasId optional identifier of the reinitialized texture atlas
+     */
+    public void reinitializeTextureAtlas(final Optional<String> atlasId) {
+        final CubismOperationEvent event = new CubismOperationEvent(
+                semanticSequence.incrementAndGet(),
+                CubismOperation.REINITIALIZE_TEXTURE_ATLAS,
+                CubismOperationOrigin.HOST_UI,
+                Objects.requireNonNull(atlasId, "atlasId"),
+                Optional.empty());
+        publish(new CubismOperationLifecycleEvent.On(event));
+        publish(new CubismOperationLifecycleEvent.After(event, true));
     }
 
     private void publish(final dev.turboism.sdk.event.TurboismEvent event) {

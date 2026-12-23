@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.optimization.uniform;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -860,6 +861,79 @@ class UniformLocationHookBridgeTest {
                     bridge.deferQuery(gl, "draw", true),
                     "deferQuery falls back to DEFERRED_FALLBACK after error(gl, 1282) in the same frame");
             bridge.end(scope);
+        }
+    }
+
+    @Test
+    void concurrentAndNestedBeginPreserveActiveDeferredFrameAndIsolateReportsPerThread() throws Throwable {
+        System.setProperty(UniformLocationHookBridge.ENABLE_PROPERTY, "true");
+        Context context = new Context();
+        GL gl = new GL(context);
+        GL alternateGl = new GL(context);
+        current = context;
+        try (UniformLocationHookBridge bridge = deferredBridge()) {
+            bridge.install();
+            @SuppressWarnings("unchecked")
+            var activeSlot = (java.util.concurrent.atomic.AtomicReference<Object[]>)
+                    System.getProperties().get(UniformLocationHookBridge.DEFER_ACTIVE_PROPERTY);
+            assertNotNull(activeSlot);
+            assertNull(activeSlot.get());
+
+            long scope = bridge.begin(new Frame(gl));
+            assertTrue(scope != 0L);
+            assertEquals(0, bridge.deferQuery(gl, "draw-1", true));
+            Object[] pair = activeSlot.get();
+            assertNotNull(pair);
+            assertEquals(2, pair.length);
+            assertSame(Thread.currentThread(), pair[0]);
+            assertSame(gl, pair[1]);
+
+            // Alternate GL on the owning thread falls back without disturbing the active pair.
+            assertEquals(
+                    UniformLocationHookBridge.DEFERRED_FALLBACK,
+                    bridge.deferQuery(alternateGl, "alt", true),
+                    "alternate GL must fall back to real glGetError");
+            assertSame(pair, activeSlot.get());
+
+            // Nested begin() on the owning thread returns 0L and preserves active frame state.
+            assertEquals(0L, bridge.begin(new Frame(gl)));
+            assertSame(pair, activeSlot.get(), "nested begin() must preserve deferredActive");
+            assertEquals(0, bridge.deferQuery(gl, "draw-2", true), "active frame must remain valid after nested begin");
+            Object[] pairAfterDraw2 = activeSlot.get();
+            assertNotNull(pairAfterDraw2);
+
+            // Concurrent begin() on another thread returns 0L and preserves active frame state.
+            var concurrentToken = new java.util.concurrent.atomic.AtomicLong(-1L);
+            Thread other = new Thread(() -> concurrentToken.set(bridge.begin(new Frame(alternateGl))));
+            other.start();
+            other.join(5_000L);
+            assertEquals(0L, concurrentToken.get(), "concurrent begin() must return 0L");
+            assertSame(pairAfterDraw2, activeSlot.get(), "concurrent begin() must preserve deferredActive");
+            assertEquals(
+                    0, bridge.deferQuery(gl, "draw-3", true), "active frame must remain valid after concurrent begin");
+
+            // End frame with a GL error to arm a report for the owning thread.
+            gl.error = 1282;
+            bridge.end(scope);
+            assertNull(activeSlot.get(), "end() must clear deferredActive");
+
+            // Another thread entering begin() and calling consumeReport() must not clear or steal this thread's report.
+            var otherConsumed = new java.util.concurrent.atomic.AtomicReference<Object>("sentinel");
+            var otherOpened = new java.util.concurrent.atomic.AtomicLong();
+            Thread worker = new Thread(() -> {
+                long workerScope = bridge.begin(new Frame(alternateGl));
+                otherOpened.set(workerScope);
+                otherConsumed.set(bridge.consumeReport());
+                bridge.end(workerScope);
+            });
+            worker.start();
+            worker.join(5_000L);
+            assertTrue(otherOpened.get() != 0L, "other thread should open a new frame once outer scope ended");
+            assertNull(otherConsumed.get(), "other thread must not consume owning thread's armed report");
+
+            Object armed = bridge.consumeReport();
+            assertNotNull(armed, "owning thread's armed report must remain intact after another thread's begin()");
+            assertNull(bridge.consumeReport(), "consumeReport() must clear the calling thread's report once read");
         }
     }
 }

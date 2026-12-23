@@ -59,7 +59,7 @@ final class McpMocExportDomain implements AutoCloseable {
     }
 
     McpToolCatalog tools() {
-        var versions = ReviewedVersions.since("5.3.00").stream().sorted().toList();
+        var versions = ReviewedVersions.since("5.0.00").stream().sorted().toList();
         return McpToolCatalog.of(List.of(
                 McpRegisteredTool.typed(
                         McpMocExportSchemas.definition(PLAN),
@@ -73,7 +73,7 @@ final class McpMocExportDomain implements AutoCloseable {
                                         McpVersionSupport.OperationSupport.available(
                                                 "moc_package_plan",
                                                 McpOperationEffect.READ,
-                                                false,
+                                                true,
                                                 McpVersionSupport.UndoVerification.NOT_APPLICABLE,
                                                 versions,
                                                 "Read bounded source atlas metadata and history; no native export, Core inspection or grant consumption. Export admission remains unchecked."))),
@@ -94,7 +94,7 @@ final class McpMocExportDomain implements AutoCloseable {
                                                 false,
                                                 McpVersionSupport.UndoVerification.NOT_APPLICABLE,
                                                 versions,
-                                                "Native MOC5.3 export and Core consistency inspection, bounded PNG/static model3/manifest ZIP to a same-session authorized WRITE target. Not model authoring/Undo; actual Runtime admission is authoritative."))),
+                                                "Native MOC3 export and Core consistency inspection, bounded PNG/normalized model3/manifest ZIP to a same-session authorized WRITE target. Not model authoring/Undo; actual Runtime admission is authoritative."))),
                         execution,
                         this::start),
                 McpRegisteredTool.typed(
@@ -239,8 +239,7 @@ final class McpMocExportDomain implements AutoCloseable {
                         if (moc.length > plan.budget.mocBytes()) throw new McpDomainSupport.Budget();
                         validateTextures(export, plan.source, plan.budget);
                         var info = core.mocInspector().inspect(MocData.copyOf(moc));
-                        if (info.version() != MocVersion.V5_3 || info.consistency() != MocConsistency.CONSISTENT)
-                            throw new InvalidMoc();
+                        validateMocInfo(info, plan.settings.targetFormat());
                         String physicsJson = null;
                         if (plan.includePhysics) {
                             var simulator = cubism.physicsSimulator();
@@ -259,7 +258,7 @@ final class McpMocExportDomain implements AutoCloseable {
                             job.sourceVerified = true;
                             job.phase = "ENCODING";
                         }
-                        return new Exported(plan, export, physicsJson);
+                        return new Exported(plan, export, info.version(), physicsJson);
                     }));
             check(job);
             var archive = McpMocPackage.build(
@@ -267,6 +266,7 @@ final class McpMocExportDomain implements AutoCloseable {
                     exported.plan.budget,
                     exported.plan.binding,
                     McpWriteResults.digest(exported.plan.source),
+                    exported.mocVersion,
                     exported.physicsJson);
             check(job);
             McpRequestRegistry.inSession(
@@ -316,6 +316,29 @@ final class McpMocExportDomain implements AutoCloseable {
                     job.writeAdmitted ? "OUTCOME_UNKNOWN" : "NOT_WRITTEN",
                     job.writeAdmitted ? "FILE_OUTCOME_UNKNOWN" : code(failure));
         }
+    }
+
+    private static void validateMocInfo(MocInfo info, Optional<CubismMocFormat> targetFormat) {
+        if (info == null
+                || info.version() == null
+                || info.version() == MocVersion.UNKNOWN
+                || info.consistency() != MocConsistency.CONSISTENT) {
+            throw new InvalidMoc();
+        }
+        if (targetFormat.isPresent() && info.version() != expectedMocVersion(targetFormat.get())) {
+            throw new InvalidMoc();
+        }
+    }
+
+    private static MocVersion expectedMocVersion(CubismMocFormat format) {
+        return switch (format) {
+            case V3_00_00 -> MocVersion.V3_0;
+            case V3_03_00 -> MocVersion.V3_3;
+            case V4_00_00 -> MocVersion.V4_0;
+            case V4_02_00 -> MocVersion.V4_2;
+            case V5_00_00 -> MocVersion.V5_0;
+            case V5_03_00 -> MocVersion.V5_3;
+        };
     }
 
     private static void validateTextures(
@@ -496,7 +519,7 @@ final class McpMocExportDomain implements AutoCloseable {
             Map<String, Object> request,
             long created) {}
 
-    private record Exported(Plan plan, CubismMocExport export, String physicsJson) {}
+    private record Exported(Plan plan, CubismMocExport export, MocVersion mocVersion, String physicsJson) {}
 
     private record Key(String session, String id) {}
 

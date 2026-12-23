@@ -62,7 +62,7 @@ final class McpBindingInitializationDomain {
                                     McpVersionSupport.OperationSupport.available(
                                             write ? "initialize_ordinary_grid" : "observe_grid_plan_or_result",
                                             write ? McpOperationEffect.TRANSACTION_CONTROL : McpOperationEffect.READ,
-                                            false,
+                                            !write,
                                             write
                                                     ? McpVersionSupport.UndoVerification.RUNTIME_VERIFIED
                                                     : McpVersionSupport.UndoVerification.NOT_APPLICABLE,

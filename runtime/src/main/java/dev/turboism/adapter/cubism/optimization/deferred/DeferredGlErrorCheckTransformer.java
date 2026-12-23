@@ -74,9 +74,13 @@ public final class DeferredGlErrorCheckTransformer implements ClassFileTransform
     private static final String GL_OWNER = "com/jogamp/opengl/GL";
     private static final String GL_METHOD = "glGetError";
     private static final String GL_DESCRIPTOR = "()I";
-    private static final String ATOMIC_BOOLEAN_OWNER = "java/util/concurrent/atomic/AtomicBoolean";
-    private static final String ATOMIC_BOOLEAN_GET_METHOD = "get";
-    private static final String BOOLEAN_DESCRIPTOR = "()Z";
+    private static final String ATOMIC_REFERENCE_OWNER = "java/util/concurrent/atomic/AtomicReference";
+    private static final String ATOMIC_REFERENCE_GET_METHOD = "get";
+    private static final String ATOMIC_REFERENCE_GET_DESCRIPTOR = "()Ljava/lang/Object;";
+    private static final String OBJECT_ARRAY_TYPE = "[Ljava/lang/Object;";
+    private static final String THREAD_OWNER = "java/lang/Thread";
+    private static final String CURRENT_THREAD_METHOD = "currentThread";
+    private static final String CURRENT_THREAD_DESCRIPTOR = "()Ljava/lang/Thread;";
     private static final String METHOD_HANDLE_OWNER = "java/lang/invoke/MethodHandle";
     private static final String BEGIN_DESCRIPTOR = "(Ljava/lang/Object;)J";
     private static final String END_DESCRIPTOR = "(J)V";
@@ -429,18 +433,39 @@ public final class DeferredGlErrorCheckTransformer implements ClassFileTransform
             }
             // Stack: [gl]. Park it so the callback arguments order (mh, gl, ctx, z).
             super.visitVarInsn(Opcodes.ASTORE, deferredLocal);
-            final Label inactive = new Label(), slowPath = new Label();
+            final Label popSlowPath = new Label(), slowPath = new Label();
             SlotBridgeEmitter.emitGetSlot(this, UniformLocationHookBridge.DEFER_ACTIVE_PROPERTY);
             super.visitInsn(Opcodes.DUP);
-            super.visitTypeInsn(Opcodes.INSTANCEOF, ATOMIC_BOOLEAN_OWNER);
-            super.visitJumpInsn(Opcodes.IFEQ, inactive);
-            super.visitTypeInsn(Opcodes.CHECKCAST, ATOMIC_BOOLEAN_OWNER);
+            super.visitTypeInsn(Opcodes.INSTANCEOF, ATOMIC_REFERENCE_OWNER);
+            super.visitJumpInsn(Opcodes.IFEQ, popSlowPath);
+            super.visitTypeInsn(Opcodes.CHECKCAST, ATOMIC_REFERENCE_OWNER);
             super.visitMethodInsn(
-                    Opcodes.INVOKEVIRTUAL, ATOMIC_BOOLEAN_OWNER, ATOMIC_BOOLEAN_GET_METHOD, BOOLEAN_DESCRIPTOR, false);
-            super.visitJumpInsn(Opcodes.IFEQ, slowPath);
+                    Opcodes.INVOKEVIRTUAL,
+                    ATOMIC_REFERENCE_OWNER,
+                    ATOMIC_REFERENCE_GET_METHOD,
+                    ATOMIC_REFERENCE_GET_DESCRIPTOR,
+                    false);
+            super.visitInsn(Opcodes.DUP);
+            super.visitTypeInsn(Opcodes.INSTANCEOF, OBJECT_ARRAY_TYPE);
+            super.visitJumpInsn(Opcodes.IFEQ, popSlowPath);
+            super.visitTypeInsn(Opcodes.CHECKCAST, OBJECT_ARRAY_TYPE);
+            super.visitInsn(Opcodes.DUP);
+            super.visitInsn(Opcodes.ARRAYLENGTH);
+            super.visitInsn(Opcodes.ICONST_2);
+            super.visitJumpInsn(Opcodes.IF_ICMPNE, popSlowPath);
+            super.visitInsn(Opcodes.DUP);
+            super.visitInsn(Opcodes.ICONST_1);
+            super.visitInsn(Opcodes.AALOAD);
+            super.visitVarInsn(Opcodes.ALOAD, deferredLocal);
+            super.visitJumpInsn(Opcodes.IF_ACMPNE, popSlowPath);
+            super.visitInsn(Opcodes.ICONST_0);
+            super.visitInsn(Opcodes.AALOAD);
+            super.visitMethodInsn(
+                    Opcodes.INVOKESTATIC, THREAD_OWNER, CURRENT_THREAD_METHOD, CURRENT_THREAD_DESCRIPTOR, false);
+            super.visitJumpInsn(Opcodes.IF_ACMPNE, slowPath);
             super.visitInsn(Opcodes.ICONST_0);
             super.visitInsn(Opcodes.IRETURN);
-            super.visitLabel(inactive);
+            super.visitLabel(popSlowPath);
             super.visitInsn(Opcodes.POP);
             super.visitLabel(slowPath);
             final Label start = new Label(),

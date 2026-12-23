@@ -4,7 +4,15 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator;
+import dev.turboism.adapter.cubism.lifecycle.SemanticOperationLifecycleCoordinator;
+import dev.turboism.core.event.RuntimeEventBroker;
+import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.permissions.CubismPermissionGate;
+import dev.turboism.sdk.cubism.ProjectContentKind;
+import dev.turboism.sdk.cubism.ProjectContentSnapshot;
+import dev.turboism.sdk.cubism.ProjectFileOperation;
+import dev.turboism.sdk.cubism.ProjectFileOperationType;
 import dev.turboism.sdk.cubism.command.EditorCanvasSettingsRequest;
 import dev.turboism.sdk.cubism.command.EditorCommand;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
@@ -16,16 +24,28 @@ import dev.turboism.sdk.cubism.command.EditorModelingStatisticsRequest;
 import dev.turboism.sdk.cubism.command.EditorOverwritePolicy;
 import dev.turboism.sdk.cubism.command.EditorParameterizedRequest;
 import dev.turboism.sdk.cubism.command.EditorResizeModelRequest;
+import dev.turboism.sdk.cubism.event.CubismOperation;
+import dev.turboism.sdk.cubism.event.CubismOperationEvent;
+import dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent;
+import dev.turboism.sdk.cubism.event.CubismOperationOrigin;
+import dev.turboism.sdk.cubism.hook.SemanticOperationHooks;
 import dev.turboism.sdk.cubism.model.Color;
+import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.permission.PluginPermission;
 import dev.turboism.sdk.ui.UserFileHandle;
 import dev.turboism.sdk.ui.UserFileHandleState;
 import dev.turboism.sdk.ui.UserFileLifetime;
 import dev.turboism.sdk.ui.UserFileMode;
 import dev.turboism.test.Stubs;
+import dev.turboism.testkit.RuntimeTestKit;
+import java.nio.file.Path;
 import java.time.Clock;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
@@ -394,6 +414,421 @@ class RuntimeEditorCommandServiceTest {
                         .status());
     }
 
+    @Test
+    void publishesOrderedLifecycleForAllSixCommandBackedOperationsOnSuccess() throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        final SemanticOperationLifecycleCoordinator coordinator = new SemanticOperationLifecycleCoordinator();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            coordinator.attachEventBroker(broker);
+            final RuntimeEventBroker.Owner owner = broker.admit("command.lifecycle.success");
+            final List<String> phases = new CopyOnWriteArrayList<>();
+            final List<CubismOperationEvent> payloads = new CopyOnWriteArrayList<>();
+            final CountDownLatch delivered = new CountDownLatch(33);
+            broker.subscribe(owner.key(), CubismOperationLifecycleEvent.class, event -> {
+                payloads.add(event.operation());
+                if (event instanceof CubismOperationLifecycleEvent.Before) {
+                    phases.add("BEFORE:" + event.operation().operation() + ":"
+                            + event.operation().subjectId().orElse(""));
+                } else if (event instanceof CubismOperationLifecycleEvent.On) {
+                    phases.add("ON:" + event.operation().operation() + ":"
+                            + event.operation().subjectId().orElse(""));
+                } else if (event instanceof CubismOperationLifecycleEvent.After after) {
+                    phases.add("AFTER:" + event.operation().operation() + ":" + after.confirmed() + ":"
+                            + event.operation().subjectId().orElse(""));
+                }
+                delivered.countDown();
+            });
+            owner.activate();
+
+            final RuntimeEditorCommandService service = new RuntimeEditorCommandService(
+                    adapter(new AtomicInteger()),
+                    fullFileAndModelGate(),
+                    request -> new ResolvedEditorFileCommand(
+                            request.command(),
+                            Path.of("/secret/private/" + request.file().displayName()),
+                            request.overwritePolicy(),
+                            request.file().isBundleGrant()),
+                    () -> true,
+                    coordinator);
+
+            assertEquals(
+                    EditorCommandResult.Status.EXECUTED,
+                    service.execute(EditorCommand.RELOAD_MODEL).status());
+            assertEquals(
+                    EditorCommandResult.Status.EXECUTED,
+                    service.execute(new EditorFileCommandRequest(
+                                    EditorFileCommand.SAVE_AS,
+                                    handle(UserFileMode.WRITE, "out.cmo3", false),
+                                    EditorOverwritePolicy.REPLACE_EXISTING))
+                            .status());
+            assertEquals(
+                    EditorCommandResult.Status.EXECUTED,
+                    service.execute(new EditorFileCommandRequest(
+                                    EditorFileCommand.OPEN,
+                                    handle(UserFileMode.READ, "model.cmo3", false),
+                                    EditorOverwritePolicy.REJECT_EXISTING))
+                            .status());
+            assertEquals(
+                    EditorCommandResult.Status.EXECUTED,
+                    service.execute(new EditorFileCommandRequest(
+                                    EditorFileCommand.OPEN,
+                                    handle(UserFileMode.READ, "art.PSD", false),
+                                    EditorOverwritePolicy.REJECT_EXISTING))
+                            .status());
+            assertEquals(
+                    EditorCommandResult.Status.EXECUTED,
+                    service.execute(new EditorFileCommandRequest(
+                                    EditorFileCommand.IMPORT_SCENE_FROM_ANIMATION,
+                                    handle(UserFileMode.READ, "scene.can3", false),
+                                    EditorOverwritePolicy.REJECT_EXISTING))
+                            .status());
+            assertEquals(
+                    EditorCommandResult.Status.EXECUTED,
+                    service.execute(new EditorFileCommandRequest(
+                                    EditorFileCommand.MODELING_TEMPLATE,
+                                    handle(UserFileMode.READ, "tpl.cmo3", false),
+                                    EditorOverwritePolicy.REJECT_EXISTING))
+                            .status());
+            assertEquals(
+                    EditorCommandResult.Status.EXECUTED,
+                    service.execute(new EditorFileCommandRequest(
+                                    EditorFileCommand.EXPORT_EMBEDDED_MODEL,
+                                    handle(UserFileMode.WRITE, "bundle", true),
+                                    EditorOverwritePolicy.REPLACE_EXISTING))
+                            .status());
+            assertEquals(
+                    EditorCommandResult.Status.EXECUTED,
+                    service.execute(new EditorFileCommandRequest(
+                                    EditorFileCommand.EXPORT_AS_TEMPLATE,
+                                    handle(UserFileMode.WRITE, "tpl.cmo3", false),
+                                    EditorOverwritePolicy.REPLACE_EXISTING))
+                            .status());
+            assertEquals(
+                    EditorCommandResult.Status.EXECUTED,
+                    service.execute(new EditorFileCommandRequest(
+                                    EditorFileCommand.EXPORT_MOTION,
+                                    handle(UserFileMode.WRITE, "m.motion3.json", false),
+                                    EditorOverwritePolicy.REPLACE_EXISTING))
+                            .status());
+            assertEquals(
+                    EditorCommandResult.Status.EXECUTED,
+                    service.execute(new EditorFileCommandRequest(
+                                    EditorFileCommand.EXPORT_PHYSICS_SETTINGS,
+                                    handle(UserFileMode.WRITE, "p.physics3.json", false),
+                                    EditorOverwritePolicy.REPLACE_EXISTING))
+                            .status());
+            assertEquals(
+                    EditorCommandResult.Status.EXECUTED,
+                    service.execute(new EditorFileCommandRequest(
+                                    EditorFileCommand.CSV_IMPORT_MODEL_IDS_PARAMETER,
+                                    handle(UserFileMode.READ, "params.csv", false),
+                                    EditorOverwritePolicy.REJECT_EXISTING))
+                            .status());
+            assertEquals(
+                    EditorCommandResult.Status.EXECUTED,
+                    service.execute(new EditorFileCommandRequest(
+                                    EditorFileCommand.CSV_EXPORT_MODEL_IDS_PARAMETER,
+                                    handle(UserFileMode.WRITE, "params.csv", false),
+                                    EditorOverwritePolicy.REPLACE_EXISTING))
+                            .status());
+
+            assertTrue(delivered.await(5, TimeUnit.SECONDS));
+            assertEquals(
+                    List.of(
+                            "BEFORE:RELOAD_DOCUMENT:reload.model",
+                            "ON:RELOAD_DOCUMENT:reload.model",
+                            "AFTER:RELOAD_DOCUMENT:true:reload.model",
+                            "BEFORE:SAVE_DOCUMENT_AS:save.as",
+                            "ON:SAVE_DOCUMENT_AS:save.as",
+                            "AFTER:SAVE_DOCUMENT_AS:true:save.as",
+                            "BEFORE:IMPORT_PROJECT:open",
+                            "ON:IMPORT_PROJECT:open",
+                            "AFTER:IMPORT_PROJECT:true:open",
+                            "BEFORE:IMPORT_PROJECT:import.scene.from.animation",
+                            "ON:IMPORT_PROJECT:import.scene.from.animation",
+                            "AFTER:IMPORT_PROJECT:true:import.scene.from.animation",
+                            "BEFORE:IMPORT_PROJECT:modeling.template",
+                            "ON:IMPORT_PROJECT:modeling.template",
+                            "AFTER:IMPORT_PROJECT:true:modeling.template",
+                            "BEFORE:EXPORT_PROJECT:export.embedded.model",
+                            "ON:EXPORT_PROJECT:export.embedded.model",
+                            "AFTER:EXPORT_PROJECT:true:export.embedded.model",
+                            "BEFORE:EXPORT_PROJECT:export.as.template",
+                            "ON:EXPORT_PROJECT:export.as.template",
+                            "AFTER:EXPORT_PROJECT:true:export.as.template",
+                            "BEFORE:EXPORT_PROJECT:export.motion",
+                            "ON:EXPORT_PROJECT:export.motion",
+                            "AFTER:EXPORT_PROJECT:true:export.motion",
+                            "BEFORE:EXPORT_PROJECT:export.physics.settings",
+                            "ON:EXPORT_PROJECT:export.physics.settings",
+                            "AFTER:EXPORT_PROJECT:true:export.physics.settings",
+                            "BEFORE:IMPORT_PARAMETER_VALUES:csv.import.model.ids.parameter",
+                            "ON:IMPORT_PARAMETER_VALUES:csv.import.model.ids.parameter",
+                            "AFTER:IMPORT_PARAMETER_VALUES:true:csv.import.model.ids.parameter",
+                            "BEFORE:EXPORT_PARAMETER_VALUES:csv.export.model.ids.parameter",
+                            "ON:EXPORT_PARAMETER_VALUES:csv.export.model.ids.parameter",
+                            "AFTER:EXPORT_PARAMETER_VALUES:true:csv.export.model.ids.parameter"),
+                    phases);
+            for (CubismOperationEvent payload : payloads) {
+                assertEquals(CubismOperationOrigin.TURBOISM_API, payload.origin());
+                assertFalse(
+                        payload.subjectId().orElse("").contains("secret"),
+                        "subjectId must never contain raw file paths");
+            }
+        } finally {
+            coordinator.close();
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void publishesAfterFalseWithoutOnForNonExecutedStatusesAndNothingOnPermissionDenied() throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        final SemanticOperationLifecycleCoordinator coordinator = new SemanticOperationLifecycleCoordinator();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            coordinator.attachEventBroker(broker);
+            final RuntimeEventBroker.Owner owner = broker.admit("command.lifecycle.failure");
+            final List<String> phases = new CopyOnWriteArrayList<>();
+            final List<EditorCommandResult.Status> failureStatuses = List.of(
+                    EditorCommandResult.Status.FAILED,
+                    EditorCommandResult.Status.REJECTED,
+                    EditorCommandResult.Status.INVALID_STATE,
+                    EditorCommandResult.Status.UNAVAILABLE,
+                    EditorCommandResult.Status.UNSUPPORTED_VERSION);
+            final CountDownLatch delivered = new CountDownLatch(failureStatuses.size() * 2 + 2);
+            broker.subscribe(owner.key(), CubismOperationLifecycleEvent.class, event -> {
+                if (event instanceof CubismOperationLifecycleEvent.Before) {
+                    phases.add("BEFORE:" + event.operation().operation());
+                } else if (event instanceof CubismOperationLifecycleEvent.On) {
+                    phases.add("ON:" + event.operation().operation());
+                } else if (event instanceof CubismOperationLifecycleEvent.After after) {
+                    phases.add("AFTER:" + event.operation().operation() + ":" + after.confirmed());
+                }
+                delivered.countDown();
+            });
+            owner.activate();
+
+            // Permission denied must publish nothing.
+            final RuntimeEditorCommandService denied = new RuntimeEditorCommandService(
+                    adapter(new AtomicInteger()),
+                    gate(List.of()),
+                    EditorFileCommandResolver.unavailable(),
+                    () -> true,
+                    coordinator);
+            assertEquals(
+                    EditorCommandResult.Status.PERMISSION_DENIED,
+                    denied.execute(EditorCommand.RELOAD_MODEL).status());
+            assertEquals(
+                    EditorCommandResult.Status.PERMISSION_DENIED,
+                    denied.execute(new EditorFileCommandRequest(
+                                    EditorFileCommand.SAVE_AS,
+                                    handle(UserFileMode.WRITE, "out.cmo3", false),
+                                    EditorOverwritePolicy.REPLACE_EXISTING))
+                            .status());
+
+            for (EditorCommandResult.Status status : failureStatuses) {
+                final RuntimeEditorCommandService failingService = new RuntimeEditorCommandService(
+                        fixedStatusAdapter(status),
+                        fullFileAndModelGate(),
+                        request -> new ResolvedEditorFileCommand(
+                                request.command(), Path.of("out.cmo3"), request.overwritePolicy()),
+                        () -> true,
+                        coordinator);
+                assertEquals(
+                        status,
+                        failingService
+                                .execute(new EditorFileCommandRequest(
+                                        EditorFileCommand.SAVE_AS,
+                                        handle(UserFileMode.WRITE, "out.cmo3", false),
+                                        EditorOverwritePolicy.REPLACE_EXISTING))
+                                .status());
+            }
+
+            // Resolver rejection also emits Before + After(false) without On.
+            final RuntimeEditorCommandService resolverRejected = new RuntimeEditorCommandService(
+                    adapter(new AtomicInteger()), fullFileAndModelGate(), request -> null, () -> true, coordinator);
+            assertEquals(
+                    EditorCommandResult.Status.REJECTED,
+                    resolverRejected
+                            .execute(new EditorFileCommandRequest(
+                                    EditorFileCommand.CSV_EXPORT_MODEL_IDS_PARAMETER,
+                                    handle(UserFileMode.WRITE, "params.csv", false),
+                                    EditorOverwritePolicy.REPLACE_EXISTING))
+                            .status());
+
+            assertTrue(delivered.await(5, TimeUnit.SECONDS));
+            assertEquals(
+                    List.of(
+                            "BEFORE:SAVE_DOCUMENT_AS",
+                            "AFTER:SAVE_DOCUMENT_AS:false",
+                            "BEFORE:SAVE_DOCUMENT_AS",
+                            "AFTER:SAVE_DOCUMENT_AS:false",
+                            "BEFORE:SAVE_DOCUMENT_AS",
+                            "AFTER:SAVE_DOCUMENT_AS:false",
+                            "BEFORE:SAVE_DOCUMENT_AS",
+                            "AFTER:SAVE_DOCUMENT_AS:false",
+                            "BEFORE:SAVE_DOCUMENT_AS",
+                            "AFTER:SAVE_DOCUMENT_AS:false",
+                            "BEFORE:EXPORT_PARAMETER_VALUES",
+                            "AFTER:EXPORT_PARAMETER_VALUES:false"),
+                    phases);
+        } finally {
+            coordinator.close();
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void saveAsSuppressesDuplicateSaveDocumentSemanticEventOnSameThread() throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        final SemanticOperationLifecycleCoordinator semanticCoordinator = new SemanticOperationLifecycleCoordinator();
+        final ProjectFileLifecycleCoordinator fileCoordinator = new ProjectFileLifecycleCoordinator();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            semanticCoordinator.attachEventBroker(broker);
+            fileCoordinator.attachEventBroker(broker);
+            final RuntimeEventBroker.Owner owner = broker.admit("command.save.as.dedup");
+            final List<CubismOperation> operations = new CopyOnWriteArrayList<>();
+            final CountDownLatch delivered = new CountDownLatch(5);
+            broker.subscribe(owner.key(), CubismOperationLifecycleEvent.class, event -> {
+                operations.add(event.operation().operation());
+                delivered.countDown();
+            });
+            owner.activate();
+
+            final ProjectFileOperation saveOp = new ProjectFileOperation(
+                    ProjectContentKind.MODEL,
+                    ProjectFileOperationType.SAVE,
+                    Optional.of("ModelA"),
+                    "Model A",
+                    Optional.of("model.cmo3"));
+            final ProjectContentSnapshot content = new ProjectContentSnapshot(
+                    "ModelA", "Model A", ProjectContentKind.MODEL, Optional.of(Path.of("model.cmo3")), List.of("DocA"));
+
+            final EditorCommandAdapter saveAsAdapter = new EditorCommandAdapter() {
+                @Override
+                public Set<EditorCommand> available() {
+                    return Set.of();
+                }
+
+                @Override
+                public EditorCommandResult execute(final EditorCommand command) {
+                    return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, command.id());
+                }
+
+                @Override
+                public EditorCommandResult execute(final ResolvedEditorFileCommand command) {
+                    final ProjectFileLifecycleCoordinator.Invocation inv = fileCoordinator.begin(saveOp);
+                    fileCoordinator.complete(inv, content, true, null);
+                    return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, command.commandId());
+                }
+
+                @Override
+                public EditorCommandResult execute(final EditorParameterizedRequest command) {
+                    return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, command.commandId());
+                }
+            };
+
+            final RuntimeEditorCommandService service = new RuntimeEditorCommandService(
+                    saveAsAdapter,
+                    fullFileAndModelGate(),
+                    request -> new ResolvedEditorFileCommand(
+                            request.command(), Path.of("copy.cmo3"), request.overwritePolicy()),
+                    () -> true,
+                    semanticCoordinator);
+
+            assertEquals(
+                    EditorCommandResult.Status.EXECUTED,
+                    service.execute(new EditorFileCommandRequest(
+                                    EditorFileCommand.SAVE_AS,
+                                    handle(UserFileMode.WRITE, "copy.cmo3", false),
+                                    EditorOverwritePolicy.REPLACE_EXISTING))
+                            .status());
+
+            // A standalone save outside SAVE_AS still emits SAVE_DOCUMENT (On + After).
+            final ProjectFileLifecycleCoordinator.Invocation standalone = fileCoordinator.begin(saveOp);
+            fileCoordinator.complete(standalone, content, true, null);
+
+            assertTrue(delivered.await(5, TimeUnit.SECONDS));
+            assertEquals(
+                    List.of(
+                            CubismOperation.SAVE_DOCUMENT_AS,
+                            CubismOperation.SAVE_DOCUMENT_AS,
+                            CubismOperation.SAVE_DOCUMENT_AS,
+                            CubismOperation.SAVE_DOCUMENT,
+                            CubismOperation.SAVE_DOCUMENT),
+                    operations);
+        } finally {
+            fileCoordinator.close();
+            semanticCoordinator.close();
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void observerFailureNeverAltersReturnedEditorCommandResult() {
+        final SemanticOperationLifecycleCoordinator coordinator = new SemanticOperationLifecycleCoordinator();
+        try {
+            coordinator.register(new SemanticOperationLifecycleCoordinator.PluginHooks(
+                    dev.turboism.test.plugin.PluginDescriptorBuilder.forId("observer.throws")
+                            .build(),
+                    List.of(new SemanticOperationHooks() {
+                        @Override
+                        public void beforeCubismOperation(final CubismOperationEvent event) {
+                            throw new IllegalStateException("observer exploded");
+                        }
+                    }),
+                    Stubs.noopLogger()));
+
+            final RuntimeEditorCommandService service = new RuntimeEditorCommandService(
+                    adapter(new AtomicInteger()),
+                    fullFileAndModelGate(),
+                    EditorFileCommandResolver.unavailable(),
+                    () -> true,
+                    coordinator);
+
+            final EditorCommandResult result = service.execute(EditorCommand.RELOAD_MODEL);
+            assertEquals(EditorCommandResult.Status.EXECUTED, result.status());
+            assertEquals("reload.model", result.commandId());
+        } finally {
+            coordinator.close();
+        }
+    }
+
+    private static CubismPermissionGate fullFileAndModelGate() {
+        return gate(List.of(
+                permission(dev.turboism.adapter.cubism.CubismFacadeImpl.MODEL_READ_PERMISSION),
+                permission(dev.turboism.adapter.cubism.CubismFacadeImpl.MODEL_WRITE_PERMISSION),
+                permission(PermissionIds.TURBOISM_FILE_READ),
+                permission(PermissionIds.TURBOISM_FILE_WRITE)));
+    }
+
+    private static EditorCommandAdapter fixedStatusAdapter(final EditorCommandResult.Status status) {
+        return new EditorCommandAdapter() {
+            @Override
+            public Set<EditorCommand> available() {
+                return Set.of();
+            }
+
+            @Override
+            public EditorCommandResult execute(final EditorCommand command) {
+                return new EditorCommandResult(status, command.id());
+            }
+
+            @Override
+            public EditorCommandResult execute(final ResolvedEditorFileCommand command) {
+                return new EditorCommandResult(status, command.commandId());
+            }
+
+            @Override
+            public EditorCommandResult execute(final EditorParameterizedRequest command) {
+                return new EditorCommandResult(status, command.commandId());
+            }
+        };
+    }
+
     private static EditorCommandAdapter adapter(final AtomicInteger calls) {
         return new EditorCommandAdapter() {
             @Override
@@ -438,6 +873,10 @@ class RuntimeEditorCommandServiceTest {
     }
 
     private static UserFileHandle handle(final UserFileMode mode) {
+        return handle(mode, "fixture.cmo3", false);
+    }
+
+    private static UserFileHandle handle(final UserFileMode mode, final String displayName, final boolean bundleGrant) {
         return new UserFileHandle() {
             @Override
             public String id() {
@@ -446,7 +885,7 @@ class RuntimeEditorCommandServiceTest {
 
             @Override
             public String displayName() {
-                return "fixture.cmo3";
+                return displayName;
             }
 
             @Override
@@ -462,6 +901,11 @@ class RuntimeEditorCommandServiceTest {
             @Override
             public UserFileHandleState state() {
                 return UserFileHandleState.ACTIVE;
+            }
+
+            @Override
+            public boolean isBundleGrant() {
+                return bundleGrant;
             }
 
             @Override

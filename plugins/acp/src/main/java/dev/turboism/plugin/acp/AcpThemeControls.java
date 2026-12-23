@@ -19,7 +19,6 @@ import java.awt.Insets;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
-import java.awt.Toolkit;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
@@ -326,11 +325,10 @@ final class AcpThemeControls {
         boolean opensUpward = false;
         final GraphicsConfiguration gc = invoker.getGraphicsConfiguration();
         if (gc != null) {
-            final Rectangle screen = gc.getBounds();
-            final Insets screenInsets = Toolkit.getDefaultToolkit().getScreenInsets(gc);
-            final int usableTop = screen.y + screenInsets.top;
-            final int usableBottom = screen.y + screen.height - screenInsets.bottom;
-            final int usableRight = screen.x + screen.width - screenInsets.right;
+            final Rectangle usable = AcpWindowBounds.workArea(gc);
+            final int usableTop = usable.y;
+            final int usableBottom = usable.y + usable.height;
+            final int usableRight = usable.x + usable.width;
             final Point onScreen = invoker.getLocationOnScreen();
             final int spaceBelow = usableBottom - (onScreen.y + invoker.getHeight() + POPUP_GAP);
             final int spaceAbove = onScreen.y - POPUP_GAP - usableTop;
@@ -437,12 +435,11 @@ final class AcpThemeControls {
         int clampedY = y;
         final GraphicsConfiguration gc = invoker.getGraphicsConfiguration();
         if (gc != null) {
-            final Rectangle screen = gc.getBounds();
-            final Insets screenInsets = Toolkit.getDefaultToolkit().getScreenInsets(gc);
-            final int usableLeft = screen.x + screenInsets.left;
-            final int usableTop = screen.y + screenInsets.top;
-            final int usableRight = screen.x + screen.width - screenInsets.right;
-            final int usableBottom = screen.y + screen.height - screenInsets.bottom;
+            final Rectangle usable = AcpWindowBounds.workArea(gc);
+            final int usableLeft = usable.x;
+            final int usableTop = usable.y;
+            final int usableRight = usable.x + usable.width;
+            final int usableBottom = usable.y + usable.height;
             final Point onScreen = invoker.getLocationOnScreen();
             final int maxX = usableRight - onScreen.x - size.width;
             final int minX = usableLeft - onScreen.x;

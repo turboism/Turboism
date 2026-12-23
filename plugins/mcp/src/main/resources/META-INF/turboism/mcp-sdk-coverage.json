@@ -1468,8 +1468,8 @@
     "effect": "EXTERNAL_SIDE_EFFECT",
     "transactionEligible": false,
     "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
-    "reason": "Session-bound official MOC5.3 export, Core V5_3/CONSISTENT inspection, bounded native-order PNG/static model3/manifest ZIP and one-use authorized WRITE zip target via bounded atomic file I/O. Cancellation only before write admission; lost write completion is unknown. Source history/atlas metadata verification is not a full immutable geometry snapshot. No full-character/player/durable-readback acceptance claim.",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Session-bound official MOC3 export, Core version/CONSISTENT inspection, bounded native-order PNG/normalized model3/manifest ZIP and one-use authorized WRITE zip target via bounded atomic file I/O. Cancellation only before write admission; lost write completion is unknown. Source history/atlas metadata verification is not a full immutable geometry snapshot. No full-character/player/durable-readback acceptance claim.",
     "sdkMethod": "dev.turboism.sdk.ui.UserFileAccessService#writeBytesAtomicBounded(Ldev/turboism/sdk/ui/UserFileHandle;[BI)Ljava/util/concurrent/CompletionStage;"
   }, {
     "classification": "MCP_AUTHORIZED_EXPORT_JOB",
@@ -1478,8 +1478,8 @@
     "effect": "EXTERNAL_SIDE_EFFECT",
     "transactionEligible": false,
     "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
-    "reason": "Session-bound official MOC5.3 export, Core V5_3/CONSISTENT inspection, bounded native-order PNG/static model3/manifest ZIP and one-use authorized WRITE zip target via bounded atomic file I/O. Cancellation only before write admission; lost write completion is unknown. Source history/atlas metadata verification is not a full immutable geometry snapshot. No full-character/player/durable-readback acceptance claim.",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Session-bound official MOC3 export, Core version/CONSISTENT inspection, bounded native-order PNG/normalized model3/manifest ZIP and one-use authorized WRITE zip target via bounded atomic file I/O. Cancellation only before write admission; lost write completion is unknown. Source history/atlas metadata verification is not a full immutable geometry snapshot. No full-character/player/durable-readback acceptance claim.",
     "semanticCapability": "cubism.model.exportMoc.official-static-package"
   }, {
     "classification": "MCP_AUTHORIZED_EXPORT_JOB",
@@ -1488,8 +1488,8 @@
     "effect": "EXTERNAL_SIDE_EFFECT",
     "transactionEligible": false,
     "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
-    "reason": "Session-bound official MOC5.3 export, Core V5_3/CONSISTENT inspection, bounded native-order PNG/static model3/manifest ZIP and one-use authorized WRITE zip target via bounded atomic file I/O. Cancellation only before write admission; lost write completion is unknown. Source history/atlas metadata verification is not a full immutable geometry snapshot. No full-character/player/durable-readback acceptance claim.",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Session-bound official MOC3 export, Core version/CONSISTENT inspection, bounded native-order PNG/normalized model3/manifest ZIP and one-use authorized WRITE zip target via bounded atomic file I/O. Cancellation only before write admission; lost write completion is unknown. Source history/atlas metadata verification is not a full immutable geometry snapshot. No full-character/player/durable-readback acceptance claim.",
     "semanticCapability": "cubism.core.mocInspector.export-consistency"
   }, {
     "semanticCapability": "cubism.model.exportMoc.package-plan",
@@ -1499,7 +1499,7 @@
     "effect": "READ",
     "transactionEligible": false,
     "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Bounded history/atlas metadata plan with normalized explicit export settings and source hash; no export, Core byte inspection or grant consumption, no write admission or full model snapshot guarantee."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.ParameterGroup#id()Ldev/turboism/sdk/cubism/id/ParameterGroupId;",
