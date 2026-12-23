@@ -206,9 +206,10 @@ final class RuntimeModelObjectServiceTest {
         final MutableDrawable meshB = model.addDrawable("MeshB", "Mesh B", root);
         final RuntimeModelObjectService service = service(model, () -> true);
 
-        final var existing = model.addGlue("Glue1", "Seam Glue", meshA.id(), meshB.id());
-        final ModelObjectReference ref =
-                new ModelObjectReference(ModelObjectKind.GLUE, existing.id().value());
+        final var created = service.create(new ModelObjectCreateRequest.Glue("Seam Glue", meshA.id(), meshB.id()));
+        final ModelObjectReference ref = created.reference();
+        assertEquals(ModelObjectKind.GLUE, ref.kind());
+        assertEquals("Seam Glue", created.name());
         assertTrue(service.list().stream().anyMatch(d -> d.reference().equals(ref)));
 
         final var renamed = service.rename(ref, "Renamed Seam Glue");
@@ -221,6 +222,52 @@ final class RuntimeModelObjectServiceTest {
                         new ModelObjectReference(ModelObjectKind.PART, root.id().value()),
                         0));
         assertTrue(reparentFailure.getMessage().contains("Glue"));
+
+        service.delete(ref, ModelObjectDeletePolicy.REJECT_REFERENCED);
+        assertFalse(model.contains(ref));
+    }
+
+    @Test
+    void managesArtPathLifecycleAndRejectsArtPathAsParent() {
+        final MutableModel model = new MutableModel();
+        final MutablePart root = model.addPart("PartRoot", "Root", null);
+        final MutablePart child = model.addPart("PartChild", "Child", root);
+        final MutableWarp warp = model.addWarp("Warp1", "Warp", root, grid(1, 1));
+        final RuntimeModelObjectService service = service(model, () -> true);
+
+        final var existing = model.addArtPath("ArtPath1", "Hair Line", root);
+        final ModelObjectReference ref =
+                new ModelObjectReference(ModelObjectKind.ART_PATH, existing.id().value());
+        assertTrue(service.list().stream().anyMatch(d -> d.reference().equals(ref)));
+
+        final var renamed = service.rename(ref, "Renamed Hair Line");
+        assertEquals("Renamed Hair Line", renamed.name());
+
+        final var reparentedPart = service.reparent(
+                ref, new ModelObjectReference(ModelObjectKind.PART, child.id().value()), 0);
+        assertEquals(
+                Optional.of(new ModelObjectReference(
+                        ModelObjectKind.PART, child.id().value())),
+                reparentedPart.parent());
+
+        final var reparentedDeformer = service.reparent(
+                ref,
+                new ModelObjectReference(
+                        ModelObjectKind.WARP_DEFORMER, warp.id().value()),
+                0);
+        assertEquals(
+                Optional.of(new ModelObjectReference(
+                        ModelObjectKind.WARP_DEFORMER, warp.id().value())),
+                reparentedDeformer.parent());
+
+        final ModelObjectOperationException invalidParent = assertThrows(
+                ModelObjectOperationException.class,
+                () -> service.reparent(
+                        new ModelObjectReference(
+                                ModelObjectKind.PART, child.id().value()),
+                        ref,
+                        0));
+        assertTrue(invalidParent.getMessage().contains("ArtPath"));
 
         service.delete(ref, ModelObjectDeletePolicy.REJECT_REFERENCED);
         assertFalse(model.contains(ref));
@@ -291,6 +338,7 @@ final class RuntimeModelObjectServiceTest {
         private final MutableWarpDeformers warps = new MutableWarpDeformers();
         private final MutableRotationDeformers rotations = new MutableRotationDeformers();
         private final MutableGlues glues = new MutableGlues();
+        private final MutableArtPaths artPaths = new MutableArtPaths();
         private int sequence;
         private boolean failCreatedDescriptorReads;
 
@@ -335,6 +383,9 @@ final class RuntimeModelObjectServiceTest {
                             .anyMatch(value -> value.id().value().equals(reference.id()));
                 case GLUE ->
                     glues.values.stream().anyMatch(value -> value.id().value().equals(reference.id()));
+                case ART_PATH ->
+                    artPaths.values.stream()
+                            .anyMatch(value -> value.id().value().equals(reference.id()));
             };
         }
 
@@ -398,6 +449,92 @@ final class RuntimeModelObjectServiceTest {
             return glues;
         }
 
+        MutableArtPath addArtPath(final String id, final String name, final MutablePart parent) {
+            final MutableArtPath artPath = new MutableArtPath(id, name, parent);
+            artPaths.values.add(artPath);
+            return artPath;
+        }
+
+        @Override
+        public dev.turboism.sdk.cubism.model.ArtPaths artPaths() {
+            return artPaths;
+        }
+
+        private final class MutableArtPaths implements dev.turboism.sdk.cubism.model.ArtPaths {
+            final List<MutableArtPath> values = new ArrayList<>();
+
+            @Override
+            public List<dev.turboism.sdk.cubism.model.ArtPath> all() {
+                return List.copyOf(values);
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.model.ArtPath find(final dev.turboism.sdk.cubism.id.ArtPathId id) {
+                return values.stream()
+                        .filter(value -> value.id().equals(id))
+                        .findFirst()
+                        .orElseThrow(() -> new NoSuchElementException(id.value()));
+            }
+
+            @Override
+            public void remove(final dev.turboism.sdk.cubism.model.ArtPath artPath) {
+                values.remove(artPath);
+            }
+
+            @Override
+            public void remove(final dev.turboism.sdk.cubism.id.ArtPathId id) {
+                values.removeIf(value -> value.id().equals(id));
+            }
+        }
+
+        private static final class MutableArtPath implements dev.turboism.sdk.cubism.model.ArtPath {
+            private final dev.turboism.sdk.cubism.id.ArtPathId id;
+            private String name;
+            private PartId parentPartId;
+            private DeformerId parentDeformerId;
+
+            private MutableArtPath(final String id, final String name, final MutablePart parent) {
+                this.id = new dev.turboism.sdk.cubism.id.ArtPathId(id);
+                this.name = name;
+                this.parentPartId = parent == null ? null : parent.id();
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.id.ArtPathId id() {
+                return id;
+            }
+
+            @Override
+            public String name() {
+                return name;
+            }
+
+            @Override
+            public Optional<PartId> parentPartId() {
+                return Optional.ofNullable(parentPartId);
+            }
+
+            @Override
+            public Optional<DeformerId> parentDeformerId() {
+                return Optional.ofNullable(parentDeformerId);
+            }
+
+            @Override
+            public void setName(final String name) {
+                this.name = name;
+            }
+
+            @Override
+            public void setParent(final Part parent, final int index) {
+                this.parentPartId = parent.id();
+            }
+
+            @Override
+            public void setParent(final Deformer parent, final int index) {
+                this.parentDeformerId = parent.id();
+            }
+        }
+
         private final class MutableGlues implements Glues {
             final List<MutableGlue> values = new ArrayList<>();
 
@@ -412,6 +549,12 @@ final class RuntimeModelObjectServiceTest {
                         .filter(value -> value.id().equals(id))
                         .findFirst()
                         .orElseThrow(() -> new NoSuchElementException(id.value()));
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.model.Glue create(
+                    final String name, final ArtMeshId drawableA, final ArtMeshId drawableB) {
+                return addGlue("Glue" + (++sequence), name, drawableA, drawableB);
             }
 
             @Override

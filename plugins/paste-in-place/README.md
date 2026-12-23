@@ -1,13 +1,13 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.paste-in-place
-version: 0.1.2
+version: 0.1.3
 kind: feature
 status: preview
 delivery: store-candidate
 category: workflow
 tags: paste, duplicate, parts, layers
-turboismApi: "[0.70.16,)"
+turboismApi: "[0.70.19,)"
 requiresCubism: true
 interface: none
 ---
@@ -20,7 +20,7 @@ Duplicates the selected Parts, Deformers and ArtMeshes in place so every copy st
 
 | Detail | Value |
 |---|---|
-| Version | `0.1.2` |
+| Version | `0.1.3` |
 | Plugin ID | `dev.turboism.plugin.paste-in-place` |
 | Category | `workflow` |
 | Tags | paste, duplicate, parts, layers |
@@ -38,7 +38,7 @@ Duplicates the selected Parts, Deformers and ArtMeshes in place so every copy st
 
 ## Requirements and compatibility
 
-- **SDK API range:** `[0.70.16,)`.
+- **SDK API range:** `[0.70.19,)`.
 - **Cubism:** 5.1.02 through 5.3.05. The plugin needs the ordered `GetPartStructure` palette read, the native Copy/Paste editor commands, and model-object reparenting.
 - **Interface mode:** `none`.
 - **Plugin dependencies:** None declared.
@@ -113,6 +113,11 @@ No telemetry is sent by this module. Lifecycle and safe-failure records can appe
 - **Nothing moved but the copies exist:** the source's parent is the model root, which is not addressable yet; Undo and duplicate inside a Part instead.
 
 ## Changelog
+
+### 0.1.3
+
+- Replace global AWT copy/paste listeners with typed `EditorClipboardLifecycleEvent` subscriptions and raise the SDK API floor to `[0.70.19,)`.
+- Add Cubism 5 ArtPath object resolution for in-place paste and custom ID assignment.
 
 ### 0.1.2
 

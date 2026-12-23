@@ -32,7 +32,7 @@ final class EditSessionTestFixtures {
         final FakeOpsHost host = new FakeOpsHost(access);
         final MeshSource mesh;
         final MeshSource other;
-        final HostSource artPath;
+        final ArtPathSource artPath;
         final PartSource rootPart;
         final PartSource subPart;
         final GlueSource glue;
@@ -62,7 +62,7 @@ final class EditSessionTestFixtures {
         Fixture() {
             mesh = new MeshSource("mesh1", "g-mesh");
             other = new MeshSource("other", "g-other");
-            artPath = new HostSource("path1", "g-path");
+            artPath = new ArtPathSource("path1", "g-path");
             rootPart = new PartSource("root-part", "g-root");
             rootPart.children.add(mesh);
             subPart = new PartSource("sub-part", "g-sub");
@@ -115,6 +115,17 @@ final class EditSessionTestFixtures {
             other.colorBlend = COLOR_BLEND_VALUES[EditColorBlend.NORMAL.ordinal()];
             other.alphaBlend = ALPHA_BLEND_VALUES[EditAlphaBlend.OVER.ordinal()];
             other.form = new DrawableForm();
+
+            artPath.name = "ArtPathName";
+            artPath.parent = subPart;
+            artPath.targetDeformerId = warp.id;
+            artPath.brushGuid = new HostGuid("brush-guid-1");
+            artPath.curveType = "CUBIC_BEZIER";
+            final ArtPathForm artPathForm = new ArtPathForm();
+            artPathForm.opacity = 0.75;
+            artPathForm.drawOrder = 420;
+            artPathForm.points = List.of(new ArtPathPoint(), new ArtPathPoint(), new ArtPathPoint());
+            artPath.form = artPathForm;
 
             warp.name = "WarpName";
             warp.parent = subPart;
@@ -262,6 +273,21 @@ final class EditSessionTestFixtures {
         }
     }
 
+    static final class ArtPathSource extends HostSource {
+        Object brushGuid;
+        Object curveType;
+
+        ArtPathSource(final String id, final String guid) {
+            super(id, guid);
+        }
+    }
+
+    static final class ArtPathForm extends DrawableForm {
+        List<Object> points = List.of();
+    }
+
+    static final class ArtPathPoint {}
+
     /** Fake {@code CGlueForm}: only the verified {@code getIntensity} member is scripted. */
     static final class GlueForm {
         float intensity;
@@ -306,6 +332,12 @@ final class EditSessionTestFixtures {
         }
     }
 
+    static final class ArtPathInstance extends HostInstance {
+        ArtPathInstance(final HostSource source) {
+            super(source);
+        }
+    }
+
     /** Fake {@code CFloatColor}. */
     static final class FloatColor {
         final String hex;
@@ -339,7 +371,7 @@ final class EditSessionTestFixtures {
         Object screen = new FloatColor("#000000");
     }
 
-    static final class DrawableForm {
+    static class DrawableForm {
         int drawOrder;
         double opacity;
         Object multiply;
@@ -516,10 +548,12 @@ final class EditSessionTestFixtures {
             }
             final Map<String, Object> instancesById = new HashMap<>();
             instancesById.put(glue.id.value(), new GlueInstance(glue));
+            instancesById.put(artPath.id.value(), new ArtPathInstance(artPath));
 
             on("cubism.editor-model.model-source.all-objects", (t, a) -> objects);
             on("cubism.editor-model.model-source.all-deformers", (t, a) -> deformers);
             on("cubism.editor-model.model-source.all-art-meshes", (t, a) -> List.of(mesh, other));
+            on("cubism.editor-model.model-source.all-art-paths", (t, a) -> List.of(artPath));
             on("cubism.editor-model.model-source.all-glues", (t, a) -> glues);
             on("cubism.editor-model.model.get-object", (t, a) -> instancesById.get(((HostId) a[0]).value()));
             on("cubism.editor-model.model-source.parts", (t, a) -> List.of(rootPart, subPart));
@@ -852,6 +886,11 @@ final class EditSessionTestFixtures {
             on("cubism.editor-model.glue-source.local-name", (t, a) -> ((HostSource) t).name);
             on("cubism.editor-model.glue.current-keyform", (t, a) -> ((HostInstance) t).source.form);
             on("cubism.editor-model.glue-form.intensity", (t, a) -> ((GlueForm) t).intensity);
+            on("cubism.editor-model.art-path-source.brush-guid", (t, a) -> ((ArtPathSource) t).brushGuid);
+            on("cubism.editor-model.art-path-source.line-algorithm", (t, a) -> ((ArtPathSource) t).curveType);
+            on("cubism.editor-model.art-path-source.default-key-form", (t, a) -> ((ArtPathSource) t).form);
+            on("cubism.editor-model.art-path.current-keyform", (t, a) -> ((HostInstance) t).source.form);
+            on("cubism.editor-model.art-path-form.positions", (t, a) -> ((ArtPathForm) t).points);
             on("cubism.editor-model.update-manager.selection-guid-list", (t, a) -> selectionGuids);
             on("cubism.editor-model.update-manager.set-selection", (t, a) -> null);
             on("cubism.editor-model.app-controller.update-manager", (t, a) -> updateManager);
@@ -928,6 +967,10 @@ final class EditSessionTestFixtures {
             isInstanceOf("cubism.editor-model.warp-source.class", WarpSource.class);
             isInstanceOf("cubism.editor-model.rotation-source.class", RotSource.class);
             isInstanceOf("cubism.editor-model.glue-source.class", GlueSource.class);
+            isInstanceOf("cubism.editor-model.art-path-source.class", ArtPathSource.class);
+            isInstanceOf("cubism.editor-model.art-path.class", ArtPathInstance.class);
+            isInstanceOf("cubism.editor-model.art-path-form.class", ArtPathForm.class);
+            isInstanceOf("cubism.editor-model.art-path-point.class", ArtPathPoint.class);
             isInstanceOf("cubism.editor-model.part.class", PartInstance.class);
             isInstanceOf("cubism.editor-model.art-mesh.class", MeshInstance.class);
             isInstanceOf("cubism.editor-model.warp.class", WarpInstance.class);

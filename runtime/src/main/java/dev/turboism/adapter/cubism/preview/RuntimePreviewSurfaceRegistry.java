@@ -12,6 +12,9 @@ import dev.turboism.ui.panel.SwingPanelViewRenderer;
 import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Window;
+import java.awt.event.HierarchyEvent;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.lang.ref.WeakReference;
@@ -22,8 +25,10 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
 import java.util.function.Predicate;
 import javax.imageio.ImageIO;
@@ -50,6 +55,7 @@ public final class RuntimePreviewSurfaceRegistry implements AutoCloseable {
 
     private final Object lock = new Object();
     private final List<Entry> entries = new ArrayList<>();
+    private final CopyOnWriteArrayList<Runnable> focusListeners = new CopyOnWriteArrayList<>();
     private final ExecutorService readback =
             RuntimeThreads.serialLane(RuntimeThreads.daemonThreadsWithFixedName("turboism-preview-readback"));
     private final Predicate<JComponent> focusProbe;
@@ -61,6 +67,7 @@ public final class RuntimePreviewSurfaceRegistry implements AutoCloseable {
      */
     private WeakReference<JComponent> lastFocused = new WeakReference<>(null);
 
+    private volatile String lastNotifiedSurfaceId;
     private boolean closed;
 
     /** Creates a registry whose focus probe is the host window's focus state. */
@@ -97,6 +104,33 @@ public final class RuntimePreviewSurfaceRegistry implements AutoCloseable {
      */
     public Optional<Surface> focused() {
         return EdtDispatch.call("preview surface focus probe", this::focusOnEdt);
+    }
+
+    /**
+     * Subscribes to focus and displayability transitions of registered preview surfaces.
+     *
+     * @param listener callback invoked when the resolved focused surface changes, never {@code null}
+     * @return registration removing the listener when closed
+     */
+    public Registration addFocusListener(final Runnable listener) {
+        Objects.requireNonNull(listener, "listener");
+        if (isClosed()) {
+            return () -> {};
+        }
+        focusListeners.add(listener);
+        return () -> focusListeners.remove(listener);
+    }
+
+    /**
+     * Re-evaluates the focused preview surface and notifies listeners if it changed.
+     * Package-private so tests using synthetic focus probes can trigger focus transitions
+     * deterministically without real AWT window focus.
+     */
+    void notifyFocusStateChanged() {
+        EdtDispatch.call("preview surface focus notify", () -> {
+            evaluateFocusChangeOnEdt();
+            return null;
+        });
     }
 
     /**
@@ -183,6 +217,9 @@ public final class RuntimePreviewSurfaceRegistry implements AutoCloseable {
             entries.clear();
         }
         EdtDispatch.runEventually("preview surfaces detach", () -> stale.forEach(this::detachOnEdt));
+        lastNotifiedSurfaceId = null;
+        notifyFocusListeners();
+        focusListeners.clear();
         readback.shutdownNow();
     }
 
@@ -208,6 +245,8 @@ public final class RuntimePreviewSurfaceRegistry implements AutoCloseable {
                 }
                 entries.add(new Entry(new WeakReference<>(previewPanel), new WeakReference<>(surface)));
             }
+            installLifecycleObserversOnEdt(surface);
+            evaluateFocusChangeOnEdt();
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             dev.turboism.runtime.log.RuntimeDiagnostics.error(
@@ -243,6 +282,80 @@ public final class RuntimePreviewSurfaceRegistry implements AutoCloseable {
             if (surface.component() == remembered) return Optional.of(surface);
         }
         return Optional.empty();
+    }
+
+    private void installLifecycleObserversOnEdt(final JComponent surface) {
+        final AtomicReference<WeakReference<Window>> boundWindow = new AtomicReference<>(new WeakReference<>(null));
+        final WindowAdapter windowListener = new WindowAdapter() {
+            @Override
+            public void windowGainedFocus(final WindowEvent event) {
+                evaluateFocusChangeOnEdt();
+            }
+
+            @Override
+            public void windowLostFocus(final WindowEvent event) {
+                evaluateFocusChangeOnEdt();
+            }
+
+            @Override
+            public void windowClosed(final WindowEvent event) {
+                evaluateFocusChangeOnEdt();
+            }
+
+            @Override
+            public void windowClosing(final WindowEvent event) {
+                evaluateFocusChangeOnEdt();
+            }
+        };
+        final Runnable rebindWindow = () -> {
+            final Window current = SwingUtilities.getWindowAncestor(surface);
+            final Window previous = boundWindow.get().get();
+            if (previous == current) {
+                return;
+            }
+            if (previous != null) {
+                previous.removeWindowFocusListener(windowListener);
+                previous.removeWindowListener(windowListener);
+            }
+            boundWindow.set(new WeakReference<>(current));
+            if (current != null) {
+                current.addWindowFocusListener(windowListener);
+                current.addWindowListener(windowListener);
+            }
+        };
+        rebindWindow.run();
+        surface.addHierarchyListener(event -> {
+            final long flags = event.getChangeFlags();
+            if ((flags
+                            & (HierarchyEvent.DISPLAYABILITY_CHANGED
+                                    | HierarchyEvent.SHOWING_CHANGED
+                                    | HierarchyEvent.PARENT_CHANGED))
+                    != 0L) {
+                rebindWindow.run();
+                evaluateFocusChangeOnEdt();
+            }
+        });
+    }
+
+    private void evaluateFocusChangeOnEdt() {
+        final String nextId = focusOnEdt().map(Surface::surfaceId).orElse(null);
+        if (Objects.equals(lastNotifiedSurfaceId, nextId)) {
+            return;
+        }
+        lastNotifiedSurfaceId = nextId;
+        notifyFocusListeners();
+    }
+
+    private void notifyFocusListeners() {
+        for (final Runnable listener : focusListeners) {
+            try {
+                listener.run();
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                dev.turboism.runtime.log.RuntimeDiagnostics.error(
+                        "preview-capture", "Preview focus listener failed", failure);
+            }
+        }
     }
 
     /** The host focus rule: a displayable, showing preview inside the focused window. */

@@ -14,6 +14,7 @@ import dev.turboism.sdk.cubism.event.DrawableGeometryEvent;
 import dev.turboism.sdk.cubism.event.DrawableLockEvent;
 import dev.turboism.sdk.cubism.event.DrawableOpacityEvent;
 import dev.turboism.sdk.cubism.event.DrawableVisibilityEvent;
+import dev.turboism.sdk.cubism.event.EditorClipboardLifecycleEvent;
 import dev.turboism.sdk.cubism.event.EditorExitEvent;
 import dev.turboism.sdk.cubism.event.EditorStartupEvent;
 import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
@@ -59,6 +60,7 @@ final class RuntimeEventContractCatalog {
             ProjectFileLifecycleEvent.class,
             ProjectDocumentLifecycleEvent.class,
             HistoryLifecycleEvent.class,
+            EditorClipboardLifecycleEvent.class,
             TextureAtlasLifecycleEvent.class,
             CubismActivityChangedEvent.class,
             EditorStartupEvent.class,

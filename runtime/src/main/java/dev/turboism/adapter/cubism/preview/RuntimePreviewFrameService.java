@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.preview;
 
 import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.sdk.action.UiActionEvent;
+import dev.turboism.sdk.cubism.preview.PreviewFocusEvent;
 import dev.turboism.sdk.cubism.preview.PreviewFrame;
 import dev.turboism.sdk.cubism.preview.PreviewFrameService;
 import dev.turboism.sdk.cubism.preview.PreviewFrameSource;
@@ -15,7 +16,10 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 
 /**
  * Runtime {@link PreviewFrameService}: the permission-gated, generation-scoped view of the
@@ -106,6 +110,64 @@ public final class RuntimePreviewFrameService implements PreviewFrameService {
             current = source;
         }
         return Optional.of(source);
+    }
+
+    @Override
+    public Registration subscribeFocusChanges(final Consumer<PreviewFocusEvent> listener) {
+        Objects.requireNonNull(listener, "listener");
+        permissionChecker.check(PERMISSION, OPERATION);
+        if (closed || !registry.isAvailable() || scope.isSealed()) {
+            return () -> {};
+        }
+        final String uninitialized = "\0__uninitialized__";
+        final AtomicBoolean active = new AtomicBoolean(true);
+        final AtomicReference<String> lastDeliveredId = new AtomicReference<>(uninitialized);
+        final Runnable deliver = () -> {
+            if (!active.get()) {
+                return;
+            }
+            if (closed || !registry.isAvailable() || scope.isSealed()) {
+                final String prev = lastDeliveredId.getAndSet(null);
+                if (prev != null && !uninitialized.equals(prev)) {
+                    listener.accept(PreviewFocusEvent.cleared());
+                }
+                return;
+            }
+            Optional<PreviewFrameSource> resolved;
+            try {
+                resolved = focused();
+            } catch (RuntimeException unavailable) {
+                resolved = Optional.empty();
+            }
+            final String nextId = resolved.map(PreviewFrameSource::surfaceId).orElse(null);
+            final String previousId = lastDeliveredId.getAndSet(nextId);
+            if (Objects.equals(previousId, nextId)) {
+                return;
+            }
+            if (resolved.isPresent()) {
+                listener.accept(PreviewFocusEvent.focused(resolved.get()));
+            } else {
+                listener.accept(PreviewFocusEvent.cleared());
+            }
+        };
+        final Registration registryRegistration = registry.addFocusListener(deliver);
+        final Registration combined = () -> {
+            if (active.compareAndSet(true, false)) {
+                registryRegistration.close();
+            }
+        };
+        final Registration adopted;
+        try {
+            adopted = scope.register(combined);
+        } catch (RuntimeException fenced) {
+            combined.close();
+            return () -> {};
+        }
+        deliver.run();
+        return () -> {
+            combined.close();
+            adopted.close();
+        };
     }
 
     @Override

@@ -12,7 +12,7 @@
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | アニメーションとタイムライン | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | アートメッシュ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| 自動揺れ読み取り | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 自動揺れ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | 自動バックアップ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | クリッピングマスク | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Cubism Core | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -25,7 +25,7 @@
 | 統合ブリッジ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ◐ | ◐ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | メッシュツールセッション | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | メッシュツールバー贡献 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| その他のモデルサーフェス | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ✓ |
+| その他のモデルサーフェス | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | モデルインスタンス読み取り | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | モデリングカスタムツール | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | オブジェクト階層 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -51,13 +51,14 @@
 - `cubism.editor-model.animation-eval`: 検証済みレコードなし 5.0.00–5.1.03
 - `cubism.editor-model.animation-timeline.write`: 検証済みレコードなし 5.0.00–5.1.03
 - `cubism.editor-model.auto-yure.read` (自動揺れ読み取り): 検証済みレコードなし 5.0.00–5.0.06
+- `cubism.editor-model.auto-yure.write` (自動揺れ書き込み): 検証済みレコードなし 5.0.00–5.0.06
 - `cubism.autobackup.backup` (自動バックアップ作成): 検証済みレコードなし 5.0.00–5.0.06
 - `cubism.autobackup.settings`: 検証済みレコードなし 5.0.00–5.0.06
 - `cubism.geometry.read` (メッシュジオメトリ読み取り): 検証済みレコードなし 5.0.00–5.1.03
 - `cubism.integration.edit-api-bridge.dispatch`: 検証済みレコードなし 5.0.00–5.1.01
 - `cubism.integration.external-app-settings.edit-toggle` (外部アプリ編集トグル): 検証済みレコードなし 5.0.00–5.0.06
 - `cubism.integration.external-app.command`: 検証済みレコードなし 5.0.00–5.0.06
-- `cubism.editor-model.moc-export.display-info`: 検証済みレコードなし 5.0.00–5.3.04
+- `cubism.editor-model.art-path-inspector.write`: 検証済みレコードなし 5.0.00–5.0.06
 - `cubism.modeling-tool.selection-brush` (モデリング選択ブラシ): 検証済みレコードなし 5.0.00–5.1.03
 - `cubism.editor-model.part-inspector.write` (パーツインスペクタ書き込み): 検証済みレコードなし 5.0.00–5.2.03
 - `cubism.editor-model.part-opacity.write` (パーツ不透明度書き込み): 検証済みレコードなし 5.0.00–5.2.03
@@ -84,6 +85,7 @@
 | `dev.turboism.sdk.cubism.edit.DeformerOps` | type | 5.1.02–5.3.05 |
 | `dev.turboism.sdk.cubism.edit.EditAlphaBlend` | type | 5.1.02–5.3.05 |
 | `dev.turboism.sdk.cubism.edit.EditArtMeshData#EditArtMeshData()` | method | 5.1.02–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.EditArtPathData#EditArtPathData()` | method | 5.1.02–5.3.05 |
 | `dev.turboism.sdk.cubism.edit.EditCancelledException` | type | 5.1.02–5.3.05 |
 | `dev.turboism.sdk.cubism.edit.EditColorBlend` | type | 5.1.02–5.3.05 |
 | `dev.turboism.sdk.cubism.edit.EditDeformerAttachMode` | type | 5.1.02–5.3.05 |
@@ -127,10 +129,19 @@
 | `dev.turboism.sdk.cubism.export.ProtectedExportPlanResult` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.export.ProtectedExportPlanResult#Admitted()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.export.ProtectedExportPlanResult#Rejected()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.id.ArtPathId#ArtPathId()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AlphaComposition` | type | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.ArtPath` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.ArtPaths` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AutoYure` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.AutoYure#BindingSpec()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.AutoYure#applyBinding()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.AutoYure#removeBinding()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AutoYureBinding` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AutoYureConfig` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.AutoYureConfig#Spec()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.CubismModel#artPaths()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.CubismModel#autoYure()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Drawable#setAlphaComposition()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Part#alphaComposition()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Part#enableDrawOrderGroup()` | method | 5.3.00–5.3.05 |
@@ -139,12 +150,16 @@
 | `dev.turboism.sdk.cubism.model.Part#multiplyColor()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Part#screenColor()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Part#setAlphaComposition()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.Part#setEnableDrawOrderGroup()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.Part#setInvertClippingMask()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Part#setMaskIds()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Part#setMultiplyColor()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Part#setOpacity()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Part#setScreenColor()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.Part#setUseOffscreen()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Part#useOffscreen()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.YureDeformConfig` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.YureDeformConfig#Spec()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.modeling.ModelingBrush` | type | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.modeling.ModelingToolContext` | type | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.modeling.ModelingToolRegistry` | type | 5.2.00–5.3.05 |
@@ -205,7 +220,6 @@
 | `SHOW_SHOW_LABEL_COPY_DIALOG` | EditorParameterizedCommand | 5.0.00–5.2.03 | 実境界 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) |
 | `IMPORT_SCENE_FROM_ANIMATION` | EditorFileCommand | 5.0.03–5.3.05 | 実境界 | [5.0.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates5/) |
 | `EXPORT_AS_TEMPLATE` | EditorFileCommand | 5.1.00–5.3.05 | 実境界 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) |
-| `EXPORT_MOTION` | EditorFileCommand | — | 未確認 | — |
 
 ## 確認済みバージョン境界
 
@@ -249,6 +263,7 @@ Cubism Editor 自体に機能が存在しない確認済みホスト境界。公
 | `cubism.editor-ui.main-toolbar` | 5.0.00–5.0.06 | — | Field com/live2d/cubism/view/CEMainFrameCtrl$CEMainFrameViewCtrl::toolBtn_openHomeDialog and its accessor (q()Lcom/live2d/ui/control/CIconButton;) are absent on every 5.0.x jar (DESCRIPTOR_MISMATCH — q() returns CButton); the home-dialog toolbar button was introduced in 5.1.00. |
 | `ui.mesh-toolbar.contribute` | 5.0.00–5.0.06 | — | Field com/live2d/cubism/view/CEMainFrameCtrl$CEMainFrameViewCtrl::toolBtn_openHomeDialog and its accessor (q()Lcom/live2d/ui/control/CIconButton;) are absent on every 5.0.x jar (DESCRIPTOR_MISMATCH — q() returns CButton); the home-dialog toolbar button was introduced in 5.1.00. |
 | `cubism.editor-model.auto-yure.read` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | Package com/live2d/cubism/autoYure contains zero classes in every 5.0.x jar (59 classes in 5.1.00); the auto-sway document model was introduced in 5.1. |
+| `cubism.editor-model.auto-yure.write` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | Package com/live2d/cubism/doc/model/deformer/autoYure and CAutoYureConfigExtension contain zero classes in every 5.0.x jar; native auto-sway authoring was introduced in 5.1.00. |
 | `cubism.integration.edit-api-bridge.dispatch` | 5.0.00–5.1.01 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | On 5.0.x the com/live2d/cubism/doc/webSocket package is absent entirely (CLASS_MISSING on all 10 dispatch selectors). On 5.1.00/5.1.01 the session-lookup com/live2d/cubism/doc/webSocket/l::b(Lorg/java_websocket/WebSocket;) is private (contract requires public+final) and the only public bridge is static (forbidden by the selector); the session class is webSocket/aa with a different auth manager call shape (CExternalAppAuthManager.getAuth(String) vs getAuth(String,String) on 5.1.02+). |
 | `cubism.integration.external-app-settings.edit-toggle` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | Package com/live2d/cubism/doc/webSocket contains zero classes in every 5.0.x jar; the external-app settings dialog selectors are CLASS_MISSING on all 5.0.x. |
 | `cubism.editor-model.animation-timeline.write` | 5.0.00–5.1.03 | — | com/live2d/cubism/doc/animation/movie/effect/attr/CMvAttrF::setValueAndCurveType(ID;Lcom/live2d/cubism/doc/animation/movie/effect/attr/value/CCurveType;)V is absent on every 5.0.x/5.1.x jar — timeline curve-type writes were introduced in 5.2. |
@@ -358,7 +373,9 @@ Cubism Editor 自体に機能が存在しない確認済みホスト境界。公
 | target-classes/`warp-alt-mirror.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`warp-deform-edit-acceleration.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`warp-position-projection.json` | `TargetClassTable` | 5.0.00–5.3.05 |
+| `plugins/mcp/src/main/java/dev/turboism/plugin/mcp/McpDrawableDomain.java` | `SUPPORTED_VERSIONS` | 5.0.00–5.3.05 |
 | `plugins/mcp/src/main/java/dev/turboism/plugin/mcp/McpHistoryCommandDomain.java` | `HISTORY_SUPPORTED_VERSIONS` | 5.0.00–5.3.05 |
+| `plugins/mcp/src/main/java/dev/turboism/plugin/mcp/McpPsdRoundTripDomain.java` | `SUPPORTED_VERSIONS` | 5.0.00–5.3.05 |
 | `runtime/src/main/java/dev/turboism/adapter/cubism/optimization/atlas/interactive/AtlasInteractiveRenderTarget.java` | `SUPPORTED_VERSIONS` | 5.0.00–5.3.05 |
 | `runtime/src/main/java/dev/turboism/adapter/cubism/optimization/extinterpsibling/ExtendedInterpolationSiblingTarget.java` | `SUPPORTED_VERSIONS` | 5.0.00–5.3.05 |
 | `runtime/src/main/java/dev/turboism/adapter/cubism/optimization/hittest/MeshHitTestTarget.java` | `SUPPORTED_VERSIONS` | 5.0.00–5.3.05 |

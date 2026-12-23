@@ -2,7 +2,6 @@ package dev.turboism.plugin.mcp;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.sdk.cubism.CubismFacade;
@@ -64,89 +63,87 @@ final class McpParameterDomainTest {
         final McpParameterDomain domain = new McpParameterDomain(
                 new FakeFacade(() -> model), new McpExecutionBridge(FakeDirectUiScheduler.direct()), labelStyles);
 
-        final Map<String, Object> created = domain.call(
-                McpParameterDomain.PARAMETERS_APPLY,
+        final Map<String, Object> createdGroup = domain.call(
+                McpParameterDomain.PARAMETERS_WRITE,
                 Map.of(
-                        "operations",
-                        List.of(
-                                Map.of(
-                                        "operation",
-                                        "create_group",
-                                        "name",
-                                        "Skirt-Physics-HorizontalSway",
-                                        "labelColor",
-                                        "purple",
-                                        "labelTextColor",
-                                        "#FFE082"),
-                                Map.of(
-                                        "operation",
-                                        "set_group_label_color",
-                                        "groupId",
-                                        "Group1",
-                                        "labelColor",
-                                        "#2E7D32",
-                                        "labelTextColor",
-                                        "yellow"),
-                                Map.of(
-                                        "operation",
-                                        "set_parameter_label_text_color",
-                                        "parameterId",
-                                        "ParamA",
-                                        "labelTextColor",
-                                        "blue"))));
-        assertEquals(Boolean.TRUE, created.get("ok"), created.toString());
-        final List<Object> results = list(created.get("results"));
-        assertEquals(3, results.size());
+                        "operation",
+                        "create_group",
+                        "expectedState",
+                        expectedState(),
+                        "name",
+                        "Skirt-Physics-HorizontalSway",
+                        "labelColor",
+                        "purple",
+                        "labelTextColor",
+                        "#FFE082"));
+        assertEquals(Boolean.TRUE, createdGroup.get("ok"), createdGroup.toString());
+        assertEquals("Group1", createdGroup.get("groupId"));
+        assertEquals("purple", object(createdGroup.get("labelColor")).get("preset"));
+        assertEquals("#FFE082", object(createdGroup.get("labelTextColor")).get("hex"));
 
-        final Map<String, Object> createResult = object(object(results.get(0)).get("result"));
-        assertEquals("Group1", createResult.get("groupId"));
-        assertEquals("purple", object(createResult.get("labelColor")).get("preset"));
-        assertEquals("#FFE082", object(createResult.get("labelTextColor")).get("hex"));
-
-        final Map<String, Object> updateResult = object(object(results.get(1)).get("result"));
-        assertEquals("custom", object(updateResult.get("labelColor")).get("type"));
-        assertEquals("#2E7D32", object(updateResult.get("labelColor")).get("hex"));
-        assertEquals("#FDD835", object(updateResult.get("labelTextColor")).get("hex"));
+        final Map<String, Object> updatedGroup = domain.call(
+                McpParameterDomain.PARAMETERS_WRITE,
+                Map.of(
+                        "operation",
+                        "set_group_label_color",
+                        "expectedState",
+                        expectedState(),
+                        "groupId",
+                        "Group1",
+                        "labelColor",
+                        "#2E7D32",
+                        "labelTextColor",
+                        "yellow"));
+        assertEquals(Boolean.TRUE, updatedGroup.get("ok"), updatedGroup.toString());
+        assertEquals("custom", object(updatedGroup.get("labelColor")).get("type"));
+        assertEquals("#2E7D32", object(updatedGroup.get("labelColor")).get("hex"));
+        assertEquals("#FDD835", object(updatedGroup.get("labelTextColor")).get("hex"));
         assertEquals(1, model.groups.get("Group1").closedTextRegistrations);
 
-        final Map<String, Object> paramResult = object(object(results.get(2)).get("result"));
-        assertEquals("#2196F3", object(paramResult.get("labelTextColor")).get("hex"));
-
-        final Map<String, Object> cleared = domain.call(
-                McpParameterDomain.PARAMETERS_APPLY,
+        final Map<String, Object> updatedParam = domain.call(
+                McpParameterDomain.PARAMETERS_WRITE,
                 Map.of(
-                        "operations",
-                        List.of(
-                                Map.of(
-                                        "operation",
-                                        "set_group_label_color",
-                                        "groupId",
-                                        "Group1",
-                                        "labelColor",
-                                        "default",
-                                        "labelTextColor",
-                                        "none"),
-                                Map.of(
-                                        "operation",
-                                        "set_parameter_label_text_color",
-                                        "parameterId",
-                                        "ParamA",
-                                        "labelTextColor",
-                                        "none"))));
-        assertEquals(Boolean.TRUE, cleared.get("ok"), cleared.toString());
-        final List<Object> clearResults = list(cleared.get("results"));
-        assertEquals(
-                "default",
-                object(object(object(clearResults.get(0)).get("result")).get("labelColor"))
-                        .get("type"));
-        assertEquals(
-                Boolean.FALSE,
-                object(object(object(clearResults.get(0)).get("result")).get("labelTextColor"))
-                        .get("overridden"));
-        assertEquals(
-                Boolean.FALSE,
-                object(object(object(clearResults.get(1)).get("result")).get("labelTextColor"))
-                        .get("overridden"));
+                        "operation",
+                        "set_parameter_label_text_color",
+                        "expectedState",
+                        expectedState(),
+                        "parameterId",
+                        "ParamA",
+                        "labelTextColor",
+                        "blue"));
+        assertEquals(Boolean.TRUE, updatedParam.get("ok"), updatedParam.toString());
+        assertEquals("#2196F3", object(updatedParam.get("labelTextColor")).get("hex"));
+
+        final Map<String, Object> clearedGroup = domain.call(
+                McpParameterDomain.PARAMETERS_WRITE,
+                Map.of(
+                        "operation",
+                        "set_group_label_color",
+                        "expectedState",
+                        expectedState(),
+                        "groupId",
+                        "Group1",
+                        "labelColor",
+                        "default",
+                        "labelTextColor",
+                        "none"));
+        assertEquals(Boolean.TRUE, clearedGroup.get("ok"), clearedGroup.toString());
+        assertEquals("default", object(clearedGroup.get("labelColor")).get("type"));
+        assertEquals(Boolean.FALSE, object(clearedGroup.get("labelTextColor")).get("overridden"));
+
+        final Map<String, Object> clearedParam = domain.call(
+                McpParameterDomain.PARAMETERS_WRITE,
+                Map.of(
+                        "operation",
+                        "set_parameter_label_text_color",
+                        "expectedState",
+                        expectedState(),
+                        "parameterId",
+                        "ParamA",
+                        "labelTextColor",
+                        "none"));
+        assertEquals(Boolean.TRUE, clearedParam.get("ok"), clearedParam.toString());
+        assertEquals(Boolean.FALSE, object(clearedParam.get("labelTextColor")).get("overridden"));
 
         labelStyles.close();
     }
@@ -157,58 +154,99 @@ final class McpParameterDomainTest {
         model.add("ParamA", "A", 1, 0, 10, ParameterType.NORMAL);
         final McpParameterDomain domain = domain(model);
 
-        final Map<String, Object> output = domain.call(
-                McpParameterDomain.PARAMETERS_APPLY,
-                Map.of(
-                        "operations",
-                        List.of(
-                                Map.of("operation", "set_value", "parameterId", "ParamA", "value", 4.5),
-                                Map.of("operation", "reset_default", "parameterId", "ParamA"),
+        assertEquals(
+                Boolean.TRUE,
+                domain.call(
+                                McpParameterDomain.PARAMETERS_WRITE,
+                                Map.of(
+                                        "operation",
+                                        "set_value",
+                                        "expectedState",
+                                        expectedState(),
+                                        "parameterId",
+                                        "ParamA",
+                                        "value",
+                                        4.5))
+                        .get("ok"));
+        assertEquals(
+                Boolean.TRUE,
+                domain.call(
+                                McpParameterDomain.PARAMETERS_WRITE,
+                                Map.of(
+                                        "operation", "reset_default",
+                                        "expectedState", expectedState(),
+                                        "parameterId", "ParamA"))
+                        .get("ok"));
+        assertEquals(
+                Boolean.TRUE,
+                domain.call(
+                                McpParameterDomain.PARAMETERS_WRITE,
                                 Map.of(
                                         "operation",
                                         "create_many",
+                                        "expectedState",
+                                        expectedState(),
                                         "definitions",
                                         List.of(
                                                 definition("ParamB", "B", "normal"),
-                                                definition("ParamC", "C", "normal"))),
-                                Map.of("operation", "remove_many", "parameterIds", List.of("ParamB", "ParamC")))));
+                                                definition("ParamC", "C", "normal"))))
+                        .get("ok"));
+        assertEquals(
+                Boolean.TRUE,
+                domain.call(
+                                McpParameterDomain.PARAMETERS_WRITE,
+                                Map.of(
+                                        "operation",
+                                        "remove_many",
+                                        "expectedState",
+                                        expectedState(),
+                                        "parameterIds",
+                                        List.of("ParamB", "ParamC"),
+                                        "confirmDelete",
+                                        true))
+                        .get("ok"));
 
-        assertEquals(Boolean.TRUE, output.get("ok"));
-        assertEquals(4, list(output.get("results")).size());
         assertEquals(1, model.createManyCalls);
         assertEquals(1, model.removeManyCalls);
         assertEquals(List.of("ParamA"), model.order);
         assertEquals(0f, model.values.get("ParamA").value);
         assertEquals(3, domain.resources().size() + domain.resourceTemplates().size());
-        assertEquals(2, domain.tools().size());
+        assertEquals(3, domain.tools().size());
 
         final Map<String, Object> resource = domain.read(McpParameterDomain.PARAMETERS_URI);
         assertEquals("ParamA", object(list(resource.get("parameters")).get(0)).get("id"));
     }
 
     @Test
-    void updateDefinitionCanReplaceTheStableParameterIdAndReturnsTheReplacement() {
+    void updateDefinitionIsIsolatedAsStandaloneNonJoiningToolAndReplacesStableId() {
         final FakeModel model = new FakeModel();
         model.add("ParamOld", "Old", 1, 0, 10, ParameterType.NORMAL);
         final McpParameterDomain domain = domain(model);
 
-        final Map<String, Object> output = domain.call(
-                McpParameterDomain.PARAMETERS_APPLY,
-                Map.of(
-                        "operations",
-                        List.of(Map.of(
-                                "operation", "update_definition",
-                                "parameterId", "ParamOld",
-                                "definition", definition("ParamNew", "New", "normal")))));
+        final McpToolCatalog catalog = domain.toolCatalog();
+        assertTrue(catalog.registration(McpParameterDomain.PARAMETERS_WRITE).transactionEligible());
+        assertTrue(catalog.registration(McpParameterDomain.BINDINGS_WRITE).transactionEligible());
+        assertFalse(catalog.registration(McpParameterDomain.PARAMETERS_UPDATE_DEFINITION)
+                .transactionEligible());
+        assertEquals(
+                McpOperationEffect.UNDOABLE_WRITE,
+                catalog.registration(McpParameterDomain.PARAMETERS_UPDATE_DEFINITION)
+                        .effect());
 
-        assertEquals(Boolean.TRUE, output.get("ok"));
-        final Map<String, Object> result =
-                object(object(list(output.get("results")).get(0)).get("result"));
-        assertEquals("ParamNew", result.get("id"));
+        final Map<String, Object> output = domain.call(
+                McpParameterDomain.PARAMETERS_UPDATE_DEFINITION,
+                Map.of(
+                        "expectedState", expectedState(),
+                        "parameterId", "ParamOld",
+                        "definition", definition("ParamNew", "New", "normal")));
+
+        assertEquals(Boolean.TRUE, output.get("ok"), output.toString());
+        assertEquals("ParamNew", output.get("parameterId"));
+        assertEquals("ParamNew", object(output.get("parameter")).get("id"));
         assertTrue(model.values.containsKey("ParamNew"));
         assertFalse(model.values.containsKey("ParamOld"));
         assertEquals(List.of("ParamNew"), model.order);
-        assertFalse(output.containsKey("parameters"));
+        assertTrue(output.containsKey("postState"));
     }
 
     @Test
@@ -267,8 +305,16 @@ final class McpParameterDomainTest {
             throw new CubismPermissionException("model read denied");
         });
         final Map<String, Object> deniedOutput = denied.call(
-                McpParameterDomain.PARAMETERS_APPLY,
-                Map.of("operations", List.of(Map.of("operation", "set_value", "parameterId", "ParamA", "value", 1))));
+                McpParameterDomain.PARAMETERS_WRITE,
+                Map.of(
+                        "operation",
+                        "set_value",
+                        "expectedState",
+                        expectedState(),
+                        "parameterId",
+                        "ParamA",
+                        "value",
+                        1));
         assertFalse((Boolean) deniedOutput.get("ok"));
         assertEquals("PERMISSION_DENIED", object(deniedOutput.get("error")).get("code"));
 
@@ -276,13 +322,16 @@ final class McpParameterDomainTest {
             throw new UnsupportedOperationException("active model unavailable");
         });
         final Map<String, Object> unavailableOutput = unavailable.call(
-                McpParameterDomain.BINDINGS_APPLY,
+                McpParameterDomain.BINDINGS_WRITE,
                 Map.of(
-                        "operations",
-                        List.of(Map.of(
-                                "operation", "unbind",
-                                "parameterId", "ParamA",
-                                "target", Map.of("type", "art_mesh", "id", "ArtMesh1")))));
+                        "operation",
+                        "unbind",
+                        "expectedState",
+                        expectedState(),
+                        "parameterId",
+                        "ParamA",
+                        "target",
+                        Map.of("type", "art_mesh", "id", "ArtMesh1")));
         assertFalse((Boolean) unavailableOutput.get("ok"));
         assertEquals("UNAVAILABLE", object(unavailableOutput.get("error")).get("code"));
 
@@ -292,13 +341,19 @@ final class McpParameterDomainTest {
         final McpParameterDomain cancelled = domain(model);
         try {
             cancelled.call(
-                    McpParameterDomain.PARAMETERS_APPLY,
+                    McpParameterDomain.PARAMETERS_WRITE,
                     Map.of(
-                            "operations",
-                            List.of(Map.of("operation", "set_value", "parameterId", "ParamA", "value", 2))));
+                            "operation",
+                            "set_value",
+                            "expectedState",
+                            expectedState(),
+                            "parameterId",
+                            "ParamA",
+                            "value",
+                            2));
             throw new AssertionError("CancellationException expected");
         } catch (java.util.concurrent.CancellationException expected) {
-            // Cancellation is handled by the protocol, not collapsed into a batch failure.
+            // Cancellation is handled by the protocol, not collapsed into a write failure.
         }
     }
 
@@ -309,33 +364,34 @@ final class McpParameterDomainTest {
         final McpParameterDomain domain = domain(model);
         final Map<String, Object> target = Map.of("type", "art_mesh", "id", "ArtMesh1");
         domain.call(
-                McpParameterDomain.BINDINGS_APPLY,
+                McpParameterDomain.BINDINGS_WRITE,
                 Map.of(
-                        "operations",
-                        List.of(Map.of(
-                                "operation",
-                                "bind",
-                                "parameterId",
-                                "ParamA",
-                                "target",
-                                target,
-                                "points",
-                                List.of(Map.of("id", "point-1", "value", 2))))));
+                        "operation",
+                        "bind",
+                        "expectedState",
+                        expectedState(),
+                        "parameterId",
+                        "ParamA",
+                        "target",
+                        target,
+                        "points",
+                        List.of(Map.of("id", "point-1", "value", 2))));
 
         final Map<String, Object> output = domain.call(
-                McpParameterDomain.BINDINGS_APPLY,
+                McpParameterDomain.BINDINGS_WRITE,
                 Map.of(
-                        "operations",
-                        List.of(Map.of(
-                                "operation", "unbind",
-                                "parameterId", "ParamA",
-                                "target", target))));
+                        "operation",
+                        "unbind",
+                        "expectedState",
+                        expectedState(),
+                        "parameterId",
+                        "ParamA",
+                        "target",
+                        target));
 
         assertEquals(Boolean.TRUE, output.get("ok"));
-        final Map<String, Object> result =
-                object(object(list(output.get("results")).get(0)).get("result"));
-        assertEquals(Boolean.FALSE, result.get("bound"));
-        assertEquals(null, result.get("binding"));
+        assertEquals(Boolean.FALSE, output.get("bound"));
+        assertEquals(null, output.get("binding"));
         assertEquals(List.of(), model.values.get("ParamA").getParameterBindings());
     }
 
@@ -346,37 +402,37 @@ final class McpParameterDomainTest {
         final McpParameterDomain domain = domain(model);
         final Map<String, Object> target = Map.of("type", "art_mesh", "id", "ArtMesh1");
         domain.call(
-                McpParameterDomain.BINDINGS_APPLY,
+                McpParameterDomain.BINDINGS_WRITE,
                 Map.of(
-                        "operations",
-                        List.of(Map.of(
-                                "operation",
-                                "bind",
-                                "parameterId",
-                                "ParamA",
-                                "target",
-                                target,
-                                "points",
-                                List.of(Map.of("value", 2))))));
+                        "operation",
+                        "bind",
+                        "expectedState",
+                        expectedState(),
+                        "parameterId",
+                        "ParamA",
+                        "target",
+                        target,
+                        "points",
+                        List.of(Map.of("value", 2))));
 
-        final Map<String, Object> output = domain.call(
-                McpParameterDomain.BINDINGS_APPLY,
-                Map.of(
-                        "operations",
-                        List.of(
-                                Map.of("operation", "unbind", "parameterId", "ParamA", "target", target),
-                                Map.of("operation", "unbind", "parameterId", "ParamA", "target", target))));
-
-        assertEquals(Boolean.TRUE, output.get("ok"));
-        for (Object value : list(output.get("results"))) {
-            final Map<String, Object> operation = object(value);
-            assertEquals(Boolean.TRUE, operation.get("ok"));
-            final Map<String, Object> result = object(operation.get("result"));
-            assertEquals("APPLIED", result.get("outcome"));
-            assertEquals(Boolean.FALSE, result.get("retryable"));
-            assertEquals(List.of(), result.get("canonicalPointIds"));
-            assertEquals(Boolean.FALSE, result.get("bound"));
-            assertEquals(null, result.get("binding"));
+        for (int i = 0; i < 2; i++) {
+            final Map<String, Object> output = domain.call(
+                    McpParameterDomain.BINDINGS_WRITE,
+                    Map.of(
+                            "operation",
+                            "unbind",
+                            "expectedState",
+                            expectedState(),
+                            "parameterId",
+                            "ParamA",
+                            "target",
+                            target));
+            assertEquals(Boolean.TRUE, output.get("ok"));
+            assertEquals("APPLIED", output.get("outcome"));
+            assertEquals(Boolean.FALSE, output.get("retryable"));
+            assertEquals(List.of(), output.get("canonicalPointIds"));
+            assertEquals(Boolean.FALSE, output.get("bound"));
+            assertEquals(null, output.get("binding"));
         }
         assertEquals(1, model.unbindCalls);
     }
@@ -388,37 +444,37 @@ final class McpParameterDomainTest {
         final McpParameterDomain domain = domain(model);
         final Map<String, Object> target = Map.of("type", "art_mesh", "id", "ArtMesh1");
         domain.call(
-                McpParameterDomain.BINDINGS_APPLY,
+                McpParameterDomain.BINDINGS_WRITE,
                 Map.of(
-                        "operations",
-                        List.of(Map.of(
-                                "operation",
-                                "bind",
-                                "parameterId",
-                                "ParamA",
-                                "target",
-                                target,
-                                "points",
-                                List.of(Map.of("id", "point-1", "value", 2))))));
+                        "operation",
+                        "bind",
+                        "expectedState",
+                        expectedState(),
+                        "parameterId",
+                        "ParamA",
+                        "target",
+                        target,
+                        "points",
+                        List.of(Map.of("id", "point-1", "value", 2))));
         model.values.get("ParamA").bindingReadFailure = new IllegalStateException("readback failed");
 
         final Map<String, Object> output = domain.call(
-                McpParameterDomain.BINDINGS_APPLY,
+                McpParameterDomain.BINDINGS_WRITE,
                 Map.of(
-                        "operations",
-                        List.of(Map.of(
-                                "operation", "unbind",
-                                "parameterId", "ParamA",
-                                "target", target))));
+                        "operation",
+                        "unbind",
+                        "expectedState",
+                        expectedState(),
+                        "parameterId",
+                        "ParamA",
+                        "target",
+                        target));
 
         assertEquals(Boolean.TRUE, output.get("ok"));
-        final Map<String, Object> operation = object(list(output.get("results")).get(0));
-        assertEquals(Boolean.TRUE, operation.get("ok"));
-        final Map<String, Object> result = object(operation.get("result"));
-        assertEquals("APPLIED_WITH_READBACK_WARNING", result.get("outcome"));
-        assertEquals(Boolean.FALSE, result.get("retryable"));
-        assertEquals(null, result.get("canonicalPointIds"));
-        assertEquals("readback failed", object(result.get("readbackWarning")).get("message"));
+        assertEquals("APPLIED_WITH_READBACK_WARNING", output.get("outcome"));
+        assertEquals(Boolean.FALSE, output.get("retryable"));
+        assertEquals(null, output.get("canonicalPointIds"));
+        assertEquals("readback failed", object(output.get("readbackWarning")).get("message"));
         model.values.get("ParamA").bindingReadFailure = null;
         assertEquals(List.of(), model.values.get("ParamA").getParameterBindings());
     }
@@ -432,47 +488,45 @@ final class McpParameterDomainTest {
             final McpParameterDomain domain = domain(model);
             final Map<String, Object> target = Map.of("type", "art_mesh", "id", "ArtMesh1");
             domain.call(
-                    McpParameterDomain.BINDINGS_APPLY,
+                    McpParameterDomain.BINDINGS_WRITE,
                     Map.of(
-                            "operations",
-                            List.of(Map.of(
-                                    "operation",
-                                    "bind",
-                                    "parameterId",
-                                    "Source",
-                                    "target",
-                                    target,
-                                    "points",
-                                    List.of(Map.of("id", "client-point", "value", 2))))));
+                            "operation",
+                            "bind",
+                            "expectedState",
+                            expectedState(),
+                            "parameterId",
+                            "Source",
+                            "target",
+                            target,
+                            "points",
+                            List.of(Map.of("id", "client-point", "value", 2))));
 
             final Map<String, Object> output = domain.call(
-                    McpParameterDomain.BINDINGS_APPLY,
+                    McpParameterDomain.BINDINGS_WRITE,
                     Map.of(
-                            "operations",
-                            List.of(Map.of(
-                                    "operation",
-                                    operationName,
-                                    "sourceParameterId",
-                                    "Source",
-                                    "targetParameterId",
-                                    "Target",
-                                    "targets",
-                                    List.of(target),
-                                    "invertAfterTransfer",
-                                    false))));
+                            "operation",
+                            operationName,
+                            "expectedState",
+                            expectedState(),
+                            "sourceParameterId",
+                            "Source",
+                            "targetParameterId",
+                            "Target",
+                            "targets",
+                            List.of(target),
+                            "invertAfterTransfer",
+                            false));
 
             assertEquals(Boolean.TRUE, output.get("ok"));
-            final Map<String, Object> result =
-                    object(object(list(output.get("results")).get(0)).get("result"));
             final String canonicalId = "canonical-" + operationName;
-            assertEquals("APPLIED", result.get("outcome"));
-            assertEquals(Boolean.FALSE, result.get("retryable"));
-            assertEquals(List.of(canonicalId), result.get("canonicalPointIds"));
-            final Map<String, Object> sourceReadback = object(result.get("source"));
+            assertEquals("APPLIED", output.get("outcome"));
+            assertEquals(Boolean.FALSE, output.get("retryable"));
+            assertEquals(List.of(canonicalId), output.get("canonicalPointIds"));
+            final Map<String, Object> sourceReadback = object(output.get("source"));
             assertEquals(
                     Boolean.FALSE,
                     object(list(sourceReadback.get("bindings")).get(0)).get("bound"));
-            final Map<String, Object> targetReadback = object(result.get("target"));
+            final Map<String, Object> targetReadback = object(output.get("target"));
             final Map<String, Object> targetBindingResult =
                     object(list(targetReadback.get("bindings")).get(0));
             assertEquals(Boolean.TRUE, targetBindingResult.get("bound"));
@@ -492,46 +546,42 @@ final class McpParameterDomainTest {
             final McpParameterDomain domain = domain(model);
             final Map<String, Object> target = Map.of("type", "art_mesh", "id", "ArtMesh1");
             domain.call(
-                    McpParameterDomain.BINDINGS_APPLY,
+                    McpParameterDomain.BINDINGS_WRITE,
                     Map.of(
-                            "operations",
-                            List.of(Map.of(
-                                    "operation",
-                                    "bind",
-                                    "parameterId",
-                                    "Source",
-                                    "target",
-                                    target,
-                                    "points",
-                                    List.of(Map.of("id", "client-point", "value", 2))))));
+                            "operation",
+                            "bind",
+                            "expectedState",
+                            expectedState(),
+                            "parameterId",
+                            "Source",
+                            "target",
+                            target,
+                            "points",
+                            List.of(Map.of("id", "client-point", "value", 2))));
             model.values.get("Source").bindingReadFailure =
                     new IllegalStateException(operationName + " readback failed");
 
             final Map<String, Object> output = domain.call(
-                    McpParameterDomain.BINDINGS_APPLY,
+                    McpParameterDomain.BINDINGS_WRITE,
                     Map.of(
-                            "operations",
-                            List.of(Map.of(
-                                    "operation",
-                                    operationName,
-                                    "sourceParameterId",
-                                    "Source",
-                                    "targetParameterId",
-                                    "Target",
-                                    "targets",
-                                    List.of(target)))));
+                            "operation",
+                            operationName,
+                            "expectedState",
+                            expectedState(),
+                            "sourceParameterId",
+                            "Source",
+                            "targetParameterId",
+                            "Target",
+                            "targets",
+                            List.of(target)));
 
             assertEquals(Boolean.TRUE, output.get("ok"));
-            final Map<String, Object> operation =
-                    object(list(output.get("results")).get(0));
-            assertEquals(Boolean.TRUE, operation.get("ok"));
-            final Map<String, Object> result = object(operation.get("result"));
-            assertEquals("APPLIED_WITH_READBACK_WARNING", result.get("outcome"));
-            assertEquals(Boolean.FALSE, result.get("retryable"));
-            assertEquals(null, result.get("canonicalPointIds"));
+            assertEquals("APPLIED_WITH_READBACK_WARNING", output.get("outcome"));
+            assertEquals(Boolean.FALSE, output.get("retryable"));
+            assertEquals(null, output.get("canonicalPointIds"));
             assertEquals(
                     operationName + " readback failed",
-                    object(result.get("readbackWarning")).get("message"));
+                    object(output.get("readbackWarning")).get("message"));
             model.values.get("Source").bindingReadFailure = null;
             assertEquals(List.of(), model.values.get("Source").getParameterBindings());
             assertEquals(
@@ -555,28 +605,31 @@ final class McpParameterDomainTest {
         unbindModel.add("ParamA", "A", 1, 0, 10, ParameterType.NORMAL);
         final McpParameterDomain unbindDomain = domain(unbindModel);
         unbindDomain.call(
-                McpParameterDomain.BINDINGS_APPLY,
+                McpParameterDomain.BINDINGS_WRITE,
                 Map.of(
-                        "operations",
-                        List.of(Map.of(
-                                "operation",
-                                "bind",
-                                "parameterId",
-                                "ParamA",
-                                "target",
-                                target,
-                                "points",
-                                List.of(Map.of("id", "point-1", "value", 2))))));
+                        "operation",
+                        "bind",
+                        "expectedState",
+                        expectedState(),
+                        "parameterId",
+                        "ParamA",
+                        "target",
+                        target,
+                        "points",
+                        List.of(Map.of("id", "point-1", "value", 2))));
         unbindModel.unbindFailureAfterWrite = new IllegalStateException("unbind completion unknown");
         assertOutcomeUnknown(
                 unbindDomain.call(
-                        McpParameterDomain.BINDINGS_APPLY,
+                        McpParameterDomain.BINDINGS_WRITE,
                         Map.of(
-                                "operations",
-                                List.of(Map.of(
-                                        "operation", "unbind",
-                                        "parameterId", "ParamA",
-                                        "target", target)))),
+                                "operation",
+                                "unbind",
+                                "expectedState",
+                                expectedState(),
+                                "parameterId",
+                                "ParamA",
+                                "target",
+                                target)),
                 "unbind completion unknown");
         unbindModel.unbindFailureAfterWrite = null;
         assertEquals(List.of(), unbindModel.values.get("ParamA").getParameterBindings());
@@ -587,34 +640,34 @@ final class McpParameterDomainTest {
             model.add("Target", "Target", 1, 0, 10, ParameterType.NORMAL);
             final McpParameterDomain domain = domain(model);
             domain.call(
-                    McpParameterDomain.BINDINGS_APPLY,
+                    McpParameterDomain.BINDINGS_WRITE,
                     Map.of(
-                            "operations",
-                            List.of(Map.of(
-                                    "operation",
-                                    "bind",
-                                    "parameterId",
-                                    "Source",
-                                    "target",
-                                    target,
-                                    "points",
-                                    List.of(Map.of("id", "point-1", "value", 2))))));
+                            "operation",
+                            "bind",
+                            "expectedState",
+                            expectedState(),
+                            "parameterId",
+                            "Source",
+                            "target",
+                            target,
+                            "points",
+                            List.of(Map.of("id", "point-1", "value", 2))));
             model.batchFailureAfterWrite = new IllegalStateException(operationName + " completion unknown");
 
             assertOutcomeUnknown(
                     domain.call(
-                            McpParameterDomain.BINDINGS_APPLY,
+                            McpParameterDomain.BINDINGS_WRITE,
                             Map.of(
-                                    "operations",
-                                    List.of(Map.of(
-                                            "operation",
-                                            operationName,
-                                            "sourceParameterId",
-                                            "Source",
-                                            "targetParameterId",
-                                            "Target",
-                                            "targets",
-                                            List.of(target))))),
+                                    "operation",
+                                    operationName,
+                                    "expectedState",
+                                    expectedState(),
+                                    "sourceParameterId",
+                                    "Source",
+                                    "targetParameterId",
+                                    "Target",
+                                    "targets",
+                                    List.of(target))),
                     operationName + " completion unknown");
 
             model.batchFailureAfterWrite = null;
@@ -630,49 +683,56 @@ final class McpParameterDomainTest {
         final Map<String, Object> envelope = domain(model)
                 .toolCatalog()
                 .call(
-                        McpParameterDomain.PARAMETERS_APPLY,
+                        McpParameterDomain.PARAMETERS_WRITE,
                         Map.of(
-                                "operations",
-                                List.of(Map.of(
-                                        "operation", "copy",
-                                        "parameterId", "ParamA"))));
+                                "operation", "copy",
+                                "expectedState", expectedState(),
+                                "parameterId", "ParamA"));
 
         assertEquals(Boolean.FALSE, envelope.get("isError"));
         final Map<String, Object> output = object(envelope.get("structuredContent"));
-        final Map<String, Object> result =
-                object(object(list(output.get("results")).get(0)).get("result"));
-        assertEquals("ParamACopy", result.get("id"));
-        assertEquals("APPLIED", result.get("outcome"));
-        assertEquals(Boolean.FALSE, result.get("retryable"));
+        assertEquals("ParamACopy", output.get("parameterId"));
+        assertEquals("ParamACopy", object(output.get("parameter")).get("id"));
+        assertEquals("APPLIED", output.get("outcome"));
+        assertEquals(Boolean.FALSE, output.get("retryable"));
     }
 
     @Test
-    void applySchemasUseStrictOperationUnionsWithRuntimeRequiredFields() {
+    void writeSchemasUseStrictOperationUnionsWithRuntimeRequiredFields() {
         final McpParameterDomain domain = domain(new FakeModel());
-        final Map<String, Object> parameterSchema = inputSchema(domain, McpParameterDomain.PARAMETERS_APPLY);
-        final List<Object> parameterAlternatives = operationAlternatives(parameterSchema);
-        assertEquals(19, parameterAlternatives.size());
+        final Map<String, Object> parameterSchema = inputSchema(domain, McpParameterDomain.PARAMETERS_WRITE);
+        final List<Object> parameterAlternatives = list(parameterSchema.get("oneOf"));
+        assertEquals(17, parameterAlternatives.size());
         assertStrictAlternatives(parameterAlternatives);
         final Map<String, Object> copy = alternative(parameterAlternatives, "copy");
-        assertEquals(List.of("operation", "parameterId"), copy.get("required"));
+        assertEquals(List.of("operation", "expectedState", "parameterId"), copy.get("required"));
         assertEquals(
-                java.util.Set.of("operation", "parameterId"),
+                java.util.Set.of("operation", "expectedState", "parameterId"),
                 object(copy.get("properties")).keySet());
         final Map<String, Object> setGroupLabelColor = alternative(parameterAlternatives, "set_group_label_color");
-        assertEquals(List.of("operation", "groupId"), setGroupLabelColor.get("required"));
+        assertEquals(List.of("operation", "expectedState", "groupId"), setGroupLabelColor.get("required"));
         assertEquals(
-                java.util.Set.of("operation", "groupId", "labelColor", "labelTextColor"),
+                java.util.Set.of("operation", "expectedState", "groupId", "labelColor", "labelTextColor"),
                 object(setGroupLabelColor.get("properties")).keySet());
         final Map<String, Object> setParamLabelText =
                 alternative(parameterAlternatives, "set_parameter_label_text_color");
-        assertEquals(List.of("operation", "parameterId", "labelTextColor"), setParamLabelText.get("required"));
+        assertEquals(
+                List.of("operation", "expectedState", "parameterId", "labelTextColor"),
+                setParamLabelText.get("required"));
+        final Map<String, Object> remove = alternative(parameterAlternatives, "remove");
+        assertTrue(object(remove.get("properties")).containsKey("confirmDelete"));
 
-        final Map<String, Object> bindingSchema = inputSchema(domain, McpParameterDomain.BINDINGS_APPLY);
-        final List<Object> bindingAlternatives = operationAlternatives(bindingSchema);
+        final Map<String, Object> updateDefSchema =
+                inputSchema(domain, McpParameterDomain.PARAMETERS_UPDATE_DEFINITION);
+        assertEquals(Boolean.FALSE, updateDefSchema.get("additionalProperties"));
+        assertEquals(List.of("expectedState", "parameterId", "definition"), updateDefSchema.get("required"));
+
+        final Map<String, Object> bindingSchema = inputSchema(domain, McpParameterDomain.BINDINGS_WRITE);
+        final List<Object> bindingAlternatives = list(bindingSchema.get("oneOf"));
         assertEquals(9, bindingAlternatives.size());
         assertStrictAlternatives(bindingAlternatives);
         final Map<String, Object> bind = alternative(bindingAlternatives, "bind");
-        assertEquals(List.of("operation", "parameterId", "target", "points"), bind.get("required"));
+        assertEquals(List.of("operation", "expectedState", "parameterId", "target", "points"), bind.get("required"));
         final Map<String, Object> points = object(object(bind.get("properties")).get("points"));
         assertEquals(1, points.get("minItems"));
         final Map<String, Object> point = object(points.get("items"));
@@ -694,264 +754,149 @@ final class McpParameterDomainTest {
 
         final Map<String, Object> envelope = domain.toolCatalog()
                 .call(
-                        McpParameterDomain.BINDINGS_APPLY,
+                        McpParameterDomain.BINDINGS_WRITE,
                         Map.of(
-                                "operations",
-                                List.of(Map.of(
-                                        "operation",
-                                        "bind",
-                                        "parameterId",
-                                        "ParamA",
-                                        "target",
-                                        Map.of("type", "art_mesh", "id", "ArtMesh1"),
-                                        "points",
-                                        List.of(Map.of("value", 2))))));
+                                "operation",
+                                "bind",
+                                "expectedState",
+                                expectedState(),
+                                "parameterId",
+                                "ParamA",
+                                "target",
+                                Map.of("type", "art_mesh", "id", "ArtMesh1"),
+                                "points",
+                                List.of(Map.of("value", 2))));
 
         assertEquals(Boolean.FALSE, envelope.get("isError"));
         final Map<String, Object> output = object(envelope.get("structuredContent"));
-        final Map<String, Object> result =
-                object(object(list(output.get("results")).get(0)).get("result"));
-        assertEquals("APPLIED", result.get("outcome"));
-        assertEquals(Boolean.FALSE, result.get("retryable"));
-        assertEquals(List.of("canonical-bind"), result.get("canonicalPointIds"));
-        final Map<String, Object> binding = object(result.get("binding"));
+        assertEquals("APPLIED", output.get("outcome"));
+        assertEquals(Boolean.FALSE, output.get("retryable"));
+        assertEquals(List.of("canonical-bind"), output.get("canonicalPointIds"));
+        final Map<String, Object> binding = object(output.get("binding"));
         assertEquals(
                 "canonical-bind", object(list(binding.get("points")).get(0)).get("id"));
     }
 
     @Test
-    void bindingOperationsRereadActualStateRejectBlendCrudAndStopOnError() {
+    void bindingOperationsRereadActualStateAndRejectBlendCrud() {
         final FakeModel model = new FakeModel();
         model.add("ParamA", "A", 1, 0, 10, ParameterType.NORMAL);
         model.add("Morph", "Morph", 1, 0, 10, ParameterType.BLEND_SHAPE);
         final McpParameterDomain domain = domain(model);
         final Map<String, Object> target = Map.of("type", "art_mesh", "id", "ArtMesh1");
 
-        final Map<String, Object> output = domain.call(
-                McpParameterDomain.BINDINGS_APPLY,
+        final Map<String, Object> bound = domain.call(
+                McpParameterDomain.BINDINGS_WRITE,
                 Map.of(
-                        "stopOnError",
-                        true,
-                        "operations",
-                        List.of(
-                                Map.of(
-                                        "operation",
-                                        "bind",
-                                        "parameterId",
-                                        "ParamA",
-                                        "target",
-                                        target,
-                                        "points",
-                                        List.of(Map.of("id", "point-1", "value", 2))),
-                                Map.of(
-                                        "operation",
-                                        "create_point",
-                                        "parameterId",
-                                        "Morph",
-                                        "target",
-                                        target,
-                                        "point",
-                                        Map.of("id", "point-2", "value", 3)),
-                                Map.of("operation", "unbind", "parameterId", "ParamA", "target", target))));
-
-        assertFalse((Boolean) output.get("ok"));
-        assertEquals(2, list(output.get("results")).size());
-        final Map<String, Object> first = object(list(output.get("results")).get(0));
-        assertTrue((Boolean) first.get("ok"));
-        final Map<String, Object> binding = object(object(first.get("result")).get("binding"));
+                        "operation",
+                        "bind",
+                        "expectedState",
+                        expectedState(),
+                        "parameterId",
+                        "ParamA",
+                        "target",
+                        target,
+                        "points",
+                        List.of(Map.of("id", "point-1", "value", 2))));
+        assertTrue((Boolean) bound.get("ok"));
+        final Map<String, Object> binding = object(bound.get("binding"));
         assertEquals("ArtMesh1", object(binding.get("target")).get("id"));
-        assertEquals(
-                "INVALID_ARGUMENT",
-                object(object(list(output.get("results")).get(1)).get("error")).get("code"));
+
+        final Map<String, Object> rejected = domain.call(
+                McpParameterDomain.BINDINGS_WRITE,
+                Map.of(
+                        "operation",
+                        "create_point",
+                        "expectedState",
+                        expectedState(),
+                        "parameterId",
+                        "Morph",
+                        "target",
+                        target,
+                        "point",
+                        Map.of("id", "point-2", "value", 3)));
+        assertFalse((Boolean) rejected.get("ok"));
+        assertEquals("INVALID_ARGUMENT", object(rejected.get("error")).get("code"));
         assertEquals(1, model.bindCalls);
     }
 
     @Test
-    void resolvesBatchGroupAliasesAndDefaultsBeforeCallingCubism() {
+    void createsParametersInGroupsAndRejectsStaleExpectedStateAndMissingConfirmDelete() {
         final FakeModel model = new FakeModel();
-        final var catalog = domain(model).toolCatalog();
-        final var group =
-                Map.of("operation", "create_group", "name", "Head", "groupId", "RigHead", "labelColor", "#697CE4");
-        final var pendant = Map.of(
-                "operation",
-                "create",
-                "parameterId",
-                "ParamPendant",
-                "name",
-                "Pendant",
-                "minimumValue",
-                -1,
-                "defaultValue",
-                0,
-                "maximumValue",
-                1,
-                "groupId",
-                "RigHead");
-        final var emotion = Map.of(
-                "operation",
-                "create",
-                "id",
-                "ParamEmotion",
-                "name",
-                "Emotion",
-                "minimumValue",
-                0,
-                "defaultValue",
-                0,
-                "maximumValue",
-                4,
-                "groupId",
-                "RigHead");
-        final var nested = Map.of(
-                "operation",
-                "create_many",
-                "definitions",
-                List.of(Map.of(
+        final McpParameterDomain domain = domain(model);
+
+        final Map<String, Object> group = domain.call(
+                McpParameterDomain.PARAMETERS_WRITE,
+                Map.of(
+                        "operation", "create_group",
+                        "expectedState", expectedState(),
+                        "name", "Head",
+                        "labelColor", "#697CE4"));
+        assertEquals(Boolean.TRUE, group.get("ok"), group.toString());
+        final String groupId = (String) group.get("groupId");
+        assertEquals("Group1", groupId);
+
+        final Map<String, Object> created = domain.call(
+                McpParameterDomain.PARAMETERS_WRITE,
+                Map.of(
+                        "operation",
+                        "create",
+                        "expectedState",
+                        expectedState(),
+                        "definition",
+                        definition("ParamPendant", "Pendant", "normal"),
+                        "groupId",
+                        groupId));
+        assertEquals(Boolean.TRUE, created.get("ok"), created.toString());
+        assertEquals(List.of("Group1"), model.creationGroups);
+
+        // Stale expectedState must be rejected before any write.
+        final Map<String, Object> stale = domain.call(
+                McpParameterDomain.PARAMETERS_WRITE,
+                Map.of(
+                        "operation",
+                        "set_value",
+                        "expectedState",
+                        Map.of(
+                                "documentId",
+                                "doc-1",
+                                "modelId",
+                                "model-1",
+                                "historyGeneration",
+                                1,
+                                "historyRevision",
+                                99),
                         "parameterId",
-                        "ParamA",
-                        "name",
-                        "A",
-                        "minimumValue",
-                        0,
-                        "defaultValue",
-                        0,
-                        "maximumValue",
-                        1)));
-        final var result = object(catalog.call(
-                        McpParameterDomain.PARAMETERS_APPLY,
-                        Map.of("operations", List.of(group, pendant, emotion, nested), "stopOnError", true))
-                .get("structuredContent"));
-        assertEquals(true, result.get("ok"), result::toString);
-        assertEquals(
-                "Group1",
-                object(object(list(result.get("results")).get(0)).get("result")).get("groupId"));
-        assertEquals(List.of("Group1", "Group1"), model.creationGroups);
-        assertEquals(
-                ParameterType.NORMAL,
-                model.values.get("ParamPendant").definition.type());
-        assertFalse(model.values.get("ParamEmotion").definition.repeat());
-        assertTrue(model.values.containsKey("ParamA"));
-    }
+                        "ParamPendant",
+                        "value",
+                        5));
+        assertEquals(Boolean.FALSE, stale.get("ok"));
+        assertEquals("STALE_STATE", object(stale.get("error")).get("code"));
+        assertEquals(0f, model.values.get("ParamPendant").value);
 
-    @Test
-    void rejectsInvalidCreationAndMixedHelpBeforeTheFirstWrite() {
-        final FakeModel model = new FakeModel();
-        final var catalog = domain(model).toolCatalog();
-        final var group = Map.of("operation", "create_group", "name", "Head", "tempId", "RigHead");
-        final var invalid = Map.of(
-                "operation",
-                "create",
-                "parameterId",
-                "ParamA",
-                "name",
-                "A",
-                "minimumValue",
-                -1,
-                "defaultValue",
-                2,
-                "maximumValue",
-                1);
-        final var result =
-                object(catalog.call(McpParameterDomain.PARAMETERS_APPLY, Map.of("operations", List.of(group, invalid)))
-                        .get("structuredContent"));
-        assertEquals(false, result.get("ok"));
-        assertTrue(result.toString().contains("operations[1]"), result::toString);
-        final var ambiguous = new LinkedHashMap<String, Object>(invalid);
-        ambiguous.put("id", "ParamB");
-        final var error = assertThrows(
-                IllegalArgumentException.class,
-                () -> catalog.call(
-                        McpParameterDomain.PARAMETERS_APPLY, Map.of("operations", List.of(group, ambiguous))));
-        assertTrue(
-                error.getMessage().contains("operations[1]")
-                        && error.getMessage().contains("help"),
-                error::getMessage);
-        final var help = Map.of("operation", "help");
-        assertThrows(
-                IllegalArgumentException.class,
-                () -> catalog.call(McpParameterDomain.PARAMETERS_APPLY, Map.of("operations", List.of(group, help))));
-        assertThrows(
-                IllegalArgumentException.class,
-                () -> catalog.callRaw(McpParameterDomain.PARAMETERS_APPLY, Map.of("operations", List.of(help))));
-        assertTrue(model.groups.isEmpty());
-    }
+        // Destructive remove without confirmDelete=true must fail closed.
+        final Map<String, Object> unconfirmed = domain.call(
+                McpParameterDomain.PARAMETERS_WRITE,
+                Map.of(
+                        "operation", "remove",
+                        "expectedState", expectedState(),
+                        "parameterId", "ParamPendant"));
+        assertEquals(Boolean.FALSE, unconfirmed.get("ok"));
+        assertTrue(model.values.containsKey("ParamPendant"));
 
-    @Test
-    void malformedParameterTailIsRejectedBeforeAnyWrite() {
-        final FakeModel model = new FakeModel();
-        model.add("ParamA", "A", 1, 0, 10, ParameterType.NORMAL);
-        final Map<String, Object> output = domain(model)
-                .call(
-                        McpParameterDomain.PARAMETERS_APPLY,
-                        Map.of(
-                                "operations",
-                                List.of(Map.of("operation", "set_value", "parameterId", "ParamA", "value", 4), 7)));
-        assertEquals(Boolean.FALSE, output.get("ok"));
-        assertEquals(1f, model.values.get("ParamA").value);
-    }
-
-    @Test
-    void malformedBindingTailIsRejectedBeforeAnyWrite() {
-        final FakeModel model = new FakeModel();
-        model.add("ParamA", "A", 1, 0, 10, ParameterType.NORMAL);
-        final Map<String, Object> output = domain(model)
-                .call(
-                        McpParameterDomain.BINDINGS_APPLY,
-                        Map.of(
-                                "operations",
-                                List.of(
-                                        Map.of(
-                                                "operation",
-                                                "bind",
-                                                "parameterId",
-                                                "ParamA",
-                                                "target",
-                                                Map.of("type", "art_mesh", "id", "ArtMesh1"),
-                                                "points",
-                                                List.of(Map.of("value", 2))),
-                                        7)));
-        assertEquals(Boolean.FALSE, output.get("ok"));
-        assertEquals(0, model.bindCalls);
-    }
-
-    @Test
-    void emptyBatchesAreRejectedRatherThanSuccessfulNoOps() {
-        final FakeModel model = new FakeModel();
-        model.add("ParamA", "A", 1, 0, 10, ParameterType.NORMAL);
-        for (String name : List.of(McpParameterDomain.PARAMETERS_APPLY, McpParameterDomain.BINDINGS_APPLY)) {
-            final Map<String, Object> output = domain(model).call(name, Map.of("operations", List.of()));
-            assertEquals(Boolean.FALSE, output.get("ok"));
-            assertEquals("INVALID_ARGUMENT", object(output.get("error")).get("code"));
-        }
-    }
-
-    @Test
-    void completedCopyKeepsItsReceiptWhenTheFinalSnapshotFails() {
-        final FakeModel model = new FakeModel();
-        model.add("ParamA", "A", 1, 0, 10, ParameterType.NORMAL);
-        model.parameterListReadFailure = new IllegalStateException("bulk readback failed");
-        final Map<String, Object> envelope = domain(model)
-                .toolCatalog()
-                .call(
-                        McpParameterDomain.PARAMETERS_APPLY,
-                        Map.of(
-                                "includeParameters",
-                                true,
-                                "operations",
-                                List.of(Map.of("operation", "copy", "parameterId", "ParamA"))));
-        final Map<String, Object> output = object(envelope.get("structuredContent"));
-        assertEquals(Boolean.FALSE, envelope.get("isError"));
-        assertEquals(Boolean.TRUE, output.get("ok"));
-        assertTrue(model.values.containsKey("ParamACopy"));
-        final Map<String, Object> result =
-                object(object(list(output.get("results")).get(0)).get("result"));
-        assertEquals("ParamACopy", result.get("id"));
-        assertEquals("APPLIED", result.get("outcome"));
-        assertEquals(Boolean.FALSE, result.get("retryable"));
-        assertEquals(null, output.get("parameters"));
-        assertEquals(
-                "bulk readback failed",
-                object(output.get("parameterSnapshotWarning")).get("message"));
+        final Map<String, Object> confirmed = domain.call(
+                McpParameterDomain.PARAMETERS_WRITE,
+                Map.of(
+                        "operation",
+                        "remove",
+                        "expectedState",
+                        expectedState(),
+                        "parameterId",
+                        "ParamPendant",
+                        "confirmDelete",
+                        true));
+        assertEquals(Boolean.TRUE, confirmed.get("ok"));
+        assertFalse(model.values.containsKey("ParamPendant"));
     }
 
     @Test
@@ -961,23 +906,25 @@ final class McpParameterDomainTest {
             model.add("ParamA", "A", 1, 0, 10, ParameterType.NORMAL);
             model.definitionFindFailure = new IllegalStateException("detail readback failed");
             final Map<String, Object> values = new LinkedHashMap<>();
-            values.put("operation", operation);
+            values.put("expectedState", expectedState());
             values.put("parameterId", "ParamA");
-            if ("set_value".equals(operation)) values.put("value", 6);
-            if ("update_definition".equals(operation))
+            final String toolName;
+            if ("update_definition".equals(operation)) {
+                toolName = McpParameterDomain.PARAMETERS_UPDATE_DEFINITION;
                 values.put("definition", definition("ParamNew", "New", "normal"));
-            final Map<String, Object> envelope = domain(model)
-                    .toolCatalog()
-                    .call(McpParameterDomain.PARAMETERS_APPLY, Map.of("operations", List.of(values)));
+            } else {
+                toolName = McpParameterDomain.PARAMETERS_WRITE;
+                values.put("operation", operation);
+                if ("set_value".equals(operation)) values.put("value", 6);
+            }
+            final Map<String, Object> envelope = domain(model).toolCatalog().call(toolName, values);
             final Map<String, Object> output = object(envelope.get("structuredContent"));
             assertEquals(Boolean.FALSE, envelope.get("isError"), operation);
             assertEquals(Boolean.TRUE, output.get("ok"), operation);
-            final Map<String, Object> result =
-                    object(object(list(output.get("results")).get(0)).get("result"));
-            assertEquals("APPLIED_WITH_READBACK_WARNING", result.get("outcome"), operation);
-            assertEquals(Boolean.FALSE, result.get("retryable"), operation);
+            assertEquals("APPLIED_WITH_READBACK_WARNING", output.get("outcome"), operation);
+            assertEquals(Boolean.FALSE, output.get("retryable"), operation);
             final String actualId = "update_definition".equals(operation) ? "ParamNew" : "ParamA";
-            assertEquals(actualId, result.get("parameterId"), operation);
+            assertEquals(actualId, output.get("parameterId"), operation);
             assertTrue(model.values.containsKey(actualId));
             if ("set_value".equals(operation)) assertEquals(6f, model.values.get(actualId).value);
             if ("reset_default".equals(operation)) assertEquals(0f, model.values.get(actualId).value);
@@ -991,16 +938,16 @@ final class McpParameterDomainTest {
             model.add("ParamA", "A", 1, 0, 10, ParameterType.NORMAL);
             final Map<String, Object> output = domain(model)
                     .call(
-                            McpParameterDomain.BINDINGS_APPLY,
+                            McpParameterDomain.BINDINGS_WRITE,
                             Map.of(
-                                    "operations",
-                                    List.of(Map.of(
-                                            "operation",
-                                            "invert",
-                                            "parameterId",
-                                            id,
-                                            "targets",
-                                            List.of(Map.of("type", "art_mesh", "id", "ArtMesh1"))))));
+                                    "operation",
+                                    "invert",
+                                    "expectedState",
+                                    expectedState(),
+                                    "parameterId",
+                                    id,
+                                    "targets",
+                                    List.of(Map.of("type", "art_mesh", "id", "ArtMesh1"))));
             assertEquals(Boolean.FALSE, output.get("ok"));
             assertEquals(0, model.invertCalls);
         }
@@ -1020,61 +967,39 @@ final class McpParameterDomainTest {
         final Map<String, Object> envelope = domain(model)
                 .toolCatalog()
                 .call(
-                        McpParameterDomain.BINDINGS_APPLY,
+                        McpParameterDomain.BINDINGS_WRITE,
                         Map.of(
-                                "operations",
-                                List.of(Map.of(
-                                        "operation",
-                                        "invert_all_bindings",
-                                        "scope",
-                                        "all_target_bindings",
-                                        "targets",
-                                        List.of(Map.of("type", "art_mesh", "id", "ArtMesh1"))))));
+                                "operation",
+                                "invert_all_bindings",
+                                "expectedState",
+                                expectedState(),
+                                "scope",
+                                "all_target_bindings",
+                                "targets",
+                                List.of(Map.of("type", "art_mesh", "id", "ArtMesh1"))));
         final Map<String, Object> output = object(envelope.get("structuredContent"));
         assertEquals(Boolean.TRUE, output.get("ok"));
         assertEquals(1, model.invertCalls);
-        final Map<String, Object> result =
-                object(object(list(output.get("results")).get(0)).get("result"));
-        assertEquals("all_target_bindings", result.get("scope"));
+        assertEquals("all_target_bindings", output.get("scope"));
         assertEquals(
                 List.of("ParamA", "ParamB"),
-                list(result.get("affectedBindings")).stream()
+                list(output.get("affectedBindings")).stream()
                         .map(McpParameterDomainTest::object)
                         .map(binding -> binding.get("parameterId"))
                         .toList());
     }
 
-    @Test
-    void validShapeRuntimeFailureRetainsEarlierSuccessfulWrites() {
-        final FakeModel model = new FakeModel();
-        model.add("ParamA", "A", 1, 0, 10, ParameterType.NORMAL);
-        final Map<String, Object> output = domain(model)
-                .call(
-                        McpParameterDomain.PARAMETERS_APPLY,
-                        Map.of(
-                                "stopOnError",
-                                true,
-                                "operations",
-                                List.of(
-                                        Map.of("operation", "set_value", "parameterId", "ParamA", "value", 4),
-                                        Map.of("operation", "set_value", "parameterId", "Missing", "value", 5),
-                                        Map.of("operation", "set_value", "parameterId", "ParamA", "value", 6))));
-        assertEquals(Boolean.FALSE, output.get("ok"));
-        assertEquals(4f, model.values.get("ParamA").value);
-        assertEquals(2, list(output.get("results")).size());
-        assertEquals(Boolean.TRUE, object(list(output.get("results")).get(0)).get("ok"));
-    }
-
     private static void assertOutcomeUnknown(final Map<String, Object> output, final String message) {
         assertEquals(Boolean.FALSE, output.get("ok"));
-        final Map<String, Object> operation = object(list(output.get("results")).get(0));
-        assertEquals(Boolean.FALSE, operation.get("ok"));
-        final Map<String, Object> error = object(operation.get("error"));
+        assertEquals("OUTCOME_UNKNOWN", output.get("outcome"));
+        assertEquals(Boolean.FALSE, output.get("retryable"));
+        final Map<String, Object> error = object(output.get("error"));
         assertEquals("OUTCOME_UNKNOWN", error.get("code"));
-        assertEquals("OUTCOME_UNKNOWN", error.get("outcome"));
-        assertEquals(Boolean.FALSE, error.get("retryable"));
-        assertEquals(null, error.get("canonicalPointIds"));
         assertEquals(message, error.get("message"));
+    }
+
+    private static Map<String, Object> expectedState() {
+        return Map.of("documentId", "doc-1", "modelId", "model-1", "historyGeneration", 1, "historyRevision", 0);
     }
 
     private static Map<String, Object> inputSchema(final McpParameterDomain domain, final String toolName) {
@@ -1168,12 +1093,45 @@ final class McpParameterDomainTest {
 
         @Override
         public Optional<DocumentSnapshot> activeDocument() {
-            return Optional.empty();
+            final ModelSnapshot snapshot =
+                    new ModelSnapshot("model-1", "Model 1", List.of(), List.of(), List.of(), List.of());
+            return Optional.of(new DocumentSnapshot(
+                    "doc-1",
+                    "Doc 1",
+                    "model.cmo3",
+                    Optional.empty(),
+                    Optional.of(snapshot),
+                    dev.turboism.sdk.cubism.DocumentKind.MODEL,
+                    Optional.empty(),
+                    Optional.empty()));
         }
 
         @Override
         public Optional<ModelSnapshot> activeModel() {
-            return Optional.empty();
+            return Optional.of(new ModelSnapshot("model-1", "Model 1", List.of(), List.of(), List.of(), List.of()));
+        }
+
+        @Override
+        public dev.turboism.sdk.cubism.history.CubismHistory history() {
+            final dev.turboism.sdk.cubism.history.HistorySnapshot snapshot =
+                    new dev.turboism.sdk.cubism.history.HistorySnapshot(
+                            dev.turboism.sdk.cubism.history.HistorySnapshot.Availability.AVAILABLE,
+                            1L,
+                            0L,
+                            0,
+                            List.of(),
+                            false,
+                            false);
+            return (dev.turboism.sdk.cubism.history.CubismHistory) java.lang.reflect.Proxy.newProxyInstance(
+                    dev.turboism.sdk.cubism.history.CubismHistory.class.getClassLoader(),
+                    new Class<?>[] {dev.turboism.sdk.cubism.history.CubismHistory.class},
+                    (proxy, method, args) -> switch (method.getName()) {
+                        case "snapshot" -> snapshot;
+                        case "toString" -> "FakeHistory";
+                        case "hashCode" -> System.identityHashCode(proxy);
+                        case "equals" -> proxy == args[0];
+                        default -> throw new UnsupportedOperationException(method.getName());
+                    });
         }
 
         @Override

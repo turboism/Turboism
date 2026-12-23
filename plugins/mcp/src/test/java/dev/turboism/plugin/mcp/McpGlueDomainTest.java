@@ -359,9 +359,79 @@ final class McpGlueDomainTest {
         assertEquals(
                 McpGlueDomain.SUPPORTED_VERSIONS,
                 operationAvailability.get("set_intensity").get("supportedVersions"));
-        assertEquals("RUNTIME_UNAVAILABLE", operationAvailability.get("create").get("availability"));
-        assertEquals(false, operationAvailability.get("create").get("transactionEligible"));
-        assertTrue(((String) operationAvailability.get("create").get("reason")).contains("verified Editor provider"));
+        for (String operation : List.of("create", "delete")) {
+            assertEquals("AVAILABLE", operationAvailability.get(operation).get("availability"));
+            assertEquals(
+                    "RUNTIME_VERIFIED", operationAvailability.get(operation).get("undoVerification"));
+            assertEquals(true, operationAvailability.get(operation).get("transactionEligible"));
+            assertEquals(
+                    McpGlueDomain.SUPPORTED_VERSIONS,
+                    operationAvailability.get(operation).get("supportedVersions"));
+        }
+    }
+
+    @Test
+    void createAndDeleteGlueReturnReadbackAndHistoryReceipts() {
+        final FakeFacade facade = new FakeFacade(List.of());
+        final McpToolCatalog tools = new McpGlueDomain(facade, new McpExecutionBridge(immediateScheduler())).tools();
+
+        final Map<String, Object> created = output(tools.call(
+                McpGlueDomain.GLUES_WRITE,
+                Map.of(
+                        "operation", "create",
+                        "name", "Arm Seam",
+                        "drawableAId", "ArtArmL",
+                        "drawableBId", "ArtTorso")));
+        assertTrue((Boolean) created.get("ok"), created.toString());
+        assertEquals("create", created.get("operation"));
+        assertEquals("APPLIED", created.get("outcome"));
+        final String createdId = (String) object(created.get("target")).get("id");
+        assertTrue(createdId.startsWith("Glue"));
+        final Map<String, Object> createResult = object(created.get("result"));
+        assertNull(createResult.get("before"));
+        assertEquals("Arm Seam", object(createResult.get("after")).get("name"));
+        assertEquals("ArtArmL", object(createResult.get("readback")).get("drawableAId"));
+        assertEquals("ArtTorso", object(createResult.get("readback")).get("drawableBId"));
+        assertEquals(1, object(created.get("history")).get("entriesAdded"));
+
+        final Map<String, Object> sameDrawable = output(tools.call(
+                McpGlueDomain.GLUES_WRITE,
+                Map.of(
+                        "operation", "create",
+                        "name", "Invalid Seam",
+                        "drawableAId", "ArtArmL",
+                        "drawableBId", "ArtArmL")));
+        assertFalse((Boolean) sameDrawable.get("ok"));
+        assertEquals("NOT_APPLIED", sameDrawable.get("outcome"));
+        assertEquals("INVALID_ARGUMENT", object(sameDrawable.get("error")).get("code"));
+
+        final Map<String, Object> missingMesh = output(tools.call(
+                McpGlueDomain.GLUES_WRITE,
+                Map.of(
+                        "operation", "create",
+                        "name", "Missing Mesh Seam",
+                        "drawableAId", "ArtMissing",
+                        "drawableBId", "ArtTorso")));
+        assertFalse((Boolean) missingMesh.get("ok"));
+        assertEquals("NOT_APPLIED", missingMesh.get("outcome"));
+        assertEquals("ART_MESH_NOT_FOUND", object(missingMesh.get("error")).get("code"));
+
+        final Map<String, Object> deleted =
+                output(tools.call(McpGlueDomain.GLUES_WRITE, Map.of("operation", "delete", "id", createdId)));
+        assertTrue((Boolean) deleted.get("ok"), deleted.toString());
+        assertEquals("delete", deleted.get("operation"));
+        assertEquals("APPLIED", deleted.get("outcome"));
+        final Map<String, Object> deleteResult = object(deleted.get("result"));
+        assertEquals("Arm Seam", object(deleteResult.get("before")).get("name"));
+        assertNull(deleteResult.get("after"));
+        assertNull(deleteResult.get("readback"));
+        assertEquals(1, object(deleted.get("history")).get("entriesAdded"));
+
+        final Map<String, Object> deleteMissing =
+                output(tools.call(McpGlueDomain.GLUES_WRITE, Map.of("operation", "delete", "id", createdId)));
+        assertFalse((Boolean) deleteMissing.get("ok"));
+        assertEquals("NOT_APPLIED", deleteMissing.get("outcome"));
+        assertEquals("GLUE_NOT_FOUND", object(deleteMissing.get("error")).get("code"));
     }
 
     @Test
@@ -538,16 +608,22 @@ final class McpGlueDomainTest {
         assertEquals(0.5F, glue.intensity());
         assertEquals(11L, facade.history.revision());
 
-        for (String operation : List.of("create", "delete")) {
-            final Map<String, Object> arguments = "create".equals(operation)
-                    ? Map.of("operation", operation)
-                    : Map.of("operation", operation, "id", "GlueA");
-            final Map<String, Object> unavailable = output(tools.call(McpGlueDomain.GLUES_WRITE, arguments));
-            assertFalse((Boolean) unavailable.get("ok"));
-            assertEquals("UNAVAILABLE", unavailable.get("outcome"));
-            assertEquals(
-                    "NO_VERIFIED_PROVIDER", object(unavailable.get("error")).get("code"));
-        }
+        final Map<String, Object> staleCreate = output(tools.call(
+                McpGlueDomain.GLUES_WRITE,
+                Map.of(
+                        "operation", "create",
+                        "name", "Stale Glue",
+                        "drawableAId", "ArtA",
+                        "drawableBId", "ArtB",
+                        "expectedState", staleState)));
+        assertFalse((Boolean) staleCreate.get("ok"));
+        assertEquals("REJECTED_STALE", staleCreate.get("outcome"));
+
+        final Map<String, Object> staleDelete = output(tools.call(
+                McpGlueDomain.GLUES_WRITE, Map.of("operation", "delete", "id", "GlueA", "expectedState", staleState)));
+        assertFalse((Boolean) staleDelete.get("ok"));
+        assertEquals("REJECTED_STALE", staleDelete.get("outcome"));
+
         assertEquals(0.5F, glue.intensity());
         assertEquals(11L, facade.history.revision());
     }
@@ -634,7 +710,7 @@ final class McpGlueDomainTest {
 
         private FakeFacade(final List<FakeGlue> glues, final boolean active, final String providerVersion) {
             this.providerVersion = providerVersion;
-            this.model = new FakeModel(glues, () -> this.providerVersion);
+            this.model = new FakeModel(glues, () -> this.providerVersion, this::recordHistoryChange);
             this.active = active;
             glues.forEach(glue -> glue.onChanged = this::recordHistoryChange);
         }
@@ -753,9 +829,76 @@ final class McpGlueDomainTest {
     }
 
     private static final class FakeModel extends dev.turboism.test.fake.FakeModel {
-        private FakeModel(final List<FakeGlue> glueList, final java.util.function.Supplier<String> providerVersion) {
+        private final List<FakeGlue> backingGlues;
+        private final java.util.function.Supplier<String> providerVersion;
+        private final Runnable onChanged;
+        private int createdSequence;
+
+        private FakeModel(
+                final List<FakeGlue> glueList,
+                final java.util.function.Supplier<String> providerVersion,
+                final Runnable onChanged) {
+            this.backingGlues = new ArrayList<>(glueList);
+            this.providerVersion = providerVersion;
+            this.onChanged = onChanged;
             glueList.forEach(this::addGlue);
             withGlueProviderVersion(() -> Optional.of(providerVersion.get()));
+        }
+
+        @Override
+        public dev.turboism.sdk.cubism.model.Glues glues() {
+            return new dev.turboism.sdk.cubism.model.Glues() {
+                @Override
+                public List<Glue> all() {
+                    return List.copyOf(backingGlues);
+                }
+
+                @Override
+                public Glue find(final GlueId id) {
+                    return backingGlues.stream()
+                            .filter(glue -> glue.id().equals(id))
+                            .findFirst()
+                            .orElseThrow(() -> new java.util.NoSuchElementException("Absent glue: " + id.value()));
+                }
+
+                @Override
+                public Glue create(final String name, final ArtMeshId drawableA, final ArtMeshId drawableB) {
+                    if (drawableA.equals(drawableB)) {
+                        throw new IllegalArgumentException(
+                                "Glue targets drawableA and drawableB must be distinct ArtMeshes.");
+                    }
+                    if ("ArtMissing".equals(drawableA.value()) || "ArtMissing".equals(drawableB.value())) {
+                        throw new java.util.NoSuchElementException("Cubism ArtMesh is absent: ArtMissing");
+                    }
+                    final FakeGlue created = new FakeGlue(
+                            "GlueCreated_" + (++createdSequence),
+                            name,
+                            backingGlues.size(),
+                            1.0F,
+                            drawableA.value(),
+                            drawableB.value(),
+                            List.of());
+                    created.onChanged = onChanged;
+                    backingGlues.add(created);
+                    onChanged.run();
+                    return created;
+                }
+
+                @Override
+                public void remove(final GlueId id) {
+                    final boolean removed =
+                            backingGlues.removeIf(glue -> glue.id().equals(id));
+                    if (!removed) {
+                        throw new java.util.NoSuchElementException("Absent glue: " + id.value());
+                    }
+                    onChanged.run();
+                }
+
+                @Override
+                public Optional<String> providerVersion() {
+                    return Optional.of(providerVersion.get());
+                }
+            };
         }
     }
 

@@ -1,13 +1,13 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.27
+version: 0.68.28
 kind: feature
 status: preview
 delivery: store-candidate
 category: integration
 tags: mcp, automation, external-tools
-turboismApi: "[0.70.18,)"
+turboismApi: "[0.70.19,)"
 requiresCubism: true
 interface: swing
 ---
@@ -20,7 +20,7 @@ interface: swing
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.27` |
+| 版本 | `0.68.28` |
 | 插件 ID | `dev.turboism.plugin.mcp` |
 | 公开目录 | 83 个工具 · 23 个资源 · 2 个模板 · 11 个提示词 |
 | 需要 Cubism | 是 |
@@ -36,7 +36,7 @@ interface: swing
 
 ## 要求与兼容性
 
-- **SDK API 范围：** `[0.70.18,)`。
+- **SDK API 范围：** `[0.70.19,)`。
 - **Cubism：** Turboism 当前仅接受经过审查的精确 Editor 构件 `5.0.00` 至 `5.3.04`。面向宿主的资源在其公开 SDK 能力不可用时会以关闭状态失败；它绝不会伪造空的成功结果。
 - **传输：** 使用协议 `2025-11-25` 的 MCP Streamable HTTP，并为受支持的较早协议版本进行兼容性协商。
 - **接口模式：** `swing`，提供本地 MCP 连接信息窗口。
@@ -49,6 +49,10 @@ interface: swing
 - 部件不透明度写入 仅 5.3.00–5.3.05（[Cubism 5.3.00 新增部件离屏绘制（可设部件不透明度与剪贴蒙版）](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/)）
 - 原生纹理图集编辑器会话访问 仅 5.2.00–5.3.05（5.0.00–5.1.03 待确认）
 - 外部编辑会话 API（edit()） 不适用于 5.0.00–5.1.01（[Cubism 5.1.00 新增外部应用联动（WebSocket API）](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/)）
+- 自动摇动（摆锤） 不适用于 5.0.00–5.0.06（[Cubism 5.1.00 新增自动摇动（Auto Sway/Yure）生成](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/)）
+- 自动摇动绑定 不适用于 5.0.00–5.0.06（[Cubism 5.1.00 新增自动摇动（Auto Sway/Yure）生成](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/)）
+- 自动摇动配置 不适用于 5.0.00–5.0.06（[Cubism 5.1.00 新增自动摇动（Auto Sway/Yure）生成](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/)）
+- 摇动变形配置 不适用于 5.0.00–5.0.06（[Cubism 5.1.00 新增自动摇动（Auto Sway/Yure）生成](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/)）
 - MCP 编辑器命令执行 不适用于 5.0.00–5.0.06
 - MCP 编辑器命令清单 不适用于 5.0.00–5.0.06
 完整矩阵: [compatibility matrix](../../compatibility/cubism/plugins_zh.md)
@@ -119,8 +123,10 @@ url = "http://127.0.0.1:43123/mcp"
 
 | 工具 | 用途 |
 |---|---|
-| `turboism.model_objects.apply` | 应用有序的创建、重命名、重新设定父级和删除操作。 |
-| `turboism.parameters.apply` | 应用类型化的参数值和定义操作。 |
+| `turboism.model_objects.read` | 读取活动模型对象并返回带 CAS 版本的 `state`（用于后续写入校验）。 |
+| `turboism.model_objects.write` | 带 `expectedState` CAS 校验地应用有序创建、重命名、重新设定父级和删除操作（`transactionEligible: true`，删除需 `confirmDelete: true`）。 |
+| `turboism.parameters.write` | 带 `expectedState` CAS 校验地应用类型化参数值、创建、分组和标签颜色操作（`transactionEligible: true`）。 |
+| `turboism.parameters.update_definition` | 带 `expectedState` CAS 校验与独立原生 Undo 更新已有参数定义（`transactionEligible: false`）。 |
 | `turboism.parameters.structure.read` | 读取有界参数文件夹混合顺序、定义和显式 Combined 状态。 |
 | `turboism.parameters.structure.plan` | 预览顺序结构编辑、批内新建引用和完整删除影响。 |
 | `turboism.parameters.structure.apply` | 按会话计划核对状态，在独立原生 authoring 事务中应用。 |
@@ -132,7 +138,16 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.documents.read` | 读取有界项目文档身份，支持空会话，不返回路径。 |
 | `turboism.documents.new_model` | 条件分派一次 NEW_MODEL，核对新增活动模型与 authoring 身份。 |
 | `turboism.documents.new_result` | 零宿主读取查询保留的新建结果，不重复分派。 |
-| `turboism.parameter_bindings.apply` | 应用类型化的参数绑定操作和原生原子传输。 |
+| `turboism.parameter_bindings.write` | 带 `expectedState` CAS 校验地应用类型化参数绑定操作和原生原子传输（`transactionEligible: true`）。 |
+| `turboism.authoring.interpolation.read` | 读取 ArtMesh、WarpDeformer 与 RotationDeformer 的扩展参数插值配置。 |
+| `turboism.authoring.interpolation.apply` | 写入已验证的 `LINEAR`、`ELLIPSE` 与 `SNS_CURVE` 参数插值配置。 |
+| `turboism.drawables.read` | 读取活动 ArtMesh 的类型化 Drawable 元数据与 CAS `state`。 |
+| `turboism.drawables.select` | 在活动模型中选中指定的 Drawable ID。 |
+| `turboism.drawables.write` | 带 `expectedState` CAS 校验应用类型化 Drawable 写入（`transactionEligible: true`）。 |
+| `turboism.textures.psd.export` | 为现有原始图像启动授权的 PSD 导出。 |
+| `turboism.textures.psd.status` | 查询异步 PSD 往返任务状态。 |
+| `turboism.textures.psd.replace` | 使用授权 PSD 句柄替换现有原始图像。 |
+| `turboism.textures.psd.release` | 释放保留的 PSD 往返任务状态。 |
 | `turboism.glues.read` | 列出或读取精确版本路由的 Glue 创作状态。 |
 | `turboism.glues.write` | 应用一次带原生撤销能力的 Glue 修改。 |
 | `turboism.textures.read` | 读取有数量上限的纹理库元数据和当前状态前置条件。 |
@@ -213,7 +228,7 @@ url = "http://127.0.0.1:43123/mcp"
 
 该操作不是单参数反转，也不反转混合形状绑定。结果包含操作范围和受影响的参数 ID；回读成功时还包含全部受影响的普通绑定。不接受 `parameterId` 字段。单参数反转需要独立的、已验证的 Provider 契约。
 
-既有 `model_objects.apply`、`parameters.apply` 和 `parameter_bindings.apply` 三个工具仍为 `transactionEligible: false`，`turboism.transaction.execute` 会在开启事务前拒绝它们。这不表示单个原生操作没有 Undo。`turboism.capabilities.read` 会公开这些临时例外。覆盖账本现在跟踪明确列出的十八个 SDK 类型，包括模型对象、参数、绑定和纹理接口，但不声称覆盖整个 SDK。`MCP_LEGACY_WRITE` 表示已公开的旧式写入，不代表已具备分组事务能力；新增账本行中空的 `supportedVersions` 表示账本未作精确版本声明，实际运行仍受 Provider 准入控制。
+类型化的 `turboism.model_objects.write`、`turboism.parameters.write` 与 `turboism.parameter_bindings.write` 已取代旧版 `.apply` 端点，三者均强制校验 `expectedState` 且 `transactionEligible: true`，可直接加入 `turboism.transaction.execute` 分组创作事务。参数定义修改独立拆分至 `turboism.parameters.update_definition`（`transactionEligible: false`，独立原生 Undo）。各工具的效果、事务资格与覆盖账本均可通过 `turboism.capabilities.read` 查询。
 
 #### 纹理库创作
 
@@ -365,7 +380,7 @@ url = "http://127.0.0.1:43123/mcp"
 
 ### 0.68.1
 
-- 将最低 Turboism API 提升到 [0.70.18,)，与插件实际使用的 SDK 成员一致。
+- 将最低 Turboism API 提升到 [0.70.19,)，与插件实际使用的 SDK 成员一致。
 
 ### 0.1.0
 

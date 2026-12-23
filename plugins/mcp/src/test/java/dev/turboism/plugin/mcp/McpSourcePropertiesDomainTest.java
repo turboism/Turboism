@@ -198,6 +198,52 @@ final class McpSourcePropertiesDomainTest {
     }
 
     @Test
+    void readsAndWritesPart53CompositingFlagsAndRollsBackWhenUnsupported() {
+        var f = new Fixture();
+        var before = (Map<?, ?>) f.read("part", "part1").get("properties");
+        assertEquals(false, before.get("useOffscreen"));
+        assertEquals(false, before.get("invertClippingMask"));
+        assertEquals(false, before.get("enableDrawOrderGroup"));
+
+        var write = f.write(Map.of(
+                "targets",
+                List.of(Map.of(
+                        "kind",
+                        "part",
+                        "objectId",
+                        "part1",
+                        "properties",
+                        Map.of("useOffscreen", true, "invertClippingMask", true, "enableDrawOrderGroup", true)))));
+        assertEquals(true, write.get("ok"), write.toString());
+        assertEquals(1, write.get("appliedCount"));
+        assertEquals(1, f.transactions);
+
+        var after = (Map<?, ?>) f.read("part", "part1").get("properties");
+        assertEquals(true, after.get("useOffscreen"));
+        assertEquals(true, after.get("invertClippingMask"));
+        assertEquals(true, after.get("enableDrawOrderGroup"));
+
+        f.part53Supported = false;
+        var pre53Read = (Map<?, ?>) f.read("part", "part1").get("properties");
+        assertFalse(pre53Read.containsKey("useOffscreen"));
+        assertFalse(pre53Read.containsKey("invertClippingMask"));
+        assertFalse(pre53Read.containsKey("enableDrawOrderGroup"));
+
+        var pre53Write = f.write(Map.of(
+                "targets",
+                List.of(Map.of(
+                        "kind",
+                        "part",
+                        "objectId",
+                        "part1",
+                        "properties",
+                        Map.of("visible", false, "useOffscreen", false)))));
+        assertEquals(false, pre53Write.get("ok"));
+        assertEquals("ROLLED_BACK", pre53Write.get("transactionOutcome"));
+        assertTrue(f.entities.get("part1").visible, "visible change must roll back when 5.3 setter is unsupported");
+    }
+
+    @Test
     void rejectsOutOfRangeOpacityDrawOrderAndCrossTypePropertiesWithRollback() {
         var f = new Fixture();
         assertThrows(
@@ -343,6 +389,9 @@ final class McpSourcePropertiesDomainTest {
         boolean locked = false;
         boolean culling = false;
         boolean invertedMask = false;
+        boolean useOffscreen = false;
+        boolean invertClippingMask = false;
+        boolean enableDrawOrderGroup = false;
         float opacity = 1.0F;
         int drawOrder = 500;
         BlendMode blendMode = BlendMode.NORMAL;
@@ -363,6 +412,9 @@ final class McpSourcePropertiesDomainTest {
             e.locked = locked;
             e.culling = culling;
             e.invertedMask = invertedMask;
+            e.useOffscreen = useOffscreen;
+            e.invertClippingMask = invertClippingMask;
+            e.enableDrawOrderGroup = enableDrawOrderGroup;
             e.opacity = opacity;
             e.drawOrder = drawOrder;
             e.blendMode = blendMode;
@@ -378,6 +430,7 @@ final class McpSourcePropertiesDomainTest {
 
     private static final class Fixture {
         WarpDeformer.BezierEditType mode = WarpDeformer.BezierEditType.KEEP_RELATION;
+        boolean part53Supported = true;
         long revision = 1;
         int transactions;
         final Map<String, Entity> entities = new LinkedHashMap<>();
@@ -617,6 +670,18 @@ final class McpSourcePropertiesDomainTest {
                     case "locked" -> e.locked;
                     case "culling" -> e.culling;
                     case "invertedMask" -> e.invertedMask;
+                    case "useOffscreen" -> {
+                        if (!part53Supported) throw new UnsupportedOperationException("Cubism 5.3+ required");
+                        yield e.useOffscreen;
+                    }
+                    case "invertClippingMask" -> {
+                        if (!part53Supported) throw new UnsupportedOperationException("Cubism 5.3+ required");
+                        yield e.invertClippingMask;
+                    }
+                    case "enableDrawOrderGroup" -> {
+                        if (!part53Supported) throw new UnsupportedOperationException("Cubism 5.3+ required");
+                        yield e.enableDrawOrderGroup;
+                    }
                     case "getOpacity" -> e.opacity;
                     case "drawOrder" -> e.drawOrder;
                     case "blendMode" -> e.blendMode;
@@ -650,6 +715,21 @@ final class McpSourcePropertiesDomainTest {
                     }
                     case "setInvertedMask" -> {
                         e.invertedMask = (Boolean) a[0];
+                        yield null;
+                    }
+                    case "setUseOffscreen" -> {
+                        if (!part53Supported) throw new UnsupportedOperationException("Cubism 5.3+ required");
+                        e.useOffscreen = (Boolean) a[0];
+                        yield null;
+                    }
+                    case "setInvertClippingMask" -> {
+                        if (!part53Supported) throw new UnsupportedOperationException("Cubism 5.3+ required");
+                        e.invertClippingMask = (Boolean) a[0];
+                        yield null;
+                    }
+                    case "setEnableDrawOrderGroup" -> {
+                        if (!part53Supported) throw new UnsupportedOperationException("Cubism 5.3+ required");
+                        e.enableDrawOrderGroup = (Boolean) a[0];
                         yield null;
                     }
                     case "setOpacity" -> {

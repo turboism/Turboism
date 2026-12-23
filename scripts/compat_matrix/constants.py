@@ -236,6 +236,10 @@ TASK_PLUGIN_ALIASES = {
     "scene-palette-enhancer": "scene-palette-enhancer",
     "parameter-lock": "parameter-lock",
     "modeling-guide": "modeling-guide",
+    "paste-in-place": "paste-in-place",
+    "mirror-relation": "mirror-relation",
+    "physics-editor": "physics-editor",
+    "parameter-sync": "parameter-sync",
 }
 
 # Campaign task base names -> capability group key for the developer matrix
@@ -328,7 +332,7 @@ GROUP_LABELS: dict[str, dict[str, str]] = {
     "warp-mirror": {"en": "Warp deformer mirror", "zh": "曲面变形器镜像", "ja": "ワープデフォーマミラー", "ko": "워프 디포머 미러"},
     "physics": {"en": "Physics", "zh": "物理", "ja": "物理演算", "ko": "물리"},
     "model-instance": {"en": "Model instance read", "zh": "模型实例读取", "ja": "モデルインスタンス読み取り", "ko": "모델 인스턴스 읽기"},
-    "auto-yure": {"en": "Auto sway (yure) read", "zh": "自动摆动读取", "ja": "自動揺れ読み取り", "ko": "자동 흔들림 읽기"},
+    "auto-yure": {"en": "Auto sway (yure)", "zh": "自动摆动", "ja": "自動揺れ", "ko": "자동 흔들림"},
     "edit-level": {"en": "Edit level", "zh": "编辑级别", "ja": "編集レベル", "ko": "편집 레벨"},
     "undo": {"en": "Undo revert", "zh": "撤销恢复", "ja": "元に戻す復帰", "ko": "실행 취소 복귀"},
     "history": {"en": "Editor history", "zh": "编辑历史", "ja": "編集履歴", "ko": "편집 기록"},
@@ -453,6 +457,12 @@ FEATURE_LABELS: dict[str, dict[str, str]] = {
         "zh": "自动摇动读取",
         "ja": "自動揺れ読み取り",
         "ko": "자동 흔들림 읽기",
+    },
+    "cubism.editor-model.auto-yure.write": {
+        "en": "Auto sway (yure) write",
+        "zh": "自动摇动写入",
+        "ja": "自動揺れ書き込み",
+        "ko": "자동 흔들림 쓰기",
     },
     "cubism.editor-model.part-opacity.write": {
         "en": "Part opacity writes",

@@ -10,6 +10,7 @@ import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
 import dev.turboism.adapter.cubism.editor.transaction.EditorUndoContribution;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.selector.EditorArtPathSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorDeformerInspectorSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorGlueInspectorSelectorContract;
 import dev.turboism.sdk.cubism.history.HistoryAction;
@@ -18,6 +19,7 @@ import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryOrigin;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
+import dev.turboism.sdk.cubism.id.ArtPathId;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.model.Color;
 import dev.turboism.sdk.cubism.model.GlueId;
@@ -563,18 +565,230 @@ final class EditorObjectInspectorAccess {
         resolver.invoke("cubism.editor-model.undo.add-listener", objectUndo, listener);
     }
 
+    void setArtPathName(
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final ArtPathRef ref,
+            final String name) {
+        if (!EditorHostThread.isCurrent()) {
+            EditorHostThread.dispatch("Cubism inspector write", () -> {
+                setArtPathName(identity, modelSource, model, ref, name);
+                return null;
+            });
+            return;
+        }
+        requireArtPathInspectorAuthorization();
+        final ArtPathRef value = core.currentArtPath(identity, modelSource, model, ref);
+        final String requested = Objects.requireNonNull(name, "name");
+        if (requested.isBlank()) throw new IllegalArgumentException("name must not be blank");
+        if (requested.equals(core.objectName(value.source(), value.id()))) return;
+        writeInspector(
+                modelSource,
+                value.source(),
+                "Turboism: Set ArtPath Name",
+                true,
+                () -> resolver.invoke(
+                        "cubism.editor-model.parameter-controllable-source.set-local-name", value.source(), requested));
+    }
+
+    void setArtPathId(
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final ArtPathRef ref,
+            final ArtPathId id) {
+        if (!EditorHostThread.isCurrent()) {
+            EditorHostThread.dispatch("Cubism inspector write", () -> {
+                setArtPathId(identity, modelSource, model, ref, id);
+                return null;
+            });
+            return;
+        }
+        requireArtPathInspectorAuthorization();
+        final ArtPathRef value = core.currentArtPath(identity, modelSource, model, ref);
+        final String newId = Objects.requireNonNull(id, "id").value();
+        if (newId.equals(value.id())) return;
+        if (newId.isBlank()) throw new IllegalArgumentException("id must not be blank");
+        if (!InspectorIdRules.isValidCubismId(newId)) {
+            throw new IllegalArgumentException("id violates Cubism ID rules: " + newId);
+        }
+        if (duplicateObjectId(identity, modelSource, model, newId)) {
+            throw new IllegalArgumentException("Cubism object ID is already present: " + newId);
+        }
+        writeInspector(modelSource, value.source(), "Turboism: Set ArtPath ID", true, () -> {
+            final Object hostId = resolver.construct("cubism.editor-model.drawable-id.create", newId);
+            resolver.invoke("cubism.editor-model.drawable-source.set-id", value.source(), hostId);
+            resolver.invoke("cubism.editor-model.model-source.update-instances", modelSource);
+            verifyModel(modelSource);
+        });
+    }
+
+    void setArtPathVisible(
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final ArtPathRef ref,
+            final boolean visible) {
+        if (!EditorHostThread.isCurrent()) {
+            EditorHostThread.dispatch("Cubism inspector write", () -> {
+                setArtPathVisible(identity, modelSource, model, ref, visible);
+                return null;
+            });
+            return;
+        }
+        requireArtPathInspectorAuthorization();
+        final ArtPathRef value = core.currentArtPath(identity, modelSource, model, ref);
+        final boolean current = core.sourceFlag(
+                "cubism.editor-model.parameter-controllable-source.visible", value.source(), "ArtPath visibility");
+        if (current == visible) return;
+        writeInspector(
+                modelSource,
+                value.source(),
+                "Turboism: Set ArtPath Visibility",
+                true,
+                () -> resolver.invoke(
+                        "cubism.editor-model.parameter-controllable-source.set-visible",
+                        value.source(),
+                        Boolean.valueOf(visible)));
+    }
+
+    void setArtPathLocked(
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final ArtPathRef ref,
+            final boolean locked) {
+        if (!EditorHostThread.isCurrent()) {
+            EditorHostThread.dispatch("Cubism inspector write", () -> {
+                setArtPathLocked(identity, modelSource, model, ref, locked);
+                return null;
+            });
+            return;
+        }
+        requireArtPathInspectorAuthorization();
+        final ArtPathRef value = core.currentArtPath(identity, modelSource, model, ref);
+        final boolean current = core.sourceFlag(
+                "cubism.editor-model.parameter-controllable-source.locked", value.source(), "ArtPath lock state");
+        if (current == locked) return;
+        writeInspector(
+                modelSource,
+                value.source(),
+                "Turboism: Set ArtPath Lock State",
+                true,
+                () -> resolver.invoke(
+                        "cubism.editor-model.parameter-controllable-source.set-locked",
+                        value.source(),
+                        Boolean.valueOf(locked)));
+    }
+
+    void setArtPathOpacity(
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final ArtPathRef ref,
+            final float opacity) {
+        if (!EditorHostThread.isCurrent()) {
+            EditorHostThread.dispatch("Cubism inspector write", () -> {
+                setArtPathOpacity(identity, modelSource, model, ref, opacity);
+                return null;
+            });
+            return;
+        }
+        requireArtPathInspectorAuthorization();
+        final ArtPathRef value = core.currentArtPath(identity, modelSource, model, ref);
+        if (!Float.isFinite(opacity)) throw new IllegalArgumentException("opacity must be finite");
+        if (opacity < 0.0F || opacity > 1.0F) {
+            throw new IllegalArgumentException("opacity must be within [0,1]");
+        }
+        final Object form = core.artPathForm(model, value.source());
+        final float current =
+                number(resolver.invoke("cubism.editor-model.drawable-form.opacity", form), "ArtPath opacity");
+        if (Float.compare(current, opacity) == 0) return;
+        writeInspector(
+                modelSource,
+                value.source(),
+                "Turboism: Set ArtPath Opacity",
+                false,
+                () -> resolver.invoke("cubism.editor-model.drawable-form.set-opacity", form, Float.valueOf(opacity)));
+    }
+
+    void setArtPathDrawOrder(
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final ArtPathRef ref,
+            final int drawOrder) {
+        if (!EditorHostThread.isCurrent()) {
+            EditorHostThread.dispatch("Cubism inspector write", () -> {
+                setArtPathDrawOrder(identity, modelSource, model, ref, drawOrder);
+                return null;
+            });
+            return;
+        }
+        requireArtPathInspectorAuthorization();
+        final ArtPathRef value = core.currentArtPath(identity, modelSource, model, ref);
+        if (drawOrder < 0 || drawOrder > 1000) {
+            throw new IllegalArgumentException("drawOrder must be within [0,1000]");
+        }
+        final Object form = core.artPathForm(model, value.source());
+        final int current =
+                integer(resolver.invoke("cubism.editor-model.drawable-form.draw-order", form), "ArtPath draw order");
+        if (current == drawOrder) return;
+        writeInspector(
+                modelSource,
+                value.source(),
+                "Turboism: Set ArtPath Draw Order",
+                false,
+                () -> resolver.invoke(
+                        "cubism.editor-model.drawable-form.set-draw-order", form, Integer.valueOf(drawOrder)));
+    }
+
     private void writeInspector(
             final Object modelSource, final Object objectSource, final String action, final Runnable mutation) {
+        writeInspector(modelSource, objectSource, action, false, mutation);
+    }
+
+    private void writeInspector(
+            final Object modelSource,
+            final Object objectSource,
+            final String action,
+            final boolean artPathBasicSettings,
+            final Runnable mutation) {
         EditorHostThread.requireHostThread("Cubism inspector write");
         final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
         authoringWriter.apply(EditorAuthoringWrite.of(OPERATION_ID, action)
                 .subject("object:" + core.objectId(objectSource) + ":" + action)
                 .refusalLabel(action)
-                .admit((edit, transactionLabel) -> admitInspectorUndo(edit, modelSource, objectSource, action, app))
+                .admit((edit, transactionLabel) -> {
+                    if (artPathBasicSettings) {
+                        admitArtPathBasicSettingsUndo(edit, modelSource, objectSource, action, app);
+                    } else {
+                        admitInspectorUndo(edit, modelSource, objectSource, action, app);
+                    }
+                })
                 .mutate(mutation)
                 .admissionVerified()
                 .refresh(INSPECTOR_REFRESH)
                 .build());
+    }
+
+    private void admitArtPathBasicSettingsUndo(
+            final Object edit,
+            final Object modelSource,
+            final Object objectSource,
+            final String action,
+            final Object app) {
+        final Object objectUndo = resolver.invoke(
+                "cubism.editor-model.art-path-source.create-undo-for-basic-settings", objectSource, action);
+        EditorAuthoringWrite.requireUndoAccepted(
+                resolver.invoke("cubism.editor-model.undo.add", edit, objectUndo, Boolean.TRUE), "Editor ArtPath");
+        final Object listener = resolver.createFunctionalProxy("cubism.editor-model.undo-listener.class", ignored -> {
+            resolver.invoke("cubism.editor-model.model-source.update-instances", modelSource);
+            refreshBoth(app);
+            return null;
+        });
+        resolver.invoke("cubism.editor-model.undo.add-listener", objectUndo, listener);
     }
 
     private void admitInspectorUndo(
@@ -708,12 +922,18 @@ final class EditorObjectInspectorAccess {
     private boolean duplicateObjectId(
             final String identity, final Object modelSource, final Object model, final String candidate) {
         currentGuard.requireCurrent(identity, model);
-        for (String collectionAlias : new String[] {
-            "cubism.editor-model.model-source.parts",
-            "cubism.editor-model.model-source.all-deformers",
-            "cubism.editor-model.model-source.all-glues",
-            "cubism.editor-model.model-source.all-art-meshes"
-        }) {
+        final java.util.ArrayList<String> collections = new java.util.ArrayList<>(List.of(
+                "cubism.editor-model.model-source.parts",
+                "cubism.editor-model.model-source.all-deformers",
+                "cubism.editor-model.model-source.all-glues",
+                "cubism.editor-model.model-source.all-art-meshes"));
+        if (resolver.authorizesFeature(
+                EditorArtPathSelectorContract.ADAPTER_SLICE_ID,
+                EditorArtPathSelectorContract.CAPABILITY_ID,
+                EditorArtPathSelectorContract.READ_ALIASES)) {
+            collections.add("cubism.editor-model.model-source.all-art-paths");
+        }
+        for (String collectionAlias : collections) {
             final List<?> values =
                     list(resolver.invoke(collectionAlias, modelSource), "Editor object source collection");
             for (Object value : values) {
@@ -743,6 +963,16 @@ final class EditorObjectInspectorAccess {
                 EditorGlueInspectorSelectorContract.REQUIRED_ALIASES)) {
             throw new UnsupportedOperationException(
                     "Editor Glue Inspector writes require exact verified host evidence.");
+        }
+    }
+
+    private void requireArtPathInspectorAuthorization() {
+        if (!resolver.authorizesFeature(
+                EditorArtPathSelectorContract.ADAPTER_SLICE_ID,
+                EditorArtPathSelectorContract.CAPABILITY_ID,
+                EditorArtPathSelectorContract.REQUIRED_ALIASES)) {
+            throw new UnsupportedOperationException(
+                    "Editor ArtPath Inspector writes require exact verified Cubism 5.1+ host evidence.");
         }
     }
 }

@@ -70,6 +70,18 @@ PROBE_TERMINAL_SOURCES = {
     "validation/parameter-batch-transfer-host-probe/src/dev/turboism/validation/parameterbatchtransfer/ParameterBatchTransferHostValidationPlugin.java": (
         "validation/parameter-batch-transfer-host-probe/build.sh",
     ),
+    "validation/paste-in-place-host-probe/src/dev/turboism/validation/pasteinplace/PasteInPlaceHostValidationPlugin.java": (
+        "validation/paste-in-place-host-probe/build.sh",
+    ),
+    "validation/mirror-relation-host-probe/src/dev/turboism/validation/mirrorrelation/MirrorRelationHostValidationPlugin.java": (
+        "validation/mirror-relation-host-probe/build.sh",
+    ),
+    "validation/physics-editor-host-probe/src/dev/turboism/validation/physicseditor/PhysicsEditorHostValidationPlugin.java": (
+        "validation/physics-editor-host-probe/build.sh",
+    ),
+    "validation/parameter-sync-host-probe/src/dev/turboism/validation/parametersync/ParameterSyncHostValidationPlugin.java": (
+        "validation/parameter-sync-host-probe/build.sh",
+    ),
 }
 
 SHARED_EVIDENCE_SOURCES = (
@@ -118,6 +130,18 @@ TRIGGER_GATE_CONSUMERS = {
     ),
     "validation/theme-host-probe/src/dev/turboism/validation/theme/ThemeHostValidationPlugin.java": (
         "validation/theme-host-probe/build.sh",
+    ),
+    "validation/paste-in-place-host-probe/src/dev/turboism/validation/pasteinplace/PasteInPlaceHostValidationPlugin.java": (
+        "validation/paste-in-place-host-probe/build.sh",
+    ),
+    "validation/mirror-relation-host-probe/src/dev/turboism/validation/mirrorrelation/MirrorRelationHostValidationPlugin.java": (
+        "validation/mirror-relation-host-probe/build.sh",
+    ),
+    "validation/physics-editor-host-probe/src/dev/turboism/validation/physicseditor/PhysicsEditorHostValidationPlugin.java": (
+        "validation/physics-editor-host-probe/build.sh",
+    ),
+    "validation/parameter-sync-host-probe/src/dev/turboism/validation/parametersync/ParameterSyncHostValidationPlugin.java": (
+        "validation/parameter-sync-host-probe/build.sh",
     ),
 }
 

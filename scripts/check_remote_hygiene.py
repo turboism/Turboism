@@ -27,11 +27,15 @@ Modes (exactly one):
                        <remote-ref> <remote-sha>' lines from stdin and check
                        each push range; malformed non-empty input fails closed
   --all                check all reachable history
-  --install-hooks      write local untracked pre-commit / pre-push hooks that
-                       invoke this checker and fail closed; refuses to
-                       overwrite a pre-existing differing hook
+  --commit-msg FILE    check a commit message file for assistant attribution
+                       trailers (used by the local commit-msg hook)
+  --install-hooks      write local untracked pre-commit / commit-msg / pre-push
+                       hooks that invoke this checker and fail closed; refuses
+                       to overwrite a pre-existing differing hook
 
 Optional modifiers:
+  --strip-coauthor     with --commit-msg, strip assistant Co-authored-by
+                       trailers in place instead of failing the commit
   --boundary-file PATH optional cache for incremental --all history scanning.
                        Contains JSON with {rules_fingerprint, tips: [...]}.
                        rules_fingerprint is the SHA-256 of this checker script and
@@ -135,19 +139,42 @@ QUOTE_ESCAPES = {b"a": b"\a", b"b": b"\b", b"f": b"\f", b"n": b"\n",
 # --------------------------------------------------------------------------
 
 # A co-author trailer names a person who wrote part of the change. An assistant
-# identity there misstates authorship and attaches the assistant to the remote
-# contributor graph, so a trailer must name a human contributor. New assistants
-# join this tuple; the tuple is the whole policy, so an unknown name passes.
+# identity or AI vendor email domain there misstates authorship and attaches
+# the assistant to the remote contributor graph, so a trailer must name a human
+# contributor or an explicitly accepted workspace automation bot.
 ASSISTANT_COAUTHOR_IDENTITIES = (
-    "aider", "claude", "codex", "copilot", "cursor", "devin", "deepseek",
-    "gemini", "glm", "openhands", "sisyphus",
+    "aider", "amp", "claude", "cline", "codex", "copilot", "cursor",
+    "deepseek", "devin", "gemini", "glm", "kiro", "mistral",
+    "openhands", "sisyphus", "vibe", "windsurf",
 )
-ASSISTANT_COAUTHOR_TRAILER = re.compile(
-    r"^[ \t]*co-authored-by:.*\b(?:"
-    + "|".join(ASSISTANT_COAUTHOR_IDENTITIES) + r")\b",
-    re.IGNORECASE | re.MULTILINE,
+ASSISTANT_COAUTHOR_DOMAINS = (
+    "aider.chat", "all-hands.dev", "ampcode.com", "anthropic.com",
+    "cline.bot", "codeium.com", "cognition.ai", "cursor.com",
+    "deepseek.com", "mistral.ai", "openai.com", "zhipuai.cn",
+)
+ACCEPTED_COAUTHOR_BOTS = frozenset({
+    "google-labs-stitch[bot]",
+    "github-actions[bot]",
+    "turboism-plugin-directory[bot]",
+    "turboism[bot]",
+    "turboism-agent",
+})
+COAUTHOR_TRAILER_LINE = re.compile(
+    r"^[ \t]*co-authored-by:[ \t]*(.*)$",
+    re.IGNORECASE,
+)
+ASSISTANT_COAUTHOR_IDENTITY_PATTERN = re.compile(
+    r"\b(?:" + "|".join(ASSISTANT_COAUTHOR_IDENTITIES) + r")\b",
+    re.IGNORECASE,
+)
+ASSISTANT_COAUTHOR_DOMAIN_PATTERN = re.compile(
+    r"@(?:[a-z0-9-]+\.)*(?:"
+    + "|".join(re.escape(domain) for domain in ASSISTANT_COAUTHOR_DOMAINS)
+    + r")(?=$|[\s>,;])",
+    re.IGNORECASE,
 )
 ASSISTANT_COAUTHOR_RULE = "assistant-coauthor-trailer"
+GIT_SCISSORS_LINE = "# ------------------------ >8 ------------------------"
 
 # Private-key and keystore files are credential material by path alone, even when
 # their contents would evade the value-signature rules below (e.g. encrypted PEM).
@@ -282,11 +309,100 @@ def classify_path(path):
     return None
 
 
+def _split_commit_msg_scissors(message):
+    """Split a commit message into (effective_message, scissors_tail)."""
+    lines = message.splitlines(keepends=True)
+    for idx, line in enumerate(lines):
+        if line.rstrip("\r\n") == GIT_SCISSORS_LINE:
+            return "".join(lines[:idx]), "".join(lines[idx:])
+    return message, ""
+
+
+def _is_assistant_coauthor_line(line):
+    """Return True if one commit-message line is a forbidden assistant Co-authored-by trailer."""
+    match = COAUTHOR_TRAILER_LINE.match(line)
+    if not match:
+        return False
+    value = match.group(1).strip()
+    name = value.split("<", 1)[0].strip().strip('"').strip().lower()
+    if name in ACCEPTED_COAUTHOR_BOTS:
+        return False
+    return bool(
+        ASSISTANT_COAUTHOR_IDENTITY_PATTERN.search(value)
+        or ASSISTANT_COAUTHOR_DOMAIN_PATTERN.search(value)
+    )
+
+
 def scan_commit_message(message):
     """Rule names for assistant attribution inside one commit message body."""
-    if ASSISTANT_COAUTHOR_TRAILER.search(message):
-        return [ASSISTANT_COAUTHOR_RULE]
+    effective, _ = _split_commit_msg_scissors(message)
+    for line in effective.splitlines():
+        if _is_assistant_coauthor_line(line):
+            return [ASSISTANT_COAUTHOR_RULE]
     return []
+
+
+def strip_assistant_coauthor_trailers(message):
+    """Remove assistant Co-authored-by trailer lines from a commit message.
+
+    Preserves human Co-authored-by trailers, accepted workspace bot trailers,
+    comments, and any git commit -v scissors tail. Collapses excess blank lines
+    left immediately before EOF or a trailing comment block.
+    Returns (cleaned_message, removed_count).
+    """
+    effective, tail = _split_commit_msg_scissors(message)
+    lines = effective.splitlines(keepends=True)
+    kept = []
+    removed = 0
+    for line in lines:
+        if _is_assistant_coauthor_line(line.rstrip("\r\n")):
+            removed += 1
+            continue
+        kept.append(line)
+    if removed == 0:
+        return message, 0
+
+    # Separate any trailing git comment block so blank lines left behind
+    # directly above comments or EOF can be tidied without disturbing body text.
+    trailing_comments = []
+    while kept and kept[-1].lstrip().startswith("#"):
+        trailing_comments.append(kept.pop())
+    trailing_comments.reverse()
+
+    while kept and kept[-1].strip() == "":
+        kept.pop()
+
+    if trailing_comments:
+        if kept and not kept[-1].endswith(("\n", "\r")):
+            kept[-1] = kept[-1] + "\n"
+        if kept:
+            kept.append("\n")
+        cleaned_effective = "".join(kept) + "".join(trailing_comments)
+    else:
+        cleaned_effective = "".join(kept)
+        if cleaned_effective and not cleaned_effective.endswith(("\n", "\r")):
+            cleaned_effective += "\n"
+
+    return cleaned_effective + tail, removed
+
+
+def scan_commit_msg_file(path, strip=False):
+    """Check (or strip) assistant co-author trailers in a commit message file.
+
+    Returns (violations, stripped_count). Raises on unreadable/missing files so
+    the CLI fails closed (exit 2).
+    """
+    with open(path, "rb") as fh:
+        raw = fh.read()
+    message, _ = _decode_text(raw)
+    if strip:
+        cleaned, removed = strip_assistant_coauthor_trailers(message)
+        if removed > 0:
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write(cleaned)
+        remaining = scan_commit_message(cleaned)
+        return [(path, rule) for rule in remaining], removed
+    return [(path, rule) for rule in scan_commit_message(message)], 0
 
 
 def scan_content(data):
@@ -718,11 +834,26 @@ fi
 exec python3 "$repo/scripts/check_remote_hygiene.py" --outgoing-stdin
 """
 
+COMMIT_MSG_HOOK = """#!/bin/sh
+# Generated by scripts/check_remote_hygiene.py --install-hooks (untracked, local-only).
+# Fail closed: if the checker is missing or errors, the commit is refused.
+set -eu
+repo="$(git rev-parse --show-toplevel)"
+if [ ! -f "$repo/scripts/check_remote_hygiene.py" ]; then
+  echo "remote-hygiene: checker missing; refusing commit (fail closed)" >&2
+  exit 1
+fi
+if [ "${TURBOISM_STRIP_COAUTHOR:-0}" = "1" ]; then
+  exec python3 "$repo/scripts/check_remote_hygiene.py" --commit-msg "$1" --strip-coauthor
+fi
+exec python3 "$repo/scripts/check_remote_hygiene.py" --commit-msg "$1"
+"""
+
 
 def install_hooks(repo):
     """Preflight-atomic hook installation.
 
-    First inspect both target hooks completely: any existing hook that is a
+    First inspect all target hooks completely: any existing hook that is a
     symlink or differs from the generated bytes fails closed (exit 2)
     before anything is written or chmodded. After the full preflight passes,
     byte-identical existing hooks get the user-execute bit (all other mode
@@ -733,7 +864,11 @@ def install_hooks(repo):
         hooks_dir = os.path.join(repo, hooks_dir)
     hooks_dir = os.path.abspath(hooks_dir)
     os.makedirs(hooks_dir, exist_ok=True)
-    generated = {"pre-commit": PRE_COMMIT_HOOK, "pre-push": PRE_PUSH_HOOK}
+    generated = {
+        "pre-commit": PRE_COMMIT_HOOK,
+        "commit-msg": COMMIT_MSG_HOOK,
+        "pre-push": PRE_PUSH_HOOK,
+    }
     existing = {}
     for name, body in generated.items():
         path = os.path.join(hooks_dir, name)
@@ -780,6 +915,8 @@ def run(argv, repo=None):
                         help="repository root to scan (default: cwd)")
     parser.add_argument("--boundary-file", metavar="PATH",
                         help="cache file for incremental --all history scanning")
+    parser.add_argument("--strip-coauthor", action="store_true",
+                        help="with --commit-msg, strip assistant Co-authored-by trailers in place")
     modes = parser.add_mutually_exclusive_group(required=False)
     modes.add_argument("--staged", action="store_true",
                        help="check staged (index) changes")
@@ -791,19 +928,24 @@ def run(argv, repo=None):
                        help="read pre-push stdin push lines and check ranges")
     modes.add_argument("--all", action="store_true",
                        help="check all reachable history")
+    modes.add_argument("--commit-msg", metavar="FILE",
+                       help="check a commit message file for assistant co-author trailers")
     modes.add_argument("--install-hooks", action="store_true",
-                       help="write local untracked pre-commit/pre-push hooks")
+                       help="write local untracked pre-commit/commit-msg/pre-push hooks")
     args = parser.parse_args(argv)
 
-    if not any([args.staged, args.worktree, args.outgoing, args.outgoing_stdin, args.all, args.install_hooks]):
+    if not any([args.staged, args.worktree, args.outgoing, args.outgoing_stdin,
+                args.all, args.commit_msg, args.install_hooks]):
         if args.boundary_file:
             args.all = True
         else:
             parser.error(
                 "one of the arguments --staged --worktree --outgoing "
-                "--outgoing-stdin --all --install-hooks is required")
+                "--outgoing-stdin --all --commit-msg --install-hooks is required")
     elif args.boundary_file and not args.all:
         parser.error("--boundary-file can only be used with --all")
+    if args.strip_coauthor and not args.commit_msg:
+        parser.error("--strip-coauthor can only be used with --commit-msg")
 
     boundary_file = args.boundary_file
     if boundary_file and not os.path.isabs(boundary_file):
@@ -811,6 +953,7 @@ def run(argv, repo=None):
 
     scanned_count = None
     skipped_count = None
+    stripped_count = 0
 
     try:
         if args.install_hooks:
@@ -818,7 +961,10 @@ def run(argv, repo=None):
                 print("installed hook:", path)
             return 0
 
-        if args.staged:
+        if args.commit_msg:
+            violations, stripped_count = scan_commit_msg_file(
+                args.commit_msg, strip=args.strip_coauthor)
+        elif args.staged:
             violations = scan_staged(args.repo)
         elif args.worktree:
             violations = scan_worktree(args.repo)
@@ -857,6 +1003,9 @@ def run(argv, repo=None):
     if args.boundary_file:
         print("remote-hygiene: clean (scanned %d, skipped %d)"
               % (scanned_count, skipped_count))
+    elif stripped_count > 0:
+        print("remote-hygiene: stripped %d assistant co-author trailer(s)"
+              % stripped_count)
     else:
         print("remote-hygiene: clean")
     return 0

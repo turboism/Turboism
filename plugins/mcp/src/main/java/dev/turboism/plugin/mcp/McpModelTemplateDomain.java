@@ -9,6 +9,8 @@ import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.ui.UserFileAccessService;
 import dev.turboism.sdk.ui.UserFileMode;
 import dev.turboism.sdk.ui.UserFileReadResult;
+import dev.turboism.sdk.ui.appearance.NativeLabelColor;
+import dev.turboism.sdk.ui.appearance.PresetColor;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -61,6 +63,15 @@ final class McpModelTemplateDomain {
     private static final String ARG_MAPPINGS = "artMeshMappings";
     private static final String ARG_REPLACE_AUTO = "replaceAutoMappings";
     private static final String ARG_ID_MERGE_MODE = "idMergeMode";
+    private static final String ARG_MERGE_OPTIONS = "mergeOptions";
+    private static final String ARG_PHYSICS_NAME_MERGE_MODE = "physicsNameMergeMode";
+    private static final String ARG_MOTION_SYNC_NAME_MERGE_MODE = "motionSyncNameMergeMode";
+    private static final String ARG_PARAM_GROUP_LABEL_COLOR = "parameterGroupLabelColor";
+    private static final String ARG_PART_LABEL_COLOR = "partLabelColor";
+    private static final String ARG_DEFORMER_LABEL_COLOR = "deformerLabelColor";
+    private static final String ARG_ART_MESH_LABEL_COLOR = "artMeshLabelColor";
+    private static final String ARG_LABEL_COLOR_MODE = "mode";
+    private static final String ARG_LABEL_PRESET_COLOR = "presetColor";
     private static final String ARG_TEMPLATE_MESH_ID = "templateArtMeshId";
     private static final String ARG_TARGET_MESH_ID = "targetArtMeshId";
 
@@ -311,11 +322,15 @@ final class McpModelTemplateDomain {
         if (mergeMode == null) {
             return failure(INVALID, "idMergeMode must be OVERWRITE or ADD");
         }
+        final ModelTemplateService.MergeOptions mergeOptions = parseMergeOptions(arguments.get(ARG_MERGE_OPTIONS));
+        if (mergeOptions == null) {
+            return failure(INVALID, "mergeOptions contains an invalid merge mode or label-color setting");
+        }
         final boolean replaceAuto = Boolean.TRUE.equals(arguments.get(ARG_REPLACE_AUTO));
         try {
             final ModelTemplateService.ApplyResult result = cubism.templates()
                     .apply(new ModelTemplateService.ApplyRequest(
-                            templateId, targetMeshIds, mappings, replaceAuto, mergeMode));
+                            templateId, targetMeshIds, mappings, replaceAuto, mergeMode, mergeOptions));
             return envelope(properties(
                     entry(OK, true),
                     entry(AVAILABILITY, AVAILABLE),
@@ -466,7 +481,8 @@ final class McpModelTemplateDomain {
                                 entry(ARG_TARGET_MESH_IDS, array(id())),
                                 entry(ARG_MAPPINGS, array(mappingSchema())),
                                 entry(ARG_REPLACE_AUTO, booleanSchema()),
-                                entry(ARG_ID_MERGE_MODE, enumSchema(List.of("OVERWRITE", "ADD")))),
+                                entry(ARG_ID_MERGE_MODE, enumSchema(List.of("OVERWRITE", "ADD"))),
+                                entry(ARG_MERGE_OPTIONS, mergeOptionsSchema())),
                         List.of(ARG_TEMPLATE_ID)),
                 object(
                         properties(
@@ -526,6 +542,28 @@ final class McpModelTemplateDomain {
         return object(
                 properties(entry(ARG_TEMPLATE_MESH_ID, id()), entry(ARG_TARGET_MESH_ID, id())),
                 List.of(ARG_TEMPLATE_MESH_ID, ARG_TARGET_MESH_ID));
+    }
+
+    private static Map<String, Object> mergeOptionsSchema() {
+        final Map<String, Object> nameMerge = enumSchema(List.of("SKIP", "RENAME"));
+        final Map<String, Object> labelColorSetting = object(
+                properties(
+                        entry(
+                                ARG_LABEL_COLOR_MODE,
+                                enumSchema(List.of("USE_SPECIFIED", "USE_TEMPLATE", "USE_ORIGINAL"))),
+                        entry(
+                                ARG_LABEL_PRESET_COLOR,
+                                enumSchema(List.of("RED", "ORANGE", "YELLOW", "GREEN", "BLUE", "PURPLE", "GRAY")))),
+                List.of(ARG_LABEL_COLOR_MODE));
+        return object(
+                properties(
+                        entry(ARG_PHYSICS_NAME_MERGE_MODE, nameMerge),
+                        entry(ARG_MOTION_SYNC_NAME_MERGE_MODE, nameMerge),
+                        entry(ARG_PARAM_GROUP_LABEL_COLOR, labelColorSetting),
+                        entry(ARG_PART_LABEL_COLOR, labelColorSetting),
+                        entry(ARG_DEFORMER_LABEL_COLOR, labelColorSetting),
+                        entry(ARG_ART_MESH_LABEL_COLOR, labelColorSetting)),
+                List.of());
     }
 
     private static Map<String, Object> entryMap(final ModelTemplateService.TemplateEntry item) {
@@ -607,6 +645,94 @@ final class McpModelTemplateDomain {
         } catch (IllegalArgumentException ignored) {
             return null;
         }
+    }
+
+    private static ModelTemplateService.MergeOptions parseMergeOptions(final Object raw) {
+        if (raw == null) {
+            return ModelTemplateService.MergeOptions.defaults();
+        }
+        if (!(raw instanceof Map<?, ?> map)) {
+            return null;
+        }
+        final ModelTemplateService.NameMergeMode physics =
+                parseOptionalNameMergeMode(map.get(ARG_PHYSICS_NAME_MERGE_MODE));
+        if (map.containsKey(ARG_PHYSICS_NAME_MERGE_MODE) && physics == null) {
+            return null;
+        }
+        final ModelTemplateService.NameMergeMode motionSync =
+                parseOptionalNameMergeMode(map.get(ARG_MOTION_SYNC_NAME_MERGE_MODE));
+        if (map.containsKey(ARG_MOTION_SYNC_NAME_MERGE_MODE) && motionSync == null) {
+            return null;
+        }
+        final ModelTemplateService.LabelColorMergeSetting paramGroup =
+                parseOptionalLabelColorSetting(map.get(ARG_PARAM_GROUP_LABEL_COLOR));
+        if (map.containsKey(ARG_PARAM_GROUP_LABEL_COLOR) && paramGroup == null) {
+            return null;
+        }
+        final ModelTemplateService.LabelColorMergeSetting part =
+                parseOptionalLabelColorSetting(map.get(ARG_PART_LABEL_COLOR));
+        if (map.containsKey(ARG_PART_LABEL_COLOR) && part == null) {
+            return null;
+        }
+        final ModelTemplateService.LabelColorMergeSetting deformer =
+                parseOptionalLabelColorSetting(map.get(ARG_DEFORMER_LABEL_COLOR));
+        if (map.containsKey(ARG_DEFORMER_LABEL_COLOR) && deformer == null) {
+            return null;
+        }
+        final ModelTemplateService.LabelColorMergeSetting artMesh =
+                parseOptionalLabelColorSetting(map.get(ARG_ART_MESH_LABEL_COLOR));
+        if (map.containsKey(ARG_ART_MESH_LABEL_COLOR) && artMesh == null) {
+            return null;
+        }
+        return new ModelTemplateService.MergeOptions(physics, motionSync, paramGroup, part, deformer, artMesh);
+    }
+
+    private static ModelTemplateService.NameMergeMode parseOptionalNameMergeMode(final Object raw) {
+        if (raw == null) {
+            return null;
+        }
+        if (!(raw instanceof String text)) {
+            return null;
+        }
+        try {
+            return ModelTemplateService.NameMergeMode.valueOf(text.trim().toUpperCase());
+        } catch (IllegalArgumentException ignored) {
+            return null;
+        }
+    }
+
+    private static ModelTemplateService.LabelColorMergeSetting parseOptionalLabelColorSetting(final Object raw) {
+        if (raw == null) {
+            return null;
+        }
+        if (!(raw instanceof Map<?, ?> map)) {
+            return null;
+        }
+        if (!(map.get(ARG_LABEL_COLOR_MODE) instanceof String modeText)) {
+            return null;
+        }
+        final ModelTemplateService.LabelColorMergeMode mode;
+        try {
+            mode = ModelTemplateService.LabelColorMergeMode.valueOf(
+                    modeText.trim().toUpperCase());
+        } catch (IllegalArgumentException ignored) {
+            return null;
+        }
+        final Object rawPreset = map.get(ARG_LABEL_PRESET_COLOR);
+        final NativeLabelColor color;
+        if (rawPreset == null) {
+            color = new NativeLabelColor.Default();
+        } else if (rawPreset instanceof String presetText) {
+            try {
+                color = new NativeLabelColor.Preset(
+                        PresetColor.valueOf(presetText.trim().toUpperCase()));
+            } catch (IllegalArgumentException ignored) {
+                return null;
+            }
+        } else {
+            return null;
+        }
+        return new ModelTemplateService.LabelColorMergeSetting(mode, color);
     }
 
     private static String safeMessage(final Throwable failure, final String fallback) {

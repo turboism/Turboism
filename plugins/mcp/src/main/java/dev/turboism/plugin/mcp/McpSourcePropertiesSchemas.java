@@ -63,6 +63,9 @@ final class McpSourcePropertiesSchemas {
                         entry("opacity", numberSchema()),
                         entry("drawOrder", nonNegativeInteger()),
                         entry("invertedMask", booleanSchema()),
+                        entry("useOffscreen", booleanSchema()),
+                        entry("invertClippingMask", booleanSchema()),
+                        entry("enableDrawOrderGroup", booleanSchema()),
                         entry("blendMode", stringSchema()),
                         entry("multiplyColor", colorOut),
                         entry("screenColor", colorOut),
@@ -94,8 +97,10 @@ final class McpSourcePropertiesSchemas {
                 entry(
                         "description",
                         "Reads name, visibility, lock, culling, opacity, drawOrder, invertedMask, blendMode, "
-                                + "multiplyColor, screenColor, native labelColor, and optional palette labelTextColor "
-                                + "for up to 64 objects. Deformers also expose parents, Rotation angles and scale, or Warp divisions and bezierLevels."),
+                                + "multiplyColor, screenColor, Part compositing flags (useOffscreen, invertClippingMask, "
+                                + "enableDrawOrderGroup on Cubism 5.3+), native labelColor, and optional palette "
+                                + "labelTextColor for up to 64 objects. Deformers also expose parents, Rotation angles "
+                                + "and scale, or Warp divisions and bezierLevels."),
                 entry("inputSchema", input),
                 entry("outputSchema", output),
                 entry(
@@ -141,6 +146,9 @@ final class McpSourcePropertiesSchemas {
                         entry("opacity", Map.of("type", "number", "minimum", 0, "maximum", 1)),
                         entry("drawOrder", Map.of("type", "integer", "minimum", 0, "maximum", 1000)),
                         entry("invertedMask", booleanSchema()),
+                        entry("useOffscreen", booleanSchema()),
+                        entry("invertClippingMask", booleanSchema()),
+                        entry("enableDrawOrderGroup", booleanSchema()),
                         entry("colorComposition", enumSchema(COLOR_COMPOSITIONS)),
                         entry("multiplyColor", colorSchema),
                         entry("screenColor", colorSchema),
@@ -178,9 +186,10 @@ final class McpSourcePropertiesSchemas {
                 entry(
                         "description",
                         "Updates name, id (ArtMesh, Deformer, Part), visibility, lock, culling, opacity, drawOrder, "
-                                + "invertedMask, colorComposition, multiplyColor, screenColor, native labelColor "
-                                + "(ParameterGroup, Part, Deformer, ArtMesh), or optional palette labelTextColor on up "
-                                + "to 64 objects in one batch. Use partId and parentDeformerId ([Root] detaches). "
+                                + "invertedMask, Part compositing flags (useOffscreen, invertClippingMask, "
+                                + "enableDrawOrderGroup on Cubism 5.3+), colorComposition, multiplyColor, screenColor, "
+                                + "native labelColor (ParameterGroup, Part, Deformer, ArtMesh), or optional palette "
+                                + "labelTextColor on up to 64 objects in one batch. Use partId and parentDeformerId ([Root] detaches). "
                                 + "Rotation: angle and baseAngle in degrees, scale as a factor. Warp: columns/rows and "
                                 + "bezierColumns/bezierRows at bezierEditLevel 2 (default) or 3. Resampling can change shapes. "
                                 + "Only change bezierEditType alone with explicit consent and confirmGlobalSetting:true. "

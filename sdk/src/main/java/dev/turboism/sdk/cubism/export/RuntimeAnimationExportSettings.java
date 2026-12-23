@@ -2,7 +2,9 @@ package dev.turboism.sdk.cubism.export;
 
 import dev.turboism.sdk.CubismEditor;
 import java.util.EnumSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
@@ -16,9 +18,16 @@ import java.util.Set;
  * @param fadeOutTime default fade-out duration in seconds ({@code >= 0})
  * @param expressionParameters optional explicit parameter entries for {@code .exp3.json}; when
  *     empty, parameters are derived from the scene's parameter tracks
- * @param poseGroups part groups for {@code .pose3.json}
- * @param userData optional explicit entries for {@code .userdata3.json}; when empty, entries are
- *     derived from the scene's timeline markers
+ * @param poseGroups part groups for {@code .pose3.json}; when empty and a model is supplied,
+ *     groups are derived from model part hierarchy metadata
+ * @param userData optional explicit entries for {@code .userdata3.json}; when empty and a model is
+ *     supplied, entries are derived from {@code Drawable#userData()}
+ * @param areBeziersRestricted whether Motion3 Bezier control-point times are clamped to each
+ *     segment's {@code [t0, t1]} interval
+ * @param parameterFadeInTimes optional per-parameter fade-in duration overrides in seconds
+ * @param parameterFadeOutTimes optional per-parameter fade-out duration overrides in seconds
+ * @param motionUserData optional explicit timed {@code UserData} events for {@code .motion3.json};
+ *     distinct from scene timeline markers
  */
 @CubismEditor
 public record RuntimeAnimationExportSettings(
@@ -28,10 +37,63 @@ public record RuntimeAnimationExportSettings(
         double fadeOutTime,
         List<ExpressionParameter> expressionParameters,
         List<List<PosePart>> poseGroups,
-        List<UserDataEntry> userData) {
+        List<UserDataEntry> userData,
+        boolean areBeziersRestricted,
+        Map<String, Double> parameterFadeInTimes,
+        Map<String, Double> parameterFadeOutTimes,
+        List<MotionUserDataEvent> motionUserData) {
 
     private static final Set<String> VALID_BLENDS = Set.of("Add", "Multiply", "Overwrite");
 
+    /**
+     * Creates export settings using default Bezier clamping ({@code true}) and empty per-parameter
+     * fade overrides and motion user-data events.
+     *
+     * @param baseName safe filename stem used to name emitted assets
+     * @param kinds non-empty set of runtime asset kinds to emit
+     * @param fadeInTime default fade-in duration in seconds ({@code >= 0})
+     * @param fadeOutTime default fade-out duration in seconds ({@code >= 0})
+     * @param expressionParameters optional explicit parameter entries for {@code .exp3.json}
+     * @param poseGroups part groups for {@code .pose3.json}
+     * @param userData optional explicit entries for {@code .userdata3.json}
+     */
+    public RuntimeAnimationExportSettings(
+            final String baseName,
+            final Set<RuntimeAnimationAssetKind> kinds,
+            final double fadeInTime,
+            final double fadeOutTime,
+            final List<ExpressionParameter> expressionParameters,
+            final List<List<PosePart>> poseGroups,
+            final List<UserDataEntry> userData) {
+        this(
+                baseName,
+                kinds,
+                fadeInTime,
+                fadeOutTime,
+                expressionParameters,
+                poseGroups,
+                userData,
+                true,
+                Map.of(),
+                Map.of(),
+                List.of());
+    }
+
+    /**
+     * Validates and defensively copies all export settings fields.
+     *
+     * @param baseName safe filename stem used to name emitted assets
+     * @param kinds non-empty set of runtime asset kinds to emit
+     * @param fadeInTime default fade-in duration in seconds ({@code >= 0})
+     * @param fadeOutTime default fade-out duration in seconds ({@code >= 0})
+     * @param expressionParameters optional explicit parameter entries for {@code .exp3.json}
+     * @param poseGroups part groups for {@code .pose3.json}
+     * @param userData optional explicit entries for {@code .userdata3.json}
+     * @param areBeziersRestricted whether Motion3 Bezier control-point times are clamped to {@code [t0, t1]}
+     * @param parameterFadeInTimes optional per-parameter fade-in duration overrides in seconds
+     * @param parameterFadeOutTimes optional per-parameter fade-out duration overrides in seconds
+     * @param motionUserData optional explicit timed {@code UserData} events for {@code .motion3.json}
+     */
     public RuntimeAnimationExportSettings {
         Objects.requireNonNull(baseName, "baseName");
         final String trimmed = baseName.strip();
@@ -64,12 +126,54 @@ public record RuntimeAnimationExportSettings(
                 .map(group -> List.copyOf(Objects.requireNonNull(group, "poseGroup")))
                 .toList();
         userData = List.copyOf(Objects.requireNonNull(userData, "userData"));
+        parameterFadeInTimes = copyFadeMap(parameterFadeInTimes, "parameterFadeInTimes");
+        parameterFadeOutTimes = copyFadeMap(parameterFadeOutTimes, "parameterFadeOutTimes");
+        motionUserData = List.copyOf(Objects.requireNonNull(motionUserData, "motionUserData"));
+    }
+
+    private static Map<String, Double> copyFadeMap(final Map<String, Double> source, final String label) {
+        Objects.requireNonNull(source, label);
+        final Map<String, Double> copy = new LinkedHashMap<>();
+        for (Map.Entry<String, Double> entry : source.entrySet()) {
+            final String key = entry.getKey();
+            final Double value = entry.getValue();
+            if (key == null || key.isBlank()) {
+                throw new IllegalArgumentException(label + " keys must be non-blank");
+            }
+            if (value == null || !Double.isFinite(value) || value < 0.0) {
+                throw new IllegalArgumentException(label + " values must be finite and >= 0");
+            }
+            copy.put(key, value);
+        }
+        return java.util.Collections.unmodifiableMap(copy);
     }
 
     /** Convenience settings exporting only {@code .motion3.json} with default fade timings. */
     public static RuntimeAnimationExportSettings motionOnly(final String baseName) {
         return new RuntimeAnimationExportSettings(
                 baseName, Set.of(RuntimeAnimationAssetKind.MOTION3), 0.5, 0.5, List.of(), List.of(), List.of());
+    }
+
+    /**
+     * One timed motion user-data event emitted in {@code .motion3.json} {@code UserData}.
+     *
+     * @param time event timestamp in seconds (finite)
+     * @param value event payload string
+     */
+    @CubismEditor
+    public record MotionUserDataEvent(double time, String value) {
+        /**
+         * Validates that {@code time} is finite and {@code value} is non-null.
+         *
+         * @param time event timestamp in seconds (finite)
+         * @param value event payload string
+         */
+        public MotionUserDataEvent {
+            if (!Double.isFinite(time)) {
+                throw new IllegalArgumentException("motion user data time must be finite");
+            }
+            Objects.requireNonNull(value, "value");
+        }
     }
 
     /**

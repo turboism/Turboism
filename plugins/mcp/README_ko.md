@@ -1,13 +1,13 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.27
+version: 0.68.28
 kind: feature
 status: preview
 delivery: store-candidate
 category: integration
 tags: mcp, automation, external-tools
-turboismApi: "[0.70.18,)"
+turboismApi: "[0.70.19,)"
 requiresCubism: true
 interface: swing
 ---
@@ -19,7 +19,7 @@ interface: swing
 
 | 詳細 | 値 |
 |---|---|
-| 버전 | `0.68.27` |
+| 버전 | `0.68.28` |
 | 플러그인 ID | `dev.turboism.plugin.mcp` |
 | 公開カタログ | 11 ツール · 15 リソース · 2 テンプレート · 8 プロンプト |
 | Cubism 필요 여부 | 예 |
@@ -35,7 +35,7 @@ interface: swing
 
 ## 요구 사항 및 호환성
 
-- **SDK API 範囲:** `[0.70.18,)`。
+- **SDK API 範囲:** `[0.70.19,)`。
 - **Cubism:** Turboism は現在、レビュー済みの正確な Editor アーティファクト `5.0.00` から `5.3.04` を受け入れます。ホスト向けリソースは、その公開 SDK 機能を利用できないとき、クローズドに失敗します。空の成功結果を捏造することはありません。
 - **トランスポート:** プロトコル `2025-11-25` を使用する MCP Streamable HTTP。サポート対象の以前のプロトコルバージョンについては互換性ネゴシエーションを行います。
 - **インターフェースモード:** `swing`。ローカル MCP 接続情報ウィンドウを提供します。
@@ -48,6 +48,10 @@ interface: swing
 - 파트 불투명도 쓰기 에서만 5.3.00–5.3.05（[Cubism 5.3.00에 Part offscreen drawing (part opacity and clipping masks) 추가](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/)）
 - 네이티브 아틀라스 편집기 세션 액세스 에서만 5.2.00–5.3.05（5.0.00–5.1.03 미확인）
 - 외부 편집 세션 API(edit()) 제외 5.0.00–5.1.01（[Cubism 5.1.00에 External application integration (WebSocket API) 추가](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/)）
+- 자동 흔들림 제외 5.0.00–5.0.06（[Cubism 5.1.00에 Auto sway (Yure) generation 추가](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/)）
+- 자동 흔들림 바인딩 제외 5.0.00–5.0.06（[Cubism 5.1.00에 Auto sway (Yure) generation 추가](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/)）
+- 자동 흔들림 설정 제외 5.0.00–5.0.06（[Cubism 5.1.00에 Auto sway (Yure) generation 추가](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/)）
+- 흔들림 변형 설정 제외 5.0.00–5.0.06（[Cubism 5.1.00에 Auto sway (Yure) generation 추가](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/)）
 - MCP Editor 명령 실행 제외 5.0.00–5.0.06
 - MCP Editor 명령 목록 제외 5.0.00–5.0.06
 전체 매트릭스: [compatibility matrix](../../compatibility/cubism/plugins_ko.md)
@@ -118,9 +122,11 @@ url = "http://127.0.0.1:43123/mcp"
 
 | ツール | 目的 |
 |---|---|
-| `turboism.model_objects.apply` | 順序付けられた作成、名前変更、再親子付け、削除操作を適用します。 |
-| `turboism.parameters.apply` | 型付きパラメーター値および定義操作を適用します。 |
-| `turboism.parameter_bindings.apply` | 型付きパラメーターバインディング操作とネイティブのアトミック転送を適用します。 |
+| `turboism.model_objects.read` | アクティブなモデルオブジェクトと書き込み前 CAS 用の `state` を読み取ります。 |
+| `turboism.model_objects.write` | `expectedState` CAS 検証付きで順序付けられた作成、名前変更、再親子付け、削除操作を適用します。 |
+| `turboism.parameters.write` | `expectedState` CAS 検証付きで型付きパラメーター値およびグループ操作を適用します。 |
+| `turboism.parameters.update_definition` | `expectedState` CAS 検証付きで既存パラメーター定義を更新します。 |
+| `turboism.parameter_bindings.write` | `expectedState` CAS 検証付きで型付きパラメーターバインディング操作とネイティブのアトミック転送を適用します。 |
 | `turboism.glues.read` | 正確なバージョンでルーティングされた Glue の編集状態を一覧または取得します。 |
 | `turboism.glues.write` | ネイティブ Undo 対応の Glue 変更を 1 件適用します。 |
 | `turboism.textures.read` | 件数を制限したテクスチャライブラリのメタデータと現在の状態を読み取ります。 |
@@ -293,7 +299,7 @@ url = "http://127.0.0.1:43123/mcp"
 
 ### 0.68.1
 
-- 플러그인이 실제로 사용하는 SDK 멤버에 맞춰 최소 Turboism API를 [0.70.18,)으로 올렸습니다.
+- 플러그인이 실제로 사용하는 SDK 멤버에 맞춰 최소 Turboism API를 [0.70.19,)으로 올렸습니다.
 
 ### 0.1.0
 

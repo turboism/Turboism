@@ -108,9 +108,14 @@ public interface CubismModel {
     }
 
     /**
-     * Returns the model's evaluated auto-Yure state.
-     * @throws UnsupportedOperationException when the backend does not expose auto-Yure evaluation
+     * Returns the model's auto-Yure (Auto Sway) inspection and authoring handle.
+     *
+     * <p>Reads project evaluated {@code CAutoYureConfigExtension} bindings; writes invoke the
+     * non-dialog native Auto Sway creator and persist {@code CAutoYureConfigExtension} inside
+     * a single native Editor Undo step.</p>
+     * @throws UnsupportedOperationException when the backend does not expose auto-Yure access
      */
+    @CubismEditor(from = "5.1.00")
     default AutoYure autoYure() {
         throw new UnsupportedOperationException("Cubism auto-Yure evaluation access is unavailable.");
     }
@@ -369,6 +374,17 @@ public interface CubismModel {
     /** Returns the model's glue collection. */
     @CubismEditor(from = "5.0.00")
     Glues glues();
+
+    /**
+     * Returns the model's Cubism 5 ArtPath collection.
+     *
+     * @return ArtPath collection for this model
+     * @throws UnsupportedOperationException when the backend does not expose ArtPaths
+     */
+    @CubismEditor(from = "5.1.00")
+    default ArtPaths artPaths() {
+        throw new UnsupportedOperationException("Cubism ArtPath access is unavailable.");
+    }
 
     /** Runs one host model-instance update pass, re-evaluating the model's current state. */
     void update();

@@ -1,13 +1,13 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.webdav
-version: 0.68.9
+version: 0.68.10
 kind: feature
 status: preview
 delivery: store-candidate
 category: workflow
 tags: backup, webdav, automation
-turboismApi: "[0.70.4,)"
+turboismApi: "[0.70.19,)"
 requiresCubism: true
 interface: none
 ---
@@ -20,7 +20,7 @@ interface: none
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.9` |
+| 版本 | `0.68.10` |
 | 插件 ID | `dev.turboism.plugin.webdav` |
 | 类别 | `workflow` |
 | 标签 | backup, webdav, automation |
@@ -36,7 +36,7 @@ interface: none
 
 ## 要求与兼容性
 
-- **SDK API 范围：**`[0.70.4,)`。
+- **SDK API 范围：**`[0.70.19,)`。
 - **Cubism：**需要 Cubism。Turboism 当前仅接受经审查的精确编辑器构件 `5.0.00` 至 `5.3.04`；本插件仅在其声明的服务和能力可用时公开相应的面向主机功能。
 - **界面模式：**`none`（控件由共享的插件设置窗口渲染）。
 - **插件依赖项：**未声明。

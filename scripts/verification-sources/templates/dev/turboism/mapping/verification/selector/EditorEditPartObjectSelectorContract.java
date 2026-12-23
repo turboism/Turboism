@@ -142,7 +142,8 @@ public final class EditorEditPartObjectSelectorContract {
         Set.of(
             "cubism.editor-model.model-source.all-objects",
             "cubism.editor-model.model-source.all-glues",
-            "cubism.editor-model.glue-source.class"
+            "cubism.editor-model.glue-source.class",
+            "cubism.editor-model.art-path-source.class"
         )
     );
 
@@ -162,6 +163,7 @@ public final class EditorEditPartObjectSelectorContract {
             "cubism.editor-model.model.parts",
             "cubism.editor-model.part.source",
             "cubism.editor-model.glue-source.class",
+            "cubism.editor-model.art-path-source.class",
             "cubism.editor-model.parameter-controllable-source.name-or-id-string",
             "cubism.editor-model.parameter-controllable-source.target-deformer-id",
             "cubism.editor-model.parameter-controllable.interpolated-form",
@@ -246,14 +248,37 @@ public final class EditorEditPartObjectSelectorContract {
     );
 
     /**
-     * {@code DeleteObject}: selection fixup plus the delete command and read-back refresh.
-     * ArtPath deletion is open pending host validation; the member set is the verified
-     * drawable/deformer/part path.
+     * {@code GetObject} ArtPath members: explicit {@code CArtPathSource} classification, brush
+     * GUID, curve algorithm, live-instance or default {@code CArtPathForm} draw order, opacity,
+     * and control-point list. Bound on Cubism 5.1 through 5.3 hosts.
+     */
+    public static final Set<String> GET_OBJECT_ART_PATH_ALIASES = unionAll(
+        GET_OBJECT_REQUIRED_ALIASES,
+        Set.of(
+            "cubism.editor-model.art-path-source.class",
+            "cubism.editor-model.art-path-source.brush-guid",
+            "cubism.editor-model.art-path-source.line-algorithm",
+            "cubism.editor-model.art-path-source.default-key-form",
+            "cubism.editor-model.art-path.class",
+            "cubism.editor-model.art-path.current-keyform",
+            "cubism.editor-model.art-path-form.class",
+            "cubism.editor-model.art-path-form.positions",
+            "cubism.editor-model.art-path-point.class",
+            "cubism.editor-model.model.get-object",
+            "cubism.editor-model.drawable-form.draw-order",
+            "cubism.editor-model.drawable-form.opacity"
+        )
+    );
+
+    /**
+     * {@code DeleteObject}: selection fixup plus the delete command and read-back refresh across
+     * parts, art meshes, deformers, glues, and ArtPaths.
      */
     public static final Set<String> DELETE_OBJECT_REQUIRED_ALIASES = unionAll(
         EditorEditSessionSelectorContract.EDIT_SESSION_WRITE_ENVELOPE_ALIASES,
         OBJECT_LOOKUP_ALIASES,
         Set.of(
+            "cubism.editor-model.art-path-source.class",
             "cubism.editor-model.app-controller.update-manager",
             "cubism.editor-model.update-manager.class",
             "cubism.editor-model.update-manager.set-selection",
@@ -272,6 +297,7 @@ public final class EditorEditPartObjectSelectorContract {
         OBJECT_LOOKUP_ALIASES,
         REPARENT_ALIASES,
         Set.of(
+            "cubism.editor-model.art-path-source.class",
             "cubism.editor-model.model-source.parts",
             "cubism.editor-model.model.parts",
             "cubism.editor-model.part.class",

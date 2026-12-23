@@ -36,6 +36,7 @@ import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ModelId;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.mirror.WarpMirrorService;
+import dev.turboism.sdk.cubism.model.ArtPaths;
 import dev.turboism.sdk.cubism.model.Canvas;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.CubismModelAccess;
@@ -80,6 +81,8 @@ public final class EditorBackedCubismModelAccess
                 RuntimeAuthoringTransactionProvider,
                 RuntimeEditSessionProvider,
                 RuntimeWarpMirrorProvider,
+                RuntimeSkinningProvider,
+                RuntimeModelTemplateProvider,
                 dev.turboism.adapter.cubism.BorrowedModelRelease {
 
     private final VerifiedMemberResolver resolver;
@@ -118,6 +121,8 @@ public final class EditorBackedCubismModelAccess
 
     private final EditorNativeControlAppearanceAccess nativeControlAppearanceAccess;
     private final PhysicsAuthoringRuntime physicsAuthoringRuntime;
+    private final NativeSkinningBridge skinningBridge;
+    private final NativeModelTemplateBridge modelTemplateBridge;
     private volatile java.util.function.BiConsumer<String, String> physicsCommitPublisher = (subject, label) -> {};
 
     private final EditorDocumentReadAccess documentReadAccess;
@@ -204,6 +209,10 @@ public final class EditorBackedCubismModelAccess
         this.nativeControlAppearanceAccess =
                 new EditorNativeControlAppearanceAccess(resolver, modelGeneration::mint, this.authoringWriter);
         this.selectionReadAccess = new EditorSelectionReadAccess(resolver);
+        this.skinningBridge =
+                new NativeSkinningBridge(resolver.hostClassLoader(), this.authoringWriter, this.authoringCoordinator);
+        this.modelTemplateBridge = new NativeModelTemplateBridge(
+                resolver.hostClassLoader(), this.authoringWriter, this.authoringCoordinator);
     }
 
     @Override
@@ -282,6 +291,26 @@ public final class EditorBackedCubismModelAccess
             throw new UnsupportedOperationException("Editor selection reads require exact verified host evidence.");
         }
         return EditorHostThread.dispatch("Cubism Selection", selectionReadAccess::currentSelection);
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.skinning.SkinningService skinningService() {
+        return skinningBridge;
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.template.ModelTemplateService modelTemplateService() {
+        return modelTemplateBridge;
+    }
+
+    /**
+     * Returns the session-bound Model Template bridge so verified file commands can apply a
+     * user-chosen {@code .cmo3} template file through the connection's authoring writer.
+     *
+     * @return the session-bound {@link NativeModelTemplateBridge}
+     */
+    public NativeModelTemplateBridge modelTemplateBridge() {
+        return modelTemplateBridge;
     }
 
     @Override
@@ -382,6 +411,21 @@ public final class EditorBackedCubismModelAccess
                     parent.deformer(),
                     -1,
                     rotation.form());
+        } else if (request instanceof ModelObjectCreateRequest.Glue glue) {
+            if (glue.drawableA().equals(glue.drawableB())) {
+                throw new IllegalArgumentException("Glue targets drawableA and drawableB must be distinct ArtMeshes.");
+            }
+            final Object drawableASource = EditorNativeSources.nativeSourceOf(
+                    editorModel.drawables().find(glue.drawableA()), "Glue drawableA");
+            final Object drawableBSource = EditorNativeSources.nativeSourceOf(
+                    editorModel.drawables().find(glue.drawableB()), "Glue drawableB");
+            created = hierarchyEditAccess.createGlueSource(
+                    editorModel.identity,
+                    editorModel.source,
+                    editorModel.model,
+                    glue.name(),
+                    drawableASource,
+                    drawableBSource);
         } else {
             throw new IllegalArgumentException("Unsupported model-object create request: "
                     + request.getClass().getName());
@@ -397,6 +441,7 @@ public final class EditorBackedCubismModelAccess
                 switch (parent.kind()) {
                     case PART -> model.parts().find(new PartId(parent.id()));
                     case ART_MESH -> throw new IllegalArgumentException("an ArtMesh cannot be used as a parent");
+                    case ART_PATH -> throw new IllegalArgumentException("an ArtPath cannot be used as a parent");
                     case GLUE -> throw new IllegalArgumentException("a Glue cannot be used as a parent");
                     case WARP_DEFORMER -> model.warpDeformers().find(new DeformerId(parent.id()));
                     case ROTATION_DEFORMER -> model.rotationDeformers().find(new DeformerId(parent.id()));
@@ -1165,6 +1210,12 @@ public final class EditorBackedCubismModelAccess
         public Glues glues() {
             current();
             return objectReadAccess.glues(identity, source, model);
+        }
+
+        @Override
+        public ArtPaths artPaths() {
+            current();
+            return objectReadAccess.artPaths(identity, source, model);
         }
 
         @Override

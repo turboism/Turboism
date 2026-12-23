@@ -134,15 +134,30 @@ public final class RuntimeUserFileAccessService
 
     @Override
     public CompletionStage<UserFileRequestResult> request(final UserFileRequest request) {
+        return requestInternal(request, false);
+    }
+
+    @Override
+    public CompletionStage<UserFileRequestResult> requestBundleWrite(final UserFileRequest request) {
         final UserFileRequest validated = Objects.requireNonNull(request, "request");
+        if (validated.mode() != UserFileMode.WRITE) {
+            throw new IllegalArgumentException("bundle write requests require UserFileMode.WRITE");
+        }
+        return requestInternal(validated, true);
+    }
+
+    private CompletionStage<UserFileRequestResult> requestInternal(
+            final UserFileRequest request, final boolean bundleGrant) {
+        final UserFileRequest validated = Objects.requireNonNull(request, "request");
+        final String opName = bundleGrant ? "user-file.requestBundleWrite" : "user-file.request";
         if (!has(PermissionIds.TURBOISM_UI_FILE_CHOOSER_REQUEST) || !has(requiredFilePermission(validated.mode()))) {
-            return immediate(observe(requestDenied(), "user-file.request", missingRequestPermission(validated.mode())));
+            return immediate(observe(requestDenied(), opName, missingRequestPermission(validated.mode())));
         }
 
-        final PendingRequest pending = new PendingRequest(validated);
+        final PendingRequest pending = new PendingRequest(validated, bundleGrant);
         synchronized (lifecycleLock) {
             if (!active) {
-                return immediate(observe(requestUnavailable(), "user-file.request", null));
+                return immediate(observe(requestUnavailable(), opName, null));
             }
             pendingRequests.add(pending);
         }
@@ -289,7 +304,11 @@ public final class RuntimeUserFileAccessService
                 && Files.exists(authorization.target, LinkOption.NOFOLLOW_LINKS)) {
             return null;
         }
-        return new ResolvedEditorFileCommand(validated.command(), authorization.target, validated.overwritePolicy());
+        return new ResolvedEditorFileCommand(
+                validated.command(),
+                authorization.target,
+                validated.overwritePolicy(),
+                validated.file().isBundleGrant());
     }
 
     /**
@@ -419,13 +438,15 @@ public final class RuntimeUserFileAccessService
         return Authorization.success(runtimeHandle.target());
     }
 
-    private RuntimeUserFileHandle createGrant(final UserFileRequest request, final Path selected) throws IOException {
+    private RuntimeUserFileHandle createGrant(
+            final UserFileRequest request, final Path selected, final boolean bundleGrant) throws IOException {
         final Path target = validateSelection(request, selected);
         final Path fileName = target.getFileName();
         if (fileName == null) {
             throw new IOException("selected user file has no leaf name");
         }
-        return new RuntimeUserFileHandle(ownerToken, fileName.toString(), request.mode(), request.lifetime(), target);
+        return new RuntimeUserFileHandle(
+                ownerToken, fileName.toString(), request.mode(), request.lifetime(), target, bundleGrant);
     }
 
     private static Path validateSelection(final UserFileRequest request, final Path selected) throws IOException {
@@ -681,11 +702,13 @@ public final class RuntimeUserFileAccessService
 
     private final class PendingRequest {
         private final UserFileRequest request;
+        private final boolean bundleGrant;
         private final PluginCompletionFuture<UserFileRequestResult> completion;
         private final AtomicBoolean settled = new AtomicBoolean(false);
 
-        private PendingRequest(final UserFileRequest request) {
+        private PendingRequest(final UserFileRequest request, final boolean bundleGrant) {
             this.request = request;
+            this.bundleGrant = bundleGrant;
             this.completion = new PluginCompletionFuture<>(tasks::dispatchContinuation);
         }
 
@@ -704,7 +727,7 @@ public final class RuntimeUserFileAccessService
             }
             final Path path = ((UserFileGrantSource.Selected) decision).path();
             try {
-                final RuntimeUserFileHandle handle = createGrant(request, path);
+                final RuntimeUserFileHandle handle = createGrant(request, path, bundleGrant);
                 synchronized (lifecycleLock) {
                     if (!active) {
                         handle.revoke();

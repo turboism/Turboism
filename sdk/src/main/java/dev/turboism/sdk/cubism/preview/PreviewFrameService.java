@@ -1,7 +1,10 @@
 package dev.turboism.sdk.cubism.preview;
 
 import dev.turboism.sdk.CubismEditor;
+import dev.turboism.sdk.plugin.Registration;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Consumer;
 
 /**
  * Framework capability: reads frames from the editor's focused preview surface.
@@ -29,6 +32,22 @@ public interface PreviewFrameService {
      * @return the current source, or empty when there is none
      */
     Optional<PreviewFrameSource> focused();
+
+    /**
+     * Subscribes to typed preview focus and lifecycle transitions so plugins can react to preview
+     * creation, focus changes, and teardown without polling {@link #focused()}.
+     *
+     * <p>When a preview surface is already focused at subscription time, the implementation delivers
+     * an initial {@link PreviewFocusEvent.Kind#FOCUSED} event. Unsupported hosts and the
+     * {@link #unavailable()} sentinel fail closed and return a no-op registration.</p>
+     *
+     * @param listener receiver of preview focus transitions, never {@code null}
+     * @return registration that unsubscribes the listener when closed
+     */
+    default Registration subscribeFocusChanges(final Consumer<PreviewFocusEvent> listener) {
+        Objects.requireNonNull(listener, "listener");
+        return () -> {};
+    }
 
     /**
      * Reports whether a live runtime surface backs this instance.
@@ -64,6 +83,12 @@ public interface PreviewFrameService {
         @Override
         public Optional<PreviewFrameSource> focused() {
             return Optional.empty();
+        }
+
+        @Override
+        public Registration subscribeFocusChanges(final Consumer<PreviewFocusEvent> listener) {
+            Objects.requireNonNull(listener, "listener");
+            return () -> {};
         }
     }
 }

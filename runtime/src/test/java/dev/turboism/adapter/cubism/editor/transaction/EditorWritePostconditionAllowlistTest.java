@@ -69,19 +69,25 @@ class EditorWritePostconditionAllowlistTest {
     private static final Set<String> READBACK_SITES = Set.of(
             "EditorDefaultKeyformLockAccess#cubism.model.set-default-keyform-locked",
             "EditorParameterBindingAccess#operationId",
-            "EditorParameterInterpolationAccess#cubism.art-mesh.parameter-interpolation",
+            "EditorParameterInterpolationAccess#operationId",
             "EditorModelProfileAccess#cubism.model.set-name",
             "EditorMorphTargetAccess#cubism.morph-target.set-parameter",
             "EditorNativeControlAppearanceAccess#cubism.model.set-native-label-color",
             "EditorPartOpacityAccess#cubism.part.set-opacity",
             "EditorTextureAtlasAppendAccess#cubism.texture.write",
+            "NativeAutoYureBridge#cubism.model.auto-yure.apply",
+            "NativeAutoYureBridge#cubism.model.auto-yure.remove",
             "NativeBlendShapeBridge#cubism.object.blend-shapes",
+            "NativeModelTemplateBridge#cubism.template.apply",
             "NativePhysicsBridge#cubism.model.physics.replace",
             "NativePhysicsSimulationEngine#physics.adjustOutputScale",
             "NativePhysicsSimulationEngine#physics.cleanInvalidParameters",
             "NativePhysicsSimulationEngine#physics.importJson",
             "NativePhysicsSimulationEngine#physics.resetCalculationFps",
             "NativePhysicsWindowController#cubism.model.physics.replace-cursor-tracking",
+            "NativeSkinningBridge#cubism.skinning.apply",
+            "VerifiedEditorFileCommandOperations#cubism.file.csv-import-model-ids",
+            "VerifiedEditorFileCommandOperations#cubism.file.csv-import-model-ids-parameter",
             "VerifiedTextureAtlasLayoutProviderEngine#cubism.texture-atlas.layout");
 
     /**
@@ -89,7 +95,8 @@ class EditorWritePostconditionAllowlistTest {
      * {@code cubism.<family>.parameter-binding} identities). Each is keyed by its local variable
      * name; any other non-constant first argument still fails the scan.
      */
-    private static final Set<String> COMPUTED_OPERATION_ID_SITES = Set.of("EditorParameterBindingAccess#operationId");
+    private static final Set<String> COMPUTED_OPERATION_ID_SITES =
+            Set.of("EditorParameterBindingAccess#operationId", "EditorParameterInterpolationAccess#operationId");
 
     @Test
     void everyAuthoringWriteDeclaresExactlyOnePostcondition() throws IOException {

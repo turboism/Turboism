@@ -18,6 +18,7 @@ class CompleteCubismModelReadApiContractTest {
         assertMethods(
                 CubismModel.class,
                 "animationDocuments",
+                "artPaths",
                 "autoYure",
                 "canvas",
                 "currentModelInstance",
@@ -60,6 +61,30 @@ class CompleteCubismModelReadApiContractTest {
         assertMethods(
                 CubismRenderedPixels.class, "argb", "argbAt", "equals", "hashCode", "height", "toString", "width");
         assertMethods(Canvas.class, "heightPixels", "originXPixels", "originYPixels", "pixelsPerUnit", "widthPixels");
+        assertMethods(ArtPaths.class, "all", "find", "providerVersion", "remove");
+        assertMethods(
+                ArtPath.class,
+                "brushGuid",
+                "controlPointCount",
+                "curveType",
+                "drawOrder",
+                "getOpacity",
+                "id",
+                "index",
+                "locked",
+                "lockedInHierarchy",
+                "name",
+                "parentDeformerId",
+                "parentPartId",
+                "setDrawOrder",
+                "setId",
+                "setLocked",
+                "setName",
+                "setOpacity",
+                "setParent",
+                "setVisible",
+                "visible",
+                "visibleInHierarchy");
         assertMethods(
                 Part.class,
                 "alphaComposition",
@@ -84,7 +109,9 @@ class CompleteCubismModelReadApiContractTest {
                 "setAlphaComposition",
                 "setDefaultOrder",
                 "setEditColor",
+                "setEnableDrawOrderGroup",
                 "setId",
+                "setInvertClippingMask",
                 "setLocked",
                 "setMaskIds",
                 "setMultiplyColor",
@@ -94,6 +121,7 @@ class CompleteCubismModelReadApiContractTest {
                 "setScreenColor",
                 "setShortName",
                 "setSketch",
+                "setUseOffscreen",
                 "setVisible",
                 "shortName",
                 "sketch",

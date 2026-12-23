@@ -310,6 +310,7 @@ class SdkForwardingCompletenessGuardTest {
         classes.add(model.deformers().getClass());
         classes.add(model.rotationDeformers().getClass());
         classes.add(model.glues().getClass());
+        classes.add(model.artPaths().getClass());
         classes.add(model.warpDeformers().getClass());
         classes.add(model.parameterBindings(new dev.turboism.sdk.cubism.id.ParameterId("p"))
                 .getClass());
@@ -407,6 +408,11 @@ class SdkForwardingCompletenessGuardTest {
         @Override
         public dev.turboism.sdk.cubism.model.Glues glues() {
             return emptyGlues();
+        }
+
+        @Override
+        public dev.turboism.sdk.cubism.model.ArtPaths artPaths() {
+            return emptyArtPaths();
         }
 
         @Override
@@ -519,6 +525,20 @@ class SdkForwardingCompletenessGuardTest {
 
             @Override
             public dev.turboism.sdk.cubism.model.Glue find(final dev.turboism.sdk.cubism.model.GlueId id) {
+                throw new java.util.NoSuchElementException();
+            }
+        };
+    }
+
+    private static dev.turboism.sdk.cubism.model.ArtPaths emptyArtPaths() {
+        return new dev.turboism.sdk.cubism.model.ArtPaths() {
+            @Override
+            public List<dev.turboism.sdk.cubism.model.ArtPath> all() {
+                return List.of();
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.model.ArtPath find(final dev.turboism.sdk.cubism.id.ArtPathId id) {
                 throw new java.util.NoSuchElementException();
             }
         };
