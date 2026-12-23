@@ -392,12 +392,12 @@ final class McpBlendShapeDomain {
         if (args.containsKey("documentId")
                 && !McpDomainSupport.text(args.get("documentId"), ID_LIMIT)
                         .equals(current.binding().get("documentId"))) {
-            throw new Stale();
+            throw new McpDomainSupport.Stale();
         }
         if (args.containsKey("modelId")
                 && !McpDomainSupport.text(args.get("modelId"), ID_LIMIT)
                         .equals(current.binding().get("modelId"))) {
-            throw new Stale();
+            throw new McpDomainSupport.Stale();
         }
         return current;
     }
@@ -426,23 +426,8 @@ final class McpBlendShapeDomain {
     }
 
     private static Map<String, Object> failureEnvelope(final RuntimeException failure) {
-        final String code = failure instanceof Stale
-                ? "STALE_STATE"
-                : failure instanceof NoSuchElementException
-                        ? "NOT_FOUND"
-                        : failure instanceof UnsupportedOperationException
-                                ? "UNAVAILABLE"
-                                : failure instanceof IllegalArgumentException
-                                        ? "INVALID_ARGUMENT"
-                                        : failure instanceof SecurityException
-                                                        || failure
-                                                                instanceof
-                                                                dev.turboism.sdk.permission.CubismPermissionException
-                                                ? "PERMISSION_DENIED"
-                                                : "PREFLIGHT_FAILED";
+        final String code = McpDomainSupport.errorCode(failure, "PREFLIGHT_FAILED");
         final String message = failure.getMessage() == null ? code : failure.getMessage();
         return envelope(Map.of("ok", false, "error", code, "message", message));
     }
-
-    private static final class Stale extends IllegalStateException {}
 }

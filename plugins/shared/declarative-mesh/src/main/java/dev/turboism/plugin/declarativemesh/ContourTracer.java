@@ -14,7 +14,7 @@ import java.util.Set;
 /**
  * Stateless 2D contour extraction, simplification, resampling, and polygon geometry utilities.
  */
-final class ContourTracer {
+public final class ContourTracer {
 
     private static final int COORD_SHIFT = 16;
     private static final int COORD_MASK = 0xFFFF;
@@ -33,8 +33,14 @@ final class ContourTracer {
 
     private ContourTracer() {}
 
-    /** Traced closed contour ring with outer/hole classification. */
-    record TracedRing(boolean hole, double absArea, List<Point2> points) {}
+    /**
+     * Traced closed contour ring with outer/hole classification.
+     *
+     * @param hole {@code true} when the ring bounds an interior hole, {@code false} for an outer boundary
+     * @param absArea enclosed unsigned area in square pixels
+     * @param points ordered polygon vertices in pixel coordinates
+     */
+    public record TracedRing(boolean hole, double absArea, List<Point2> points) {}
 
     /**
      * Traces all closed boundary loops around {@code mask} and simplifies them with Douglas-Peucker.
@@ -46,7 +52,7 @@ final class ContourTracer {
      * @param minAreaPx minimum enclosed area in square pixels
      * @return traced outer and hole rings sorted by descending area
      */
-    static List<TracedRing> traceMaskRings(
+    public static List<TracedRing> traceMaskRings(
             final boolean[] mask,
             final int width,
             final int height,

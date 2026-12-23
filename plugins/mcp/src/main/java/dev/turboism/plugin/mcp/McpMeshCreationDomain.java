@@ -102,10 +102,10 @@ final class McpMeshCreationDomain {
             if (output.positions().size() < 3 || output.triangleIndices().isEmpty())
                 throw new UnsupportedOperationException("Empty triangulation");
             if (output.positions().size() > MAX_POINTS
-                    || output.triangleIndices().size() > MAX_INDICES) throw new Budget();
+                    || output.triangleIndices().size() > MAX_INDICES) throw new McpDomainSupport.Budget();
             for (var p : output.positions()) finite(p.x(), p.y());
             validTriangles(output.positions(), output.triangleIndices());
-            if (!current.binding().equals(context.get().binding())) throw new Stale();
+            if (!current.binding().equals(context.get().binding())) throw new McpDomainSupport.Stale();
             var result = Map.<String, Object>of(
                     "ok",
                     true,
@@ -123,7 +123,7 @@ final class McpMeshCreationDomain {
                     "NOT_RETURNED",
                     "modelMutation",
                     "NONE");
-            if (bytes(result) > 240 * 1024) throw new Budget();
+            if (bytes(result) > 240 * 1024) throw new McpDomainSupport.Budget();
             return envelope(result);
         } catch (RuntimeException e) {
             return error(e);
@@ -134,12 +134,12 @@ final class McpMeshCreationDomain {
         try {
             fields(args, "documentId", "modelId", "coordinateSpace", "meshes");
             space(args);
-            if (bytes(args) > 768 * 1024) throw new Budget();
+            if (bytes(args) > 768 * 1024) throw new McpDomainSupport.Budget();
             var current = context.get();
             scope(args, current.binding());
             var requests = parseRequests(args.get("meshes"));
             var before = capture(current);
-            if (before.meshes.size() + requests.size() > MAX_MODEL_MESHES) throw new Budget();
+            if (before.meshes.size() + requests.size() > MAX_MODEL_MESHES) throw new McpDomainSupport.Budget();
             var images = new HashSet<String>();
             before.images.stream()
                     .filter(i -> "image".equals(i.get("kind")))
@@ -257,10 +257,10 @@ final class McpMeshCreationDomain {
                 reserved = true;
             }
             var tx = service.execute(AuthoringTransactionOptions.of("MCP create source meshes"), () -> {
-                if (clock.getAsLong() - plan.created >= TTL) throw new Stale();
+                if (clock.getAsLong() - plan.created >= TTL) throw new McpDomainSupport.Stale();
                 verify(plan.before, true);
                 var current = context.get();
-                if (!plan.before.binding.equals(current.binding())) throw new Stale();
+                if (!plan.before.binding.equals(current.binding())) throw new McpDomainSupport.Stale();
                 final List<Drawable> created;
                 try {
                     created = current.model()
@@ -272,13 +272,13 @@ final class McpMeshCreationDomain {
                 } catch (NoSuchMethodError | AbstractMethodError e) {
                     throw new UnsupportedOperationException("Source geometry batch API unavailable", e);
                 }
-                if (created == null || created.size() != plan.requests.size()) throw new Stale();
+                if (created == null || created.size() != plan.requests.size()) throw new McpDomainSupport.Stale();
                 var ids = new HashSet<String>();
                 plan.before.meshes.forEach(m -> ids.add(m.id));
                 for (int i = 0; i < created.size(); i++) {
                     var mesh = created.get(i);
                     String meshId = text(mesh.id().value(), 4096);
-                    if (!ids.add(meshId)) throw new Stale();
+                    if (!ids.add(meshId)) throw new McpDomainSupport.Stale();
                     var r = plan.requests.get(i);
                     observed.add(Map.of("objectId", meshId, "requestIndex", i, "verified", false));
                     if (r.imageId != null) {
@@ -288,7 +288,8 @@ final class McpMeshCreationDomain {
                         if (handle == null
                                 || !handle.modelId().value().equals(plan.before.binding.get("modelId"))
                                 || !handle.modelImageId().value().equals(r.imageId)
-                                || !handle.artMeshId().equals(Optional.of(new ArtMeshId(meshId)))) throw new Stale();
+                                || !handle.artMeshId().equals(Optional.of(new ArtMeshId(meshId))))
+                            throw new McpDomainSupport.Stale();
                     }
                 }
                 var after = verifyCreated(plan, observed);
@@ -352,16 +353,17 @@ final class McpMeshCreationDomain {
     }
 
     private List<Map<String, Object>> verifyCreated(Plan plan, List<Map<String, Object>> observed) {
-        if (observed.size() != plan.requests.size()) throw new Stale();
+        if (observed.size() != plan.requests.size()) throw new McpDomainSupport.Stale();
         var after = capture(context.get());
-        if (!McpDomainSupport.sameScope(plan.before.binding, after.binding)) throw new Stale();
+        if (!McpDomainSupport.sameScope(plan.before.binding, after.binding)) throw new McpDomainSupport.Stale();
         if (!after.parts.equals(plan.before.parts)
                 || !after.images.equals(plan.before.images)
-                || after.meshes.size() != plan.before.meshes.size() + plan.requests.size()) throw new Stale();
+                || after.meshes.size() != plan.before.meshes.size() + plan.requests.size())
+            throw new McpDomainSupport.Stale();
         var ids = observed.stream().map(m -> text(m.get("objectId"), 4096)).toList();
-        if (new HashSet<>(ids).size() != ids.size()) throw new Stale();
+        if (new HashSet<>(ids).size() != ids.size()) throw new McpDomainSupport.Stale();
         if (!after.meshes.stream().filter(m -> !ids.contains(m.id)).toList().equals(plan.before.meshes))
-            throw new Stale();
+            throw new McpDomainSupport.Stale();
         var result = new ArrayList<Map<String, Object>>();
         for (int i = 0; i < ids.size(); i++) {
             String meshId = ids.get(i);
@@ -383,14 +385,15 @@ final class McpMeshCreationDomain {
                     || !s.cells().get(0).coordinates().isEmpty()
                     || s.forms().size() != 1
                     || !s.cells().get(0).formGuid().equals(s.forms().get(0).formGuid())
-                    || !s.forms().get(0).positions().equals(r.defaults)) throw new Stale();
+                    || !s.forms().get(0).positions().equals(r.defaults)) throw new McpDomainSupport.Stale();
             if (r.imageId == null) {
-                if (m.input != null) throw new Stale();
+                if (m.input != null) throw new McpDomainSupport.Stale();
             } else if (m.input == null
                     || !"MODEL_IMAGE".equals(m.input.get("kind"))
                     || !r.imageId.equals(m.input.get("modelImageId"))
                     || !meshId.equals(m.input.get("artMeshId"))
-                    || !plan.before.binding.get("modelId").equals(m.input.get("modelId"))) throw new Stale();
+                    || !plan.before.binding.get("modelId").equals(m.input.get("modelId")))
+                throw new McpDomainSupport.Stale();
             var row = new LinkedHashMap<String, Object>();
             row.put("objectId", meshId);
             row.put("verified", true);
@@ -424,7 +427,7 @@ final class McpMeshCreationDomain {
         var parts = new ArrayList<Parent>();
         var seen = new HashSet<String>();
         var rawParts = model.parts().all();
-        if (rawParts.size() > MAX_PARTS) throw new Budget();
+        if (rawParts.size() > MAX_PARTS) throw new McpDomainSupport.Budget();
         for (var p : rawParts) {
             String id = text(p.id().value(), 4096);
             if (!seen.add(id)) throw new IllegalArgumentException();
@@ -439,11 +442,11 @@ final class McpMeshCreationDomain {
         var images = new ArrayList<Map<String, Object>>();
         var imageIds = new HashSet<String>();
         var groups = model.textures().modelImageGroups();
-        if (groups.size() > 128) throw new Budget();
+        if (groups.size() > 128) throw new McpDomainSupport.Budget();
         // Include empty groups in metadata identity without inventing a group GUID.
         for (int g = 0; g < groups.size(); g++) {
             var entries = groups.get(g).modelImages();
-            if (imageIds.size() + entries.size() > 1024) throw new Budget();
+            if (imageIds.size() + entries.size() > 1024) throw new McpDomainSupport.Budget();
             images.add(Map.of(
                     "kind",
                     "group",
@@ -477,17 +480,17 @@ final class McpMeshCreationDomain {
         var guids = new HashSet<String>();
         seen.clear();
         var rawMeshes = model.drawables().all();
-        if (rawMeshes.size() > MAX_MODEL_MESHES) throw new Budget();
+        if (rawMeshes.size() > MAX_MODEL_MESHES) throw new McpDomainSupport.Budget();
         long pointCount = 0;
         int encoded = bytes(Map.of("parts", parts.stream().map(Parent::json).toList(), "images", images));
-        if (encoded > 4 * 1024 * 1024) throw new Budget();
+        if (encoded > 4 * 1024 * 1024) throw new McpDomainSupport.Budget();
         for (var d : rawMeshes) {
             String id = text(d.id().value(), 4096);
             if (!seen.add(id)) throw new IllegalArgumentException();
             var s = d.authoringSnapshot();
             pointCount += s.sourceGeometry().positions().size();
             for (var f : s.forms()) pointCount += f.positions().size();
-            if (pointCount > 262144) throw new Budget();
+            if (pointCount > 262144) throw new McpDomainSupport.Budget();
             var input = model.textures()
                     .textureInput(d.id())
                     .map(McpImageBindingDomain::project)
@@ -503,12 +506,12 @@ final class McpMeshCreationDomain {
                     input);
             if (!guids.add(m.guid)
                     || !s.artMeshId().equals(d.id())
-                    || !s.sourceGuid().equals(m.guid)) throw new Stale();
+                    || !s.sourceGuid().equals(m.guid)) throw new McpDomainSupport.Stale();
             encoded += bytes(m.json());
-            if (encoded > 4 * 1024 * 1024) throw new Budget();
+            if (encoded > 4 * 1024 * 1024) throw new McpDomainSupport.Budget();
             meshes.add(m);
         }
-        if (!current.binding().equals(context.get().binding())) throw new Stale();
+        if (!current.binding().equals(context.get().binding())) throw new McpDomainSupport.Stale();
         return new State(Map.copyOf(current.binding()), List.copyOf(parts), List.copyOf(images), List.copyOf(meshes));
     }
 
@@ -516,18 +519,18 @@ final class McpMeshCreationDomain {
         var current = context.get();
         if (exact
                 ? !state.binding.equals(current.binding())
-                : !McpDomainSupport.sameScope(state.binding, current.binding())) throw new Stale();
+                : !McpDomainSupport.sameScope(state.binding, current.binding())) throw new McpDomainSupport.Stale();
         var actual = capture(current);
         if (!state.parts.equals(actual.parts)
                 || !state.images.equals(actual.images)
-                || !state.meshes.equals(actual.meshes)) throw new Stale();
+                || !state.meshes.equals(actual.meshes)) throw new McpDomainSupport.Stale();
     }
 
     private static void checkParent(State state, String id) {
         var seen = new HashSet<String>();
         String next = id;
         while (next != null) {
-            if (!seen.add(next)) throw new Stale();
+            if (!seen.add(next)) throw new McpDomainSupport.Stale();
             String wanted = next;
             var parent = state.parts.stream()
                     .filter(p -> p.id.equals(wanted))
@@ -587,7 +590,7 @@ final class McpMeshCreationDomain {
             validTriangles(defaults, source.triangleIndices());
             points += source.positions().size();
             indices += source.triangleIndices().size();
-            if (points > 16384 || indices > 65536) throw new Budget();
+            if (points > 16384 || indices > 65536) throw new McpDomainSupport.Budget();
             result.add(new Request(
                     name,
                     text(row.get("parentPartId"), 4096),
@@ -695,7 +698,7 @@ final class McpMeshCreationDomain {
 
     private static void scope(Map<String, Object> args, Map<String, Object> b) {
         if (!text(args.get("documentId"), 4096).equals(b.get("documentId"))
-                || !text(args.get("modelId"), 4096).equals(b.get("modelId"))) throw new Stale();
+                || !text(args.get("modelId"), 4096).equals(b.get("modelId"))) throw new McpDomainSupport.Stale();
     }
 
     private static String session() {
@@ -707,15 +710,7 @@ final class McpMeshCreationDomain {
     }
 
     private static String code(RuntimeException e) {
-        if (e instanceof Stale || e instanceof McpStoredAuthoringDomain.Stale) return "STALE_STATE";
-        if (e instanceof McpStoredAuthoringDomain.NoModel) return "NO_ACTIVE_MODEL";
-        if (e instanceof Budget) return "BUDGET_EXCEEDED";
-        if (e instanceof NoSuchElementException) return "NOT_FOUND";
-        if (e instanceof UnsupportedOperationException) return "UNAVAILABLE";
-        if (e instanceof SecurityException || e instanceof dev.turboism.sdk.permission.CubismPermissionException)
-            return "PERMISSION_DENIED";
-        if (e instanceof IllegalArgumentException) return "INVALID_ARGUMENT";
-        return "READ_OR_PREFLIGHT_FAILED";
+        return McpDomainSupport.errorCode(e, "READ_OR_PREFLIGHT_FAILED");
     }
 
     private static Map<String, Object> output(
@@ -806,8 +801,4 @@ final class McpMeshCreationDomain {
     private record Key(String session, String id) {}
 
     private record Operation(String fingerprint, Map<String, Object> output) {}
-
-    private static final class Stale extends IllegalStateException {}
-
-    private static final class Budget extends IllegalArgumentException {}
 }

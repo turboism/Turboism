@@ -41,6 +41,10 @@ def main(argv=None):
             command.add_argument("--confirmation", required=True)
             command.add_argument("--verify-only", action="store_true",
                                  help="verify candidate and remote preconditions without creating tags or releases")
+            command.add_argument("--framework-publish", choices=("admit", "initialize", "none"), default=None,
+                                 help="framework self-update feed admission mode to validate during preflight")
+            command.add_argument("--framework-reactivate", action="store_true",
+                                 help="re-admit an explicitly withdrawn framework candidate")
     args = parser.parse_args(argv)
     try:
         if args.command == "candidate-tag":
@@ -65,7 +69,9 @@ def main(argv=None):
                     and os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch",
                     "promotion must run in the protected main GitHub workflow; dispatch it instead")
             tag = promote(github, args.source_root, args.bundle_root, args.run_id, args.source_sha,
-                          attempt, args.confirmation, verify_only=args.verify_only)
+                          attempt, args.confirmation, verify_only=args.verify_only,
+                          framework_publish=args.framework_publish,
+                          framework_reactivate=args.framework_reactivate)
             if args.verify_only:
                 print(f"Verified candidate for {tag}")
             elif tag == "plugins":
