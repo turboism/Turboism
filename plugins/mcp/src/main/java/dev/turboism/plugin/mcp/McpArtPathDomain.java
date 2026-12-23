@@ -8,6 +8,9 @@ import static dev.turboism.plugin.mcp.McpSchemas.immutableMap;
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.DocumentSnapshot;
 import dev.turboism.sdk.cubism.ModelSnapshot;
+import dev.turboism.sdk.cubism.edit.EditArtPathData;
+import dev.turboism.sdk.cubism.edit.EditLabelColor;
+import dev.turboism.sdk.cubism.edit.EditLabelColorType;
 import dev.turboism.sdk.cubism.history.HistoryEntry;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.sdk.cubism.id.ArtPathId;
@@ -546,25 +549,41 @@ final class McpArtPathDomain {
         return new Context(document, modelSnapshot, model, artPaths, providerVersion, history);
     }
 
+    /** Projects an {@link ArtPath} snapshot into a validated {@link EditArtPathData} payload. */
+    static EditArtPathData toEditData(final ArtPath value) {
+        final ArtPath checked = Objects.requireNonNull(value, "artPath");
+        return new EditArtPathData(
+                checked.name(),
+                checked.parentPartId(),
+                checked.parentDeformerId(),
+                checked.drawOrder(),
+                checked.getOpacity(),
+                checked.brushGuid(),
+                checked.curveType(),
+                checked.controlPointCount(),
+                EditLabelColor.of(EditLabelColorType.UNDEFINED));
+    }
+
     private static Map<String, Object> artPath(final ArtPath value) {
         final ArtPath checked = Objects.requireNonNull(value, "artPath");
+        final EditArtPathData data = toEditData(checked);
         return linked(
                 entry("id", checked.id().value()),
-                entry("name", checked.name()),
+                entry("name", data.name()),
                 entry("index", checked.index()),
-                entry("parentPartId", checked.parentPartId().map(PartId::value).orElse(null)),
+                entry("parentPartId", data.parentId().map(PartId::value).orElse(null)),
                 entry(
                         "parentDeformerId",
-                        checked.parentDeformerId().map(DeformerId::value).orElse(null)),
+                        data.parentDeformerId().map(DeformerId::value).orElse(null)),
                 entry("visible", checked.visible()),
                 entry("locked", checked.locked()),
                 entry("visibleInHierarchy", checked.visibleInHierarchy()),
                 entry("lockedInHierarchy", checked.lockedInHierarchy()),
-                entry("opacity", checked.getOpacity()),
-                entry("drawOrder", checked.drawOrder()),
-                entry("brushGuid", checked.brushGuid().orElse(null)),
-                entry("curveType", checked.curveType().orElse(null)),
-                entry("controlPointCount", checked.controlPointCount()),
+                entry("opacity", (float) data.opacity()),
+                entry("drawOrder", data.drawOrder()),
+                entry("brushGuid", data.brushGuid().orElse(null)),
+                entry("curveType", data.curveType().orElse(null)),
+                entry("controlPointCount", data.controlPointCount()),
                 entry("availability", "AVAILABLE"));
     }
 

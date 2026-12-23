@@ -3,6 +3,7 @@ package dev.turboism.plugin.mcp;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.sdk.cubism.CubismFacade;
@@ -10,6 +11,9 @@ import dev.turboism.sdk.cubism.CubismRuntimeSnapshot;
 import dev.turboism.sdk.cubism.DocumentSnapshot;
 import dev.turboism.sdk.cubism.ModelSnapshot;
 import dev.turboism.sdk.cubism.ProjectSnapshot;
+import dev.turboism.sdk.cubism.edit.EditArtPathData;
+import dev.turboism.sdk.cubism.edit.EditLabelColorType;
+import dev.turboism.sdk.cubism.edit.EditObjectKind;
 import dev.turboism.sdk.cubism.history.CubismHistory;
 import dev.turboism.sdk.cubism.history.HistoryEntry;
 import dev.turboism.sdk.cubism.history.HistoryMoveResult;
@@ -64,6 +68,28 @@ final class McpArtPathDomainTest {
                 domain.tools().call(McpArtPathDomain.ART_PATHS_READ, Map.of("operation", "get", "id", "ArtPathHair")));
         assertTrue((Boolean) getOutput.get("ok"));
         assertEquals("ArtPathHair", object(getOutput.get("result")).get("id"));
+    }
+
+    @Test
+    void toEditDataProjectsValidatedArtPathMetadata() {
+        final FakeArtPath hairLine = new FakeArtPath(
+                "ArtPathHair", "Hair Line", 0, "PartHair", "WarpHead", true, false, 0.85F, 500, "brush-1", "CUBIC", 4);
+        final EditArtPathData data = McpArtPathDomain.toEditData(hairLine);
+
+        assertEquals(EditObjectKind.ART_PATH, data.kind());
+        assertEquals("Hair Line", data.name());
+        assertEquals(Optional.of(new PartId("PartHair")), data.parentId());
+        assertEquals(Optional.of(new DeformerId("WarpHead")), data.parentDeformerId());
+        assertEquals(500, data.drawOrder());
+        assertEquals(0.85, data.opacity(), 1.0e-5);
+        assertEquals(Optional.of("brush-1"), data.brushGuid());
+        assertEquals(Optional.of("CUBIC"), data.curveType());
+        assertEquals(4, data.controlPointCount());
+        assertEquals(EditLabelColorType.UNDEFINED, data.labelColor().type());
+
+        final FakeArtPath invalidOpacity =
+                new FakeArtPath("ArtPathBad", "Bad", 0, null, null, true, false, Float.NaN, 0, null, null, 0);
+        assertThrows(IllegalArgumentException.class, () -> McpArtPathDomain.toEditData(invalidOpacity));
     }
 
     @Test

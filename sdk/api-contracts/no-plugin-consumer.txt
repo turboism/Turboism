@@ -43,13 +43,10 @@ dev.turboism.sdk.cubism.edit.CancelSource
 dev.turboism.sdk.cubism.edit.DeformerOps
 dev.turboism.sdk.cubism.edit.EditAlphaBlend
 dev.turboism.sdk.cubism.edit.EditArtMeshData
-dev.turboism.sdk.cubism.edit.EditArtPathData
 dev.turboism.sdk.cubism.edit.EditCancelledException
 dev.turboism.sdk.cubism.edit.EditColorBlend
 dev.turboism.sdk.cubism.edit.EditDeformerAttachMode
 dev.turboism.sdk.cubism.edit.EditGlueData
-dev.turboism.sdk.cubism.edit.EditLabelColor
-dev.turboism.sdk.cubism.edit.EditLabelColorType
 dev.turboism.sdk.cubism.edit.EditObjectData
 dev.turboism.sdk.cubism.edit.EditObjectSnapshot
 dev.turboism.sdk.cubism.edit.EditParameterGroupNode
