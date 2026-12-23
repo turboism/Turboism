@@ -162,7 +162,11 @@ final class McpSdkCoverageGuardTest {
                                 McpParameterControllerDomain.OP_REMOVE_CONTROLLER,
                                 McpParameterControllerDomain.OP_IMPORT_JSON),
                         McpAutoFaceDomain.APPLY,
-                        Set.of(McpAutoFaceDomain.OP_GENERATE_DEFORMERS, McpAutoFaceDomain.OP_GENERATE_MOTION));
+                        Set.of(McpAutoFaceDomain.OP_GENERATE_DEFORMERS, McpAutoFaceDomain.OP_GENERATE_MOTION),
+                        McpEffectParameterGroupsDomain.APPLY,
+                        Set.of("replace"),
+                        McpMotionSyncDomain.APPLY,
+                        Set.of("replace", "bake"));
                 final Set<String> ops = allowedStandalone.get(row.get("endpoint"));
                 assertNotNull(ops, "Unexpected MCP_WRITE_STANDALONE_UNDO endpoint: " + row.get("endpoint"));
                 assertTrue(

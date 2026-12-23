@@ -22,7 +22,7 @@ interface: swing
 |---|---|
 | 版本 | `0.68.30` |
 | 插件 ID | `dev.turboism.plugin.mcp` |
-| 公开目录 | 132 个工具 · 23 个资源 · 2 个模板 · 11 个提示词 |
+| 公开目录 | 136 个工具 · 23 个资源 · 2 个模板 · 11 个提示词 |
 | 需要 Cubism | 是 |
 | 接口 | `swing` |
 
@@ -306,7 +306,7 @@ url = "http://127.0.0.1:43123/mcp"
 | 能力 | 对用户的作用 |
 |---|---|
 | `mcp.streamable-http` | 在数字回环接口上提供令牌门控的 MCP Streamable HTTP 服务（写操作需 Bearer）。 |
-| `mcp.tools` | 发布 126 个类型化工具工作流。 |
+| `mcp.tools` | 发布 136 个类型化工具工作流。 |
 | `mcp.resources` | 发布静态和模板化 JSON 资源。 |
 | `mcp.prompts` | 发布由用户控制的工作流提示词。 |
 | `cubism.workspace.read` | 读取类型化工作区状态和停靠布局快照。 |
@@ -384,6 +384,10 @@ url = "http://127.0.0.1:43123/mcp"
 
 ### 0.68.29
 
+- 新增眼部闪烁与口型同步效果参数组工具（`turboism.effect_parameter_groups.read`、`turboism.effect_parameter_groups.apply`），覆盖 Cubism Editor 5.0.00–5.3.05，并与 UI 面板参数文件夹严格区分。
+- 新增 MotionSync 设置读取、可撤销替换及免对话框编程式 WAV 烘焙工具（`turboism.motion_sync.read`、`turboism.motion_sync.apply`），覆盖 Cubism Editor 5.1.00–5.3.05。
+- 新增胶水（Glue）顶点权重编辑（`turboism.glues.read` 权重读取与 `turboism.glues.write` 的 `set_vertex_bindings`）以及 `turboism.parameter_bindings.write` 的事务型 `GLUE` 参数绑定目标。
+- 扩展 `turboism.authoring.blend_shapes.read`/`.apply`，补齐 `delete_key`、`unbind`、`move_key`、`drawOrder`、`multiplyColor` 与 `screenColor` 融合变形编辑。
 - 为 `turboism.authoring.properties.read`/`.write` 补齐 Cubism 5.3 部件（Part）属性读写（`alphaComposition`、`multiplyColor`、`screenColor`、`maskIds`、`defaultOrder`、`shortName`、`editColor`、`sketch`）以及可绘制对象 `Drawable#setAlphaComposition` 支持。
 - 为 `turboism.authoring.masks.read`/`.write` 新增可选 `kind` 选择器（默认 `art_mesh`，支持 `part`），提供部件剪贴蒙版与 `invertClippingMask` 批量更新、预检校验及 5.3 以下宿主的 fail-closed 回滚。
 - 新增无状态 `turboism.authoring.mirror.*` 工具域（`warp`、`inspect`、`apply`、`art_mesh.read`、`art_mesh.control`），并将 `McpSdkCoverageGuardTest` 升级为自动扫描完整 `dev.turboism.sdk.cubism` 公开接口面。

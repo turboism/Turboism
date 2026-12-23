@@ -50,6 +50,8 @@ final class McpMultiDomainTransactionTest {
             McpRotate3DDomain.APPLY,
             McpParameterControllerDomain.APPLY,
             McpAutoFaceDomain.APPLY,
+            McpEffectParameterGroupsDomain.APPLY,
+            McpMotionSyncDomain.APPLY,
             McpAnimationDomain.READ,
             McpAnimationDomain.SCENE_WRITE,
             McpAnimationDomain.KEYFRAME_WRITE,

@@ -24880,6 +24880,1672 @@
       },
       "intermediary": "",
       "descriptor": "([Lcom/live2d/cubism/doc/model/deformer/autoface/V;Lcom/live2d/undo/GroupUndo;)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.model_info_effect_parameter_groups",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.model-info.effect-parameter-groups",
+      "runtime": "getEffectParameterGroups",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/CModelInfo"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/CEffectParameterGroups;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.class.effect_parameter_groups_class",
+      "kind": "class",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.effect-parameter-groups.class",
+      "runtime": "com/live2d/cubism/doc/model/CEffectParameterGroups",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/CEffectParameterGroups"
+      },
+      "intermediary": ""
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.effect_parameter_groups_get_group",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.effect-parameter-groups.get-group",
+      "runtime": "getParameterGroup",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/CEffectParameterGroups"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/EffectParameterType;)Ljava/util/List;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.effect_parameter_groups_add_all",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.effect-parameter-groups.add-all",
+      "runtime": "addAll",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/CEffectParameterGroups"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/EffectParameterType;Ljava/util/Collection;)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.effect_parameter_groups_clear",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.effect-parameter-groups.clear",
+      "runtime": "clear",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/CEffectParameterGroups"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/EffectParameterType;)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.effect_parameter_groups_update",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.effect-parameter-groups.update",
+      "runtime": "update",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/CEffectParameterGroups"
+      },
+      "intermediary": "",
+      "descriptor": "()V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.class.effect_parameter_type_class",
+      "kind": "class",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.effect-parameter-type.class",
+      "runtime": "com/live2d/cubism/doc/model/EffectParameterType",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/EffectParameterType"
+      },
+      "intermediary": ""
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.field.effect_parameter_type_eye_blink",
+      "kind": "field",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.effect-parameter-type.eye-blink",
+      "runtime": "EYE_BLINK",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/EffectParameterType"
+      },
+      "intermediary": "",
+      "descriptor": "Lcom/live2d/cubism/doc/model/EffectParameterType;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.field.effect_parameter_type_lipsync",
+      "kind": "field",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.effect-parameter-type.lipsync",
+      "runtime": "LIPSYNC",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/EffectParameterType"
+      },
+      "intermediary": "",
+      "descriptor": "Lcom/live2d/cubism/doc/model/EffectParameterType;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.model_source_motion_sync_setting_source_set",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.model-source.motion-sync-setting-source-set",
+      "runtime": "getMotionSyncSettingSourceSet",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/CModelSource"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/motionSync/CMotionSyncSettingSourceSet;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.class.motion_sync_set_class",
+      "kind": "class",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-set.class",
+      "runtime": "com/live2d/cubism/doc/model/motionSync/CMotionSyncSettingSourceSet",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/CMotionSyncSettingSourceSet"
+      },
+      "intermediary": ""
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.motion_sync_set_sources",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-set.sources",
+      "runtime": "getSources",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/CMotionSyncSettingSourceSet"
+      },
+      "intermediary": "",
+      "descriptor": "()Ljava/util/List;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.motion_sync_set_add_or_update_item",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-set.add-or-update-item",
+      "runtime": "addOrUpdateItem",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/CMotionSyncSettingSourceSet"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/motionSync/CMotionSyncSettingSource;)Lcom/live2d/cubism/doc/model/motionSync/CMotionSyncSettingSource;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.motion_sync_set_remove_all",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-set.remove-all",
+      "runtime": "removeAll",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/CMotionSyncSettingSourceSet"
+      },
+      "intermediary": "",
+      "descriptor": "()V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.motion_sync_set_verified_sources_for_sdk",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-set.verified-sources-for-sdk",
+      "runtime": "getVerifiedSourcesForSDK",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/CMotionSyncSettingSourceSet"
+      },
+      "intermediary": "",
+      "descriptor": "()Ljava/util/List;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.motion_sync_set_update_last_modified_state",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-set.update-last-modified-state",
+      "runtime": "updateLastModifiedState",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/CMotionSyncSettingSourceSet"
+      },
+      "intermediary": "",
+      "descriptor": "()V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.class.motion_sync_source_class",
+      "kind": "class",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-source.class",
+      "runtime": "com/live2d/cubism/doc/model/motionSync/CMotionSyncSettingSource",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/CMotionSyncSettingSource"
+      },
+      "intermediary": ""
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.constructor.motion_sync_source_create",
+      "kind": "constructor",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-source.create",
+      "runtime": "<init>",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/CMotionSyncSettingSource"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/id/CMotionSyncSettingId;Lcom/live2d/cubism/doc/model/motionSync/MotionSyncMappingSetting;Lcom/live2d/cubism/doc/model/motionSync/MotionSyncPostProcSetting;)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.motion_sync_source_id",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-source.id",
+      "runtime": "getId",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/CMotionSyncSettingSource"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/id/CMotionSyncSettingId;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.motion_sync_source_name",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-source.name",
+      "runtime": "getName",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/CMotionSyncSettingSource"
+      },
+      "intermediary": "",
+      "descriptor": "()Ljava/lang/String;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.motion_sync_source_set_name",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-source.set-name",
+      "runtime": "setName",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/CMotionSyncSettingSource"
+      },
+      "intermediary": "",
+      "descriptor": "(Ljava/lang/String;)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.motion_sync_source_post_proc_setting",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-source.post-proc-setting",
+      "runtime": "getPostProcSetting",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/CMotionSyncSettingSource"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/motionSync/MotionSyncPostProcSetting;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.motion_sync_source_mapping",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-source.mapping",
+      "runtime": "getMapping",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/CMotionSyncSettingSource"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/motionSync/MotionSyncMappingSetting;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.motion_sync_source_check_ready_for_analyze",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-source.check-ready-for-analyze",
+      "runtime": "checkReadyForAnalyze",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/CMotionSyncSettingSource"
+      },
+      "intermediary": "",
+      "descriptor": "()Z"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.constructor.motion_sync_id_create",
+      "kind": "constructor",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-id.create",
+      "runtime": "<init>",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/id/CMotionSyncSettingId"
+      },
+      "intermediary": "",
+      "descriptor": "(Ljava/lang/String;)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.constructor.motion_sync_post_proc_create",
+      "kind": "constructor",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-post-proc.create",
+      "runtime": "<init>",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/MotionSyncPostProcSetting"
+      },
+      "intermediary": "",
+      "descriptor": "()V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.motion_sync_post_proc_blend_percentage",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-post-proc.blend-percentage",
+      "runtime": "getBlendPercentage",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/MotionSyncPostProcSetting"
+      },
+      "intermediary": "",
+      "descriptor": "()F"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.motion_sync_post_proc_set_blend_percentage",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-post-proc.set-blend-percentage",
+      "runtime": "setBlendPercentage",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/MotionSyncPostProcSetting"
+      },
+      "intermediary": "",
+      "descriptor": "(F)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.motion_sync_post_proc_smooth_amount",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-post-proc.smooth-amount",
+      "runtime": "getSmoothAmount",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/MotionSyncPostProcSetting"
+      },
+      "intermediary": "",
+      "descriptor": "()I"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.motion_sync_post_proc_set_smooth_amount",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-post-proc.set-smooth-amount",
+      "runtime": "setSmoothAmount",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/MotionSyncPostProcSetting"
+      },
+      "intermediary": "",
+      "descriptor": "(I)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.motion_sync_post_proc_sample_rate",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-post-proc.sample-rate",
+      "runtime": "getSampleRate",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/MotionSyncPostProcSetting"
+      },
+      "intermediary": "",
+      "descriptor": "()F"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.motion_sync_post_proc_set_sample_rate",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-post-proc.set-sample-rate",
+      "runtime": "setSampleRate",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/MotionSyncPostProcSetting"
+      },
+      "intermediary": "",
+      "descriptor": "(F)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.constructor.motion_sync_mapping_create",
+      "kind": "constructor",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-mapping.create",
+      "runtime": "<init>",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/MotionSyncMappingSetting"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/motionSync/SyncType;)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.motion_sync_mapping_sync_type",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-mapping.sync-type",
+      "runtime": "getSyncType",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/MotionSyncMappingSetting"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/motionSync/SyncType;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.motion_sync_mapping_use_case",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-mapping.use-case",
+      "runtime": "getUseCase",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/MotionSyncMappingSetting"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/motionSync/UseCaseType;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.motion_sync_mapping_set_use_case",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-mapping.set-use-case",
+      "runtime": "setUseCase",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/MotionSyncMappingSetting"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/motionSync/UseCaseType;)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.motion_sync_mapping_cubism_parameters",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-mapping.cubism-parameters",
+      "runtime": "getCubismParameters",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/MotionSyncMappingSetting"
+      },
+      "intermediary": "",
+      "descriptor": "()Ljava/util/List;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.motion_sync_mapping_audio_parameters",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-mapping.audio-parameters",
+      "runtime": "getAudioParameters",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/MotionSyncMappingSetting"
+      },
+      "intermediary": "",
+      "descriptor": "()Ljava/util/List;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.motion_sync_mapping_mapping_map",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-mapping.mapping-map",
+      "runtime": "getMappingMap",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/MotionSyncMappingSetting"
+      },
+      "intermediary": "",
+      "descriptor": "()Ljava/util/LinkedHashMap;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.field.motion_sync_sync_type_cri",
+      "kind": "field",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-sync-type.cri",
+      "runtime": "CRI",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/SyncType"
+      },
+      "intermediary": "",
+      "descriptor": "Lcom/live2d/cubism/doc/model/motionSync/SyncType;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.field.motion_sync_use_case_mouth",
+      "kind": "field",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-use-case.mouth",
+      "runtime": "Mouth",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/UseCaseType"
+      },
+      "intermediary": "",
+      "descriptor": "Lcom/live2d/cubism/doc/model/motionSync/UseCaseType;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.field.motion_sync_use_case_common",
+      "kind": "field",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-use-case.common",
+      "runtime": "Common",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/UseCaseType"
+      },
+      "intermediary": "",
+      "descriptor": "Lcom/live2d/cubism/doc/model/motionSync/UseCaseType;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.field.motion_sync_setting_type_shape",
+      "kind": "field",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-setting-type.shape",
+      "runtime": "Shape",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/SettingType"
+      },
+      "intermediary": "",
+      "descriptor": "Lcom/live2d/cubism/doc/model/motionSync/SettingType;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.field.motion_sync_setting_type_influency",
+      "kind": "field",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-setting-type.influency",
+      "runtime": "Influency",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/SettingType"
+      },
+      "intermediary": "",
+      "descriptor": "Lcom/live2d/cubism/doc/model/motionSync/SettingType;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.constructor.motion_sync_cubism_param_create",
+      "kind": "constructor",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-cubism-param.create",
+      "runtime": "<init>",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/data/SyncCubismParam"
+      },
+      "intermediary": "",
+      "descriptor": "(Ljava/lang/String;FFLjava/lang/String;FI)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.motion_sync_cubism_param_parameter_id",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-cubism-param.parameter-id",
+      "runtime": "getParameterId",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/data/SyncCubismParam"
+      },
+      "intermediary": "",
+      "descriptor": "()Ljava/lang/String;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.motion_sync_cubism_param_name",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-cubism-param.name",
+      "runtime": "getName",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/data/SyncCubismParam"
+      },
+      "intermediary": "",
+      "descriptor": "()Ljava/lang/String;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.motion_sync_cubism_param_min",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-cubism-param.min",
+      "runtime": "getMin",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/data/SyncCubismParam"
+      },
+      "intermediary": "",
+      "descriptor": "()F"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.motion_sync_cubism_param_max",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-cubism-param.max",
+      "runtime": "getMax",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/data/SyncCubismParam"
+      },
+      "intermediary": "",
+      "descriptor": "()F"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.motion_sync_cubism_param_damper",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-cubism-param.damper",
+      "runtime": "getDamper",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/data/SyncCubismParam"
+      },
+      "intermediary": "",
+      "descriptor": "()F"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.motion_sync_cubism_param_smooth",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-cubism-param.smooth",
+      "runtime": "getSmooth",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/data/SyncCubismParam"
+      },
+      "intermediary": "",
+      "descriptor": "()I"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.constructor.motion_sync_audio_param_create",
+      "kind": "constructor",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-audio-param.create",
+      "runtime": "<init>",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/data/SyncAudioParam"
+      },
+      "intermediary": "",
+      "descriptor": "(Ljava/lang/String;Ljava/lang/String;FFFZ)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.motion_sync_audio_param_audio_id",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-audio-param.audio-id",
+      "runtime": "getAudioId",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/data/SyncAudioParam"
+      },
+      "intermediary": "",
+      "descriptor": "()Ljava/lang/String;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.motion_sync_audio_param_name",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-audio-param.name",
+      "runtime": "getName",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/data/SyncAudioParam"
+      },
+      "intermediary": "",
+      "descriptor": "()Ljava/lang/String;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.motion_sync_audio_param_min",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-audio-param.min",
+      "runtime": "getMin",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/data/SyncAudioParam"
+      },
+      "intermediary": "",
+      "descriptor": "()Ljava/lang/Float;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.motion_sync_audio_param_max",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-audio-param.max",
+      "runtime": "getMax",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/data/SyncAudioParam"
+      },
+      "intermediary": "",
+      "descriptor": "()Ljava/lang/Float;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.motion_sync_audio_param_scale",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-audio-param.scale",
+      "runtime": "getScale",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/data/SyncAudioParam"
+      },
+      "intermediary": "",
+      "descriptor": "()F"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.motion_sync_audio_param_enabled",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-audio-param.enabled",
+      "runtime": "getEnabled",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/data/SyncAudioParam"
+      },
+      "intermediary": "",
+      "descriptor": "()Z"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.constructor.motion_sync_mapping_item_create",
+      "kind": "constructor",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-mapping-item.create",
+      "runtime": "<init>",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/data/MappingItem"
+      },
+      "intermediary": "",
+      "descriptor": "(Ljava/lang/String;)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.motion_sync_mapping_item_audio_id",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-mapping-item.audio-id",
+      "runtime": "getAudioId",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/data/MappingItem"
+      },
+      "intermediary": "",
+      "descriptor": "()Ljava/lang/String;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.motion_sync_mapping_item_type",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-mapping-item.type",
+      "runtime": "getType",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/data/MappingItem"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/motionSync/SettingType;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.motion_sync_mapping_item_set_type",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-mapping-item.set-type",
+      "runtime": "setType",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/data/MappingItem"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/motionSync/SettingType;)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.motion_sync_mapping_item_details",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-mapping-item.details",
+      "runtime": "getDetails",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/data/MappingItem"
+      },
+      "intermediary": "",
+      "descriptor": "()Ljava/util/LinkedHashMap;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.motion_sync_detail_audio_id",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-detail.audio-id",
+      "runtime": "getAudioId",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/data/AMappingDetail"
+      },
+      "intermediary": "",
+      "descriptor": "()Ljava/lang/String;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.class.motion_sync_shape_detail_class",
+      "kind": "class",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-shape-detail.class",
+      "runtime": "com/live2d/cubism/doc/model/motionSync/data/ShapeMappingDetail",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/data/ShapeMappingDetail"
+      },
+      "intermediary": ""
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.constructor.motion_sync_shape_detail_create",
+      "kind": "constructor",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-shape-detail.create",
+      "runtime": "<init>",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/data/ShapeMappingDetail"
+      },
+      "intermediary": "",
+      "descriptor": "(Ljava/lang/String;F)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.motion_sync_shape_detail_target",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-shape-detail.target",
+      "runtime": "getTarget",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/data/ShapeMappingDetail"
+      },
+      "intermediary": "",
+      "descriptor": "()F"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.class.motion_sync_influency_detail_class",
+      "kind": "class",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-influency-detail.class",
+      "runtime": "com/live2d/cubism/doc/model/motionSync/data/InfluencyMappingDetail",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/data/InfluencyMappingDetail"
+      },
+      "intermediary": ""
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.constructor.motion_sync_influency_detail_create",
+      "kind": "constructor",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-influency-detail.create",
+      "runtime": "<init>",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/data/InfluencyMappingDetail"
+      },
+      "intermediary": "",
+      "descriptor": "(Ljava/lang/String;FFZ)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.motion_sync_influency_detail_influence",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-influency-detail.influence",
+      "runtime": "getInfluence",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/data/InfluencyMappingDetail"
+      },
+      "intermediary": "",
+      "descriptor": "()F"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.motion_sync_influency_detail_scale",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-influency-detail.scale",
+      "runtime": "getScale",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/data/InfluencyMappingDetail"
+      },
+      "intermediary": "",
+      "descriptor": "()F"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.motion_sync_influency_detail_reverse",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-influency-detail.reverse",
+      "runtime": "isReverse",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/data/InfluencyMappingDetail"
+      },
+      "intermediary": "",
+      "descriptor": "()Z"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.constructor.motion_sync_bake_setting_create",
+      "kind": "constructor",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-bake-setting.create",
+      "runtime": "<init>",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/appCtrlImpl/ui/motionSync/data/MotionSyncBakeSetting"
+      },
+      "intermediary": "",
+      "descriptor": "()V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.motion_sync_bake_setting_set_making_curve",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-bake-setting.set-making-curve",
+      "runtime": "setMakingCurve",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/appCtrlImpl/ui/motionSync/data/MotionSyncBakeSetting"
+      },
+      "intermediary": "",
+      "descriptor": "(Z)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.motion_sync_bake_setting_set_adjust_tracks_len",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-bake-setting.set-adjust-tracks-len",
+      "runtime": "setAdjustTracksLen",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/appCtrlImpl/ui/motionSync/data/MotionSyncBakeSetting"
+      },
+      "intermediary": "",
+      "descriptor": "(Z)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.motion_sync_bake_setting_set_audio_level_limit",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-bake-setting.set-audio-level-limit",
+      "runtime": "setAudioLevelLimit",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/appCtrlImpl/ui/motionSync/data/MotionSyncBakeSetting"
+      },
+      "intermediary": "",
+      "descriptor": "(F)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.motion_sync_bake_setting_set_mic_input",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-bake-setting.set-mic-input",
+      "runtime": "setMicInput",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/appCtrlImpl/ui/motionSync/data/MotionSyncBakeSetting"
+      },
+      "intermediary": "",
+      "descriptor": "(Z)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.motion_sync_bake_setting_set_audio_level_effect_ratio",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-bake-setting.set-audio-level-effect-ratio",
+      "runtime": "setAudioLevelEffectRatio",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/appCtrlImpl/ui/motionSync/data/MotionSyncBakeSetting"
+      },
+      "intermediary": "",
+      "descriptor": "(F)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.constructor.motion_sync_cri_analyzer_create",
+      "kind": "constructor",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-cri-analyzer.create",
+      "runtime": "<init>",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/appCtrlImpl/ui/motionSync/a/b"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/motionSync/CMotionSyncSettingSource;)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.motion_sync_cri_analyzer_analyze",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-cri-analyzer.analyze",
+      "runtime": "a",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/appCtrlImpl/ui/motionSync/a/b"
+      },
+      "intermediary": "",
+      "descriptor": "(Ljava/io/File;Lcom/live2d/cubism/appCtrlImpl/ui/motionSync/data/MotionSyncBakeSetting;D)[[F"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.motion_sync_cri_analyzer_initial_params",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-cri-analyzer.initial-params",
+      "runtime": "c",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/appCtrlImpl/ui/motionSync/a/b"
+      },
+      "intermediary": "",
+      "descriptor": "()Ljava/util/Map;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.motion_sync_cri_analyzer_step_frame",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-cri-analyzer.step-frame",
+      "runtime": "a",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/appCtrlImpl/ui/motionSync/a/b"
+      },
+      "intermediary": "",
+      "descriptor": "([FILjava/util/Map;Ljava/util/Map;)Ljava/util/Map;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.field.motion_sync_resampler_instance",
+      "kind": "field",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-resampler.instance",
+      "runtime": "a",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/appCtrlImpl/ui/motionSync/a/e"
+      },
+      "intermediary": "",
+      "descriptor": "Lcom/live2d/cubism/appCtrlImpl/ui/motionSync/a/e;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.motion_sync_resampler_resample",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.motion-sync-resampler.resample",
+      "runtime": "a",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/appCtrlImpl/ui/motionSync/a/e"
+      },
+      "intermediary": "",
+      "descriptor": "([[FDD)[[F"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.field.official_export_motion_sync_json_instance",
+      "kind": "field",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.official-export.motion-sync-json-instance",
+      "runtime": "a",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/h"
+      },
+      "intermediary": "",
+      "descriptor": "Lcom/live2d/cubism/doc/model/motionSync/h;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.official_export_motion_sync_json_format",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.official-export.motion-sync-json-format",
+      "runtime": "a",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/motionSync/h"
+      },
+      "intermediary": "",
+      "descriptor": "(Ljava/util/List;)Ljava/lang/String;"
+    },
+    {
+      "semanticName": "cubism.mapping.official_export.model_json_set_effect_groups_cy",
+      "kind": "method",
+      "owner": "official-model-export",
+      "name": "cubism.editor-model.official-export.model-json-set-effect-groups",
+      "runtime": "a",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/exporter/cy"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/CEffectParameterGroups;)V"
+    },
+    {
+      "semanticName": "cubism.mapping.official_export.model_json_set_motion_sync_cy",
+      "kind": "method",
+      "owner": "official-model-export",
+      "name": "cubism.editor-model.official-export.model-json-set-motion-sync",
+      "runtime": "c",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/exporter/cy"
+      },
+      "intermediary": "",
+      "descriptor": "(Ljava/lang/String;)V"
     }
   ],
   "metadata": {
@@ -24889,10 +26555,10 @@
     "mergedFrom": {
       "head": "research/cubism-history-manager-20260801",
       "main": "b8c09b5a",
-      "entryUnionCount": 1339
+      "entryUnionCount": 1427
     },
-    "selectorCount": 1339,
-    "capabilityCount": 132,
+    "selectorCount": 1427,
+    "capabilityCount": 137,
     "capabilityIds": [
       "cubism.editor-history.move",
       "cubism.editor-history.read",
@@ -25025,7 +26691,12 @@
       "cubism.editor-model.parameter-controller.read",
       "cubism.editor-model.parameter-controller.write",
       "cubism.editor-model.rotate-3d.read",
-      "cubism.editor-model.rotate-3d.write"
+      "cubism.editor-model.rotate-3d.write",
+      "cubism.editor-model.effect-parameter-groups.read",
+      "cubism.editor-model.effect-parameter-groups.write",
+      "cubism.editor-model.motion-sync.bake",
+      "cubism.editor-model.motion-sync.read",
+      "cubism.editor-model.motion-sync.write"
     ],
     "artifactName": "${artifactName}",
     "artifactSize": "${artifactSize}",
