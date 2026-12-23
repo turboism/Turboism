@@ -402,7 +402,7 @@ A reference snapshot does not track manual edits. MCP write protection ends when
 4. **Parameters, Parameter Groups & Label Colors**:
    - Inspect structure via `turboism.parameters.structure.read({})` or `turboism://active/model/parameters`.
    - Send `{"operations":[{"operation":"help"}]}` alone to inspect batch tools such as `turboism.model_objects.write`, `turboism.parameters.write`, and `turboism.parameter_bindings.write`.
-   - Use this template for `turboism.parameters.write` (passing `expectedState` from `turboism.model_objects.read` or `history.read`, and `turboism.parameters.update_definition` for standalone definition updates) to create a group and a parameter together.
+   - Use this template for `turboism.parameters.write` (passing `expectedState` from `turboism.model_objects.read` or `history.read`, and `turboism.parameters.update_definition` for typed definition updates; both are `transactionEligible: true`) to create a group and a parameter together.
 
      ```json
      {"expectedState":{"documentId":"...","modelId":"...","historyGeneration":1,"historyRevision":0},"operations":[
@@ -437,6 +437,8 @@ A reference snapshot does not track manual edits. MCP write protection ends when
      - **Symmetric mirroring (`turboism.authoring.mirror.*`)**: Use `mirror.inspect` to verify left/right counterparts, `mirror.warp` or `mirror.apply` to mirror symmetric Warp/object keyforms, and `mirror.art_mesh.read` / `mirror.art_mesh.control` for ArtMesh vertex mirroring.
      - **Deform Paths (`turboism.authoring.deform_paths.*`)**: Inspect and author native Deform Paths on ArtMeshes or Warp Deformers (including keyform `coordinates` and curve-driven deformation) with `deform_paths.inspect` and `deform_paths.apply` (`transactionEligible: true`).
      - **ArtPaths (`turboism.art_paths.*`, Cubism 5.1–5.3)**: Read control points, brush/curve settings, clipping masks, and parameter bindings via `turboism.art_paths.read`; author ArtPaths (`create`, `rename`, `set_id`, `edit`, `set_geometry`, `set_brush`, `delete`) via `turboism.art_paths.write` and bind parameters with `target.type: "art_path"` across `parameter_bindings.write`, `authoring.interpolation.*`, `blend_shapes.*`, and `keyforms.*`.
+     - **3D Rotation & Auto Facial Motion (`turboism.rotate_3d.*`, `turboism.auto_face.*`)**: Read or apply native 3D Rotation Expression bindings (`5.1.00–5.3.05`) via `turboism.rotate_3d.read` / `.apply`. Check local ONNX model readiness via `turboism.auto_face.status` before generating facial deformers or XY/4-corner motion drafts via `turboism.auto_face.apply` (`5.0.00–5.3.05`, standalone native Undo).
+     - **Parameter Controllers (`turboism.parameter_controller.*`, Cubism 5.2–5.3)**: Read or export `.paramctrl3.json` via `turboism.parameter_controller.read`, and upsert, remove, or import Parameter Controllers via `turboism.parameter_controller.apply`.
    - Run `turboism.validation.check` (`checks: ["geometry", "warp", "continuity"]`) and require `local_fold == 0`.
    - After the head XY pass, re-inspect skull-top and forehead coverage with hair visible. Cover exposed skin by deforming the `hair_front` / `hair_side` pieces and by revealing duplicated side locks through their `ParamAngleX`-keyed Blend Shapes. Compress the hidden left/right forehead panels at the keyframes instead of stretching them. Never stretch or duplicate visible skin to close the gap.
 7. **Blend Shapes, MotionSync, and target-rate physics (`blend_shapes.*`, `motion_sync.*`, `physics.*`)**

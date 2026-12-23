@@ -165,7 +165,18 @@ final class McpSdkCoverageGuardTest {
                 assertEquals("UNDOABLE_WRITE", effect);
                 assertFalse(transactionEligible);
                 assertTrue(Set.of("RUNTIME_VERIFIED", "EXACT_HOST_VERIFIED").contains(undoVerification));
-                final Map<String, Set<String>> allowedStandalone = Map.of(McpMotionSyncDomain.APPLY, Set.of("bake"));
+                final Map<String, Set<String>> allowedStandalone = Map.of(
+                        McpRotate3DDomain.APPLY,
+                        Set.of(McpRotate3DDomain.OP_APPLY_BINDING, McpRotate3DDomain.OP_REMOVE_BINDING),
+                        McpParameterControllerDomain.APPLY,
+                        Set.of(
+                                McpParameterControllerDomain.OP_UPSERT_CONTROLLER,
+                                McpParameterControllerDomain.OP_REMOVE_CONTROLLER,
+                                McpParameterControllerDomain.OP_IMPORT_JSON),
+                        McpAutoFaceDomain.APPLY,
+                        Set.of(McpAutoFaceDomain.OP_GENERATE_DEFORMERS, McpAutoFaceDomain.OP_GENERATE_MOTION),
+                        McpMotionSyncDomain.APPLY,
+                        Set.of("bake"));
                 final Set<String> ops = allowedStandalone.get(row.get("endpoint"));
                 assertNotNull(ops, "Unexpected MCP_WRITE_STANDALONE_UNDO endpoint: " + row.get("endpoint"));
                 assertTrue(

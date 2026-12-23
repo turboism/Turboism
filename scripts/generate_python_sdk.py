@@ -1020,6 +1020,7 @@ _READ_ONLY_OVERRIDES = frozenset({
     ("dev/turboism/sdk/cubism/model/CubismModel", "exportMoc"),
     ("dev/turboism/sdk/cubism/model/CubismModel", "exportPoseJson"),
     ("dev/turboism/sdk/cubism/model/ModelTextures", "exportRawImagePsd"),
+    ("dev/turboism/sdk/cubism/model/ParameterControllers", "exportJson"),
     ("dev/turboism/sdk/cubism/model/Part", "editColor"),
     ("dev/turboism/sdk/cubism/model/Part", "enableDrawOrderGroup"),
     ("dev/turboism/sdk/cubism/model/YureDeformConfig", "scalePercentX"),
@@ -1029,6 +1030,13 @@ _READ_ONLY_OVERRIDES = frozenset({
 _MUTATING_OVERRIDES = frozenset({
     ("dev/turboism/sdk/cubism/CubismFacade", "controlModelTab"),
 })
+
+# Nested class names that were previously unique in a Python module and therefore
+# emitted as top-level module aliases. Pinning preserves backward compatibility
+# when a later SDK addition introduces another nested class with the same leaf name.
+_LEGACY_NESTED_ALIAS_PINS: dict[tuple[str, str], str] = {
+    ("cubism.model", "BindingSpec"): "AutoYure.BindingSpec",
+}
 
 
 def _starts_with_camel_verb(method_name: str, verb: str) -> bool:
@@ -2871,6 +2879,11 @@ def render_module_files(
         if len(quals) == 1:
             py_lines.append(f"{leaf} = {quals[0]}")
             pyi_lines.append(f"{leaf} = {quals[0]}")
+        else:
+            pinned = _LEGACY_NESTED_ALIAS_PINS.get((mod_key, leaf))
+            if pinned is not None and pinned in quals:
+                py_lines.append(f"{leaf} = {pinned}")
+                pyi_lines.append(f"{leaf} = {pinned}")
 
     # Re-export child submodules AFTER top-level classes are defined to prevent circular imports
     if child_submodules:

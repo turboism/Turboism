@@ -1270,6 +1270,21 @@ public final class EditorBackedCubismModelAccess
         }
 
         @Override
+        public dev.turboism.sdk.cubism.model.Rotate3D rotate3d() {
+            return documentReadAccess.rotate3d(identity, source, model);
+        }
+
+        @Override
+        public dev.turboism.sdk.cubism.model.ParameterControllers parameterControllers() {
+            return documentReadAccess.parameterControllers(identity, source, model);
+        }
+
+        @Override
+        public dev.turboism.sdk.cubism.model.AutoFace autoFace() {
+            return documentReadAccess.autoFace(identity, source, model);
+        }
+
+        @Override
         public List<dev.turboism.sdk.cubism.model.AnimationDocument> animationDocuments() {
             return documentReadAccess.animationDocuments(identity, source, model);
         }
