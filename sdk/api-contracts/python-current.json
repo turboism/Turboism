@@ -13728,6 +13728,11 @@
               "has_default": false,
               "order": 3
             },
+            "CREATE_ART_PATH": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 68
+            },
             "CREATE_DRAWABLE_MORPH_KEYFORM": {
               "annotation": "CubismOperation",
               "has_default": false,
@@ -13757,6 +13762,11 @@
               "annotation": "CubismOperation",
               "has_default": false,
               "order": 27
+            },
+            "DELETE_ART_PATH": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 69
             },
             "DELETE_PARAMETER_BINDING_POINT": {
               "annotation": "CubismOperation",
@@ -13882,6 +13892,66 @@
               "annotation": "CubismOperation",
               "has_default": false,
               "order": 45
+            },
+            "SET_ART_PATH_BRUSH_GUID": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 76
+            },
+            "SET_ART_PATH_CLIPPING_MASKS": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 79
+            },
+            "SET_ART_PATH_CLOSED": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 78
+            },
+            "SET_ART_PATH_CONTROL_POINTS": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 81
+            },
+            "SET_ART_PATH_CURVE_TYPE": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 77
+            },
+            "SET_ART_PATH_DRAW_ORDER": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 75
+            },
+            "SET_ART_PATH_ID": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 71
+            },
+            "SET_ART_PATH_INVERT_CLIPPING_MASK": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 80
+            },
+            "SET_ART_PATH_LOCKED": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 73
+            },
+            "SET_ART_PATH_NAME": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 70
+            },
+            "SET_ART_PATH_OPACITY": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 74
+            },
+            "SET_ART_PATH_VISIBLE": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 72
             },
             "SET_DEFORMER_LOCKED": {
               "annotation": "CubismOperation",
@@ -28788,12 +28858,36 @@
                 "return_annotation": "str | None"
               }
             ],
+            "clipping_mask_ids": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "list[_sdk_cubism_id.ArtMeshId]"
+              }
+            ],
+            "closed": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
             "control_point_count": [
               {
                 "is_async": false,
                 "kind": "method",
                 "params": [],
                 "return_annotation": "int"
+              }
+            ],
+            "control_points": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "list[ArtPathPoint]"
               }
             ],
             "curve_type": [
@@ -28812,12 +28906,44 @@
                 "return_annotation": "int"
               }
             ],
+            "get_combined_parameter_bindings": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "list[ParameterBinding]"
+              }
+            ],
+            "get_morph_parameter_bindings": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "list[ParameterBinding]"
+              }
+            ],
+            "get_normal_parameter_bindings": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "list[ParameterBinding]"
+              }
+            ],
             "get_opacity": [
               {
                 "is_async": false,
                 "kind": "method",
                 "params": [],
                 "return_annotation": "float"
+              }
+            ],
+            "get_parameter_bindings": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "list[ParameterBinding]"
               }
             ],
             "id": [
@@ -28834,6 +28960,14 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "int"
+              }
+            ],
+            "invert_clipping_mask": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
               }
             ],
             "locked": [
@@ -28876,6 +29010,81 @@
                 "return_annotation": "PartId | None"
               }
             ],
+            "set_brush_guid": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_clipping_mask_ids": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "list[_sdk_cubism_id.ArtMeshId]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_closed": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_control_points": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "list[ArtPathPoint]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_curve_type": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
             "set_draw_order": [
               {
                 "is_async": false,
@@ -28898,6 +29107,21 @@
                 "params": [
                   {
                     "annotation": "_sdk_cubism_id.ArtPathId",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_invert_clipping_mask": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "arg_0"
@@ -29024,6 +29248,144 @@
             ]
           }
         },
+        "ArtPathGeometry": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "brush_guid": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 2
+            },
+            "closed": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1
+            },
+            "control_points": {
+              "annotation": "list[ArtPathPoint]",
+              "has_default": true,
+              "order": 0
+            },
+            "curve_type": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 3
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ArtPathPoint": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "DEFAULT_COLOR": {
+              "annotation": "ClassVar[Color]",
+              "has_default": false,
+              "order": 6
+            },
+            "color": {
+              "annotation": "Color",
+              "has_default": true,
+              "order": 4
+            },
+            "corner": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 5
+            },
+            "opacity": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 3
+            },
+            "point_id": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 0
+            },
+            "position": {
+              "annotation": "Point2",
+              "has_default": true,
+              "order": 1
+            },
+            "width": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 2
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "of": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_1"
+                  }
+                ],
+                "return_annotation": "ArtPathPoint"
+              },
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_1"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_2"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_3"
+                  },
+                  {
+                    "annotation": "Color",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_4"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_5"
+                  }
+                ],
+                "return_annotation": "ArtPathPoint"
+              }
+            ]
+          }
+        },
         "ArtPaths": {
           "bases": [
             "SdkObject"
@@ -29037,6 +29399,52 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "list[ArtPath]"
+              }
+            ],
+            "create": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  },
+                  {
+                    "annotation": "ArtPathGeometry",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_1"
+                  }
+                ],
+                "return_annotation": "ArtPath"
+              },
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  },
+                  {
+                    "annotation": "ModelObjectReference | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_1"
+                  },
+                  {
+                    "annotation": "ArtPathGeometry",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_2"
+                  }
+                ],
+                "return_annotation": "ArtPath"
               }
             ],
             "find": [
@@ -33671,6 +34079,39 @@
             ]
           }
         },
+        "ModelObjectCreateRequest.ArtPath": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "geometry": {
+              "annotation": "ArtPathGeometry",
+              "has_default": true,
+              "order": 2
+            },
+            "name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "parent": {
+              "annotation": "ModelObjectReference | None",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "kind": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ModelObjectKind"
+              }
+            ]
+          }
+        },
         "ModelObjectCreateRequest.Glue": {
           "bases": [
             "SdkRecord"
@@ -36065,6 +36506,21 @@
                 "return_annotation": "ParameterBindingTarget"
               }
             ],
+            "art_path": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "_sdk_cubism_id.ArtPathId",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "ParameterBindingTarget"
+              }
+            ],
             "glue": [
               {
                 "is_async": false,
@@ -36121,6 +36577,11 @@
               "annotation": "ParameterBindingTargetType",
               "has_default": false,
               "order": 0
+            },
+            "ART_PATH": {
+              "annotation": "ParameterBindingTargetType",
+              "has_default": false,
+              "order": 4
             },
             "GLUE": {
               "annotation": "ParameterBindingTargetType",
@@ -40339,6 +40800,8 @@
         "ArtMeshTextureInput",
         "ArtMeshTextureInputs",
         "ArtPath",
+        "ArtPathGeometry",
+        "ArtPathPoint",
         "ArtPaths",
         "AtlasPageAppendPlan",
         "AtlasTexture",

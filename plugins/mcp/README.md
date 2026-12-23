@@ -168,8 +168,10 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.reference.transfer_deformers` | Fit a warp grid or rotation pivot to one target part. |
 | `turboism.reference.transfer_rigging` | Apply explicit mesh pairs from a matching native template in ADD mode. |
 | `turboism.parameter_bindings.write` | Applies typed parameter-binding operations and native atomic transfers with `expectedState` CAS validation (`transactionEligible: true`). |
-| `turboism.authoring.interpolation.read` | Reads extended parameter interpolation settings on ArtMeshes, WarpDeformers, and RotationDeformers. |
-| `turboism.authoring.interpolation.apply` | Writes verified `LINEAR`, `ELLIPSE`, and `SNS_CURVE` parameter interpolation settings across targets and morphs. |
+| `turboism.authoring.interpolation.read` | Reads extended parameter interpolation settings on ArtMeshes, ArtPaths, WarpDeformers, and RotationDeformers. |
+| `turboism.authoring.interpolation.apply` | Writes verified `LINEAR`, `ELLIPSE`, and `SNS_CURVE` parameter interpolation settings across ArtMeshes, ArtPaths, deformers, and morphs. |
+| `turboism.art_paths.read` | Reads Cubism 5.1–5.3 ArtPath metadata, control points, curve/brush settings, clipping masks, and parameter bindings. |
+| `turboism.art_paths.write` | Creates, renames, edits, updates geometry/brush, or deletes Cubism 5.1–5.3 ArtPaths with `expectedState` CAS validation (`transactionEligible: true`). |
 | `turboism.drawables.read` | Reads typed drawable metadata and CAS `state` for active ArtMeshes. |
 | `turboism.drawables.select` | Selects explicit drawable IDs on the active model. |
 | `turboism.drawables.write` | Applies typed drawable writes with `expectedState` CAS validation (`transactionEligible: true`). |

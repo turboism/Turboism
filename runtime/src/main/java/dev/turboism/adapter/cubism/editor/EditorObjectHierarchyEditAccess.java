@@ -8,6 +8,8 @@ import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
 import dev.turboism.adapter.cubism.editor.transaction.EditorUndoContribution;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.selector.EditorArtPathAuthoringSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorArtPathSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorHistoryReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorObjectHierarchyEditSelectorContract;
 import dev.turboism.sdk.cubism.history.HistoryAction;
@@ -17,6 +19,8 @@ import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryOrigin;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
 import dev.turboism.sdk.cubism.model.ArtMeshGeometry;
+import dev.turboism.sdk.cubism.model.ArtPathGeometry;
+import dev.turboism.sdk.cubism.model.ArtPathPoint;
 import dev.turboism.sdk.cubism.model.ModelObjectCreateRequest;
 import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.cubism.model.RotationDeformerForm;
@@ -438,6 +442,132 @@ final class EditorObjectHierarchyEditAccess {
                 "ArtMesh creation",
                 parentIsDeformer);
         return new CreatedSource(id, created);
+    }
+
+    CreatedSource createArtPathSource(
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final String requestedName,
+            final Object parentSource,
+            final boolean parentIsDeformer,
+            final int index,
+            final ArtPathGeometry geometry) {
+        if (!EditorHostThread.isCurrent()) {
+            return EditorHostThread.dispatch(
+                    "Cubism hierarchy edit",
+                    () -> createArtPathSource(
+                            identity,
+                            modelSource,
+                            model,
+                            requestedName,
+                            parentSource,
+                            parentIsDeformer,
+                            index,
+                            geometry));
+        }
+        final String name = requireName(requestedName);
+        final ArtPathGeometry checkedGeometry = Objects.requireNonNull(geometry, "geometry");
+        requireArtPathCreateAuthorized();
+        currentGuard.requireCurrent(identity, model);
+        final Object attachmentParent;
+        if (parentSource == null && !parentIsDeformer && EditorReviewedGeneration.admits(resolver)) {
+            attachmentParent = resolver.invoke("cubism.editor-model.model-source.root-part", modelSource);
+            if (!resolver.isInstance("cubism.editor-model.part-source.class", attachmentParent)) {
+                throw unavailable("Editor root Part is unavailable.");
+            }
+        } else {
+            attachmentParent = parentSource;
+        }
+        final Object created = resolver.construct("cubism.editor-model.art-path-source.create", modelSource);
+        if (!resolver.isInstance("cubism.editor-model.art-path-source.class", created)) {
+            throw unavailable("Editor ArtPath source construction is invalid.");
+        }
+        final String id = nextObjectId(modelSource, "ArtPath", name);
+        setObjectId(created, "ArtPath", id);
+        resolver.invoke("cubism.editor-model.parameter-controllable-source.set-local-name", created, name);
+        initializeArtPath(created, checkedGeometry, modelSource);
+        writeCreatedSourceThroughCoordinator(
+                modelSource,
+                created,
+                id,
+                name,
+                attachmentParent,
+                index,
+                "Turboism: Create ArtPath",
+                "cubism.editor-model.complete-pack.update-part-palette",
+                "ArtPath creation",
+                parentIsDeformer,
+                "cubism.art-path.create",
+                "art-path",
+                "cubism.editor-model.model-source.all-art-paths",
+                "Create ArtPath " + name,
+                "ART_PATH",
+                "artPath");
+        return new CreatedSource(id, created);
+    }
+
+    private void initializeArtPath(final Object source, final ArtPathGeometry geometry, final Object modelSource) {
+        if (geometry.brushGuid().isPresent()) {
+            final Object brushGuid = resolver.construct(
+                    "cubism.editor-model.art-path-brush-guid.create",
+                    geometry.brushGuid().orElseThrow());
+            resolver.invoke("cubism.editor-model.art-path-source.set-brush-guid", source, brushGuid);
+        }
+        if (geometry.curveType().isPresent()) {
+            final String requestedCurve = geometry.curveType().orElseThrow().trim();
+            final Object algorithm;
+            try {
+                algorithm = resolver.invokeStatic(
+                        "cubism.editor-model.art-path-line-algorithm.value-of",
+                        requestedCurve.toUpperCase(java.util.Locale.ROOT));
+            } catch (RuntimeException exception) {
+                throw new IllegalArgumentException("Unsupported ArtPath curveType: " + requestedCurve);
+            }
+            resolver.invoke("cubism.editor-model.art-path-source.set-line-algorithm", source, algorithm);
+        }
+        final Object form = resolver.construct(
+                "cubism.editor-model.art-path-form.create",
+                source,
+                null,
+                resolver.invokeStatic("cubism.editor-model.coord-type.canvas"));
+        final Object drawableGuid = resolver.invoke("cubism.editor-model.art-mesh-source.guid", source);
+        final Object nativePoints = resolver.construct("cubism.editor-model.c-array-list.create");
+        for (ArtPathPoint point : geometry.controlPoints()) {
+            final Object nativePoint = resolver.construct("cubism.editor-model.art-path-point.create", drawableGuid);
+            final Object curvePos = resolver.invoke("cubism.editor-model.art-path-point.curve-position", nativePoint);
+            final Object vec = resolver.construct(
+                    "cubism.editor-model.vector.create",
+                    Float.valueOf(point.position().x()),
+                    Float.valueOf(point.position().y()));
+            resolver.invoke("cubism.editor-model.spline-curve-point.set-point", curvePos, vec);
+            resolver.invoke("cubism.editor-model.art-path-point.set-width", nativePoint, Float.valueOf(point.width()));
+            resolver.invoke(
+                    "cubism.editor-model.art-path-point.set-opacity", nativePoint, Float.valueOf(point.opacity()));
+            final Object color = resolver.invoke("cubism.editor-model.art-path-point.color", nativePoint);
+            resolver.invoke(
+                    "cubism.editor-model.float-color.set-red",
+                    color,
+                    Float.valueOf(point.color().red()));
+            resolver.invoke(
+                    "cubism.editor-model.float-color.set-green",
+                    color,
+                    Float.valueOf(point.color().green()));
+            resolver.invoke(
+                    "cubism.editor-model.float-color.set-blue",
+                    color,
+                    Float.valueOf(point.color().blue()));
+            resolver.invoke(
+                    "cubism.editor-model.float-color.set-alpha",
+                    color,
+                    Float.valueOf(point.color().alpha()));
+            resolver.invoke(
+                    "cubism.editor-model.art-path-point.set-corner", nativePoint, Boolean.valueOf(point.corner()));
+            resolver.invoke("cubism.editor-model.c-array-list.add", nativePoints, nativePoint);
+        }
+        resolver.invoke("cubism.editor-model.art-path-form.set-positions", form, nativePoints);
+        resolver.invoke("cubism.editor-model.art-path-source.set-closed", source, Boolean.valueOf(geometry.closed()));
+        initializeKeyformSource(source, form, modelSource, "cubism.editor-model.art-path-source.keyforms");
     }
 
     void selectArtMeshSources(final String identity, final Object model, final List<Object> sources) {
@@ -1812,6 +1942,11 @@ final class EditorObjectHierarchyEditAccess {
             requireArtMeshCreateAuthorized();
             return;
         }
+        if (checked instanceof ModelObjectCreateRequest.ArtPath artPath) {
+            Objects.requireNonNull(artPath.geometry(), "geometry");
+            requireArtPathCreateAuthorized();
+            return;
+        }
         if (checked instanceof ModelObjectCreateRequest.Glue glue) {
             Objects.requireNonNull(glue.drawableA(), "drawableA");
             Objects.requireNonNull(glue.drawableB(), "drawableB");
@@ -1850,6 +1985,21 @@ final class EditorObjectHierarchyEditAccess {
         }
     }
 
+    private void requireArtPathCreateAuthorized() {
+        if (!editAuthorized()
+                || !resolver.authorizesFeature(
+                        EditorArtPathSelectorContract.ADAPTER_SLICE_ID,
+                        EditorArtPathSelectorContract.CAPABILITY_ID,
+                        EditorArtPathSelectorContract.REQUIRED_ALIASES)
+                || !resolver.authorizesFeature(
+                        EditorArtPathAuthoringSelectorContract.ADAPTER_SLICE_ID,
+                        EditorArtPathAuthoringSelectorContract.CAPABILITY_ID,
+                        EditorArtPathAuthoringSelectorContract.REQUIRED_ALIASES)) {
+            throw new UnsupportedOperationException(
+                    "Editor ArtPath creation requires exact verified Cubism 5.1+ host evidence.");
+        }
+    }
+
     private void requireGlueCreateAuthorized() {
         if (!glueCreateAuthorized()) {
             throw new UnsupportedOperationException(
@@ -1885,7 +2035,7 @@ final class EditorObjectHierarchyEditAccess {
                 idAlias = "cubism.editor-model.part-id.create";
                 setterAlias = "cubism.editor-model.part-source.set-id";
             }
-            case "ArtMesh" -> {
+            case "ArtMesh", "ArtPath" -> {
                 idAlias = "cubism.editor-model.drawable-id.create";
                 setterAlias = "cubism.editor-model.drawable-source.set-id";
             }

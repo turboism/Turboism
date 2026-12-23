@@ -68,23 +68,37 @@ class CompleteCubismModelReadApiContractTest {
         assertMethods(
                 CubismRenderedPixels.class, "argb", "argbAt", "equals", "hashCode", "height", "toString", "width");
         assertMethods(Canvas.class, "heightPixels", "originXPixels", "originYPixels", "pixelsPerUnit", "widthPixels");
-        assertMethods(ArtPaths.class, "all", "find", "providerVersion", "remove");
+        assertMethods(ArtPaths.class, "all", "create", "find", "providerVersion", "remove");
         assertMethods(
                 ArtPath.class,
                 "brushGuid",
+                "clippingMaskIds",
+                "closed",
                 "controlPointCount",
+                "controlPoints",
                 "curveType",
                 "drawOrder",
+                "getCombinedParameterBindings",
+                "getMorphParameterBindings",
+                "getNormalParameterBindings",
                 "getOpacity",
+                "getParameterBindings",
                 "id",
                 "index",
+                "invertClippingMask",
                 "locked",
                 "lockedInHierarchy",
                 "name",
                 "parentDeformerId",
                 "parentPartId",
+                "setBrushGuid",
+                "setClippingMaskIds",
+                "setClosed",
+                "setControlPoints",
+                "setCurveType",
                 "setDrawOrder",
                 "setId",
+                "setInvertClippingMask",
                 "setLocked",
                 "setName",
                 "setOpacity",
