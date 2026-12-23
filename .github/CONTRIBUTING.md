@@ -171,11 +171,13 @@ explicitly requested. It is not a per-commit step:
 
 For local final acceptance, first integrate the intended remote base and finish
 source changes, then run this gate on that tree. Run CI's workflow/source-coverage
-guard as well; it checks that tests are reachable from the declared commands.
-On Linux, visible-AWT tests need a display:
+guard and workflow pinning audit as well; they check that tests are reachable from
+the declared commands and that `.github/workflows/` pins explicit OS runners and
+Node 24 commit SHAs. On Linux, visible-AWT tests need a display:
 
 ```sh
 python3 scripts/test/test_ci_coverage.py
+python3 scripts/check-workflows.py
 xvfb-run -a -s '-screen 0 1920x1080x24' \
   ./gradlew --no-daemon checkCompletedCommit --console=plain
 ```
