@@ -291,21 +291,39 @@ final class EditorArtMeshMorphFixture implements EditorAuthoringTransactionCoord
         add.accept(method(M + "drawable-form.draw-order", NativeForm.class, "order"));
         add.accept(method(M + "drawable-form.set-draw-order", NativeForm.class, "setOrder", int.class));
         add.accept(method(M + "drawable-form.opacity", NativeForm.class, "opacity"));
+        add.accept(method(M + "drawable-form.set-opacity", NativeForm.class, "setOpacity", float.class));
         add.accept(method(M + "drawable-form.multiply-color", NativeForm.class, "multiply"));
         add.accept(method(M + "drawable-form.screen-color", NativeForm.class, "screen"));
         add.accept(method(M + "drawable-form.coord-type", NativeForm.class, "coordinate"));
         add.accept(method(M + "coord-type.label", CoordType.class, "label"));
         add.accept(method(M + "form.name", NativeForm.class, "name"));
         add.accept(method(M + "form.notes", NativeForm.class, "notes"));
-        for (String name : List.of("red", "green", "blue", "alpha"))
+        for (String name : List.of("red", "green", "blue", "alpha")) {
             add.accept(method(M + "float-color." + name, Color.class, name));
+            String setter = "set" + Character.toUpperCase(name.charAt(0)) + name.substring(1);
+            add.accept(method(M + "float-color.set-" + name, Color.class, setter, float.class));
+        }
         add.accept(method(M + "morph-target-set.morph-targets", TargetSet.class, "targets"));
         add.accept(method(M + "morph-target-set.owner", TargetSet.class, "owner"));
         add.accept(method(M + "morph-target-set.constraints", TargetSet.class, "constraints"));
+        add.accept(method(M + "morph-target-set.remove", TargetSet.class, "remove", Target.class));
         add.accept(method(M + "morph-constraints.entries", Constraints.class, "entries"));
         add.accept(
                 method(M + "morph-target-set.can-add-key", TargetSet.class, "canAdd", Definition.class, float.class));
         add.accept(method(M + "morph-target-set.create-undo", TargetSet.class, "snapshot", String.class));
+        add.accept(StaticSelector.field(
+                M + "morph-target-utils.instance",
+                name(MorphTargetUtils.class),
+                "INSTANCE",
+                "L" + name(MorphTargetUtils.class) + ";",
+                StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC));
+        add.accept(method(
+                M + "morph-target.change-parameter",
+                MorphTargetUtils.class,
+                "changeParameter",
+                Target.class,
+                Guid.class,
+                Float.class));
         add.accept(method(M + "morph-target.parameter-guid", Target.class, "parameterGuid"));
         add.accept(method(M + "morph-target.keyform-guid", Target.class, "formGuid"));
         add.accept(method(M + "morph-target.key-value", Target.class, "value"));
@@ -544,7 +562,95 @@ final class EditorArtMeshMorphFixture implements EditorAuthoringTransactionCoord
 
     public record Guid(String value) {}
 
-    public record Color(float red, float green, float blue, float alpha) {}
+    public static final class Color {
+        private float red, green, blue, alpha;
+
+        public Color(final float red, final float green, final float blue, final float alpha) {
+            this.red = red;
+            this.green = green;
+            this.blue = blue;
+            this.alpha = alpha;
+        }
+
+        public float red() {
+            return red;
+        }
+
+        public float green() {
+            return green;
+        }
+
+        public float blue() {
+            return blue;
+        }
+
+        public float alpha() {
+            return alpha;
+        }
+
+        public void setRed(final float value) {
+            edt();
+            red = value;
+            final var f = CURRENT.get();
+            if (f != null) {
+                f.mutations++;
+                f.afterMutation.run();
+            }
+        }
+
+        public void setGreen(final float value) {
+            edt();
+            green = value;
+            final var f = CURRENT.get();
+            if (f != null) {
+                f.mutations++;
+                f.afterMutation.run();
+            }
+        }
+
+        public void setBlue(final float value) {
+            edt();
+            blue = value;
+            final var f = CURRENT.get();
+            if (f != null) {
+                f.mutations++;
+                f.afterMutation.run();
+            }
+        }
+
+        public void setAlpha(final float value) {
+            edt();
+            alpha = value;
+            final var f = CURRENT.get();
+            if (f != null) {
+                f.mutations++;
+                f.afterMutation.run();
+            }
+        }
+
+        Color copy() {
+            return new Color(red, green, blue, alpha);
+        }
+
+        @Override
+        public boolean equals(final Object o) {
+            return o instanceof Color c
+                    && Float.compare(red, c.red) == 0
+                    && Float.compare(green, c.green) == 0
+                    && Float.compare(blue, c.blue) == 0
+                    && Float.compare(alpha, c.alpha) == 0;
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(red, green, blue, alpha);
+        }
+
+        @Override
+        public String toString() {
+            return "Color[" + red + "," + green + "," + blue + "," + alpha + "]";
+        }
+    }
 
     public record CoordType(String label) {}
 
@@ -670,8 +776,8 @@ final class EditorArtMeshMorphFixture implements EditorAuthoringTransactionCoord
             f.scale = scale;
             f.reflectX = reflectX;
             f.reflectY = reflectY;
-            f.multiply = multiply;
-            f.screen = screen;
+            f.multiply = multiply.copy();
+            f.screen = screen.copy();
             f.name = name;
             f.notes = notes;
             f.coordinate = coordinate;
@@ -688,8 +794,8 @@ final class EditorArtMeshMorphFixture implements EditorAuthoringTransactionCoord
             scale = f.scale;
             reflectX = f.reflectX;
             reflectY = f.reflectY;
-            multiply = f.multiply;
-            screen = f.screen;
+            multiply = f.multiply.copy();
+            screen = f.screen.copy();
             name = f.name;
             notes = f.notes;
             coordinate = f.coordinate;
@@ -834,9 +940,79 @@ final class EditorArtMeshMorphFixture implements EditorAuthoringTransactionCoord
         }
     }
 
-    public record Target(Source owner, Guid parameterGuid, Guid formGuid, Float value) {
+    public static final class Target {
+        final Source owner;
+        Guid parameterGuid;
+        final Guid formGuid;
+        Float value;
+
+        public Target(final Source owner, final Guid parameterGuid, final Guid formGuid, final Float value) {
+            this.owner = owner;
+            this.parameterGuid = parameterGuid;
+            this.formGuid = formGuid;
+            this.value = value;
+        }
+
+        public Source owner() {
+            return owner;
+        }
+
+        public Guid parameterGuid() {
+            return parameterGuid;
+        }
+
+        public Guid formGuid() {
+            return formGuid;
+        }
+
+        public Float value() {
+            return value;
+        }
+
         Target copy() {
             return new Target(owner, parameterGuid, formGuid, value);
+        }
+
+        @Override
+        public boolean equals(final Object o) {
+            return o instanceof Target t
+                    && owner == t.owner
+                    && java.util.Objects.equals(parameterGuid, t.parameterGuid)
+                    && java.util.Objects.equals(formGuid, t.formGuid)
+                    && java.util.Objects.equals(value, t.value);
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(owner, parameterGuid, formGuid, value);
+        }
+    }
+
+    public static final class MorphTargetUtils {
+        public static final MorphTargetUtils INSTANCE = new MorphTargetUtils();
+
+        public Undo changeParameter(final Target target, final Guid newParamGuid, final Float newKey) {
+            edt();
+            final var f = CURRENT.get();
+            f.mutations++;
+            final Guid oldParamGuid = target.parameterGuid;
+            final Float oldKey = target.value;
+            target.parameterGuid = newParamGuid;
+            target.value = newKey;
+            f.afterMutation.run();
+            return new Undo() {
+                @Override
+                public void undo() {
+                    target.parameterGuid = oldParamGuid;
+                    target.value = oldKey;
+                }
+
+                @Override
+                public void redo() {
+                    target.parameterGuid = newParamGuid;
+                    target.value = newKey;
+                }
+            };
         }
     }
 
@@ -876,6 +1052,14 @@ final class EditorArtMeshMorphFixture implements EditorAuthoringTransactionCoord
                     && targets.stream()
                             .noneMatch(t ->
                                     t.parameterGuid().equals(p.guid()) && Math.abs(t.value() - value) <= p.epsilon);
+        }
+
+        public void remove(final Target target) {
+            edt();
+            targets.remove(target);
+            final var f = CURRENT.get();
+            f.mutations++;
+            f.afterMutation.run();
         }
 
         public Undo snapshot(final String label) {
