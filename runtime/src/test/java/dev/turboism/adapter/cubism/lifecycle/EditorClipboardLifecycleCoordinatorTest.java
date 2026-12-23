@@ -1,0 +1,162 @@
+package dev.turboism.adapter.cubism.lifecycle;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.turboism.core.event.PluginEventBus;
+import dev.turboism.core.event.RuntimeEventBroker;
+import dev.turboism.permissions.PermissionChecker;
+import dev.turboism.sdk.cubism.command.EditorCommand;
+import dev.turboism.sdk.cubism.command.EditorCommandResult;
+import dev.turboism.sdk.cubism.event.EditorClipboardLifecycleEvent;
+import dev.turboism.testkit.RuntimeTestKit;
+import java.awt.Toolkit;
+import java.awt.event.KeyEvent;
+import java.awt.event.MouseEvent;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
+import javax.swing.JButton;
+import javax.swing.JPanel;
+import javax.swing.JTextField;
+import javax.swing.SwingUtilities;
+import org.junit.jupiter.api.Test;
+
+class EditorClipboardLifecycleCoordinatorTest {
+
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-08-23T00:00:00Z"), ZoneOffset.UTC);
+
+    private static RuntimeEventBroker createBroker(final List<EditorClipboardLifecycleEvent> events) {
+        final var scheduler = RuntimeTestKit.scheduler(CLOCK, 1, 8, new CopyOnWriteArrayList<>());
+        final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+        final PluginEventBus bus =
+                new PluginEventBus(broker, broker.pluginOwner("dev.test.clipboard"), PermissionChecker.allowAll());
+        bus.subscribe(EditorClipboardLifecycleEvent.Before.class, events::add);
+        bus.subscribe(EditorClipboardLifecycleEvent.On.class, events::add);
+        bus.subscribe(EditorClipboardLifecycleEvent.After.class, events::add);
+        return broker;
+    }
+
+    private static EditorCommandResult executed(final EditorCommand command) {
+        return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, command.name());
+    }
+
+    @Test
+    void disconnectedOrUnsupportedCommandsFailClosedWithoutEmittingEvents() throws Exception {
+        final List<EditorClipboardLifecycleEvent> events = new CopyOnWriteArrayList<>();
+        final RuntimeEventBroker broker = createBroker(events);
+
+        try (var coordinator = new EditorClipboardLifecycleCoordinator()) {
+            coordinator.attachEventBroker(broker);
+
+            // Disconnected: programmatic and UI triggers emit nothing.
+            coordinator.observeCommand(EditorCommand.COPY, () -> executed(EditorCommand.COPY));
+            coordinator.handleKeyEvent(shortcutKey(KeyEvent.VK_C), new JPanel());
+            coordinator.handleAwtEvent(buttonRelease("CMD_PASTE"));
+            flushEdt();
+            assertTrue(events.isEmpty(), "disconnected coordinator must fail closed");
+
+            // Connected without COPY/CUT/PASTE: still emits nothing.
+            coordinator.connect(Set.of(EditorCommand.UNDO));
+            coordinator.observeCommand(EditorCommand.PASTE, () -> executed(EditorCommand.PASTE));
+            coordinator.handleKeyEvent(shortcutKey(KeyEvent.VK_V), new JPanel());
+            flushEdt();
+            assertTrue(events.isEmpty(), "unsupported clipboard commands must fail closed");
+        }
+    }
+
+    @Test
+    void programmaticCommandEmitsOrderedBeforeOnAfterLifecycle() {
+        final List<EditorClipboardLifecycleEvent> events = new CopyOnWriteArrayList<>();
+        final RuntimeEventBroker broker = createBroker(events);
+
+        try (var coordinator = new EditorClipboardLifecycleCoordinator()) {
+            coordinator.attachEventBroker(broker);
+            coordinator.connect(Set.of(EditorCommand.COPY, EditorCommand.CUT, EditorCommand.PASTE));
+
+            coordinator.observeCommand(EditorCommand.PASTE, () -> executed(EditorCommand.PASTE));
+
+            awaitCount(events, 3);
+            assertEquals(
+                    List.of(
+                            new EditorClipboardLifecycleEvent.Before(EditorClipboardLifecycleEvent.Operation.PASTE),
+                            new EditorClipboardLifecycleEvent.On(EditorClipboardLifecycleEvent.Operation.PASTE),
+                            new EditorClipboardLifecycleEvent.After(
+                                    EditorClipboardLifecycleEvent.Operation.PASTE, true)),
+                    List.copyOf(events));
+        }
+    }
+
+    @Test
+    void textFieldFocusSuppressesKeyboardClipboardEventsWhileNormalFocusAndButtonsEmit() throws Exception {
+        final List<EditorClipboardLifecycleEvent> events = new CopyOnWriteArrayList<>();
+        final RuntimeEventBroker broker = createBroker(events);
+
+        try (var coordinator = new EditorClipboardLifecycleCoordinator()) {
+            coordinator.attachEventBroker(broker);
+            coordinator.connect(Set.of(EditorCommand.COPY, EditorCommand.CUT, EditorCommand.PASTE));
+
+            // Text field focus must be filtered out.
+            coordinator.handleKeyEvent(shortcutKey(KeyEvent.VK_C), new JTextField());
+            coordinator.handleKeyEvent(shortcutKey(KeyEvent.VK_V), new JTextField());
+            flushEdt();
+            assertTrue(events.isEmpty(), "text-field focus must not emit clipboard lifecycle events");
+
+            // Non-text focus emits Before -> On -> After for COPY.
+            coordinator.handleKeyEvent(shortcutKey(KeyEvent.VK_C), new JPanel());
+            flushEdt();
+            awaitCount(events, 3);
+            assertEquals(
+                    List.of(
+                            new EditorClipboardLifecycleEvent.Before(EditorClipboardLifecycleEvent.Operation.COPY),
+                            new EditorClipboardLifecycleEvent.On(EditorClipboardLifecycleEvent.Operation.COPY),
+                            new EditorClipboardLifecycleEvent.After(
+                                    EditorClipboardLifecycleEvent.Operation.COPY, true)),
+                    List.copyOf(events));
+
+            events.clear();
+            // Toolbar/menu button release emits Before -> On -> After for PASTE.
+            coordinator.handleAwtEvent(buttonRelease("CMD_PASTE"));
+            flushEdt();
+            awaitCount(events, 3);
+            assertEquals(
+                    List.of(
+                            new EditorClipboardLifecycleEvent.Before(EditorClipboardLifecycleEvent.Operation.PASTE),
+                            new EditorClipboardLifecycleEvent.On(EditorClipboardLifecycleEvent.Operation.PASTE),
+                            new EditorClipboardLifecycleEvent.After(
+                                    EditorClipboardLifecycleEvent.Operation.PASTE, true)),
+                    List.copyOf(events));
+        }
+    }
+
+    private static KeyEvent shortcutKey(final int keyCode) {
+        final int shortcutMask = Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx();
+        return new KeyEvent(new JPanel(), KeyEvent.KEY_PRESSED, System.currentTimeMillis(), shortcutMask, keyCode, ' ');
+    }
+
+    private static MouseEvent buttonRelease(final String command) {
+        final JButton button = new JButton();
+        button.setActionCommand(command);
+        return new MouseEvent(button, MouseEvent.MOUSE_RELEASED, System.currentTimeMillis(), 0, 1, 1, 1, false);
+    }
+
+    private static void flushEdt() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {});
+    }
+
+    private static void awaitCount(final List<?> list, final int expected) {
+        final long deadline = System.nanoTime() + Duration.ofSeconds(2).toNanos();
+        while (System.nanoTime() < deadline && list.size() < expected) {
+            try {
+                Thread.sleep(10);
+            } catch (final InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+        }
+    }
+}

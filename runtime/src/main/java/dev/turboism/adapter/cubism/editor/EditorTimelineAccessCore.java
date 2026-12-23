@@ -112,6 +112,57 @@ final class EditorTimelineAccessCore {
         throw unavailable("Editor animation scene document is stale.");
     }
 
+    /** Resolves an active scene document for document-level animation edits (current doc or first open doc). */
+    Object anySceneDocument(final Object fileContent) {
+        requireInstance(
+                "cubism.editor-model.animation-file-content.class",
+                fileContent,
+                "Editor animation file content is invalid.");
+        final Object currentDoc =
+                resolver.invoke("cubism.editor-model.animation-file-content.current-scene-doc", fileContent);
+        if (currentDoc != null && resolver.isInstance("cubism.editor-model.scene-document.class", currentDoc)) {
+            return currentDoc;
+        }
+        for (Object candidate : list(
+                resolver.invoke("cubism.editor-model.animation-file-content.scene-docs", fileContent),
+                "Editor animation scene documents")) {
+            if (resolver.isInstance("cubism.editor-model.scene-document.class", candidate)) {
+                return candidate;
+            }
+        }
+        throw unavailable("Editor animation file has no open scene document.");
+    }
+
+    /**
+     * Runs {@code mutation} inside one native {@code ACEditMode} undo step backed by {@code LambdaUndo}.
+     */
+    void writeWithLambdaUndo(
+            final Object sceneDocument,
+            final Object targetData,
+            final String label,
+            final Runnable undoAction,
+            final Runnable redoAction,
+            final Runnable mutation) {
+        write(
+                sceneDocument,
+                label,
+                () -> {
+                    final Object undoFn = resolver.createFunctionalConstructorArgumentProxy(
+                            "cubism.editor-model.lambda-undo.create", 2, ignored -> {
+                                undoAction.run();
+                                return null;
+                            });
+                    final Object redoFn = resolver.createFunctionalConstructorArgumentProxy(
+                            "cubism.editor-model.lambda-undo.create", 3, ignored -> {
+                                redoAction.run();
+                                return null;
+                            });
+                    return resolver.construct(
+                            "cubism.editor-model.lambda-undo.create", label, targetData, undoFn, redoFn, null);
+                },
+                mutation);
+    }
+
     /**
      * Runs {@code mutation} inside the scene handler's basic-data Undo envelope: the entry is the
      * handler's {@code SceneSourceBasicData_forUndo} DTO — the shape Cubism itself uses for scene

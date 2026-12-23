@@ -75,13 +75,19 @@ class EditorWritePostconditionAllowlistTest {
             "EditorNativeControlAppearanceAccess#cubism.model.set-native-label-color",
             "EditorPartOpacityAccess#cubism.part.set-opacity",
             "EditorTextureAtlasAppendAccess#cubism.texture.write",
+            "NativeAutoYureBridge#cubism.model.auto-yure.apply",
+            "NativeAutoYureBridge#cubism.model.auto-yure.remove",
             "NativeBlendShapeBridge#cubism.object.blend-shapes",
+            "NativeModelTemplateBridge#cubism.template.apply",
             "NativePhysicsBridge#cubism.model.physics.replace",
             "NativePhysicsSimulationEngine#physics.adjustOutputScale",
             "NativePhysicsSimulationEngine#physics.cleanInvalidParameters",
             "NativePhysicsSimulationEngine#physics.importJson",
             "NativePhysicsSimulationEngine#physics.resetCalculationFps",
             "NativePhysicsWindowController#cubism.model.physics.replace-cursor-tracking",
+            "NativeSkinningBridge#cubism.skinning.apply",
+            "VerifiedEditorFileCommandOperations#cubism.file.csv-import-model-ids",
+            "VerifiedEditorFileCommandOperations#cubism.file.csv-import-model-ids-parameter",
             "VerifiedTextureAtlasLayoutProviderEngine#cubism.texture-atlas.layout");
 
     /**

@@ -6,6 +6,7 @@ import dev.turboism.sdk.cubism.model.AnimationAttributeKind;
 import dev.turboism.sdk.cubism.model.AnimationBezierHandle;
 import dev.turboism.sdk.cubism.model.AnimationCurveType;
 import dev.turboism.sdk.cubism.model.AnimationKeyframe;
+import dev.turboism.sdk.cubism.model.PartId;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -50,6 +51,12 @@ final class PermissionCheckedAnimationAttribute implements AnimationAttribute {
     public Optional<ParameterId> parameterId() {
         facade.requireModelRead("model.animationAttribute.parameterId");
         return delegate.parameterId();
+    }
+
+    @Override
+    public Optional<PartId> partId() {
+        facade.requireModelRead("model.animationAttribute.partId");
+        return delegate.partId();
     }
 
     @Override

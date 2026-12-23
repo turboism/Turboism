@@ -2,6 +2,10 @@ package dev.turboism.adapter.cubism.editor;
 
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
+import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
+import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
+import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
+import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.sdk.cubism.template.ModelTemplateService;
 import dev.turboism.sdk.json.Json;
@@ -9,7 +13,6 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.OutputStream;
-import java.lang.ref.WeakReference;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
@@ -19,27 +22,29 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import javax.swing.SwingUtilities;
 
 /**
- * Bridges {@link ModelTemplateService} to Cubism's native Model Template library and
- * non-interactive template application engine.
+ * Session-bound bridge implementing {@link ModelTemplateService} over Cubism's native Model
+ * Template library and non-interactive template application engine, routing mutating merges
+ * through {@link EditorAuthoringWriter}.
  */
-public final class NativeModelTemplateBridge {
+public final class NativeModelTemplateBridge implements ModelTemplateService {
 
     private static final String APP = "com.live2d.cubism.CEAppCtrl";
 
     private static final String MAIN_MODE = "com.live2d.cubism.doc.modeling.CModelingEditMode_Main";
     private static final String MODEL_VIEW = "com.live2d.cubism.view.context.CEViewContext_ModelingView";
-    private static final String FUNCTION1 = "kotlin.jvm.functions.Function1";
     private static final String COMPANION = "Companion";
     private static final String INSTANCE_GETTER = hostSymbol("instanceGetter");
     private static final String CURRENT_VIEW = "getCurrentViewContext";
@@ -61,17 +66,6 @@ public final class NativeModelTemplateBridge {
     private static final String RENDERED_IMAGE_DEFAULT = "getRenderedImage$default";
     private static final String WRITE_PNG = "writeImageAsPng";
     private static final String IS_EDITING = "isEditing";
-    private static final String BEGIN_EDIT = "beginEdit";
-    private static final String END_EDIT = "endEdit";
-    private static final String UNDO = "undo";
-    private static final String SETUP = "setup";
-    private static final String VERIFY_DEFAULT = "verify$default";
-    private static final String REFRESH_INSTANCES = "updateModelInstances";
-    private static final String PART_PALETTE = "updatePartPalette";
-    private static final String DEFORMER_PALETTE = "updateDeformerPalette";
-    private static final String UPDATE_PARAMETER = "updateParameter";
-    private static final String UPDATE_INSPECTOR = "updateInspector";
-    private static final String REPAINT_CANVAS = "repaintCanvas";
 
     private static final String LOCAL_PREFIX = "local:";
     private static final String OFFICIAL_PREFIX = "official:";
@@ -79,13 +73,25 @@ public final class NativeModelTemplateBridge {
     private static final String JSON_SUFFIX = ".json";
     private static final String THUMBNAIL_FILE = "thumbnail.png";
     private static final String TEMPLATE_MODEL_LABEL = "template model";
+    private static final String OPERATION_ID = "cubism.template.apply";
+    private static final String REFUSAL_LABEL = "ModelTemplate.apply";
+    private static final String CREATE_REFUSAL_LABEL = "ModelTemplate.create";
     private static final String UNDO_LABEL = "Turboism Apply Template";
     private static final String TEMP_IMPORT_PREFIX = "turboism-template-import-";
     private static final int MAX_NAME_LENGTH = 120;
     private static final int MAX_IMPORT_BYTES = 128 * 1024 * 1024;
     private static final int RENDER_DEFAULT_MASK = 31;
-    private static final int VERIFY_DEFAULT_MASK = 2;
     private static final Pattern INVALID_NAME_CHARS = Pattern.compile("[\\\\/:*?\"<>|\\p{Cntrl}]");
+
+    private static final Set<EditorRefreshRequirement> TEMPLATE_APPLY_REFRESH = Set.of(
+            EditorRefreshRequirement.MODEL_SETUP_AND_VERIFY,
+            EditorRefreshRequirement.MODEL_INSTANCES,
+            EditorRefreshRequirement.PART_PALETTE,
+            EditorRefreshRequirement.DEFORMER_PALETTE,
+            EditorRefreshRequirement.PARAMETER_STRUCTURE,
+            EditorRefreshRequirement.INSPECTOR,
+            EditorRefreshRequirement.CANVAS,
+            EditorRefreshRequirement.MARK_DIRTY);
 
     private static final String KEY_FORMAT_VERSION = "FormatVersion";
     private static final String KEY_MODEL_VERSION = "ModelVersion";
@@ -108,24 +114,33 @@ public final class NativeModelTemplateBridge {
     private static final String INVALID_MAPPING = "Template ArtMesh mapping references an unknown ArtMesh ID";
     private static final String HOST_FAILURE = "Native Model Template invocation failed";
 
-    private static volatile WeakReference<ClassLoader> hostLoader = new WeakReference<>(null);
+    private final ClassLoader hostLoader;
+    private final EditorAuthoringWriter authoringWriter;
+    private final EditorAuthoringTransactionCoordinator authoringCoordinator;
 
-    private NativeModelTemplateBridge() {}
-
-    /** Connects the verified host class loader so native template classes can be resolved. */
-    public static void connect(final ClassLoader loader) {
-        hostLoader = new WeakReference<>(Objects.requireNonNull(loader));
+    /**
+     * Creates a session-bound Model Template bridge backed by the verified host classloader and
+     * the session's authoring writer and transaction coordinator.
+     *
+     * @param hostLoader verified host classloader
+     * @param authoringWriter session authoring writer
+     * @param authoringCoordinator session authoring transaction coordinator
+     */
+    public NativeModelTemplateBridge(
+            final ClassLoader hostLoader,
+            final EditorAuthoringWriter authoringWriter,
+            final EditorAuthoringTransactionCoordinator authoringCoordinator) {
+        this.hostLoader = Objects.requireNonNull(hostLoader, "hostLoader");
+        this.authoringWriter = Objects.requireNonNull(authoringWriter, "authoringWriter");
+        this.authoringCoordinator = Objects.requireNonNull(authoringCoordinator, "authoringCoordinator");
     }
 
     /** Lists local and official templates from Cubism's managed template directories. */
-    public static ModelTemplateService.TemplateCatalog list() {
-        final ClassLoader loader = hostLoader.get();
-        if (loader == null) {
-            return ModelTemplateService.unavailable().list();
-        }
+    @Override
+    public ModelTemplateService.TemplateCatalog list() {
         try {
             final NativeModelTemplateResolver.ResolvedDirectories dirs =
-                    NativeModelTemplateResolver.resolveDirectories(loader);
+                    NativeModelTemplateResolver.resolveDirectories(this.hostLoader);
             final Path localRoot = toPath(invoke(dirs.localDirMethod(), dirs.singleton()));
             final Path officialRoot = dirs.officialDirMethod() == null
                     ? null
@@ -137,10 +152,12 @@ public final class NativeModelTemplateBridge {
     }
 
     /** Exports the active modeling document into Cubism's local template library without dialogs. */
-    public static ModelTemplateService.TemplateEntry create(final ModelTemplateService.CreateRequest request) {
+    @Override
+    public ModelTemplateService.TemplateEntry create(final ModelTemplateService.CreateRequest request) {
         requireUi();
         Objects.requireNonNull(request, "request");
         final String safeName = validateTemplateName(request.name());
+        authoringCoordinator.requireNoAmbientTransaction(CREATE_REFUSAL_LABEL);
         try {
             final HostContext ctx = hostContext();
             if (Boolean.TRUE.equals(call(ctx.mode(), IS_EDITING))) {
@@ -187,7 +204,8 @@ public final class NativeModelTemplateBridge {
     }
 
     /** Validates and imports a {@code .cmo3} payload into Cubism's local template library. */
-    public static ModelTemplateService.TemplateEntry importTemplate(final ModelTemplateService.ImportRequest request) {
+    @Override
+    public ModelTemplateService.TemplateEntry importTemplate(final ModelTemplateService.ImportRequest request) {
         requireUi();
         Objects.requireNonNull(request, "request");
         final String safeName = validateTemplateName(request.name());
@@ -195,13 +213,10 @@ public final class NativeModelTemplateBridge {
         if (cmo3Bytes.length == 0 || cmo3Bytes.length > MAX_IMPORT_BYTES) {
             throw new IllegalArgumentException(INVALID_CMO3);
         }
-        final ClassLoader loader = hostLoader.get();
-        if (loader == null) {
-            throw new UnsupportedOperationException(UNAVAILABLE);
-        }
         Path tempFile = null;
         try {
-            final NativeModelTemplateResolver.ResolvedTemplateApi api = NativeModelTemplateResolver.resolve(loader);
+            final NativeModelTemplateResolver.ResolvedTemplateApi api =
+                    NativeModelTemplateResolver.resolve(this.hostLoader);
             tempFile = Files.createTempFile(TEMP_IMPORT_PREFIX, CMO3_SUFFIX);
             Files.write(tempFile, cmo3Bytes);
             final Object loadedTemplate =
@@ -261,7 +276,8 @@ public final class NativeModelTemplateBridge {
     }
 
     /** Deletes a local template directory; rejects official templates and unsafe identifiers. */
-    public static boolean delete(final String templateId) {
+    @Override
+    public boolean delete(final String templateId) {
         if (templateId == null || templateId.isBlank()) {
             throw new IllegalArgumentException(INVALID_NAME);
         }
@@ -271,13 +287,9 @@ public final class NativeModelTemplateBridge {
         final String rawName =
                 templateId.startsWith(LOCAL_PREFIX) ? templateId.substring(LOCAL_PREFIX.length()) : templateId;
         final String safeName = validateTemplateName(rawName);
-        final ClassLoader loader = hostLoader.get();
-        if (loader == null) {
-            throw new UnsupportedOperationException(UNAVAILABLE);
-        }
         try {
             final NativeModelTemplateResolver.ResolvedDirectories dirs =
-                    NativeModelTemplateResolver.resolveDirectories(loader);
+                    NativeModelTemplateResolver.resolveDirectories(this.hostLoader);
             final Path localRoot = toPath(invoke(dirs.localDirMethod(), dirs.singleton()));
             if (localRoot == null || !Files.isDirectory(localRoot)) {
                 return false;
@@ -291,7 +303,8 @@ public final class NativeModelTemplateBridge {
     }
 
     /** Loads a template and computes native ArtMesh auto-pairings without mutating the active model. */
-    public static ModelTemplateService.TemplatePreview preview(final ModelTemplateService.PreviewRequest request) {
+    @Override
+    public ModelTemplateService.TemplatePreview preview(final ModelTemplateService.PreviewRequest request) {
         requireUi();
         Objects.requireNonNull(request, "request");
         try {
@@ -314,76 +327,177 @@ public final class NativeModelTemplateBridge {
         }
     }
 
-    /** Applies a model template to the active modeling document inside one standalone Undo group. */
-    public static ModelTemplateService.ApplyResult apply(final ModelTemplateService.ApplyRequest request) {
+    /** Applies a model template to the active modeling document through the session authoring writer. */
+    @Override
+    public ModelTemplateService.ApplyResult apply(final ModelTemplateService.ApplyRequest request) {
         requireUi();
         Objects.requireNonNull(request, "request");
         try {
             final HostContext ctx = hostContext();
-            if (Boolean.TRUE.equals(call(ctx.mode(), IS_EDITING))) {
-                throw new IllegalStateException(BUSY);
-            }
             final ResolvedTemplateFile templateFile =
                     resolveTemplateFile(ctx.api().directories(), request.templateId());
-            ensureModelImageTextureMode(ctx.source());
-            final TemplateSessionHandle session =
-                    openSession(ctx, templateFile.modelFile(), request.targetArtMeshIds());
-            applyExplicitMappings(session, request.artMeshMappings(), request.replaceAutoMappings());
-            final List<ModelTemplateService.ArtMeshMapping> appliedMappings = readMappings(session);
-
-            runApplyEngine(ctx.api(), session.session());
-
-            final Set<String> deformersBefore = new LinkedHashSet<>(ids(list(ctx.source(), ALL_DEFORMERS)));
-            final Set<String> parametersBefore = new LinkedHashSet<>(ids(list(ctx.source(), ALL_PARAMETERS)));
-
-            final Object mergeConfig = NativeModelTemplateResolver.buildMergeConfig(
-                    ctx.api(), request.idMergeMode().name());
-            final List<?> pairedTargetGuids = (List<?>) invoke(ctx.api().pairGetTargets(), session.pairManager());
-            final Method begin = ctx.mode().getClass().getMethod(BEGIN_EDIT, String.class);
-            final Method end = ctx.mode().getClass().getMethod(END_EDIT, boolean.class, type(ctx.loader(), FUNCTION1));
-            final Object undo = invoke(begin, ctx.mode(), UNDO_LABEL);
-            boolean closed = false;
-            try {
-                final Object merged = invoke(
-                        ctx.api().mergeWrapperApply(), session.mergeWrapper(), undo, pairedTargetGuids, mergeConfig);
-                final Object refreshedSource = merged == null ? ctx.source() : merged;
-                invoke(end, ctx.mode(), false, null);
-                closed = true;
-                refreshAfterMerge(ctx, refreshedSource);
-
-                final List<String> deformersAfter = ids(list(refreshedSource, ALL_DEFORMERS));
-                final List<String> parametersAfter = ids(list(refreshedSource, ALL_PARAMETERS));
-                final List<String> addedDeformers = deformersAfter.stream()
-                        .filter(id -> !deformersBefore.contains(id))
-                        .toList();
-                final List<String> addedParameters = parametersAfter.stream()
-                        .filter(id -> !parametersBefore.contains(id))
-                        .toList();
-                return new ModelTemplateService.ApplyResult(
-                        templateFile.canonicalId(),
-                        request.idMergeMode(),
-                        appliedMappings,
-                        addedDeformers,
-                        addedParameters,
-                        deformersAfter.size(),
-                        parametersAfter.size());
-            } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
-                if (!closed) {
-                    try {
-                        call(undo, UNDO);
-                        invoke(end, ctx.mode(), true, null);
-                        refreshAfterMerge(ctx, ctx.source());
-                    } catch (ReflectiveOperationException | RuntimeException | LinkageError recovery) {
-                        failure.addSuppressed(recovery);
-                    }
-                }
-                throw new IllegalStateException(HOST_FAILURE, failure);
-            }
+            return applyResolvedFile(
+                    ctx,
+                    templateFile.canonicalId(),
+                    templateFile.modelFile(),
+                    request.targetArtMeshIds(),
+                    request.artMeshMappings(),
+                    request.replaceAutoMappings(),
+                    request.idMergeMode(),
+                    request.mergeOptions());
         } catch (ReflectiveOperationException | LinkageError failure) {
             throw new UnsupportedOperationException(UNAVAILABLE, failure);
         }
     }
 
+    /**
+     * Applies a user-chosen {@code .cmo3} template file directly to the active modeling document
+     * through the session authoring writer without opening dialogs or replacing the active document.
+     *
+     * @param templateModelFile the {@code .cmo3} template file to merge into the active modeling document
+     * @return the template application result summarizing merged items and mapping counts
+     */
+    public ModelTemplateService.ApplyResult applyFile(final File templateModelFile) {
+        requireUi();
+        Objects.requireNonNull(templateModelFile, "templateModelFile");
+        if (!templateModelFile.isFile()) {
+            throw new IllegalArgumentException(TEMPLATE_NOT_FOUND);
+        }
+        try {
+            final HostContext ctx = hostContext();
+            return applyResolvedFile(
+                    ctx,
+                    templateModelFile.getName(),
+                    templateModelFile,
+                    List.of(),
+                    List.of(),
+                    false,
+                    ModelTemplateService.IdMergeMode.OVERWRITE,
+                    ModelTemplateService.MergeOptions.defaults());
+        } catch (ReflectiveOperationException | LinkageError failure) {
+            throw new UnsupportedOperationException(UNAVAILABLE, failure);
+        }
+    }
+
+    private ModelTemplateService.ApplyResult applyResolvedFile(
+            final HostContext ctx,
+            final String canonicalId,
+            final File modelFile,
+            final List<String> targetArtMeshIds,
+            final List<ModelTemplateService.ArtMeshMapping> artMeshMappings,
+            final boolean replaceAutoMappings,
+            final ModelTemplateService.IdMergeMode idMergeMode,
+            final ModelTemplateService.MergeOptions mergeOptions)
+            throws ReflectiveOperationException {
+        if (!authoringCoordinator.ambientScopeActive() && Boolean.TRUE.equals(call(ctx.mode(), IS_EDITING))) {
+            throw new IllegalStateException(BUSY);
+        }
+        ensureModelImageTextureMode(ctx.source());
+        final TemplateSessionHandle session = openSession(ctx, modelFile, targetArtMeshIds);
+        applyExplicitMappings(session, artMeshMappings, replaceAutoMappings);
+        final List<ModelTemplateService.ArtMeshMapping> appliedMappings = readMappings(session);
+
+        runApplyEngine(ctx.api(), session.session());
+
+        final Set<String> deformersBefore = new LinkedHashSet<>(ids(list(ctx.source(), ALL_DEFORMERS)));
+        final Set<String> parametersBefore = new LinkedHashSet<>(ids(list(ctx.source(), ALL_PARAMETERS)));
+
+        final Object mergeConfig =
+                NativeModelTemplateResolver.buildMergeConfig(ctx.api(), idMergeMode.name(), mergeOptions);
+        final List<?> pairedTargetGuids = (List<?>) invoke(ctx.api().pairGetTargets(), session.pairManager());
+
+        final AtomicReference<Object> editRef = new AtomicReference<>();
+        final AtomicReference<List<String>> deformersAfterRef = new AtomicReference<>();
+        final AtomicReference<List<String>> parametersAfterRef = new AtomicReference<>();
+        final AtomicReference<List<String>> addedDeformersRef = new AtomicReference<>(List.of());
+        final AtomicReference<List<String>> addedParametersRef = new AtomicReference<>(List.of());
+
+        authoringWriter.apply(EditorAuthoringWrite.of(OPERATION_ID, UNDO_LABEL)
+                .subject("template:" + canonicalId)
+                .refusalLabel(REFUSAL_LABEL)
+                .admit((edit, transactionLabel) -> {
+                    if (edit == null) {
+                        throw new IllegalStateException("Editor authoring edit group is unavailable.");
+                    }
+                    editRef.set(edit);
+                })
+                .mutate(() -> {
+                    try {
+                        final Object merged = invoke(
+                                ctx.api().mergeWrapperApply(),
+                                session.mergeWrapper(),
+                                editRef.get(),
+                                pairedTargetGuids,
+                                mergeConfig);
+                        final Object refreshedSource = merged == null ? ctx.source() : merged;
+                        final List<String> deformersAfter = ids(list(refreshedSource, ALL_DEFORMERS));
+                        final List<String> parametersAfter = ids(list(refreshedSource, ALL_PARAMETERS));
+                        deformersAfterRef.set(deformersAfter);
+                        parametersAfterRef.set(parametersAfter);
+                        addedDeformersRef.set(deformersAfter.stream()
+                                .filter(id -> !deformersBefore.contains(id))
+                                .toList());
+                        addedParametersRef.set(parametersAfter.stream()
+                                .filter(id -> !parametersBefore.contains(id))
+                                .toList());
+                    } catch (ReflectiveOperationException | LinkageError failure) {
+                        throw new IllegalStateException(HOST_FAILURE, failure);
+                    }
+                })
+                .verifyApplied(() -> postconditionSatisfied(
+                        deformersBefore, parametersBefore, deformersAfterRef.get(), parametersAfterRef.get()))
+                .restored(() -> templateChangesRestored(ctx.source(), addedDeformersRef.get(), addedParametersRef.get())
+                        && authoringCoordinator.ambientGroupUndoApplied())
+                .refresh(TEMPLATE_APPLY_REFRESH)
+                .build());
+
+        final List<String> deformersAfter = deformersAfterRef.get();
+        final List<String> parametersAfter = parametersAfterRef.get();
+        return new ModelTemplateService.ApplyResult(
+                canonicalId,
+                idMergeMode,
+                appliedMappings,
+                addedDeformersRef.get(),
+                addedParametersRef.get(),
+                deformersAfter == null ? 0 : deformersAfter.size(),
+                parametersAfter == null ? 0 : parametersAfter.size());
+    }
+
+    private static boolean postconditionSatisfied(
+            final Set<String> deformersBefore,
+            final Set<String> parametersBefore,
+            final List<String> deformersAfter,
+            final List<String> parametersAfter) {
+        return deformersAfter != null
+                && parametersAfter != null
+                && deformersAfter.size() >= deformersBefore.size()
+                && parametersAfter.size() >= parametersBefore.size();
+    }
+
+    private static boolean templateChangesRestored(
+            final Object source, final List<String> addedDeformers, final List<String> addedParameters) {
+        try {
+            if (addedDeformers != null && !addedDeformers.isEmpty()) {
+                final Set<String> currentDeformers = new HashSet<>(ids(list(source, ALL_DEFORMERS)));
+                for (String deformerId : addedDeformers) {
+                    if (currentDeformers.contains(deformerId)) {
+                        return false;
+                    }
+                }
+            }
+            if (addedParameters != null && !addedParameters.isEmpty()) {
+                final Set<String> currentParameters = new HashSet<>(ids(list(source, ALL_PARAMETERS)));
+                for (String parameterId : addedParameters) {
+                    if (currentParameters.contains(parameterId)) {
+                        return false;
+                    }
+                }
+            }
+            return true;
+        } catch (ReflectiveOperationException | LinkageError failure) {
+            return false;
+        }
+    }
     /** Scans local and official template roots into detached metadata entries. */
     static List<ModelTemplateService.TemplateEntry> scanLibraries(final Path localRoot, final Path officialRoot) {
         final ArrayList<ModelTemplateService.TemplateEntry> entries = new ArrayList<>();
@@ -661,27 +775,6 @@ public final class NativeModelTemplateBridge {
         }
     }
 
-    private static void refreshAfterMerge(final HostContext ctx, final Object source)
-            throws ReflectiveOperationException {
-        final Method setup = ReflectAccess.findMethod(source.getClass(), SETUP);
-        if (setup != null) {
-            invoke(setup, source);
-        }
-        for (Method method : source.getClass().getMethods()) {
-            if (VERIFY_DEFAULT.equals(method.getName()) && method.getParameterCount() == 5) {
-                invoke(method, null, source, true, null, VERIFY_DEFAULT_MASK, null);
-                break;
-            }
-        }
-        call(source, REFRESH_INSTANCES);
-        final Object pack = call(ctx.app(), COMPLETE_PACK);
-        invokeIfPresent(pack, PART_PALETTE, new Class<?>[] {boolean.class}, false);
-        invokeIfPresent(pack, DEFORMER_PALETTE, new Class<?>[] {boolean.class}, false);
-        invokeIfPresent(pack, UPDATE_PARAMETER, new Class<?>[] {boolean.class}, true);
-        invokeIfPresent(pack, UPDATE_INSPECTOR, new Class<?>[] {int.class}, 0);
-        invokeIfPresent(pack, REPAINT_CANVAS, new Class<?>[] {boolean.class}, false);
-    }
-
     private static boolean writeRenderedThumbnail(final Object modelSource, final Path targetPng) {
         try {
             Method renderDefault = null;
@@ -749,11 +842,8 @@ public final class NativeModelTemplateBridge {
         return map;
     }
 
-    private static HostContext hostContext() throws ReflectiveOperationException {
-        final ClassLoader loader = hostLoader.get();
-        if (loader == null) {
-            throw new UnsupportedOperationException(UNAVAILABLE);
-        }
+    private HostContext hostContext() throws ReflectiveOperationException {
+        final ClassLoader loader = this.hostLoader;
         final NativeModelTemplateResolver.ResolvedTemplateApi api = NativeModelTemplateResolver.resolve(loader);
         final Class<?> appType = type(loader, APP);
         final Object companion = appType.getField(COMPANION).get(null);
@@ -803,20 +893,6 @@ public final class NativeModelTemplateBridge {
 
     private static Path toPath(final Object value) {
         return value instanceof File file ? file.toPath() : null;
-    }
-
-    private static void invokeIfPresent(
-            final Object receiver, final String methodName, final Class<?>[] paramTypes, final Object... args)
-            throws ReflectiveOperationException {
-        if (receiver == null) {
-            return;
-        }
-        try {
-            final Method method = receiver.getClass().getMethod(methodName, paramTypes);
-            invoke(method, receiver, args);
-        } catch (NoSuchMethodException ignored) {
-            // Optional UI refresh hooks vary across Cubism minor versions.
-        }
     }
 
     private static Class<?> type(final ClassLoader loader, final String name) throws ClassNotFoundException {

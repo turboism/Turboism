@@ -6,7 +6,9 @@ import dev.turboism.mapping.verification.selector.EditorAnimationTimelineEditSel
 import dev.turboism.mapping.verification.selector.EditorAnimationTimelineReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorArtMeshEvaluationReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorArtMeshMorphSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorArtPathSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorAutoYureReadSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorAutoYureWriteSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorClipMaskReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorDefaultKeyformLockReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorDefaultKeyformLockWriteSelectorContract;
@@ -357,6 +359,7 @@ public final class EditorModelVerificationManifest {
         EditorModelTargetVersionWriteSelectorContract.CAPABILITY_ID,
         EditorPhysicsReadSelectorContract.CAPABILITY_ID,
         EditorAutoYureReadSelectorContract.CAPABILITY_ID,
+        EditorAutoYureWriteSelectorContract.CAPABILITY_ID,
         EditorAnimationReadSelectorContract.CAPABILITY_ID,
         EditorAnimationTimelineReadSelectorContract.CAPABILITY_ID,
         EditorAnimationTimelineEditSelectorContract.WRITE_CAPABILITY_ID,
@@ -380,6 +383,7 @@ public final class EditorModelVerificationManifest {
         "cubism.editor-model.part-inspector.write",
         "cubism.editor-model.deformer-inspector.write",
         "cubism.editor-model.glue-inspector.write",
+        "cubism.editor-model.art-path-inspector.write",
         EditorEditSelectionSelectorContract.GET_SELECTED_OBJECTS_CAPABILITY_ID,
         EditorEditSelectionSelectorContract.ADD_SELECTED_OBJECTS_CAPABILITY_ID,
         EditorEditSelectionSelectorContract.CLEAR_SELECTED_OBJECTS_CAPABILITY_ID,
@@ -523,7 +527,10 @@ public final class EditorModelVerificationManifest {
             EditorDeformerInspectorSelectorContract.REQUIRED_ALIASES,
             EditorPartInspectorSelectorContract.REQUIRED_ALIASES
         ),
-        EditorGlueInspectorSelectorContract.REQUIRED_ALIASES
+        union(
+            EditorGlueInspectorSelectorContract.REQUIRED_ALIASES,
+            EditorArtPathSelectorContract.REQUIRED_ALIASES
+        )
     );
 
     /**
@@ -1002,7 +1009,10 @@ public final class EditorModelVerificationManifest {
             union(
                 union(
                     EditorPhysicsReadSelectorContract.REQUIRED_ALIASES,
-                    EditorAutoYureReadSelectorContract.REQUIRED_ALIASES
+                    union(
+                        EditorAutoYureReadSelectorContract.REQUIRED_ALIASES,
+                        EditorAutoYureWriteSelectorContract.REQUIRED_ALIASES
+                    )
                 ),
                 union(
                     EditorAnimationReadSelectorContract.REQUIRED_ALIASES,
@@ -1265,6 +1275,7 @@ public final class EditorModelVerificationManifest {
             "cubism.editor-model.warp-mirror",
             "cubism.editor-model.write",
             "cubism.mesh-tool.session",
+            "cubism.editor-model.moc-export.display-info",
             "cubism.editor-model.moc-export.read",
             "cubism.texture-atlas.auto-layout-hook",
             "cubism.texture-atlas.data-model-hook",
@@ -1301,7 +1312,9 @@ public final class EditorModelVerificationManifest {
 
     private static Set<String> cubism5_1_00Capabilities() {
         return union(cubism5_0_00Capabilities(), Set.of(
+            "cubism.editor-model.art-path-inspector.write",
             "cubism.editor-model.auto-yure.read",
+            "cubism.editor-model.auto-yure.write",
             "cubism.integration.external-app-settings.edit-toggle"
         ));
     }
@@ -1447,16 +1460,21 @@ public final class EditorModelVerificationManifest {
             "cubism.editor-history.semantic.simple.undo",
             "cubism.editor-history.semantic.warp-form.class",
             "cubism.editor-history.undo-state-listener.class",
+            "cubism.editor-model.animation-file-content.add-scene",
             "cubism.editor-model.animation-file-content.animation",
             "cubism.editor-model.animation-file-content.class",
             "cubism.editor-model.animation-file-content.current-scene-doc",
+            "cubism.editor-model.animation-file-content.delete-scene",
             "cubism.editor-model.animation-file-content.scene-docs",
             "cubism.editor-model.animation-file-content.set-current-scene-doc",
             "cubism.editor-model.animation.class",
             "cubism.editor-model.animation.current-scene",
             "cubism.editor-model.animation.name",
+            "cubism.editor-model.animation.raw-scenes",
             "cubism.editor-model.animation.scenes",
             "cubism.editor-model.animation.set-current-scene",
+            "cubism.editor-model.effect-parts-visible.class",
+            "cubism.editor-model.lambda-undo.create",
             "cubism.editor-model.app-controller.art-path-enable-check",
             "cubism.editor-model.app-controller.class",
             "cubism.editor-model.app-controller.command-delete",
@@ -1954,6 +1972,14 @@ public final class EditorModelVerificationManifest {
             "cubism.editor-model.movie-info.fps",
             "cubism.editor-model.movie-info.height",
             "cubism.editor-model.movie-info.loop-motion",
+            "cubism.editor-model.movie-info.set-duration",
+            "cubism.editor-model.movie-info.set-fps",
+            "cubism.editor-model.movie-info.set-height",
+            "cubism.editor-model.movie-info.set-loop-motion",
+            "cubism.editor-model.movie-info.set-start-frame",
+            "cubism.editor-model.movie-info.set-width",
+            "cubism.editor-model.movie-info.set-workspace-end",
+            "cubism.editor-model.movie-info.set-workspace-start",
             "cubism.editor-model.movie-info.start-frame",
             "cubism.editor-model.movie-info.width",
             "cubism.editor-model.movie-info.workspace-end",
@@ -2217,7 +2243,10 @@ public final class EditorModelVerificationManifest {
             "cubism.editor-model.scene-instance.class",
             "cubism.editor-model.scene-instance.current-time",
             "cubism.editor-model.scene-instance.root-track",
+            "cubism.editor-model.scene-guid.create",
             "cubism.editor-model.scene-source.class",
+            "cubism.editor-model.scene-source.create",
+            "cubism.editor-model.scene-source.deep-copy",
             "cubism.editor-model.scene-source.default-curve-type",
             "cubism.editor-model.scene-source.guid",
             "cubism.editor-model.scene-source.marker",
@@ -2226,7 +2255,10 @@ public final class EditorModelVerificationManifest {
             "cubism.editor-model.scene-source.scene-instances",
             "cubism.editor-model.scene-source.scene-name",
             "cubism.editor-model.scene-source.set-default-curve-type",
+            "cubism.editor-model.scene-source.set-guid",
+            "cubism.editor-model.scene-source.set-marker",
             "cubism.editor-model.scene-source.set-scene-name",
+            "cubism.editor-model.scene-source.set-tag",
             "cubism.editor-model.scene-source.tag",
             "cubism.editor-model.scene-time.frame",
             "cubism.editor-model.scene-time.set-frame",
@@ -2277,8 +2309,12 @@ public final class EditorModelVerificationManifest {
             "cubism.editor-model.texture-undo.raw-image.create",
             "cubism.editor-model.texture-undo.undo",
             "cubism.editor-model.texture.guid",
+            "cubism.editor-model.track-group.add-child",
             "cubism.editor-model.track-group.children",
             "cubism.editor-model.track-group.class",
+            "cubism.editor-model.track-group.create",
+            "cubism.editor-model.track-group.remove-child",
+            "cubism.editor-model.track-guid.create",
             "cubism.editor-model.track-guide-image.class",
             "cubism.editor-model.track-image.class",
             "cubism.editor-model.track-instance.source",
@@ -2299,8 +2335,17 @@ public final class EditorModelVerificationManifest {
             "cubism.editor-model.track-source.key-frames",
             "cubism.editor-model.track-source.mute",
             "cubism.editor-model.track-source.name",
+            "cubism.editor-model.track-source.parent",
             "cubism.editor-model.track-source.repeat",
+            "cubism.editor-model.track-source.set-duration",
+            "cubism.editor-model.track-source.set-editable",
+            "cubism.editor-model.track-source.set-mute",
+            "cubism.editor-model.track-source.set-name",
+            "cubism.editor-model.track-source.set-repeat",
+            "cubism.editor-model.track-source.set-start",
+            "cubism.editor-model.track-source.set-visible",
             "cubism.editor-model.track-source.start",
+            "cubism.editor-model.track-source.user-data",
             "cubism.editor-model.track-source.visible",
             "cubism.editor-model.track-text.class",
             "cubism.editor-model.undo-add-remove-extension.create",
@@ -2484,6 +2529,9 @@ public final class EditorModelVerificationManifest {
             "cubism.editor-model.official-export.physics-json-format",
             "cubism.editor-model.official-export.physics-settings-set",
             "cubism.editor-model.official-export.physics-verified-set",
+            "cubism.editor-model.official-export.display-info-create",
+            "cubism.editor-model.official-export.display-info-format",
+            "cubism.editor-model.official-export.exported-model",
             "cubism.editor-model.official-export.texture-images",
             "object-context-menu.workspace.selection.class",
             "cubism.editor-model.parameter-group.set-id",
@@ -2525,20 +2573,40 @@ public final class EditorModelVerificationManifest {
 
     private static Set<String> cubism5_1_00Aliases() {
         return union(cubism5_0_05Aliases(), Set.of(
+            "cubism.editor-model.art-path-form.class",
+            "cubism.editor-model.art-path-form.positions",
+            "cubism.editor-model.art-path-point.class",
+            "cubism.editor-model.art-path-source.brush-guid",
+            "cubism.editor-model.art-path-source.class",
+            "cubism.editor-model.art-path-source.create-undo-for-basic-settings",
+            "cubism.editor-model.art-path-source.default-key-form",
+            "cubism.editor-model.art-path-source.line-algorithm",
+            "cubism.editor-model.art-path.class",
+            "cubism.editor-model.art-path.current-keyform",
+            "cubism.editor-model.model-source.all-art-paths",
+            "cubism.editor-model.auto-yure-config-extension.add-config",
             "cubism.editor-model.auto-yure-config-extension.class",
+            "cubism.editor-model.auto-yure-config-extension.create",
             "cubism.editor-model.auto-yure-config-extension.param-to-config-map",
+            "cubism.editor-model.auto-yure-config-extension.remove-config",
             "cubism.editor-model.auto-yure-config-root-direction.bottom",
             "cubism.editor-model.auto-yure-config-root-direction.class",
             "cubism.editor-model.auto-yure-config-root-direction.left",
             "cubism.editor-model.auto-yure-config-root-direction.right",
             "cubism.editor-model.auto-yure-config-root-direction.top",
             "cubism.editor-model.auto-yure-config.class",
+            "cubism.editor-model.auto-yure-config.create",
             "cubism.editor-model.auto-yure-config.flip",
             "cubism.editor-model.auto-yure-config.left",
             "cubism.editor-model.auto-yure-config.right",
             "cubism.editor-model.auto-yure-config.root-direction",
             "cubism.editor-model.auto-yure-config.sync-left-right",
+            "cubism.editor-model.auto-yure-creator.apply",
+            "cubism.editor-model.auto-yure-creator.create",
+            "cubism.editor-model.auto-yure-creator.key-values",
+            "cubism.editor-model.parameter-controllable-source.remove-extension",
             "cubism.editor-model.yure-deform-config.class",
+            "cubism.editor-model.yure-deform-config.create",
             "cubism.editor-model.yure-deform-config.decay-level",
             "cubism.editor-model.yure-deform-config.expand-scale",
             "cubism.editor-model.yure-deform-config.scale-percent-x",
@@ -2777,8 +2845,8 @@ public final class EditorModelVerificationManifest {
         if (RECORD_5_3_05.equals(record)) {
             return record.toManifest(
                 ADAPTER_SLICE_ID,
-                union(cubism5_3_04Capabilities(), Set.of(EditorMocExportSelectorContract.DISPLAY_INFO_CAPABILITY_ID)),
-                union(cubism5_3_04Aliases(), EditorMocExportSelectorContract.DISPLAY_INFO_ALIASES)
+                cubism5_3_04Capabilities(),
+                cubism5_3_04Aliases()
             );
         }
         if (RECORD_5_3_04.equals(record)) {
@@ -2831,6 +2899,7 @@ public final class EditorModelVerificationManifest {
             EditorSourceTriangulationSelectorContract.CAPABILITY_ID,
             EditorRenderPixelsSelectorContract.CAPABILITY_ID,
             EditorMocExportSelectorContract.CAPABILITY_ID,
+            EditorMocExportSelectorContract.DISPLAY_INFO_CAPABILITY_ID,
             EditorTextureSelectorContract.REGISTER_BIND_CAPABILITY_ID));
     }
 
@@ -3230,6 +3299,7 @@ public final class EditorModelVerificationManifest {
         values.add(EditorRawImagePsdSelectorContract.CAPABILITY_ID);
         values.add(EditorRawImagePsdReplaceSelectorContract.CAPABILITY_ID);
         values.add(EditorMocExportSelectorContract.CAPABILITY_ID);
+        values.add(EditorMocExportSelectorContract.DISPLAY_INFO_CAPABILITY_ID);
         return Set.copyOf(values);
     }
 
@@ -3382,7 +3452,10 @@ public final class EditorModelVerificationManifest {
                             "cubism.editor-model.morph-target-set.remove",
                             "cubism.editor-model.morph-target.set-parameter",
                             "cubism.editor-model.morph-target.set-parameter-and-key-value",
+                            "cubism.editor-model.official-export.display-info-create",
+                            "cubism.editor-model.official-export.display-info-format",
                             "cubism.editor-model.official-export.export",
+                            "cubism.editor-model.official-export.exported-model",
                             "cubism.editor-model.official-export.exporter-create",
                             "cubism.editor-model.official-export.exporter-settings",
                             "cubism.editor-model.official-export.format-300",

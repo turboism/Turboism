@@ -1128,8 +1128,21 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                     if (topMenu == null && fileCommands == null) {
                         return dev.turboism.adapter.cubism.command.EditorCommandAdapter.unavailable();
                     }
+                    final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter writer =
+                            modelAccess instanceof EditorBackedCubismModelAccess backed
+                                    ? backed.authoringWriter()
+                                    : null;
+                    final java.util.function.Consumer<java.io.File> templateApplier =
+                            modelAccess instanceof EditorBackedCubismModelAccess backed
+                                    ? backed.modelTemplateBridge()::applyFile
+                                    : null;
                     return new dev.turboism.adapter.cubism.command.VerifiedEditorCommandAdapter(
-                            topMenu == null ? null : topMenu.resolver(), resolver, fileCommands, externalApp);
+                            topMenu == null ? null : topMenu.resolver(),
+                            resolver,
+                            fileCommands,
+                            externalApp,
+                            writer,
+                            templateApplier);
                 }
 
                 @Override

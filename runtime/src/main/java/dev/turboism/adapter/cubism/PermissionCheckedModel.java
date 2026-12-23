@@ -111,7 +111,30 @@ final class PermissionCheckedModel implements CubismModel {
     @Override
     public dev.turboism.sdk.cubism.model.AutoYure autoYure() {
         facade.requireModelRead("model.autoYure");
-        return delegate.autoYure();
+        final dev.turboism.sdk.cubism.model.AutoYure autoYure = delegate.autoYure();
+        return new dev.turboism.sdk.cubism.model.AutoYure() {
+            @Override
+            public List<dev.turboism.sdk.cubism.model.AutoYureBinding> bindings() {
+                facade.requireModelRead("model.autoYure.bindings");
+                return autoYure.bindings();
+            }
+
+            @Override
+            public void applyBinding(final BindingSpec binding) {
+                facade.requireModelWrite("model.autoYure.applyBinding");
+                autoYure.applyBinding(java.util.Objects.requireNonNull(binding, "binding"));
+            }
+
+            @Override
+            public void removeBinding(
+                    final dev.turboism.sdk.cubism.id.DeformerId deformerId,
+                    final dev.turboism.sdk.cubism.id.ParameterId parameterId) {
+                facade.requireModelWrite("model.autoYure.removeBinding");
+                autoYure.removeBinding(
+                        java.util.Objects.requireNonNull(deformerId, "deformerId"),
+                        java.util.Objects.requireNonNull(parameterId, "parameterId"));
+            }
+        };
     }
 
     @Override
@@ -1135,6 +1158,51 @@ final class PermissionCheckedModel implements CubismModel {
             @Override
             public void remove(final dev.turboism.sdk.cubism.model.GlueId id) {
                 facade.requireModelWrite("model.glues.remove");
+                values.remove(Objects.requireNonNull(id, "id"));
+            }
+        };
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.model.ArtPaths artPaths() {
+        facade.requireModelRead("model.artPaths");
+        final dev.turboism.sdk.cubism.model.ArtPaths values = delegate.artPaths();
+        return new dev.turboism.sdk.cubism.model.ArtPaths() {
+            @Override
+            public List<dev.turboism.sdk.cubism.model.ArtPath> all() {
+                facade.requireModelRead("model.artPaths.all");
+                return values.all().stream()
+                        .map(value -> (dev.turboism.sdk.cubism.model.ArtPath)
+                                new PermissionCheckedArtPath(facade, wrapperOwner, value))
+                        .toList();
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.model.ArtPath find(final dev.turboism.sdk.cubism.id.ArtPathId id) {
+                facade.requireModelRead("model.artPaths.find");
+                return new PermissionCheckedArtPath(
+                        facade, wrapperOwner, values.find(Objects.requireNonNull(id, "id")));
+            }
+
+            @Override
+            public java.util.Optional<String> providerVersion() {
+                facade.requireModelRead("model.artPaths.providerVersion");
+                return values.providerVersion();
+            }
+
+            @Override
+            public void remove(final dev.turboism.sdk.cubism.model.ArtPath artPath) {
+                facade.requireModelWrite("model.artPaths.remove");
+                final dev.turboism.sdk.cubism.model.ArtPath target =
+                        Objects.requireNonNull(artPath, "artPath") instanceof PermissionCheckedArtPath wrapped
+                                ? wrapped.delegate
+                                : artPath;
+                values.remove(target);
+            }
+
+            @Override
+            public void remove(final dev.turboism.sdk.cubism.id.ArtPathId id) {
+                facade.requireModelWrite("model.artPaths.remove");
                 values.remove(Objects.requireNonNull(id, "id"));
             }
         };

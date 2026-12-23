@@ -1,11 +1,14 @@
 package dev.turboism.mapping.verification;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.mapping.verification.selector.EditorAnimationReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorAutoYureReadSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorAutoYureWriteSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorModelInstanceReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorPhysicsReadSelectorContract;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -62,5 +65,27 @@ class EditorDocumentReadSelectorContractTest {
                 EditorModelInstanceReadSelectorContract.ADAPTER_SLICE_ID,
                 EditorModelInstanceReadSelectorContract.CAPABILITY_ID,
                 java.util.Set.copyOf(aliases52)));
+    }
+
+    @Test
+    void autoYureWriteContractAuthorizes51To53AndDenies50() throws Exception {
+        for (final String version : List.of("5.0.00", "5.0.06")) {
+            final var resolver = EditorSelectorContractTestPaths.editorModelResolver(version);
+            assertFalse(
+                    resolver.authorizesFeature(
+                            EditorAutoYureWriteSelectorContract.ADAPTER_SLICE_ID,
+                            EditorAutoYureWriteSelectorContract.CAPABILITY_ID,
+                            EditorAutoYureWriteSelectorContract.REQUIRED_ALIASES),
+                    "5.0.x must deny auto-yure.write on " + version);
+        }
+        for (final String version : List.of("5.1.00", "5.1.01", "5.2.03", "5.3.02", "5.3.05")) {
+            final var resolver = EditorSelectorContractTestPaths.editorModelResolver(version);
+            assertTrue(
+                    resolver.authorizesFeature(
+                            EditorAutoYureWriteSelectorContract.ADAPTER_SLICE_ID,
+                            EditorAutoYureWriteSelectorContract.CAPABILITY_ID,
+                            EditorAutoYureWriteSelectorContract.REQUIRED_ALIASES),
+                    "5.1–5.3 must authorize auto-yure.write on " + version);
+        }
     }
 }

@@ -109,12 +109,236 @@ class McpAnimationDomainTest {
         assertEquals(true, bake.get("ok"));
         assertEquals(3, bake.get("affectedCount"));
 
-        // Unimplemented scene actions are rejected at the MCP input schema boundary.
+        // Unknown scene actions are rejected at the MCP input schema boundary.
         assertThrows(
                 McpToolCatalog.SchemaMismatch.class,
                 () -> fixture.call(
                         McpAnimationDomain.SCENE_WRITE,
-                        Map.of("operationId", "op-scene-create", "action", "create", "name", "Scene2")));
+                        Map.of("operationId", "op-scene-bogus", "action", "bogusAction")));
+
+        // Verify 5.2.00+ version admission on all animation tools
+        for (String toolName : List.of(
+                McpAnimationDomain.READ,
+                McpAnimationDomain.SCENE_WRITE,
+                McpAnimationDomain.KEYFRAME_WRITE,
+                McpAnimationDomain.PLAYBACK,
+                McpAnimationDomain.BAKE)) {
+            final var support = fixture.catalog.registration(toolName).versionSupport();
+            assertTrue(support.supportedVersions().contains("5.2.00"), toolName + " must admit 5.2.00");
+            assertTrue(support.supportedVersions().contains("5.3.05"), toolName + " must admit 5.3.05");
+        }
+
+        // Scene lifecycle & properties
+        final var created = fixture.call(
+                McpAnimationDomain.SCENE_WRITE,
+                Map.of("operationId", "op-scene-create", "action", "create", "name", "Scene2", "durationFrames", 120));
+        assertEquals(true, created.get("ok"));
+        assertEquals("scene-created", created.get("createdGuid"));
+
+        final var duplicated = fixture.call(
+                McpAnimationDomain.SCENE_WRITE,
+                Map.of(
+                        "operationId",
+                        "op-scene-dup",
+                        "action",
+                        "duplicate",
+                        "sceneGuid",
+                        "scene-1",
+                        "name",
+                        "Scene1Copy"));
+        assertEquals(true, duplicated.get("ok"));
+        assertEquals("scene-dup", duplicated.get("createdGuid"));
+
+        assertEquals(
+                true,
+                fixture.call(
+                                McpAnimationDomain.SCENE_WRITE,
+                                Map.of(
+                                        "operationId",
+                                        "op-scene-reorder",
+                                        "action",
+                                        "reorder",
+                                        "sceneGuid",
+                                        "scene-1",
+                                        "targetIndex",
+                                        0))
+                        .get("ok"));
+        assertEquals(
+                true,
+                fixture.call(
+                                McpAnimationDomain.SCENE_WRITE,
+                                Map.of("operationId", "op-scene-delete", "action", "delete", "sceneGuid", "scene-dup"))
+                        .get("ok"));
+        assertEquals(
+                true,
+                fixture.call(
+                                McpAnimationDomain.SCENE_WRITE,
+                                Map.of(
+                                        "operationId",
+                                        "op-scene-timing",
+                                        "action",
+                                        "setTiming",
+                                        "startFrame",
+                                        5,
+                                        "durationFrames",
+                                        90,
+                                        "framesPerSecond",
+                                        60.0))
+                        .get("ok"));
+        assertEquals(
+                true,
+                fixture.call(
+                                McpAnimationDomain.SCENE_WRITE,
+                                Map.of(
+                                        "operationId",
+                                        "op-scene-canvas",
+                                        "action",
+                                        "setCanvas",
+                                        "width",
+                                        1280,
+                                        "height",
+                                        720))
+                        .get("ok"));
+        assertEquals(
+                true,
+                fixture.call(
+                                McpAnimationDomain.SCENE_WRITE,
+                                Map.of("operationId", "op-scene-loop", "action", "setLoopMotion", "loopMotion", false))
+                        .get("ok"));
+        assertEquals(
+                true,
+                fixture.call(
+                                McpAnimationDomain.SCENE_WRITE,
+                                Map.of(
+                                        "operationId",
+                                        "op-scene-ws",
+                                        "action",
+                                        "setWorkspaceRange",
+                                        "startFrame",
+                                        10,
+                                        "endFrame",
+                                        50))
+                        .get("ok"));
+        assertEquals(
+                true,
+                fixture.call(
+                                McpAnimationDomain.SCENE_WRITE,
+                                Map.of("operationId", "op-scene-tag", "action", "setTag", "tag", "idle"))
+                        .get("ok"));
+        assertEquals(
+                true,
+                fixture.call(
+                                McpAnimationDomain.SCENE_WRITE,
+                                Map.of(
+                                        "operationId",
+                                        "op-scene-marker",
+                                        "action",
+                                        "setMarker",
+                                        "frame",
+                                        12,
+                                        "label",
+                                        "Beat"))
+                        .get("ok"));
+        assertEquals(
+                true,
+                fixture.call(
+                                McpAnimationDomain.SCENE_WRITE,
+                                Map.of("operationId", "op-scene-rm-marker", "action", "removeMarker", "frame", 12))
+                        .get("ok"));
+        final var addedGroup = fixture.call(
+                McpAnimationDomain.SCENE_WRITE,
+                Map.of("operationId", "op-scene-add-grp", "action", "addGroupTrack", "name", "FX"));
+        assertEquals(true, addedGroup.get("ok"));
+        assertEquals("group-added", addedGroup.get("createdGuid"));
+        assertEquals(
+                true,
+                fixture.call(
+                                McpAnimationDomain.SCENE_WRITE,
+                                Map.of(
+                                        "operationId",
+                                        "op-scene-reorder-tr",
+                                        "action",
+                                        "reorderTrack",
+                                        "trackGuid",
+                                        "track-1",
+                                        "targetIndex",
+                                        0))
+                        .get("ok"));
+        assertEquals(
+                true,
+                fixture.call(
+                                McpAnimationDomain.SCENE_WRITE,
+                                Map.of(
+                                        "operationId",
+                                        "op-scene-rm-tr",
+                                        "action",
+                                        "removeTrack",
+                                        "trackGuid",
+                                        "group-added"))
+                        .get("ok"));
+
+        // Track properties and child hierarchy
+        assertEquals(
+                true,
+                fixture.call(
+                                McpAnimationDomain.SCENE_WRITE,
+                                Map.of(
+                                        "operationId",
+                                        "op-tr-props",
+                                        "action",
+                                        "setTrackProperties",
+                                        "trackGuid",
+                                        "track-1",
+                                        "name",
+                                        "ModelRenamed",
+                                        "startFrame",
+                                        2,
+                                        "durationFrames",
+                                        40,
+                                        "visible",
+                                        false,
+                                        "editable",
+                                        false,
+                                        "muted",
+                                        true,
+                                        "repeat",
+                                        true))
+                        .get("ok"));
+        final var childGrp = fixture.call(
+                McpAnimationDomain.SCENE_WRITE,
+                Map.of("operationId", "op-tr-child", "action", "addChildGroup", "trackGuid", "track-1", "name", "Sub"));
+        assertEquals(true, childGrp.get("ok"));
+        assertEquals("child-group-added", childGrp.get("createdGuid"));
+        assertEquals(
+                true,
+                fixture.call(
+                                McpAnimationDomain.SCENE_WRITE,
+                                Map.of(
+                                        "operationId",
+                                        "op-tr-mv-child",
+                                        "action",
+                                        "moveChildTrack",
+                                        "trackGuid",
+                                        "track-1",
+                                        "childTrackGuid",
+                                        "child-group-added",
+                                        "targetIndex",
+                                        0))
+                        .get("ok"));
+        assertEquals(
+                true,
+                fixture.call(
+                                McpAnimationDomain.SCENE_WRITE,
+                                Map.of(
+                                        "operationId",
+                                        "op-tr-rm-child",
+                                        "action",
+                                        "removeChildTrack",
+                                        "trackGuid",
+                                        "track-1",
+                                        "childTrackGuid",
+                                        "child-group-added"))
+                        .get("ok"));
 
         // dropSession clears idempotency state
         fixture.domain.dropSession("session-1");
@@ -307,6 +531,57 @@ class McpAnimationDomainTest {
                 public Optional<String> linkedSceneGuid() {
                     return Optional.empty();
                 }
+
+                @Override
+                public void setName(final String name) {
+                    calls.add("track.setName:" + name);
+                }
+
+                @Override
+                public void setStartFrame(final int startFrame) {
+                    calls.add("track.setStartFrame:" + startFrame);
+                }
+
+                @Override
+                public void setDurationFrames(final int durationFrames) {
+                    calls.add("track.setDurationFrames:" + durationFrames);
+                }
+
+                @Override
+                public void setVisible(final boolean visible) {
+                    calls.add("track.setVisible:" + visible);
+                }
+
+                @Override
+                public void setEditable(final boolean editable) {
+                    calls.add("track.setEditable:" + editable);
+                }
+
+                @Override
+                public void setMuted(final boolean muted) {
+                    calls.add("track.setMuted:" + muted);
+                }
+
+                @Override
+                public void setRepeat(final boolean repeat) {
+                    calls.add("track.setRepeat:" + repeat);
+                }
+
+                @Override
+                public AnimationTrack addChildGroup(final String name) {
+                    calls.add("track.addChildGroup:" + name);
+                    return stubGroupTrack("child-group-added", name);
+                }
+
+                @Override
+                public void moveChild(final String childTrackGuid, final int targetIndex) {
+                    calls.add("track.moveChild:" + childTrackGuid + ":" + targetIndex);
+                }
+
+                @Override
+                public void removeChild(final String childTrackGuid) {
+                    calls.add("track.removeChild:" + childTrackGuid);
+                }
             };
             final AnimationScene scene = new AnimationScene() {
                 @Override
@@ -393,6 +668,72 @@ class McpAnimationDomainTest {
                 public AnimationCurveType defaultCurveType() {
                     return AnimationCurveType.LINEAR;
                 }
+
+                @Override
+                public void setStartFrame(final int startFrame) {
+                    calls.add("scene.setStartFrame:" + startFrame);
+                }
+
+                @Override
+                public void setDurationFrames(final int durationFrames) {
+                    calls.add("scene.setDurationFrames:" + durationFrames);
+                }
+
+                @Override
+                public void setFramesPerSecond(final double framesPerSecond) {
+                    calls.add("scene.setFramesPerSecond:" + framesPerSecond);
+                }
+
+                @Override
+                public void setWidth(final int width) {
+                    calls.add("scene.setWidth:" + width);
+                }
+
+                @Override
+                public void setHeight(final int height) {
+                    calls.add("scene.setHeight:" + height);
+                }
+
+                @Override
+                public void setLoopMotion(final boolean loopMotion) {
+                    calls.add("scene.setLoopMotion:" + loopMotion);
+                }
+
+                @Override
+                public void setWorkspaceRange(final int startFrame, final int endFrame) {
+                    calls.add("scene.setWorkspaceRange:" + startFrame + ":" + endFrame);
+                }
+
+                @Override
+                public void setTag(final String tag) {
+                    calls.add("scene.setTag:" + tag);
+                }
+
+                @Override
+                public void setMarker(final int frame, final String label) {
+                    calls.add("scene.setMarker:" + frame + ":" + label);
+                }
+
+                @Override
+                public void removeMarker(final int frame) {
+                    calls.add("scene.removeMarker:" + frame);
+                }
+
+                @Override
+                public AnimationTrack addGroupTrack(final String name) {
+                    calls.add("scene.addGroupTrack:" + name);
+                    return stubGroupTrack("group-added", name);
+                }
+
+                @Override
+                public void removeTrack(final String trackGuid) {
+                    calls.add("scene.removeTrack:" + trackGuid);
+                }
+
+                @Override
+                public void reorderTrack(final String trackGuid, final int targetIndex) {
+                    calls.add("scene.reorderTrack:" + trackGuid + ":" + targetIndex);
+                }
             };
             final AnimationDocument doc = new AnimationDocument() {
                 @Override
@@ -418,6 +759,28 @@ class McpAnimationDomainTest {
                 @Override
                 public List<AnimationScene> scenes() {
                     return List.of(scene);
+                }
+
+                @Override
+                public AnimationScene createScene(final String name) {
+                    calls.add("doc.createScene:" + name);
+                    return stubScene("scene-created", name);
+                }
+
+                @Override
+                public AnimationScene duplicateScene(final String sceneGuid, final String newName) {
+                    calls.add("doc.duplicateScene:" + sceneGuid + ":" + newName);
+                    return stubScene("scene-dup", newName);
+                }
+
+                @Override
+                public void reorderScene(final String sceneGuid, final int targetIndex) {
+                    calls.add("doc.reorderScene:" + sceneGuid + ":" + targetIndex);
+                }
+
+                @Override
+                public void deleteScene(final String sceneGuid) {
+                    calls.add("doc.deleteScene:" + sceneGuid);
                 }
             };
             final CubismModel model = (CubismModel) Proxy.newProxyInstance(
@@ -470,6 +833,28 @@ class McpAnimationDomainTest {
                 final var result = catalog.call(toolName, new LinkedHashMap<>(args));
                 return (Map<String, Object>) result.get("structuredContent");
             });
+        }
+
+        private static AnimationTrack stubGroupTrack(final String guid, final String name) {
+            return (AnimationTrack) Proxy.newProxyInstance(
+                    AnimationTrack.class.getClassLoader(),
+                    new Class<?>[] {AnimationTrack.class},
+                    (proxy, method, args) -> switch (method.getName()) {
+                        case "guid" -> guid;
+                        case "name" -> name;
+                        default -> null;
+                    });
+        }
+
+        private static AnimationScene stubScene(final String guid, final String name) {
+            return (AnimationScene) Proxy.newProxyInstance(
+                    AnimationScene.class.getClassLoader(),
+                    new Class<?>[] {AnimationScene.class},
+                    (proxy, method, args) -> switch (method.getName()) {
+                        case "guid" -> guid;
+                        case "name" -> name;
+                        default -> null;
+                    });
         }
     }
 }

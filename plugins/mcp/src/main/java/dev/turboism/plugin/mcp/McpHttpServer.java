@@ -527,6 +527,7 @@ final class McpHttpServer implements AutoCloseable {
         final McpParameterDomain parameters = new McpParameterDomain(checked.cubism(), execution, labelStyles);
         final McpResourceCatalog parameterResources = parameters.resourceCatalog();
         final McpGlueDomain glues = new McpGlueDomain(checked.cubism(), execution);
+        final McpArtPathDomain artPaths = new McpArtPathDomain(checked.cubism(), execution);
         final McpTextureDomain textures = new McpTextureDomain(checked.cubism());
         final McpPsdRoundTripDomain psdRoundTrip = new McpPsdRoundTripDomain(checked.cubism(), execution);
         final McpDrawableDomain drawables = new McpDrawableDomain(checked.cubism(), execution);
@@ -541,6 +542,7 @@ final class McpHttpServer implements AutoCloseable {
         final McpSpatialSummaryDomain spatialSummary = new McpSpatialSummaryDomain(execution, storedAuthoring::context);
         final McpPhysicsDomain physics = new McpPhysicsDomain(
                 checked.cubism(), checked.userFiles(), fileGrants, execution, storedAuthoring::context);
+        final McpAutoYureDomain autoYure = new McpAutoYureDomain(execution, storedAuthoring::context);
         final McpValidationDomain validation = new McpValidationDomain(execution, storedAuthoring::context);
         final McpDocumentLifecycleDomain documents = new McpDocumentLifecycleDomain(
                 checked.cubism(),
@@ -602,6 +604,7 @@ final class McpHttpServer implements AutoCloseable {
                         documents.tools(),
                         historyCommands.tools(),
                         glues.tools(),
+                        artPaths.tools(),
                         textures.tools(execution),
                         psdRoundTrip.tools(),
                         drawables.tools(),
@@ -611,6 +614,7 @@ final class McpHttpServer implements AutoCloseable {
                         storedAuthoring.tools(),
                         spatialSummary.tools(),
                         physics.tools(),
+                        autoYure.tools(),
                         validation.tools(),
                         meshGeometry.tools(),
                         blendShapes.tools(),

@@ -2,30 +2,37 @@ package dev.turboism.adapter.cubism.editor;
 
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
+import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
+import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
+import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
+import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.sdk.cubism.skinning.SkinningService;
-import java.lang.ref.WeakReference;
+import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 import javax.swing.SwingUtilities;
 
-/** Invokes the non-interactive Glue Skinning core with native Undo ownership. */
-public final class NativeSkinningBridge {
+/** Session-bound bridge invoking the non-interactive Glue Skinning core through {@link EditorAuthoringWriter}. */
+public final class NativeSkinningBridge implements SkinningService {
 
     private static final String APP = "com.live2d.cubism.CEAppCtrl";
-
     private static final String MODEL = "com.live2d.cubism.doc.model.CModel";
     private static final String MESH = "com.live2d.cubism.doc.model.drawable.artMesh.CArtMesh";
     private static final String ROTATION_SOURCE =
             "com.live2d.cubism.doc.model.deformer.rotation.CRotationDeformerSource";
     private static final String CORE = hostSymbol("nativeSkinningBridge.core");
     private static final String OPTIONS = hostSymbol("nativeSkinningBridge.options");
+    private static final String OPTIONS_ALGORITHM_ENUM = hostSymbol("nativeSkinningBridge.optionsAlgorithmEnum");
+    private static final String OPTIONS_ALGORITHM_FIELD = hostSymbol("nativeSkinningBridge.optionsAlgorithmField");
+    private static final String OPTIONS_POWER_FIELD = hostSymbol("nativeSkinningBridge.optionsPowerField");
     private static final String GROUP = "com.live2d.undo.GroupUndo";
-    private static final String FUNCTION = "kotlin.jvm.functions.Function1";
     private static final String MAIN_MODE = "com.live2d.cubism.doc.modeling.CModelingEditMode_Main";
     private static final String COMPANION = "Companion";
     private static final String SINGLETON = hostSymbol("nativeSkinningBridge.singleton");
@@ -45,14 +52,8 @@ public final class NativeSkinningBridge {
     private static final String IS_EDITING = "isEditing";
     private static final String IS_LOCKED = "isLockedInHierarchy";
     private static final String POINTS = "getAllPointRefEx";
-    private static final String BEGIN = "beginEdit";
-    private static final String END = "endEdit";
-    private static final String UNDO = "undo";
-    private static final String REFRESH = "updateModelInstances";
-    private static final String COMPLETE_PACK = "getCompletePack";
-    private static final String PART_PALETTE = "updatePartPalette";
-    private static final String DEFORMER_PALETTE = "updateDeformerPalette";
-    private static final String REPAINT = "repaintCanvas";
+    private static final String OPERATION_ID = "cubism.skinning.apply";
+    private static final String REFUSAL_LABEL = "Skinning.apply";
     private static final String LABEL = "Turboism Skinning";
     private static final String UNAVAILABLE = "Native Skinning is unavailable";
     private static final String WRONG_THREAD = "Skinning requires the Editor UI thread";
@@ -61,20 +62,40 @@ public final class NativeSkinningBridge {
     private static final String MISSING_TARGET = "The target identity is absent or ambiguous";
     private static final String INVALID_MESH = "Skinning requires an unlocked mesh with existing vertices";
     private static final String BUSY = "An Editor edit already owns the Undo group";
-    private static final String READBACK_FAILED = "Native Skinning did not create Glue objects";
     private static final String HOST_FAILURE = "Native Skinning invocation failed";
     private static final int MIN_CHAIN_SIZE = 2;
-    private static volatile WeakReference<ClassLoader> hostLoader = new WeakReference<>(null);
 
-    private NativeSkinningBridge() {}
+    private static final Set<EditorRefreshRequirement> SKINNING_REFRESH = Set.of(
+            EditorRefreshRequirement.MODEL_INSTANCES,
+            EditorRefreshRequirement.PART_PALETTE,
+            EditorRefreshRequirement.DEFORMER_PALETTE,
+            EditorRefreshRequirement.CANVAS,
+            EditorRefreshRequirement.MARK_DIRTY);
 
-    /** Uses the verified session loader because plugin loaders cannot resolve host classes. */
-    public static void connect(final ClassLoader loader) {
-        hostLoader = new WeakReference<>(Objects.requireNonNull(loader));
+    private final ClassLoader hostLoader;
+    private final EditorAuthoringWriter authoringWriter;
+    private final EditorAuthoringTransactionCoordinator authoringCoordinator;
+
+    /**
+     * Creates a session-bound Glue Skinning bridge backed by the verified host classloader and
+     * the session's authoring writer and transaction coordinator.
+     *
+     * @param hostLoader verified host classloader
+     * @param authoringWriter session authoring writer
+     * @param authoringCoordinator session authoring transaction coordinator
+     */
+    public NativeSkinningBridge(
+            final ClassLoader hostLoader,
+            final EditorAuthoringWriter authoringWriter,
+            final EditorAuthoringTransactionCoordinator authoringCoordinator) {
+        this.hostLoader = Objects.requireNonNull(hostLoader, "hostLoader");
+        this.authoringWriter = Objects.requireNonNull(authoringWriter, "authoringWriter");
+        this.authoringCoordinator = Objects.requireNonNull(authoringCoordinator, "authoringCoordinator");
     }
 
     /** Reports connected chains and existing Glues without changing selection or geometry. */
-    public static SkinningService.Inspection inspect() {
+    @Override
+    public SkinningService.Inspection inspect() {
         requireUi();
         try {
             final Context context = context();
@@ -99,20 +120,32 @@ public final class NativeSkinningBridge {
         }
     }
 
-    /** Keeps one native group available for rollback until the core operation finishes. */
-    public static List<String> apply(final String artMeshId, final List<String> rotationIds) {
+    /** Applies Glue Skinning with host default options through the session authoring writer. */
+    @Override
+    public List<String> apply(final String artMeshId, final List<String> rotationIds) {
         requireUi();
-        if (artMeshId == null
-                || artMeshId.isBlank()
-                || rotationIds == null
-                || rotationIds.size() < MIN_CHAIN_SIZE
-                || rotationIds.stream().anyMatch(v -> v == null || v.isBlank())
-                || new HashSet<>(rotationIds).size() != rotationIds.size()) {
-            throw new IllegalArgumentException(INVALID_CHAIN);
-        }
+        validateChainInputs(artMeshId, rotationIds);
+        return applyValidated(artMeshId, rotationIds, SkinningService.SkinningOptions.defaults());
+    }
+
+    /** Applies Glue Skinning with verified native options through the session authoring writer. */
+    @Override
+    public List<String> apply(final SkinningService.ApplyRequest request) {
+        requireUi();
+        Objects.requireNonNull(request, "request");
+        validateChainInputs(request.artMeshId(), request.rotationDeformerIds());
+        return applyValidated(request.artMeshId(), request.rotationDeformerIds(), request.options());
+    }
+
+    private List<String> applyValidated(
+            final String artMeshId,
+            final List<String> rotationIds,
+            final SkinningService.SkinningOptions skinningOptions) {
         try {
             final Context context = context();
-            if (Boolean.TRUE.equals(call(context.mode(), IS_EDITING))) throw new IllegalStateException(BUSY);
+            if (!authoringCoordinator.ambientScopeActive() && Boolean.TRUE.equals(call(context.mode(), IS_EDITING))) {
+                throw new IllegalStateException(BUSY);
+            }
             final Object meshSource = find(list(context.source(), ALL_MESHES), artMeshId);
             final Object guid = call(meshSource, GET_GUID);
             final Object mesh =
@@ -134,48 +167,126 @@ public final class NativeSkinningBridge {
                 chain.add(rotation);
                 previous = rotation;
             }
-            final Object options =
-                    type(context.loader(), OPTIONS).getConstructor().newInstance();
+            final Object options = buildNativeOptions(context.loader(), skinningOptions);
             final Object core = type(context.loader(), CORE).getField(SINGLETON).get(null);
             final Method prepare = core.getClass().getMethod(SINGLETON, type(context.loader(), MODEL), List.class);
             final Object prepared = invoke(prepare, core, context.model(), chain);
-            final Method apply = NonInteractiveSkinningCore.resolve(core.getClass());
-            apply.setAccessible(true);
-            final Method end =
-                    context.mode().getClass().getMethod(END, boolean.class, type(context.loader(), FUNCTION));
-            final List<String> before = ids(list(context.source(), ALL_GLUES));
-            final Object undo = invoke(context.mode().getClass().getMethod(BEGIN, String.class), context.mode(), LABEL);
-            boolean closed = false;
-            try {
-                invoke(apply, null, core, context.model(), mesh, prepared, options, undo);
-                final List<String> created = ids(list(context.source(), ALL_GLUES)).stream()
-                        .filter(value -> !before.contains(value))
-                        .toList();
-                if (created.isEmpty()) throw new IllegalStateException(READBACK_FAILED);
-                invoke(end, context.mode(), false, null);
-                closed = true;
-                refresh(context);
-                return created;
-            } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
-                if (!closed) {
-                    try {
-                        call(undo, UNDO);
-                        invoke(end, context.mode(), true, null);
-                        refresh(context);
-                    } catch (ReflectiveOperationException | RuntimeException | LinkageError recovery) {
-                        failure.addSuppressed(recovery);
-                    }
-                }
-                throw new IllegalStateException(HOST_FAILURE, failure);
-            }
+            final Method applyMethod = NonInteractiveSkinningCore.resolve(core.getClass());
+            applyMethod.setAccessible(true);
+            final Set<String> before = new HashSet<>(ids(list(context.source(), ALL_GLUES)));
+            final AtomicReference<Object> editRef = new AtomicReference<>();
+            final AtomicReference<List<String>> createdRef = new AtomicReference<>(List.of());
+
+            authoringWriter.apply(EditorAuthoringWrite.of(OPERATION_ID, LABEL)
+                    .subject("art-mesh:" + artMeshId)
+                    .refusalLabel(REFUSAL_LABEL)
+                    .admit((edit, transactionLabel) -> {
+                        if (edit == null) {
+                            throw new IllegalStateException("Editor authoring edit group is unavailable.");
+                        }
+                        editRef.set(edit);
+                    })
+                    .mutate(() -> {
+                        try {
+                            invoke(applyMethod, null, core, context.model(), mesh, prepared, options, editRef.get());
+                            final List<String> created = ids(list(context.source(), ALL_GLUES)).stream()
+                                    .filter(value -> !before.contains(value))
+                                    .toList();
+                            createdRef.set(created);
+                        } catch (ReflectiveOperationException | LinkageError failure) {
+                            throw new IllegalStateException(HOST_FAILURE, failure);
+                        }
+                    })
+                    .verifyApplied(() -> !createdRef.get().isEmpty())
+                    .restored(() -> gluesRestored(context.source(), createdRef.get())
+                            && authoringCoordinator.ambientGroupUndoApplied())
+                    .refresh(SKINNING_REFRESH)
+                    .build());
+
+            return createdRef.get();
         } catch (ReflectiveOperationException | LinkageError failure) {
             throw new UnsupportedOperationException(UNAVAILABLE, failure);
         }
     }
 
-    private static Context context() throws ReflectiveOperationException {
-        final ClassLoader loader = hostLoader.get();
-        if (loader == null) throw new UnsupportedOperationException(UNAVAILABLE);
+    /**
+     * Instantiates and populates Cubism's native {@code GlueSkinningSetting} using verified
+     * {@code host-symbols.json} field and enum mappings. Fails closed with
+     * {@link UnsupportedOperationException} if any native signature or enum constant changes.
+     */
+    static Object buildNativeOptions(final ClassLoader loader, final SkinningService.SkinningOptions skinningOptions) {
+        final SkinningService.SkinningOptions checked =
+                skinningOptions == null ? SkinningService.SkinningOptions.defaults() : skinningOptions;
+        try {
+            final Class<?> optionsType = type(loader, OPTIONS);
+            final Class<?> algorithmEnumType = type(loader, OPTIONS_ALGORITHM_ENUM);
+            if (!algorithmEnumType.isEnum()) {
+                throw new UnsupportedOperationException(
+                        "Native Skinning algorithm type is not an enum: " + algorithmEnumType.getName());
+            }
+            final Object nativeOptions = optionsType.getConstructor().newInstance();
+            final Field algorithmField = optionsType.getDeclaredField(OPTIONS_ALGORITHM_FIELD);
+            if (algorithmField.getType() != algorithmEnumType) {
+                throw new UnsupportedOperationException("Native Skinning algorithm field type mismatch: "
+                        + algorithmField.getType().getName());
+            }
+            final Field powerField = optionsType.getDeclaredField(OPTIONS_POWER_FIELD);
+            if (powerField.getType() != float.class) {
+                throw new UnsupportedOperationException("Native Skinning power field type mismatch: "
+                        + powerField.getType().getName());
+            }
+            @SuppressWarnings({"unchecked", "rawtypes"})
+            final Object algorithmConstant;
+            try {
+                algorithmConstant = Enum.valueOf(
+                        (Class<? extends Enum>) algorithmEnumType,
+                        checked.weightAlgorithm().name());
+            } catch (IllegalArgumentException failure) {
+                throw new UnsupportedOperationException(
+                        "Native Skinning algorithm enum missing constant "
+                                + checked.weightAlgorithm().name(),
+                        failure);
+            }
+            algorithmField.setAccessible(true);
+            algorithmField.set(nativeOptions, algorithmConstant);
+            powerField.setAccessible(true);
+            powerField.setFloat(nativeOptions, checked.power());
+            return nativeOptions;
+        } catch (ReflectiveOperationException | LinkageError failure) {
+            throw new UnsupportedOperationException("Native Skinning options signature mismatch", failure);
+        }
+    }
+
+    private static boolean gluesRestored(final Object source, final List<String> createdGlues) {
+        if (createdGlues == null || createdGlues.isEmpty()) {
+            return true;
+        }
+        try {
+            final Set<String> current = new HashSet<>(ids(list(source, ALL_GLUES)));
+            for (String glueId : createdGlues) {
+                if (current.contains(glueId)) {
+                    return false;
+                }
+            }
+            return true;
+        } catch (ReflectiveOperationException | LinkageError failure) {
+            return false;
+        }
+    }
+
+    private static void validateChainInputs(final String artMeshId, final List<String> rotationIds) {
+        if (artMeshId == null
+                || artMeshId.isBlank()
+                || rotationIds == null
+                || rotationIds.size() < MIN_CHAIN_SIZE
+                || rotationIds.stream().anyMatch(v -> v == null || v.isBlank())
+                || new HashSet<>(rotationIds).size() != rotationIds.size()) {
+            throw new IllegalArgumentException(INVALID_CHAIN);
+        }
+    }
+
+    private Context context() throws ReflectiveOperationException {
+        final ClassLoader loader = this.hostLoader;
         final Class<?> appType = type(loader, APP);
         final Object companion = appType.getField(COMPANION).get(null);
         final Object app = call(companion, INSTANCE);
@@ -193,14 +304,6 @@ public final class NativeSkinningBridge {
                 type(loader, GROUP));
         NonInteractiveSkinningCore.resolve(core);
         return new Context(loader, app, mode, model, call(model, GET_SOURCE), type(loader, ROTATION_SOURCE));
-    }
-
-    private static void refresh(final Context context) throws ReflectiveOperationException {
-        call(context.source(), REFRESH);
-        final Object pack = call(context.app(), COMPLETE_PACK);
-        invoke(pack.getClass().getMethod(PART_PALETTE, boolean.class), pack, false);
-        invoke(pack.getClass().getMethod(DEFORMER_PALETTE, boolean.class), pack, false);
-        invoke(pack.getClass().getMethod(REPAINT, boolean.class), pack, false);
     }
 
     private static Class<?> type(final ClassLoader loader, final String name) throws ClassNotFoundException {

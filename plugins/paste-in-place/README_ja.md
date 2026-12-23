@@ -1,13 +1,13 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.paste-in-place
-version: 0.1.2
+version: 0.1.3
 kind: feature
 status: preview
 delivery: store-candidate
 category: workflow
 tags: paste, duplicate, parts, layers
-turboismApi: "[0.70.16,)"
+turboismApi: "[0.70.19,)"
 requiresCubism: true
 interface: none
 ---
@@ -20,7 +20,7 @@ interface: none
 
 | 詳細 | 値 |
 |---|---|
-| バージョン | `0.1.2` |
+| バージョン | `0.1.3` |
 | プラグイン ID | `dev.turboism.plugin.paste-in-place` |
 | カテゴリー | `workflow` |
 | タグ | paste, duplicate, parts, layers |
@@ -38,7 +38,7 @@ interface: none
 
 ## 要件と互換性
 
-- **SDK API 範囲:** `[0.70.16,)`。
+- **SDK API 範囲:** `[0.70.19,)`。
 - **Cubism:** 5.1.02 から 5.3.05。順序付き `GetPartStructure` パレット読み取り、ネイティブのコピー／貼り付けエディターコマンド、モデルオブジェクトの親変更が必要です。
 - **インターフェースモード:** `none`。
 - **プラグイン依存関係:** 宣言なし。

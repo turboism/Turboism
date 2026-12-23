@@ -3,10 +3,16 @@ package dev.turboism.adapter.cubism.editor;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
+import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.optimization.HostArtifactTestLoader;
+import dev.turboism.sdk.cubism.history.HistorySnapshot;
+import dev.turboism.sdk.cubism.skinning.SkinningService;
+import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
 import org.objectweb.asm.ClassWriter;
@@ -64,10 +70,24 @@ class NativeSkinningBridgeTest {
 
     @Test
     void unavailableHostAndInvalidChainsNeverStartAnEdit() throws Exception {
+        final NativeSkinningBridge bridge = unavailableBridge();
         SwingUtilities.invokeAndWait(() -> {
-            assertFalse(NativeSkinningBridge.inspect().available());
-            assertThrows(IllegalArgumentException.class, () -> NativeSkinningBridge.apply("mesh", List.of("root")));
+            assertFalse(bridge.inspect().available());
+            assertThrows(IllegalArgumentException.class, () -> bridge.apply("mesh", List.of("root")));
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> bridge.apply(new SkinningService.ApplyRequest("mesh", List.of("root"))));
         });
+    }
+
+    @Test
+    void buildNativeOptionsFailsClosedWhenNativeClassOrFieldsAreMissing() {
+        final ClassLoader emptyLoader = new ClassLoader(null) {};
+        assertThrows(
+                UnsupportedOperationException.class,
+                () -> NativeSkinningBridge.buildNativeOptions(
+                        emptyLoader,
+                        new SkinningService.SkinningOptions(SkinningService.WeightAlgorithm.DISTANCE, 2.0f)));
     }
 
     @Test
@@ -86,7 +106,75 @@ class NativeSkinningBridgeTest {
                 assertTrue(entry.getDeclaringClass().isHidden(), version);
                 assertSame(entry, NonInteractiveSkinningCore.resolve(core));
                 assertThrows(NoSuchMethodException.class, () -> NonInteractiveSkinningCore.generate(new byte[0]));
+
+                final Object nativeOptions = NativeSkinningBridge.buildNativeOptions(
+                        loader, new SkinningService.SkinningOptions(SkinningService.WeightAlgorithm.DISTANCE, 2.5f));
+                final Field algoField = nativeOptions.getClass().getDeclaredField("a");
+                algoField.setAccessible(true);
+                assertEquals("DISTANCE", ((Enum<?>) algoField.get(nativeOptions)).name(), version);
+                final Field powerField = nativeOptions.getClass().getDeclaredField("b");
+                powerField.setAccessible(true);
+                assertEquals(2.5f, powerField.getFloat(nativeOptions), 0.0001f, version);
             }
+        }
+    }
+
+    private static NativeSkinningBridge unavailableBridge() {
+        final EditorAuthoringTransactionCoordinator coordinator =
+                new EditorAuthoringTransactionCoordinator(new NoopTransactionHost());
+        final EditorAuthoringWriter writer = write -> {
+            throw new AssertionError("Writer must not be invoked on invalid/unavailable inputs");
+        };
+        return new NativeSkinningBridge(new ClassLoader(null) {}, writer, coordinator);
+    }
+
+    private static final class NoopTransactionHost implements EditorAuthoringTransactionCoordinator.Host {
+        @Override
+        public boolean isCurrent(final EditorAuthoringTransactionCoordinator.Binding binding) {
+            return false;
+        }
+
+        @Override
+        public HistorySnapshot history(final EditorAuthoringTransactionCoordinator.Binding binding) {
+            return HistorySnapshot.unavailable();
+        }
+
+        @Override
+        public Object beginEdit(final EditorAuthoringTransactionCoordinator.Binding binding, final String label) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public void endEdit(
+                final EditorAuthoringTransactionCoordinator.Binding binding, final Object edit, final boolean abort) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public void undoEditGroup(final EditorAuthoringTransactionCoordinator.Binding binding, final Object edit) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public void refresh(
+                final EditorAuthoringTransactionCoordinator.Binding binding,
+                final Set<dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement> requirements) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public java.util.Optional<String> committedHistoryEntryId(
+                final EditorAuthoringTransactionCoordinator.Binding binding,
+                final HistorySnapshot before,
+                final HistorySnapshot after,
+                final String transactionId,
+                final String label) {
+            return java.util.Optional.empty();
+        }
+
+        @Override
+        public String diagnosticId(final String code, final Throwable failure) {
+            return code;
         }
     }
 }

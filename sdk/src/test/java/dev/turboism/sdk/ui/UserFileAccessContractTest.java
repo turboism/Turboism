@@ -34,10 +34,15 @@ class UserFileAccessContractTest {
                 names(UserFileErrorCode.values()));
 
         assertEquals(
-                10,
+                11,
                 Arrays.stream(UserFileAccessService.class.getDeclaredMethods())
                         .filter(method -> !method.isSynthetic())
                         .count());
+        assertEquals(
+                CompletionStage.class,
+                UserFileAccessService.class
+                        .getMethod("requestBundleWrite", UserFileRequest.class)
+                        .getReturnType());
         assertEquals(
                 CompletionStage.class,
                 UserFileAccessService.class
@@ -94,10 +99,11 @@ class UserFileAccessContractTest {
     void handleIsOpaqueAndDoesNotExposePathOrSerialization() {
         assertFalse(Serializable.class.isAssignableFrom(UserFileHandle.class));
         final String methodNames = Arrays.stream(UserFileHandle.class.getDeclaredMethods())
+                .filter(method -> !method.isSynthetic())
                 .map(Method::getName)
                 .sorted()
                 .collect(java.util.stream.Collectors.joining(","));
-        assertEquals("close,displayName,id,lifetime,mode,revoke,state", methodNames);
+        assertEquals("close,displayName,id,isBundleGrant,lifetime,mode,revoke,state", methodNames);
         final String signatures = Arrays.stream(UserFileHandle.class.getDeclaredMethods())
                 .map(Method::toGenericString)
                 .collect(java.util.stream.Collectors.joining("\n"));

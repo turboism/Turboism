@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.plugin.parametersync.domain.SyncRuleSet;
+import dev.turboism.sdk.cubism.event.ParameterValueEvent;
 import dev.turboism.sdk.cubism.id.ModelId;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.CubismModel;
@@ -15,7 +16,9 @@ import dev.turboism.sdk.cubism.model.Glues;
 import dev.turboism.sdk.cubism.model.Parameter;
 import dev.turboism.sdk.cubism.model.Parameters;
 import dev.turboism.sdk.cubism.model.Parts;
+import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.i18n.PluginLocalization;
+import dev.turboism.sdk.plugin.Registration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -23,6 +26,10 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
+import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
 
 class ParameterSyncDialogTest {
@@ -115,6 +122,54 @@ class ParameterSyncDialogTest {
         assertTrue(dialog.countLabel().getText().contains("0"));
 
         dialog.dispose();
+    }
+
+    @Test
+    void currentColumnUpdatesFromParameterValueEventsAndUnsubscribesOnDispose() throws Exception {
+        final DummyModel model = new DummyModel("m1");
+        model.addParam("ParamA", 0.0f, 1.0f);
+        model.addParam("ParamB", 0.0f, 1.0f);
+        final Parameter paramB = model.parameters().find(new ParameterId("ParamB"));
+
+        final List<Consumer<ParameterValueEvent.On>> listeners = new CopyOnWriteArrayList<>();
+        final EventBus eventBus = new EventBus() {
+            @Override
+            @SuppressWarnings("unchecked")
+            public <E extends TurboismEvent> Registration subscribe(
+                    final Class<E> eventType, final Consumer<E> handler) {
+                if (eventType == ParameterValueEvent.On.class) {
+                    final Consumer<ParameterValueEvent.On> typed = (Consumer<ParameterValueEvent.On>) handler;
+                    listeners.add(typed);
+                    return () -> listeners.remove(typed);
+                }
+                return () -> {};
+            }
+
+            @Override
+            public void publish(final TurboismEvent event) {}
+        };
+
+        final ParameterSyncDialog dialog =
+                new ParameterSyncDialog(model, null, new SyncRuleSet(), null, localization, eventBus);
+        final AtomicInteger currentColUpdates = new AtomicInteger();
+        dialog.table().getModel().addTableModelListener(e -> {
+            if (e.getColumn() == 3 && e.getFirstRow() == 1) {
+                currentColUpdates.incrementAndGet();
+            }
+        });
+
+        assertEquals(1, listeners.size(), "dialog must subscribe to ParameterValueEvent.On");
+        paramB.setValue(0.75f);
+        for (final Consumer<ParameterValueEvent.On> listener : listeners) {
+            listener.accept(new ParameterValueEvent.On(paramB, 0.0f, 0.75f));
+        }
+        SwingUtilities.invokeAndWait(() -> {});
+
+        assertEquals(1, currentColUpdates.get(), "matching Current Value cell must refresh on ParameterValueEvent.On");
+        assertEquals("0.75", dialog.table().getValueAt(1, 3));
+
+        dialog.dispose();
+        assertTrue(listeners.isEmpty(), "disposing dialog must close its ParameterValueEvent.On subscription");
     }
 
     @Test

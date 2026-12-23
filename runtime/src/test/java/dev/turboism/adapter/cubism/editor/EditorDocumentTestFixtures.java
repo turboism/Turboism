@@ -396,6 +396,28 @@ public final class EditorDocumentTestFixtures {
         public void setCurrentSceneDoc(final SceneDocument doc) {
             currentSceneDoc = doc;
         }
+
+        public SceneDocument addScene(final SceneSource scene, final boolean activate) {
+            if (!animation.scenes.contains(scene)) {
+                animation.scenes.add(scene);
+            }
+            final SceneDocument doc = new SceneDocument(scene, animation);
+            sceneDocs.add(doc);
+            if (activate) {
+                currentSceneDoc = doc;
+                animation.setCurrentScene(scene);
+            }
+            return doc;
+        }
+
+        public void deleteScene(final SceneDocument doc) {
+            sceneDocs.remove(doc);
+            animation.scenes.remove(doc.sceneSource);
+            if (currentSceneDoc == doc || animation.currentScene == doc.sceneSource) {
+                currentSceneDoc = sceneDocs.isEmpty() ? null : sceneDocs.get(0);
+                animation.setCurrentScene(currentSceneDoc == null ? null : currentSceneDoc.sceneSource);
+            }
+        }
     }
 
     public static final class SceneDocument {
@@ -503,6 +525,38 @@ public final class EditorDocumentTestFixtures {
         }
     }
 
+    public interface UndoAction {
+        Object invoke(Object target);
+    }
+
+    public static final class LambdaUndo extends Undo {
+        final String label;
+        final Object target;
+        final UndoAction undoAction;
+        final UndoAction redoAction;
+
+        public LambdaUndo(
+                final String label,
+                final Object target,
+                final UndoAction undoAction,
+                final UndoAction redoAction,
+                final Object unused) {
+            this.label = label;
+            this.target = target;
+            this.undoAction = undoAction;
+            this.redoAction = redoAction;
+        }
+
+        @Override
+        public void undo() {
+            undoAction.invoke(target);
+        }
+
+        public void redo() {
+            redoAction.invoke(target);
+        }
+    }
+
     public static final class SimpleUndo extends Undo {
         final Object target;
         final Object snapshot;
@@ -514,7 +568,11 @@ public final class EditorDocumentTestFixtures {
             if (target instanceof Attr attribute) {
                 this.snapshot = attribute.snapshot();
             } else if (target instanceof SceneSource scene) {
-                this.snapshot = scene.sceneName();
+                this.snapshot = scene.snapshotBasic();
+            } else if (target instanceof MovieInfo info) {
+                this.snapshot = info.snapshot();
+            } else if (target instanceof TrackSource track) {
+                this.snapshot = track.snapshot();
             } else {
                 this.snapshot = null;
             }
@@ -525,7 +583,11 @@ public final class EditorDocumentTestFixtures {
             if (target instanceof Attr attribute) {
                 attribute.restore(snapshot);
             } else if (target instanceof SceneSource scene) {
-                scene.setSceneName((String) snapshot);
+                scene.restoreBasic(snapshot);
+            } else if (target instanceof MovieInfo info) {
+                info.restore(snapshot);
+            } else if (target instanceof TrackSource track) {
+                track.restore(snapshot);
             }
         }
     }
@@ -549,19 +611,16 @@ public final class EditorDocumentTestFixtures {
 
     static final class SceneBasicDataUndo extends Undo {
         final SceneSource scene;
-        final String name;
-        final CurveType curveType;
+        final Object snapshot;
 
         SceneBasicDataUndo(final SceneSource scene) {
             this.scene = scene;
-            this.name = scene.sceneName();
-            this.curveType = scene.defaultCurveType();
+            this.snapshot = scene.snapshotBasic();
         }
 
         @Override
         public void undo() {
-            scene.setSceneName(name);
-            scene.setDefaultCurveType(curveType);
+            scene.restoreBasic(snapshot);
         }
     }
 
@@ -572,7 +631,7 @@ public final class EditorDocumentTestFixtures {
 
         Animation(final ModelSource linked, final java.io.File linkedFile, final String name) {
             this.name = name;
-            this.scenes = List.of(sceneOne(linked, linkedFile), sceneTwo());
+            this.scenes = new ArrayList<>(List.of(sceneOne(linked, linkedFile), sceneTwo()));
             this.currentScene = scenes.get(1);
         }
 
@@ -581,6 +640,10 @@ public final class EditorDocumentTestFixtures {
         }
 
         public List<SceneSource> scenes() {
+            return List.copyOf(scenes);
+        }
+
+        public List<SceneSource> rawScenes() {
             return scenes;
         }
 
@@ -682,15 +745,41 @@ public final class EditorDocumentTestFixtures {
         }
     }
 
+    public static final class SceneGuid extends Id {
+        private static int counter = 100;
+
+        public SceneGuid() {
+            super("scene-guid-gen-" + (++counter));
+        }
+    }
+
+    public static final class TrackGuid extends Id {
+        private static int counter = 100;
+
+        public TrackGuid() {
+            super("track-guid-gen-" + (++counter));
+        }
+    }
+
     public static class SceneSource {
         String sceneName;
-        final Id guid;
-        final String tag;
-        final HashMap<Integer, String> marker;
+        Id guid;
+        String tag;
+        HashMap<Integer, String> marker;
         final MovieInfo movieInfo;
         final GroupTrack rootTrack;
         final SceneInstance sceneInstance;
         CurveType defaultCurveType = CurveType.LINEAR;
+
+        public SceneSource(final Animation animation, final String sceneName) {
+            this(
+                    sceneName,
+                    new SceneGuid().value(),
+                    null,
+                    new LinkedHashMap<>(),
+                    new MovieInfo(0, 60, 30.0, 800, 600, false, 0, 60),
+                    new GroupTrack("track-root-" + sceneName, "Root"));
+        }
 
         SceneSource(final String sceneName) {
             this(
@@ -718,6 +807,24 @@ public final class EditorDocumentTestFixtures {
             this.sceneInstance = new SceneInstance(this);
         }
 
+        public SceneSource deepCopy(final Object unused) {
+            return new SceneSource(
+                    sceneName,
+                    guid.value(),
+                    tag,
+                    new LinkedHashMap<>(marker),
+                    new MovieInfo(
+                            movieInfo.startFrame,
+                            movieInfo.duration,
+                            movieInfo.fps,
+                            movieInfo.width,
+                            movieInfo.height,
+                            movieInfo.loopMotion,
+                            movieInfo.workspaceStart,
+                            movieInfo.workspaceEnd),
+                    new GroupTrack(rootTrack.guid.value() + "-copy", rootTrack.name));
+        }
+
         public List<SceneInstance> sceneInstances() {
             return List.of(sceneInstance);
         }
@@ -742,12 +849,24 @@ public final class EditorDocumentTestFixtures {
             return guid;
         }
 
+        public void setGuid(final Id guid) {
+            this.guid = guid;
+        }
+
         public String tag() {
             return tag;
         }
 
+        public void setTag(final String tag) {
+            this.tag = tag;
+        }
+
         public HashMap<Integer, String> marker() {
             return marker;
+        }
+
+        public void setMarker(final HashMap<Integer, String> marker) {
+            this.marker = new LinkedHashMap<>(marker);
         }
 
         public MovieInfo movieInfo() {
@@ -757,17 +876,30 @@ public final class EditorDocumentTestFixtures {
         public GroupTrack rootTrack() {
             return rootTrack;
         }
+
+        Object snapshotBasic() {
+            return new Object[] {sceneName, defaultCurveType, tag, new LinkedHashMap<>(marker)};
+        }
+
+        @SuppressWarnings("unchecked")
+        void restoreBasic(final Object snap) {
+            final Object[] arr = (Object[]) snap;
+            this.sceneName = (String) arr[0];
+            this.defaultCurveType = (CurveType) arr[1];
+            this.tag = (String) arr[2];
+            this.marker = new LinkedHashMap<>((Map<Integer, String>) arr[3]);
+        }
     }
 
     public static final class MovieInfo {
-        final int startFrame;
-        final int duration;
-        final double fps;
-        final int width;
-        final int height;
-        final boolean loopMotion;
-        final int workspaceStart;
-        final int workspaceEnd;
+        int startFrame;
+        int duration;
+        double fps;
+        int width;
+        int height;
+        boolean loopMotion;
+        int workspaceStart;
+        int workspaceEnd;
 
         MovieInfo(
                 final int startFrame,
@@ -792,40 +924,96 @@ public final class EditorDocumentTestFixtures {
             return startFrame;
         }
 
+        public void setStartFrame(final int value) {
+            this.startFrame = value;
+        }
+
         public int duration() {
             return duration;
+        }
+
+        public void setDuration(final int value) {
+            this.duration = value;
         }
 
         public double fps() {
             return fps;
         }
 
+        public void setFps(final double value) {
+            this.fps = value;
+        }
+
         public int width() {
             return width;
+        }
+
+        public void setWidth(final int value) {
+            this.width = value;
         }
 
         public int height() {
             return height;
         }
 
+        public void setHeight(final int value) {
+            this.height = value;
+        }
+
         public boolean isLoopMotion() {
             return loopMotion;
+        }
+
+        public void setLoopMotion(final boolean value) {
+            this.loopMotion = value;
         }
 
         public int workspaceStart() {
             return workspaceStart;
         }
 
+        public void setWorkspaceStart(final int value) {
+            this.workspaceStart = value;
+        }
+
         public int workspaceEnd() {
             return workspaceEnd;
+        }
+
+        public void setWorkspaceEnd(final int value) {
+            this.workspaceEnd = value;
+        }
+
+        Object snapshot() {
+            return new Object[] {startFrame, duration, fps, width, height, loopMotion, workspaceStart, workspaceEnd};
+        }
+
+        void restore(final Object snap) {
+            final Object[] arr = (Object[]) snap;
+            this.startFrame = (Integer) arr[0];
+            this.duration = (Integer) arr[1];
+            this.fps = (Double) arr[2];
+            this.width = (Integer) arr[3];
+            this.height = (Integer) arr[4];
+            this.loopMotion = (Boolean) arr[5];
+            this.workspaceStart = (Integer) arr[6];
+            this.workspaceEnd = (Integer) arr[7];
         }
     }
 
     public static class TrackSource {
         final Id guid;
-        final String name;
+        String name;
+        int start = 0;
+        int duration = 120;
+        boolean editable = true;
+        boolean visible = true;
+        boolean mute = false;
+        boolean repeat = false;
         final int[] keyFrames;
         final EffectManager effectManager;
+        final HashMap<Integer, String> userData = new LinkedHashMap<>();
+        TrackSource parent;
 
         TrackSource(final String guid, final String name, final int[] keyFrames, final EffectManager effectManager) {
             this.guid = new Id(guid);
@@ -843,32 +1031,60 @@ public final class EditorDocumentTestFixtures {
             return name;
         }
 
+        public void setName(final String value) {
+            this.name = value;
+        }
+
         public Id guid() {
             return guid;
         }
 
         public int start() {
-            return 0;
+            return start;
+        }
+
+        public void setStart(final int value) {
+            this.start = value;
         }
 
         public int duration() {
-            return 120;
+            return duration;
+        }
+
+        public void setDuration(final int value) {
+            this.duration = value;
         }
 
         public boolean editable() {
-            return true;
+            return editable;
+        }
+
+        public void setEditable(final boolean value) {
+            this.editable = value;
         }
 
         public boolean visible() {
-            return true;
+            return visible;
+        }
+
+        public void setVisible(final boolean value) {
+            this.visible = value;
         }
 
         public boolean mute() {
-            return false;
+            return mute;
+        }
+
+        public void setMute(final boolean value) {
+            this.mute = value;
         }
 
         public boolean repeat() {
-            return false;
+            return repeat;
+        }
+
+        public void setRepeat(final boolean value) {
+            this.repeat = value;
         }
 
         public int[] keyFrames() {
@@ -878,18 +1094,61 @@ public final class EditorDocumentTestFixtures {
         public EffectManager effectManager() {
             return effectManager;
         }
+
+        public HashMap<Integer, String> userData() {
+            return userData;
+        }
+
+        public TrackSource parent() {
+            return parent;
+        }
+
+        Object snapshot() {
+            return new Object[] {name, start, duration, editable, visible, mute, repeat};
+        }
+
+        void restore(final Object snap) {
+            final Object[] arr = (Object[]) snap;
+            this.name = (String) arr[0];
+            this.start = (Integer) arr[1];
+            this.duration = (Integer) arr[2];
+            this.editable = (Boolean) arr[3];
+            this.visible = (Boolean) arr[4];
+            this.mute = (Boolean) arr[5];
+            this.repeat = (Boolean) arr[6];
+        }
     }
 
     public static class GroupTrack extends TrackSource {
         final List<TrackSource> childTracks;
 
+        public GroupTrack(final SceneSource scene, final String name, final Id guid) {
+            this(guid.value(), name);
+        }
+
         GroupTrack(final String guid, final String name, final TrackSource... children) {
             super(guid, name, new int[0], new EffectManager());
-            this.childTracks = List.of(children);
+            this.childTracks = new ArrayList<>(List.of(children));
+            for (TrackSource child : this.childTracks) {
+                child.parent = this;
+            }
         }
 
         public List<TrackSource> childTracks() {
             return childTracks;
+        }
+
+        public void addChild(final TrackSource child, final int index, final boolean notify) {
+            child.parent = this;
+            childTracks.add(Math.min(index, childTracks.size()), child);
+        }
+
+        public boolean removeChild(final TrackSource child, final boolean notify) {
+            final boolean removed = childTracks.remove(child);
+            if (removed && child.parent == this) {
+                child.parent = null;
+            }
+            return removed;
         }
     }
 
@@ -1019,6 +1278,12 @@ public final class EditorDocumentTestFixtures {
 
     public static final class ParamEffect extends Effect {
         ParamEffect(final String id, final String name, final Attr... attrs) {
+            super(id, name, attrs);
+        }
+    }
+
+    public static final class PartsVisibleEffect extends Effect {
+        PartsVisibleEffect(final String id, final String name, final Attr... attrs) {
             super(id, name, attrs);
         }
     }

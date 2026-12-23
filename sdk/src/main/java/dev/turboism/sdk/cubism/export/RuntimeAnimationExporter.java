@@ -8,6 +8,10 @@ import dev.turboism.sdk.cubism.model.AnimationCurveType;
 import dev.turboism.sdk.cubism.model.AnimationKeyframe;
 import dev.turboism.sdk.cubism.model.AnimationScene;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
+import dev.turboism.sdk.cubism.model.CubismModel;
+import dev.turboism.sdk.cubism.model.Drawable;
+import dev.turboism.sdk.cubism.model.Part;
+import dev.turboism.sdk.cubism.model.PartId;
 import dev.turboism.sdk.json.Json;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -16,6 +20,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -44,6 +49,21 @@ public final class RuntimeAnimationExporter {
      */
     public static List<RuntimeAnimationAsset> export(
             final AnimationScene scene, final RuntimeAnimationExportSettings settings) {
+        return export(scene, null, settings);
+    }
+
+    /**
+     * Exports and validates every asset kind requested by {@code settings} for {@code scene} and
+     * optional {@code model} metadata (used to derive {@code .pose3.json} part groups and
+     * {@code .userdata3.json} ArtMesh user data when caller overrides are empty).
+     *
+     * @param scene source animation scene
+     * @param model optional active model providing part hierarchy and drawable user data
+     * @param settings export configuration and selected asset kinds
+     * @return immutable list of validated runtime animation assets in canonical kind order
+     */
+    public static List<RuntimeAnimationAsset> export(
+            final AnimationScene scene, final CubismModel model, final RuntimeAnimationExportSettings settings) {
         Objects.requireNonNull(scene, "scene");
         Objects.requireNonNull(settings, "settings");
         final List<RuntimeAnimationAsset> assets = new ArrayList<>();
@@ -55,9 +75,9 @@ public final class RuntimeAnimationExporter {
                     switch (kind) {
                         case MOTION3 -> exportMotion3Json(scene, settings);
                         case EXP3 -> exportExp3Json(scene, settings);
-                        case POSE3 -> exportPose3Json(settings);
+                        case POSE3 -> exportPose3Json(model, settings);
                         case FADE -> exportFadeJson(scene, settings);
-                        case USERDATA3 -> exportUserData3Json(scene, settings);
+                        case USERDATA3 -> exportUserData3Json(scene, model, settings);
                     };
             validate(kind, json);
             assets.add(new RuntimeAnimationAsset(settings.baseName() + kind.suffix(), kind, json));
@@ -75,6 +95,7 @@ public final class RuntimeAnimationExporter {
         }
         final int startFrame = scene.startFrame();
         final double duration = Math.max(0.0, scene.durationFrames() / fps);
+        final boolean restrictBeziers = settings.areBeziersRestricted();
         final List<AnimationAttribute> attributes = collectAttributes(scene.tracks());
         final List<Map<String, Object>> curves = new ArrayList<>();
         int totalSegments = 0;
@@ -108,12 +129,18 @@ public final class RuntimeAnimationExporter {
                     case BEZIER, SMOOTH -> {
                         final AnimationBezierHandle out = current.outHandle().orElse(null);
                         final AnimationBezierHandle in = next.inHandle().orElse(null);
-                        final double c1t =
-                                out != null ? frameToTime(out.frame(), startFrame, fps) : t0 + (t1 - t0) / 3.0;
-                        final double c1v = out != null ? out.value() : v0 + (v1 - v0) / 3.0;
-                        final double c2t =
-                                in != null ? frameToTime(in.frame(), startFrame, fps) : t0 + 2.0 * (t1 - t0) / 3.0;
-                        final double c2v = in != null ? in.value() : v0 + 2.0 * (v1 - v0) / 3.0;
+                        double c1t = out != null ? frameToTime(out.frame(), startFrame, fps) : t0 + (t1 - t0) / 3.0;
+                        final double c1v = out != null
+                                ? out.value()
+                                : (curveType == AnimationCurveType.SMOOTH ? v0 : v0 + (v1 - v0) / 3.0);
+                        double c2t = in != null ? frameToTime(in.frame(), startFrame, fps) : t0 + 2.0 * (t1 - t0) / 3.0;
+                        final double c2v = in != null
+                                ? in.value()
+                                : (curveType == AnimationCurveType.SMOOTH ? v1 : v0 + 2.0 * (v1 - v0) / 3.0);
+                        if (restrictBeziers) {
+                            c1t = clamp(c1t, t0, t1);
+                            c2t = clamp(c2t, t0, t1);
+                        }
                         segments.add(MOTION3_BEZIER);
                         segments.add(c1t);
                         segments.add(c1v);
@@ -152,10 +179,9 @@ public final class RuntimeAnimationExporter {
             if (attribute.parameterId().isPresent()) {
                 target = "Parameter";
                 id = attribute.parameterId().orElseThrow().value();
-            } else if (attribute.effectId().toLowerCase(java.util.Locale.ROOT).contains("opacity")
-                    || attribute.id().startsWith("Part")) {
+            } else if (attribute.partId().isPresent()) {
                 target = "PartOpacity";
-                id = attribute.id();
+                id = attribute.partId().orElseThrow().value();
             } else {
                 target = "Model";
                 id = attribute.id();
@@ -163,28 +189,51 @@ public final class RuntimeAnimationExporter {
             final Map<String, Object> curve = new LinkedHashMap<>();
             curve.put("Target", target);
             curve.put("Id", id);
+            final Double curveFadeIn = settings.parameterFadeInTimes().get(id);
+            if (curveFadeIn != null) {
+                curve.put("FadeInTime", curveFadeIn);
+            }
+            final Double curveFadeOut = settings.parameterFadeOutTimes().get(id);
+            if (curveFadeOut != null) {
+                curve.put("FadeOutTime", curveFadeOut);
+            }
             curve.put("Segments", segments);
             curves.add(curve);
         }
 
         final List<Map<String, Object>> userData = new ArrayList<>();
         int totalUserDataSize = 0;
-        final List<Map.Entry<Integer, String>> sortedMarkers = scene.markers().entrySet().stream()
-                .sorted(Map.Entry.comparingByKey())
-                .toList();
-        for (Map.Entry<Integer, String> entry : sortedMarkers) {
-            final Map<String, Object> item = new LinkedHashMap<>();
-            item.put("Time", frameToTime(entry.getKey(), startFrame, fps));
-            item.put("Value", entry.getValue());
-            userData.add(item);
-            totalUserDataSize += entry.getValue().length();
+        if (!settings.motionUserData().isEmpty()) {
+            final List<RuntimeAnimationExportSettings.MotionUserDataEvent> sortedEvents =
+                    settings.motionUserData().stream()
+                            .sorted(Comparator.comparingDouble(
+                                    RuntimeAnimationExportSettings.MotionUserDataEvent::time))
+                            .toList();
+            for (RuntimeAnimationExportSettings.MotionUserDataEvent event : sortedEvents) {
+                final Map<String, Object> item = new LinkedHashMap<>();
+                item.put("Time", event.time());
+                item.put("Value", event.value());
+                userData.add(item);
+                totalUserDataSize += event.value().length();
+            }
+        } else {
+            final List<Map.Entry<Integer, String>> trackEvents = collectTrackUserDataEvents(scene.tracks());
+            for (Map.Entry<Integer, String> entry : trackEvents) {
+                final Map<String, Object> item = new LinkedHashMap<>();
+                item.put("Time", frameToTime(entry.getKey(), startFrame, fps));
+                item.put("Value", entry.getValue());
+                userData.add(item);
+                totalUserDataSize += entry.getValue().length();
+            }
         }
 
         final Map<String, Object> meta = new LinkedHashMap<>();
         meta.put("Duration", duration);
         meta.put("Fps", fps);
         meta.put("Loop", scene.loopMotion());
-        meta.put("AreBeziersRestricted", true);
+        meta.put("AreBeziersRestricted", restrictBeziers);
+        meta.put("FadeInTime", settings.fadeInTime());
+        meta.put("FadeOutTime", settings.fadeOutTime());
         meta.put("CurveCount", curves.size());
         meta.put("TotalSegmentCount", totalSegments);
         meta.put("TotalPointCount", totalPoints);
@@ -218,6 +267,8 @@ public final class RuntimeAnimationExporter {
             }
         } else {
             final int sampleFrame = scene.playheadFrame();
+            final AnimationCurveType defaultCurveType = scene.defaultCurveType();
+            final boolean restrictBeziers = settings.areBeziersRestricted();
             final Set<String> seen = new LinkedHashSet<>();
             for (AnimationAttribute attribute : collectAttributes(scene.tracks())) {
                 if (attribute.parameterId().isEmpty()) {
@@ -234,14 +285,7 @@ public final class RuntimeAnimationExporter {
                 if (keys.isEmpty()) {
                     continue;
                 }
-                double value = keys.get(0).value().orElseThrow();
-                for (AnimationKeyframe key : keys) {
-                    if (key.frame() <= sampleFrame) {
-                        value = key.value().orElseThrow();
-                    } else {
-                        break;
-                    }
-                }
+                final double value = evaluateCurve(keys, sampleFrame, defaultCurveType, restrictBeziers);
                 final Map<String, Object> item = new LinkedHashMap<>();
                 item.put("Id", paramId);
                 item.put("Value", value);
@@ -262,9 +306,23 @@ public final class RuntimeAnimationExporter {
 
     /** Serializes a validated Cubism Pose3 ({@code .pose3.json}) document. */
     public static String exportPose3Json(final RuntimeAnimationExportSettings settings) {
+        return exportPose3Json(null, settings);
+    }
+
+    /**
+     * Serializes a validated Cubism Pose3 ({@code .pose3.json}) document, deriving part groups
+     * from {@code model} part metadata when {@code settings.poseGroups()} is empty.
+     *
+     * @param model optional active Cubism model used to derive pose groups when explicit groups are empty
+     * @param settings export settings controlling pose groups and fade timing
+     * @return validated {@code .pose3.json} document text
+     */
+    public static String exportPose3Json(final CubismModel model, final RuntimeAnimationExportSettings settings) {
         Objects.requireNonNull(settings, "settings");
+        final List<List<RuntimeAnimationExportSettings.PosePart>> resolvedGroups =
+                !settings.poseGroups().isEmpty() ? settings.poseGroups() : derivePoseGroups(model);
         final List<List<Map<String, Object>>> groups = new ArrayList<>();
-        for (List<RuntimeAnimationExportSettings.PosePart> group : settings.poseGroups()) {
+        for (List<RuntimeAnimationExportSettings.PosePart> group : resolvedGroups) {
             final List<Map<String, Object>> serializedGroup = new ArrayList<>();
             for (RuntimeAnimationExportSettings.PosePart part : group) {
                 final Map<String, Object> item = new LinkedHashMap<>();
@@ -294,9 +352,9 @@ public final class RuntimeAnimationExporter {
         final List<String> ids = List.copyOf(parameterIds);
         final List<Double> fadeIns = new ArrayList<>(ids.size());
         final List<Double> fadeOuts = new ArrayList<>(ids.size());
-        for (int i = 0; i < ids.size(); i++) {
-            fadeIns.add(settings.fadeInTime());
-            fadeOuts.add(settings.fadeOutTime());
+        for (String id : ids) {
+            fadeIns.add(settings.parameterFadeInTimes().getOrDefault(id, settings.fadeInTime()));
+            fadeOuts.add(settings.parameterFadeOutTimes().getOrDefault(id, settings.fadeOutTime()));
         }
         final Map<String, Object> root = new LinkedHashMap<>();
         root.put("Version", 0);
@@ -313,6 +371,20 @@ public final class RuntimeAnimationExporter {
     /** Serializes a validated Cubism UserData3 ({@code .userdata3.json}) document. */
     public static String exportUserData3Json(
             final AnimationScene scene, final RuntimeAnimationExportSettings settings) {
+        return exportUserData3Json(scene, null, settings);
+    }
+
+    /**
+     * Serializes a validated Cubism UserData3 ({@code .userdata3.json}) document, reading ArtMesh
+     * user data from {@code model.drawables()} when {@code settings.userData()} is empty.
+     *
+     * @param scene source animation scene
+     * @param model optional active Cubism model used to derive drawable user data when explicit entries are empty
+     * @param settings export settings controlling explicit user data entries
+     * @return validated {@code .userdata3.json} document text
+     */
+    public static String exportUserData3Json(
+            final AnimationScene scene, final CubismModel model, final RuntimeAnimationExportSettings settings) {
         Objects.requireNonNull(scene, "scene");
         Objects.requireNonNull(settings, "settings");
         final List<Map<String, Object>> entries = new ArrayList<>();
@@ -325,6 +397,24 @@ public final class RuntimeAnimationExporter {
                 item.put("Value", entry.value());
                 entries.add(item);
                 totalSize += entry.value().length();
+            }
+        } else if (model != null) {
+            for (Drawable drawable : model.drawables().all()) {
+                final String text;
+                try {
+                    text = drawable.userData();
+                } catch (UnsupportedOperationException unavailable) {
+                    continue;
+                }
+                if (text == null || text.isEmpty()) {
+                    continue;
+                }
+                final Map<String, Object> item = new LinkedHashMap<>();
+                item.put("Target", "ArtMesh");
+                item.put("Id", drawable.id().value());
+                item.put("Value", text);
+                entries.add(item);
+                totalSize += text.length();
             }
         }
         final Map<String, Object> meta = new LinkedHashMap<>();
@@ -370,6 +460,12 @@ public final class RuntimeAnimationExporter {
         }
         requireBooleanField(meta, "Loop");
         requireBooleanField(meta, "AreBeziersRestricted");
+        if (meta.containsKey("FadeInTime")) {
+            requireNonNegativeNumber(meta, "FadeInTime");
+        }
+        if (meta.containsKey("FadeOutTime")) {
+            requireNonNegativeNumber(meta, "FadeOutTime");
+        }
         final int curveCount = requireNonNegativeInt(meta, "CurveCount");
         requireNonNegativeInt(meta, "TotalSegmentCount");
         requireNonNegativeInt(meta, "TotalPointCount");
@@ -383,6 +479,12 @@ public final class RuntimeAnimationExporter {
             }
             requireNonBlankString(curve, "Target");
             requireNonBlankString(curve, "Id");
+            if (curve.containsKey("FadeInTime")) {
+                requireNonNegativeNumber(curve, "FadeInTime");
+            }
+            if (curve.containsKey("FadeOutTime")) {
+                requireNonNegativeNumber(curve, "FadeOutTime");
+            }
             final List<?> segments = requireListField(curve, "Segments");
             if (segments.size() < 2) {
                 throw new IllegalArgumentException("motion3 curve Segments must contain at least initial time/value");
@@ -515,6 +617,194 @@ public final class RuntimeAnimationExporter {
         for (AnimationTrack child : track.children()) {
             collectTrackAttributes(child, out);
         }
+    }
+
+    private static List<Map.Entry<Integer, String>> collectTrackUserDataEvents(final List<AnimationTrack> tracks) {
+        final List<Map.Entry<Integer, String>> out = new ArrayList<>();
+        for (AnimationTrack track : tracks) {
+            collectTrackUserDataEvents(track, out);
+        }
+        out.sort(Map.Entry.comparingByKey());
+        return out;
+    }
+
+    private static void collectTrackUserDataEvents(
+            final AnimationTrack track, final List<Map.Entry<Integer, String>> out) {
+        out.addAll(track.userDataEvents().entrySet());
+        for (AnimationTrack child : track.children()) {
+            collectTrackUserDataEvents(child, out);
+        }
+    }
+
+    private static List<List<RuntimeAnimationExportSettings.PosePart>> derivePoseGroups(final CubismModel model) {
+        if (model == null) {
+            return List.of();
+        }
+        final List<Part> parts = model.parts().all();
+        if (parts.isEmpty()) {
+            return List.of();
+        }
+        final Map<String, List<Part>> byParent = new LinkedHashMap<>();
+        final String rootKey = "";
+        for (Part part : parts) {
+            Optional<PartId> parentId;
+            try {
+                parentId = part.parentId();
+            } catch (UnsupportedOperationException unavailable) {
+                parentId = Optional.empty();
+            }
+            final String key = parentId.map(PartId::value).orElse(rootKey);
+            byParent.computeIfAbsent(key, ignored -> new ArrayList<>()).add(part);
+        }
+        final List<List<RuntimeAnimationExportSettings.PosePart>> groups = new ArrayList<>();
+        for (List<Part> siblings : byParent.values()) {
+            if (siblings.size() < 2) {
+                continue;
+            }
+            final List<RuntimeAnimationExportSettings.PosePart> group = new ArrayList<>(siblings.size());
+            for (Part sibling : siblings) {
+                List<String> linked;
+                try {
+                    linked = sibling.childIds().stream().map(PartId::value).toList();
+                } catch (UnsupportedOperationException unavailable) {
+                    linked = List.of();
+                }
+                group.add(
+                        new RuntimeAnimationExportSettings.PosePart(sibling.id().value(), linked));
+            }
+            groups.add(List.copyOf(group));
+        }
+        return List.copyOf(groups);
+    }
+
+    private static double evaluateCurve(
+            final List<AnimationKeyframe> keys,
+            final double sampleFrame,
+            final AnimationCurveType defaultCurveType,
+            final boolean restrictBeziers) {
+        final AnimationKeyframe first = keys.get(0);
+        if (sampleFrame <= first.frame()) {
+            return first.value().orElseThrow();
+        }
+        final AnimationKeyframe last = keys.get(keys.size() - 1);
+        if (sampleFrame >= last.frame()) {
+            return last.value().orElseThrow();
+        }
+        for (int i = 0; i < keys.size() - 1; i++) {
+            final AnimationKeyframe k0 = keys.get(i);
+            final AnimationKeyframe k1 = keys.get(i + 1);
+            if (sampleFrame < k0.frame() || sampleFrame > k1.frame()) {
+                continue;
+            }
+            final double f0 = k0.frame();
+            final double v0 = k0.value().orElseThrow();
+            final double f1 = k1.frame();
+            final double v1 = k1.value().orElseThrow();
+            if (sampleFrame == f0 || f1 == f0) {
+                return v0;
+            }
+            if (sampleFrame == f1) {
+                return v1;
+            }
+            final double u = (sampleFrame - f0) / (f1 - f0);
+            final AnimationCurveType type = k0.curveType().orElse(defaultCurveType);
+            return switch (type) {
+                case LINEAR -> v0 + (v1 - v0) * u;
+                case STEP -> v0;
+                case INVERSE_STEP -> v1;
+                case SMOOTH -> {
+                    final AnimationBezierHandle out = k0.outHandle().orElse(null);
+                    final AnimationBezierHandle in = k1.inHandle().orElse(null);
+                    if (out == null && in == null) {
+                        yield v0 + (v1 - v0) * (3.0 * u * u - 2.0 * u * u * u);
+                    }
+                    double c1f = out != null ? out.frame() : f0 + (f1 - f0) / 3.0;
+                    final double c1v = out != null ? out.value() : v0;
+                    double c2f = in != null ? in.frame() : f0 + 2.0 * (f1 - f0) / 3.0;
+                    final double c2v = in != null ? in.value() : v1;
+                    if (restrictBeziers) {
+                        c1f = clamp(c1f, f0, f1);
+                        c2f = clamp(c2f, f0, f1);
+                    }
+                    yield evaluateCubicBezier(f0, v0, c1f, c1v, c2f, c2v, f1, v1, sampleFrame);
+                }
+                case BEZIER -> {
+                    final AnimationBezierHandle out = k0.outHandle().orElse(null);
+                    final AnimationBezierHandle in = k1.inHandle().orElse(null);
+                    double c1f = out != null ? out.frame() : f0 + (f1 - f0) / 3.0;
+                    final double c1v = out != null ? out.value() : v0 + (v1 - v0) / 3.0;
+                    double c2f = in != null ? in.frame() : f0 + 2.0 * (f1 - f0) / 3.0;
+                    final double c2v = in != null ? in.value() : v0 + 2.0 * (v1 - v0) / 3.0;
+                    if (restrictBeziers) {
+                        c1f = clamp(c1f, f0, f1);
+                        c2f = clamp(c2f, f0, f1);
+                    }
+                    yield evaluateCubicBezier(f0, v0, c1f, c1v, c2f, c2v, f1, v1, sampleFrame);
+                }
+            };
+        }
+        return last.value().orElseThrow();
+    }
+
+    private static double evaluateCubicBezier(
+            final double x0,
+            final double y0,
+            final double x1,
+            final double y1,
+            final double x2,
+            final double y2,
+            final double x3,
+            final double y3,
+            final double targetX) {
+        double lo = 0.0;
+        double hi = 1.0;
+        double t = (targetX - x0) / (x3 - x0);
+        for (int iter = 0; iter < 12; iter++) {
+            final double x = cubicBezier1D(x0, x1, x2, x3, t);
+            final double err = x - targetX;
+            if (Math.abs(err) <= 1e-9) {
+                return cubicBezier1D(y0, y1, y2, y3, t);
+            }
+            if (err < 0.0) {
+                lo = t;
+            } else {
+                hi = t;
+            }
+            final double dx = cubicBezierDerivative1D(x0, x1, x2, x3, t);
+            final double next = Math.abs(dx) > 1e-12 ? t - err / dx : 0.5 * (lo + hi);
+            t = (next > lo && next < hi) ? next : 0.5 * (lo + hi);
+        }
+        for (int iter = 0; iter < 40; iter++) {
+            final double mid = 0.5 * (lo + hi);
+            final double x = cubicBezier1D(x0, x1, x2, x3, mid);
+            if (Math.abs(x - targetX) <= 1e-9) {
+                t = mid;
+                break;
+            }
+            if (x < targetX) {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+            t = mid;
+        }
+        return cubicBezier1D(y0, y1, y2, y3, t);
+    }
+
+    private static double cubicBezier1D(
+            final double p0, final double p1, final double p2, final double p3, final double t) {
+        final double u = 1.0 - t;
+        return u * u * u * p0 + 3.0 * u * u * t * p1 + 3.0 * u * t * t * p2 + t * t * t * p3;
+    }
+
+    private static double cubicBezierDerivative1D(
+            final double p0, final double p1, final double p2, final double p3, final double t) {
+        final double u = 1.0 - t;
+        return 3.0 * u * u * (p1 - p0) + 6.0 * u * t * (p2 - p1) + 3.0 * t * t * (p3 - p2);
+    }
+
+    private static double clamp(final double value, final double min, final double max) {
+        return Math.max(min, Math.min(max, value));
     }
 
     private static double frameToTime(final double frame, final int startFrame, final double fps) {

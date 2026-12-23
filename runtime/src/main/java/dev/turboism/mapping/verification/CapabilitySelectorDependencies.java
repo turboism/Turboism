@@ -8,7 +8,9 @@ import dev.turboism.mapping.verification.selector.EditorAnimationTimelineEditSel
 import dev.turboism.mapping.verification.selector.EditorAnimationTimelineReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorArtMeshEvaluationReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorArtMeshMorphSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorArtPathSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorAutoYureReadSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorAutoYureWriteSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorClipMaskReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorDefaultKeyformLockReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorDefaultKeyformLockWriteSelectorContract;
@@ -137,6 +139,10 @@ final class CapabilitySelectorDependencies {
                 result,
                 EditorAutoYureReadSelectorContract.CAPABILITY_ID,
                 EditorAutoYureReadSelectorContract.REQUIRED_ALIASES);
+        add(
+                result,
+                EditorAutoYureWriteSelectorContract.CAPABILITY_ID,
+                EditorAutoYureWriteSelectorContract.REQUIRED_ALIASES);
         add(
                 result,
                 EditorClipMaskReadSelectorContract.CAPABILITY_ID,
@@ -305,6 +311,7 @@ final class CapabilitySelectorDependencies {
                 result,
                 EditorGlueInspectorSelectorContract.CAPABILITY_ID,
                 EditorGlueInspectorSelectorContract.REQUIRED_ALIASES);
+        add(result, EditorArtPathSelectorContract.CAPABILITY_ID, EditorArtPathSelectorContract.REQUIRED_ALIASES);
         add(
                 result,
                 EditorHistoryMoveSelectorContract.CAPABILITY_ID,

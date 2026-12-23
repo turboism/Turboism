@@ -57,6 +57,18 @@ public final class EditorAnimationTimelineEditSelectorContract {
         "cubism.editor-model.mutable-sequence.force-update",
         "cubism.editor-model.mutable-sequence.set-curve-type",
         "cubism.editor-model.scene-source.set-scene-name",
+        "cubism.editor-model.track-source.set-name",
+        "cubism.editor-model.track-source.set-start",
+        "cubism.editor-model.track-source.set-duration",
+        "cubism.editor-model.track-source.set-visible",
+        "cubism.editor-model.track-source.set-editable",
+        "cubism.editor-model.track-source.set-mute",
+        "cubism.editor-model.track-source.set-repeat",
+        "cubism.editor-model.track-source.parent",
+        "cubism.editor-model.track-guid.create",
+        "cubism.editor-model.track-group.create",
+        "cubism.editor-model.track-group.add-child",
+        "cubism.editor-model.track-group.remove-child",
         "cubism.editor-model.complete-pack.update-project"
     );
 

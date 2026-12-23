@@ -44,7 +44,7 @@ final class McpAnimationDomain {
 
     McpToolCatalog tools() {
         final List<String> versions =
-                ReviewedVersions.since("5.3.00").stream().sorted().toList();
+                ReviewedVersions.since("5.2.00").stream().sorted().toList();
         return McpToolCatalog.of(List.of(
                 McpRegisteredTool.typed(
                         McpAnimationSchemas.readDefinition(),
@@ -78,7 +78,7 @@ final class McpAnimationDomain {
                                                 false,
                                                 McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
                                                 versions,
-                                                "Mutates animation scene rename, activation, or default curve type inside the scene's native Undo envelope."))),
+                                                "Mutates animation scene lifecycle, scene properties, and track hierarchy/properties inside the scene's native Undo envelope."))),
                         execution,
                         this::sceneWrite),
                 McpRegisteredTool.typed(
@@ -175,6 +175,7 @@ final class McpAnimationDomain {
         return idempotentWrite(SCENE_WRITE, args, () -> {
             final AnimationDocument document = requireAnimationDocument();
             final String action = requireText(args.get("action"), "action");
+            String createdGuid = null;
             switch (action) {
                 case "rename" ->
                     resolveScene(document, optionalText(args.get("sceneGuid")))
@@ -184,9 +185,151 @@ final class McpAnimationDomain {
                 case "setDefaultCurveType" ->
                     resolveScene(document, optionalText(args.get("sceneGuid")))
                             .setDefaultCurveType(parseCurveType(args.get("curveType")));
+                case "create" -> {
+                    final AnimationScene created = document.createScene(requireText(args.get("name"), "name"));
+                    if (args.get("startFrame") != null) {
+                        created.setStartFrame(requireInt(args.get("startFrame"), "startFrame"));
+                    }
+                    if (args.get("durationFrames") != null) {
+                        created.setDurationFrames(requireInt(args.get("durationFrames"), "durationFrames"));
+                    }
+                    if (args.get("framesPerSecond") != null) {
+                        created.setFramesPerSecond(
+                                (float) requireDouble(args.get("framesPerSecond"), "framesPerSecond"));
+                    }
+                    createdGuid = created.guid();
+                }
+                case "duplicate" -> {
+                    final AnimationScene source = resolveScene(document, optionalText(args.get("sceneGuid")));
+                    final String name = requireText(args.get("name"), "name");
+                    createdGuid = document.duplicateScene(source.guid(), name).guid();
+                }
+                case "reorder" ->
+                    document.reorderScene(
+                            requireText(args.get("sceneGuid"), "sceneGuid"),
+                            requireInt(args.get("targetIndex"), "targetIndex"));
+                case "delete" -> document.deleteScene(requireText(args.get("sceneGuid"), "sceneGuid"));
+                case "setTiming" -> {
+                    final AnimationScene scene = resolveScene(document, optionalText(args.get("sceneGuid")));
+                    boolean updated = false;
+                    if (args.get("startFrame") != null) {
+                        scene.setStartFrame(requireInt(args.get("startFrame"), "startFrame"));
+                        updated = true;
+                    }
+                    if (args.get("durationFrames") != null) {
+                        scene.setDurationFrames(requireInt(args.get("durationFrames"), "durationFrames"));
+                        updated = true;
+                    }
+                    if (args.get("framesPerSecond") != null) {
+                        scene.setFramesPerSecond((float) requireDouble(args.get("framesPerSecond"), "framesPerSecond"));
+                        updated = true;
+                    }
+                    if (!updated) {
+                        throw new IllegalArgumentException(
+                                "setTiming requires at least one of startFrame, durationFrames, or framesPerSecond");
+                    }
+                }
+                case "setCanvas" -> {
+                    final AnimationScene scene = resolveScene(document, optionalText(args.get("sceneGuid")));
+                    boolean updated = false;
+                    if (args.get("width") != null) {
+                        scene.setWidth(requireInt(args.get("width"), "width"));
+                        updated = true;
+                    }
+                    if (args.get("height") != null) {
+                        scene.setHeight(requireInt(args.get("height"), "height"));
+                        updated = true;
+                    }
+                    if (!updated) {
+                        throw new IllegalArgumentException("setCanvas requires at least one of width or height");
+                    }
+                }
+                case "setLoopMotion" ->
+                    resolveScene(document, optionalText(args.get("sceneGuid")))
+                            .setLoopMotion(requireBool(args.get("loopMotion"), "loopMotion"));
+                case "setWorkspaceRange" ->
+                    resolveScene(document, optionalText(args.get("sceneGuid")))
+                            .setWorkspaceRange(
+                                    requireInt(args.get("startFrame"), "startFrame"),
+                                    requireInt(args.get("endFrame"), "endFrame"));
+                case "setTag" ->
+                    resolveScene(document, optionalText(args.get("sceneGuid"))).setTag(optionalText(args.get("tag")));
+                case "setMarker" ->
+                    resolveScene(document, optionalText(args.get("sceneGuid")))
+                            .setMarker(requireInt(args.get("frame"), "frame"), requireText(args.get("label"), "label"));
+                case "removeMarker" ->
+                    resolveScene(document, optionalText(args.get("sceneGuid")))
+                            .removeMarker(requireInt(args.get("frame"), "frame"));
+                case "addGroupTrack" -> {
+                    final AnimationScene scene = resolveScene(document, optionalText(args.get("sceneGuid")));
+                    createdGuid = scene.addGroupTrack(requireText(args.get("name"), "name"))
+                            .guid();
+                }
+                case "removeTrack" ->
+                    resolveScene(document, optionalText(args.get("sceneGuid")))
+                            .removeTrack(requireText(args.get("trackGuid"), "trackGuid"));
+                case "reorderTrack" ->
+                    resolveScene(document, optionalText(args.get("sceneGuid")))
+                            .reorderTrack(
+                                    requireText(args.get("trackGuid"), "trackGuid"),
+                                    requireInt(args.get("targetIndex"), "targetIndex"));
+                case "setTrackProperties" -> {
+                    final AnimationScene scene = resolveScene(document, optionalText(args.get("sceneGuid")));
+                    final AnimationTrack track = resolveTrack(scene, requireText(args.get("trackGuid"), "trackGuid"));
+                    boolean updated = false;
+                    if (args.get("name") != null) {
+                        track.setName(requireText(args.get("name"), "name"));
+                        updated = true;
+                    }
+                    if (args.get("startFrame") != null) {
+                        track.setStartFrame(requireInt(args.get("startFrame"), "startFrame"));
+                        updated = true;
+                    }
+                    if (args.get("durationFrames") != null) {
+                        track.setDurationFrames(requireInt(args.get("durationFrames"), "durationFrames"));
+                        updated = true;
+                    }
+                    if (args.get("visible") != null) {
+                        track.setVisible(requireBool(args.get("visible"), "visible"));
+                        updated = true;
+                    }
+                    if (args.get("editable") != null) {
+                        track.setEditable(requireBool(args.get("editable"), "editable"));
+                        updated = true;
+                    }
+                    if (args.get("muted") != null) {
+                        track.setMuted(requireBool(args.get("muted"), "muted"));
+                        updated = true;
+                    }
+                    if (args.get("repeat") != null) {
+                        track.setRepeat(requireBool(args.get("repeat"), "repeat"));
+                        updated = true;
+                    }
+                    if (!updated) {
+                        throw new IllegalArgumentException("setTrackProperties requires at least one track property");
+                    }
+                }
+                case "addChildGroup" -> {
+                    final AnimationScene scene = resolveScene(document, optionalText(args.get("sceneGuid")));
+                    final AnimationTrack track = resolveTrack(scene, requireText(args.get("trackGuid"), "trackGuid"));
+                    createdGuid = track.addChildGroup(requireText(args.get("name"), "name"))
+                            .guid();
+                }
+                case "moveChildTrack" -> {
+                    final AnimationScene scene = resolveScene(document, optionalText(args.get("sceneGuid")));
+                    final AnimationTrack track = resolveTrack(scene, requireText(args.get("trackGuid"), "trackGuid"));
+                    track.moveChild(
+                            requireText(args.get("childTrackGuid"), "childTrackGuid"),
+                            requireInt(args.get("targetIndex"), "targetIndex"));
+                }
+                case "removeChildTrack" -> {
+                    final AnimationScene scene = resolveScene(document, optionalText(args.get("sceneGuid")));
+                    final AnimationTrack track = resolveTrack(scene, requireText(args.get("trackGuid"), "trackGuid"));
+                    track.removeChild(requireText(args.get("childTrackGuid"), "childTrackGuid"));
+                }
                 default -> throw new IllegalArgumentException("Unsupported scene action: " + action);
             }
-            return writeResult(requireText(args.get("operationId"), "operationId"), action, null, null);
+            return writeResult(requireText(args.get("operationId"), "operationId"), action, null, createdGuid);
         });
     }
 
@@ -475,6 +618,11 @@ final class McpAnimationDomain {
         out.put("repeat", track.repeat());
         out.put("linkedModelGuid", track.linkedModelGuid().orElse(null));
         out.put("linkedSceneGuid", track.linkedSceneGuid().orElse(null));
+        final Map<String, String> userDataEvents = new LinkedHashMap<>();
+        track.userDataEvents().entrySet().stream()
+                .sorted(Map.Entry.comparingByKey())
+                .forEach(entry -> userDataEvents.put(String.valueOf(entry.getKey()), entry.getValue()));
+        out.put("userDataEvents", userDataEvents);
         out.put(
                 "attributes",
                 track.attributes().stream()
@@ -496,6 +644,7 @@ final class McpAnimationDomain {
         out.put("name", attribute.name());
         out.put("effectId", attribute.effectId());
         out.put("parameterId", attribute.parameterId().map(id -> id.value()).orElse(null));
+        out.put("partId", attribute.partId().map(id -> id.value()).orElse(null));
         out.put("kind", attribute.kind().name());
         out.put("active", attribute.active());
         out.put("editable", attribute.editable());

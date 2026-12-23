@@ -67,7 +67,10 @@ final class McpSdkCoverageGuardTest {
             dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutService.class,
             dev.turboism.sdk.cubism.model.ParameterGroup.class,
             dev.turboism.sdk.cubism.model.ParameterGroups.class,
-            dev.turboism.sdk.cubism.model.Drawables.class);
+            dev.turboism.sdk.cubism.model.Drawables.class,
+            dev.turboism.sdk.cubism.model.ArtPath.class,
+            dev.turboism.sdk.cubism.model.ArtPaths.class,
+            dev.turboism.sdk.cubism.model.AutoYure.class);
 
     @Test
     void ledgerClassifiesEveryTrackedPublicSdkMethodExactlyOnce() throws Exception {
@@ -116,6 +119,8 @@ final class McpSdkCoverageGuardTest {
                 assertTrue(transactionEligible);
                 assertTrue(Set.of("RUNTIME_VERIFIED", "EXACT_HOST_VERIFIED").contains(undoVerification));
                 final Map<String, Set<String>> allowedUndoable = Map.of(
+                        McpArtPathDomain.ART_PATHS_WRITE,
+                        Set.of("rename", "set_id", "edit", "delete"),
                         McpGlueDomain.GLUES_WRITE,
                         Set.of(
                                 "set_name",
@@ -163,7 +168,9 @@ final class McpSdkCoverageGuardTest {
                                 "remove_texture_atlas",
                                 "remove_raw_image"),
                         McpParameterDomain.PARAMETERS_UPDATE_DEFINITION,
-                        Set.of("update_definition"));
+                        Set.of("update_definition"),
+                        McpAutoYureDomain.APPLY,
+                        Set.of(McpAutoYureDomain.OP_APPLY_BINDING, McpAutoYureDomain.OP_REMOVE_BINDING));
                 final Set<String> ops = allowedStandalone.get(row.get("endpoint"));
                 assertNotNull(ops, "Unexpected MCP_WRITE_STANDALONE_UNDO endpoint: " + row.get("endpoint"));
                 assertTrue(

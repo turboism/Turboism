@@ -5,6 +5,7 @@ import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorCommandService;
 import dev.turboism.sdk.cubism.edit.EditObjectKind;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
+import dev.turboism.sdk.cubism.id.ArtPathId;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ModelObjectId;
 import dev.turboism.sdk.cubism.model.CubismModel;
@@ -39,7 +40,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
 /** Runs one structure-preserving duplicate: native copy/paste, then reposition every copy. */
-final class InPlacePasteService {
+class InPlacePasteService {
 
     private static final String STATUS_ID = "paste-in-place.status";
     private static final String PASTE_IN_PLACE_TRANSACTION_LABEL = "Turboism: Paste in Place";
@@ -527,7 +528,8 @@ final class InPlacePasteService {
             case ROTATION_DEFORMER ->
                 model.rotationDeformers().find(new DeformerId(pair.copyId())).name();
             case PART -> model.parts().find(new PartId(pair.copyId())).name();
-            case ART_PATH, GLUE -> "";
+            case ART_PATH -> model.artPaths().find(new ArtPathId(pair.copyId())).name();
+            case GLUE -> "";
         };
     }
 
@@ -540,7 +542,8 @@ final class InPlacePasteService {
             case ROTATION_DEFORMER ->
                 model.rotationDeformers().find(new DeformerId(pair.copyId())).setId(new DeformerId(customId));
             case PART -> model.parts().find(new PartId(pair.copyId())).setId(new PartId(customId));
-            case ART_PATH, GLUE -> {}
+            case ART_PATH -> model.artPaths().find(new ArtPathId(pair.copyId())).setId(new ArtPathId(customId));
+            case GLUE -> {}
         }
     }
 

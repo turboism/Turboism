@@ -9,5 +9,7 @@ public enum ModelObjectKind {
     ART_MESH,
     WARP_DEFORMER,
     ROTATION_DEFORMER,
-    GLUE
+    GLUE,
+    /** Cubism 5 ArtPath drawable object. */
+    ART_PATH
 }

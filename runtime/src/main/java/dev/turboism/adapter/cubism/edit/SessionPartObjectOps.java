@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.edit;
 import dev.turboism.mapping.verification.selector.EditorEditPartObjectSelectorContract;
 import dev.turboism.sdk.cubism.edit.EditAlphaBlend;
 import dev.turboism.sdk.cubism.edit.EditArtMeshData;
+import dev.turboism.sdk.cubism.edit.EditArtPathData;
 import dev.turboism.sdk.cubism.edit.EditColorBlend;
 import dev.turboism.sdk.cubism.edit.EditGlueData;
 import dev.turboism.sdk.cubism.edit.EditLabelColor;
@@ -34,22 +35,14 @@ import java.util.Set;
  * {@code MoveObjectOnPartsPalette}, {@code AddPart}, {@code EditPart}, {@code EditArtMesh}, and
  * {@code EditGlue}.
  *
- * <p>{@code GetObject} reads the official external API 1.1.0 data blocks. Warp deformer,
+ * <p>{@code GetObject} reads the official external API 1.1.0 data blocks plus the Turboism
+ * {@link EditArtPathData} inspection block on verified Cubism 5.1+ hosts. Warp deformer,
  * rotation deformer, and glue payloads are readable on every supported host; parts and art
  * meshes stay closed on 5.2.03 where the extended readers ({@code useOffscreen}, part clip
  * list, part color/alpha composition, part-form visual members, art-mesh alpha composition)
- * are absent from the host; and ArtPath reads fail closed because the official API defines
- * no ArtPath payload. {@link dev.turboism.sdk.cubism.model.ModelObjectKind} cannot name a
- * glue object, so glue targets resolve through the glue enumeration by id alone — the
- * declared reference kind is not consulted on that route. {@code Parameters[]} keyform
- * conditions stay rejected: the official condition gate rewrites the model's parameter
- * set during the read, which is not host-validated here.</p>
- *
- * <p>{@code DeleteObject} follows the official envelope — selection cleared through the
- * verified {@code set-selection} member, then the {@code model-handler.remove-objects} batch —
- * and rejects ArtPath objects (host-validated deletion evidence is still open). Reparenting
- * an existing object under a part requires {@code part-source.remove-child}, which no admitted
- * record carries, so {@code ParentId} requests are rejected.</p>
+ * are absent from the host. {@code DeleteObject} and {@code MoveObjectOnPartsPalette} support
+ * {@code ART_PATH} objects through the verified {@code CArtPathSource} classification and Undo
+ * envelope.</p>
  */
 final class SessionPartObjectOps implements PartObjectOps {
 
@@ -101,11 +94,7 @@ final class SessionPartObjectOps implements PartObjectOps {
                                     case WARP_DEFORMER -> warpDeformerData(access, source);
                                     case ROTATION_DEFORMER -> rotationDeformerData(access, source);
                                     case GLUE -> glueData(access, source);
-                                    // EditObjectData is sealed to the five official payloads; ART_PATH has no
-                                    // official GetObject data block in the SDK.
-                                    case ART_PATH ->
-                                        throw new IllegalArgumentException(
-                                                "GetObject does not support ART_PATH objects.");
+                                    case ART_PATH -> artPathData(access, source);
                                 };
                         return new EditObjectSnapshot(new ModelObjectId(ops.objectId(access, source)), data);
                     });
@@ -773,6 +762,68 @@ final class SessionPartObjectOps implements PartObjectOps {
         final Object form = access.invoke("cubism.editor-model.glue.current-keyform", instance);
         if (form == null) {
             throw ops.unavailable("Editor glue form is unavailable.");
+        }
+        return form;
+    }
+
+    /**
+     * Reads the Cubism 5.1+ {@link EditArtPathData} inspection payload from a verified
+     * {@code CArtPathSource} and its live {@code CArtPath} / {@code CArtPathForm}.
+     */
+    private EditArtPathData artPathData(final EditSessionOpsAccess access, final Object source)
+            throws EditSessionException {
+        ops.require(
+                access,
+                EditorEditPartObjectSelectorContract.GET_OBJECT_CAPABILITY_ID,
+                EditorEditPartObjectSelectorContract.GET_OBJECT_ART_PATH_ALIASES,
+                "GetObject(ART_PATH)");
+        final Object form = artPathForm(access, source);
+        final Object brushGuidObject = access.invoke("cubism.editor-model.art-path-source.brush-guid", source);
+        final Optional<String> brushGuid =
+                brushGuidObject == null ? Optional.empty() : Optional.of(ops.guidValue(access, brushGuidObject));
+        final Object algorithm = access.invoke("cubism.editor-model.art-path-source.line-algorithm", source);
+        final Optional<String> curveType = algorithm == null
+                ? Optional.empty()
+                : Optional.of(algorithm instanceof Enum<?> e ? e.name() : algorithm.toString())
+                        .filter(s -> !s.isBlank());
+        final List<Object> points = ops.list(
+                access.invoke("cubism.editor-model.art-path-form.positions", form), "Editor ArtPath control points");
+        for (final Object point : points) {
+            if (!access.isInstance("cubism.editor-model.art-path-point.class", point)) {
+                throw ops.unavailable("Editor ArtPath control point type is invalid.");
+            }
+        }
+        return new EditArtPathData(
+                nameOrId(access, source),
+                parentPartId(access, source),
+                parentDeformerId(access, source),
+                ops.integer(
+                        access.invoke("cubism.editor-model.drawable-form.draw-order", form),
+                        "Editor ArtPath draw order"),
+                ops.number(access.invoke("cubism.editor-model.drawable-form.opacity", form), "Editor ArtPath opacity"),
+                brushGuid,
+                curveType,
+                points.size(),
+                labelColor(access, source));
+    }
+
+    private Object artPathForm(final EditSessionOpsAccess access, final Object source) {
+        final Object instance = access.invoke(
+                "cubism.editor-model.model.get-object",
+                access.model(),
+                access.invoke("cubism.editor-model.parameter-controllable-source.id", source));
+        Object form = null;
+        if (instance != null) {
+            if (!access.isInstance("cubism.editor-model.art-path.class", instance)) {
+                throw ops.unavailable("Editor ArtPath instance type is invalid.");
+            }
+            form = access.invoke("cubism.editor-model.art-path.current-keyform", instance);
+        }
+        if (form == null) {
+            form = access.invoke("cubism.editor-model.art-path-source.default-key-form", source);
+        }
+        if (form == null || !access.isInstance("cubism.editor-model.art-path-form.class", form)) {
+            throw ops.unavailable("Editor ArtPath form is unavailable.");
         }
         return form;
     }
