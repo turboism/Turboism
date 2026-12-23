@@ -15,6 +15,10 @@ from turboism_dev.java_source import strip_java_noise
 CLASS_RECORD = re.compile(r"^class\tname=(?P<name>[^\t]+)")
 SOURCE_IDENTIFIER = re.compile(r"[A-Za-z_$][A-Za-z0-9_$]*")
 PLUGIN_SOURCE_SUFFIX = "src/main/java"
+PLUGIN_SOURCE_GLOBS = (
+    f"*/{PLUGIN_SOURCE_SUFFIX}/**/*.java",
+    f"shared/*/{PLUGIN_SOURCE_SUFFIX}/**/*.java",
+)
 
 
 def verify_current(args: argparse.Namespace) -> None:
@@ -78,14 +82,9 @@ def _plugin_identifiers(plugins: Path) -> set[str]:
     that no first-party plugin consumes.
     """
     identifiers: set[str] = set()
-    sources = sorted(
-        itertools.chain(
-            plugins.glob(f"*/{PLUGIN_SOURCE_SUFFIX}/**/*.java"),
-            plugins.glob(f"shared/*/{PLUGIN_SOURCE_SUFFIX}/**/*.java"),
-        )
-    )
-    for source in sources:
-        identifiers.update(SOURCE_IDENTIFIER.findall(strip_java_noise(source.read_text(encoding="utf-8"))))
+    for pattern in PLUGIN_SOURCE_GLOBS:
+        for source in sorted(plugins.glob(pattern)):
+            identifiers.update(SOURCE_IDENTIFIER.findall(strip_java_noise(source.read_text(encoding="utf-8"))))
     return identifiers
 
 

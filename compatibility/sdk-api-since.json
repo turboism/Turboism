@@ -338,7 +338,10 @@
     "dev.turboism.sdk.ui.window.TurboismCardWindow$NavigationLabels": "0.70.7",
     "dev.turboism.sdk.ui.window.TurboismCardWindow$PageDots": "0.70.7",
     "dev.turboism.sdk.ui.window.TurboismProgressDialog": "0.67.4",
-    "dev.turboism.sdk.ui.window.TurboismProgressDialog$1": "0.70.13"
+    "dev.turboism.sdk.ui.window.TurboismProgressDialog$1": "0.70.13",
+    "dev.turboism.sdk.ui.window.TurboismThemeTokens": "0.70.19",
+    "dev.turboism.sdk.ui.window.TurboismThemeTokens$BannerColors": "0.70.19",
+    "dev.turboism.sdk.ui.window.TurboismThemeTokens$HighlightColors": "0.70.19"
   },
   "members": {
     "dev.turboism.sdk.appearance.AppearanceRequest#<init>:(Ljava/lang/String;Ldev/turboism/sdk/appearance/AppearanceBase;Ldev/turboism/sdk/appearance/AppearancePalette;JLjava/util/Map;)V": "0.70.10",
