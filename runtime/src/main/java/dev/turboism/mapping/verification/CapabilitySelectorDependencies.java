@@ -481,6 +481,22 @@ final class CapabilitySelectorDependencies {
                 EditorParameterInterpolationSelectorContract.REQUIRED_ALIASES);
         add(
                 result,
+                EditorParameterInterpolationSelectorContract.CAPABILITY_ID,
+                EditorParameterInterpolationSelectorContract.MORPH_CACHE_ALIASES);
+        add(
+                result,
+                EditorParameterInterpolationSelectorContract.CAPABILITY_ID,
+                EditorParameterInterpolationSelectorContract.ART_MESH_REQUIRED_ALIASES);
+        add(
+                result,
+                EditorParameterInterpolationSelectorContract.CAPABILITY_ID,
+                EditorParameterInterpolationSelectorContract.WARP_REQUIRED_ALIASES);
+        add(
+                result,
+                EditorParameterInterpolationSelectorContract.CAPABILITY_ID,
+                EditorParameterInterpolationSelectorContract.ROTATION_REQUIRED_ALIASES);
+        add(
+                result,
                 EditorParameterStructureSelectorContract.CAPABILITY_ID,
                 EditorParameterStructureSelectorContract.REQUIRED_ALIASES);
         add(

@@ -38,7 +38,7 @@ Remote history must never contain:
 - environment-variable values and environment files;
 - local configuration/state;
 - AI instructions, prompts, transcripts, or tool state;
-- assistant attribution trailers in commit messages, such as `Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>`;
+- assistant attribution trailers in commit messages naming AI coding assistants or AI vendor email domains, such as `Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>` or `Co-authored-by: <noreply@anthropic.com>`;
 - agent/task/research artifacts and editor swap files;
 - binary model, animation, and artwork assets (`*.cmo3`, `*.can3`, `*.cmo3.bak`, `*.psd`, `*.moc3`; distributed via release corpus).
 
@@ -48,7 +48,8 @@ Allowed in committed code, and not flagged:
 - source references such as `System.getenv("APPDATA")`;
 - CI secret-name references such as `${{ secrets.NAME }}`;
 - policy/guard code (like this policy) that names the forbidden path classes
-  without any real prompt/transcript/value.
+  without any real prompt/transcript/value;
+- `Co-authored-by:` trailers naming human contributors or accepted workspace automation bots (`google-labs-stitch[bot]`, `github-actions[bot]`, `turboism-plugin-directory[bot]`, `turboism[bot]`, and `turboism-agent`).
 
 ## Before you push
 
@@ -61,12 +62,30 @@ python3 scripts/check_remote_hygiene.py --outgoing main..HEAD
 
 Replace `main` with the intended remote base when pushing another branch lineage. The `--all` mode audits all reachable historical commits and is reserved for history-cleanup work; existing remote history is not a normal change gate.
 
-Local `pre-commit` and `pre-push` hooks are installed (untracked, local-only)
-with:
+Local `pre-commit`, `commit-msg`, and `pre-push` hooks are installed (untracked,
+local-only) with:
 
 ```sh
 python3 scripts/check_remote_hygiene.py --install-hooks
 ```
+
+The `commit-msg` hook blocks AI coding agent `Co-authored-by` trailers at commit
+time (reinforcing the assistant attribution ban above), while allowing human
+`Co-authored-by` trailers and commits from accepted workspace bots
+(`google-labs-stitch[bot]`, `github-actions[bot]`,
+`turboism-plugin-directory[bot]`, `turboism[bot]`, and `turboism-agent`).
+
+To inspect or automatically strip AI co-author trailers from a commit message
+file, use:
+
+```sh
+python3 scripts/check_remote_hygiene.py --commit-msg .git/COMMIT_EDITMSG
+python3 scripts/check_remote_hygiene.py --commit-msg .git/COMMIT_EDITMSG --strip-coauthor
+```
+
+Set `TURBOISM_STRIP_COAUTHOR=1` in your environment if you prefer the installed
+`commit-msg` hook to strip matching AI co-author trailers automatically instead
+of rejecting the commit.
 
 The hooks fail closed: if the checker is missing or errors, the commit or
 push is refused.

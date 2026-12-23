@@ -134,11 +134,24 @@ final class McpRequestRegistryTest {
         final Thread worker = new Thread(() -> {
             try (McpRequestRegistry.Scope ignored = requests.enter("session", 9)) {
                 production.call(
-                        McpProductionDomainCatalog.APPLY,
+                        McpProductionDomainCatalog.WRITE,
                         java.util.Map.of(
-                                "operations",
-                                java.util.List.of(
-                                        java.util.Map.of("operation", "create", "kind", "part", "name", "Queued"))));
+                                "expectedState",
+                                java.util.Map.of(
+                                        "documentId",
+                                        "doc-1",
+                                        "modelId",
+                                        "model-1",
+                                        "historyGeneration",
+                                        1,
+                                        "historyRevision",
+                                        0),
+                                "operation",
+                                "create",
+                                "kind",
+                                "part",
+                                "name",
+                                "Queued"));
             } catch (CancellationException expected) {
                 cancelled.set(true);
             }

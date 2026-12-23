@@ -62,9 +62,17 @@ class SettingsAndShellContractTest {
         final Row row = new Row("id", Scope.PLUGIN, null, null, null, null, null, null, null, false, false, false);
         assertEquals("", row.owner());
         assertEquals("", row.effectiveStroke());
+        assertEquals("", row.conflictWinner());
         assertFalse(row.bound());
         final Row bound = new Row("id", Scope.NATIVE, "", "l", "", "", "", "ctrl A", "ctrl A", false, false, true);
         assertTrue(bound.bound());
+        assertEquals("", bound.conflictWinner());
+        final Row nullWinner =
+                new Row("id", Scope.NATIVE, "", "l", "", "", "", "ctrl A", "ctrl A", false, true, false, null);
+        assertEquals("", nullWinner.conflictWinner());
+        final Row withWinner = new Row(
+                "id", Scope.NATIVE, "", "l", "", "", "", "ctrl A", "ctrl A", false, true, false, "Example: Run");
+        assertEquals("Example: Run", withWinner.conflictWinner());
         assertThrows(
                 NullPointerException.class,
                 () -> new Row(null, Scope.NATIVE, "", "", "", "", "", "", "", false, false, false));

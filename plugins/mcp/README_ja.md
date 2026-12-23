@@ -123,8 +123,10 @@ url = "http://127.0.0.1:43123/mcp"
 
 | ツール | 目的 |
 |---|---|
-| `turboism.model_objects.apply` | 順序付けられた作成、名前変更、再親子付け、削除操作を適用します。 |
-| `turboism.parameters.apply` | 型付きパラメーター値および定義操作を適用します。 |
+| `turboism.model_objects.read` | アクティブなモデルオブジェクトと書き込み前 CAS 用の `state` を読み取ります。 |
+| `turboism.model_objects.write` | `expectedState` CAS 検証付きで順序付けられた作成・名前変更・再親子付け・削除を実行します（`transactionEligible: true`）。 |
+| `turboism.parameters.write` | `expectedState` CAS 検証付きで型付きパラメーター値・作成・グループ操作を実行します（`transactionEligible: true`）。 |
+| `turboism.parameters.update_definition` | `expectedState` CAS 検証と独立ネイティブ Undo で既存パラメーター定義を更新します（`transactionEligible: false`）。 |
 | `turboism.parameters.structure.read` | フォルダーとパラメーターの混合順序・定義・Combined 状態を読み取ります。 |
 | `turboism.parameters.structure.plan` | 逐次編集、新規フォルダー参照、削除範囲をプレビューします。 |
 | `turboism.parameters.structure.apply` | セッション計画を照合し、独立した authoring トランザクションで適用します。 |
@@ -136,7 +138,16 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.documents.read` | 空セッションを含むproject文書IDをboundedに読み、pathは返しません。 |
 | `turboism.documents.new_model` | NEW_MODELを一度だけ条件実行し、新active model/authoring IDを確認します。 |
 | `turboism.documents.new_result` | host読み取りや再実行なしに新規作成結果を返します。 |
-| `turboism.parameter_bindings.apply` | 型付きパラメーターバインディング操作とネイティブのアトミック転送を適用します。 |
+| `turboism.parameter_bindings.write` | `expectedState` CAS 検証付きで型付きパラメーターバインディング操作とネイティブのアトミック転送を実行します（`transactionEligible: true`）。 |
+| `turboism.authoring.interpolation.read` | ArtMesh・WarpDeformer・RotationDeformer の拡張パラメーター補間設定を読み取ります。 |
+| `turboism.authoring.interpolation.apply` | 検証済みの `LINEAR`・`ELLIPSE`・`SNS_CURVE` 補間設定を書き込みます。 |
+| `turboism.drawables.read` | アクティブ ArtMesh の型付き Drawable メタデータと CAS `state` を読み取ります。 |
+| `turboism.drawables.select` | 指定した Drawable ID を選択します。 |
+| `turboism.drawables.write` | `expectedState` CAS 検証付きで型付き Drawable 書き込みを実行します（`transactionEligible: true`）。 |
+| `turboism.textures.psd.export` | 既存の生画像に対する許可済み PSD エクスポートを開始します。 |
+| `turboism.textures.psd.status` | 非同期 PSD ラウンドトリップジョブの状態を照会します。 |
+| `turboism.textures.psd.replace` | 許可済み PSD グラントから既存の生画像を置換します。 |
+| `turboism.textures.psd.release` | 保持されている PSD ラウンドトリップジョブ状態を解放します。 |
 | `turboism.glues.read` | 正確なバージョンでルーティングされた Glue の編集状態を一覧または取得します。 |
 | `turboism.glues.write` | ネイティブ Undo 対応の Glue 変更を 1 件適用します。 |
 | `turboism.textures.read` | 件数を制限したテクスチャライブラリのメタデータと現在の状態を読み取ります。 |
@@ -217,7 +228,7 @@ url = "http://127.0.0.1:43123/mcp"
 
 単一パラメーターの反転ではなく、ブレンドシェイプのバインディングも反転しません。結果には範囲と影響するパラメーター ID が含まれ、読み戻し成功時には該当する通常バインディングも含まれます。この操作では `parameterId` を受け付けません。単一パラメーターの反転には別の検証済み Provider 契約が必要です。
 
-既存の `model_objects.apply`、`parameters.apply`、`parameter_bindings.apply` は引き続き `transactionEligible: false` であり、`turboism.transaction.execute` はトランザクション開始前に拒否します。個々のネイティブ操作に Undo がないという意味ではありません。`turboism.capabilities.read` で例外を確認できます。カバレッジ台帳はモデルオブジェクト、パラメーター、バインディング、テクスチャを含む明示された 18 型を対象とし、SDK 全体の網羅を保証しません。`MCP_LEGACY_WRITE` は公開済みの旧式書き込みを示し、グループ化トランザクションの検証完了を意味しません。追加行の空の `supportedVersions` は台帳が厳密なバージョン保証を行わないことを示し、実行時には Provider の准入判定が適用されます。
+型付きの `turboism.model_objects.write`、`turboism.parameters.write`、`turboism.parameter_bindings.write` は旧 `.apply` エンドポイントを置き換え、`expectedState` CAS 検証と `transactionEligible: true` により `turboism.transaction.execute` へ参加できます。パラメーター定義変更は `turboism.parameters.update_definition`（`transactionEligible: false`・独立ネイティブ Undo）に分離されました。各ツールの効果・トランザクション適格性・カバレッジ台帳は `turboism.capabilities.read` で確認できます。
 
 #### テクスチャライブラリの編集
 

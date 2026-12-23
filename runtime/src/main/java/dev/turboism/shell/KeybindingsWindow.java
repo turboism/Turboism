@@ -17,6 +17,7 @@ import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.BiFunction;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JDialog;
@@ -45,23 +46,36 @@ final class KeybindingsWindow implements AutoCloseable {
 
     private final PluginLocalization i18n;
     private final KeybindingService keybindings;
+    private final BiFunction<Window, String, String> capturer;
     private JDialog dialog;
     private Model model;
     private JTable table;
     private TableRowSorter<Model> sorter;
+    private JTextField filterField;
+    private TableEmptyState tableEmptyState;
+    private ActionFeedback feedback;
     private JButton bind;
     private JButton clear;
     private JButton disable;
     private JButton remove;
 
     KeybindingsWindow(final PluginLocalization i18n, final KeybindingService keybindings) {
+        this(i18n, keybindings, null);
+    }
+
+    KeybindingsWindow(
+            final PluginLocalization i18n,
+            final KeybindingService keybindings,
+            final BiFunction<Window, String, String> capturer) {
         this.i18n = Objects.requireNonNull(i18n, "i18n");
         this.keybindings = Objects.requireNonNull(keybindings, "keybindings");
+        this.capturer = capturer != null ? capturer : this::capture;
     }
 
     void show() {
         CoreDialogs.onEdt(() -> {
             if (dialog == null) dialog = createDialog();
+            if (feedback != null) feedback.showIdle(text("keybindings.table.hint"));
             refresh();
             CoreDialogs.show(dialog);
         });
@@ -75,6 +89,9 @@ final class KeybindingsWindow implements AutoCloseable {
             model = null;
             table = null;
             sorter = null;
+            filterField = null;
+            tableEmptyState = null;
+            feedback = null;
             bind = null;
             clear = null;
             disable = null;
@@ -82,7 +99,7 @@ final class KeybindingsWindow implements AutoCloseable {
         });
     }
 
-    private JDialog createDialog() {
+    JDialog createDialog() {
         final JDialog value = CoreDialogs.create(text("window.keybindings.title"), 860, 520);
         value.setLayout(new BorderLayout(8, 8));
 
@@ -93,18 +110,24 @@ final class KeybindingsWindow implements AutoCloseable {
                 final int viewRow = rowAtPoint(event.getPoint());
                 if (viewRow < 0) return text("keybindings.table.hint");
                 final KeybindingService.Row row = model.row(convertRowIndexToModel(viewRow));
+                final String conflictTip = !row.conflict()
+                        ? null
+                        : row.conflictWinner().isBlank()
+                                ? text("keybindings.row.conflict.tooltip")
+                                : i18n.format("keybindings.row.conflict.with.tooltip", row.conflictWinner());
                 if (row.scope() == KeybindingService.Scope.NATIVE) {
-                    return i18n.format("keybindings.row.native-key.tooltip", row.nativeStroke());
+                    final String nativeTip = i18n.format("keybindings.row.native-key.tooltip", row.nativeStroke());
+                    return conflictTip != null ? nativeTip + " — " + conflictTip : nativeTip;
                 }
-                if (row.conflict()) return text("keybindings.row.conflict.tooltip");
+                if (conflictTip != null) return conflictTip;
                 return text("keybindings.table.hint");
             }
         };
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         table.getColumnModel().getColumn(0).setPreferredWidth(110);
-        table.getColumnModel().getColumn(1).setPreferredWidth(330);
-        table.getColumnModel().getColumn(2).setPreferredWidth(140);
-        table.getColumnModel().getColumn(3).setPreferredWidth(60);
+        table.getColumnModel().getColumn(1).setPreferredWidth(260);
+        table.getColumnModel().getColumn(2).setPreferredWidth(130);
+        table.getColumnModel().getColumn(3).setPreferredWidth(190);
         sorter = new TableRowSorter<>(model);
         table.setRowSorter(sorter);
         table.getSelectionModel().addListSelectionListener(ignored -> updateButtons());
@@ -113,35 +136,29 @@ final class KeybindingsWindow implements AutoCloseable {
             public void mouseClicked(final MouseEvent event) {
                 if (!SwingUtilities.isLeftMouseButton(event) || event.getClickCount() != 2) return;
                 final int viewRow = table.rowAtPoint(event.getPoint());
-                final int viewColumn = table.columnAtPoint(event.getPoint());
-                if (viewRow < 0 || viewColumn != Model.SHORTCUT_COLUMN) return;
+                if (viewRow < 0) return;
                 table.setRowSelectionInterval(viewRow, viewRow);
                 bindSelected();
             }
         });
 
         final JTextField filter = new JTextField(18);
+        filterField = filter;
         filter.setToolTipText(text("keybindings.filter.tooltip"));
         filter.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
             @Override
             public void insertUpdate(final javax.swing.event.DocumentEvent event) {
-                apply();
+                applyFilter();
             }
 
             @Override
             public void removeUpdate(final javax.swing.event.DocumentEvent event) {
-                apply();
+                applyFilter();
             }
 
             @Override
             public void changedUpdate(final javax.swing.event.DocumentEvent event) {
-                apply();
-            }
-
-            private void apply() {
-                final String query = filter.getText().trim();
-                sorter.setRowFilter(
-                        query.isEmpty() ? null : RowFilter.regexFilter("(?i)" + java.util.regex.Pattern.quote(query)));
+                applyFilter();
             }
         });
 
@@ -161,7 +178,10 @@ final class KeybindingsWindow implements AutoCloseable {
         addNative.setToolTipText(text("keybindings.add-native.tooltip"));
         addNative.addActionListener(ignored -> addNativeCommand());
         final JButton refresh = new JButton(text("common.refresh"));
-        refresh.addActionListener(ignored -> refresh());
+        refresh.addActionListener(ignored -> {
+            if (feedback != null) feedback.showIdle(text("keybindings.table.hint"));
+            refresh();
+        });
         final JButton close = new JButton(text("common.close"));
         close.addActionListener(ignored -> value.setVisible(false));
 
@@ -177,16 +197,58 @@ final class KeybindingsWindow implements AutoCloseable {
         buttons.add(refresh);
         buttons.add(close);
 
+        feedback = new ActionFeedback(i18n);
+        feedback.showIdle(text("keybindings.table.hint"));
+        final JPanel bottom = new JPanel(new BorderLayout(8, 6));
+        bottom.add(feedback, BorderLayout.NORTH);
+        bottom.add(buttons, BorderLayout.SOUTH);
+
+        tableEmptyState = new TableEmptyState(new JScrollPane(table));
         value.add(filtering, BorderLayout.NORTH);
-        value.add(new JScrollPane(table), BorderLayout.CENTER);
-        value.add(buttons, BorderLayout.SOUTH);
+        value.add(tableEmptyState, BorderLayout.CENTER);
+        value.add(bottom, BorderLayout.SOUTH);
+        updateTableEmptyState();
+        updateButtons();
         return value;
     }
 
-    private void refresh() {
+    void refresh() {
         if (model == null) return;
         model.setRows(keybindings.snapshot());
+        updateTableEmptyState();
         updateButtons();
+    }
+
+    private void applyFilter() {
+        if (sorter == null || filterField == null) return;
+        final String query = filterField.getText().trim();
+        sorter.setRowFilter(
+                query.isEmpty() ? null : RowFilter.regexFilter("(?i)" + java.util.regex.Pattern.quote(query)));
+        updateTableEmptyState();
+        updateButtons();
+    }
+
+    private void updateTableEmptyState() {
+        if (tableEmptyState == null || table == null || model == null) {
+            return;
+        }
+        if (table.getRowCount() > 0) {
+            tableEmptyState.showContent();
+            return;
+        }
+        if (hasFilter()) {
+            tableEmptyState.showEmpty(text("keybindings.empty.filtered"), text("common.clear-filters"), () -> {
+                if (filterField != null) {
+                    filterField.setText("");
+                }
+            });
+        } else {
+            tableEmptyState.showEmpty(text("keybindings.empty"));
+        }
+    }
+
+    private boolean hasFilter() {
+        return filterField != null && !filterField.getText().trim().isEmpty();
     }
 
     private void updateButtons() {
@@ -205,17 +267,19 @@ final class KeybindingsWindow implements AutoCloseable {
         return view < 0 ? null : model.row(table.convertRowIndexToModel(view));
     }
 
-    /** Runs a row mutation then re-reads the snapshot; failures surface as a message. */
+    /** Runs a row mutation then re-reads the snapshot; failures surface inline in {@link ActionFeedback}. */
     private void mutate(final java.util.function.Consumer<KeybindingService.Row> mutation) {
         final KeybindingService.Row row = selected();
         if (row == null) return;
         try {
             mutation.accept(row);
+            if (feedback != null) {
+                feedback.showIdle(text("keybindings.table.hint"));
+            }
         } catch (RuntimeException failure) {
-            CoreDialogs.message(
-                    dialog,
-                    text("common.turboism"),
-                    Objects.toString(failure.getMessage(), text("keybindings.mutation-failed")));
+            if (feedback != null) {
+                feedback.showError(text("keybindings.mutation-failed"), null);
+            }
         }
         refresh();
     }
@@ -223,7 +287,7 @@ final class KeybindingsWindow implements AutoCloseable {
     private void bindSelected() {
         final KeybindingService.Row row = selected();
         if (row == null) return;
-        final String captured = capture(dialog, text("keybindings.capture.title"));
+        final String captured = capturer.apply(dialog, text("keybindings.capture.title"));
         if (captured == null) return;
         mutate(ignored -> keybindings.bind(row.id(), captured));
     }
@@ -239,7 +303,7 @@ final class KeybindingsWindow implements AutoCloseable {
         final JButton cancel = new JButton(text("common.cancel"));
         ok.setEnabled(false);
         record.addActionListener(ignored -> {
-            final String value = capture(form, text("keybindings.capture-native.title"));
+            final String value = capturer.apply(form, text("keybindings.capture-native.title"));
             if (value != null) {
                 captured[0] = value;
                 key.setText(value);
@@ -287,13 +351,19 @@ final class KeybindingsWindow implements AutoCloseable {
         form.setLocationRelativeTo(dialog);
         form.setVisible(true);
         if (!confirmed[0] || captured[0] == null) return;
+        applyAddNativeCommand(label.getText().trim(), captured[0]);
+    }
+
+    void applyAddNativeCommand(final String label, final String stroke) {
         try {
-            keybindings.addNativeCommand(label.getText().trim(), captured[0]);
+            keybindings.addNativeCommand(label, stroke);
+            if (feedback != null) {
+                feedback.showIdle(text("keybindings.table.hint"));
+            }
         } catch (RuntimeException failure) {
-            CoreDialogs.message(
-                    dialog,
-                    text("common.turboism"),
-                    Objects.toString(failure.getMessage(), text("keybindings.mutation-failed")));
+            if (feedback != null) {
+                feedback.showError(text("keybindings.mutation-failed"), null);
+            }
         }
         refresh();
     }
@@ -376,8 +446,6 @@ final class KeybindingsWindow implements AutoCloseable {
 
     /** The row table: scope, command, effective shortcut, conflict marker. */
     private final class Model extends AbstractTableModel {
-        static final int SHORTCUT_COLUMN = 2;
-
         private final String[] columns = {
             text("keybindings.column.scope"),
             text("keybindings.column.command"),
@@ -418,7 +486,12 @@ final class KeybindingsWindow implements AutoCloseable {
                     row.scope() == KeybindingService.Scope.PLUGIN ? row.owner() : text("keybindings.scope.native");
                 case 1 -> row.label();
                 case 2 -> row.disabled() ? text("keybindings.disabled") : row.effectiveStroke();
-                default -> row.conflict() ? text("keybindings.conflict") : "";
+                default -> {
+                    if (!row.conflict()) yield "";
+                    yield row.conflictWinner().isBlank()
+                            ? text("keybindings.conflict")
+                            : i18n.format("keybindings.conflict.with", row.conflictWinner());
+                }
             };
         }
     }
