@@ -1,0 +1,16 @@
+#!/bin/sh
+# Versioned pre-commit wrapper activated via `git config core.hooksPath .githooks`.
+# Fail closed: if python3 or the checker is missing or errors, the commit is refused.
+set -eu
+
+repo="$(git rev-parse --show-toplevel)"
+if [ ! -f "$repo/scripts/check_remote_hygiene.py" ]; then
+  printf '%s\n' "remote-hygiene: checker missing; refusing commit (fail closed)" >&2
+  exit 1
+fi
+if ! command -v python3 >/dev/null 2>&1; then
+  printf '%s\n' "remote-hygiene: python3 missing; refusing commit (fail closed)" >&2
+  exit 1
+fi
+
+exec python3 "$repo/scripts/check_remote_hygiene.py" --staged
