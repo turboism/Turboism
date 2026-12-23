@@ -891,6 +891,10 @@ class EditorDocumentReadAccessTest {
             assertThrows(UnsupportedOperationException.class, scene::activate);
             assertThrows(UnsupportedOperationException.class, scene::defaultCurveType);
             assertThrows(UnsupportedOperationException.class, () -> scene.setDefaultCurveType(AnimationCurveType.STEP));
+            assertThrows(
+                    UnsupportedOperationException.class,
+                    () -> model.animationDocuments().get(0).createScene("S3"));
+            assertThrows(UnsupportedOperationException.class, () -> scene.setDurationFrames(200));
         } else {
             final AnimationAttribute parameter = scene1Parameter(model);
             assertThrows(
@@ -899,6 +903,192 @@ class EditorDocumentReadAccessTest {
                     UnsupportedOperationException.class,
                     () -> parameter.bakeEvaluated(0, 10, 5, AnimationCurveType.LINEAR));
         }
+    }
+
+    @Test
+    void createsDuplicatesReordersAndDeletesScenesInSingleUndoSteps() {
+        final Fixture fixture = new Fixture();
+        Host.document = fixture.document;
+        final var model = new EditorBackedCubismModelAccess(writeResolver("5.2.00"), "session-a").active();
+        final AnimationDocument anim = model.animationDocuments().get(0);
+        final SceneEditMode editMode = sceneDocument(fixture, 0).editMode;
+
+        final AnimationScene created = anim.createScene("Scene 3");
+        assertEquals("Scene 3", created.name());
+        assertEquals(3, model.animationDocuments().get(0).sceneCount());
+        assertEquals(
+                List.of("Scene 1", "Scene 2", "Scene 3"),
+                model.animationDocuments().get(0).sceneNames());
+        assertEquals(1, editMode.began);
+        assertEquals(1, editMode.ended);
+
+        final AnimationScene duplicated = anim.duplicateScene("scene-guid-1", "Scene 1 Copy");
+        assertEquals("Scene 1 Copy", duplicated.name());
+        assertFalse(duplicated.guid().equals("scene-guid-1"));
+        assertEquals(4, model.animationDocuments().get(0).sceneCount());
+        assertEquals(2, editMode.began);
+        assertEquals(2, editMode.ended);
+
+        final SceneEditMode editMode2 = sceneDocument(fixture, 1).editMode;
+        anim.reorderScene("scene-guid-2", 0);
+        assertEquals("Scene 2", model.animationDocuments().get(0).sceneNames().get(0));
+        assertEquals(1, editMode2.began);
+        assertEquals(1, editMode2.ended);
+
+        anim.deleteScene(duplicated.guid());
+        assertEquals(3, model.animationDocuments().get(0).sceneCount());
+        assertFalse(model.animationDocuments().get(0).sceneNames().contains("Scene 1 Copy"));
+        assertEquals(2, editMode2.began);
+        assertEquals(2, editMode2.ended);
+
+        // Cannot delete the last remaining scene
+        anim.deleteScene(created.guid());
+        anim.deleteScene("scene-guid-2");
+        assertEquals(1, model.animationDocuments().get(0).sceneCount());
+        assertThrows(IllegalStateException.class, () -> anim.deleteScene("scene-guid-1"));
+    }
+
+    @Test
+    void mutatesScenePropertiesAndTrackListInSingleUndoSteps() {
+        final Fixture fixture = new Fixture();
+        Host.document = fixture.document;
+        final var model = new EditorBackedCubismModelAccess(writeResolver("5.2.00"), "session-a").active();
+        final AnimationScene scene = model.animationDocuments().get(0).scenes().get(0);
+        final SceneEditMode editMode = sceneDocument(fixture, 0).editMode;
+
+        scene.setStartFrame(5);
+        scene.setDurationFrames(240);
+        scene.setFramesPerSecond(60.0);
+        scene.setWidth(1280);
+        scene.setHeight(720);
+        scene.setLoopMotion(false);
+        scene.setWorkspaceRange(10, 200);
+        scene.setTag("battle");
+        scene.setMarker(15, "Hit");
+
+        final AnimationScene refreshed =
+                model.animationDocuments().get(0).scenes().get(0);
+        assertEquals(5, refreshed.startFrame());
+        assertEquals(240, refreshed.durationFrames());
+        assertEquals(60.0, refreshed.framesPerSecond(), 1e-6);
+        assertEquals(1280, refreshed.width());
+        assertEquals(720, refreshed.height());
+        assertFalse(refreshed.loopMotion());
+        assertEquals(10, refreshed.workspaceStartFrame());
+        assertEquals(200, refreshed.workspaceEndFrame());
+        assertEquals("battle", refreshed.tag().orElseThrow());
+        assertEquals("Hit", refreshed.markers().get(15));
+        assertEquals(9, editMode.began);
+        assertEquals(9, editMode.ended);
+
+        scene.setTag(null);
+        assertTrue(model.animationDocuments().get(0).scenes().get(0).tag().isEmpty());
+        scene.removeMarker(15);
+        assertFalse(model.animationDocuments().get(0).scenes().get(0).markers().containsKey(15));
+
+        final var added = scene.addGroupTrack("FX");
+        assertEquals("FX", added.name());
+        assertEquals(
+                5, model.animationDocuments().get(0).scenes().get(0).tracks().size());
+        scene.reorderTrack(added.guid(), 0);
+        assertEquals(
+                added.guid(),
+                model.animationDocuments()
+                        .get(0)
+                        .scenes()
+                        .get(0)
+                        .tracks()
+                        .get(0)
+                        .guid());
+        scene.removeTrack(added.guid());
+        assertEquals(
+                4, model.animationDocuments().get(0).scenes().get(0).tracks().size());
+    }
+
+    @Test
+    void mutatesTrackPropertiesAndChildHierarchyInSingleUndoSteps() {
+        final Fixture fixture = new Fixture();
+        Host.document = fixture.document;
+        final var model = new EditorBackedCubismModelAccess(writeResolver("5.2.00"), "session-a").active();
+        final AnimationScene scene = model.animationDocuments().get(0).scenes().get(0);
+        final SceneEditMode editMode = sceneDocument(fixture, 0).editMode;
+
+        final var modelTrack = scene.tracks().get(0);
+        modelTrack.setName("Model Renamed");
+        modelTrack.setStartFrame(10);
+        modelTrack.setDurationFrames(80);
+        modelTrack.setVisible(false);
+        modelTrack.setEditable(false);
+        modelTrack.setMuted(true);
+        modelTrack.setRepeat(true);
+
+        final var refreshedTrack =
+                model.animationDocuments().get(0).scenes().get(0).tracks().get(0);
+        assertEquals("Model Renamed", refreshedTrack.name());
+        assertEquals(10, refreshedTrack.startFrame());
+        assertEquals(80, refreshedTrack.durationFrames());
+        assertFalse(refreshedTrack.visible());
+        assertFalse(refreshedTrack.editable());
+        assertTrue(refreshedTrack.muted());
+        assertTrue(refreshedTrack.repeat());
+        assertEquals(7, editMode.began);
+        assertEquals(7, editMode.ended);
+
+        final var subGroup = scene.tracks().get(1);
+        final var child = subGroup.addChildGroup("Inner");
+        assertEquals("Inner", child.name());
+        assertEquals(
+                2,
+                model.animationDocuments()
+                        .get(0)
+                        .scenes()
+                        .get(0)
+                        .tracks()
+                        .get(1)
+                        .children()
+                        .size());
+        subGroup.moveChild(child.guid(), 0);
+        assertEquals(
+                child.guid(),
+                model.animationDocuments()
+                        .get(0)
+                        .scenes()
+                        .get(0)
+                        .tracks()
+                        .get(1)
+                        .children()
+                        .get(0)
+                        .guid());
+        subGroup.removeChild(child.guid());
+        assertEquals(
+                1,
+                model.animationDocuments()
+                        .get(0)
+                        .scenes()
+                        .get(0)
+                        .tracks()
+                        .get(1)
+                        .children()
+                        .size());
+    }
+
+    @Test
+    void newSceneAndTrackMutationsRejectAmbientAuthoringTransactions() {
+        final Fixture fixture = new Fixture();
+        Host.document = fixture.document;
+        final var access = new EditorBackedCubismModelAccess(writeResolver("5.2.00"), "session-a");
+        final var model = access.active();
+        final var service = ((RuntimeAuthoringTransactionProvider) access).authoringTransactions("plugin.test");
+        final AnimationDocument anim = model.animationDocuments().get(0);
+        final AnimationScene scene = anim.scenes().get(0);
+        final var track = scene.tracks().get(0);
+        final var result = service.execute(AuthoringTransactionOptions.of("Ambient scene/track check"), () -> {
+            assertThrows(EditorAmbientTransactionRejection.class, () -> anim.createScene("Blocked"));
+            assertThrows(EditorAmbientTransactionRejection.class, () -> scene.setDurationFrames(150));
+            assertThrows(EditorAmbientTransactionRejection.class, () -> track.setName("Blocked"));
+            return null;
+        });
+        assertEquals(AuthoringTransactionOutcome.NO_CHANGE, result.outcome());
     }
 
     private static AnimationAttribute scene1Parameter(final dev.turboism.sdk.cubism.model.CubismModel model) {
@@ -1557,6 +1747,101 @@ class EditorDocumentReadAccessTest {
                 "(Z)V",
                 StaticSelector.ACCESS_PUBLIC));
         values.add(method("cubism.editor-model.parameter.value", ParameterHolder.class, "value", "()F"));
+        values.add(method(
+                "cubism.editor-model.track-source.user-data", TrackSource.class, "userData", "()Ljava/util/HashMap;"));
+        values.add(StaticSelector.classSelector(
+                "cubism.editor-model.effect-parts-visible.class", internal(PartsVisibleEffect.class)));
+        values.add(method(
+                "cubism.editor-model.track-source.set-name", TrackSource.class, "setName", "(Ljava/lang/String;)V"));
+        values.add(method("cubism.editor-model.track-source.set-start", TrackSource.class, "setStart", "(I)V"));
+        values.add(method("cubism.editor-model.track-source.set-duration", TrackSource.class, "setDuration", "(I)V"));
+        values.add(method("cubism.editor-model.track-source.set-visible", TrackSource.class, "setVisible", "(Z)V"));
+        values.add(method("cubism.editor-model.track-source.set-editable", TrackSource.class, "setEditable", "(Z)V"));
+        values.add(method("cubism.editor-model.track-source.set-mute", TrackSource.class, "setMute", "(Z)V"));
+        values.add(method("cubism.editor-model.track-source.set-repeat", TrackSource.class, "setRepeat", "(Z)V"));
+        values.add(method(
+                "cubism.editor-model.track-source.parent",
+                TrackSource.class,
+                "parent",
+                "()L" + internal(TrackSource.class) + ";"));
+        values.add(StaticSelector.constructor(
+                "cubism.editor-model.track-guid.create",
+                internal(TrackGuid.class),
+                "()V",
+                StaticSelector.ACCESS_PUBLIC));
+        values.add(StaticSelector.constructor(
+                "cubism.editor-model.track-group.create",
+                internal(GroupTrack.class),
+                "(L" + internal(SceneSource.class) + ";Ljava/lang/String;L" + internal(Id.class) + ";)V",
+                StaticSelector.ACCESS_PUBLIC));
+        values.add(method(
+                "cubism.editor-model.track-group.add-child",
+                GroupTrack.class,
+                "addChild",
+                "(L" + internal(TrackSource.class) + ";IZ)V"));
+        values.add(method(
+                "cubism.editor-model.track-group.remove-child",
+                GroupTrack.class,
+                "removeChild",
+                "(L" + internal(TrackSource.class) + ";Z)Z"));
+        values.add(method(
+                "cubism.editor-model.scene-source.set-tag", SceneSource.class, "setTag", "(Ljava/lang/String;)V"));
+        values.add(method(
+                "cubism.editor-model.scene-source.set-marker",
+                SceneSource.class,
+                "setMarker",
+                "(Ljava/util/HashMap;)V"));
+        values.add(method("cubism.editor-model.movie-info.set-start-frame", MovieInfo.class, "setStartFrame", "(I)V"));
+        values.add(method("cubism.editor-model.movie-info.set-duration", MovieInfo.class, "setDuration", "(I)V"));
+        values.add(method("cubism.editor-model.movie-info.set-fps", MovieInfo.class, "setFps", "(D)V"));
+        values.add(method("cubism.editor-model.movie-info.set-width", MovieInfo.class, "setWidth", "(I)V"));
+        values.add(method("cubism.editor-model.movie-info.set-height", MovieInfo.class, "setHeight", "(I)V"));
+        values.add(method("cubism.editor-model.movie-info.set-loop-motion", MovieInfo.class, "setLoopMotion", "(Z)V"));
+        values.add(method(
+                "cubism.editor-model.movie-info.set-workspace-start", MovieInfo.class, "setWorkspaceStart", "(I)V"));
+        values.add(
+                method("cubism.editor-model.movie-info.set-workspace-end", MovieInfo.class, "setWorkspaceEnd", "(I)V"));
+        values.add(method(
+                "cubism.editor-model.animation-file-content.add-scene",
+                AnimationFileContent.class,
+                "addScene",
+                "(L" + internal(SceneSource.class) + ";Z)L" + internal(SceneDocument.class) + ";"));
+        values.add(method(
+                "cubism.editor-model.animation-file-content.delete-scene",
+                AnimationFileContent.class,
+                "deleteScene",
+                "(L" + internal(SceneDocument.class) + ";)V"));
+        values.add(
+                method("cubism.editor-model.animation.raw-scenes", Animation.class, "rawScenes", "()Ljava/util/List;"));
+        values.add(StaticSelector.constructor(
+                "cubism.editor-model.scene-source.create",
+                internal(SceneSource.class),
+                "(L" + internal(Animation.class) + ";Ljava/lang/String;)V",
+                StaticSelector.ACCESS_PUBLIC));
+        values.add(method(
+                "cubism.editor-model.scene-source.deep-copy",
+                SceneSource.class,
+                "deepCopy",
+                "(Ljava/lang/Object;)L" + internal(SceneSource.class) + ";"));
+        values.add(method(
+                "cubism.editor-model.scene-source.set-guid",
+                SceneSource.class,
+                "setGuid",
+                "(L" + internal(Id.class) + ";)V"));
+        values.add(StaticSelector.constructor(
+                "cubism.editor-model.scene-guid.create",
+                internal(SceneGuid.class),
+                "()V",
+                StaticSelector.ACCESS_PUBLIC));
+        values.add(StaticSelector.constructor(
+                "cubism.editor-model.lambda-undo.create",
+                internal(LambdaUndo.class),
+                "(Ljava/lang/String;Ljava/lang/Object;L"
+                        + internal(UndoAction.class)
+                        + ";L"
+                        + internal(UndoAction.class)
+                        + ";Ljava/lang/Object;)V",
+                StaticSelector.ACCESS_PUBLIC));
         return List.copyOf(values);
     }
 }
