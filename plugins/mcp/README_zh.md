@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.29
+version: 0.68.30
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,9 +20,9 @@ interface: swing
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.29` |
+| 版本 | `0.68.30` |
 | 插件 ID | `dev.turboism.plugin.mcp` |
-| 公开目录 | 126 个工具 · 23 个资源 · 2 个模板 · 11 个提示词 |
+| 公开目录 | 132 个工具 · 23 个资源 · 2 个模板 · 11 个提示词 |
 | 需要 Cubism | 是 |
 | 接口 | `swing` |
 
@@ -377,6 +377,10 @@ url = "http://127.0.0.1:43123/mcp"
 | 资源返回权限被拒绝 | 检查插件描述符授权以及上文命名的特定运行时权限。 |
 
 ## 更新日志
+
+### 0.68.30
+
+- 新增原生 3D 旋转（`turboism.rotate_3d.read`、`turboism.rotate_3d.apply`，Cubism 5.1.00–5.3.05）、参数控制器（`turboism.parameter_controller.read`、`turboism.parameter_controller.apply`，Cubism 5.2.00–5.3.05）与面部动作自动生成（`turboism.auto_face.status`、`turboism.auto_face.apply`，Cubism 5.0.00–5.3.05）工具域，支持 `expectedState` 乐观并发令牌与独立原生撤销回读封包。
 
 ### 0.68.29
 

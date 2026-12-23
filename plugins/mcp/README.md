@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.29
+version: 0.68.30
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,9 +20,9 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.29` |
+| Version | `0.68.30` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
-| Public catalog | 126 tools · 23 resources · 2 templates · 11 prompts |
+| Public catalog | 132 tools · 23 resources · 2 templates · 11 prompts |
 | Requires Cubism | Yes |
 | Interface | `swing` |
 
@@ -542,6 +542,10 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 | Resource returns permission denied | Check the plugin descriptor grant and the specific runtime permission named above. |
 
 ## Changelog
+
+### 0.68.30
+
+- Add native 3D Rotation (`turboism.rotate_3d.read`, `turboism.rotate_3d.apply`, Cubism 5.1.00–5.3.05), Parameter Controllers (`turboism.parameter_controller.read`, `turboism.parameter_controller.apply`, Cubism 5.2.00–5.3.05), and Auto Facial Motion (`turboism.auto_face.status`, `turboism.auto_face.apply`, Cubism 5.0.00–5.3.05) domains with `expectedState` optimistic concurrency tokens and standalone native-Undo readback envelopes.
 
 ### 0.68.29
 
