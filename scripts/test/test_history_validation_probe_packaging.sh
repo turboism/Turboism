@@ -65,6 +65,8 @@ for entry in \
   'dev/turboism/tests/plugin/WindowsHistoryManagerValidationProbe.class' \
   'dev/turboism/tests/plugin/WindowsHistoryManagerValidationProbe$Snapshot.class' \
   'dev/turboism/tests/plugin/WindowsHistoryManagerValidationProbe$NativeDetail.class' \
+  'dev/turboism/tests/plugin/WindowsHistoryNativeUiHostClose.class' \
+  'dev/turboism/tests/plugin/WindowsHistoryNativeUiHostClose$CloseResult.class' \
   'dev/turboism/tests/plugin/WindowsProbeHarness.class'; do
   if ! jar tf "$seed_jar" | grep -Fxq "$entry"; then
     printf 'error: seed package is missing embedded sampler dependency %s\n' "$entry" >&2
@@ -110,6 +112,10 @@ if grep -Eq -- '--remote-pre-|--client-script|collect-history-validation' "$wrap
 fi
 for required_text in \
   'run-cubism-host-validation.sh' \
+  '--focus-editor-window' \
+  '-Dturboism.validation.exitOnComplete=true' \
+  '--failure-marker' \
+  'HISTORY_SEED_VALIDATION_RESULT status=FAIL' \
   '--result-file' \
   'data/dev.turboism.validation.history-seed/history-seed.jsonl'; do
   grep -Fq -- "$required_text" "$wrapper" || {

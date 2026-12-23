@@ -59,6 +59,9 @@
 - `cubism.integration.external-app-settings.edit-toggle` (外部アプリ編集トグル): 検証済みレコードなし 5.0.00–5.0.06
 - `cubism.integration.external-app.command`: 検証済みレコードなし 5.0.00–5.0.06
 - `cubism.editor-model.art-path-inspector.write`: 検証済みレコードなし 5.0.00–5.0.06
+- `cubism.editor-model.motion-sync.bake`: 検証済みレコードなし 5.0.00–5.0.06
+- `cubism.editor-model.motion-sync.read`: 検証済みレコードなし 5.0.00–5.0.06
+- `cubism.editor-model.motion-sync.write`: 検証済みレコードなし 5.0.00–5.0.06
 - `cubism.modeling-tool.selection-brush` (モデリング選択ブラシ): 検証済みレコードなし 5.0.00–5.1.03
 - `cubism.editor-model.part-inspector.write` (パーツインスペクタ書き込み): 検証済みレコードなし 5.0.00–5.2.03
 - `cubism.editor-model.part-opacity.write` (パーツ不透明度書き込み): 検証済みレコードなし 5.0.00–5.2.03

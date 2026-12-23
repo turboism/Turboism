@@ -379,6 +379,7 @@ class NativePhysicsAuthoringTransactionTest {
                 EditorEditSessionSelectorContract.ADAPTER_SLICE_ID,
                 Set.of(
                         EditorPhysicsReadSelectorContract.CAPABILITY_ID,
+                        EditorPhysicsReadSelectorContract.WRITE_CAPABILITY_ID,
                         EditorEditSessionSelectorContract.EDIT_BEGIN_CAPABILITY_ID),
                 selectors,
                 Harness.class.getClassLoader());

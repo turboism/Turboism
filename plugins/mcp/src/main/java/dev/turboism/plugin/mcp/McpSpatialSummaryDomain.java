@@ -75,7 +75,7 @@ final class McpSpatialSummaryDomain {
                         List.of(McpVersionSupport.OperationSupport.available(
                                 "spatial_summary",
                                 McpOperationEffect.READ,
-                                false,
+                                true,
                                 McpVersionSupport.UndoVerification.NOT_APPLICABLE,
                                 versions,
                                 "Read-only canvas bounding-box summary of Parts, Deformers, and ArtMeshes."))),

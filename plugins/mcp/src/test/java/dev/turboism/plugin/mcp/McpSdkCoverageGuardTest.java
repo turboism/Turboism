@@ -223,7 +223,8 @@ final class McpSdkCoverageGuardTest {
                         row.get("operation"));
                 assertFalse(versions.isEmpty());
                 if (McpMocExportDomain.EXECUTE.equals(row.get("endpoint"))) {
-                    assertTrue(versions.stream().allMatch(version -> version.startsWith("5.3.")));
+                    assertEquals(
+                            ReviewedVersions.since("5.0.00").stream().sorted().toList(), versions);
                 }
             }
             if ("MCP_NATIVE_UNDO_JOB".equals(classification)) {

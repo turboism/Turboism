@@ -59,6 +59,9 @@
 - `cubism.integration.external-app-settings.edit-toggle` (外部应用编辑开关): 无已验证记录 5.0.00–5.0.06
 - `cubism.integration.external-app.command`: 无已验证记录 5.0.00–5.0.06
 - `cubism.editor-model.art-path-inspector.write`: 无已验证记录 5.0.00–5.0.06
+- `cubism.editor-model.motion-sync.bake`: 无已验证记录 5.0.00–5.0.06
+- `cubism.editor-model.motion-sync.read`: 无已验证记录 5.0.00–5.0.06
+- `cubism.editor-model.motion-sync.write`: 无已验证记录 5.0.00–5.0.06
 - `cubism.modeling-tool.selection-brush` (建模选区笔刷): 无已验证记录 5.0.00–5.1.03
 - `cubism.editor-model.part-inspector.write` (部件检查器写入): 无已验证记录 5.0.00–5.2.03
 - `cubism.editor-model.part-opacity.write` (部件不透明度写入): 无已验证记录 5.0.00–5.2.03

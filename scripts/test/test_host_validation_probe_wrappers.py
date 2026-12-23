@@ -25,10 +25,13 @@ CONTRACT = {
     "atlas-polygon": ("state/atlas-polygon-validation-result.properties", "status"),
     "clipmask-viewer": ("state/clipmask-viewer-validation-result.properties", "status"),
     "mirror-relation": ("state/dev.turboism.validation.mirror-relation/result.properties", "status"),
+    "modeling-guide": ("state/dev.turboism.validation.modeling-guide/result.properties", "status"),
     "parameter-batch-transfer": ("state/parameter-batch-transfer-validation-result.properties", "status"),
+    "parameter-lock": ("state/dev.turboism.validation.parameter-lock/result.properties", "status"),
     "parameter-sync": ("state/dev.turboism.validation.parameter-sync/result.properties", "status"),
     "paste-in-place": ("state/dev.turboism.validation.paste-in-place/result.properties", "status"),
     "physics-editor": ("state/dev.turboism.validation.physics-editor/result.properties", "status"),
+    "scene-palette-enhancer": ("state/dev.turboism.validation.scene-palette-enhancer/result.properties", "status"),
 }
 LEGACY_CONTRACT = {
     "acp": "state/acp-host-validation.properties",
@@ -54,6 +57,12 @@ class WrapperArgvTest(unittest.TestCase):
             shutil.copy(PREVIEW / name, preview / name)
         for task in (*CONTRACT, *LEGACY_CONTRACT):
             shutil.copy(PREVIEW / f"run-{task}-host-validation.sh", preview)
+        shutil.copy(PREVIEW / "run-plugin-smoke-host-validation.sh", preview)
+        for plugin_dir in ("artmesh-mirror", "palette-flyout", "project-inspector"):
+            descriptor_rel = Path("plugins") / plugin_dir / "src/main/resources/META-INF/turboism/plugin.json"
+            dest = cls.repo / descriptor_rel
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(ROOT / descriptor_rel, dest)
         dev = cls.repo / "scripts/dev"
         dev.mkdir(parents=True)
         for name in ("worktree-id.sh", "worktree-id-lib.sh"):
@@ -74,10 +83,20 @@ class WrapperArgvTest(unittest.TestCase):
                      build / "paste-in-place-host-validation-probe.jar",
                      build / "worktree/wrap/mirror-relation/libs/mirror-relation-1.jar",
                      build / "mirror-relation-host-validation-probe.jar",
+                     build / "worktree/wrap/modeling-guide/libs/modeling-guide-1.jar",
+                     build / "modeling-guide-validation-exerciser.jar",
+                     build / "worktree/wrap/parameter-lock/libs/parameter-lock-1.jar",
+                     build / "parameter-lock-validation-exerciser.jar",
                      build / "worktree/wrap/physics-editor/libs/physics-editor-1.jar",
                      build / "physics-editor-host-validation-probe.jar",
                      build / "worktree/wrap/parameter-sync/libs/parameter-sync-1.jar",
-                     build / "parameter-sync-host-validation-probe.jar"):
+                     build / "parameter-sync-host-validation-probe.jar",
+                     build / "worktree/wrap/scene-palette-enhancer/libs/scene-palette-enhancer-1.jar",
+                     build / "scene-palette-enhancer-validation-exerciser.jar",
+                     build / "worktree/wrap/artmesh-mirror/libs/artmesh-mirror-1.jar",
+                     build / "worktree/wrap/palette-flyout/libs/palette-flyout-1.jar",
+                     build / "worktree/wrap/project-inspector/libs/project-inspector-1.jar",
+                     build / "plugin-smoke-host-validation-probe.jar"):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(b"stub")
 
@@ -145,6 +164,50 @@ class WrapperArgvTest(unittest.TestCase):
                 for status in BLOCKING:
                     self.assertTrue(any(marker.endswith(f"status={status}") for marker in markers),
                                     f"{task}: no failure marker for status={status}")
+
+    def test_plugin_smoke_wrapper_resolves_plugin_descriptor_and_fails_closed(self):
+        cases = (
+            ("artmesh-mirror", "dev.turboism.plugin.artmesh-mirror", "none"),
+            ("palette-flyout", "dev.turboism.plugin.paletteflyout", "embedded"),
+            ("project-inspector", "dev.turboism.plugin.project-inspector", "swing"),
+        )
+        for plugin_dir, expected_id, expected_ui in cases:
+            with self.subTest(plugin=plugin_dir):
+                version = admitted_version(plugin_dir)
+                env = {key: value for key, value in os.environ.items()
+                       if not key.startswith("TURBOISM_")}
+                env.update({
+                    "TURBOISM_WORKTREE_ID": "wrap",
+                    f"TURBOISM_HOST_VALIDATION_FIXTURE_{version}": str(self.repo / "fixture.cmo3"),
+                    f"TURBOISM_HOST_VALIDATION_FIXTURE_{version}_SHA256": "0" * 64,
+                })
+                result = subprocess.run(
+                    ["bash", str(self.repo / "scripts/preview/run-plugin-smoke-host-validation.sh"),
+                     plugin_dir, version, "r1"],
+                    env=env, text=True, capture_output=True, check=False)
+                self.assertEqual(0, result.returncode, result.stderr)
+                argv = result.stdout.splitlines()
+                self.assertEqual(1, argv.count("--require-assertions"))
+                self.assertEqual(
+                    ["state/dev.turboism.validation.plugin-smoke/result.properties"],
+                    self.values(argv, "--result-file"),
+                )
+                self.assertEqual(["status=PASS"], self.values(argv, "--result-pass-line"))
+                self.assertEqual(
+                    sorted(f"status={status}" for status in BLOCKING),
+                    sorted(self.values(argv, "--result-fail-line")),
+                )
+                jvm_opts = self.values(argv, "--jvm-option")
+                self.assertIn(f"-Dturboism.validation.smoke.pluginId={expected_id}", jvm_opts)
+                self.assertIn(f"-Dturboism.validation.smoke.pluginDir={plugin_dir}", jvm_opts)
+                self.assertIn(f"-Dturboism.validation.smoke.uiMode={expected_ui}", jvm_opts)
+                ready_markers = self.values(argv, "--ready-marker")
+                self.assertIn("PLUGIN_SMOKE_PROBE_READY", ready_markers)
+                self.assertIn(f"[{expected_id}] Plugin lifecycle: load succeeded", ready_markers)
+                self.assertIn("Plugin load complete", ready_markers)
+                markers = self.values(argv, "--failure-marker")
+                for status in BLOCKING:
+                    self.assertTrue(any(marker.endswith(f"status={status}") for marker in markers))
 
 
 if __name__ == "__main__":

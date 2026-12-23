@@ -1,5 +1,6 @@
 package dev.turboism.plugin.mcp;
 
+import dev.turboism.sdk.cubism.core.MocVersion;
 import dev.turboism.sdk.cubism.model.*;
 import dev.turboism.sdk.json.Json;
 import java.awt.image.BufferedImage;
@@ -69,7 +70,7 @@ final class McpMocPackage {
                 bool(row.get("extendEdgeColors")),
                 includeDisplayInfo,
                 targetFormat,
-                false,
+                true,
                 false);
     }
 
@@ -100,12 +101,26 @@ final class McpMocPackage {
 
     static Archive build(CubismMocExport export, Budgets budgets, Map<String, Object> state, String sourceHash)
             throws IOException {
-        return build(export, budgets, state, sourceHash, null);
+        return build(export, budgets, state, sourceHash, MocVersion.V5_3, null);
     }
 
     static Archive build(
             CubismMocExport export, Budgets budgets, Map<String, Object> state, String sourceHash, String physicsJson)
             throws IOException {
+        return build(export, budgets, state, sourceHash, MocVersion.V5_3, physicsJson);
+    }
+
+    static Archive build(
+            CubismMocExport export,
+            Budgets budgets,
+            Map<String, Object> state,
+            String sourceHash,
+            MocVersion mocVersion,
+            String physicsJson)
+            throws IOException {
+        if (mocVersion == null || mocVersion == MocVersion.UNKNOWN) {
+            throw new IllegalArgumentException("Valid Core-inspected MocVersion is required.");
+        }
         byte[] moc = export.moc3();
         if (moc.length > budgets.mocBytes()
                 || moc.length > MAX_MOC
@@ -146,7 +161,7 @@ final class McpMocPackage {
                 fileRefs.put("Physics", PATH_PHYSICS);
                 omitted.remove("physics");
             }
-            var model = Map.<String, Object>of("Version", 3, "FileReferences", Collections.unmodifiableMap(fileRefs));
+            var model = buildModelJson(export.modelJson(), fileRefs);
             byte[] modelBytes = json(model);
             entry(zip, PATH_MODEL_JSON, modelBytes);
             entries.add(metadata(PATH_MODEL_JSON, MIME_JSON, modelBytes, null, null, null));
@@ -154,7 +169,7 @@ final class McpMocPackage {
                     "schemaVersion",
                     1,
                     "format",
-                    "MOC_5_3_STATIC_PACKAGE",
+                    "MOC_STATIC_PACKAGE",
                     "sourceState",
                     state,
                     "sourceHash",
@@ -164,7 +179,7 @@ final class McpMocPackage {
                     "artifacts",
                     List.copyOf(entries),
                     "mocValidation",
-                    Map.of("version", "V5_3", "consistency", "CONSISTENT"),
+                    Map.of("version", mocVersion.name(), "consistency", "CONSISTENT"),
                     "fullCharacterDelivery",
                     false,
                     "omittedAssets",
@@ -174,6 +189,19 @@ final class McpMocPackage {
             byte[] bytes = out.toByteArray();
             return new Archive(bytes, manifest, hash(bytes));
         }
+    }
+
+    private static Map<String, Object> buildModelJson(Optional<String> nativeModelJson, Map<String, Object> fileRefs) {
+        var normalizedRefs = Collections.unmodifiableMap(new LinkedHashMap<>(fileRefs));
+        if (nativeModelJson.isEmpty()) {
+            return Map.of("Version", 3, "FileReferences", normalizedRefs);
+        }
+        var parsed = Json.parseObject(nativeModelJson.get());
+        var model = new LinkedHashMap<String, Object>();
+        parsed.forEach(model::put);
+        model.putIfAbsent("Version", 3);
+        model.put("FileReferences", normalizedRefs);
+        return Collections.unmodifiableMap(model);
     }
 
     private static byte[] png(CubismExportTexture texture, int limit) throws IOException {

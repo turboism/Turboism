@@ -363,6 +363,7 @@ public final class EditorModelVerificationManifest {
         EditorModelTargetVersionReadSelectorContract.CAPABILITY_ID,
         EditorModelTargetVersionWriteSelectorContract.CAPABILITY_ID,
         EditorPhysicsReadSelectorContract.CAPABILITY_ID,
+        EditorPhysicsReadSelectorContract.WRITE_CAPABILITY_ID,
         EditorAutoYureReadSelectorContract.CAPABILITY_ID,
         EditorAutoYureWriteSelectorContract.CAPABILITY_ID,
         EditorEffectParameterGroupsReadSelectorContract.CAPABILITY_ID,
@@ -1205,6 +1206,7 @@ public final class EditorModelVerificationManifest {
             "cubism.editor-model.art-mesh.inspector-write",
             "cubism.editor-model.art-mesh.morph-authoring",
             "cubism.editor-model.art-mesh.parameter-bindings.write",
+            "cubism.editor-model.art-mesh.parameter-interpolation.read",
             "cubism.editor-model.art-mesh.parameter-interpolation.write",
             "cubism.editor-model.art-mesh.write",
             "cubism.editor-model.clip-mask.write",
@@ -1278,6 +1280,7 @@ public final class EditorModelVerificationManifest {
             "cubism.editor-model.part-structure.write",
             "cubism.editor-model.part-tree.read",
             "cubism.editor-model.physics.read",
+            "cubism.editor-model.physics.write",
             "cubism.editor-model.psd.raw-image.export",
             "cubism.editor-model.psd.raw-image.replace",
             "cubism.editor-model.psd.snapshot.read",
@@ -3012,6 +3015,7 @@ public final class EditorModelVerificationManifest {
             EditorPartOpacityReadSelectorContract.CAPABILITY_ID,
             EditorRawImagePsdSelectorContract.CAPABILITY_ID,
             EditorRawImagePsdReplaceSelectorContract.CAPABILITY_ID,
+            dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract.READ_CAPABILITY_ID,
             dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract.CAPABILITY_ID,
             EditorArtMeshEvaluationReadSelectorContract.CAPABILITY_ID,
             EditorArtMeshMorphSelectorContract.CAPABILITY_ID,
@@ -3081,6 +3085,7 @@ public final class EditorModelVerificationManifest {
         values.addAll(EditorSourceTriangulationSelectorContract.NEW_ALIASES);
         values.addAll(EditorRenderPixelsSelectorContract.NEW_ALIASES);
         values.addAll(EditorMocExportSelectorContract.NEW_ALIASES);
+        values.add(EditorMocExportSelectorContract.MODEL_JSON_SET_EFFECT_GROUPS_ALIAS);
         values.addAll(dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract.REQUIRED_ALIASES);
         values.addAll(CUBISM_5302_PROPAGATED_ALIASES);
         return Set.copyOf(values);
@@ -3402,6 +3407,7 @@ public final class EditorModelVerificationManifest {
      */
     public static Set<String> cubism52Capabilities() {
         final java.util.HashSet<String> values = new java.util.HashSet<>(CAPABILITY_IDS);
+        values.add(dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract.READ_CAPABILITY_ID);
         values.add(dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract.CAPABILITY_ID);
         values.add(EditorArtMeshEvaluationReadSelectorContract.CAPABILITY_ID);
         values.add(EditorArtMeshMorphSelectorContract.CAPABILITY_ID);
@@ -3571,6 +3577,7 @@ public final class EditorModelVerificationManifest {
                             "cubism.editor-model.morph-target-set.remove",
                             "cubism.editor-model.morph-target.set-parameter",
                             "cubism.editor-model.morph-target.set-parameter-and-key-value",
+                            "cubism.editor-model.motion-sync-set.verified-sources-for-sdk",
                             "cubism.editor-model.official-export.display-info-create",
                             "cubism.editor-model.official-export.display-info-format",
                             "cubism.editor-model.official-export.export",
@@ -3587,10 +3594,14 @@ public final class EditorModelVerificationManifest {
                             "cubism.editor-model.official-export.model-json-format",
                             "cubism.editor-model.official-export.model-json-format-v3",
                             "cubism.editor-model.official-export.model-json-set-display-info",
+                            "cubism.editor-model.official-export.model-json-set-effect-groups",
                             "cubism.editor-model.official-export.model-json-set-format",
                             "cubism.editor-model.official-export.model-json-set-moc",
+                            "cubism.editor-model.official-export.model-json-set-motion-sync",
                             "cubism.editor-model.official-export.model-json-set-physics",
                             "cubism.editor-model.official-export.model-json-textures",
+                            "cubism.editor-model.official-export.motion-sync-json-format",
+                            "cubism.editor-model.official-export.motion-sync-json-instance",
                             "cubism.editor-model.official-export.physics-json-create",
                             "cubism.editor-model.official-export.physics-json-format",
                             "cubism.editor-model.official-export.physics-settings-set",

@@ -126,6 +126,111 @@ final class MeshEditAccelerationParityTest {
     }
 
     @Test
+    void tryTransformBatchSupportsInPlaceAliasedOutputsAndEmptyArrays() {
+        final MeshFixture fixture = buildGridMesh(GRID_COLS, GRID_ROWS, STRIDE_XYZW);
+        final float[] original = new float[] {0.25f, 0.25f, 2.7f, 1.3f, 4.1f, 3.8f};
+        final float[] inPlace = original.clone();
+
+        final float[] returned = PointInTriangleAccelerator.tryTransformBatch(
+                fixture.srcPos, fixture.dstPos, fixture.indices, STRIDE_XYZW, inPlace, inPlace);
+        assertSame(inPlace, returned);
+        for (int i = 0; i < original.length; i += STRIDE_XY) {
+            assertEquals(original[i] + SHIFT_X, inPlace[i], DELTA_TOLERANCE);
+            assertEquals(original[i + 1] + SHIFT_Y, inPlace[i + 1], DELTA_TOLERANCE);
+        }
+
+        final float[] empty = new float[0];
+        assertSame(
+                empty,
+                PointInTriangleAccelerator.tryTransformBatch(
+                        fixture.srcPos, fixture.dstPos, fixture.indices, STRIDE_XYZW, empty, empty));
+    }
+
+    @Test
+    void tryTransformBatchLeavesAliasedBuffersUnchangedOnMidBatchFallback() {
+        // Triangle 0 is non-degenerate; triangle 1 is collinear (zero-area) so isInTriangleInclusive matches
+        // while computeBarycentricDouble returns false, forcing a mid-batch null fallback on vertex 1.
+        final float[] srcPositions = new float[] {
+            0.0f, 0.0f,
+            1.0f, 0.0f,
+            0.0f, 1.0f,
+            2.0f, 0.0f,
+            3.0f, 0.0f,
+            4.0f, 0.0f
+        };
+        final float[] dstPositions = new float[] {
+            0.0f + SHIFT_X, 0.0f + SHIFT_Y,
+            1.0f + SHIFT_X, 0.0f + SHIFT_Y,
+            0.0f + SHIFT_X, 1.0f + SHIFT_Y,
+            2.0f + SHIFT_X, 0.0f + SHIFT_Y,
+            3.0f + SHIFT_X, 0.0f + SHIFT_Y,
+            4.0f + SHIFT_X, 0.0f + SHIFT_Y
+        };
+        final int[] indices = new int[] {0, 1, 2, 3, 4, 5};
+
+        final float[] aliasedInOut = new float[] {0.25f, 0.25f, 3.0f, 0.0f};
+        final float[] expectedInOut = aliasedInOut.clone();
+        assertNull(PointInTriangleAccelerator.tryTransformBatch(
+                srcPositions, dstPositions, indices, STRIDE_XY, aliasedInOut, aliasedInOut));
+        assertArrayEquals(expectedInOut, aliasedInOut);
+
+        final float[] meshLengthInputs = new float[] {
+            0.25f, 0.25f,
+            3.0f, 0.0f,
+            0.25f, 0.25f,
+            0.25f, 0.25f,
+            0.25f, 0.25f,
+            0.25f, 0.25f
+        };
+
+        final float[] srcCopy = srcPositions.clone();
+        assertNull(PointInTriangleAccelerator.tryTransformBatch(
+                srcCopy, dstPositions, indices, STRIDE_XY, meshLengthInputs, srcCopy));
+        assertArrayEquals(srcPositions, srcCopy);
+
+        final float[] dstCopy = dstPositions.clone();
+        assertNull(PointInTriangleAccelerator.tryTransformBatch(
+                srcPositions, dstCopy, indices, STRIDE_XY, meshLengthInputs, dstCopy));
+        assertArrayEquals(dstPositions, dstCopy);
+    }
+
+    @Test
+    void tryTransformBatchStagesOutputsAliasingSourceOrDestinationMeshBuffers() {
+        final float[] srcPositions = new float[] {
+            0.0f, 0.0f,
+            1.0f, 0.0f,
+            0.0f, 1.0f
+        };
+        final float[] dstPositions = new float[] {
+            0.0f + SHIFT_X, 0.0f + SHIFT_Y,
+            1.0f + SHIFT_X, 0.0f + SHIFT_Y,
+            0.0f + SHIFT_X, 1.0f + SHIFT_Y
+        };
+        final int[] indices = new int[] {0, 1, 2};
+        final float[] inputs = new float[] {0.25f, 0.25f, 0.5f, 0.25f, 0.25f, 0.5f};
+
+        final float[] expected = new float[inputs.length];
+        assertSame(
+                expected,
+                PointInTriangleAccelerator.tryTransformBatch(
+                        srcPositions, dstPositions, indices, STRIDE_XY, inputs, expected));
+
+        final float[] srcAliased = srcPositions.clone();
+        assertSame(
+                srcAliased,
+                PointInTriangleAccelerator.tryTransformBatch(
+                        srcAliased, dstPositions, indices, STRIDE_XY, inputs, srcAliased));
+        assertArrayEquals(expected, srcAliased, DELTA_TOLERANCE);
+
+        final float[] dstAliased = dstPositions.clone();
+        assertSame(
+                dstAliased,
+                PointInTriangleAccelerator.tryTransformBatch(
+                        srcPositions, dstAliased, indices, STRIDE_XY, inputs, dstAliased));
+        assertArrayEquals(expected, dstAliased, DELTA_TOLERANCE);
+    }
+
+    @Test
     void autoMeshThinningMatchesReferenceZhangSuenBitIdenticallyAcrossShapesAndImageTypes() {
         final int width = 96;
         final int height = 72;
@@ -489,6 +594,112 @@ final class MeshEditAccelerationParityTest {
         assertEquals(Integer.MIN_VALUE, EditableMeshTopologyOptimizer.getEdgeIndexFast(null, 1, 0));
         assertNull(EditableMeshTopologyOptimizer.getEdgeFast(null, 0, 1));
         assertNull(EditableMeshTopologyOptimizer.getEdgeFast(null, 1, 0));
+    }
+
+    @Test
+    void strictEdgeVersionRebuildsOnInPlaceEdgeMutationsInteriorSwapsAndScopeTransitions() throws Exception {
+        final SyntheticHostLoader host = new SyntheticHostLoader(getClass().getClassLoader());
+        final Class<?> edgeTypeClass = host.defineEdgeType();
+        final Class<?> edgeClass = host.defineMEdge();
+        final Class<?> pointClass = host.defineMPoint();
+        final Class<?> meshClass = host.defineEditableMesh();
+
+        final Object autoType = edgeTypeClass.getField("AUTO_TRIANGULATION").get(null);
+        final Object userType = edgeTypeClass.getField("USER_TRIANGULATION").get(null);
+        final Object normalType = edgeTypeClass.getField("NORMAL").get(null);
+        final Constructor<?> pointCtor = pointClass.getConstructor(float.class, float.class, int.class, long.class);
+        final Constructor<?> edgeCtor = edgeClass.getConstructor(int.class, int.class, edgeTypeClass);
+        final Constructor<?> meshCtor = meshClass.getConstructor(List.class, List.class, int.class, int.class);
+
+        final Field edgeIndex1 = edgeClass.getDeclaredField("index1");
+        final Field edgeIndex2 = edgeClass.getDeclaredField("index2");
+        final Field edgeTypeField = edgeClass.getDeclaredField("type");
+        final Field edgeVersionField = meshClass.getDeclaredField("edgeEditVersion");
+        edgeIndex1.setAccessible(true);
+        edgeIndex2.setAccessible(true);
+        edgeTypeField.setAccessible(true);
+        edgeVersionField.setAccessible(true);
+
+        final List<Object> points = List.of(
+                pointCtor.newInstance(0.0f, 0.0f, 0, 200L),
+                pointCtor.newInstance(1.0f, 0.0f, 1, 201L),
+                pointCtor.newInstance(2.0f, 0.0f, 2, 202L),
+                pointCtor.newInstance(2.0f, 1.0f, 3, 203L),
+                pointCtor.newInstance(1.0f, 1.0f, 4, 204L),
+                pointCtor.newInstance(0.0f, 1.0f, 5, 205L));
+        final List<Object> edges = new java.util.ArrayList<>(List.of(
+                edgeCtor.newInstance(0, 1, normalType),
+                edgeCtor.newInstance(1, 2, normalType),
+                edgeCtor.newInstance(2, 3, userType),
+                edgeCtor.newInstance(3, 4, normalType),
+                edgeCtor.newInstance(4, 5, normalType)));
+        final Object mesh = meshCtor.newInstance(points, edges, 1, 1);
+
+        EditableMeshTopologyOptimizer.resetBuildCountForTest();
+        assertEquals(0, EditableMeshTopologyOptimizer.getEdgeIndexFast(mesh, 0, 1));
+        assertEquals(1, EditableMeshTopologyOptimizer.fullBuildCountForTest());
+
+        // 1. In-place MEdge endpoint mutation with bumped edgeVer must rebuild instead of adopting version.
+        edgeIndex1.setInt(edges.get(1), 0);
+        edgeIndex2.setInt(edges.get(1), 4);
+        edgeVersionField.setInt(mesh, edgeVersionField.getInt(mesh) + 1);
+        assertEquals(-1, EditableMeshTopologyOptimizer.getEdgeIndexFast(mesh, 1, 2));
+        assertEquals(1, EditableMeshTopologyOptimizer.getEdgeIndexFast(mesh, 0, 4));
+        assertEquals(2, EditableMeshTopologyOptimizer.fullBuildCountForTest());
+
+        // 2. In-place MEdge EdgeType mutation with bumped edgeVer must rebuild and update excludeTriangulation.
+        assertEquals(0, EditableMeshTopologyOptimizer.findExistingEdgeIndex(mesh, 0, 1, true));
+        edgeTypeField.set(edges.get(0), autoType);
+        edgeVersionField.setInt(mesh, edgeVersionField.getInt(mesh) + 1);
+        assertSame(
+                EditableMeshTopologyOptimizer.NO_MATCH_SENTINEL,
+                EditableMeshTopologyOptimizer.findExistingEdgeIndex(mesh, 0, 1, true));
+        assertEquals(0, EditableMeshTopologyOptimizer.findExistingEdgeIndex(mesh, 0, 1, false));
+        assertEquals(3, EditableMeshTopologyOptimizer.fullBuildCountForTest());
+
+        // 3. Interior edge object swap (index 3 is neither 0, mid=2, nor last=4) with bumped edgeVer must rebuild.
+        final Object swappedEdge = edgeCtor.newInstance(0, 5, normalType);
+        edges.set(3, swappedEdge);
+        edgeVersionField.setInt(mesh, edgeVersionField.getInt(mesh) + 1);
+        assertEquals(-1, EditableMeshTopologyOptimizer.getEdgeIndexFast(mesh, 3, 4));
+        assertEquals(3, EditableMeshTopologyOptimizer.getEdgeIndexFast(mesh, 0, 5));
+        assertSame(swappedEdge, EditableMeshTopologyOptimizer.getEdgeFast(mesh, 0, 5));
+        assertEquals(4, EditableMeshTopologyOptimizer.fullBuildCountForTest());
+
+        // 4. Active addEdge scope reuses unchanged cache in O(1) across setEdgeUpdated() and incremental append.
+        EditableMeshTopologyOptimizer.onAddEdgeEnter(mesh);
+        edgeVersionField.setInt(mesh, edgeVersionField.getInt(mesh) + 1);
+        EditableMeshTopologyOptimizer.onEdgeUpdated(mesh);
+        assertEquals(3, EditableMeshTopologyOptimizer.findExistingEdgeIndex(mesh, 0, 5, true));
+        assertEquals(4, EditableMeshTopologyOptimizer.fullBuildCountForTest());
+        edges.add(edgeCtor.newInstance(2, 5, normalType));
+        EditableMeshTopologyOptimizer.onEdgeAdded(mesh, 5);
+        EditableMeshTopologyOptimizer.onAddEdgeExit(mesh);
+        assertEquals(5, EditableMeshTopologyOptimizer.getEdgeIndexFast(mesh, 2, 5));
+        assertEquals(4, EditableMeshTopologyOptimizer.fullBuildCountForTest());
+
+        // 5. External onEdgeUpdated outside addEdge scope invalidates cached topology immediately.
+        EditableMeshTopologyOptimizer.onEdgeUpdated(mesh);
+        assertEquals(5, EditableMeshTopologyOptimizer.getEdgeIndexFast(mesh, 2, 5));
+        assertEquals(5, EditableMeshTopologyOptimizer.fullBuildCountForTest());
+
+        // 6. Rejected addEdge (returns null after bumping edgeVer) must not adopt the bumped version.
+        EditableMeshTopologyOptimizer.onAddEdgeEnter(mesh);
+        edgeVersionField.setInt(mesh, edgeVersionField.getInt(mesh) + 1);
+        EditableMeshTopologyOptimizer.onEdgeUpdated(mesh);
+        assertEquals(5, EditableMeshTopologyOptimizer.findExistingEdgeIndex(mesh, 2, 5, true));
+        assertEquals(5, EditableMeshTopologyOptimizer.fullBuildCountForTest());
+        EditableMeshTopologyOptimizer.onEdgeAdded(mesh, null);
+        EditableMeshTopologyOptimizer.onAddEdgeExit(mesh);
+        assertEquals(5, EditableMeshTopologyOptimizer.getEdgeIndexFast(mesh, 2, 5));
+        assertEquals(6, EditableMeshTopologyOptimizer.fullBuildCountForTest());
+
+        // 7. Exception exit from addEdge pops scope so a later onEdgeUpdated still invalidates the cache.
+        EditableMeshTopologyOptimizer.onAddEdgeEnter(mesh);
+        EditableMeshTopologyOptimizer.onAddEdgeExit(mesh);
+        EditableMeshTopologyOptimizer.onEdgeUpdated(mesh);
+        assertEquals(5, EditableMeshTopologyOptimizer.getEdgeIndexFast(mesh, 2, 5));
+        assertEquals(7, EditableMeshTopologyOptimizer.fullBuildCountForTest());
     }
 
     @Test
@@ -1038,6 +1249,13 @@ final class MeshEditAccelerationParityTest {
                             null)
                     .visitEnd();
             cw.visitField(
+                            Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC | Opcodes.ACC_FINAL | Opcodes.ACC_ENUM,
+                            "NORMAL",
+                            desc,
+                            null,
+                            null)
+                    .visitEnd();
+            cw.visitField(
                             Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC | Opcodes.ACC_FINAL | Opcodes.ACC_SYNTHETIC,
                             "$VALUES",
                             arrayDesc,
@@ -1063,7 +1281,15 @@ final class MeshEditAccelerationParityTest {
                     Opcodes.INVOKESPECIAL, MEDGE_TYPE_INTERNAL, "<init>", "(Ljava/lang/String;I)V", false);
             clinit.visitFieldInsn(Opcodes.PUTSTATIC, MEDGE_TYPE_INTERNAL, "USER_TRIANGULATION", desc);
 
+            clinit.visitTypeInsn(Opcodes.NEW, MEDGE_TYPE_INTERNAL);
+            clinit.visitInsn(Opcodes.DUP);
+            clinit.visitLdcInsn("NORMAL");
             clinit.visitInsn(Opcodes.ICONST_2);
+            clinit.visitMethodInsn(
+                    Opcodes.INVOKESPECIAL, MEDGE_TYPE_INTERNAL, "<init>", "(Ljava/lang/String;I)V", false);
+            clinit.visitFieldInsn(Opcodes.PUTSTATIC, MEDGE_TYPE_INTERNAL, "NORMAL", desc);
+
+            clinit.visitInsn(Opcodes.ICONST_3);
             clinit.visitTypeInsn(Opcodes.ANEWARRAY, MEDGE_TYPE_INTERNAL);
             clinit.visitInsn(Opcodes.DUP);
             clinit.visitInsn(Opcodes.ICONST_0);
@@ -1072,6 +1298,10 @@ final class MeshEditAccelerationParityTest {
             clinit.visitInsn(Opcodes.DUP);
             clinit.visitInsn(Opcodes.ICONST_1);
             clinit.visitFieldInsn(Opcodes.GETSTATIC, MEDGE_TYPE_INTERNAL, "USER_TRIANGULATION", desc);
+            clinit.visitInsn(Opcodes.AASTORE);
+            clinit.visitInsn(Opcodes.DUP);
+            clinit.visitInsn(Opcodes.ICONST_2);
+            clinit.visitFieldInsn(Opcodes.GETSTATIC, MEDGE_TYPE_INTERNAL, "NORMAL", desc);
             clinit.visitInsn(Opcodes.AASTORE);
             clinit.visitFieldInsn(Opcodes.PUTSTATIC, MEDGE_TYPE_INTERNAL, "$VALUES", arrayDesc);
             clinit.visitInsn(Opcodes.RETURN);
@@ -1114,12 +1344,9 @@ final class MeshEditAccelerationParityTest {
                     null,
                     "java/lang/Object",
                     null);
-            cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "index1", "I", null, null)
-                    .visitEnd();
-            cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "index2", "I", null, null)
-                    .visitEnd();
-            cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "type", edgeTypeDesc, null, null)
-                    .visitEnd();
+            cw.visitField(Opcodes.ACC_PRIVATE, "index1", "I", null, null).visitEnd();
+            cw.visitField(Opcodes.ACC_PRIVATE, "index2", "I", null, null).visitEnd();
+            cw.visitField(Opcodes.ACC_PRIVATE, "type", edgeTypeDesc, null, null).visitEnd();
 
             final MethodVisitor init =
                     cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "(II" + edgeTypeDesc + ")V", null, null);
@@ -1209,7 +1436,7 @@ final class MeshEditAccelerationParityTest {
                     .visitEnd();
             cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "edges", listDesc, null, null)
                     .visitEnd();
-            cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "edgeEditVersion", "I", null, null)
+            cw.visitField(Opcodes.ACC_PRIVATE, "edgeEditVersion", "I", null, null)
                     .visitEnd();
             cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "posEditVersion", "I", null, null)
                     .visitEnd();

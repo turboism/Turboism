@@ -3,6 +3,7 @@ package dev.turboism.plugin.mcp;
 import static org.junit.jupiter.api.Assertions.*;
 
 import dev.turboism.sdk.cubism.command.*;
+import dev.turboism.sdk.cubism.model.CubismMocFormat;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.*;
 import java.lang.reflect.Proxy;
@@ -372,6 +373,199 @@ class McpDocumentFileDomainTest {
         assertEquals(0, f.saves);
     }
 
+    @Test
+    void can3OpenAndSaveAsWithDocumentSnapshotIdWorkEndToEnd() {
+        var f = new Fixture();
+        var openOut = f.call(
+                McpDocumentFileDomain.OPEN, f.openRequest("open-can3", f.grant(UserFileMode.READ, List.of("can3"))));
+        assertEquals("EXECUTED", openOut.get("outcome"), openOut.toString());
+        assertEquals(1, f.saves);
+
+        f.command = EditorFileCommand.SAVE_AS;
+        f.commandId = EditorFileCommand.SAVE_AS.id();
+        String snap = f.snapshotId();
+        var saveCan3 = f.save(Map.of(
+                "operationId",
+                "save-can3",
+                "grantId",
+                f.grant(UserFileMode.WRITE, List.of("can3")),
+                "overwritePolicy",
+                "REJECT_EXISTING",
+                "documentSnapshotId",
+                snap));
+        assertEquals("EXECUTED", saveCan3.get("outcome"), saveCan3.toString());
+        assertEquals(2, f.saves);
+    }
+
+    @Test
+    void embeddedModelExportRequiresBundleGrantAndForwardsSettings() {
+        var f = new Fixture();
+        f.command = EditorFileCommand.EXPORT_EMBEDDED_MODEL;
+        f.commandId = EditorFileCommand.EXPORT_EMBEDDED_MODEL.id();
+
+        // Single-file grant rejected
+        var nonBundle = f.call(
+                McpDocumentFileDomain.EXPORT_EMBEDDED_MODEL,
+                Map.of(
+                        "operationId",
+                        "emb-non-bundle",
+                        "grantId",
+                        f.grant(UserFileMode.WRITE, List.of("moc3")),
+                        "overwritePolicy",
+                        "REJECT_EXISTING",
+                        "expectedState",
+                        new LinkedHashMap<>(f.state)));
+        assertEquals("NOT_APPLIED", nonBundle.get("outcome"), nonBundle.toString());
+        assertEquals(0, f.saves);
+
+        // Bundle grant accepted with typed settings
+        var bundleArgs = Map.<String, Object>of(
+                "operationId",
+                "emb-bundle",
+                "grantId",
+                f.grantBundle(List.of("moc3")),
+                "overwritePolicy",
+                "REJECT_EXISTING",
+                "expectedState",
+                new LinkedHashMap<>(f.state),
+                "settings",
+                Map.of(
+                        "targetFormat",
+                        "V5_00_00",
+                        "includePhysicsJson",
+                        false,
+                        "includeArtMeshDisplayInfo",
+                        false,
+                        "includeModelJson",
+                        true));
+        var ok = f.call(McpDocumentFileDomain.EXPORT_EMBEDDED_MODEL, bundleArgs);
+        assertEquals("EXECUTED", ok.get("outcome"), ok.toString());
+        assertEquals(1, f.saves);
+        var opts = (EditorEmbeddedModelExportOptions) f.lastRequest.options().orElseThrow();
+        assertEquals(Optional.of(CubismMocFormat.V5_00_00), opts.settings().targetFormat());
+        assertFalse(opts.settings().includePhysicsJson());
+        assertFalse(opts.settings().includeArtMeshDisplayInfo());
+        assertTrue(opts.settings().includeModelJson());
+
+        // Single-file save_as rejects bundle grant
+        f.command = EditorFileCommand.SAVE_AS;
+        f.commandId = EditorFileCommand.SAVE_AS.id();
+        var rejectedSave = f.save(f.request("save-bundle", f.grantBundle(List.of("cmo3"))));
+        assertEquals("NOT_APPLIED", rejectedSave.get("outcome"), rejectedSave.toString());
+        assertEquals(1, f.saves);
+    }
+
+    @Test
+    void motionExportAndModelReplaceForwardTypedOptionsAndValidateSnapshot() {
+        var f = new Fixture();
+        f.command = EditorFileCommand.EXPORT_MOTION;
+        f.commandId = EditorFileCommand.EXPORT_MOTION.id();
+        String snap = f.snapshotId();
+        var motionArgs = new LinkedHashMap<String, Object>();
+        motionArgs.put("operationId", "exp-motion");
+        motionArgs.put("grantId", f.grant(UserFileMode.WRITE, List.of("json")));
+        motionArgs.put("overwritePolicy", "REJECT_EXISTING");
+        motionArgs.put("documentSnapshotId", snap);
+        motionArgs.put("targetTrack", Map.of("trackIndex", 1));
+        motionArgs.put("bakeAnimation", true);
+        motionArgs.put("startFrame", 5);
+        motionArgs.put("endFrame", 120);
+        motionArgs.put("fps", 60);
+        motionArgs.put("valueDecimalPlaces", 4);
+        motionArgs.put("timeDecimalPlaces", 2);
+        motionArgs.put("useBezier", false);
+        motionArgs.put("loop", true);
+        motionArgs.put("exportUserData", true);
+        var motionOut = f.call(McpDocumentFileDomain.EXPORT_MOTION, motionArgs);
+        assertEquals("EXECUTED", motionOut.get("outcome"), motionOut.toString());
+        var motionOpts = (EditorMotionExportOptions) f.lastRequest.options().orElseThrow();
+        assertEquals(EditorModelTrackTarget.byIndex(1), motionOpts.targetTrack());
+        assertTrue(motionOpts.bakeAnimation());
+        assertEquals(5, motionOpts.startFrame());
+        assertEquals(120, motionOpts.endFrame());
+        assertEquals(60, motionOpts.fps());
+        assertEquals(4, motionOpts.valueDecimalPlaces());
+        assertEquals(2, motionOpts.timeDecimalPlaces());
+        assertFalse(motionOpts.useBezier());
+        assertTrue(motionOpts.loop());
+        assertTrue(motionOpts.exportUserData());
+
+        f.command = EditorFileCommand.REPLACE_MODEL;
+        f.commandId = EditorFileCommand.REPLACE_MODEL.id();
+        var replaceOut = f.call(
+                McpDocumentFileDomain.REPLACE_MODEL,
+                Map.of(
+                        "operationId",
+                        "rep-model",
+                        "grantId",
+                        f.grant(UserFileMode.READ, List.of("cmo3")),
+                        "documentSnapshotId",
+                        f.snapshotId(),
+                        "targetTrack",
+                        Map.of("trackId", "track-guid-2")));
+        assertEquals("EXECUTED", replaceOut.get("outcome"), replaceOut.toString());
+        var trackOpts =
+                (EditorModelTrackSelectionOptions) f.lastRequest.options().orElseThrow();
+        assertEquals(EditorModelTrackTarget.byId("track-guid-2"), trackOpts.targetTrack());
+
+        f.command = EditorFileCommand.REPLACE_MODEL_RESOURCE;
+        f.commandId = EditorFileCommand.REPLACE_MODEL_RESOURCE.id();
+        var replaceResOut = f.call(
+                McpDocumentFileDomain.REPLACE_MODEL_RESOURCE,
+                Map.of(
+                        "operationId",
+                        "rep-res",
+                        "grantId",
+                        f.grant(UserFileMode.READ, List.of("cmo3")),
+                        "documentSnapshotId",
+                        f.snapshotId(),
+                        "targetTrack",
+                        Map.of("trackIndex", 0)));
+        assertEquals("EXECUTED", replaceResOut.get("outcome"), replaceResOut.toString());
+        assertEquals(
+                EditorModelTrackTarget.byIndex(0),
+                ((EditorModelTrackSelectionOptions) f.lastRequest.options().orElseThrow()).targetTrack());
+    }
+
+    @Test
+    void allFourteenFileCommandToolsAreRegisteredWithVersionFloors() {
+        var f = new Fixture();
+        for (String tool : List.of(
+                McpDocumentFileDomain.OPEN,
+                McpDocumentFileDomain.IMPORT_PSD,
+                McpDocumentFileDomain.SAVE_AS,
+                McpDocumentFileDomain.CSV_EXPORT_MODEL_IDS,
+                McpDocumentFileDomain.CSV_IMPORT_MODEL_IDS,
+                McpDocumentFileDomain.CSV_EXPORT_PARAMETERS,
+                McpDocumentFileDomain.CSV_IMPORT_PARAMETERS,
+                McpDocumentFileDomain.EXPORT_PHYSICS_SETTINGS,
+                McpDocumentFileDomain.EXPORT_EMBEDDED_MODEL,
+                McpDocumentFileDomain.EXPORT_AS_TEMPLATE,
+                McpDocumentFileDomain.APPLY_MODELING_TEMPLATE,
+                McpDocumentFileDomain.EXPORT_MOTION,
+                McpDocumentFileDomain.IMPORT_SCENE_FROM_ANIMATION,
+                McpDocumentFileDomain.REPLACE_MODEL,
+                McpDocumentFileDomain.REPLACE_MODEL_RESOURCE)) {
+            assertNotNull(f.tools.registration(tool), "missing tool: " + tool);
+        }
+        assertEquals(
+                EditorFileCommand.IMPORT_SCENE_FROM_ANIMATION.supportedVersions().stream()
+                        .sorted()
+                        .toList(),
+                f.tools
+                        .registration(McpDocumentFileDomain.IMPORT_SCENE_FROM_ANIMATION)
+                        .versionSupport()
+                        .supportedVersions());
+        assertEquals(
+                EditorFileCommand.EXPORT_AS_TEMPLATE.supportedVersions().stream()
+                        .sorted()
+                        .toList(),
+                f.tools
+                        .registration(McpDocumentFileDomain.EXPORT_AS_TEMPLATE)
+                        .versionSupport()
+                        .supportedVersions());
+    }
+
     static Map<String, Object> fstate() {
         return Map.of(
                 "documentId",
@@ -404,6 +598,7 @@ class McpDocumentFileDomainTest {
         Runnable onNative = () -> {};
         Runnable beforeUi = () -> {};
         EditorCommandResult.Status status = EditorCommandResult.Status.EXECUTED;
+        EditorFileCommandRequest lastRequest;
         McpFileGrantDomainTest.Handle handle;
         final EditorCommandService commands = (EditorCommandService) Proxy.newProxyInstance(
                 EditorCommandService.class.getClassLoader(), new Class<?>[] {EditorCommandService.class}, (p, m, a) -> {
@@ -423,10 +618,9 @@ class McpDocumentFileDomainTest {
                     if (!m.getName().equals("execute") || !(a[0] instanceof EditorFileCommandRequest request))
                         throw new AssertionError(m.getName());
                     assertEquals(command, request.command());
-                    assertEquals(
-                            command == EditorFileCommand.OPEN ? UserFileMode.READ : UserFileMode.WRITE,
-                            request.file().mode());
+                    assertEquals(command.mode(), request.file().mode());
                     assertEquals(expectedOverwritePolicy, request.overwritePolicy());
+                    lastRequest = request;
                     saves++;
                     onNative.run();
                     if (throwNative) throw new IllegalStateException("secret path");
@@ -465,15 +659,32 @@ class McpDocumentFileDomainTest {
         }
 
         String grant(UserFileMode mode, List<String> extensions) {
+            return grant(mode, extensions, false);
+        }
+
+        String grantBundle(List<String> extensions) {
+            return grant(UserFileMode.WRITE, extensions, true);
+        }
+
+        String grant(UserFileMode mode, List<String> extensions, boolean bundleScoped) {
             var args = new LinkedHashMap<>(grants.args("grant" + grantCount++));
             args.put("mode", mode.name());
             args.put("allowedExtensions", extensions);
+            if (bundleScoped) args.put("bundleScoped", true);
             var output = grants.call(McpFileGrantDomain.REQUEST, args);
             assertEquals("PENDING", output.get("state"));
             handle = new McpFileGrantDomainTest.Handle();
             handle.mode = mode;
+            handle.bundleGrant = bundleScoped;
             grants.grant(handle);
             return (String) grants.status((String) args.get("operationId")).get("grantId");
+        }
+
+        String snapshotId() {
+            var read = McpRequestRegistry.inSession(session, () -> (Map<?, ?>) documentTools
+                    .call(McpDocumentLifecycleDomain.READ, Map.of())
+                    .get("structuredContent"));
+            return (String) read.get("snapshotId");
         }
 
         Map<String, Object> openRequest(String op, String grant) {

@@ -7,6 +7,10 @@ import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorMocExportSelectorContract;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
+import dev.turboism.sdk.cubism.command.EditorEmbeddedModelExportOptions;
+import dev.turboism.sdk.cubism.command.EditorModelTrackSelectionOptions;
+import dev.turboism.sdk.cubism.command.EditorModelTrackTarget;
+import dev.turboism.sdk.cubism.command.EditorMotionExportOptions;
 import dev.turboism.sdk.cubism.model.CubismExportTexture;
 import dev.turboism.sdk.cubism.model.CubismMocExport;
 import dev.turboism.sdk.cubism.model.CubismMocExportSettings;
@@ -87,6 +91,9 @@ final class VerifiedEditorFileCommandOperations {
     static final String MOTION_RESULT_JSON = "cubism.editor-command.file.motion.result-json";
 
     private static final String MODEL_CURRENT_INSTANCE = "cubism.editor-model.model-source.current-instance";
+    static final String TRACK_SOURCE_GUID = "cubism.editor-model.track-source.guid";
+    static final String TRACK_SOURCE_NAME = "cubism.editor-model.track-source.name";
+    static final String GUID_VALUE = "cubism.editor-model.guid.value";
     private static final String UNDO_FACTORY_INSTANCE = "cubism.editor-model.undo.local-simple-factory-instance";
     private static final String UNDO_FACTORY_CREATE = "cubism.editor-model.undo.local-simple-factory-create";
     private static final String UNDO_ADD = "cubism.editor-model.undo.add";
@@ -485,19 +492,22 @@ final class VerifiedEditorFileCommandOperations {
         final boolean includePhysicsJson =
                 hasAllIn(editorModelResolver, EditorMocExportSelectorContract.PHYSICS_JSON_ALIASES);
         final String baseName = deriveBundleBaseName(command.file());
-        final CubismMocExportSettings settings = new CubismMocExportSettings(
-                0f,
-                0f,
-                100f,
-                false,
-                false,
-                false,
-                false,
-                extendEdge,
-                includeDisplayInfo,
-                Optional.empty(),
-                includeModelJson,
-                includePhysicsJson);
+        final CubismMocExportSettings settings =
+                command.options().orElse(null) instanceof EditorEmbeddedModelExportOptions embeddedOptions
+                        ? embeddedOptions.settings()
+                        : new CubismMocExportSettings(
+                                0f,
+                                0f,
+                                100f,
+                                false,
+                                false,
+                                false,
+                                false,
+                                extendEdge,
+                                includeDisplayInfo,
+                                Optional.empty(),
+                                includeModelJson,
+                                includePhysicsJson);
         final EditorMocExportAccess access = new EditorMocExportAccess(editorModelResolver);
         final CubismMocExport export = access.exportMoc(baseName, source, currentModel, settings);
         final Map<Path, byte[]> outputs = new LinkedHashMap<>();
@@ -562,7 +572,11 @@ final class VerifiedEditorFileCommandOperations {
         }
         final Object sceneDoc = activeSceneDocument();
         if (sceneDoc == null) return invalidState(command);
-        final Object modelTrack = firstLive2DModelTrack();
+        final EditorMotionExportOptions motionOptions =
+                command.options().orElse(null) instanceof EditorMotionExportOptions explicit
+                        ? explicit
+                        : EditorMotionExportOptions.defaults();
+        final Object modelTrack = resolveLive2DModelTrack(motionOptions.targetTrack());
         if (modelTrack == null) return invalidState(command);
         final Object exporter = resolver.construct(MOTION_EXPORTER_CREATE);
         final Object rawResult = resolver.invoke(
@@ -570,15 +584,15 @@ final class VerifiedEditorFileCommandOperations {
                 exporter,
                 sceneDoc,
                 modelTrack,
-                Boolean.FALSE,
-                0,
-                0,
-                0,
-                0,
-                0,
-                Boolean.TRUE,
-                Boolean.FALSE,
-                Boolean.TRUE);
+                motionOptions.bakeAnimation(),
+                motionOptions.startFrame(),
+                motionOptions.endFrame(),
+                motionOptions.fps(),
+                motionOptions.valueDecimalPlaces(),
+                motionOptions.timeDecimalPlaces(),
+                motionOptions.useBezier(),
+                motionOptions.loop(),
+                motionOptions.exportUserData());
         final String json;
         if (rawResult instanceof String text) {
             json = text;
@@ -648,7 +662,11 @@ final class VerifiedEditorFileCommandOperations {
                 RESOURCE_LINKED_MODEL_CREATE)) {
             return unavailable(command);
         }
-        final Object modelTrack = firstLive2DModelTrack();
+        final EditorModelTrackTarget target =
+                command.options().orElse(null) instanceof EditorModelTrackSelectionOptions selectionOptions
+                        ? selectionOptions.targetTrack()
+                        : EditorModelTrackTarget.first();
+        final Object modelTrack = resolveLive2DModelTrack(target);
         if (modelTrack == null) return invalidState(command);
         final Object linkedModel =
                 resolver.construct(RESOURCE_LINKED_MODEL_CREATE, command.file().toFile());
@@ -672,7 +690,11 @@ final class VerifiedEditorFileCommandOperations {
                 RESOURCE_FIRE_RELOAD)) {
             return unavailable(command);
         }
-        final Object modelTrack = firstLive2DModelTrack();
+        final EditorModelTrackTarget target =
+                command.options().orElse(null) instanceof EditorModelTrackSelectionOptions selectionOptions
+                        ? selectionOptions.targetTrack()
+                        : EditorModelTrackTarget.first();
+        final Object modelTrack = resolveLive2DModelTrack(target);
         if (modelTrack == null) return invalidState(command);
         final Object ref = resolver.invoke(TRACK_RESOURCE_REF, modelTrack);
         if (ref == null || !resolver.isInstance(RESOURCE_FILE_BASE, ref)) return invalidState(command);
@@ -714,7 +736,7 @@ final class VerifiedEditorFileCommandOperations {
         return viewContext;
     }
 
-    private Object firstLive2DModelTrack() {
+    private Object resolveLive2DModelTrack(final EditorModelTrackTarget target) {
         final Object sceneDoc = activeSceneDocument();
         if (sceneDoc == null) return null;
         final Object animation = resolver.invoke(SCENE_ANIMATION, sceneDoc);
@@ -723,12 +745,50 @@ final class VerifiedEditorFileCommandOperations {
         if (scene == null) return null;
         final Object rawTracks = resolver.invoke(SCENE_ALL_TRACKS, scene);
         if (!(rawTracks instanceof List<?> tracks)) return null;
+        final List<Object> modelTracks = new ArrayList<>();
         for (Object track : tracks) {
             if (track != null && resolver.isInstance(TRACK_LIVE2D_MODEL, track)) {
+                modelTracks.add(track);
+            }
+        }
+        if (modelTracks.isEmpty()) return null;
+        if (target == null || (target.trackIndex().isEmpty() && target.trackId().isEmpty())) {
+            return modelTracks.get(0);
+        }
+        if (target.trackIndex().isPresent()) {
+            final int idx = target.trackIndex().getAsInt();
+            return idx >= 0 && idx < modelTracks.size() ? modelTracks.get(idx) : null;
+        }
+        final String wanted = target.trackId().orElseThrow();
+        for (Object track : modelTracks) {
+            if (matchesTrackId(track, wanted)) {
                 return track;
             }
         }
         return null;
+    }
+
+    private boolean matchesTrackId(final Object track, final String wanted) {
+        if (editorModelResolver == null) return false;
+        if (editorModelResolver.hasAlias(TRACK_SOURCE_GUID)) {
+            final Object rawGuid = editorModelResolver.invoke(TRACK_SOURCE_GUID, track);
+            if (rawGuid instanceof String guidText && wanted.equals(guidText)) {
+                return true;
+            }
+            if (rawGuid != null && editorModelResolver.hasAlias(GUID_VALUE)) {
+                final Object unwrapped = editorModelResolver.invoke(GUID_VALUE, rawGuid);
+                if (unwrapped instanceof String guidText && wanted.equals(guidText)) {
+                    return true;
+                }
+            }
+        }
+        if (editorModelResolver.hasAlias(TRACK_SOURCE_NAME)) {
+            final Object rawName = editorModelResolver.invoke(TRACK_SOURCE_NAME, track);
+            if (rawName instanceof String nameText && wanted.equals(nameText)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private boolean admit(final ResolvedEditorFileCommand command) {

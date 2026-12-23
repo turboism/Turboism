@@ -44,6 +44,9 @@ public final class ExportDiskWritePatcher {
     private static final String ENQUEUE_DESC = "(Ljava/lang/Object;Ljava/io/File;[B)V";
     private static final String FLUSH_NAME = "flush";
     private static final String FLUSH_DESC = "()V";
+    private static final String DISCARD_NAME = "discard";
+    private static final String DISCARD_DESC = "()V";
+    private static final String THROWABLE_INTERNAL = "java/lang/Throwable";
 
     /** One loop owns one artifact sink; a second sink call would escape the batch. */
     private static final int SINGLE_BYTE_SINK = 1;
@@ -183,9 +186,13 @@ public final class ExportDiskWritePatcher {
             }
             return new MethodVisitor(ASM9, mv) {
                 private final Map<Label, Boolean> exitTargets = new IdentityHashMap<>();
+                private final Label tryStart = new Label();
+                private final Label tryEnd = new Label();
+                private final Label catchHandler = new Label();
                 private Label pendingExit;
                 private boolean sinkVisited;
                 private boolean pendingFlush;
+                private boolean codeVisited;
 
                 private void emitPendingFlush() {
                     if (!pendingFlush) {
@@ -194,6 +201,13 @@ public final class ExportDiskWritePatcher {
                     pendingFlush = false;
                     flushed = true;
                     super.visitMethodInsn(INVOKESTATIC, HELPER_INTERNAL, FLUSH_NAME, FLUSH_DESC, false);
+                }
+
+                @Override
+                public void visitCode() {
+                    super.visitCode();
+                    codeVisited = true;
+                    super.visitLabel(tryStart);
                 }
 
                 @Override
@@ -210,6 +224,9 @@ public final class ExportDiskWritePatcher {
                 @Override
                 public void visitInsn(final int opcode) {
                     emitPendingFlush();
+                    if (opcode == RETURN) {
+                        super.visitMethodInsn(INVOKESTATIC, HELPER_INTERNAL, DISCARD_NAME, DISCARD_DESC, false);
+                    }
                     super.visitInsn(opcode);
                 }
 
@@ -271,6 +288,19 @@ public final class ExportDiskWritePatcher {
                     if (exitTargets.remove(label) != null) {
                         pendingFlush = true;
                     }
+                }
+
+                @Override
+                public void visitMaxs(final int maxStack, final int maxLocals) {
+                    if (codeVisited) {
+                        super.visitLabel(tryEnd);
+                        super.visitLabel(catchHandler);
+                        super.visitFrame(F_NEW, 0, new Object[0], 1, new Object[] {THROWABLE_INTERNAL});
+                        super.visitMethodInsn(INVOKESTATIC, HELPER_INTERNAL, DISCARD_NAME, DISCARD_DESC, false);
+                        super.visitInsn(ATHROW);
+                        super.visitTryCatchBlock(tryStart, tryEnd, catchHandler, null);
+                    }
+                    super.visitMaxs(maxStack, maxLocals);
                 }
             };
         }

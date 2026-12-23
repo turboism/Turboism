@@ -59,6 +59,9 @@ Legend: ✓ every capability in the group admitted · ◐ partially admitted · 
 - `cubism.integration.external-app-settings.edit-toggle` (External-app editing toggle): no verified record 5.0.00–5.0.06
 - `cubism.integration.external-app.command`: no verified record 5.0.00–5.0.06
 - `cubism.editor-model.art-path-inspector.write`: no verified record 5.0.00–5.0.06
+- `cubism.editor-model.motion-sync.bake`: no verified record 5.0.00–5.0.06
+- `cubism.editor-model.motion-sync.read`: no verified record 5.0.00–5.0.06
+- `cubism.editor-model.motion-sync.write`: no verified record 5.0.00–5.0.06
 - `cubism.modeling-tool.selection-brush` (Modeling selection brush): no verified record 5.0.00–5.1.03
 - `cubism.editor-model.part-inspector.write` (Part inspector writes): no verified record 5.0.00–5.2.03
 - `cubism.editor-model.part-opacity.write` (Part opacity writes): no verified record 5.0.00–5.2.03

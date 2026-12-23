@@ -59,6 +59,9 @@
 - `cubism.integration.external-app-settings.edit-toggle` (외부 앱 편집 토글): 검증된 레코드 없음 5.0.00–5.0.06
 - `cubism.integration.external-app.command`: 검증된 레코드 없음 5.0.00–5.0.06
 - `cubism.editor-model.art-path-inspector.write`: 검증된 레코드 없음 5.0.00–5.0.06
+- `cubism.editor-model.motion-sync.bake`: 검증된 레코드 없음 5.0.00–5.0.06
+- `cubism.editor-model.motion-sync.read`: 검증된 레코드 없음 5.0.00–5.0.06
+- `cubism.editor-model.motion-sync.write`: 검증된 레코드 없음 5.0.00–5.0.06
 - `cubism.modeling-tool.selection-brush` (모델링 선택 브러시): 검증된 레코드 없음 5.0.00–5.1.03
 - `cubism.editor-model.part-inspector.write` (파트 인스펙터 쓰기): 검증된 레코드 없음 5.0.00–5.2.03
 - `cubism.editor-model.part-opacity.write` (파트 불투명도 쓰기): 검증된 레코드 없음 5.0.00–5.2.03

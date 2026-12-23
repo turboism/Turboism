@@ -107,27 +107,74 @@ class McpMocExportDomainTest {
                 "throw",
                 "coreThrow")) {
             var f = new Fixture();
-            var request = f.plan(kind);
+            Map<String, Object> request;
+            if (kind.equals("coreVersion")) {
+                var targetSettings = new CubismMocExportSettings(
+                        0,
+                        0,
+                        100,
+                        false,
+                        false,
+                        false,
+                        false,
+                        true,
+                        false,
+                        Optional.of(CubismMocFormat.V5_03_00),
+                        true,
+                        false);
+                f.export = new CubismMocExport(
+                        McpMocPackageTest.moc(),
+                        f.export.textures(),
+                        targetSettings,
+                        Optional.empty(),
+                        Optional.of(McpMocPackageTest.NATIVE_MODEL_JSON),
+                        Optional.empty());
+                var planArgs = f.args(kind, f.grant("WRITE", List.of("zip")));
+                planArgs.put("settings", McpMocPackage.project(targetSettings));
+                var planned = f.call(McpMocExportDomain.PLAN, planArgs);
+                assertEquals(true, planned.get("ok"), planned.toString());
+                request = new LinkedHashMap<>(map(planned.get("executeRequest")));
+            } else {
+                request = f.plan(kind);
+            }
             switch (kind) {
                 case "settings" ->
                     f.export = new CubismMocExport(
                             McpMocPackageTest.moc(),
                             f.export.textures(),
-                            new CubismMocExportSettings(1, 0, 100, false, false, false, false, true));
+                            new CubismMocExportSettings(
+                                    1, 0, 100, false, false, false, false, true, false, Optional.empty(), true, false),
+                            Optional.empty(),
+                            Optional.of(McpMocPackageTest.NATIVE_MODEL_JSON),
+                            Optional.empty());
                 case "dimensions" ->
                     f.export = new CubismMocExport(
                             McpMocPackageTest.moc(),
                             List.of(
                                     new CubismExportTexture(2, 2, new int[4]),
                                     f.export.textures().get(1)),
-                            McpMocPackageTest.SETTINGS);
+                            McpMocPackageTest.SETTINGS,
+                            Optional.empty(),
+                            Optional.of(McpMocPackageTest.NATIVE_MODEL_JSON),
+                            Optional.empty());
                 case "textureCount" ->
                     f.export = new CubismMocExport(
-                            McpMocPackageTest.moc(), List.of(f.export.textures().get(0)), McpMocPackageTest.SETTINGS);
+                            McpMocPackageTest.moc(),
+                            List.of(f.export.textures().get(0)),
+                            McpMocPackageTest.SETTINGS,
+                            Optional.empty(),
+                            Optional.of(McpMocPackageTest.NATIVE_MODEL_JSON),
+                            Optional.empty());
                 case "mocBudget" -> {
                     var bytes = new byte[1025];
                     System.arraycopy(McpMocPackageTest.moc(), 0, bytes, 0, 64);
-                    f.export = new CubismMocExport(bytes, f.export.textures(), McpMocPackageTest.SETTINGS);
+                    f.export = new CubismMocExport(
+                            bytes,
+                            f.export.textures(),
+                            McpMocPackageTest.SETTINGS,
+                            Optional.empty(),
+                            Optional.of(McpMocPackageTest.NATIVE_MODEL_JSON),
+                            Optional.empty());
                 }
                 case "coreVersion" -> f.info = new MocInfo(MocVersion.V5_0, MocConsistency.CONSISTENT);
                 case "inconsistent" -> f.info = new MocInfo(MocVersion.V5_3, MocConsistency.INCONSISTENT);
@@ -143,6 +190,9 @@ class McpMocExportDomainTest {
             f.worker.runNext();
             var result = f.result(kind);
             assertEquals("NOT_WRITTEN", result.get("outcome"), kind + result);
+            if (Set.of("coreVersion", "inconsistent", "unknown").contains(kind)) {
+                assertEquals("MOC_VALIDATION_FAILED", result.get("code"), kind + result);
+            }
             assertEquals(0, f.writes);
             assertEquals(0, f.handle.closes);
             assertFalse(result.toString().contains("secret"));
@@ -560,5 +610,86 @@ class McpMocExportDomainTest {
         var zip = McpMocPackageTest.unzip(f.written);
         assertTrue(zip.containsKey("model.physics3.json"));
         assertTrue(zip.containsKey("model.model3.json"));
+    }
+
+    @Test
+    void toolsAdvertiseCubism5000Through5305() {
+        var f = new Fixture();
+        var expected = ReviewedVersions.since("5.0.00").stream().sorted().toList();
+        assertEquals(
+                expected,
+                f.tools.registration(McpMocExportDomain.PLAN).versionSupport().supportedVersions());
+        assertEquals(
+                expected,
+                f.tools
+                        .registration(McpMocExportDomain.EXECUTE)
+                        .versionSupport()
+                        .supportedVersions());
+    }
+
+    @Test
+    void planAcceptsValidTargetFormatsAndRejectsInvalidEnumValues() {
+        var f = new Fixture();
+        for (CubismMocFormat format : CubismMocFormat.values()) {
+            var args = f.args("plan-" + format.name(), f.grant("WRITE", List.of("zip")));
+            var settings = new LinkedHashMap<>(map(args.get("settings")));
+            settings.put("targetFormat", format.name());
+            args.put("settings", settings);
+            var planned = f.call(McpMocExportDomain.PLAN, args);
+            assertEquals(true, planned.get("ok"), planned.toString());
+            assertEquals(format.name(), map(planned.get("settings")).get("targetFormat"));
+        }
+        var invalidArgs = f.args("invalid-format", f.grant("WRITE", List.of("zip")));
+        var invalidSettings = new LinkedHashMap<>(map(invalidArgs.get("settings")));
+        invalidSettings.put("targetFormat", "V9_00_00");
+        invalidArgs.put("settings", invalidSettings);
+        assertThrows(IllegalArgumentException.class, () -> f.call(McpMocExportDomain.PLAN, invalidArgs));
+    }
+
+    @Test
+    void executeAcceptsCubism50DefaultAndExplicitTargetFormatsWithMatchingCoreVersion() throws Exception {
+        // Default targetFormat omitted on Cubism 5.0-5.2 producing V5_0
+        var defaultV50 = new Fixture();
+        defaultV50.info = new MocInfo(MocVersion.V5_0, MocConsistency.CONSISTENT);
+        var defaultRequest = defaultV50.plan("cubism-5-0-default");
+        defaultV50.start(defaultRequest);
+        defaultV50.worker.runNext();
+        defaultV50.complete(true);
+        var defaultResult = defaultV50.result("cubism-5-0-default");
+        assertEquals("WRITTEN", defaultResult.get("outcome"), defaultResult.toString());
+        var defaultManifest = map(defaultResult.get("manifest"));
+        assertEquals("MOC_STATIC_PACKAGE", defaultManifest.get("format"));
+        assertEquals("V5_0", map(defaultManifest.get("mocValidation")).get("version"));
+        var defaultZip = McpMocPackageTest.unzip(defaultV50.written);
+        var defaultModel = dev.turboism.sdk.json.Json.parseObject(defaultZip.get("model.model3.json"));
+        var defaultRefs = map(defaultModel.get("FileReferences"));
+        assertEquals("model.moc3", defaultRefs.get("Moc"));
+        assertEquals(List.of("textures/texture_00.png", "textures/texture_01.png"), defaultRefs.get("Textures"));
+
+        // Explicit V4_02_00 targetFormat producing V4_2
+        var targetV42 = new Fixture();
+        var targetSettings = new CubismMocExportSettings(
+                0, 0, 100, false, false, false, false, true, false, Optional.of(CubismMocFormat.V4_02_00), true, false);
+        targetV42.export = new CubismMocExport(
+                McpMocPackageTest.moc(),
+                targetV42.export.textures(),
+                targetSettings,
+                Optional.empty(),
+                Optional.of(McpMocPackageTest.NATIVE_MODEL_JSON),
+                Optional.empty());
+        targetV42.info = new MocInfo(MocVersion.V4_2, MocConsistency.CONSISTENT);
+        var planArgs = targetV42.args("target-v42", targetV42.grant("WRITE", List.of("zip")));
+        planArgs.put("settings", McpMocPackage.project(targetSettings));
+        var planned = targetV42.call(McpMocExportDomain.PLAN, planArgs);
+        assertEquals(true, planned.get("ok"), planned.toString());
+        targetV42.start(new LinkedHashMap<>(map(planned.get("executeRequest"))));
+        targetV42.worker.runNext();
+        targetV42.complete(true);
+        var targetResult = targetV42.result("target-v42");
+        assertEquals("WRITTEN", targetResult.get("outcome"), targetResult.toString());
+        var targetManifest = map(targetResult.get("manifest"));
+        assertEquals("MOC_STATIC_PACKAGE", targetManifest.get("format"));
+        assertEquals("V4_2", map(targetManifest.get("mocValidation")).get("version"));
+        assertEquals("V4_02_00", map(targetManifest.get("settings")).get("targetFormat"));
     }
 }
