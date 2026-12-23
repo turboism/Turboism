@@ -154,7 +154,7 @@ cd Turboism
 - [用户与开发者文档](https://docs.turboism.dev)
 - [架构说明](../architecture/ARCHITECTURE.md) · [路线图](../ROADMAP.md)
 - [SDK API 契约](../../sdk/api-contracts/) · [当前公开 SDK 表面](../../sdk/api-contracts/current.txt)
-- [插件开发指南](../../sdk/plugin-author-guide.md) · [独立插件模板](https://github.com/turboism/turboism-plugin-template) · [示例插件](../../plugins/demo/README.md)
+- [插件开发指南](../../sdk/plugin-author-guide.md) · [Java 插件模板](https://github.com/turboism/turboism-plugin-template) · [Python 插件模板](https://github.com/turboism/turboism-python-plugin-template) · [示例插件](../../plugins/demo/README.md)
 - [发布流程](../RELEASING.md) · [更新日志](CHANGELOG.md)
 
 ## 开源协议

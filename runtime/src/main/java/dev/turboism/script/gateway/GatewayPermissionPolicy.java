@@ -156,6 +156,42 @@ final class GatewayPermissionPolicy {
             RuntimeSettingsService.class,
             UiResourceService.class);
 
+    private static final Set<String> UI_HOST_UNPRIVILEGED_METHODS = Set.of("currentColorMode", "hostLocale");
+
+    private static final Map<String, String> UI_HOST_METHOD_PERMISSIONS = Map.ofEntries(
+            Map.entry("contextSource", PermissionIds.TURBOISM_UI_CONTEXT_SOURCE_READ),
+            Map.entry("viewport", PermissionIds.TURBOISM_UI_VIEWPORT_READ),
+            Map.entry("requestFile", PermissionIds.TURBOISM_UI_FILE_CHOOSER_REQUEST),
+            Map.entry("createNewAnimationProject", PermissionIds.TURBOISM_CUBISM_MODEL_WRITE),
+            Map.entry("contributeSettings", PermissionIds.TURBOISM_UI_SETTINGS_CONTRIBUTE),
+            Map.entry("notifyStatus", PermissionIds.TURBOISM_UI_STATUS_NOTIFY),
+            Map.entry("notifyCanvasHint", PermissionIds.TURBOISM_UI_CANVAS_HINT),
+            Map.entry("notifyDismissibleCanvasHint", PermissionIds.TURBOISM_UI_CANVAS_HINT),
+            Map.entry("showCanvasHintWhile", PermissionIds.TURBOISM_UI_CANVAS_HINT),
+            Map.entry("contributeOverlay", PermissionIds.TURBOISM_UI_OVERLAY_CONTRIBUTE),
+            Map.entry("contributeBoundingBoxOverlayButton", PermissionIds.TURBOISM_UI_OVERLAY_CONTRIBUTE),
+            Map.entry("openDialog", PermissionIds.TURBOISM_UI_DIALOG_CONTRIBUTE),
+            Map.entry("confirmDialog", PermissionIds.TURBOISM_UI_DIALOG_CONTRIBUTE),
+            Map.entry("choose", PermissionIds.TURBOISM_UI_DIALOG_CONTRIBUTE),
+            Map.entry("openChoiceDialog", PermissionIds.TURBOISM_UI_DIALOG_CONTRIBUTE),
+            Map.entry("openFormDialog", PermissionIds.TURBOISM_UI_DIALOG_CONTRIBUTE),
+            Map.entry("openSelectionTableDialog", PermissionIds.TURBOISM_UI_DIALOG_CONTRIBUTE),
+            Map.entry("openColorPicker", PermissionIds.TURBOISM_UI_DIALOG_CONTRIBUTE),
+            Map.entry("openDirectory", PermissionIds.TURBOISM_UI_DIALOG_CONTRIBUTE),
+            Map.entry("contributeEmbeddedPanel", PermissionIds.TURBOISM_UI_PANEL_CONTRIBUTE),
+            Map.entry("contributeRecentProjectBoard", PermissionIds.TURBOISM_UI_PANEL_CONTRIBUTE),
+            Map.entry("contributeCollapsibleSection", PermissionIds.TURBOISM_UI_PANEL_CONTRIBUTE),
+            Map.entry("activateEmbeddedPanel", PermissionIds.TURBOISM_UI_PANEL_CONTRIBUTE),
+            Map.entry("activateEmbeddedPanelFloating", PermissionIds.TURBOISM_UI_PANEL_CONTRIBUTE),
+            Map.entry("listPaletteTabs", PermissionIds.TURBOISM_UI_PANEL_CONTRIBUTE),
+            Map.entry("openPaletteFlyout", PermissionIds.TURBOISM_UI_PANEL_CONTRIBUTE),
+            Map.entry("contributeContextMenu", PermissionIds.TURBOISM_UI_CONTEXT_MENU_CONTRIBUTE),
+            Map.entry("contributeMainToolbar", PermissionIds.TURBOISM_UI_TOOLBAR_MAIN_CONTRIBUTE),
+            Map.entry("contributeHorizontalToolbar", PermissionIds.TURBOISM_UI_TOOLBAR_MAIN_CONTRIBUTE),
+            Map.entry("contributeVerticalToolbar", PermissionIds.TURBOISM_UI_TOOLBAR_MAIN_CONTRIBUTE),
+            Map.entry("contributePaletteToolbar", PermissionIds.TURBOISM_UI_TOOLBAR_PALETTE_CONTRIBUTE),
+            Map.entry("contributePaletteFilter", PermissionIds.TURBOISM_UI_TOOLBAR_PALETTE_CONTRIBUTE));
+
     private static final Set<String> CUBISM_READ_EXACT_NAMES = Set.of(
             "active",
             "all",
@@ -659,49 +695,17 @@ final class GatewayPermissionPolicy {
         if (memberName == null) {
             throw new CubismPermissionException("Missing required permission for UiHostCapabilityService");
         }
-        if (memberName.contains("Status") || memberName.contains("Notify") || memberName.contains("Notification")) {
-            requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_UI_STATUS_NOTIFY);
-            return HandleCapabilityScope.full(PermissionIds.TURBOISM_UI_STATUS_NOTIFY);
+        if (UI_HOST_UNPRIVILEGED_METHODS.contains(memberName)) {
+            return HandleCapabilityScope.unprivilegedReadOnly();
         }
-        if (memberName.contains("CanvasHint") || memberName.contains("Hint")) {
-            requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_UI_CANVAS_HINT);
-            return HandleCapabilityScope.full(PermissionIds.TURBOISM_UI_CANVAS_HINT);
-        }
-        if (memberName.contains("Overlay")) {
-            requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_UI_OVERLAY_CONTRIBUTE);
-            return HandleCapabilityScope.full(PermissionIds.TURBOISM_UI_OVERLAY_CONTRIBUTE);
-        }
-        if (memberName.contains("Dialog")) {
-            requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_UI_DIALOG_CONTRIBUTE);
-            return HandleCapabilityScope.full(PermissionIds.TURBOISM_UI_DIALOG_CONTRIBUTE);
-        }
-        if (memberName.contains("Panel")) {
-            requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_UI_PANEL_CONTRIBUTE);
-            return HandleCapabilityScope.full(PermissionIds.TURBOISM_UI_PANEL_CONTRIBUTE);
-        }
-        if (memberName.contains("Settings")) {
-            requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_UI_SETTINGS_CONTRIBUTE);
-            return HandleCapabilityScope.full(PermissionIds.TURBOISM_UI_SETTINGS_CONTRIBUTE);
-        }
-        if (memberName.contains("Viewport") || memberName.contains("Canvas")) {
-            requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_UI_VIEWPORT_READ);
-            return HandleCapabilityScope.readOnly(PermissionIds.TURBOISM_UI_VIEWPORT_READ);
-        }
-        if (memberName.contains("ContextSource")) {
-            requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_UI_CONTEXT_SOURCE_READ);
-            return HandleCapabilityScope.readOnly(PermissionIds.TURBOISM_UI_CONTEXT_SOURCE_READ);
-        }
-        if (memberName.contains("FileChooser")) {
-            requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_UI_FILE_CHOOSER_REQUEST);
-            return HandleCapabilityScope.full(PermissionIds.TURBOISM_UI_FILE_CHOOSER_REQUEST);
-        }
-        if (memberName.contains("Appearance") || memberName.contains("DeformerColor")) {
-            requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_UI_APPEARANCE_MODIFY);
-            return HandleCapabilityScope.full(PermissionIds.TURBOISM_UI_APPEARANCE_MODIFY);
-        }
-        if (memberName.contains("AnimationProject")) {
-            requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_MODEL_WRITE);
-            return HandleCapabilityScope.full(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE);
+        final String requiredPermission = UI_HOST_METHOD_PERMISSIONS.get(memberName);
+        if (requiredPermission != null) {
+            requirePermission(grantedPermissionIds, requiredPermission);
+            if (PermissionIds.TURBOISM_UI_VIEWPORT_READ.equals(requiredPermission)
+                    || PermissionIds.TURBOISM_UI_CONTEXT_SOURCE_READ.equals(requiredPermission)) {
+                return HandleCapabilityScope.readOnly(requiredPermission);
+            }
+            return HandleCapabilityScope.full(requiredPermission);
         }
         if (narrowed) {
             throw new CubismPermissionException(
@@ -1145,19 +1149,9 @@ final class GatewayPermissionPolicy {
             return granted.contains(PermissionIds.TURBOISM_CUBISM_MESH_AUTOMESH_CONTRIBUTE);
         }
         if (serviceType == UiHostCapabilityService.class) {
-            return hasAnyPermission(
-                    granted,
-                    PermissionIds.TURBOISM_UI_STATUS_NOTIFY,
-                    PermissionIds.TURBOISM_UI_CANVAS_HINT,
-                    PermissionIds.TURBOISM_UI_OVERLAY_CONTRIBUTE,
-                    PermissionIds.TURBOISM_UI_DIALOG_CONTRIBUTE,
-                    PermissionIds.TURBOISM_UI_PANEL_CONTRIBUTE,
-                    PermissionIds.TURBOISM_UI_SETTINGS_CONTRIBUTE,
-                    PermissionIds.TURBOISM_UI_VIEWPORT_READ,
-                    PermissionIds.TURBOISM_UI_CONTEXT_SOURCE_READ,
-                    PermissionIds.TURBOISM_UI_FILE_CHOOSER_REQUEST,
-                    PermissionIds.TURBOISM_UI_APPEARANCE_MODIFY,
-                    PermissionIds.TURBOISM_CUBISM_MODEL_WRITE);
+            // UiHostCapabilityService exposes unprivileged reads (currentColorMode, hostLocale);
+            // per-method fail-closed enforcement is handled by enforceUiHostCapability.
+            return true;
         }
         // Fail closed for any unknown service type on a narrowed session.
         return false;

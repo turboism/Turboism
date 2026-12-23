@@ -17,6 +17,7 @@ Read the linked official pages before you fix API details, versions, or manifest
 | [Key mechanisms](https://turboism.dev/docs/en/build-a-plugin/key-mechanisms/lifecycle-and-cleanup) | Lifecycle, cleanup, permissions, availability, threads, tasks, and load failures. |
 | [SDK API guide](https://turboism.dev/docs/en/reference/sdk-api) | Public SDK architecture, object model, and version admission. |
 | [Plugin template](https://github.com/turboism/turboism-plugin-template) | Standalone Java plugin project template. |
+| [Python plugin template](https://github.com/turboism/turboism-python-plugin-template) | Standalone Python plugin project template. |
 | [SDK source and plugin author guide](https://github.com/turboism/Turboism/tree/main/sdk) | Public SDK modules, contracts, and repository annotations. |
 | [Python SDK and scripting setup](https://github.com/turboism/Turboism/blob/main/docs/en/README.md#python-sdk--scripting) | Python 3.10+ setup and script entry rules. |
 | [Plugin Directory submission](https://turboism.dev/plugins/submit) | Direct package upload or GitHub Release import with preflight and review. |

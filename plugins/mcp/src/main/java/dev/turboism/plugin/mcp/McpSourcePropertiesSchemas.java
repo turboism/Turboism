@@ -2,16 +2,22 @@ package dev.turboism.plugin.mcp;
 
 import static dev.turboism.plugin.mcp.McpSchemas.*;
 
+import dev.turboism.sdk.cubism.model.AlphaComposition;
 import dev.turboism.sdk.cubism.model.ColorComposition;
 import java.util.*;
 
 /** Schemas for direct batched object appearance and source-property reads and writes. */
 final class McpSourcePropertiesSchemas {
     private static final int MAX_TARGETS = 64;
+    private static final int MAX_MASK_IDS = 64;
     private static final List<String> KINDS =
             List.of("art_mesh", "warp_deformer", "rotation_deformer", "part", "parameter_group", "parameter");
     private static final List<String> COLOR_COMPOSITIONS =
             Arrays.stream(ColorComposition.values()).map(Enum::name).toList();
+    private static final List<String> ALPHA_COMPOSITIONS = Arrays.stream(AlphaComposition.values())
+            .filter(value -> value != AlphaComposition.UNKNOWN)
+            .map(Enum::name)
+            .toList();
 
     private McpSourcePropertiesSchemas() {}
 
@@ -45,6 +51,7 @@ final class McpSourcePropertiesSchemas {
         final Map<String, Object> propertiesOut = object(
                 properties(
                         entry("name", stringSchema()),
+                        entry("shortName", stringSchema()),
                         entry(McpDeformerInspector.PART, stringSchema()),
                         entry(McpDeformerInspector.PARENT, stringSchema()),
                         entry(McpDeformerInspector.ANGLE, numberSchema()),
@@ -62,11 +69,16 @@ final class McpSourcePropertiesSchemas {
                         entry("culling", booleanSchema()),
                         entry("opacity", numberSchema()),
                         entry("drawOrder", nonNegativeInteger()),
+                        entry("defaultOrder", Map.of("type", "integer")),
+                        entry("sketch", booleanSchema()),
+                        entry("editColor", colorOut),
                         entry("invertedMask", booleanSchema()),
                         entry("useOffscreen", booleanSchema()),
                         entry("invertClippingMask", booleanSchema()),
                         entry("enableDrawOrderGroup", booleanSchema()),
                         entry("blendMode", stringSchema()),
+                        entry("alphaComposition", enumSchema(ALPHA_COMPOSITIONS)),
+                        entry("maskIds", array(stringSchema())),
                         entry("multiplyColor", colorOut),
                         entry("screenColor", colorOut),
                         entry(McpLabelStyleSupport.FIELD_LABEL_COLOR, McpLabelStyleSupport.labelColorOutputSchema()),
@@ -96,8 +108,9 @@ final class McpSourcePropertiesSchemas {
                 entry("title", "Read object properties"),
                 entry(
                         "description",
-                        "Reads name, visibility, lock, culling, opacity, drawOrder, invertedMask, blendMode, "
-                                + "multiplyColor, screenColor, Part compositing flags (useOffscreen, invertClippingMask, "
+                        "Reads name, shortName, visibility, lock, culling, opacity, drawOrder, defaultOrder, sketch, "
+                                + "editColor, invertedMask, blendMode, alphaComposition, maskIds, multiplyColor, "
+                                + "screenColor, Part compositing flags (useOffscreen, invertClippingMask, "
                                 + "enableDrawOrderGroup on Cubism 5.3+), native labelColor, and optional palette "
                                 + "labelTextColor for up to 64 objects. Deformers also expose parents, Rotation angles "
                                 + "and scale, or Warp divisions and bezierLevels."),
@@ -124,6 +137,7 @@ final class McpSourcePropertiesSchemas {
                 properties(
                         entry("name", stringSchema()),
                         entry("id", id()),
+                        entry("shortName", nullableString()),
                         entry(McpDeformerInspector.PART, id()),
                         entry(McpDeformerInspector.PARENT, id()),
                         entry(McpDeformerInspector.ANGLE, numberSchema()),
@@ -145,11 +159,16 @@ final class McpSourcePropertiesSchemas {
                         entry("culling", booleanSchema()),
                         entry("opacity", Map.of("type", "number", "minimum", 0, "maximum", 1)),
                         entry("drawOrder", Map.of("type", "integer", "minimum", 0, "maximum", 1000)),
+                        entry("defaultOrder", Map.of("type", "integer")),
+                        entry("sketch", booleanSchema()),
+                        entry("editColor", nullable(colorSchema)),
                         entry("invertedMask", booleanSchema()),
                         entry("useOffscreen", booleanSchema()),
                         entry("invertClippingMask", booleanSchema()),
                         entry("enableDrawOrderGroup", booleanSchema()),
                         entry("colorComposition", enumSchema(COLOR_COMPOSITIONS)),
+                        entry("alphaComposition", enumSchema(ALPHA_COMPOSITIONS)),
+                        entry("maskIds", boundedArray(id(), MAX_MASK_IDS)),
                         entry("multiplyColor", colorSchema),
                         entry("screenColor", colorSchema),
                         entry(McpLabelStyleSupport.FIELD_LABEL_COLOR, McpLabelStyleSupport.labelColorInputSchema()),
@@ -185,9 +204,11 @@ final class McpSourcePropertiesSchemas {
                 entry("title", "Batch write object properties"),
                 entry(
                         "description",
-                        "Updates name, id (ArtMesh, Deformer, Part), visibility, lock, culling, opacity, drawOrder, "
-                                + "invertedMask, Part compositing flags (useOffscreen, invertClippingMask, "
-                                + "enableDrawOrderGroup on Cubism 5.3+), colorComposition, multiplyColor, screenColor, "
+                        "Updates name, id (ArtMesh, Deformer, Part), shortName/defaultOrder/sketch/editColor (Part), "
+                                + "visibility, lock, culling, opacity, drawOrder, invertedMask, Part compositing "
+                                + "(useOffscreen, invertClippingMask, enableDrawOrderGroup, alphaComposition, maskIds, "
+                                + "multiplyColor, screenColor on Cubism 5.3+), ArtMesh colorComposition and "
+                                + "alphaComposition (Cubism 5.3+), multiplyColor, screenColor, "
                                 + "native labelColor (ParameterGroup, Part, Deformer, ArtMesh), or optional palette "
                                 + "labelTextColor on up to 64 objects in one batch. Use partId and parentDeformerId ([Root] detaches). "
                                 + "Rotation: angle and baseAngle in degrees, scale as a factor. Warp: columns/rows and "
