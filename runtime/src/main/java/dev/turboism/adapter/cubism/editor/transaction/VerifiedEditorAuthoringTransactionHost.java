@@ -151,6 +151,9 @@ public final class VerifiedEditorAuthoringTransactionHost implements EditorAutho
                 Set.copyOf(Objects.requireNonNull(requirements, "requirements"));
         final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
         final Object completePack = resolver.invoke("cubism.editor-model.app-controller.complete-pack", app);
+        if (requested.contains(EditorRefreshRequirement.MODEL_SETUP_AND_VERIFY)) {
+            setupAndVerifyModelSource(active.source());
+        }
         if (requested.contains(EditorRefreshRequirement.MODEL_INSTANCES)) {
             resolver.invoke("cubism.editor-model.model-source.update-instances", active.source());
         }
@@ -170,11 +173,66 @@ public final class VerifiedEditorAuthoringTransactionHost implements EditorAutho
         if (requested.contains(EditorRefreshRequirement.DEFORMER_PALETTE)) {
             resolver.invoke("cubism.editor-model.complete-pack.update-deformer-palette", completePack, Boolean.TRUE);
         }
+        if (requested.contains(EditorRefreshRequirement.INSPECTOR)) {
+            refreshInspectorIfPresent(completePack);
+        }
         if (requested.contains(EditorRefreshRequirement.MARK_DIRTY)) {
             resolver.invoke("cubism.editor-model.modeling-document.mark-dirty", active.document());
         }
         if (requested.contains(EditorRefreshRequirement.CANVAS)) {
             resolver.invoke("cubism.editor-model.complete-pack.repaint-canvas", completePack, Boolean.TRUE);
+        }
+    }
+
+    private static void setupAndVerifyModelSource(final Object source) {
+        if (source == null) {
+            return;
+        }
+        try {
+            final java.lang.reflect.Method setup =
+                    dev.turboism.core.reflect.ReflectAccess.findMethod(source.getClass(), "setup");
+            if (setup != null) {
+                setup.invoke(source);
+            }
+            for (java.lang.reflect.Method method : source.getClass().getMethods()) {
+                if ("verify$default".equals(method.getName()) && method.getParameterCount() == 5) {
+                    method.invoke(null, source, Boolean.TRUE, null, 2, null);
+                    break;
+                }
+            }
+        } catch (java.lang.reflect.InvocationTargetException failure) {
+            if (failure.getCause() instanceof RuntimeException runtime) {
+                throw runtime;
+            }
+            if (failure.getCause() instanceof Error error) {
+                throw error;
+            }
+            throw new IllegalStateException("Editor model source setup/verify failed", failure.getCause());
+        } catch (ReflectiveOperationException failure) {
+            throw new IllegalStateException("Editor model source setup/verify failed", failure);
+        }
+    }
+
+    private static void refreshInspectorIfPresent(final Object completePack) {
+        if (completePack == null) {
+            return;
+        }
+        try {
+            final java.lang.reflect.Method updateInspector =
+                    completePack.getClass().getMethod("updateInspector", int.class);
+            updateInspector.invoke(completePack, 0);
+        } catch (NoSuchMethodException ignored) {
+            // Fixtures or hosts without updateInspector(int) skip the optional inspector refresh.
+        } catch (java.lang.reflect.InvocationTargetException failure) {
+            if (failure.getCause() instanceof RuntimeException runtime) {
+                throw runtime;
+            }
+            if (failure.getCause() instanceof Error error) {
+                throw error;
+            }
+            throw new IllegalStateException("Editor inspector refresh failed", failure.getCause());
+        } catch (ReflectiveOperationException failure) {
+            throw new IllegalStateException("Editor inspector refresh failed", failure);
         }
     }
 

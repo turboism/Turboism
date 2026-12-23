@@ -76,12 +76,14 @@ class EditorWritePostconditionAllowlistTest {
             "EditorPartOpacityAccess#cubism.part.set-opacity",
             "EditorTextureAtlasAppendAccess#cubism.texture.write",
             "NativeBlendShapeBridge#cubism.object.blend-shapes",
+            "NativeModelTemplateBridge#cubism.template.apply",
             "NativePhysicsBridge#cubism.model.physics.replace",
             "NativePhysicsSimulationEngine#physics.adjustOutputScale",
             "NativePhysicsSimulationEngine#physics.cleanInvalidParameters",
             "NativePhysicsSimulationEngine#physics.importJson",
             "NativePhysicsSimulationEngine#physics.resetCalculationFps",
             "NativePhysicsWindowController#cubism.model.physics.replace-cursor-tracking",
+            "NativeSkinningBridge#cubism.skinning.apply",
             "VerifiedTextureAtlasLayoutProviderEngine#cubism.texture-atlas.layout");
 
     /**

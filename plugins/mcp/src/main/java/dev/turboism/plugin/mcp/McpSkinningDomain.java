@@ -26,6 +26,8 @@ final class McpSkinningDomain {
     private static final String MESSAGE = "message";
     private static final String MESH_ID = "artMeshId";
     private static final String CHAIN = "rotationDeformerIds";
+    private static final String WEIGHT_ALGORITHM = "weightAlgorithm";
+    private static final String POWER = "power";
     private static final String MESH_IDS = "artMeshIds";
     private static final String CHAINS = "rotationChains";
     private static final String GLUE_IDS = "glueIds";
@@ -117,9 +119,14 @@ final class McpSkinningDomain {
                 || chain.stream().distinct().count() != chain.size()) {
             return failure(INVALID, INVALID_MESSAGE);
         }
+        final SkinningService.SkinningOptions options = parseOptions(arguments);
+        if (options == null) {
+            return failure(INVALID, INVALID_MESSAGE);
+        }
         try {
-            final List<String> created = cubism.skinning()
-                    .apply(identity, chain.stream().map(String.class::cast).toList());
+            final List<String> chainIds = chain.stream().map(String.class::cast).toList();
+            final List<String> created =
+                    cubism.skinning().apply(new SkinningService.ApplyRequest(identity, chainIds, options));
             return envelope(properties(
                     entry(OK, true),
                     entry(AVAILABILITY, AVAILABLE),
@@ -140,10 +147,47 @@ final class McpSkinningDomain {
         }
     }
 
+    private static SkinningService.SkinningOptions parseOptions(final Map<String, Object> arguments) {
+        final Object rawAlgorithm = arguments.get(WEIGHT_ALGORITHM);
+        final Object rawPower = arguments.get(POWER);
+        if (rawAlgorithm == null && rawPower == null) {
+            return SkinningService.SkinningOptions.defaults();
+        }
+        final SkinningService.WeightAlgorithm algorithm;
+        if (rawAlgorithm == null) {
+            algorithm = SkinningService.WeightAlgorithm.SIMPLE_CURVE;
+        } else if (rawAlgorithm instanceof String text) {
+            try {
+                algorithm = SkinningService.WeightAlgorithm.valueOf(text.trim().toUpperCase());
+            } catch (IllegalArgumentException ignored) {
+                return null;
+            }
+        } else {
+            return null;
+        }
+        final float power;
+        if (rawPower == null) {
+            power = 0.0f;
+        } else if (rawPower instanceof Number number) {
+            power = number.floatValue();
+            if (!Float.isFinite(power)) {
+                return null;
+            }
+        } else {
+            return null;
+        }
+        return new SkinningService.SkinningOptions(algorithm, power);
+    }
+
     private static Map<String, Object> definition(final boolean write) {
         final Map<String, Object> input = write
-                ? object(properties(
-                        entry(MESH_ID, id()), entry(CHAIN, Map.of(TYPE, ARRAY, ITEMS, id(), MIN_ITEMS, MIN_CHAIN))))
+                ? object(
+                        properties(
+                                entry(MESH_ID, id()),
+                                entry(CHAIN, Map.of(TYPE, ARRAY, ITEMS, id(), MIN_ITEMS, MIN_CHAIN)),
+                                entry(WEIGHT_ALGORITHM, enumSchema(List.of("SIMPLE_CURVE", "DISTANCE"))),
+                                entry(POWER, numberSchema())),
+                        List.of(MESH_ID, CHAIN))
                 : object(Map.of());
         return properties(
                 entry(NAME, write ? APPLY : INSPECT),
