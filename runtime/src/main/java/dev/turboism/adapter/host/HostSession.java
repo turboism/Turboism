@@ -132,8 +132,9 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
         final java.util.function.Supplier<java.util.Locale> checkedLocale =
                 Objects.requireNonNull(effectiveLocale, "effectiveLocale");
         return sessionCoordinators -> new VerifiedHostAdapterConnector(
-                new dev.turboism.adapter.VerifiedRuntimeHostAdaptersFactory(
-                        checkedLocale, dev.turboism.kernel.RecentPreviewDiagnostics::emit)::create,
+                VerifiedHostAdapterConnector.verifiedAdapterFactory(
+                        new dev.turboism.adapter.VerifiedRuntimeHostAdaptersFactory(
+                                checkedLocale, dev.turboism.kernel.RecentPreviewDiagnostics::emit)),
                 slice -> VerifiedHostAdapterConnector.resolverForSlice(
                         slice, dev.turboism.mapping.verification.SliceRegistry.EDITOR_MODEL.resolverFactory()),
                 VerifiedHostAdapterConnector::productionEditorAccess,
