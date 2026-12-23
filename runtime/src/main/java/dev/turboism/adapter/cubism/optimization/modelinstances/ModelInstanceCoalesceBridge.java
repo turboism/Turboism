@@ -4,6 +4,7 @@ import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
+import java.lang.ref.WeakReference;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Properties;
@@ -176,18 +177,20 @@ public final class ModelInstanceCoalesceBridge implements AutoCloseable {
                 return false;
             }
             final Token justCommitted = state.justCommitted;
-            if (justCommitted == null
-                    || justCommitted.document() != document
-                    || !same(justCommitted, state.lastExecuted)) {
+            if (justCommitted == null) {
                 state.pending = null;
                 return false;
             }
-            if (justCommitted.group() != null) {
+            final Object committedDocument = justCommitted.document();
+            final Object committedGroup = justCommitted.group();
+            if (committedDocument != document
+                    || !matches(committedDocument, committedGroup, justCommitted.editCount(), state.lastExecuted)) {
                 state.pending = null;
-                skipped.increment();
-                return true;
+                return false;
             }
-            return false;
+            state.pending = null;
+            skipped.increment();
+            return true;
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             failures.increment();
@@ -238,9 +241,12 @@ public final class ModelInstanceCoalesceBridge implements AutoCloseable {
         }
     }
 
-    @SuppressWarnings("ReferenceEquality") // Clear the exact scheduled token, not a value-equal one.
     private static void clearJustCommitted(final ThreadState state, final Token token) {
         if (state.justCommitted == token) state.justCommitted = null;
+        final Token lastExecuted = state.lastExecuted;
+        if (lastExecuted != null && (lastExecuted == token || same(lastExecuted, token) || lastExecuted.isCleared())) {
+            state.lastExecuted = null;
+        }
     }
 
     /** Undo/redo restore an older model state; no cached token may survive them. */
@@ -263,12 +269,22 @@ public final class ModelInstanceCoalesceBridge implements AutoCloseable {
         failures.reset();
     }
 
-    private static boolean same(final Token left, final Token right) {
-        return left != null
-                && right != null
-                && left.document() == right.document()
-                && left.group() == right.group()
-                && left.editCount() == right.editCount();
+    boolean hasLastExecuted() {
+        return states.get().lastExecuted != null;
+    }
+
+    static boolean same(final Token left, final Token right) {
+        if (left == null || right == null) return false;
+        return matches(left.document(), left.group(), left.editCount(), right);
+    }
+
+    private static boolean matches(final Object document, final Object group, final int editCount, final Token other) {
+        return other != null
+                && document != null
+                && group != null
+                && document == other.document()
+                && group == other.group()
+                && editCount == other.editCount();
     }
 
     /** Snapshot for diagnostics and tests. */
@@ -321,7 +337,33 @@ public final class ModelInstanceCoalesceBridge implements AutoCloseable {
         properties.remove(STATS_PROPERTY, statistics);
     }
 
-    private record Token(Object document, Object group, int editCount) {}
+    static final class Token {
+        private final WeakReference<Object> document;
+        private final WeakReference<Object> group;
+        private final int editCount;
+
+        Token(final Object document, final Object group, final int editCount) {
+            this.document = new WeakReference<>(document);
+            this.group = new WeakReference<>(group);
+            this.editCount = editCount;
+        }
+
+        Object document() {
+            return document.get();
+        }
+
+        Object group() {
+            return group.get();
+        }
+
+        int editCount() {
+            return editCount;
+        }
+
+        boolean isCleared() {
+            return document.get() == null || group.get() == null;
+        }
+    }
 
     private static final class ThreadState {
         private Token pending;

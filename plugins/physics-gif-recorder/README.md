@@ -1,0 +1,124 @@
+---
+turboismReadmeSchema: 1
+pluginId: dev.turboism.plugin.physics-gif-recorder
+version: 0.1.0
+kind: feature
+status: preview
+delivery: store-candidate
+category: modeling
+tags: physics, simulation, recording
+turboismApi: "[0.70.19,)"
+requiresCubism: true
+interface: swing
+---
+
+# Physics GIF Recorder
+
+> **Official Turboism plugin** · **Status: Preview**
+
+Records the focused Physics Simulator preview surface and exports GIF or APNG animations with configurable scaling, frame rate, and optional Gifsicle size optimization.
+
+| Detail | Value |
+|---|---|
+| Version | `0.1.0` |
+| Plugin ID | `dev.turboism.plugin.physics-gif-recorder` |
+| Category | `modeling` |
+| Tags | physics, simulation, recording |
+| Requires Cubism | Yes |
+| Interface | `swing` |
+| License | Project License |
+
+## What it does
+
+- **Preview control strip:** Attaches a control strip above the focused Physics Settings preview using event-driven `PreviewFrameService.subscribeFocusChanges` with **Record / Pause / Resume**, **Stop**, **Discard**, an **FPS** selector (1–50, default 30), and a status indicator.
+- **Configurable shortcuts:** Registers default shortcuts (**F7** record/pause/resume, **Shift+F7** pause, **F8** stop/export, **F9** discard) scoped to the focused Physics preview.
+- **Clean framebuffer capture:** Captures the model framebuffer directly without UI overlays or the control strip, omitting paused time from exported frames.
+- **GIF and APNG export:** Opens an export settings dialog with format selection (GIF or APNG), percentage scaling, pixel width/height inputs, and an aspect-ratio lock.
+- **Optional Gifsicle size optimization:** Supports **Optimize to target size** (default 20 MB, where 1 MB = 1,000,000 bytes) using a local `gifsicle` binary, preserving frame timing while reducing palette or scale as needed.
+- **Safe cleanup and retry:** Preserves captured frames on export failure so you can retry, remembers the last export directory, and deletes temporary files on discard, preview close, or plugin disable.
+
+## Requirements and compatibility
+
+- **SDK API range:** `[0.70.19,)`.
+- **Cubism:** Requires Cubism. Turboism admits reviewed Editor builds `5.0.00` through `5.3.05`; this plugin requires `PreviewFrameService` and the declared preview capture capability.
+- **Interface mode:** `swing`.
+- **External tool (optional for GIF optimization):** Install **Gifsicle** locally on `PATH`, specify its path in the export dialog, or pass `-Dturboism.gifsicle.path=<path>`. No executable is downloaded automatically.
+- **Plugin dependencies:** None declared.
+
+<!-- compatibility:begin -->
+**Cubism Editor version support (generated):** all reviewed versions (5.0.00–5.0.06, 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05; 21 exact versions).
+Full feature set (reviewed versions): 5.0.00–5.0.06, 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05.
+Full matrix: [compatibility matrix](../../compatibility/cubism/plugins.md)
+<!-- compatibility:end -->
+
+## Install and enable
+
+1. Install this plugin through Turboism's official release packaging or **Plugin Management**.
+2. Enable **Physics GIF Recorder** in **Plugin Management**.
+3. Open **Modeling → Open Physics/Scene Blending Settings** and focus the preview surface.
+
+## How to use
+
+1. Set the desired **FPS** (1–50, default 30) on the control strip above the Physics preview.
+2. Click **Record** (or press **F7**) to start capturing; click **Pause** (**F7** or **Shift+F7**) to pause and **Resume** (**F7**) to continue. Keep the preview open and unresized while recording.
+3. Click **Stop** (**F8**) to open the export settings dialog, or **Discard** (**F9**) to delete the recording without exporting.
+4. Choose GIF or APNG, configure dimensions or percentage scaling, optionally enable **Optimize to target size**, and select a save location.
+
+## Capabilities
+
+| Capability | Why it is declared |
+|---|---|
+| `cubism.preview.capture` | Reads frames from the focused preview surface and places the plugin's recording control strip on it. |
+
+## Permissions
+
+| Permission | Scope | Why it is requested |
+|---|---|---|
+| `turboism.action.register` | `application` | Register GIF recording, pause, stop, and discard actions with configurable shortcuts. |
+| `turboism.file.read` | `application` | Checks the remembered GIF export directory and the exported file size. |
+| `turboism.file.write` | `application` | Writes the recording, its temporary encoder output, and the exported GIF or APNG file. |
+| `turboism.ui.viewport.read` | `application` | Reads frames from the focused preview surface so the recording strip follows it and captures frames. |
+| `turboism.process.run` | `application` | Runs the user-supplied Gifsicle executable to optimize an exported GIF to the requested size. |
+
+## Privacy and data
+
+### Network
+
+Makes no network connections.
+
+### Local data
+
+Writes temporary capture buffers during recording, writes the exported GIF or APNG file to the chosen path, and remembers the last successful export directory in local user preferences. Does not alter `.cmo3` project files.
+
+### Telemetry
+
+No telemetry is sent by this plugin. Plugin lifecycle and failure records can appear in Turboism's session log and Cubism's host log with the plugin ID attached.
+
+## Status and limitations
+
+- **Status:** Preview.
+- Requires a focused preview surface provided by `PreviewFrameService`.
+- Resizing or closing the preview while recording stops capture and cleans up temporary buffers.
+- GIF target-size optimization requires a locally installed `gifsicle` binary.
+
+## Troubleshooting
+
+| Symptom | What to check |
+|---|---|
+| Control strip does not appear | Confirm the Physics Settings preview is focused and the plugin is enabled. Check the session log for `PreviewFrameService` availability. |
+| Shortcuts do not trigger | Verify focus is inside the Physics Settings preview window and check for conflicting bindings in shortcut settings. |
+| GIF optimization fails | Confirm `gifsicle` is on `PATH`, set its path in the export dialog, or pass `-Dturboism.gifsicle.path=<path>`. |
+| Export fails due to disk or permission errors | Choose a writable output directory; captured frames remain available until you discard or close the preview. |
+
+## Changelog
+
+### 0.1.0
+
+- Initial standalone release split from `physics-editor`, using event-driven `PreviewFrameService.subscribeFocusChanges` and supporting GIF and APNG export with optional Gifsicle optimization.
+
+## Support and license
+
+- **Project website:** [https://turboism.dev](https://turboism.dev)
+- **Publisher:** Turboism Contributors
+- **License:** Project License
+- **Plugin ID:** `dev.turboism.plugin.physics-gif-recorder`

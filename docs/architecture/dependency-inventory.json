@@ -398,7 +398,31 @@
         ":testing:test-support"
       ]
     },
-    ":plugins:physics-editor": {
+    ":plugins:physics-editor-group-batch": {
+      "annotationProcessor": [
+        ":event-processor"
+      ],
+      "compileOnly": [
+        ":sdk"
+      ],
+      "testImplementation": [
+        ":sdk",
+        ":testing:test-support"
+      ]
+    },
+    ":plugins:physics-gif-recorder": {
+      "annotationProcessor": [
+        ":event-processor"
+      ],
+      "compileOnly": [
+        ":sdk"
+      ],
+      "testImplementation": [
+        ":sdk",
+        ":testing:test-support"
+      ]
+    },
+    ":plugins:physics-runtime-parameter-monitor": {
       "annotationProcessor": [
         ":event-processor"
       ],

@@ -347,6 +347,26 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
                                 ServiceGateInstaller.rowsFor(
                                         dev.turboism.sdk.cubism.physics.PhysicsEditorService.class))
                         : dev.turboism.sdk.cubism.physics.PhysicsEditorService.unavailable(),
+                dependencies.permissions().stream()
+                                .anyMatch(permission -> CubismFacadeImpl.MODEL_WRITE_PERMISSION.equals(permission.id()))
+                        ? ServiceGateInstaller.install(
+                                dev.turboism.sdk.ui.table.HostTableSurfaceService.class,
+                                physicsEditorCoordinator,
+                                permissionChecker,
+                                dependencies.disposableScope(),
+                                () -> !scopeClosed.get(),
+                                ServiceGateInstaller.rowsFor(dev.turboism.sdk.ui.table.HostTableSurfaceService.class))
+                        : dev.turboism.sdk.ui.table.HostTableSurfaceService.unavailable(),
+                dependencies.permissions().stream()
+                                .anyMatch(permission -> CubismFacadeImpl.MODEL_WRITE_PERMISSION.equals(permission.id()))
+                        ? ServiceGateInstaller.install(
+                                dev.turboism.sdk.ui.surface.HostPanelSurfaceService.class,
+                                physicsEditorCoordinator,
+                                permissionChecker,
+                                dependencies.disposableScope(),
+                                () -> !scopeClosed.get(),
+                                ServiceGateInstaller.rowsFor(dev.turboism.sdk.ui.surface.HostPanelSurfaceService.class))
+                        : dev.turboism.sdk.ui.surface.HostPanelSurfaceService.unavailable(),
                 new CubismClipMaskServiceImpl(readCapabilityService, pluginModelAccess),
                 new dev.turboism.adapter.cubism.command.RuntimeEditorCommandService(
                         editorCommands,

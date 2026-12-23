@@ -1,5 +1,6 @@
 package dev.turboism.mapping.verification;
 
+import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import java.io.IOException;
 import java.io.InputStream;
@@ -15,8 +16,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
@@ -56,7 +60,7 @@ final class HostClassSourceAttestor {
         final Map<String, Path> resolvedCodeSources = new ConcurrentHashMap<>();
         try (ArtifactJarSession.JarHandle handle = ArtifactJarSession.openJar(verifiedArtifact)) {
             final JarFile jar = handle.jar();
-            if (pending.size() < PARALLEL_ATTESTATION_THRESHOLD) {
+            if (pending.size() < PARALLEL_ATTESTATION_THRESHOLD || ArtifactJarSession.isVerificationLaneWorker()) {
                 for (final String owner : pending) {
                     attestOwner(expectedRealPath, jar, hostClassLoader, owner, resolvedCodeSources);
                     if (attestedOwners != null) {
@@ -71,7 +75,8 @@ final class HostClassSourceAttestor {
 
     /**
      * Attests owners on worker threads while sharing the parent's attested-owner set and resolved
-     * CodeSource cache.
+     * CodeSource cache. Reuses the active {@link ArtifactJarSession} verification lane when
+     * present instead of allocating a temporary pool per slice.
      */
     private void attestConcurrently(
             final Path expectedRealPath,
@@ -83,6 +88,102 @@ final class HostClassSourceAttestor {
             throws IOException {
         final AtomicReference<Throwable> failure = new AtomicReference<>();
         final ArtifactJarSession.Scope parentScope = ArtifactJarSession.capture();
+        final ExecutorService sharedLane = ArtifactJarSession.verificationLane();
+        if (sharedLane != null) {
+            attestOnSharedLane(
+                    sharedLane,
+                    parentScope,
+                    expectedRealPath,
+                    jar,
+                    hostClassLoader,
+                    pending,
+                    attestedOwners,
+                    resolvedCodeSources,
+                    failure);
+        } else {
+            attestOnTemporaryPool(
+                    parentScope,
+                    expectedRealPath,
+                    jar,
+                    hostClassLoader,
+                    pending,
+                    attestedOwners,
+                    resolvedCodeSources,
+                    failure);
+        }
+        rethrowIfFailed(failure.get());
+    }
+
+    private void attestOnSharedLane(
+            final ExecutorService sharedLane,
+            final ArtifactJarSession.Scope parentScope,
+            final Path expectedRealPath,
+            final JarFile jar,
+            final ClassLoader hostClassLoader,
+            final List<String> pending,
+            final Set<String> attestedOwners,
+            final Map<String, Path> resolvedCodeSources,
+            final AtomicReference<Throwable> failure)
+            throws IOException {
+        final AtomicInteger nextIndex = new AtomicInteger();
+        final int workerTasks = Math.min(ATTESTATION_THREADS, pending.size());
+        final CountDownLatch completed = new CountDownLatch(workerTasks);
+        int submitted = 0;
+        for (int i = 0; i < workerTasks; i++) {
+            try {
+                sharedLane.execute(() -> {
+                    try (ArtifactJarSession ignored = ArtifactJarSession.join(parentScope)) {
+                        drainPendingOwners(
+                                nextIndex,
+                                pending,
+                                expectedRealPath,
+                                jar,
+                                hostClassLoader,
+                                attestedOwners,
+                                resolvedCodeSources,
+                                failure);
+                    } catch (Throwable problem) {
+                        // @containment-exempt: the calling thread rethrows fatal errors after the pass
+                        recordFailure(failure, problem);
+                    } finally {
+                        completed.countDown();
+                    }
+                });
+                submitted++;
+            } catch (RejectedExecutionException saturated) {
+                completed.countDown();
+            }
+        }
+        if (submitted < workerTasks) {
+            drainPendingOwners(
+                    nextIndex,
+                    pending,
+                    expectedRealPath,
+                    jar,
+                    hostClassLoader,
+                    attestedOwners,
+                    resolvedCodeSources,
+                    failure);
+        }
+        try {
+            if (!completed.await(ATTESTATION_TIMEOUT_MINUTES, TimeUnit.MINUTES)) {
+                throw new IOException("host class attestation timed out");
+            }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IOException("host class attestation interrupted", interrupted);
+        }
+    }
+
+    private void attestOnTemporaryPool(
+            final ArtifactJarSession.Scope parentScope,
+            final Path expectedRealPath,
+            final JarFile jar,
+            final ClassLoader hostClassLoader,
+            final List<String> pending,
+            final Set<String> attestedOwners,
+            final Map<String, Path> resolvedCodeSources,
+            final AtomicReference<Throwable> failure) {
         final ExecutorService pool = RuntimeThreads.fixedLane(
                 Math.min(ATTESTATION_THREADS, pending.size()),
                 pending.size(),
@@ -101,7 +202,7 @@ final class HostClassSourceAttestor {
                         }
                     } catch (Throwable problem) {
                         // @containment-exempt: the calling thread rethrows fatal errors after the pass
-                        failure.compareAndSet(null, problem);
+                        recordFailure(failure, problem);
                     }
                 });
             }
@@ -116,8 +217,42 @@ final class HostClassSourceAttestor {
                 Thread.currentThread().interrupt();
             }
         }
-        final Throwable problem = failure.get();
-        dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(problem);
+    }
+
+    private void drainPendingOwners(
+            final AtomicInteger nextIndex,
+            final List<String> pending,
+            final Path expectedRealPath,
+            final JarFile jar,
+            final ClassLoader hostClassLoader,
+            final Set<String> attestedOwners,
+            final Map<String, Path> resolvedCodeSources,
+            final AtomicReference<Throwable> failure) {
+        while (failure.get() == null) {
+            final int index = nextIndex.getAndIncrement();
+            if (index >= pending.size()) {
+                return;
+            }
+            final String owner = pending.get(index);
+            try {
+                attestOwner(expectedRealPath, jar, hostClassLoader, owner, resolvedCodeSources);
+                if (attestedOwners != null) {
+                    attestedOwners.add(owner);
+                }
+            } catch (Throwable problem) {
+                // @containment-exempt: the calling thread rethrows fatal errors after the pass
+                recordFailure(failure, problem);
+                return;
+            }
+        }
+    }
+
+    private static void recordFailure(final AtomicReference<Throwable> failure, final Throwable problem) {
+        failure.accumulateAndGet(problem, FatalErrors::mergeForCleanup);
+    }
+
+    private static void rethrowIfFailed(final Throwable problem) throws IOException {
+        FatalErrors.rethrowIfFatal(problem);
         if (problem instanceof IOException unreadable) {
             throw unreadable;
         }

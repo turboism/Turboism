@@ -23,6 +23,7 @@ public final class VerifiedRuntimeHostAdaptersFactory {
     private final SliceResolverFactory projectResolverFactory;
     private final SliceResolverFactory clipMaskResolverFactory;
     private final SliceResolverFactory statusBarResolverFactory;
+    private final SliceResolverFactory embeddedPanelResolverFactory;
     private final java.util.function.Supplier<java.util.Locale> locale;
     private final Consumer<String> diagnostics;
 
@@ -119,9 +120,27 @@ public final class VerifiedRuntimeHostAdaptersFactory {
             final SliceResolverFactory statusBarResolverFactory,
             final java.util.function.Supplier<java.util.Locale> locale,
             final Consumer<String> diagnostics) {
+        this(
+                projectResolverFactory,
+                clipMaskResolverFactory,
+                statusBarResolverFactory,
+                SliceRegistry.EMBEDDED_PANEL.resolverFactory(),
+                locale,
+                diagnostics);
+    }
+
+    VerifiedRuntimeHostAdaptersFactory(
+            final SliceResolverFactory projectResolverFactory,
+            final SliceResolverFactory clipMaskResolverFactory,
+            final SliceResolverFactory statusBarResolverFactory,
+            final SliceResolverFactory embeddedPanelResolverFactory,
+            final java.util.function.Supplier<java.util.Locale> locale,
+            final Consumer<String> diagnostics) {
         this.projectResolverFactory = Objects.requireNonNull(projectResolverFactory, "projectResolverFactory");
         this.clipMaskResolverFactory = Objects.requireNonNull(clipMaskResolverFactory, "clipMaskResolverFactory");
         this.statusBarResolverFactory = Objects.requireNonNull(statusBarResolverFactory, "statusBarResolverFactory");
+        this.embeddedPanelResolverFactory =
+                Objects.requireNonNull(embeddedPanelResolverFactory, "embeddedPanelResolverFactory");
         this.locale = Objects.requireNonNull(locale, "locale");
         this.diagnostics = Objects.requireNonNull(diagnostics, "diagnostics");
     }
@@ -145,14 +164,32 @@ public final class VerifiedRuntimeHostAdaptersFactory {
      * @throws IOException when a reviewed record or verified artifact cannot be read
      */
     public RuntimeHostAdapters create(final HostVerificationEvidence evidence) throws IOException {
+        return create(evidence, null);
+    }
+
+    /**
+     * Builds the host adapter bundle from verification evidence, optionally reusing an already
+     * verified embedded-panel resolver so startup wiring does not verify the embedded-panel slice
+     * twice.
+     *
+     * @param evidence reviewed records, verified artifacts, and host class loaders per slice
+     * @param embeddedPanelResolver prebuilt embedded-panel resolver to reuse, or {@code null} to
+     *     build one on demand when embedded-panel evidence is present
+     * @return the composed adapter bundle
+     * @throws NullPointerException when {@code evidence} is null
+     * @throws IOException when a reviewed record or verified artifact cannot be read
+     */
+    public RuntimeHostAdapters create(
+            final HostVerificationEvidence evidence, final VerifiedMemberResolver embeddedPanelResolver)
+            throws IOException {
         Objects.requireNonNull(evidence, "evidence");
         final HostVerificationEvidence.Slice project = evidence.projectWorkspace();
+        final VerifiedMemberResolver projectResolver = createResolver(projectResolverFactory, project);
         final RuntimeHostAdapters base;
         if (evidence.clipMask().isEmpty()) {
-            base = RuntimeHostAdapters.withVerifiedProjectWorkspace(createResolver(projectResolverFactory, project));
+            base = RuntimeHostAdapters.withVerifiedProjectWorkspace(projectResolver);
         } else {
             final HostVerificationEvidence.Slice clipMask = evidence.clipMask().orElseThrow();
-            final VerifiedMemberResolver projectResolver = createResolver(projectResolverFactory, project);
             final VerifiedMemberResolver clipMaskResolver = createResolver(clipMaskResolverFactory, clipMask);
             base = RuntimeHostAdapters.withVerifiedProjectWorkspaceAndClipMask(projectResolver, clipMaskResolver);
         }
@@ -175,9 +212,9 @@ public final class VerifiedRuntimeHostAdaptersFactory {
         if (evidence.embeddedPanel().isPresent()) {
             final HostVerificationEvidence.Slice panel =
                     evidence.embeddedPanel().orElseThrow();
-            final VerifiedMemberResolver projectResolver = createResolver(projectResolverFactory, project);
-            final VerifiedMemberResolver panelResolver =
-                    createResolver(SliceRegistry.EMBEDDED_PANEL.resolverFactory(), panel);
+            final VerifiedMemberResolver panelResolver = embeddedPanelResolver != null
+                    ? embeddedPanelResolver
+                    : createResolver(embeddedPanelResolverFactory, panel);
             if (RecentPreviewVerificationManifest.authorizes(projectResolver, panelResolver)) {
                 composed = RuntimeHostAdapters.withVerifiedRecentPreview(
                         composed, projectResolver, panelResolver, locale, diagnostics);
