@@ -157,7 +157,7 @@ When no user reference is supplied, proportions are unusual (chibi, sharp mature
    - Use `colorComposition:"ADD"` for luminous highlights such as lower iris reflections. Preserve opaque catchlights, intentional modes and uncertain layers.
    - Verify `MULTIPLICATIVE` and `ADDITIVE` on readback. Compare the render with the source and check for light outside the iris.
 4. Subdivide all ArtMeshes before rigging: prefer semantic declarative meshing via `turboism.authoring.meshes.inspect_silhouette` (supports single `artMeshId`, active selection `{}` expanding selected ArtMeshes/Parts/Deformers, `partIds`, or `applyToAll: true`, with cropped PNGs, optional full-body red-box overview, and intrinsic summaries) followed by `turboism.authoring.meshes.apply_declarative` (supports single `artMeshId`, per-mesh `items[]`, `useSelection: true`, `partIds`, or `applyToAll: true`, with explicit Schema v1 recipes or automatic per-mesh silhouette derivation, `dry_run: true` manifold verification, and batched Undo transactions); use `turboism.authoring.meshes.auto_mesh` (`light`/`standard` for rigid accessories; `heavy`/`deformation` for general batches) or `turboism.authoring.meshes.replace_geometry` for low-level explicit vertex placement.
-5. Enforce Target SDK rules (`references/live2d-official-modeling.md`), organize parameters/groups/label colors via `turboism.parameters.apply` (`create_group`, `rename_group`, `delete_group`, `move_to_group`, `set_group_label_color`, `set_parameter_label_text_color`, `combine`, `uncombine`), update batched properties and label colors via `turboism.authoring.properties.read`/`write`, and stitch seams or skin chains via `turboism.glues.*` and `turboism.authoring.skinning.*`.
+5. Enforce Target SDK rules (`references/live2d-official-modeling.md`), organize parameters/groups/label colors via `turboism.parameters.write` (`create_group`, `rename_group`, `delete_group`, `move_to_group`, `set_group_label_color`, `set_parameter_label_text_color`, `combine`, `uncombine`, passing `expectedState` from `turboism.model_objects.read` or `turboism://active/document` + `history.read`, and `turboism.parameters.update_definition` for standalone definition updates), update batched properties and label colors via `turboism.authoring.properties.read`/`write`, and stitch seams or skin chains via `turboism.glues.*` and `turboism.authoring.skinning.*`.
 
 ### Phase 2: One-Call Spatial & Parameter Discovery
 
@@ -171,7 +171,7 @@ Preview filters never restrict writes. Review the full PSD plan before applying 
 2. Call `turboism.parameters.structure.read({})` to inspect existing groups, display names (confirming Editor UI locale), and native `guid`/range metadata.
 
 ### Phase 3: Single-Batch Deformer Tree & Mesh Reparenting
-Create the entire Section 2.1 hierarchy and reparent ArtMesh leaves in one `turboism.model_objects.apply` batch using `tempId`, `fitPartIds`, `paddingRatio`, `pivotAnchorX/Y`, and Section 2.3 display names:
+Create the entire Section 2.1 hierarchy and reparent ArtMesh leaves in one `turboism.model_objects.write` batch (with `expectedState`) using `tempId`, `fitPartIds`, `paddingRatio`, `pivotAnchorX/Y`, and Section 2.3 display names:
 
 ```json
 {

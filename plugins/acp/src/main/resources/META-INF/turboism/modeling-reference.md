@@ -397,15 +397,15 @@ A reference snapshot does not track manual edits. MCP write protection ends when
    - If the workspace or user provides a saved preference profile (for example `.turboism/live2d-preferences/active.json` -> `<profile>/preference.md`, `preference.json`, and 9-grid reference renders extracted via `docs/skills/turboism-live2d-preference-extractor/SKILL.md`), load and adopt its naming conventions, label colors, deformer tree, Bezier grid densities, physics settings, parameter habits, and Head 9-axis targets ahead of generic defaults.
    - Call `turboism.authoring.spatial_summary.read({})` (optional `partIds`, `nameContains`, `includeArtMeshes: true`, `includeBindings: true`) for canvas dimensions, per-part bounding boxes, and active state.
 3. **Create Deformer Tree & Reparent in One Batch**:
-   - Call `turboism.model_objects.apply` with `tempId`, `fitPartIds`, `paddingRatio`, `pivotAnchorX/Y`, and Section 3 display names so the full Section 1 tree and `reparent_part_meshes` execute in one transaction.
+   - Call `turboism.model_objects.read` first to obtain the current CAS `state` (`{documentId, modelId, historyGeneration, historyRevision}`), then call `turboism.model_objects.write` with `expectedState`, `tempId`, `fitPartIds`, `paddingRatio`, `pivotAnchorX/Y`, and Section 3 display names so the full Section 1 tree and `reparent_part_meshes` execute in one transaction (and can join `turboism.transaction.execute`).
    - Use **`16×16`–`24×24` conversion grids** (`quadTransform: true`) on head, face, features, front/side hair domes, back hair, and neck warps (`6×6`–`10×10` for localized eye/brow/mouth/ear warps).
 4. **Parameters, Parameter Groups & Label Colors**:
    - Inspect structure via `turboism.parameters.structure.read({})` or `turboism://active/model/parameters`.
-   - Send `{"operations":[{"operation":"help"}]}` alone to inspect batch tools such as `turboism.model_objects.apply` and `turboism.parameters.apply`.
-   - Use this template for `turboism.parameters.apply` to create a group and a parameter together.
+   - Send `{"operations":[{"operation":"help"}]}` alone to inspect batch tools such as `turboism.model_objects.write`, `turboism.parameters.write`, and `turboism.parameter_bindings.write`.
+   - Use this template for `turboism.parameters.write` (passing `expectedState` from `turboism.model_objects.read` or `history.read`, and `turboism.parameters.update_definition` for standalone definition updates) to create a group and a parameter together.
 
      ```json
-     {"operations":[
+     {"expectedState":{"documentId":"...","modelId":"...","historyGeneration":1,"historyRevision":0},"operations":[
        {"operation":"create_group","tempId":"RigHead","name":"Head","labelColor":"#697CE4"},
        {"operation":"create","groupId":"RigHead","definition":{"id":"ParamPendant","name":"Pendant","minimumValue":-1,"defaultValue":0,"maximumValue":1}}
      ],"stopOnError":true}
