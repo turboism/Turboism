@@ -344,11 +344,15 @@ class RuntimeAnimationExporterTest {
         assertThrows(UnsupportedOperationException.class, () -> scene.setMarker(10, "M"));
         assertThrows(UnsupportedOperationException.class, () -> scene.removeMarker(10));
         assertThrows(UnsupportedOperationException.class, () -> scene.addGroupTrack("Grp"));
+        assertThrows(IllegalArgumentException.class, () -> scene.addTrack(AnimationTrackKind.OTHER, "Bad"));
+        assertThrows(UnsupportedOperationException.class, () -> scene.addTrack(AnimationTrackKind.SOUND, "Audio"));
         assertThrows(UnsupportedOperationException.class, () -> scene.removeTrack("t1"));
         assertThrows(UnsupportedOperationException.class, () -> scene.reorderTrack("t1", 0));
 
         final AnimationTrack track = scene.tracks().get(0);
         assertEquals(Map.of(), track.userDataEvents());
+        assertThrows(UnsupportedOperationException.class, () -> track.setUserDataEvent(10, "Evt"));
+        assertThrows(UnsupportedOperationException.class, () -> track.removeUserDataEvent(10));
         assertThrows(UnsupportedOperationException.class, () -> track.setName("T"));
         assertThrows(UnsupportedOperationException.class, () -> track.setStartFrame(0));
         assertThrows(UnsupportedOperationException.class, () -> track.setDurationFrames(30));
@@ -357,8 +361,242 @@ class RuntimeAnimationExporterTest {
         assertThrows(UnsupportedOperationException.class, () -> track.setMuted(true));
         assertThrows(UnsupportedOperationException.class, () -> track.setRepeat(true));
         assertThrows(UnsupportedOperationException.class, () -> track.addChildGroup("Child"));
+        assertThrows(IllegalArgumentException.class, () -> track.addChildTrack(AnimationTrackKind.OTHER, "Bad"));
+        assertThrows(UnsupportedOperationException.class, () -> track.addChildTrack(AnimationTrackKind.TEXT, "Label"));
         assertThrows(UnsupportedOperationException.class, () -> track.moveChild("c1", 0));
         assertThrows(UnsupportedOperationException.class, () -> track.removeChild("c1"));
+
+        final AnimationAttribute attr = track.attributes().get(0);
+        assertThrows(UnsupportedOperationException.class, () -> attr.setActive(false));
+        assertThrows(UnsupportedOperationException.class, () -> attr.setEditable(false));
+    }
+
+    @Test
+    void excludesHiddenMutedGroupDescendantsAndInactiveAttributesAcrossAllExports() {
+        final AnimationAttribute visibleActiveAttr = attribute(
+                "ParamVisible",
+                "Visible",
+                "a-vis",
+                Optional.of(new ParameterId("ParamVisible")),
+                Optional.empty(),
+                true,
+                List.of(
+                        keyframe(0, 1.0, AnimationCurveType.LINEAR, null, null),
+                        keyframe(30, 5.0, AnimationCurveType.LINEAR, null, null)));
+        final AnimationAttribute inactiveAttr = attribute(
+                "ParamInactive",
+                "Inactive",
+                "a-inact",
+                Optional.of(new ParameterId("ParamInactive")),
+                Optional.empty(),
+                false,
+                List.of(keyframe(0, 9.0, AnimationCurveType.LINEAR, null, null)));
+        final AnimationAttribute hiddenTrackAttr = attribute(
+                "ParamHiddenTrack",
+                "HiddenTrack",
+                "a-hid",
+                Optional.of(new ParameterId("ParamHiddenTrack")),
+                Optional.empty(),
+                true,
+                List.of(keyframe(0, 2.0, AnimationCurveType.LINEAR, null, null)));
+        final AnimationAttribute mutedTrackAttr = attribute(
+                "ParamMutedTrack",
+                "MutedTrack",
+                "a-mut",
+                Optional.of(new ParameterId("ParamMutedTrack")),
+                Optional.empty(),
+                true,
+                List.of(keyframe(0, 3.0, AnimationCurveType.LINEAR, null, null)));
+        final AnimationAttribute hiddenGroupChildAttr = attribute(
+                "ParamHiddenGroupChild",
+                "HiddenGroupChild",
+                "a-hgc",
+                Optional.of(new ParameterId("ParamHiddenGroupChild")),
+                Optional.empty(),
+                true,
+                List.of(keyframe(0, 4.0, AnimationCurveType.LINEAR, null, null)));
+        final AnimationAttribute mutedGroupChildAttr = attribute(
+                "ParamMutedGroupChild",
+                "MutedGroupChild",
+                "a-mgc",
+                Optional.of(new ParameterId("ParamMutedGroupChild")),
+                Optional.empty(),
+                true,
+                List.of(keyframe(0, 6.0, AnimationCurveType.LINEAR, null, null)));
+
+        final AnimationTrack visibleTrack = trackWith(
+                "t-vis",
+                AnimationTrackKind.LIVE2D_MODEL,
+                0,
+                true,
+                false,
+                List.of(visibleActiveAttr, inactiveAttr),
+                List.of(),
+                Map.of(15, "VisibleEvt"));
+        final AnimationTrack hiddenTrack = trackWith(
+                "t-hid",
+                AnimationTrackKind.LIVE2D_MODEL,
+                0,
+                false,
+                false,
+                List.of(hiddenTrackAttr),
+                List.of(),
+                Map.of(10, "HiddenEvt"));
+        final AnimationTrack mutedTrack = trackWith(
+                "t-mut",
+                AnimationTrackKind.LIVE2D_MODEL,
+                0,
+                true,
+                true,
+                List.of(mutedTrackAttr),
+                List.of(),
+                Map.of(20, "MutedEvt"));
+        final AnimationTrack hiddenGroup = trackWith(
+                "g-hid",
+                AnimationTrackKind.GROUP,
+                0,
+                false,
+                false,
+                List.of(),
+                List.of(trackWith(
+                        "t-hgc",
+                        AnimationTrackKind.LIVE2D_MODEL,
+                        0,
+                        true,
+                        false,
+                        List.of(hiddenGroupChildAttr),
+                        List.of(),
+                        Map.of(25, "HiddenGroupChildEvt"))),
+                Map.of());
+        final AnimationTrack mutedGroup = trackWith(
+                "g-mut",
+                AnimationTrackKind.GROUP,
+                0,
+                true,
+                true,
+                List.of(),
+                List.of(trackWith(
+                        "t-mgc",
+                        AnimationTrackKind.LIVE2D_MODEL,
+                        0,
+                        true,
+                        false,
+                        List.of(mutedGroupChildAttr),
+                        List.of(),
+                        Map.of(28, "MutedGroupChildEvt"))),
+                Map.of());
+
+        final AnimationScene scene =
+                sceneWith(List.of(visibleTrack, hiddenTrack, mutedTrack, hiddenGroup, mutedGroup), 15, Map.of());
+        final var settings = new RuntimeAnimationExportSettings(
+                "Filtered",
+                Set.of(
+                        RuntimeAnimationAssetKind.MOTION3,
+                        RuntimeAnimationAssetKind.EXP3,
+                        RuntimeAnimationAssetKind.FADE),
+                0.5,
+                0.5,
+                List.of(),
+                List.of(),
+                List.of());
+
+        final Map<String, ?> motion3 = Json.parseObject(RuntimeAnimationExporter.exportMotion3Json(scene, settings));
+        final List<?> curves = (List<?>) motion3.get("Curves");
+        assertEquals(1, curves.size());
+        assertEquals("ParamVisible", ((Map<?, ?>) curves.get(0)).get("Id"));
+        final List<?> userData = (List<?>) motion3.get("UserData");
+        assertEquals(1, userData.size());
+        assertEquals("VisibleEvt", ((Map<?, ?>) userData.get(0)).get("Value"));
+
+        final Map<String, ?> exp3 = Json.parseObject(RuntimeAnimationExporter.exportExp3Json(scene, settings));
+        final List<?> params = (List<?>) exp3.get("Parameters");
+        assertEquals(1, params.size());
+        assertEquals("ParamVisible", ((Map<?, ?>) params.get(0)).get("Id"));
+        assertEquals(3.0, ((Number) ((Map<?, ?>) params.get(0)).get("Value")).doubleValue(), 1e-6);
+
+        final Map<String, ?> fade = Json.parseObject(RuntimeAnimationExporter.exportFadeJson(scene, settings));
+        assertEquals(List.of("ParamVisible"), fade.get("ParameterIds"));
+    }
+
+    @Test
+    void appliesTrackStartFrameOffsetToMotion3KeyframesBezierHandlesUserDataAndExp3Sampling() {
+        // Scene starts at frame 0, fps 30; track starts at frame 30 (1.0s).
+        // Local keyframes at 0 (val 0.0, BEZIER outHandle frame 6 -> global 36 -> 1.2s)
+        // and 30 (val 10.0, inHandle frame 24 -> global 54 -> 1.8s).
+        // User-data event at local frame 15 -> global 45 -> 1.5s.
+        // Playhead at global frame 45 -> local frame 15 -> midpoint of [0, 30].
+        final AnimationAttribute shiftedAttr = attribute(
+                "ParamShifted",
+                "Shifted",
+                "a-shift",
+                Optional.of(new ParameterId("ParamShifted")),
+                Optional.empty(),
+                true,
+                List.of(
+                        keyframe(0, 0.0, AnimationCurveType.BEZIER, null, new AnimationBezierHandle(6.0f, 2.0, false)),
+                        keyframe(
+                                30,
+                                10.0,
+                                AnimationCurveType.LINEAR,
+                                new AnimationBezierHandle(24.0f, 8.0, false),
+                                null)));
+        final AnimationAttribute linearAttr = attribute(
+                "ParamLinearShift",
+                "LinearShift",
+                "a-lshift",
+                Optional.of(new ParameterId("ParamLinearShift")),
+                Optional.empty(),
+                true,
+                List.of(
+                        keyframe(0, 0.0, AnimationCurveType.LINEAR, null, null),
+                        keyframe(30, 30.0, AnimationCurveType.LINEAR, null, null)));
+        final AnimationTrack shiftedTrack = trackWith(
+                "t-shift",
+                AnimationTrackKind.LIVE2D_MODEL,
+                30,
+                true,
+                false,
+                List.of(shiftedAttr, linearAttr),
+                List.of(),
+                Map.of(15, "ShiftedEvt"));
+        final AnimationScene scene = sceneWith(List.of(shiftedTrack), 45, Map.of());
+        final var settings = new RuntimeAnimationExportSettings(
+                "Shifted",
+                Set.of(RuntimeAnimationAssetKind.MOTION3, RuntimeAnimationAssetKind.EXP3),
+                0.5,
+                0.5,
+                List.of(),
+                List.of(),
+                List.of());
+
+        final Map<String, ?> motion3 = Json.parseObject(RuntimeAnimationExporter.exportMotion3Json(scene, settings));
+        final List<?> curves = (List<?>) motion3.get("Curves");
+        final List<?> segs = (List<?>) ((Map<?, ?>) curves.get(0)).get("Segments");
+        // [1.0, 0.0, 1(BEZIER), 1.2, 2.0, 1.8, 8.0, 2.0, 10.0]
+        assertEquals(1.0, ((Number) segs.get(0)).doubleValue(), 1e-6);
+        assertEquals(0.0, ((Number) segs.get(1)).doubleValue(), 1e-6);
+        assertEquals(1L, segs.get(2));
+        assertEquals(1.2, ((Number) segs.get(3)).doubleValue(), 1e-6);
+        assertEquals(2.0, ((Number) segs.get(4)).doubleValue(), 1e-6);
+        assertEquals(1.8, ((Number) segs.get(5)).doubleValue(), 1e-6);
+        assertEquals(8.0, ((Number) segs.get(6)).doubleValue(), 1e-6);
+        assertEquals(2.0, ((Number) segs.get(7)).doubleValue(), 1e-6);
+        assertEquals(10.0, ((Number) segs.get(8)).doubleValue(), 1e-6);
+
+        final List<?> userData = (List<?>) motion3.get("UserData");
+        assertEquals(1, userData.size());
+        assertEquals(1.5, ((Number) ((Map<?, ?>) userData.get(0)).get("Time")).doubleValue(), 1e-6);
+        assertEquals("ShiftedEvt", ((Map<?, ?>) userData.get(0)).get("Value"));
+
+        final Map<String, ?> exp3 = Json.parseObject(RuntimeAnimationExporter.exportExp3Json(scene, settings));
+        final List<?> params = (List<?>) exp3.get("Parameters");
+        final Map<String, Double> byId = new java.util.LinkedHashMap<>();
+        for (Object item : params) {
+            final Map<?, ?> row = (Map<?, ?>) item;
+            byId.put((String) row.get("Id"), ((Number) row.get("Value")).doubleValue());
+        }
+        // Linear attr: global playhead 45 - track startFrame 30 = local frame 15 -> value 15.0
+        assertEquals(15.0, byId.get("ParamLinearShift"), 1e-6);
     }
 
     @Test
@@ -675,6 +913,17 @@ class RuntimeAnimationExporterTest {
             final Optional<ParameterId> parameterId,
             final Optional<PartId> partId,
             final List<AnimationKeyframe> keys) {
+        return attribute(id, name, guid, parameterId, partId, true, keys);
+    }
+
+    private static AnimationAttribute attribute(
+            final String id,
+            final String name,
+            final String guid,
+            final Optional<ParameterId> parameterId,
+            final Optional<PartId> partId,
+            final boolean active,
+            final List<AnimationKeyframe> keys) {
         return new AnimationAttribute() {
             @Override
             public String id() {
@@ -713,7 +962,7 @@ class RuntimeAnimationExporterTest {
 
             @Override
             public boolean active() {
-                return true;
+                return active;
             }
 
             @Override
@@ -730,6 +979,18 @@ class RuntimeAnimationExporterTest {
 
     private static AnimationTrack trackWith(
             final String guid, final List<AnimationAttribute> attrs, final Map<Integer, String> userData) {
+        return trackWith(guid, AnimationTrackKind.LIVE2D_MODEL, 0, true, false, attrs, List.of(), userData);
+    }
+
+    private static AnimationTrack trackWith(
+            final String guid,
+            final AnimationTrackKind kind,
+            final int startFrame,
+            final boolean visible,
+            final boolean muted,
+            final List<AnimationAttribute> attrs,
+            final List<AnimationTrack> children,
+            final Map<Integer, String> userData) {
         return new AnimationTrack() {
             @Override
             public String guid() {
@@ -743,12 +1004,12 @@ class RuntimeAnimationExporterTest {
 
             @Override
             public AnimationTrackKind kind() {
-                return AnimationTrackKind.LIVE2D_MODEL;
+                return kind;
             }
 
             @Override
             public int startFrame() {
-                return 0;
+                return startFrame;
             }
 
             @Override
@@ -763,7 +1024,7 @@ class RuntimeAnimationExporterTest {
 
             @Override
             public boolean visible() {
-                return true;
+                return visible;
             }
 
             @Override
@@ -773,7 +1034,7 @@ class RuntimeAnimationExporterTest {
 
             @Override
             public boolean muted() {
-                return false;
+                return muted;
             }
 
             @Override
@@ -783,7 +1044,7 @@ class RuntimeAnimationExporterTest {
 
             @Override
             public List<AnimationTrack> children() {
-                return List.of();
+                return children;
             }
 
             @Override
