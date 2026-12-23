@@ -9017,12 +9017,6 @@
         "template": 8
       }
     ],
-    "cubism.editor-model.model-source.all-motion-sync-settings": [
-      {
-        "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 8
-      }
-    ],
     "cubism.editor-model.model-source.motion-sync-setting-source-set": [
       {
         "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",

@@ -2652,7 +2652,6 @@ public final class EditorModelVerificationManifest {
             "cubism.editor-model.yure-deform-config.create",
             "cubism.editor-model.yure-deform-config.decay-level",
             "cubism.editor-model.yure-deform-config.expand-scale",
-            "cubism.editor-model.model-source.all-motion-sync-settings",
             "cubism.editor-model.model-source.motion-sync-setting-source-set",
             "cubism.editor-model.motion-sync-audio-param.audio-id",
             "cubism.editor-model.motion-sync-audio-param.create",

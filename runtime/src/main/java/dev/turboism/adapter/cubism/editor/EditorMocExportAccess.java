@@ -40,9 +40,9 @@ public final class EditorMocExportAccess {
     private static final String MODEL_JSON_SET_DISPLAY_INFO =
             "cubism.editor-model.official-export.model-json-set-display-info";
     private static final String MODEL_JSON_SET_EFFECT_GROUPS =
-            EditorMocExportSelectorContract.MODEL_JSON_SET_EFFECT_GROUPS_ALIAS;
+            "cubism.editor-model.official-export.model-json-set-effect-groups";
     private static final String MODEL_JSON_SET_MOTION_SYNC =
-            EditorMocExportSelectorContract.MODEL_JSON_SET_MOTION_SYNC_ALIAS;
+            "cubism.editor-model.official-export.model-json-set-motion-sync";
     private static final String MODEL_JSON_FORMAT = "cubism.editor-model.official-export.model-json-format";
     private static final String MODEL_INFO = "cubism.editor-model.model-source.model-info";
     private static final String EFFECT_PARAMETER_GROUPS = "cubism.editor-model.model-info.effect-parameter-groups";
@@ -55,8 +55,8 @@ public final class EditorMocExportAccess {
     private static final String MOTION_SYNC_VERIFIED_SOURCES =
             "cubism.editor-model.motion-sync-set.verified-sources-for-sdk";
     private static final String MOTION_SYNC_JSON_INSTANCE =
-            EditorMocExportSelectorContract.MOTION_SYNC_JSON_INSTANCE_ALIAS;
-    private static final String MOTION_SYNC_JSON_FORMAT = EditorMocExportSelectorContract.MOTION_SYNC_JSON_FORMAT_ALIAS;
+            "cubism.editor-model.official-export.motion-sync-json-instance";
+    private static final String MOTION_SYNC_JSON_FORMAT = "cubism.editor-model.official-export.motion-sync-json-format";
     private static final boolean INCLUDE_ART_MESH_INFO = true;
     private static final boolean PRETTY_PRINT_DISPLAY_INFO = true;
     private static final boolean PRETTY_PRINT_MODEL_JSON = true;

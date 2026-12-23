@@ -513,6 +513,11 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 
 ## Changelog
 
+### 0.68.29
+
+- Add Eye Blink and Lip Sync effect parameter group tools (`turboism.effect_parameter_groups.read`, `turboism.effect_parameter_groups.apply`) for Cubism Editor 5.0.00 through 5.3.05, kept distinct from UI palette parameter folders.
+- Add MotionSync settings inspection, undoable replacement, and non-dialog programmatic WAV baking tools (`turboism.motion_sync.read`, `turboism.motion_sync.apply`) for Cubism Editor 5.1.00 through 5.3.05.
+
 ### 0.68.28
 
 - Add native Auto Sway (`AutoYure`) inspection (`turboism.auto_yure.read`) and standalone native-Undo authoring (`turboism.auto_yure.apply`) for Cubism Editor 5.1.00 through 5.3.05.

@@ -19,7 +19,6 @@ public final class EditorMotionSyncReadSelectorContract {
 
     /** Verified selector aliases required by {@link #CAPABILITY_ID}. */
     public static final Set<String> REQUIRED_ALIASES = Set.of(
-        "cubism.editor-model.model-source.all-motion-sync-settings",
         "cubism.editor-model.model-source.motion-sync-setting-source-set",
         "cubism.editor-model.motion-sync-set.class",
         "cubism.editor-model.motion-sync-set.sources",
