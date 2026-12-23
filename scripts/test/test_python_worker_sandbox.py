@@ -157,7 +157,7 @@ class PythonWorkerSandboxUnitTest(unittest.TestCase):
         )
 
         # Verify path rules: /, /tmp/ws, /tmp/sock, /tmp/plugin, /dev/null
-        rule_paths = [opened[parent_fd] for (_rs, parent_fd, _acc) in libc.path_rules]
+        rule_paths = [opened[parent_fd].replace("\\", "/") for (_rs, parent_fd, _acc) in libc.path_rules]
         self.assertEqual(rule_paths, ["/", "/tmp/ws", "/tmp/sock", "/tmp/plugin", "/dev/null"])
         # Root rule must be read-only (no WRITE_FILE)
         self.assertEqual(libc.path_rules[0][2] & self.rt._LANDLOCK_ACCESS_FS_WRITE_FILE, 0)
@@ -295,6 +295,7 @@ else:
         code = f"""
 import ctypes
 import importlib.util
+import sys
 import threading
 import time
 from pathlib import Path
@@ -310,13 +311,14 @@ set_async_exc.restype = ctypes.c_int
 
 rt._install_runtime_sandbox("enforced", (Path("/tmp"),), "audit-hook-only", fail_closed=False)
 
-# Verify ctypes.CDLL(None) is blocked with PermissionError.
+# Verify ctypes.CDLL(...) is blocked with PermissionError on every platform.
 blocked = False
+lib_target = "kernel32.dll" if sys.platform == "win32" else None
 try:
-    ctypes.CDLL(None)
+    ctypes.CDLL(lib_target)
 except PermissionError:
     blocked = True
-assert blocked, "Expected ctypes.CDLL(None) to raise PermissionError"
+assert blocked, f"Expected ctypes.CDLL({{lib_target!r}}) to raise PermissionError"
 
 # Verify pre-bound PyThreadState_SetAsyncExc still injects ScriptCancelledError.
 started = threading.Event()

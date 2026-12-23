@@ -52,6 +52,7 @@ final class PythonHostSandboxIntegrationTest {
                 import os
                 import socket
                 import subprocess
+                import sys
                 from turboism import script_args
 
                 args = script_args()
@@ -79,7 +80,7 @@ final class PythonHostSandboxIntegrationTest {
 
                 blocked_ctypes = False
                 try:
-                    ctypes.CDLL(None)
+                    ctypes.CDLL("kernel32.dll" if sys.platform == "win32" else None)
                 except PermissionError:
                     blocked_ctypes = True
 
@@ -124,13 +125,14 @@ final class PythonHostSandboxIntegrationTest {
         final Path marker = config.pythonWorkspaceRoot().resolve("cancel-started.txt");
         writeScript("sandbox-cancel", "sandbox.cancel", List.of(), """
                 import ctypes
+                import sys
                 import time
                 from turboism import script_args
 
-                # Confirm ctypes.CDLL(None) is blocked in this worker
+                # Confirm ctypes.CDLL(...) is blocked in this worker
                 blocked = False
                 try:
-                    ctypes.CDLL(None)
+                    ctypes.CDLL("kernel32.dll" if sys.platform == "win32" else None)
                 except PermissionError:
                     blocked = True
                 assert blocked
@@ -260,7 +262,7 @@ final class PythonHostSandboxIntegrationTest {
                 workspace, sdkDir, sockDir, new PythonWorkerSandbox.SandboxPolicy(Set.of(), List.of(pluginWriteRoot)));
         assertTrue(pluginRootProfile.contains("(deny file-write*)"));
         assertTrue(pluginRootProfile.contains(
-                pluginWriteRoot.toAbsolutePath().normalize().toString()));
+                pluginWriteRoot.toAbsolutePath().normalize().toString().replace("\\", "\\\\")));
         assertTrue(pluginRootProfile.contains("(deny network-outbound)"));
 
         // Declared network fetch permits outbound network while still restricting writes
