@@ -19,12 +19,20 @@ import java.util.stream.Collectors;
  */
 public final class SettingsContributionSupport {
 
+    /** Default visible column width for bounded integer text controls. */
     public static final int DEFAULT_BOUNDED_INT_COLUMNS = 10;
 
     private final SettingsTab tab;
     private final String controlIdPrefix;
     private final ConfigRevisionBridge bridge;
 
+    /**
+     * Creates a helper bound to a target settings tab, control ID prefix, and revision bridge.
+     *
+     * @param tab target settings tab for generated contributions
+     * @param controlIdPrefix prefix prepended to configuration key names to form control IDs
+     * @param bridge revision-chained bridge backing control reads and writes
+     */
     public SettingsContributionSupport(
             final SettingsTab tab, final String controlIdPrefix, final ConfigRevisionBridge bridge) {
         this.tab = Objects.requireNonNull(tab, "tab");
@@ -32,22 +40,48 @@ public final class SettingsContributionSupport {
         this.bridge = Objects.requireNonNull(bridge, "bridge");
     }
 
-    /** Returns the stable control identifier derived from the configured prefix and key name. */
+    /**
+     * Returns the stable control identifier derived from the configured prefix and key name.
+     *
+     * @param key typed configuration key
+     * @return control identifier composed of the configured prefix and {@link ConfigKey#name()}
+     */
     public String controlId(final ConfigKey<?> key) {
         return controlIdPrefix + Objects.requireNonNull(key, "key").name();
     }
 
-    /** Builds a section heading note contribution. */
+    /**
+     * Builds a section heading note contribution.
+     *
+     * @param order display order within the settings tab
+     * @param id stable contribution and control identifier
+     * @param title localized section heading text
+     * @return note contribution representing the section heading
+     */
     public SettingsContribution section(final int order, final String id, final String title) {
         return new SettingsContribution(id, tab, OptionalInt.of(order), new SettingsControl.Note(id, title));
     }
 
-    /** Builds a supporting note contribution. */
+    /**
+     * Builds a supporting note contribution.
+     *
+     * @param order display order within the settings tab
+     * @param id stable contribution and control identifier
+     * @param text localized note text
+     * @return note contribution
+     */
     public SettingsContribution note(final int order, final String id, final String text) {
         return new SettingsContribution(id, tab, OptionalInt.of(order), new SettingsControl.Note(id, text));
     }
 
-    /** Builds a boolean toggle control bound to {@code key}. */
+    /**
+     * Builds a boolean toggle control bound to {@code key}.
+     *
+     * @param order display order within the settings tab
+     * @param key boolean configuration key
+     * @param label localized toggle label
+     * @return toggle contribution backed by {@link ConfigKeyBinding}
+     */
     public SettingsContribution toggle(final int order, final ConfigKey<Boolean> key, final String label) {
         final String id = controlId(key);
         return new SettingsContribution(
@@ -58,7 +92,15 @@ public final class SettingsContributionSupport {
                         id, label, new ConfigKeyBinding<>(key, bridge, Function.identity(), Boolean.TRUE::equals)));
     }
 
-    /** Builds a single-select choice control bound to {@code key}, falling back to {@code key.defaultValue()}. */
+    /**
+     * Builds a single-select choice control bound to {@code key}, falling back to {@code key.defaultValue()}.
+     *
+     * @param order display order within the settings tab
+     * @param key string configuration key
+     * @param label localized choice label
+     * @param options selectable choice options
+     * @return choice contribution backed by {@link ConfigKeyBinding}
+     */
     public SettingsContribution choice(
             final int order,
             final ConfigKey<String> key,
@@ -83,7 +125,16 @@ public final class SettingsContributionSupport {
                                 value -> allowed.contains(value) ? value : fallback)));
     }
 
-    /** Builds a free-text control clamped to {@code maxLength} characters on write. */
+    /**
+     * Builds a free-text control clamped to {@code maxLength} characters on write.
+     *
+     * @param order display order within the settings tab
+     * @param key string configuration key
+     * @param label localized field label
+     * @param columns visible text field column width
+     * @param maxLength maximum character length persisted on write
+     * @return text contribution accepting any input and clamping on write
+     */
     public SettingsContribution text(
             final int order,
             final ConfigKey<String> key,
@@ -99,7 +150,17 @@ public final class SettingsContributionSupport {
                 SettingsChangeValidator.acceptAll());
     }
 
-    /** Builds a validated text control using {@code ""} for null stored values and {@code parse} on write. */
+    /**
+     * Builds a validated text control using {@code ""} for null stored values and {@code parse} on write.
+     *
+     * @param order display order within the settings tab
+     * @param key string configuration key
+     * @param label localized field label
+     * @param columns visible text field column width
+     * @param parse transforms the edited text before persisting
+     * @param validator validates proposed text changes before persisting
+     * @return validated text contribution
+     */
     public SettingsContribution text(
             final int order,
             final ConfigKey<String> key,
@@ -110,7 +171,18 @@ public final class SettingsContributionSupport {
         return text(order, key, label, columns, value -> value == null ? "" : value, parse, validator);
     }
 
-    /** Builds a validated text control with explicit {@code display} and {@code parse} transformations. */
+    /**
+     * Builds a validated text control with explicit {@code display} and {@code parse} transformations.
+     *
+     * @param order display order within the settings tab
+     * @param key string configuration key
+     * @param label localized field label
+     * @param columns visible text field column width
+     * @param display transforms the stored value for display
+     * @param parse transforms the edited text before persisting
+     * @param validator validates proposed text changes before persisting
+     * @return validated text contribution
+     */
     public SettingsContribution text(
             final int order,
             final ConfigKey<String> key,
@@ -128,7 +200,18 @@ public final class SettingsContributionSupport {
                         id, label, columns, new ConfigKeyBinding<>(key, bridge, display, parse), validator));
     }
 
-    /** Builds a validated integer text control bounded to {@code [min, max]}. */
+    /**
+     * Builds a validated integer text control bounded to {@code [min, max]}.
+     *
+     * @param order display order within the settings tab
+     * @param key integer configuration key
+     * @param min inclusive minimum allowed value
+     * @param max inclusive maximum allowed value
+     * @param label localized field label
+     * @param errorTitle localized validation error dialog title
+     * @param errorMessage localized validation error dialog message
+     * @return validated text contribution for a bounded integer setting
+     */
     public SettingsContribution boundedIntText(
             final int order,
             final ConfigKey<Integer> key,
@@ -161,7 +244,14 @@ public final class SettingsContributionSupport {
                         validator));
     }
 
-    /** Parses an integer within {@code [min, max]}, returning {@code null} when blank or invalid. */
+    /**
+     * Parses an integer within {@code [min, max]}, returning {@code null} when blank or invalid.
+     *
+     * @param raw raw string input to parse
+     * @param min inclusive minimum allowed value
+     * @param max inclusive maximum allowed value
+     * @return parsed integer within {@code [min, max]}, or {@code null} when blank, non-numeric, or out of range
+     */
     public static Integer parseBoundedIntOrNull(final String raw, final int min, final int max) {
         if (raw == null || raw.isBlank()) {
             return null;
@@ -174,7 +264,13 @@ public final class SettingsContributionSupport {
         }
     }
 
-    /** Truncates {@code raw} to at most {@code maxLength} characters, returning {@code ""} for {@code null}. */
+    /**
+     * Truncates {@code raw} to at most {@code maxLength} characters, returning {@code ""} for {@code null}.
+     *
+     * @param raw raw string input, may be {@code null}
+     * @param maxLength maximum allowed character length
+     * @return {@code ""} if {@code raw} is {@code null}, otherwise {@code raw} truncated to {@code maxLength}
+     */
     public static String clampString(final String raw, final int maxLength) {
         if (raw == null) {
             return "";

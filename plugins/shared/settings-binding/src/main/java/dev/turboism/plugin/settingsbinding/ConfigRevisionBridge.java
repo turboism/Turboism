@@ -19,16 +19,28 @@ import java.util.concurrent.TimeUnit;
  */
 public final class ConfigRevisionBridge {
 
+    /** Default per-operation timeout in milliseconds for config registry reads and writes. */
     public static final long DEFAULT_IO_TIMEOUT_MILLIS = 1_500L;
 
     private final PluginConfigRegistry registry;
     private final long ioTimeoutMillis;
     private long revision;
 
+    /**
+     * Creates a bridge using {@link #DEFAULT_IO_TIMEOUT_MILLIS} as the registry I/O timeout.
+     *
+     * @param registry plugin configuration registry backing reads and writes
+     */
     public ConfigRevisionBridge(final PluginConfigRegistry registry) {
         this(registry, DEFAULT_IO_TIMEOUT_MILLIS);
     }
 
+    /**
+     * Creates a bridge with an explicit registry I/O timeout.
+     *
+     * @param registry plugin configuration registry backing reads and writes
+     * @param ioTimeoutMillis positive timeout in milliseconds for each read or write call
+     */
     public ConfigRevisionBridge(final PluginConfigRegistry registry, final long ioTimeoutMillis) {
         this.registry = Objects.requireNonNull(registry, "registry");
         if (ioTimeoutMillis <= 0L) {
@@ -37,7 +49,13 @@ public final class ConfigRevisionBridge {
         this.ioTimeoutMillis = ioTimeoutMillis;
     }
 
-    /** Reads a single typed key from the registry, falling back to its default value on failure. */
+    /**
+     * Reads a single typed key from the registry, falling back to its default value on failure.
+     *
+     * @param <T> value type of the configuration key
+     * @param key typed configuration key to read
+     * @return stored value when available, or {@link ConfigKey#defaultValue()} on failure or null
+     */
     public synchronized <T> T read(final ConfigKey<T> key) {
         Objects.requireNonNull(key, "key");
         try {
@@ -58,6 +76,9 @@ public final class ConfigRevisionBridge {
     /**
      * Writes a single typed key with one automatic retry on {@link ConfigErrorCode#REVISION_CONFLICT}.
      *
+     * @param <T> value type of the configuration key
+     * @param key typed configuration key to write
+     * @param value new value to persist
      * @return {@code true} when the registry accepted and persisted the write
      */
     public synchronized <T> boolean write(final ConfigKey<T> key, final T value) {

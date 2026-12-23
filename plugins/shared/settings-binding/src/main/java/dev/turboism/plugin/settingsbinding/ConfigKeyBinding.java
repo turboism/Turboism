@@ -8,6 +8,9 @@ import java.util.function.Function;
 /**
  * Synchronized {@link SettingsBinding} backed by a {@link ConfigRevisionBridge} that tracks the
  * last read/written display value so unchanged writes are skipped.
+ *
+ * @param <T> stored configuration value type
+ * @param <U> UI control display value type
  */
 public final class ConfigKeyBinding<T, U> implements SettingsBinding<U> {
 
@@ -18,6 +21,14 @@ public final class ConfigKeyBinding<T, U> implements SettingsBinding<U> {
     private U initial;
     private boolean initialized;
 
+    /**
+     * Creates a dirty-checked settings binding for a typed configuration key.
+     *
+     * @param key typed configuration key to bind
+     * @param bridge revision-chained bridge used for registry reads and writes
+     * @param display converts a stored configuration value into the UI display value
+     * @param parse converts an edited UI display value back into the stored configuration value
+     */
     public ConfigKeyBinding(
             final ConfigKey<T> key,
             final ConfigRevisionBridge bridge,
