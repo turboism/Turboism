@@ -3,7 +3,10 @@ package dev.turboism.mapping.verification;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.mapping.verification.selector.EditorGlueAuthoringReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorGlueInspectorSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorGlueWeightsSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorParameterBindingWriteSelectorContract;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashSet;
@@ -40,6 +43,18 @@ final class EditorGlueCrossVersionContractTest {
             assertTrue(
                     manifest.requiredAliases().containsAll(EditorGlueInspectorSelectorContract.REQUIRED_ALIASES),
                     version.version() + " must require every Glue selector alias");
+            assertTrue(
+                    manifest.capabilityIds().contains(EditorGlueWeightsSelectorContract.CAPABILITY_ID),
+                    version.version() + " must admit the exact Glue weights capability");
+            assertTrue(
+                    manifest.requiredAliases().containsAll(EditorGlueWeightsSelectorContract.REQUIRED_ALIASES),
+                    version.version() + " must require every Glue weights selector alias");
+            assertTrue(
+                    manifest.requiredAliases().containsAll(EditorGlueAuthoringReadSelectorContract.REQUIRED_ALIASES),
+                    version.version() + " must require every Glue authoring read selector alias");
+            assertTrue(
+                    manifest.capabilityIds().contains(EditorParameterBindingWriteSelectorContract.GLUE_CAPABILITY_ID),
+                    version.version() + " must admit the exact Glue parameter-binding write capability");
         }
     }
 
@@ -62,6 +77,18 @@ final class EditorGlueCrossVersionContractTest {
             assertTrue(
                     aliases.containsAll(EditorGlueInspectorSelectorContract.REQUIRED_ALIASES),
                     path + " must contain every exact Glue selector alias");
+            assertTrue(
+                    record.capabilityIds().contains(EditorGlueWeightsSelectorContract.CAPABILITY_ID),
+                    path + " must declare the Glue weights capability");
+            assertTrue(
+                    aliases.containsAll(EditorGlueWeightsSelectorContract.REQUIRED_ALIASES),
+                    path + " must contain every exact Glue weights selector alias");
+            assertTrue(
+                    aliases.containsAll(EditorGlueAuthoringReadSelectorContract.REQUIRED_ALIASES),
+                    path + " must contain every exact Glue authoring read selector alias");
+            assertTrue(
+                    record.capabilityIds().contains(EditorParameterBindingWriteSelectorContract.GLUE_CAPABILITY_ID),
+                    path + " must declare the Glue parameter-binding write capability");
         }
     }
 
