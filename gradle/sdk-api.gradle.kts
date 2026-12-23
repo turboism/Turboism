@@ -105,7 +105,8 @@ val generatedPythonSdkDir = layout.buildDirectory.dir("python-sdk-dist/src/turbo
 val checkSdkApiCompatibilitySelfTest by
     tasks.registering(Exec::class) {
         group = "verification"
-        description = "Runs unit and integration tests for Java and Python SDK API compatibility checks."
+        description =
+            "Runs unit and integration tests for Java and Python SDK API compatibility checks."
         workingDir(rootDir)
         inputs.files(
             sdkApiHelperFiles,
@@ -124,7 +125,11 @@ val checkSdkApiCompatibility by
         group = "verification"
         description =
             "Blocks breaking changes to the public Java and Python SDK API surface against release and base-branch baselines."
-        dependsOn(checkSdkApiCompatibilitySelfTest, generateSdkApiReport, ":runtime:generatePythonSdkBindings")
+        dependsOn(
+            checkSdkApiCompatibilitySelfTest,
+            generateSdkApiReport,
+            ":runtime:generatePythonSdkBindings",
+        )
         workingDir(rootDir)
         val baseRef = providers.environmentVariable("TURBOISM_SDK_API_BASE_REF").orElse("")
         inputs.property("baseRef", baseRef)
@@ -171,7 +176,8 @@ val checkSdkApiCompatibility by
 
 tasks.register<Exec>("updatePythonSdkApiCurrent") {
     group = "build setup"
-    description = "Refreshes sdk/api-contracts/python-current.json from the generated Python SDK for explicit diff review."
+    description =
+        "Refreshes sdk/api-contracts/python-current.json from the generated Python SDK for explicit diff review."
     dependsOn(":runtime:generatePythonSdkBindings")
     workingDir(rootDir)
     val compatToolPath = sdkApiCompatTool.asFile.absolutePath
@@ -189,4 +195,3 @@ tasks.register<Exec>("updatePythonSdkApiCurrent") {
         )
     }
 }
-
