@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "trackedOwners": [ "dev.turboism.sdk.cubism.model.Glue", "dev.turboism.sdk.cubism.model.Glues", "dev.turboism.sdk.cubism.history.CubismHistory", "dev.turboism.sdk.cubism.transaction.AuthoringTransactionService", "dev.turboism.sdk.cubism.service.query.SelectionQueryService", "dev.turboism.sdk.cubism.command.EditorCommandService", "dev.turboism.sdk.cubism.model.ModelObjectService", "dev.turboism.sdk.cubism.model.Parameters", "dev.turboism.sdk.cubism.model.ParameterDefinitions", "dev.turboism.sdk.cubism.model.ParameterBindingOperations", "dev.turboism.sdk.cubism.model.ParameterBindingBatchOperations", "dev.turboism.sdk.cubism.model.Parameter", "dev.turboism.sdk.cubism.model.ModelTextures", "dev.turboism.sdk.ui.UserFileAccessService", "dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutService", "dev.turboism.sdk.cubism.model.ParameterGroup", "dev.turboism.sdk.cubism.model.ParameterGroups", "dev.turboism.sdk.cubism.model.Drawables" ],
+  "trackedOwners": [ "dev.turboism.sdk.cubism.model.Glue", "dev.turboism.sdk.cubism.model.Glues", "dev.turboism.sdk.cubism.history.CubismHistory", "dev.turboism.sdk.cubism.transaction.AuthoringTransactionService", "dev.turboism.sdk.cubism.service.query.SelectionQueryService", "dev.turboism.sdk.cubism.command.EditorCommandService", "dev.turboism.sdk.cubism.model.ModelObjectService", "dev.turboism.sdk.cubism.model.Parameters", "dev.turboism.sdk.cubism.model.ParameterDefinitions", "dev.turboism.sdk.cubism.model.ParameterBindingOperations", "dev.turboism.sdk.cubism.model.ParameterBindingBatchOperations", "dev.turboism.sdk.cubism.model.Parameter", "dev.turboism.sdk.cubism.model.ModelTextures", "dev.turboism.sdk.ui.UserFileAccessService", "dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutService", "dev.turboism.sdk.cubism.model.ParameterGroup", "dev.turboism.sdk.cubism.model.ParameterGroups", "dev.turboism.sdk.cubism.model.Drawables", "dev.turboism.sdk.cubism.model.AutoYure" ],
   "entries": [ {
     "sdkMethod": "dev.turboism.sdk.cubism.model.ModelTextures#rawImages()Ljava/util/List;",
     "classification": "MCP_READ",
@@ -1751,6 +1751,36 @@
     "undoVerification": "NOT_APPLICABLE",
     "supportedVersions": [ ],
     "reason": "Reads opaque native Editor parameter source GUID for structural CAS and matching ordinary authoring axes. Scoped by model/document/history; no display-ID/Core-index fallback, and folder GUID identity remains unavailable. Older SDK/backends fail closed."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AutoYure#bindings()Ljava/util/List;",
+    "classification": "MCP_READ",
+    "endpoint": "turboism.auto_yure.read",
+    "operation": "list",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Reads native Auto Sway (AutoYure) warp-deformer bindings on Cubism 5.1.00–5.3.05 with a fresh state token."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AutoYure#applyBinding(Ldev/turboism/sdk/cubism/model/AutoYure$BindingSpec;)V",
+    "classification": "MCP_WRITE_STANDALONE_UNDO",
+    "endpoint": "turboism.auto_yure.apply",
+    "operation": "apply_binding",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": false,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Applies or updates one Auto Sway binding via the non-dialog native sway creator with state preconditions and standalone native Undo; not a grouped transaction child."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AutoYure#removeBinding(Ldev/turboism/sdk/cubism/id/DeformerId;Ldev/turboism/sdk/cubism/id/ParameterId;)V",
+    "classification": "MCP_WRITE_STANDALONE_UNDO",
+    "endpoint": "turboism.auto_yure.apply",
+    "operation": "remove_binding",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": false,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Removes one Auto Sway binding with state preconditions and standalone native Undo; not a grouped transaction child."
   } ],
   "temporaryPublicExceptions": [ ]
 }

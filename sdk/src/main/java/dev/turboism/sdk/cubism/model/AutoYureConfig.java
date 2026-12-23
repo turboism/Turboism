@@ -1,6 +1,7 @@
 package dev.turboism.sdk.cubism.model;
 
 import dev.turboism.sdk.CubismEditor;
+import java.util.Objects;
 
 /**
  * Evaluated auto-Yure configuration of one parameter binding on one Warp Deformer.
@@ -25,4 +26,38 @@ public interface AutoYureConfig {
 
     /** Whether the deformation output is flipped. */
     boolean isFlip();
+
+    /**
+     * Immutable configuration specification for one auto-Yure parameter binding.
+     *
+     * @param left left-side deformation configuration
+     * @param right right-side deformation configuration
+     * @param syncLeftRight whether left and right deformations stay in sync
+     * @param rootDirection anchor direction of the auto-Yure root
+     * @param isFlip whether the deformation output is flipped
+     */
+    @CubismEditor(from = "5.1.00")
+    record Spec(
+            YureDeformConfig.Spec left,
+            YureDeformConfig.Spec right,
+            boolean syncLeftRight,
+            YureRootDirection rootDirection,
+            boolean isFlip)
+            implements AutoYureConfig {
+
+        /**
+         * Validates that required left/right configs and root direction are present.
+         *
+         * @param left left-side deformation configuration
+         * @param right right-side deformation configuration
+         * @param syncLeftRight whether left and right deformations stay in sync
+         * @param rootDirection anchor direction of the auto-Yure root
+         * @param isFlip whether the deformation output is flipped
+         */
+        public Spec {
+            Objects.requireNonNull(left, "left");
+            Objects.requireNonNull(right, "right");
+            Objects.requireNonNull(rootDirection, "rootDirection");
+        }
+    }
 }
