@@ -257,6 +257,7 @@ Cubism 5.3 adds new brush shapes and Warp Deformer frame helpers.
 - A child vertex can cross a parent Warp Deformer boundary at a key. Use the Cubism 5.3 auto-expand frame helper in this case.
   The helper expands the parent frame without discarding the parent motion.
 - Verify the expanded frame and child containment after every expansion.
+- In Turboism MCP (Cubism `5.1.00–5.3.05`), use `turboism.art_paths.read` and `turboism.art_paths.write` (`create`, `set_geometry`, `set_brush`, `edit`, `rename`, `set_id`, `delete`) to author ArtPath strokes and bind parameters with `target.type: "art_path"`.
 
 ### 6.4 Offscreen Drawing and Blend Modes
 
