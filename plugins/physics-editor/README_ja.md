@@ -1,13 +1,13 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.physics-editor
-version: 0.68.5
+version: 0.68.6
 kind: feature
 status: preview
 delivery: store-candidate
 category: modeling
 tags: physics, editing, simulation
-turboismApi: "[0.70.0,)"
+turboismApi: "[0.70.19,)"
 requiresCubism: true
 interface: swing
 ---
@@ -28,7 +28,7 @@ GIF の書き出しには **Gifsicle** のローカルインストールが必�
 
 | 項目 | 値 |
 |---|---|
-| バージョン | `0.68.5` |
+| バージョン | `0.68.6` |
 | プラグイン ID | `dev.turboism.plugin.physics-editor` |
 | カテゴリー | `modeling` |
 | タグ | physics, editing, simulation |
@@ -51,7 +51,7 @@ GIF の書き出しには **Gifsicle** のローカルインストールが必�
 
 ## 要件と互換性
 
-- **SDK API 範囲:** `[0.70.0,)`。
+- **SDK API 範囲:** `[0.70.19,)`。
 - **Cubism:** Cubism が必要です。Turboism は現在、正確にレビュー済みの Editor アーティファクト `5.0.00` から `5.3.04`（計20個の正確なバージョン）を受け入れています。このプラグインは、宣言されたサービスと機能が利用可能な場合にのみ、各ホスト向け機能を公開します。
 - **インターフェースモード:** `swing`。
 - **プラグイン依存関係:** 宣言されていません。

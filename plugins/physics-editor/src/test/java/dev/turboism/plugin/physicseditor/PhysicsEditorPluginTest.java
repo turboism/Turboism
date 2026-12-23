@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.turboism.sdk.action.UiActionEvent;
 import dev.turboism.sdk.cubism.physics.PhysicsEditorContribution;
 import dev.turboism.sdk.cubism.physics.PhysicsEditorService;
+import dev.turboism.sdk.cubism.preview.PreviewFocusEvent;
 import dev.turboism.sdk.cubism.preview.PreviewFrame;
 import dev.turboism.sdk.cubism.preview.PreviewFrameService;
 import dev.turboism.sdk.cubism.preview.PreviewFrameSource;
@@ -31,10 +32,12 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -49,6 +52,8 @@ class PhysicsEditorPluginTest {
     private final AtomicBoolean revoked = new AtomicBoolean();
     private final List<PhysicsEditorService.GifCommand> runtimeCommands = new ArrayList<>();
     private final AtomicReference<PreviewFrameSource> focused = new AtomicReference<>();
+    private final List<Consumer<PreviewFocusEvent>> focusListeners = new CopyOnWriteArrayList<>();
+    private final AtomicInteger delayedSchedules = new AtomicInteger();
 
     @Test
     void disablingThePluginCancelsTheRecorderAndReleasesEveryRegistration() throws Exception {
@@ -92,30 +97,34 @@ class PhysicsEditorPluginTest {
     }
 
     @Test
-    void pollingBindsOneControlStripToTheFocusedPreviewAndReleasesItWhenThePreviewGoesAway() throws Exception {
+    void focusEventsBindOneControlStripToTheFocusedPreviewAndReleaseItWhenCleared() throws Exception {
         final PhysicsEditorPlugin plugin = enabled(plugin());
+        assertEquals(0, delayedSchedules.get(), "focus observation must not schedule any polling timer");
         final FakeSource source = new FakeSource("cubism.preview.1");
         focused.set(source);
 
-        plugin.pollPreview();
+        emitFocus(PreviewFocusEvent.focused(source));
 
         assertSame(source, plugin.boundSource());
-        assertEquals(1, source.attachments.get(), "the strip is attached once, not once per poll");
+        assertEquals(1, source.attachments.get(), "the strip is attached once, not repeated on duplicate focus");
         final List<String> actionIds = actionIds(source.content.get());
         assertTrue(actionIds.contains("record"), "the strip carries the record control: " + actionIds);
         assertTrue(actionIds.contains("stop"), "the strip carries the stop control: " + actionIds);
         assertTrue(actionIds.contains("discard"), "the strip carries the discard control: " + actionIds);
         assertTrue(actionIds.contains("fps"), "the strip carries the frame-rate control: " + actionIds);
 
-        plugin.pollPreview();
+        emitFocus(PreviewFocusEvent.focused(source));
         assertEquals(1, source.attachments.get(), "the same preview is not re-attached");
 
         focused.set(null);
-        plugin.pollPreview();
+        emitFocus(PreviewFocusEvent.cleared());
 
         assertNull(plugin.boundSource());
         assertNull(source.content.get(), "the strip is withdrawn with the preview");
         assertTrue(source.closed.get(), "the released source is closed");
+
+        plugin.disable();
+        assertTrue(focusListeners.isEmpty(), "disabling the plugin must close its preview focus subscription");
     }
 
     @Test
@@ -123,7 +132,7 @@ class PhysicsEditorPluginTest {
         final PhysicsEditorPlugin plugin = enabled(plugin());
         final FakeSource source = new FakeSource("cubism.preview.2");
         focused.set(source);
-        plugin.pollPreview();
+        emitFocus(PreviewFocusEvent.focused(source));
 
         source.action.accept("record", Optional.empty());
 
@@ -338,9 +347,29 @@ class PhysicsEditorPluginTest {
                         runtimeCommands.add(command);
                     }
                 },
-                () -> Optional.ofNullable(focused.get())));
+                new PreviewFrameService() {
+                    @Override
+                    public Optional<PreviewFrameSource> focused() {
+                        return Optional.ofNullable(focused.get());
+                    }
+
+                    @Override
+                    public Registration subscribeFocusChanges(final Consumer<PreviewFocusEvent> listener) {
+                        focusListeners.add(listener);
+                        final PreviewFrameSource current = focused.get();
+                        listener.accept(
+                                current == null ? PreviewFocusEvent.cleared() : PreviewFocusEvent.focused(current));
+                        return () -> focusListeners.remove(listener);
+                    }
+                }));
         plugin.enable();
         return plugin;
+    }
+
+    private void emitFocus(final PreviewFocusEvent event) {
+        for (Consumer<PreviewFocusEvent> listener : focusListeners) {
+            listener.accept(event);
+        }
     }
 
     private PhysicsEditorPlugin plugin() {
@@ -356,6 +385,7 @@ class PhysicsEditorPluginTest {
 
             @Override
             public Registration runOnUiThreadLater(final Runnable work, final Duration delay) {
+                delayedSchedules.incrementAndGet();
                 return () -> {};
             }
         };

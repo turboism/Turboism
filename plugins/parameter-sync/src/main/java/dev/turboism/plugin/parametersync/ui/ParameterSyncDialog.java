@@ -2,9 +2,12 @@ package dev.turboism.plugin.parametersync.ui;
 
 import dev.turboism.plugin.parametersync.ParameterSyncPlugin;
 import dev.turboism.plugin.parametersync.domain.SyncRuleSet;
+import dev.turboism.sdk.cubism.event.ParameterValueEvent;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.Parameter;
+import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.i18n.PluginLocalization;
+import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.window.TurboismWindowFactory;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
@@ -28,7 +31,7 @@ import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.JTextField;
 import javax.swing.ListSelectionModel;
-import javax.swing.Timer;
+import javax.swing.SwingUtilities;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import javax.swing.table.AbstractTableModel;
@@ -55,6 +58,7 @@ public class ParameterSyncDialog extends JDialog {
     private final List<ParamRow> filteredRows = new ArrayList<>();
     private final ParamTableModel tableModel;
     private final JTable table;
+    private volatile Registration parameterValueSubscription;
 
     public ParameterSyncDialog(
             final CubismModel model,
@@ -62,6 +66,26 @@ public class ParameterSyncDialog extends JDialog {
             final SyncRuleSet ruleSet,
             final ParameterSyncPlugin plugin,
             final PluginLocalization i18n) {
+        this(model, focusedParamId, ruleSet, plugin, i18n, null);
+    }
+
+    /**
+     * Creates a parameter synchronization settings dialog subscribed to live parameter value events.
+     *
+     * @param model active Cubism model whose parameters are displayed
+     * @param focusedParamId optional parameter ID to pre-select in the table
+     * @param ruleSet synchronization rule set edited by this dialog
+     * @param plugin owning parameter-sync plugin instance
+     * @param i18n localization bundle for dialog labels
+     * @param eventBus optional event bus for live {@link ParameterValueEvent.On} updates
+     */
+    public ParameterSyncDialog(
+            final CubismModel model,
+            final String focusedParamId,
+            final SyncRuleSet ruleSet,
+            final ParameterSyncPlugin plugin,
+            final PluginLocalization i18n,
+            final EventBus eventBus) {
         super((Frame) null, Objects.requireNonNull(i18n, "i18n").text("dialog.sync.title"), false);
         TurboismWindowFactory.style(this);
         setAlwaysOnTop(true);
@@ -161,20 +185,52 @@ public class ParameterSyncDialog extends JDialog {
         setMinimumSize(new Dimension(640, 420));
         setLocationRelativeTo(null);
 
-        // The dialog is non-modal: keep the Current column in step with the editor values.
-        final Timer refreshTimer = new Timer(250, e -> {
-            if (isShowing() && !filteredRows.isEmpty()) {
-                tableModel.fireTableChanged(
-                        new javax.swing.event.TableModelEvent(tableModel, 0, filteredRows.size() - 1, 3));
-            }
-        });
-        refreshTimer.start();
+        // The dialog is non-modal: keep the Current column in step with editor parameter changes
+        // via typed ParameterValueEvent.On notifications instead of timer polling.
+        if (eventBus != null) {
+            parameterValueSubscription =
+                    eventBus.subscribe(ParameterValueEvent.On.class, this::onParameterValueChanged);
+        }
         addWindowListener(new java.awt.event.WindowAdapter() {
             @Override
             public void windowClosed(final java.awt.event.WindowEvent e) {
-                refreshTimer.stop();
+                closeSubscription();
             }
         });
+    }
+
+    @Override
+    public void dispose() {
+        closeSubscription();
+        super.dispose();
+    }
+
+    private void closeSubscription() {
+        final Registration active = parameterValueSubscription;
+        parameterValueSubscription = null;
+        if (active != null) {
+            active.close();
+        }
+    }
+
+    private void onParameterValueChanged(final ParameterValueEvent.On event) {
+        if (event == null || event.parameter() == null) {
+            return;
+        }
+        final String paramId = event.parameter().id().value();
+        final Runnable refresh = () -> {
+            for (int i = 0; i < filteredRows.size(); i++) {
+                if (filteredRows.get(i).id.equals(paramId)) {
+                    tableModel.fireTableCellUpdated(i, 3);
+                    return;
+                }
+            }
+        };
+        if (SwingUtilities.isEventDispatchThread()) {
+            refresh.run();
+        } else {
+            SwingUtilities.invokeLater(refresh);
+        }
     }
 
     private void initRows(final CubismModel model, final String focusedId) {
