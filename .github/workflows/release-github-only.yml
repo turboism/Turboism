@@ -24,7 +24,7 @@ on:
         required: true
         type: string
       framework_publish:
-        description: Framework self-update feed admission; defaults to `admit`, use `none` for GitHub-only
+        description: Framework self-update feed admission (product candidates only; skipped for plugin candidates; defaults to `admit`, use `none` for GitHub-only)
         required: false
         default: admit
         type: choice
@@ -122,12 +122,18 @@ jobs:
           SOURCE_SHA: ${{ steps.source.outputs.source_sha }}
           RUN_ATTEMPT: ${{ steps.source.outputs.run_attempt }}
           CONFIRMATION: ${{ inputs.confirmation }}
+          FRAMEWORK_PUBLISH: ${{ inputs.framework_publish }}
+          FRAMEWORK_REACTIVATE: ${{ inputs.framework_reactivate }}
         run: |
+          set -euo pipefail
+          FLAGS=()
+          if [ "$FRAMEWORK_REACTIVATE" = true ]; then FLAGS+=(--framework-reactivate); fi
           python3 release-tools/scripts/release/promote-github-release.py promote \
             --verify-only \
             --run-id "$RUN_ID" --source-sha "$SOURCE_SHA" --attempt "$RUN_ATTEMPT" \
             --confirmation "$CONFIRMATION" --source-root release-source \
-            --bundle-root build/github-release-fallback/candidate
+            --bundle-root build/github-release-fallback/candidate \
+            --framework-publish "$FRAMEWORK_PUBLISH" "${FLAGS[@]}"
 
       - name: Download and verify the independent plugin publication bundle
         if: startsWith(steps.source.outputs.artifact_name, 'turboism-plugin-candidate-')
@@ -297,7 +303,7 @@ jobs:
 
       # Admit the verified framework package before publishing its GitHub Release.
       - name: Reject a candidate without signed framework documents
-        if: inputs.framework_publish != 'none'
+        if: startsWith(steps.source.outputs.artifact_name, 'turboism-release-candidate-') && inputs.framework_publish != 'none'
         id: framework
         run: |
           set -euo pipefail
@@ -323,7 +329,7 @@ jobs:
           PY
 
       - name: Re-verify the framework package against its shipped activation resources
-        if: inputs.framework_publish != 'none'
+        if: startsWith(steps.source.outputs.artifact_name, 'turboism-release-candidate-') && inputs.framework_publish != 'none'
         env:
           SOURCE_SHA: ${{ steps.source.outputs.source_sha }}
           VERSION: ${{ steps.framework.outputs.version }}
@@ -346,7 +352,7 @@ jobs:
           PY
 
       - name: Stage immutable framework objects and request feed admission
-        if: inputs.framework_publish != 'none'
+        if: startsWith(steps.source.outputs.artifact_name, 'turboism-release-candidate-') && inputs.framework_publish != 'none'
         id: feed
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -386,7 +392,7 @@ jobs:
       # observe, because the release document never carries its incremental descriptor. Withdrawing
       # keeps the feed honest and lets the same candidate be admitted again after a retry.
       - name: Withdraw the feed release when GitHub promotion is refused
-        if: failure() && inputs.framework_publish != 'none' && steps.feed.outputs.admitted_id != ''
+        if: failure() && startsWith(steps.source.outputs.artifact_name, 'turboism-release-candidate-') && inputs.framework_publish != 'none' && steps.feed.outputs.admitted_id != ''
         env:
           ADMITTED_ID: ${{ steps.feed.outputs.admitted_id }}
         run: |
