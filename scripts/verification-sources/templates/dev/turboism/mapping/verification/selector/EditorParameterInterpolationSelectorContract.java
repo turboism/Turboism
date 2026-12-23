@@ -5,6 +5,7 @@ import java.util.Set;
 
 /** Additive parameter interpolation authoring contract across ArtMesh, WarpDeformer, and RotationDeformer. */
 public final class EditorParameterInterpolationSelectorContract {
+    /** Read capability identifier for inspecting parameter interpolation settings. */
     public static final String READ_CAPABILITY_ID = "cubism.editor-model.art-mesh.parameter-interpolation.read";
     public static final String CAPABILITY_ID = "cubism.editor-model.art-mesh.parameter-interpolation.write";
     public static final String ADAPTER_SLICE_ID = EditorObjectReadSelectorContract.ADAPTER_SLICE_ID;
@@ -18,6 +19,7 @@ public final class EditorParameterInterpolationSelectorContract {
      * on all reviewed 5.0.x, 5.1.x, 5.2.x, and 5.3.x generations.</p>
      */
     public static final Set<String> SUPPORTED_CUBISM_VERSIONS = ReviewedVersions.since("5.0.00");
+    /** Minimum selector aliases required to read parameter interpolation settings. */
     public static final Set<String> READ_REQUIRED_ALIASES = Set.of(
         "cubism.editor-model.parameter-controllable.keyform-grid",
         "cubism.editor-model.keyform-grid.find-binding",

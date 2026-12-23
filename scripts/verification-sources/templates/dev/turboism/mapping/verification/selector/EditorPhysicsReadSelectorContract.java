@@ -21,6 +21,7 @@ public final class EditorPhysicsReadSelectorContract {
 
     public static final String CAPABILITY_ID = "cubism.editor-model.physics.read";
 
+    /** Write capability identifier for replacing Editor physics settings documents. */
     public static final String WRITE_CAPABILITY_ID = "cubism.editor-model.physics.write";
 
     public static final Set<String> REQUIRED_ALIASES = Set.of(
@@ -43,6 +44,7 @@ public final class EditorPhysicsReadSelectorContract {
         "cubism.editor-model.id.value"
     );
 
+    /** Selector aliases required to replace Editor physics settings documents. */
     public static final Set<String> WRITE_REQUIRED_ALIASES = Set.of(
         "cubism.editor-model.model-source.physics-settings-source-set",
         "cubism.editor-model.physics-settings-source-set.class",
