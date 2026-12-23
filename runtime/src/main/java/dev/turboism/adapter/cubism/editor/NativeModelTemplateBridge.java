@@ -320,68 +320,119 @@ public final class NativeModelTemplateBridge {
         Objects.requireNonNull(request, "request");
         try {
             final HostContext ctx = hostContext();
-            if (Boolean.TRUE.equals(call(ctx.mode(), IS_EDITING))) {
-                throw new IllegalStateException(BUSY);
-            }
             final ResolvedTemplateFile templateFile =
                     resolveTemplateFile(ctx.api().directories(), request.templateId());
-            ensureModelImageTextureMode(ctx.source());
-            final TemplateSessionHandle session =
-                    openSession(ctx, templateFile.modelFile(), request.targetArtMeshIds());
-            applyExplicitMappings(session, request.artMeshMappings(), request.replaceAutoMappings());
-            final List<ModelTemplateService.ArtMeshMapping> appliedMappings = readMappings(session);
-
-            runApplyEngine(ctx.api(), session.session());
-
-            final Set<String> deformersBefore = new LinkedHashSet<>(ids(list(ctx.source(), ALL_DEFORMERS)));
-            final Set<String> parametersBefore = new LinkedHashSet<>(ids(list(ctx.source(), ALL_PARAMETERS)));
-
-            final Object mergeConfig = NativeModelTemplateResolver.buildMergeConfig(
-                    ctx.api(), request.idMergeMode().name());
-            final List<?> pairedTargetGuids = (List<?>) invoke(ctx.api().pairGetTargets(), session.pairManager());
-            final Method begin = ctx.mode().getClass().getMethod(BEGIN_EDIT, String.class);
-            final Method end = ctx.mode().getClass().getMethod(END_EDIT, boolean.class, type(ctx.loader(), FUNCTION1));
-            final Object undo = invoke(begin, ctx.mode(), UNDO_LABEL);
-            boolean closed = false;
-            try {
-                final Object merged = invoke(
-                        ctx.api().mergeWrapperApply(), session.mergeWrapper(), undo, pairedTargetGuids, mergeConfig);
-                final Object refreshedSource = merged == null ? ctx.source() : merged;
-                invoke(end, ctx.mode(), false, null);
-                closed = true;
-                refreshAfterMerge(ctx, refreshedSource);
-
-                final List<String> deformersAfter = ids(list(refreshedSource, ALL_DEFORMERS));
-                final List<String> parametersAfter = ids(list(refreshedSource, ALL_PARAMETERS));
-                final List<String> addedDeformers = deformersAfter.stream()
-                        .filter(id -> !deformersBefore.contains(id))
-                        .toList();
-                final List<String> addedParameters = parametersAfter.stream()
-                        .filter(id -> !parametersBefore.contains(id))
-                        .toList();
-                return new ModelTemplateService.ApplyResult(
-                        templateFile.canonicalId(),
-                        request.idMergeMode(),
-                        appliedMappings,
-                        addedDeformers,
-                        addedParameters,
-                        deformersAfter.size(),
-                        parametersAfter.size());
-            } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
-                if (!closed) {
-                    try {
-                        call(undo, UNDO);
-                        invoke(end, ctx.mode(), true, null);
-                        refreshAfterMerge(ctx, ctx.source());
-                    } catch (ReflectiveOperationException | RuntimeException | LinkageError recovery) {
-                        failure.addSuppressed(recovery);
-                    }
-                }
-                throw new IllegalStateException(HOST_FAILURE, failure);
-            }
+            return applyResolvedFile(
+                    ctx,
+                    templateFile.canonicalId(),
+                    templateFile.modelFile(),
+                    request.targetArtMeshIds(),
+                    request.artMeshMappings(),
+                    request.replaceAutoMappings(),
+                    request.idMergeMode());
         } catch (ReflectiveOperationException | LinkageError failure) {
             throw new UnsupportedOperationException(UNAVAILABLE, failure);
         }
+    }
+
+    /**
+     * Applies a user-chosen {@code .cmo3} template file directly to the active modeling document
+     * inside one standalone Undo group without opening dialogs or replacing the active document.
+     *
+     * @param templateModelFile the {@code .cmo3} template file to merge into the active modeling document
+     * @return the template application result summarizing merged items and mapping counts
+     */
+    public static ModelTemplateService.ApplyResult applyFile(final File templateModelFile) {
+        requireUi();
+        Objects.requireNonNull(templateModelFile, "templateModelFile");
+        if (!templateModelFile.isFile()) {
+            throw new IllegalArgumentException(TEMPLATE_NOT_FOUND);
+        }
+        try {
+            final HostContext ctx = hostContext();
+            return applyResolvedFile(
+                    ctx,
+                    templateModelFile.getName(),
+                    templateModelFile,
+                    List.of(),
+                    List.of(),
+                    false,
+                    ModelTemplateService.IdMergeMode.OVERWRITE);
+        } catch (ReflectiveOperationException | LinkageError failure) {
+            throw new UnsupportedOperationException(UNAVAILABLE, failure);
+        }
+    }
+
+    private static ModelTemplateService.ApplyResult applyResolvedFile(
+            final HostContext ctx,
+            final String canonicalId,
+            final File modelFile,
+            final List<String> targetArtMeshIds,
+            final List<ModelTemplateService.ArtMeshMapping> artMeshMappings,
+            final boolean replaceAutoMappings,
+            final ModelTemplateService.IdMergeMode idMergeMode)
+            throws ReflectiveOperationException {
+        if (Boolean.TRUE.equals(call(ctx.mode(), IS_EDITING))) {
+            throw new IllegalStateException(BUSY);
+        }
+        ensureModelImageTextureMode(ctx.source());
+        final TemplateSessionHandle session = openSession(ctx, modelFile, targetArtMeshIds);
+        applyExplicitMappings(session, artMeshMappings, replaceAutoMappings);
+        final List<ModelTemplateService.ArtMeshMapping> appliedMappings = readMappings(session);
+
+        runApplyEngine(ctx.api(), session.session());
+
+        final Set<String> deformersBefore = new LinkedHashSet<>(ids(list(ctx.source(), ALL_DEFORMERS)));
+        final Set<String> parametersBefore = new LinkedHashSet<>(ids(list(ctx.source(), ALL_PARAMETERS)));
+
+        final Object mergeConfig = NativeModelTemplateResolver.buildMergeConfig(ctx.api(), idMergeMode.name());
+        final List<?> pairedTargetGuids = (List<?>) invoke(ctx.api().pairGetTargets(), session.pairManager());
+        final Method begin = ctx.mode().getClass().getMethod(BEGIN_EDIT, String.class);
+        final Method end = ctx.mode().getClass().getMethod(END_EDIT, boolean.class, type(ctx.loader(), FUNCTION1));
+        final Object undo = invoke(begin, ctx.mode(), UNDO_LABEL);
+        boolean closed = false;
+        try {
+            final Object merged =
+                    invoke(ctx.api().mergeWrapperApply(), session.mergeWrapper(), undo, pairedTargetGuids, mergeConfig);
+            final Object refreshedSource = merged == null ? ctx.source() : merged;
+            invoke(end, ctx.mode(), false, null);
+            closed = true;
+            refreshAfterMerge(ctx, refreshedSource);
+            markDocumentDirty(ctx.document());
+
+            final List<String> deformersAfter = ids(list(refreshedSource, ALL_DEFORMERS));
+            final List<String> parametersAfter = ids(list(refreshedSource, ALL_PARAMETERS));
+            final List<String> addedDeformers = deformersAfter.stream()
+                    .filter(id -> !deformersBefore.contains(id))
+                    .toList();
+            final List<String> addedParameters = parametersAfter.stream()
+                    .filter(id -> !parametersBefore.contains(id))
+                    .toList();
+            return new ModelTemplateService.ApplyResult(
+                    canonicalId,
+                    idMergeMode,
+                    appliedMappings,
+                    addedDeformers,
+                    addedParameters,
+                    deformersAfter.size(),
+                    parametersAfter.size());
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
+            if (!closed) {
+                try {
+                    call(undo, UNDO);
+                    invoke(end, ctx.mode(), true, null);
+                    refreshAfterMerge(ctx, ctx.source());
+                } catch (ReflectiveOperationException | RuntimeException | LinkageError recovery) {
+                    failure.addSuppressed(recovery);
+                }
+            }
+            throw new IllegalStateException(HOST_FAILURE, failure);
+        }
+    }
+
+    private static void markDocumentDirty(final Object document) throws ReflectiveOperationException {
+        invokeIfPresent(document, "markDirty", new Class<?>[0]);
+        invokeIfPresent(document, "setDirty", new Class<?>[] {boolean.class}, true);
     }
 
     /** Scans local and official template roots into detached metadata entries. */

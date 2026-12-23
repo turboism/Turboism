@@ -236,6 +236,10 @@ TASK_PLUGIN_ALIASES = {
     "scene-palette-enhancer": "scene-palette-enhancer",
     "parameter-lock": "parameter-lock",
     "modeling-guide": "modeling-guide",
+    "paste-in-place": "paste-in-place",
+    "mirror-relation": "mirror-relation",
+    "physics-editor": "physics-editor",
+    "parameter-sync": "parameter-sync",
 }
 
 # Campaign task base names -> capability group key for the developer matrix

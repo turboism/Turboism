@@ -26,6 +26,11 @@ import dev.turboism.sdk.cubism.model.Glues;
 import dev.turboism.sdk.cubism.model.Parameter;
 import dev.turboism.sdk.cubism.model.Parameters;
 import dev.turboism.sdk.cubism.model.Parts;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionReceipt;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionResult;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionService;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionWork;
 import dev.turboism.sdk.diagnostics.DiagnosticReport;
 import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.i18n.PluginLocalization;
@@ -111,6 +116,64 @@ class ParameterSyncPluginTest {
     void disableUnregistersAll() {
         plugin.disable();
         assertTrue(context.actionRegistry.actions.isEmpty());
+    }
+
+    @Test
+    void flushPendingSyncGroupsWritesInSingleAuthoringTransaction() {
+        final SyncRuleSet ruleSet = plugin.getRuleSet("model-guid-1");
+        ruleSet.setSynchronized("ParamA", true);
+        ruleSet.setSynchronized("ParamB", true);
+        ruleSet.setSynchronized("ParamC", true);
+        context.transactionLabels.clear();
+
+        paramA.setValue(0.5f);
+        plugin.onParameterValueChanged(paramA, 0.0f, 0.5f);
+
+        assertEquals(0.5f, paramB.getValue(), 0.001f);
+        assertEquals(0.0f, paramC.getValue(), 0.001f);
+        assertEquals(1, context.transactionLabels.size(), "all synced writes must share one authoring transaction");
+        assertEquals("Turboism: Parameter Sync", context.transactionLabels.get(0));
+    }
+
+    @Test
+    void flushPendingSyncFallsBackWhenAuthoringTransactionsAreUnavailable() {
+        context.transactionService = AuthoringTransactionService.unavailable();
+        final SyncRuleSet ruleSet = plugin.getRuleSet("model-guid-1");
+        ruleSet.setSynchronized("ParamA", true);
+        ruleSet.setSynchronized("ParamB", true);
+
+        paramA.setValue(0.75f);
+        plugin.onParameterValueChanged(paramA, 0.0f, 0.75f);
+
+        assertEquals(
+                0.75f,
+                paramB.getValue(),
+                0.001f,
+                "sync should fall back to direct writes when authoring transactions are unavailable");
+    }
+
+    @Test
+    void flushPendingSyncFailsClosedWhenAuthoringTransactionIsRejected() {
+        context.transactionService = new AuthoringTransactionService() {
+            @Override
+            public <T> AuthoringTransactionResult<T> execute(
+                    final AuthoringTransactionOptions options, final AuthoringTransactionWork<T> work) {
+                return AuthoringTransactionResult.rejectedStale(Optional.empty(), "test-stale");
+            }
+        };
+        final SyncRuleSet ruleSet = plugin.getRuleSet("model-guid-1");
+        ruleSet.setSynchronized("ParamA", true);
+        ruleSet.setSynchronized("ParamB", true);
+
+        paramA.setValue(0.75f);
+        plugin.onParameterValueChanged(paramA, 0.0f, 0.75f);
+
+        assertEquals(
+                0.0f,
+                paramB.getValue(),
+                0.001f,
+                "sync must fail closed without writing parameters when a transaction is rejected");
+        assertFalse(plugin.engine().suppressionGuard().shouldSuppress("ParamB", 0.75f));
     }
 
     @Test
@@ -537,8 +600,35 @@ class ParameterSyncPluginTest {
                         }
                     };
                 }
+
+                @Override
+                public AuthoringTransactionService authoringTransactions() {
+                    return transactionService;
+                }
             };
         }
+
+        final List<String> transactionLabels = new ArrayList<>();
+        AuthoringTransactionService transactionService = new AuthoringTransactionService() {
+            @Override
+            public <T> AuthoringTransactionResult<T> execute(
+                    final AuthoringTransactionOptions options, final AuthoringTransactionWork<T> work) {
+                transactionLabels.add(options.label());
+                try {
+                    final T value = work.run();
+                    return AuthoringTransactionResult.committed(
+                            value,
+                            new AuthoringTransactionReceipt(
+                                    "tx-" + transactionLabels.size(),
+                                    options.label(),
+                                    dev.turboism.sdk.cubism.history.HistorySnapshot.unavailable(),
+                                    dev.turboism.sdk.cubism.history.HistorySnapshot.unavailable(),
+                                    Optional.of("hist-" + transactionLabels.size())));
+                } catch (Exception failure) {
+                    throw new RuntimeException(failure);
+                }
+            }
+        };
 
         @Override
         public PluginServiceDirectory services() {

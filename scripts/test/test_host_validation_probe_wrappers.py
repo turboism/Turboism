@@ -24,7 +24,11 @@ CONTRACT = {
     "animation-timeline": ("state/animation-timeline-validation-result.properties", "terminal"),
     "atlas-polygon": ("state/atlas-polygon-validation-result.properties", "status"),
     "clipmask-viewer": ("state/clipmask-viewer-validation-result.properties", "status"),
+    "mirror-relation": ("state/dev.turboism.validation.mirror-relation/result.properties", "status"),
     "parameter-batch-transfer": ("state/parameter-batch-transfer-validation-result.properties", "status"),
+    "parameter-sync": ("state/dev.turboism.validation.parameter-sync/result.properties", "status"),
+    "paste-in-place": ("state/dev.turboism.validation.paste-in-place/result.properties", "status"),
+    "physics-editor": ("state/dev.turboism.validation.physics-editor/result.properties", "status"),
 }
 LEGACY_CONTRACT = {
     "acp": "state/acp-host-validation.properties",
@@ -65,7 +69,15 @@ class WrapperArgvTest(unittest.TestCase):
         for path in (build / "preview/wrap/turboism-agent.jar",
                      build / "worktree/wrap/atlas-dalsoo-polygon/libs/atlas-dalsoo-polygon-1.jar",
                      build / "atlas-polygon-validation-exerciser.jar",
-                     build / "fps-host-validation-exerciser.jar"):
+                     build / "fps-host-validation-exerciser.jar",
+                     build / "worktree/wrap/paste-in-place/libs/paste-in-place-1.jar",
+                     build / "paste-in-place-host-validation-probe.jar",
+                     build / "worktree/wrap/mirror-relation/libs/mirror-relation-1.jar",
+                     build / "mirror-relation-host-validation-probe.jar",
+                     build / "worktree/wrap/physics-editor/libs/physics-editor-1.jar",
+                     build / "physics-editor-host-validation-probe.jar",
+                     build / "worktree/wrap/parameter-sync/libs/parameter-sync-1.jar",
+                     build / "parameter-sync-host-validation-probe.jar"):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(b"stub")
 
