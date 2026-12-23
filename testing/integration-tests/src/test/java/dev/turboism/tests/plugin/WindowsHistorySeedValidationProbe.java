@@ -68,6 +68,7 @@ public final class WindowsHistorySeedValidationProbe implements CubismPlugin {
             "relation-redo",
             "relation-mcp-write");
 
+    static final String EXIT_PROPERTY = "turboism.validation.exitOnComplete";
     private PluginContext context;
     private Thread worker;
 
@@ -91,6 +92,7 @@ public final class WindowsHistorySeedValidationProbe implements CubismPlugin {
 
     private void run() {
         final Path artifact = context.paths().dataDir().resolve("history-seed.jsonl");
+        boolean terminalPublished = false;
         try {
             Files.createDirectories(artifact.getParent());
             if (Files.exists(artifact)) throw new IllegalStateException("History seed evidence already exists");
@@ -230,8 +232,15 @@ public final class WindowsHistorySeedValidationProbe implements CubismPlugin {
             }
             validateRelationCapturedSemantic(evidence);
             validateArtMeshCapturedSemantic(evidence);
-            evidence.summary();
+            final boolean summaryPassed = evidence.summary();
+            terminalPublished = true;
+            context.logger()
+                    .info("HISTORY_SEED_VALIDATION_RESULT status="
+                            + (summaryPassed ? "PASS" : "FAIL")
+                            + " artifact="
+                            + artifact);
         } catch (Exception exception) {
+            context.logger().error("History seed validation failed", exception);
             try {
                 append(
                         artifact,
@@ -240,9 +249,28 @@ public final class WindowsHistorySeedValidationProbe implements CubismPlugin {
                                 + "\",\"message\":\"" + json(exception.getMessage()) + "\"}\n"
                                 + "{\"type\":\"summary\",\"status\":\"FAIL\"}\n",
                         true);
-            } catch (Exception ignored) {
-                context.logger().error("History seed evidence could not be written", exception);
+                terminalPublished = true;
+            } catch (Exception writeFailure) {
+                context.logger().error("History seed evidence could not be written", writeFailure);
             }
+            context.logger().info("HISTORY_SEED_VALIDATION_RESULT status=FAIL artifact=" + artifact);
+        } finally {
+            if (Boolean.getBoolean(EXIT_PROPERTY)) requestHostClose(terminalPublished);
+        }
+    }
+
+    private void requestHostClose(final boolean terminalPublished) {
+        try {
+            final var close = WindowsHistoryNativeUiHostClose.closeIfEligible(
+                    Boolean.getBoolean(EXIT_PROPERTY),
+                    worker == Thread.currentThread() && !Thread.currentThread().isInterrupted(),
+                    terminalPublished,
+                    System.getProperty(WindowsHistoryNativeUiHostClose.RUN_ID_PROPERTY),
+                    System.getProperty(WindowsHistoryNativeUiHostClose.HOST_VERSION_PROPERTY));
+            context.logger()
+                    .info("History seed validation host close status=" + close.status() + " reason=" + close.reason());
+        } catch (Exception failure) {
+            context.logger().error("Automated history seed validation host close failed", failure);
         }
     }
 
@@ -1624,7 +1652,7 @@ public final class WindowsHistorySeedValidationProbe implements CubismPlugin {
             });
         }
 
-        void summary() throws Exception {
+        boolean summary() throws Exception {
             final List<String> missing = REQUIRED_PAIRED_PHASES.stream()
                     .filter(phase -> !pairedSamples.containsKey(phase))
                     .toList();
@@ -1638,6 +1666,7 @@ public final class WindowsHistorySeedValidationProbe implements CubismPlugin {
                             ? "{\"type\":\"summary\",\"status\":\"PASS\"}\n"
                             : "{\"type\":\"summary\",\"status\":\"FAIL\"}\n",
                     true);
+            return passed;
         }
     }
 }
