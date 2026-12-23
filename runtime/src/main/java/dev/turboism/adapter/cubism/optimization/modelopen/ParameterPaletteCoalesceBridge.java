@@ -164,6 +164,10 @@ public final class ParameterPaletteCoalesceBridge {
         return deadline != 0L && (deadline - System.nanoTime()) > 0L;
     }
 
+    static int activeLoadDepthForTest() {
+        return ACTIVE_LOAD_DEPTH.get();
+    }
+
     static void resetForTest(final Consumer<Boolean> executor) {
         synchronized (LOCK) {
             if (scheduledFlush != null) {

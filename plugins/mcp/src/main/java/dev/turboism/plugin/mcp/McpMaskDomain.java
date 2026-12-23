@@ -9,6 +9,8 @@ import dev.turboism.sdk.cubism.clipmask.PsdClipMaskDocumentSnapshot;
 import dev.turboism.sdk.cubism.clipmask.PsdClipMaskDocumentSnapshot.PsdLayerSnapshot;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.model.Drawable;
+import dev.turboism.sdk.cubism.model.Part;
+import dev.turboism.sdk.cubism.model.PartId;
 import dev.turboism.sdk.cubism.transaction.*;
 import java.util.*;
 import java.util.function.LongSupplier;
@@ -22,6 +24,9 @@ final class McpMaskDomain {
             RESULT = "turboism.authoring.masks.result";
     static final int MAX_OBJECTS = 64, MAX_TARGETS = 64, MAX_OPERATIONS = 256;
     static final int MAX_EXPANDED_OBJECTS = 256;
+    static final String KIND = "kind";
+    static final String KIND_ART_MESH = "art_mesh";
+    static final String KIND_PART = "part";
     static final String INCLUDE_DEPENDENCIES = "includeDependencies";
     private static final String DEPENDENCY_LIMIT = "Mask dependencies exceed " + MAX_EXPANDED_OBJECTS
             + " objects. Read with includeDependencies:false and request maskIds in separate batches.";
@@ -94,13 +99,14 @@ final class McpMaskDomain {
                         McpVersionSupport.exact(
                                 "cubism.editor-model.objects.write",
                                 versions,
-                                List.of(McpVersionSupport.OperationSupport.available(
-                                        "clip_mask_batch",
-                                        McpOperationEffect.TRANSACTION_CONTROL,
-                                        false,
-                                        McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
-                                        versions,
-                                        "Batched ArtMesh clip-mask replacement or clearing in one Undo transaction."))),
+                                List.of(
+                                        McpVersionSupport.OperationSupport.available(
+                                                "clip_mask_batch",
+                                                McpOperationEffect.TRANSACTION_CONTROL,
+                                                false,
+                                                McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
+                                                versions,
+                                                "Batched ArtMesh or Part clip-mask replacement or clearing in one Undo transaction."))),
                         execution,
                         this::write),
                 McpRegisteredTool.typed(
@@ -127,10 +133,11 @@ final class McpMaskDomain {
         try {
             var initial = context.get();
             requireOptionalScope(args, initial);
-            var objects = capture(
-                    initial,
-                    ids(args.get("objectIds"), MAX_OBJECTS, false),
-                    !Boolean.FALSE.equals(args.get(INCLUDE_DEPENDENCIES)));
+            final String kind = parseKind(args.get(KIND), KIND_ART_MESH);
+            final List<String> requestedIds = ids(args.get("objectIds"), MAX_OBJECTS, false);
+            var objects = KIND_PART.equals(kind)
+                    ? captureParts(initial, requestedIds)
+                    : capture(initial, requestedIds, !Boolean.FALSE.equals(args.get(INCLUDE_DEPENDENCIES)));
             return envelope(Map.of(
                     "ok",
                     true,
@@ -405,6 +412,7 @@ final class McpMaskDomain {
         try {
             final var initial = context.get();
             requireOptionalScope(args, initial);
+            final String defaultKind = parseKind(args.get(KIND), KIND_ART_MESH);
             final var edits = list(args.get("replacements"), MAX_TARGETS, false);
             final var model = initial.model();
             final var allDrawables = model.drawables().all();
@@ -418,25 +426,37 @@ final class McpMaskDomain {
             final var nextGraph = new HashMap<>(currentGraph);
             final var nonEmptyBatch = new ArrayList<ClipMaskReplacement>();
             final var clears = new ArrayList<Map.Entry<Drawable, Boolean>>();
-            final var seenTargets = new HashSet<String>();
+            final var partEdits = new ArrayList<PartMaskEdit>();
+            final var seenKeys = new HashSet<String>();
+            final var seenMeshTargets = new HashSet<String>();
             for (Object raw : edits) {
                 if (!(raw instanceof Map<?, ?> edit))
                     throw new IllegalArgumentException("replacement must be an object");
+                final String targetKind = parseKind(edit.get(KIND), defaultKind);
                 final String objectId = McpDomainSupport.text(edit.get("objectId"), 4096);
-                if (!seenTargets.add(objectId)) {
+                if (!seenKeys.add(targetKind + ":" + objectId)) {
                     throw new IllegalArgumentException("Duplicate mask replacement target: " + objectId);
                 }
-                final Drawable target = drawableById.get(objectId);
-                if (target == null) throw new NoSuchElementException("Unknown ArtMesh: " + objectId);
                 final List<String> maskIds = ids(edit.get("maskIds"), MAX_OBJECTS, true);
-                if (maskIds.contains(objectId)) {
-                    throw new IllegalArgumentException("ArtMesh cannot clip to itself: " + objectId);
-                }
                 for (String maskId : maskIds) {
                     if (!drawableById.containsKey(maskId)) {
                         throw new NoSuchElementException("Unknown mask ArtMesh: " + maskId);
                     }
                 }
+                if (KIND_PART.equals(targetKind)) {
+                    final Part target = model.parts().find(new PartId(objectId));
+                    final Boolean inverted =
+                            edit.containsKey("inverted") ? Boolean.TRUE.equals(edit.get("inverted")) : null;
+                    partEdits.add(new PartMaskEdit(
+                            target, maskIds.stream().map(ArtMeshId::new).toList(), inverted));
+                    continue;
+                }
+                final Drawable target = drawableById.get(objectId);
+                if (target == null) throw new NoSuchElementException("Unknown ArtMesh: " + objectId);
+                if (maskIds.contains(objectId)) {
+                    throw new IllegalArgumentException("ArtMesh cannot clip to itself: " + objectId);
+                }
+                seenMeshTargets.add(objectId);
                 final boolean inverted = edit.containsKey("inverted")
                         ? Boolean.TRUE.equals(edit.get("inverted"))
                         : target.invertedMask();
@@ -452,7 +472,7 @@ final class McpMaskDomain {
                             inverted));
                 }
             }
-            for (String targetId : seenTargets) {
+            for (String targetId : seenMeshTargets) {
                 for (String maskId : nextGraph.getOrDefault(targetId, List.of())) {
                     if (!currentGraph.getOrDefault(targetId, List.of()).contains(maskId)
                             && reaches(maskId, targetId, nextGraph, new HashSet<>())) {
@@ -460,16 +480,28 @@ final class McpMaskDomain {
                     }
                 }
             }
+            final RuntimeException[] innerFailure = new RuntimeException[1];
             final var tx = cubism.authoringTransactions()
-                    .execute(AuthoringTransactionOptions.of("MCP ArtMesh masks"), () -> {
-                        if (!nonEmptyBatch.isEmpty()) {
-                            model.replaceArtMeshClipMasks(nonEmptyBatch);
+                    .execute(AuthoringTransactionOptions.of("MCP clipping masks"), () -> {
+                        try {
+                            if (!nonEmptyBatch.isEmpty()) {
+                                model.replaceArtMeshClipMasks(nonEmptyBatch);
+                            }
+                            for (Map.Entry<Drawable, Boolean> clear : clears) {
+                                clear.getKey().setClippingMaskIds(List.of());
+                                clear.getKey().setInvertedMask(clear.getValue());
+                            }
+                            for (PartMaskEdit partEdit : partEdits) {
+                                partEdit.part().setMaskIds(partEdit.maskIds());
+                                if (partEdit.inverted() != null) {
+                                    partEdit.part().setInvertClippingMask(partEdit.inverted());
+                                }
+                            }
+                            return Boolean.TRUE;
+                        } catch (RuntimeException ex) {
+                            innerFailure[0] = ex;
+                            throw ex;
                         }
-                        for (Map.Entry<Drawable, Boolean> clear : clears) {
-                            clear.getKey().setClippingMaskIds(List.of());
-                            clear.getKey().setInvertedMask(clear.getValue());
-                        }
-                        return Boolean.TRUE;
                     });
             final var out = new LinkedHashMap<String, Object>();
             out.put("ok", tx.successful());
@@ -478,7 +510,10 @@ final class McpMaskDomain {
             out.put("state", context.get().binding());
             if (!tx.successful()) {
                 out.put("error", tx.outcome().name());
-                out.put("message", "Mask write did not commit: " + tx.outcome().name());
+                final String detail = innerFailure[0] != null
+                        ? innerFailure[0].getClass().getSimpleName() + ": " + innerFailure[0].getMessage()
+                        : tx.outcome().name();
+                out.put("message", "Mask write did not commit (" + tx.outcome().name() + "): " + detail);
             }
             return envelope(out);
         } catch (RuntimeException failure) {
@@ -501,6 +536,42 @@ final class McpMaskDomain {
             throw new McpDomainSupport.Stale();
         }
     }
+
+    private List<Mask> captureParts(final McpStoredAuthoringDomain.Context current, final List<String> ids) {
+        final var objects = new ArrayList<Mask>(ids.size());
+        for (String id : ids) {
+            final Part part = current.model().parts().find(new PartId(id));
+            final var masks = part.maskIds().stream()
+                    .map(v -> McpDomainSupport.text(v.value(), 4096))
+                    .toList();
+            if (masks.size() > MAX_EXPANDED_OBJECTS) throw new McpDomainSupport.Budget(SOURCE_LIMIT);
+            if (new HashSet<>(masks).size() != masks.size()) {
+                throw new IllegalArgumentException("Duplicate mask sources for " + id);
+            }
+            String parentPartId = null;
+            try {
+                parentPartId = part.parentId()
+                        .map(v -> McpDomainSupport.text(v.value(), 4096))
+                        .orElse(null);
+            } catch (RuntimeException ignored) {
+                parentPartId = null;
+            }
+            objects.add(new Mask(id, id, parentPartId, null, masks, part.invertClippingMask()));
+        }
+        if (!current.binding().equals(context.get().binding())) throw new McpDomainSupport.Stale();
+        return List.copyOf(objects);
+    }
+
+    private static String parseKind(final Object raw, final String fallback) {
+        if (raw == null) return fallback;
+        final String kind = McpDomainSupport.text(raw, 32);
+        if (!KIND_ART_MESH.equals(kind) && !KIND_PART.equals(kind)) {
+            throw new IllegalArgumentException("Unsupported mask target kind: " + kind);
+        }
+        return kind;
+    }
+
+    private record PartMaskEdit(Part part, List<ArtMeshId> maskIds, Boolean inverted) {}
 
     private List<Mask> capture(McpStoredAuthoringDomain.Context current, List<String> ids, boolean closure) {
         var scope = new LinkedHashSet<>(ids);

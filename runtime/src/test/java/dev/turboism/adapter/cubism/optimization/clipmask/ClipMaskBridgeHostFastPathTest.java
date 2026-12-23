@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.function.BiPredicate;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import javax.tools.ToolProvider;
@@ -295,6 +296,75 @@ final class ClipMaskBridgeHostFastPathTest {
                 "invalid viewport must fall back to a full clear");
     }
 
+    @Test
+    void abortPendingAndFailedClearRestoreScissorStateAndEvictDirtyRect() throws Exception {
+        final Object renderSystem = call("renderSystem");
+        final Object rendererA = call("renderer", 0);
+
+        // Frame 1: establish dirty-rect tracking for the pooled attachment.
+        pass(renderSystem, rendererA);
+        frame().run();
+        assertEquals(1L, scissor.snapshot().get("trackedTextures"));
+
+        // Case 1: prior scissor disabled; clear throws -> restore.accept(Boolean.FALSE).
+        assertFalse(entry().test(renderSystem, rendererA));
+        call("bindLease", renderSystem);
+        final Consumer<Boolean> restoreAfterThrow = clear().apply(call("context"));
+        assertNotNull(restoreAfterThrow);
+        assertTrue(booleanField("scissorEnabled"), "scissored clear enables GL_SCISSOR_TEST before glClear");
+        final long clearPassesBeforeThrow = scissor.snapshot().get("clearPasses");
+        restoreAfterThrow.accept(Boolean.FALSE);
+
+        assertFalse(booleanField("scissorEnabled"), "failed clear must restore prior disabled GL_SCISSOR_TEST");
+        assertEquals(0L, scissor.snapshot().get("trackedTextures"), "failed clear must evict dirty tracking");
+        assertEquals(clearPassesBeforeThrow, scissor.snapshot().get("clearPasses"), "failed clear is not counted");
+        exit().accept(renderSystem, rendererA);
+        frame().run();
+
+        // Next pass must perform a full clear because dirty tracking was evicted.
+        final long fullClearsBeforeRecovery = scissor.snapshot().get("fullClearPasses");
+        final long scissorPassesBeforeRecovery = scissor.snapshot().get("scissorPasses");
+        pass(renderSystem, rendererA);
+        assertEquals(fullClearsBeforeRecovery + 1L, scissor.snapshot().get("fullClearPasses"));
+        assertEquals(scissorPassesBeforeRecovery, scissor.snapshot().get("scissorPasses"));
+        frame().run();
+
+        // Case 2: prior host scissor enabled with a custom box; pass aborts via endedPass() without afterClear.
+        call("hostScissor", 10, 20, 640, 480, true);
+        assertFalse(entry().test(renderSystem, rendererA));
+        call("bindLease", renderSystem);
+        final Consumer<Boolean> abandonedRestore = clear().apply(call("context"));
+        assertNotNull(abandonedRestore);
+        // Abandon the pass without invoking abandonedRestore; exit() triggers endedPass() -> abortPending().
+        exit().accept(renderSystem, rendererA);
+
+        assertTrue(booleanField("scissorEnabled"), "abortPending must restore enabled GL_SCISSOR_TEST");
+        assertEquals(10, field("currentScissorX"), "abortPending must restore previous scissor X");
+        assertEquals(20, field("currentScissorY"), "abortPending must restore previous scissor Y");
+        assertEquals(640, field("currentScissorWidth"), "abortPending must restore previous scissor width");
+        assertEquals(480, field("currentScissorHeight"), "abortPending must restore previous scissor height");
+        assertEquals(0L, scissor.snapshot().get("trackedTextures"), "abortPending must evict dirty tracking");
+        frame().run();
+
+        // Case 3: null status also aborts and restores scissor state.
+        pass(renderSystem, rendererA);
+        frame().run();
+        call("hostScissor", 15, 25, 300, 200, true);
+        assertFalse(entry().test(renderSystem, rendererA));
+        call("bindLease", renderSystem);
+        final Consumer<Boolean> nullStatusRestore = clear().apply(call("context"));
+        assertNotNull(nullStatusRestore);
+        nullStatusRestore.accept(null);
+
+        assertTrue(booleanField("scissorEnabled"));
+        assertEquals(15, field("currentScissorX"));
+        assertEquals(25, field("currentScissorY"));
+        assertEquals(300, field("currentScissorWidth"));
+        assertEquals(200, field("currentScissorHeight"));
+        assertEquals(0L, scissor.snapshot().get("trackedTextures"));
+        exit().accept(renderSystem, rendererA);
+    }
+
     /** Runs one full mask pass the way the host does: entry, bracket, clear, restore, exit. */
     private void pass(final Object renderSystem, final Object renderer) throws Exception {
         assertFalse(entry().test(renderSystem, renderer));
@@ -305,10 +375,10 @@ final class ClipMaskBridgeHostFastPathTest {
     /** Runs the woven clear bracket the way the host calls it: setup, clear, restore. */
     private void runClear(final Object renderSystem) throws Exception {
         call("bindLease", renderSystem);
-        final Runnable restore = clear().apply(call("context"));
+        final Consumer<Boolean> restore = clear().apply(call("context"));
         assertNotNull(restore, "the scissored clear must hand back its restore action");
         call("glClear", GL_COLOR_BUFFER_BIT);
-        restore.run();
+        restore.accept(Boolean.TRUE);
     }
 
     @SuppressWarnings("unchecked")
@@ -331,8 +401,8 @@ final class ClipMaskBridgeHostFastPathTest {
     }
 
     @SuppressWarnings("unchecked")
-    private Function<Object, Runnable> clear() {
-        return (Function<Object, Runnable>) System.getProperties().get(ClipMaskScissorBridge.CLEAR_PROPERTY);
+    private Function<Object, Consumer<Boolean>> clear() {
+        return (Function<Object, Consumer<Boolean>>) System.getProperties().get(ClipMaskScissorBridge.CLEAR_PROPERTY);
     }
 
     private int[] scissorRect() throws Exception {
@@ -356,6 +426,10 @@ final class ClipMaskBridgeHostFastPathTest {
 
     private int field(final String name) throws Exception {
         return host.getClass().getField(name).getInt(host);
+    }
+
+    private boolean booleanField(final String name) throws Exception {
+        return host.getClass().getField(name).getBoolean(host);
     }
 
     private URLClassLoader host(final boolean renderUnit) throws Exception {
