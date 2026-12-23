@@ -49,6 +49,7 @@ final class McpPromptCatalog {
     private static final String PLUGIN_DOCS_QUICK_START = "https://turboism.dev/docs/en/build-a-plugin/quick-start";
     private static final String PLUGIN_DOCS_SDK_API = "https://turboism.dev/docs/en/reference/sdk-api";
     private static final String PLUGIN_TEMPLATE = "https://github.com/turboism/turboism-plugin-template";
+    private static final String PYTHON_PLUGIN_TEMPLATE = "https://github.com/turboism/turboism-python-plugin-template";
     private static final String PLUGIN_SDK_SOURCE = "https://github.com/turboism/Turboism/tree/main/sdk";
     private static final String PLUGIN_SUBMIT_URL = "https://turboism.dev/plugins/submit";
 
@@ -175,7 +176,8 @@ final class McpPromptCatalog {
                                         + PLUGIN_DOCS_QUICK_START
                                         + ". Compile only against the public SDK at " + PLUGIN_DOCS_SDK_API + " and "
                                         + PLUGIN_SDK_SOURCE + ". "
-                                        + "For Python plugin and script work, use Python 3.10+ and turboism-sdk. Follow plugin.json schema 2 for plugins and script.json schema 2 for scripts. "
+                                        + "For Python plugin work, start from " + PYTHON_PLUGIN_TEMPLATE
+                                        + " and use Python 3.10+ with turboism-sdk. Follow plugin.json schema 2 for plugins and script.json schema 2 for scripts. "
                                         + "Verify manifest, permissions, lifecycle hooks, thread rules, version ranges and cleanup. "
                                         + "Do not depend on runtime internals or bundle SDK JARs. "
                                         + "Package Java plugins as JARs and Python plugins as ZIPs with plugin.json at the root or in one top-level folder. "

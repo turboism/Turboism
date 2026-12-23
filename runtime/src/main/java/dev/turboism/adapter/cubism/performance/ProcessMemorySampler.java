@@ -66,6 +66,18 @@ public final class ProcessMemorySampler {
     }
 
     /**
+     * Captures a point-in-time memory reading without blocking on OS subprocesses or filesystem I/O.
+     *
+     * <p>Reads fresh in-process JVM heap and non-heap usage and reuses the latest cached process RSS
+     * captured by {@link #sample()}, or {@link #UNAVAILABLE_BYTES} if no RSS reading has been cached.</p>
+     *
+     * @return immutable sample covering fresh JVM memory usage and cached process RSS
+     */
+    public MemorySample sampleNonBlocking() {
+        return source.sampleNonBlocking();
+    }
+
+    /**
      * Converts a byte count to mebibytes (MiB).
      *
      * @param bytes byte count
@@ -195,6 +207,17 @@ public final class ProcessMemorySampler {
          * @return current {@link MemorySample}
          */
         MemorySample sample();
+
+        /**
+         * Reads the current memory usage without blocking on external processes or filesystem I/O.
+         *
+         * <p>Defaults to {@link #sample()} for lightweight or test implementations.</p>
+         *
+         * @return current {@link MemorySample}
+         */
+        default MemorySample sampleNonBlocking() {
+            return sample();
+        }
     }
 
     /**
@@ -254,13 +277,22 @@ public final class ProcessMemorySampler {
         private final OsKind osKind = detectOs();
         private final long pid = ProcessHandle.current().pid();
         private final AtomicBoolean rssDisabled = new AtomicBoolean(osKind == OsKind.OTHER);
+        private volatile long cachedProcessRssBytes = UNAVAILABLE_BYTES;
 
         @Override
         public MemorySample sample() {
             final long heap = memoryBean.getHeapMemoryUsage().getUsed();
             final long nonHeap = memoryBean.getNonHeapMemoryUsage().getUsed();
             final long rss = readProcessRssBytes();
+            cachedProcessRssBytes = rss < 0L ? UNAVAILABLE_BYTES : rss;
             return new MemorySample(heap, nonHeap, rss);
+        }
+
+        @Override
+        public MemorySample sampleNonBlocking() {
+            final long heap = memoryBean.getHeapMemoryUsage().getUsed();
+            final long nonHeap = memoryBean.getNonHeapMemoryUsage().getUsed();
+            return new MemorySample(heap, nonHeap, cachedProcessRssBytes);
         }
 
         private long readProcessRssBytes() {

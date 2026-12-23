@@ -3,6 +3,7 @@ package dev.turboism.sdk.cubism.model;
 import dev.turboism.sdk.CubismEditor;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 /** Native blend authoring for one parameter and object. The zero key represents the immutable ordinary base. */
@@ -14,6 +15,30 @@ public interface BlendShapeOperations {
     /** Creates absent nonzero keys. The implicit zero key must occur exactly once in the request. */
     void bind(List<Float> keys);
 
+    /**
+     * Removes one existing nonzero key, deleting its orphaned morph keyform and clearing weight limits if last.
+     *
+     * @param key the nonzero key value to remove
+     */
+    default void deleteKey(float key) {
+        throw new UnsupportedOperationException("Blend-shape key deletion is unavailable.");
+    }
+
+    /** Removes all nonzero keys for this parameter, deleting orphaned morph keyforms and clearing its weight limits. */
+    default void unbind() {
+        throw new UnsupportedOperationException("Blend-shape unbinding is unavailable.");
+    }
+
+    /**
+     * Moves one existing nonzero key to a new nonzero key value within range without colliding with other keys.
+     *
+     * @param fromKey the existing nonzero key value to move
+     * @param toKey the target nonzero key value within the parameter range
+     */
+    default void moveKey(float fromKey, float toKey) {
+        throw new UnsupportedOperationException("Blend-shape key movement is unavailable.");
+    }
+
     /** Replaces one existing nonzero target with absolute stored geometry in the active transaction. */
     void write(float key, Geometry geometry);
 
@@ -23,8 +48,66 @@ public interface BlendShapeOperations {
     }
 
     /** Returns stored form opacities keyed by native form GUID when exposed by the host. */
-    default java.util.Map<String, Float> formOpacities() {
-        return java.util.Map.of();
+    default Map<String, Float> formOpacities() {
+        return Map.of();
+    }
+
+    /**
+     * Replaces one existing nonzero ArtMesh target's stored draw order in {@code 0..1000} in the active transaction.
+     * Deformer targets reject this operation with {@link UnsupportedOperationException}.
+     *
+     * @param key the existing nonzero key value
+     * @param drawOrder the draw order in {@code 0..1000}
+     */
+    default void writeDrawOrder(float key, int drawOrder) {
+        throw new UnsupportedOperationException("Blend-shape draw-order editing is unavailable.");
+    }
+
+    /**
+     * Returns stored ArtMesh form draw orders keyed by native form GUID when exposed by the host.
+     *
+     * @return stored draw orders keyed by native form GUID
+     */
+    default Map<String, Integer> formDrawOrders() {
+        return Map.of();
+    }
+
+    /**
+     * Replaces one existing nonzero target's stored multiply color in the active transaction.
+     *
+     * @param key the existing nonzero key value
+     * @param color the multiply color to store
+     */
+    default void writeMultiplyColor(float key, Color color) {
+        throw new UnsupportedOperationException("Blend-shape multiply color editing is unavailable.");
+    }
+
+    /**
+     * Returns stored form multiply colors keyed by native form GUID when exposed by the host.
+     *
+     * @return stored multiply colors keyed by native form GUID
+     */
+    default Map<String, Color> formMultiplyColors() {
+        return Map.of();
+    }
+
+    /**
+     * Replaces one existing nonzero target's stored screen color in the active transaction.
+     *
+     * @param key the existing nonzero key value
+     * @param color the screen color to store
+     */
+    default void writeScreenColor(float key, Color color) {
+        throw new UnsupportedOperationException("Blend-shape screen color editing is unavailable.");
+    }
+
+    /**
+     * Returns stored form screen colors keyed by native form GUID when exposed by the host.
+     *
+     * @return stored screen colors keyed by native form GUID
+     */
+    default Map<String, Color> formScreenColors() {
+        return Map.of();
     }
 
     /** Replaces this morph parameter's weight constraints while preserving other parameters' constraints. */

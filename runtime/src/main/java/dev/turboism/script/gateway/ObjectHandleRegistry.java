@@ -59,6 +59,24 @@ public final class ObjectHandleRegistry {
      * @return allocated positive handle ID
      */
     public long register(final String ownerId, final Object target, final String sdkTypeName) {
+        return register(ownerId, target, sdkTypeName, null);
+    }
+
+    /**
+     * Registers {@code target} inside {@code ownerId}'s bucket with optional capability provenance
+     * metadata and returns its positive handle ID.
+     *
+     * @param ownerId owner bucket identifier
+     * @param target non-null SDK object
+     * @param sdkTypeName canonical public SDK binary name exposed on the wire
+     * @param capabilityScope optional capability scope propagated from an authorized parent call
+     * @return allocated positive handle ID
+     */
+    long register(
+            final String ownerId,
+            final Object target,
+            final String sdkTypeName,
+            final HandleCapabilityScope capabilityScope) {
         Objects.requireNonNull(ownerId, "ownerId");
         Objects.requireNonNull(target, "target");
         Objects.requireNonNull(sdkTypeName, "sdkTypeName");
@@ -68,7 +86,7 @@ public final class ObjectHandleRegistry {
         }
         reserveHandleSlot(bucket, ownerId);
         final long id = nextId.getAndIncrement();
-        final Entry entry = new Entry(id, ownerId, target, sdkTypeName);
+        final Entry entry = new Entry(id, ownerId, target, sdkTypeName, capabilityScope);
         entries.put(id, entry);
         bucket.handleIds.add(id);
         if (bucket.closed.get()) {
@@ -119,6 +137,23 @@ public final class ObjectHandleRegistry {
             throw new IllegalArgumentException("Unknown or released SDK object handle: " + handleId);
         }
         return entry.target;
+    }
+
+    /**
+     * Returns the optional capability provenance scope associated with {@code handleId}, rejecting
+     * cross-owner or unknown handle access.
+     *
+     * @param ownerId caller owner identifier
+     * @param handleId remote handle ID
+     * @return propagated capability scope, or {@code null} when none was captured
+     */
+    HandleCapabilityScope capabilityScopeOf(final String ownerId, final long handleId) {
+        Objects.requireNonNull(ownerId, "ownerId");
+        final Entry entry = entries.get(handleId);
+        if (entry == null || !entry.ownerId.equals(ownerId)) {
+            throw new IllegalArgumentException("Unknown or released SDK object handle: " + handleId);
+        }
+        return entry.capabilityScope;
     }
 
     /**
@@ -180,7 +215,8 @@ public final class ObjectHandleRegistry {
         return entries.size();
     }
 
-    private record Entry(long id, String ownerId, Object target, String sdkTypeName) {}
+    private record Entry(
+            long id, String ownerId, Object target, String sdkTypeName, HandleCapabilityScope capabilityScope) {}
 
     /** Scoped handle bucket tied to a single plugin or script-execution lifecycle. */
     public static final class OwnerBucket {

@@ -34,7 +34,27 @@ final class SurfaceDerivedTexturePlan {
         Objects.requireNonNull(plane);
         Objects.requireNonNull(originalImage);
         Objects.requireNonNull(source);
-        if ((long) source.getWidth() * source.getHeight() > AuthorizedImageContent.MAX_RGBA_BYTES / 4L)
+        int width = source.getWidth(), height = source.getHeight();
+        if ((long) width * height > AuthorizedImageContent.MAX_RGBA_BYTES / 4L)
+            throw new IllegalArgumentException("original source image exceeds the decoded material budget");
+        int[] sourceArgb = source.getRGB(0, 0, width, height, null, 0, width);
+        return bake(plane, originalImage, sourceArgb, width, height);
+    }
+
+    static Texture bake(
+            SurfaceDerivedPlanePlan.Plan plane,
+            ArtMeshGeometry originalImage,
+            int[] sourceArgb,
+            int sourceWidth,
+            int sourceHeight)
+            throws IOException {
+        Objects.requireNonNull(plane);
+        Objects.requireNonNull(originalImage);
+        Objects.requireNonNull(sourceArgb);
+        if (sourceWidth <= 0
+                || sourceHeight <= 0
+                || (long) sourceWidth * sourceHeight > AuthorizedImageContent.MAX_RGBA_BYTES / 4L
+                || sourceArgb.length < (long) sourceWidth * sourceHeight)
             throw new IllegalArgumentException("original source image exceeds the decoded material budget");
         var original = plane.original();
         if (!original.indices().equals(originalImage.triangleIndices())
@@ -46,6 +66,7 @@ final class SurfaceDerivedTexturePlan {
         boolean[] covered = new boolean[size * size];
         var geometry = plane.geometry();
         int coveredCount = 0;
+        int maxSrcX = sourceWidth - 1, maxSrcY = sourceHeight - 1;
         for (int corner = 0; corner < original.indices().size(); corner += 3) {
             var a = geometry.positions().get(geometry.triangleIndices().get(corner));
             var b = geometry.positions().get(geometry.triangleIndices().get(corner + 1));
@@ -66,61 +87,74 @@ final class SurfaceDerivedTexturePlan {
                     double px = x + .5 - a.x(), py = y + .5 - a.y();
                     double v = (px * ey - ex * py) / determinant, w = (dx * py - px * dy) / determinant, u = 1 - v - w;
                     if (u < -1e-12 || v < -1e-12 || w < -1e-12) continue;
+                    // Coordinates address source texel centers, matching the native bilinear
+                    // image sampler; clamping preserves the original material tile boundary.
                     double sx = u * ua.x() + v * ub.x() + w * uc.x(), sy = u * ua.y() + v * ub.y() + w * uc.y();
+                    double fx = sx - .5, fy = sy - .5;
+                    int ix = (int) Math.floor(fx), iy = (int) Math.floor(fy);
+                    double fracX = fx - ix, fracY = fy - iy;
+                    double oneMinusX = 1 - fracX, oneMinusY = 1 - fracY;
+                    int x0 = Math.max(0, Math.min(maxSrcX, ix));
+                    int x1 = Math.max(0, Math.min(maxSrcX, ix + 1));
+                    int y0 = Math.max(0, Math.min(maxSrcY, iy));
+                    int y1 = Math.max(0, Math.min(maxSrcY, iy + 1));
+                    int row0 = y0 * sourceWidth, row1 = y1 * sourceWidth;
+                    int c00 = sourceArgb[row0 + x0];
+                    int c10 = sourceArgb[row0 + x1];
+                    int c01 = sourceArgb[row1 + x0];
+                    int c11 = sourceArgb[row1 + x1];
                     int pixel = y * size + x, offset = pixel * 4;
+                    boolean alreadyCovered = covered[pixel];
                     for (int channel = 0; channel < 4; channel++) {
-                        double value = sample(source, sx, sy, channel);
+                        int shift = 24 - channel * 8;
+                        double v00 = (c00 >>> shift) & 255;
+                        double v10 = (c10 >>> shift) & 255;
+                        double v01 = (c01 >>> shift) & 255;
+                        double v11 = (c11 >>> shift) & 255;
+                        double value =
+                                (v00 * oneMinusX + v10 * fracX) * oneMinusY + (v01 * oneMinusX + v11 * fracX) * fracY;
                         // Unused source-atlas padding may be transparent. Only the
                         // original material sampled by a face must be opaque.
                         if (channel == 0 && value < 255 - 1e-6)
                             throw new IllegalArgumentException("derived opaque chart material required");
-                        if (covered[pixel] && Math.abs(pixels[offset + channel] - value) > 1e-6)
+                        if (alreadyCovered && Math.abs(pixels[offset + channel] - value) > 1e-6)
                             throw new IllegalArgumentException(
                                     "overlapping derived faces disagree on original material mapping");
                         pixels[offset + channel] = value;
                     }
-                    if (!covered[pixel]) coveredCount++;
+                    if (!alreadyCovered) coveredCount++;
                     covered[pixel] = true;
                 }
         }
+        int contentSize = SurfaceDerivedPlanePlan.CONTENT_SIZE;
+        int border = SurfaceDerivedPlanePlan.GUTTER, end = contentSize - border;
+        // Quad-chart admission requires complete rectangular coverage. Every
+        // uncovered interior pixel is an error, never a hidden acceptance mask.
+        for (int y = border; y < end; y++)
+            for (int x = border; x < end; x++)
+                if (!covered[y * size + x])
+                    throw new IllegalArgumentException("derived chart rectangle has missing material coverage");
+        int[] outArgb = new int[contentSize * contentSize];
+        for (int y = 0; y < contentSize; y++) {
+            int cy = Math.max(border, Math.min(end - 1, y));
+            int dstRow = y * contentSize;
+            int cyRow = cy * size;
+            for (int x = 0; x < contentSize; x++) {
+                int cx = Math.max(border, Math.min(end - 1, x));
+                int offset = (cyRow + cx) * 4, argb = 0;
+                for (int channel = 0; channel < 4; channel++)
+                    argb |= ((int) Math.rint(pixels[offset + channel])) << (24 - channel * 8);
+                outArgb[dstRow + x] = argb;
+            }
+        }
         var output = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
         try {
-            int border = SurfaceDerivedPlanePlan.GUTTER, end = SurfaceDerivedPlanePlan.CONTENT_SIZE - border;
-            // Quad-chart admission requires complete rectangular coverage. Every
-            // uncovered interior pixel is an error, never a hidden acceptance mask.
-            for (int y = border; y < end; y++)
-                for (int x = border; x < end; x++)
-                    if (!covered[y * size + x])
-                        throw new IllegalArgumentException("derived chart rectangle has missing material coverage");
-            for (int y = 0; y < SurfaceDerivedPlanePlan.CONTENT_SIZE; y++)
-                for (int x = 0; x < SurfaceDerivedPlanePlan.CONTENT_SIZE; x++) {
-                    int cx = Math.max(border, Math.min(end - 1, x)), cy = Math.max(border, Math.min(end - 1, y));
-                    int offset = (cy * size + cx) * 4, argb = 0;
-                    for (int channel = 0; channel < 4; channel++)
-                        argb |= ((int) Math.rint(pixels[offset + channel])) << (24 - channel * 8);
-                    output.setRGB(x, y, argb);
-                }
+            output.setRGB(0, 0, contentSize, contentSize, outArgb, 0, contentSize);
             var encoded = new ByteArrayOutputStream();
             if (!ImageIO.write(output, "PNG", encoded)) throw new IOException("derived PNG encoder unavailable");
             return new Texture(encoded.toByteArray(), coveredCount);
         } finally {
             output.flush();
         }
-    }
-    // Coordinates address source texel centers, matching the native bilinear
-    // image sampler; clamping preserves the original material tile boundary.
-    private static double sample(BufferedImage image, double x, double y, int channel) {
-        x -= .5;
-        y -= .5;
-        int ix = (int) Math.floor(x), iy = (int) Math.floor(y);
-        double dx = x - ix, dy = y - iy;
-        return (at(image, ix, iy, channel) * (1 - dx) + at(image, ix + 1, iy, channel) * dx) * (1 - dy)
-                + (at(image, ix, iy + 1, channel) * (1 - dx) + at(image, ix + 1, iy + 1, channel) * dx) * dy;
-    }
-
-    private static int at(BufferedImage image, int x, int y, int channel) {
-        int argb = image.getRGB(
-                Math.max(0, Math.min(image.getWidth() - 1, x)), Math.max(0, Math.min(image.getHeight() - 1, y)));
-        return (argb >>> (24 - channel * 8)) & 255;
     }
 }
