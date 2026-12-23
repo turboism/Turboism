@@ -23180,6 +23180,63 @@
       },
       "intermediary": "",
       "descriptor": "()V"
+    },
+    {
+      "semanticName": "cubism.mapping.official_export.user_data_json_create",
+      "kind": "constructor",
+      "owner": "official-model-export",
+      "name": "cubism.editor-model.official-export.user-data-json-create",
+      "runtime": "<init>",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-5.2.03-classfile-observation-and-semantic-remap",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "descriptor": "()V",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/exporter/CUserDataJsonParser"
+      },
+      "intermediary": ""
+    },
+    {
+      "semanticName": "cubism.mapping.official_export.user_data_json_format",
+      "kind": "method",
+      "owner": "official-model-export",
+      "name": "cubism.editor-model.official-export.user-data-json-format",
+      "runtime": "a",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-5.2.03-classfile-observation-and-semantic-remap",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/CModelSource;Z)Ljava/lang/String;",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/exporter/CUserDataJsonParser"
+      },
+      "intermediary": ""
+    },
+    {
+      "semanticName": "cubism.mapping.official_export.model_json_set_user_data_cy",
+      "kind": "method",
+      "owner": "official-model-export",
+      "name": "cubism.editor-model.official-export.model-json-set-user-data",
+      "runtime": "d",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-5.2.03-classfile-observation-and-semantic-remap",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "descriptor": "(Ljava/lang/String;)V",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/exporter/cy"
+      },
+      "intermediary": ""
     }
   ],
   "metadata": {
