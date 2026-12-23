@@ -116,14 +116,26 @@ class McpAnimationDomainTest {
                         McpAnimationDomain.SCENE_WRITE,
                         Map.of("operationId", "op-scene-bogus", "action", "bogusAction")));
 
-        // Verify 5.2.00+ version admission on all animation tools
-        for (String toolName : List.of(
-                McpAnimationDomain.READ,
-                McpAnimationDomain.SCENE_WRITE,
-                McpAnimationDomain.KEYFRAME_WRITE,
-                McpAnimationDomain.PLAYBACK,
-                McpAnimationDomain.BAKE)) {
+        // Verify split version admission and aligned playback capability ID:
+        // READ and PLAYBACK admit 5.0.00..5.3.05; SCENE_WRITE, KEYFRAME_WRITE, and BAKE remain 5.2.00..5.3.05.
+        for (String toolName : List.of(McpAnimationDomain.READ, McpAnimationDomain.PLAYBACK)) {
             final var support = fixture.catalog.registration(toolName).versionSupport();
+            assertTrue(support.supportedVersions().contains("5.0.00"), toolName + " must admit 5.0.00");
+            assertTrue(support.supportedVersions().contains("5.1.03"), toolName + " must admit 5.1.03");
+            assertTrue(support.supportedVersions().contains("5.2.00"), toolName + " must admit 5.2.00");
+            assertTrue(support.supportedVersions().contains("5.3.05"), toolName + " must admit 5.3.05");
+        }
+        assertEquals(
+                "cubism.editor-model.animation-playback",
+                fixture.catalog
+                        .registration(McpAnimationDomain.PLAYBACK)
+                        .versionSupport()
+                        .providerCapabilityId());
+        for (String toolName :
+                List.of(McpAnimationDomain.SCENE_WRITE, McpAnimationDomain.KEYFRAME_WRITE, McpAnimationDomain.BAKE)) {
+            final var support = fixture.catalog.registration(toolName).versionSupport();
+            assertFalse(support.supportedVersions().contains("5.0.00"), toolName + " must reject 5.0.00");
+            assertFalse(support.supportedVersions().contains("5.1.03"), toolName + " must reject 5.1.03");
             assertTrue(support.supportedVersions().contains("5.2.00"), toolName + " must admit 5.2.00");
             assertTrue(support.supportedVersions().contains("5.3.05"), toolName + " must admit 5.3.05");
         }
@@ -250,6 +262,11 @@ class McpAnimationDomainTest {
                 Map.of("operationId", "op-scene-add-grp", "action", "addGroupTrack", "name", "FX"));
         assertEquals(true, addedGroup.get("ok"));
         assertEquals("group-added", addedGroup.get("createdGuid"));
+        final var addedTypedTrack = fixture.call(
+                McpAnimationDomain.SCENE_WRITE,
+                Map.of("operationId", "op-scene-add-track", "action", "addTrack", "trackKind", "SOUND", "name", "BGM"));
+        assertEquals(true, addedTypedTrack.get("ok"));
+        assertEquals("track-added-SOUND", addedTypedTrack.get("createdGuid"));
         assertEquals(
                 true,
                 fixture.call(
@@ -309,6 +326,71 @@ class McpAnimationDomainTest {
                 Map.of("operationId", "op-tr-child", "action", "addChildGroup", "trackGuid", "track-1", "name", "Sub"));
         assertEquals(true, childGrp.get("ok"));
         assertEquals("child-group-added", childGrp.get("createdGuid"));
+        final var childTyped = fixture.call(
+                McpAnimationDomain.SCENE_WRITE,
+                Map.of(
+                        "operationId",
+                        "op-tr-child-typed",
+                        "action",
+                        "addChildTrack",
+                        "trackGuid",
+                        "track-1",
+                        "trackKind",
+                        "TEXT",
+                        "name",
+                        "Caption"));
+        assertEquals(true, childTyped.get("ok"));
+        assertEquals("child-track-added-TEXT", childTyped.get("createdGuid"));
+        assertEquals(
+                true,
+                fixture.call(
+                                McpAnimationDomain.SCENE_WRITE,
+                                Map.of(
+                                        "operationId",
+                                        "op-tr-ud-set",
+                                        "action",
+                                        "setTrackUserDataEvent",
+                                        "trackGuid",
+                                        "track-1",
+                                        "frame",
+                                        15,
+                                        "value",
+                                        "Footstep"))
+                        .get("ok"));
+        assertEquals(
+                true,
+                fixture.call(
+                                McpAnimationDomain.SCENE_WRITE,
+                                Map.of(
+                                        "operationId",
+                                        "op-tr-ud-rm",
+                                        "action",
+                                        "removeTrackUserDataEvent",
+                                        "trackGuid",
+                                        "track-1",
+                                        "frame",
+                                        15))
+                        .get("ok"));
+        assertEquals(
+                true,
+                fixture.call(
+                                McpAnimationDomain.KEYFRAME_WRITE,
+                                Map.of(
+                                        "operationId",
+                                        "op-attr-props",
+                                        "action",
+                                        "setAttributeProperties",
+                                        "attributeGuid",
+                                        "attr-1",
+                                        "active",
+                                        false,
+                                        "editable",
+                                        false))
+                        .get("ok"));
+        assertTrue(fixture.calls.contains("attr.setActive:false"));
+        assertTrue(fixture.calls.contains("attr.setEditable:false"));
+        assertTrue(fixture.calls.contains("track.setUserDataEvent:15:Footstep"));
+        assertTrue(fixture.calls.contains("track.removeUserDataEvent:15"));
         assertEquals(
                 true,
                 fixture.call(
@@ -460,6 +542,16 @@ class McpAnimationDomainTest {
                     calls.add("bakeEvaluated:" + fromFrame + ":" + toFrame + ":" + stepFrames);
                     return ((toFrame - fromFrame) / stepFrames) + 1;
                 }
+
+                @Override
+                public void setActive(final boolean active) {
+                    calls.add("attr.setActive:" + active);
+                }
+
+                @Override
+                public void setEditable(final boolean editable) {
+                    calls.add("attr.setEditable:" + editable);
+                }
             };
             final AnimationTrack track = new AnimationTrack() {
                 @Override
@@ -571,6 +663,22 @@ class McpAnimationDomainTest {
                 public AnimationTrack addChildGroup(final String name) {
                     calls.add("track.addChildGroup:" + name);
                     return stubGroupTrack("child-group-added", name);
+                }
+
+                @Override
+                public AnimationTrack addChildTrack(final AnimationTrackKind kind, final String name) {
+                    calls.add("track.addChildTrack:" + kind + ":" + name);
+                    return stubGroupTrack("child-track-added-" + kind.name(), name);
+                }
+
+                @Override
+                public void setUserDataEvent(final int frame, final String value) {
+                    calls.add("track.setUserDataEvent:" + frame + ":" + value);
+                }
+
+                @Override
+                public void removeUserDataEvent(final int frame) {
+                    calls.add("track.removeUserDataEvent:" + frame);
                 }
 
                 @Override
@@ -723,6 +831,12 @@ class McpAnimationDomainTest {
                 public AnimationTrack addGroupTrack(final String name) {
                     calls.add("scene.addGroupTrack:" + name);
                     return stubGroupTrack("group-added", name);
+                }
+
+                @Override
+                public AnimationTrack addTrack(final AnimationTrackKind kind, final String name) {
+                    calls.add("scene.addTrack:" + kind + ":" + name);
+                    return stubGroupTrack("track-added-" + kind.name(), name);
                 }
 
                 @Override

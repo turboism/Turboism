@@ -64,6 +64,33 @@ public interface AnimationTrack {
     }
 
     /**
+     * Sets or replaces the motion user-data event value at {@code frame} on this track in one host undo step.
+     *
+     * @param frame frame index for the user-data event
+     * @param value non-blank event payload text
+     * @throws IllegalArgumentException when {@code value} is null or blank
+     * @throws UnsupportedOperationException when track user-data writes lack exact verified host evidence
+     */
+    default void setUserDataEvent(final int frame, final String value) {
+        if (value == null || value.isBlank()) {
+            throw new IllegalArgumentException("user data event value must be non-blank");
+        }
+        throw new UnsupportedOperationException(
+                "Animation track user-data writes are unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Removes the motion user-data event at {@code frame} from this track, if present, in one host undo step.
+     *
+     * @param frame frame index of the user-data event to remove
+     * @throws UnsupportedOperationException when track user-data writes lack exact verified host evidence
+     */
+    default void removeUserDataEvent(final int frame) {
+        throw new UnsupportedOperationException(
+                "Animation track user-data writes are unavailable without exact verified host evidence.");
+    }
+
+    /**
      * Sets the track's display name in one host undo step.
      *
      * @param name non-blank track name
@@ -160,6 +187,35 @@ public interface AnimationTrack {
     default AnimationTrack addChildGroup(final String name) {
         if (name == null || name.isBlank()) {
             throw new IllegalArgumentException("track name must be non-blank");
+        }
+        throw new UnsupportedOperationException(
+                "Animation track hierarchy writes are unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Adds a new child track of {@code kind} named {@code name} under this group track in one host undo step.
+     *
+     * <p>Supported kinds are {@link AnimationTrackKind#GROUP}, {@link AnimationTrackKind#LIVE2D_MODEL},
+     * {@link AnimationTrackKind#SOUND}, {@link AnimationTrackKind#SCENE}, {@link AnimationTrackKind#IMAGE},
+     * {@link AnimationTrackKind#GUIDE_IMAGE}, {@link AnimationTrackKind#TEXT}, and
+     * {@link AnimationTrackKind#MOC3}.</p>
+     *
+     * @param kind child track kind to create (must not be {@code null} or {@link AnimationTrackKind#OTHER})
+     * @param name non-blank child track name
+     * @return the newly created child track projection
+     * @throws IllegalArgumentException when {@code kind} is {@code null} or {@link AnimationTrackKind#OTHER}, or {@code name} is null or blank
+     * @throws IllegalStateException when this track is not a {@link AnimationTrackKind#GROUP}
+     * @throws UnsupportedOperationException when track hierarchy writes lack exact verified host evidence
+     */
+    default AnimationTrack addChildTrack(final AnimationTrackKind kind, final String name) {
+        if (kind == null || kind == AnimationTrackKind.OTHER) {
+            throw new IllegalArgumentException("track kind must be a supported AnimationTrackKind");
+        }
+        if (name == null || name.isBlank()) {
+            throw new IllegalArgumentException("track name must be non-blank");
+        }
+        if (kind == AnimationTrackKind.GROUP) {
+            return addChildGroup(name);
         }
         throw new UnsupportedOperationException(
                 "Animation track hierarchy writes are unavailable without exact verified host evidence.");
